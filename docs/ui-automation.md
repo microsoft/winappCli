@@ -888,6 +888,8 @@ Send synthetic keyboard input — the keyboard counterpart to `click`. UIA has n
 ```bash
 winapp ui send-keys "down down enter" -a myapp                 # arrow navigation then commit
 winapp ui send-keys "ctrl+a delete" -a myapp                   # select all, then delete
+winapp ui send-keys "ctrl+plus ctrl+minus" -a myapp            # punctuation shortcuts (zoom in/out)
+winapp ui send-keys "ctrl+," -a myapp                          # single punctuation characters work in combos
 winapp ui send-keys "Hello world" --target txt-name-a1b2 -a myapp  # focus a field, then type text
 winapp ui send-keys "text=down text=down text=enter" -a myapp  # type the words, don't press the keys
 winapp ui send-keys "down down enter" -a myapp --verbatim      # same, but type the whole argument literally
@@ -900,6 +902,7 @@ winapp ui send-keys "ctrl+capslock+f12" -a myapp --via send-input  # Narrator co
 
 **Key grammar** (whitespace-separated tokens, quote multi-token strings):
 - **Named keys** — `enter`/`return`, `tab`, `esc`/`escape`, `space`, `backspace`, `delete`/`del`, `insert`, `home`, `end`, `pageup`/`pgup`, `pagedown`/`pgdn`, `up`/`down`/`left`/`right`, `f1`–`f16`, `apps`, `printscreen`, `capslock`.
+- **Punctuation keys** — `plus`, `minus`, `comma`, `period`, `slash`, `backslash`, `semicolon`, `quote`, `backtick`, `lbracket`, and `rbracket`. Win32-style synonyms also work: `oem_plus`, `oem_minus`, `oem_comma`, `oem_period`, and `oem_1` through `oem_7` (plus descriptive forms such as `oem_slash` and `oem_backslash`). Single punctuation characters are valid as a combo's main key too, so `ctrl+,` and `ctrl+/` work directly. Because `+` is the combo separator, use `plus`/`oem_plus` when plus is the main key (`ctrl+plus`); it uses `VK_OEM_PLUS` with Shift, while `minus` uses unshifted `VK_OEM_MINUS`.
 - **Sequences** — multiple tokens are pressed in order: `down down enter`.
 - **Modifier combos** — `ctrl`, `shift`, `alt`, `win` joined with `+`: `ctrl+shift+t`, `alt+f4`. A token that starts with a modifier but has an unknown segment before the last one (`ctrl+a+b`) is an error; use `text=` or `--verbatim` to type it.
 - **Screen-reader commands** — hold `capslock` or `insert` (alias `ins`), the Narrator, NVDA, and JAWS key: `ctrl+capslock+f12` toggles Narrator developer mode. Requires `--via send-input`, because screen readers don't receive posted keys. If no screen reader is running, holding `capslock` turns Caps Lock on or off and the command warns; hold `insert` to avoid this.

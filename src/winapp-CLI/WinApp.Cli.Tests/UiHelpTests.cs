@@ -101,6 +101,20 @@ public class UiHelpTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void SendKeysHelp_ExplainsNamedAndSingleCharacterPunctuation()
+    {
+        var output = CompactHelpRenderer.Render(GetRequiredService<UiSendKeysCommand>());
+
+        Assert.Contains("plus", output);
+        Assert.Contains("minus", output);
+        Assert.Contains("oem_plus", output);
+        Assert.Contains("oem_1..oem_7", output);
+        Assert.Contains("single punctuation characters", output);
+        Assert.Contains("ctrl+plus", output);
+        Assert.Contains("ctrl+,", output);
+    }
+
+    [TestMethod]
     public async Task RootHelp_ShowsQuickStartBeforeAllCommands()
     {
         await ParseAndInvokeWithCaptureAsync(GetRequiredService<WinAppRootCommand>(), ["--help"]);

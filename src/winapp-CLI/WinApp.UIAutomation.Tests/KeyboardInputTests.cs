@@ -57,6 +57,31 @@ public class KeyboardInputTests
     }
 
     [TestMethod]
+    public void BuildSendInputBatch_NamedPlusAndMinusUseOemKeysWithCorrectShiftState()
+    {
+        var actions = KeyStringParser.Parse("ctrl+plus ctrl+minus");
+
+        var inputs = KeyboardInput.BuildSendInputBatch(actions, _ => 0);
+
+        Assert.AreEqual(10, inputs.Length);
+
+        // ctrl+plus = Ctrl + Shift + VK_OEM_PLUS (0xBB). This is the main keyboard plus key,
+        // not numpad VK_ADD (0x6B).
+        AssertKey(inputs[0], 0x11, (KEYBD_EVENT_FLAGS)0);
+        AssertKey(inputs[1], 0x10, (KEYBD_EVENT_FLAGS)0);
+        AssertKey(inputs[2], 0xBB, (KEYBD_EVENT_FLAGS)0);
+        AssertKey(inputs[3], 0xBB, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+        AssertKey(inputs[4], 0x10, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+        AssertKey(inputs[5], 0x11, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+
+        // ctrl+minus = Ctrl + VK_OEM_MINUS (0xBD), with no Shift and no numpad VK_SUBTRACT (0x6D).
+        AssertKey(inputs[6], 0x11, (KEYBD_EVENT_FLAGS)0);
+        AssertKey(inputs[7], 0xBD, (KEYBD_EVENT_FLAGS)0);
+        AssertKey(inputs[8], 0xBD, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+        AssertKey(inputs[9], 0x11, KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP);
+    }
+
+    [TestMethod]
     public void BuildSendInputBatch_TextUsesMappableShiftAndUnicodeFallbackBranches()
     {
         short Scan(char ch) => ch switch

@@ -276,7 +276,7 @@ winapp ui hover --at 1520,780 -a myapp
 ```
 
 ### Send keyboard input
-Synthesize keystrokes — the keyboard counterpart to `click`. Use for arrow/Tab/Enter navigation, shortcuts, and per-keystroke typing (vs `set-value`'s atomic write). Tokens are whitespace-separated: named keys (`enter`, `down`, `tab`, `esc`, `f5`), modifier combos (`ctrl+shift+t`), literal text (`hello`), and raw virtual keys (`vk=0xNN`).
+Synthesize keystrokes — the keyboard counterpart to `click`. Use for arrow/Tab/Enter navigation, shortcuts, and per-keystroke typing (vs `set-value`'s atomic write). Tokens are whitespace-separated: named keys (`enter`, `down`, `tab`, `esc`, `f5`), punctuation keys (`plus`, `minus`, `comma`, `slash`, etc.), modifier combos (`ctrl+shift+t`, `ctrl+comma`, `ctrl+,`), literal text (`hello`), and raw virtual keys (`vk=0xNN`).
 ```powershell
 # Keyboard navigation then commit
 winapp ui send-keys "down down enter" -a myapp
@@ -289,6 +289,10 @@ winapp ui send-keys "down down enter" -a myapp --verbatim
 
 # Shortcut: select all and delete
 winapp ui send-keys "ctrl+a delete" -a myapp
+
+# Punctuation shortcuts: named aliases are easiest for plus; single characters also work
+winapp ui send-keys "ctrl+plus ctrl+minus" -a myapp
+winapp ui send-keys "ctrl+," -a myapp
 
 # Focus a field, then type text into it
 winapp ui send-keys "Hello world" --target txt-name-a1b2 -a myapp
@@ -303,6 +307,7 @@ winapp ui send-keys "win+shift+v" -a myapp --via send-input --allow-system-keys
 winapp ui send-keys "ctrl+capslock+f12" -a myapp --via send-input
 ```
 - Screen-reader commands hold `capslock` or `insert` as a modifier (`ctrl+capslock+f12`) and require `--via send-input`; post-message errors because screen readers don't receive posted keys. If no screen reader is running, holding `capslock` turns Caps Lock on or off (the command warns); hold `insert` to avoid this.
+- Punctuation aliases are `plus`, `minus`, `comma`, `period`, `slash`, `backslash`, `semicolon`, `quote`, `backtick`, `lbracket`, and `rbracket`; OEM forms such as `oem_plus`, `oem_comma`, `oem_minus`, and `oem_1` through `oem_7` also work. Single punctuation characters can be the last segment of a combo (`ctrl+,`, `ctrl+/`). Use `plus` for a plus main key because `+` separates combo segments; it sends `VK_OEM_PLUS` with Shift, while `minus` sends unshifted `VK_OEM_MINUS`.
 - A token that starts with a modifier but has an unknown middle segment (`ctrl+a+b`) is an error, not literal text; use `text=` or `--verbatim` to type it.
 - Default `post-message` is HWND-targeted and works across integrity levels, but can't fire `WH_KEYBOARD_LL` global hotkeys. It automatically retargets to the **focused child control** of the target window, so classic Win32/WinForms child-window controls (e.g. an edit box) receive the input. **WinUI 3 / UWP / XAML controls are windowless and ignore posted `WM_CHAR`/`WM_KEYDOWN`** — post-message can't deliver keys *or* text to them (the command emits a warning and still exits 0, since `PostMessage` can't confirm delivery). Use **`--via send-input`** for WinUI 3 / UWP / XAML apps.
 - A token that collides with a key/modifier name (e.g. `enter`, `down`, `ctrl+a`) is pressed as that key. Prefix it with `text=` to type it as literal text instead — `text=enter` types the word "enter"; chain `text=` tokens to type a literal phrase like `text=down text=down text=enter`. Backslash escapes inside a `text=` value type whitespace the tokenizer would otherwise collapse: `\s`→space, `\t`→tab, `\n`→newline, `\r`→CR, `\\`→backslash (e.g. `text=a\s\sb` → "a  b"). When the *whole* argument is literal text, pass `--verbatim` instead of escaping each token: it types the entire keys argument as-is (no key/combo/`vk=`/`text=` parsing) and preserves exact whitespace — `send-keys "down down enter" --verbatim` types the words. (`--verbatim` does not decode backslash escapes; use a `text=` token for control characters.)

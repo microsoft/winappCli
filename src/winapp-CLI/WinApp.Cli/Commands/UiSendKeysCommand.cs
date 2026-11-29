@@ -20,13 +20,17 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
     public IReadOnlyList<string> Examples { get; } =
     [
         "winapp ui send-keys ctrl+s -a <app> --via send-input",
+        "winapp ui send-keys ctrl+plus -a <app> --via send-input",
         "winapp ui send-keys \"<text>\" --target <selector> -a <app> --verbatim",
     ];
 
     public static Argument<string?> KeysArgument { get; } = new("keys")
     {
         Description = "Keys to send. Whitespace-separated tokens: named keys (down, enter, tab, esc, f5), " +
-                      "modifier combos (ctrl+shift+t, alt+f4), raw virtual keys (vk=0x42), or literal text (hello). " +
+                      "punctuation keys (plus, minus, comma, period, slash, backslash, semicolon, quote, backtick, " +
+                      "lbracket, rbracket; OEM forms such as oem_plus and oem_1..oem_7), modifier combos " +
+                      "(ctrl+shift+t, alt+f4, ctrl+comma), single punctuation characters in combos (ctrl+, or ctrl+/), " +
+                      "raw virtual keys (vk=0x42), or literal text (hello). " +
                       "Hold capslock or insert for screen-reader commands (ctrl+capslock+f12 toggles Narrator " +
                       "developer mode); these require --via send-input. " +
                       "Use text=<literal> to type a single value verbatim when it would otherwise be read as a key " +
@@ -75,7 +79,8 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
 
     public UiSendKeysCommand()
         : base("send-keys", "Send synthetic keyboard input to a window. Supports named keys (down, enter, tab), " +
-               "modifier combos (ctrl+shift+t), raw virtual keys (vk=0xNN), and literal text. " +
+               "named punctuation keys (plus, minus, comma, slash, …), modifier combos (ctrl+shift+t), " +
+               "single punctuation characters in combos, raw virtual keys (vk=0xNN), and literal text. " +
                "Use --verbatim to type the whole argument literally, or --target to focus an element first. " +
                "Two transports via --via: post-message (default, HWND-targeted, bypasses UIPI) or send-input (OS-wide). " +
                "For per-keystroke KeyDown on typed text (e.g. a WinUI 3/WPF TextBox), use --via send-input.")

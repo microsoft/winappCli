@@ -274,6 +274,106 @@ public class KeyStringParserTests
     }
 
     [TestMethod]
+    [DataRow("semicolon", (ushort)0xBA, false)]
+    [DataRow("oem_semicolon", (ushort)0xBA, false)]
+    [DataRow("oem_1", (ushort)0xBA, false)]
+    [DataRow("plus", (ushort)0xBB, true)]
+    [DataRow("oem_plus", (ushort)0xBB, true)]
+    [DataRow("comma", (ushort)0xBC, false)]
+    [DataRow("oem_comma", (ushort)0xBC, false)]
+    [DataRow("minus", (ushort)0xBD, false)]
+    [DataRow("oem_minus", (ushort)0xBD, false)]
+    [DataRow("period", (ushort)0xBE, false)]
+    [DataRow("oem_period", (ushort)0xBE, false)]
+    [DataRow("slash", (ushort)0xBF, false)]
+    [DataRow("oem_slash", (ushort)0xBF, false)]
+    [DataRow("oem_2", (ushort)0xBF, false)]
+    [DataRow("backtick", (ushort)0xC0, false)]
+    [DataRow("oem_backtick", (ushort)0xC0, false)]
+    [DataRow("oem_3", (ushort)0xC0, false)]
+    [DataRow("lbracket", (ushort)0xDB, false)]
+    [DataRow("oem_lbracket", (ushort)0xDB, false)]
+    [DataRow("oem_4", (ushort)0xDB, false)]
+    [DataRow("backslash", (ushort)0xDC, false)]
+    [DataRow("oem_backslash", (ushort)0xDC, false)]
+    [DataRow("oem_5", (ushort)0xDC, false)]
+    [DataRow("rbracket", (ushort)0xDD, false)]
+    [DataRow("oem_rbracket", (ushort)0xDD, false)]
+    [DataRow("oem_6", (ushort)0xDD, false)]
+    [DataRow("quote", (ushort)0xDE, false)]
+    [DataRow("oem_quote", (ushort)0xDE, false)]
+    [DataRow("oem_7", (ushort)0xDE, false)]
+    public void Parse_PunctuationAliases_UseOemVirtualKeys(string name, ushort expectedVk, bool requiresShift)
+    {
+        var chord = (KeyChord)KeyStringParser.Parse(name)[0];
+
+        Assert.AreEqual(expectedVk, chord.Vk);
+        Assert.AreSequenceEqual(
+            requiresShift ? new ushort[] { 0x10 } : Array.Empty<ushort>(),
+            chord.Modifiers.ToArray());
+        Assert.IsFalse(chord.Extended);
+    }
+
+    [TestMethod]
+    [DataRow("ctrl+,", (ushort)0xBC)]
+    [DataRow("ctrl+-", (ushort)0xBD)]
+    [DataRow("ctrl+.", (ushort)0xBE)]
+    [DataRow("ctrl+/", (ushort)0xBF)]
+    [DataRow("ctrl+`", (ushort)0xC0)]
+    [DataRow("ctrl+[", (ushort)0xDB)]
+    [DataRow("ctrl+\\", (ushort)0xDC)]
+    [DataRow("ctrl+]", (ushort)0xDD)]
+    [DataRow("ctrl+;", (ushort)0xBA)]
+    [DataRow("ctrl+'", (ushort)0xDE)]
+    public void Parse_SingleCharacterPunctuation_WorksAsChordMainKey(string token, ushort expectedVk)
+    {
+        var chord = (KeyChord)KeyStringParser.Parse(token)[0];
+
+        Assert.AreEqual(expectedVk, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("ctrl+?", (ushort)0xBF)]
+    [DataRow("ctrl+_", (ushort)0xBD)]
+    public void Parse_ShiftedSingleCharacterPunctuation_AddsShift(string token, ushort expectedVk)
+    {
+        var chord = (KeyChord)KeyStringParser.Parse(token)[0];
+
+        Assert.AreEqual(expectedVk, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("ctrl+question", "slash", "oem_2")]
+    [DataRow("ctrl+oem_question", "slash", "oem_2")]
+    [DataRow("ctrl+oem_notakey", "oem_plus", "oem_1")]
+    public void Parse_UnknownPunctuationKey_ProvidesActionableHint(string token, string expectedFirst, string expectedSecond)
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse(token));
+
+        Assert.Contains(expectedFirst, ex.Message);
+        Assert.Contains(expectedSecond, ex.Message);
+    }
+
+    [TestMethod]
+    public void Parse_PlusCharacterInChord_SuggestsNamedPlusAlias()
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse("ctrl++"));
+
+        Assert.Contains("ctrl+plus", ex.Message);
+    }
+
+    [TestMethod]
+    public void Parse_ExplicitShiftWithPlusAlias_DoesNotDuplicateShift()
+    {
+        var chord = (KeyChord)KeyStringParser.Parse("alt+shift+plus")[0];
+
+        Assert.AreEqual(0xBB, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x12, 0x10 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
     [DataRow("home")]
     [DataRow("end")]
     [DataRow("pageup")]

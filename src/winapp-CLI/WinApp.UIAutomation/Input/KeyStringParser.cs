@@ -65,6 +65,9 @@ public static class KeyStringParser
 
     private const ushort VkCapsLock = 0x14;
     private const ushort VkInsert = 0x2D;
+    private const ushort VkShift = 0x10;
+    private const ushort VkControl = 0x11;
+    private const ushort VkMenu = 0x12;
 
     // Named key -> (virtual-key code, is-extended-key).
     private static readonly Dictionary<string, (ushort Vk, bool Extended)> NamedKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -87,6 +90,45 @@ public static class KeyStringParser
         ["f5"] = (0x74, false), ["f6"] = (0x75, false), ["f7"] = (0x76, false), ["f8"] = (0x77, false),
         ["f9"] = (0x78, false), ["f10"] = (0x79, false), ["f11"] = (0x7A, false), ["f12"] = (0x7B, false),
         ["f13"] = (0x7C, false), ["f14"] = (0x7D, false), ["f15"] = (0x7E, false), ["f16"] = (0x7F, false),
+    };
+
+    // Friendly punctuation names and Win32 VK_OEM_* synonyms. These are physical OEM-key virtual
+    // keys rather than numpad VK_ADD/VK_SUBTRACT. A plus sign needs Shift on the OEM_PLUS key on the
+    // standard Windows keyboard layout; the other friendly aliases below name the unshifted symbol.
+    private readonly record struct PunctuationKey(ushort Vk, bool RequiresShift);
+
+    private static readonly Dictionary<string, PunctuationKey> PunctuationKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["semicolon"] = new(0xBA, false), ["oem_semicolon"] = new(0xBA, false), ["oem_1"] = new(0xBA, false),
+        ["plus"] = new(0xBB, true), ["oem_plus"] = new(0xBB, true),
+        ["comma"] = new(0xBC, false), ["oem_comma"] = new(0xBC, false),
+        ["minus"] = new(0xBD, false), ["oem_minus"] = new(0xBD, false),
+        ["period"] = new(0xBE, false), ["oem_period"] = new(0xBE, false),
+        ["slash"] = new(0xBF, false), ["oem_slash"] = new(0xBF, false), ["oem_2"] = new(0xBF, false),
+        ["backtick"] = new(0xC0, false), ["oem_backtick"] = new(0xC0, false), ["oem_3"] = new(0xC0, false),
+        ["lbracket"] = new(0xDB, false), ["oem_lbracket"] = new(0xDB, false), ["oem_4"] = new(0xDB, false),
+        ["backslash"] = new(0xDC, false), ["oem_backslash"] = new(0xDC, false), ["oem_5"] = new(0xDC, false),
+        ["rbracket"] = new(0xDD, false), ["oem_rbracket"] = new(0xDD, false), ["oem_6"] = new(0xDD, false),
+        ["quote"] = new(0xDE, false), ["oem_quote"] = new(0xDE, false), ["oem_7"] = new(0xDE, false),
+    };
+
+    private static readonly Dictionary<string, string> PunctuationHints = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["dot"] = "Use 'period' (or '.') for the period key.",
+        ["colon"] = "Use 'semicolon' (or 'oem_1') and add shift if you mean ':'.",
+        ["question"] = "Use 'slash' (or 'oem_2') and add shift if you mean '?'.",
+        ["questionmark"] = "Use 'slash' (or 'oem_2') and add shift if you mean '?'.",
+        ["grave"] = "Use 'backtick' (or 'oem_3') for '`'; add shift if you mean '~'.",
+        ["tilde"] = "Use 'backtick' (or 'oem_3') and add shift if you mean '~'.",
+        ["openbracket"] = "Use 'lbracket' (or '[').",
+        ["leftbracket"] = "Use 'lbracket' (or '[').",
+        ["closebracket"] = "Use 'rbracket' (or ']').",
+        ["rightbracket"] = "Use 'rbracket' (or ']').",
+        ["pipe"] = "Use 'backslash' (or 'oem_5') and add shift if you mean '|'.",
+        ["underscore"] = "Use 'minus' (or 'oem_minus') and add shift if you mean '_'.",
+        ["apostrophe"] = "Use 'quote' (or the single character '\'').",
+        ["equals"] = "Use the single character '=' for equals, or 'plus' for '+'.",
+        ["equal"] = "Use the single character '=' for equals, or 'plus' for '+'.",
     };
 
     /// <summary>
@@ -135,6 +177,15 @@ public static class KeyStringParser
             if (NamedKeys.TryGetValue(token, out var named))
             {
                 actions.Add(new KeyChord([], named.Vk, named.Extended));
+                continue;
+            }
+
+            if (PunctuationKeys.TryGetValue(token, out var punctuation))
+            {
+                actions.Add(new KeyChord(
+                    punctuation.RequiresShift ? [VkShift] : [],
+                    punctuation.Vk,
+                    Extended: false));
                 continue;
             }
 
@@ -269,7 +320,7 @@ public static class KeyStringParser
         {
             throw new FormatException(
                 $"Malformed key combo '{token}': empty segment around '+'. Separate the modifiers and key with single '+' (e.g. ctrl+shift+t). " +
-                $"To type a literal '+', use text={token} or pass --verbatim.");
+                $"Use the named key 'plus' when '+' is the main key (e.g. ctrl+plus). To type a literal '+', use text={token} or pass --verbatim.");
         }
 
         // Every segment except the last must be a known modifier. The token is modifier-led, so an unknown
@@ -291,21 +342,36 @@ public static class KeyStringParser
         }
 
         var mainKey = parts[^1];
-        if (!TryResolveKey(mainKey, out var vk, out var extended))
+        if (!TryResolveKey(mainKey, out var vk, out var extended, out var requiredModifiers))
         {
+            var punctuationHint = GetPunctuationHint(mainKey);
             throw new FormatException(
-                $"Unknown key '{mainKey}' in '{token}'. Use a named key (enter, down, f5), a single character, or vk=0xNN.");
+                $"Unknown key '{mainKey}' in '{token}'. " +
+                (punctuationHint ?? "Use a named key (enter, down, f5), a single character, or vk=0xNN."));
+        }
+
+        foreach (var modifier in requiredModifiers)
+        {
+            if (!modifiers.Contains(modifier))
+            {
+                modifiers.Add(modifier);
+            }
         }
 
         chord = new KeyChord(modifiers, vk, extended);
         return true;
     }
 
-    private static bool TryResolveKey(string name, out ushort vk, out bool extended)
+    private static bool TryResolveKey(
+        string name,
+        out ushort vk,
+        out bool extended,
+        out IReadOnlyList<ushort> requiredModifiers)
     {
         if (TryParseVk(name, out vk))
         {
             extended = IsExtendedVk(vk);
+            requiredModifiers = [];
             return true;
         }
 
@@ -313,6 +379,15 @@ public static class KeyStringParser
         {
             vk = named.Vk;
             extended = named.Extended;
+            requiredModifiers = [];
+            return true;
+        }
+
+        if (PunctuationKeys.TryGetValue(name, out var punctuation))
+        {
+            vk = punctuation.Vk;
+            extended = false;
+            requiredModifiers = punctuation.RequiresShift ? [VkShift] : [];
             return true;
         }
 
@@ -324,12 +399,55 @@ public static class KeyStringParser
             {
                 vk = (ushort)(scan & 0xFF);
                 extended = false;
+                requiredModifiers = char.IsPunctuation(name[0]) || char.IsSymbol(name[0])
+                    ? GetVkKeyScanModifiers(scan)
+                    : [];
                 return true;
             }
         }
 
         extended = false;
+        requiredModifiers = [];
         return false;
+    }
+
+    private static List<ushort> GetVkKeyScanModifiers(short scan)
+    {
+        var state = ((ushort)scan >> 8) & 0xFF;
+        var modifiers = new List<ushort>(3);
+        if ((state & 0x01) != 0)
+        {
+            modifiers.Add(VkShift);
+        }
+        if ((state & 0x02) != 0)
+        {
+            modifiers.Add(VkControl);
+        }
+        if ((state & 0x04) != 0)
+        {
+            modifiers.Add(VkMenu);
+        }
+        return modifiers;
+    }
+
+    private static string? GetPunctuationHint(string name)
+    {
+        var lookup = name.StartsWith("oem_", StringComparison.OrdinalIgnoreCase)
+            ? name["oem_".Length..]
+            : name;
+
+        if (PunctuationHints.TryGetValue(lookup, out var hint))
+        {
+            return hint;
+        }
+
+        if (name.StartsWith("oem_", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Use an OEM punctuation name such as oem_plus, oem_minus, oem_comma, oem_period, or oem_1 through oem_7; " +
+                   "friendly aliases such as slash/backslash also work, as do single punctuation characters like ',' and '/'.";
+        }
+
+        return null;
     }
 
     private static bool TryParseVk(string token, out ushort vk)

@@ -67,6 +67,28 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    public async Task SendKeys_PunctuationAliases_UseOemPlusAndMinusSemantics()
+    {
+        var command = GetRequiredService<UiSendKeysCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["ctrl+plus ctrl+minus", "-a", "TestApp"]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count);
+        var actions = _fakeKeyboard.SendCalls[0].Actions;
+        Assert.AreEqual(2, actions.Count);
+
+        var plus = (KeyChord)actions[0];
+        Assert.AreEqual(0xBB, plus.Vk); // VK_OEM_PLUS, not numpad VK_ADD (0x6B)
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, plus.Modifiers.ToArray()); // Ctrl + Shift
+
+        var minus = (KeyChord)actions[1];
+        Assert.AreEqual(0xBD, minus.Vk); // VK_OEM_MINUS, not numpad VK_SUBTRACT (0x6D)
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, minus.Modifiers.ToArray());
+    }
+
+    [TestMethod]
     public async Task SendKeys_WithTarget_FocusesElementAndUsesElementHwnd()
     {
         _fakeUia.FindSingleResult = new UiElement
@@ -1105,6 +1127,20 @@ public partial class UiCommandTests
         Assert.AreEqual(1, exitCode);
         Assert.AreEqual(0, _fakeKeyboard.SendCalls.Count);
         Assert.Contains("Unknown modifier", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task SendKeys_UnknownOemPunctuation_ReturnsActionableHint()
+    {
+        var command = GetRequiredService<UiSendKeysCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["ctrl+oem_question", "-a", "TestApp", "--json"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.AreEqual(0, _fakeKeyboard.SendCalls.Count);
+        Assert.Contains("slash", ConsoleStdErr.ToString());
+        Assert.Contains("oem_2", ConsoleStdErr.ToString());
     }
 
 }
