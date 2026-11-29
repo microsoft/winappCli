@@ -191,14 +191,18 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             {
                 // As without DevTools, the text keeps its `winapp ui` meaning (a name or AutomationId search) when
                 // DevTools looked at the whole app and found no such element, or the app has no Reactor elements.
-                if (resolved.Absent || resolved.RemoteError?.Token == ReactorDescription.AbsentToken)
+                // A generated DevTools slug is different: moving a keyed row changes its slug while the row
+                // stays visible. Treat an unresolved slug as unknown, not proof of disappearance for --gone.
+                var generatedSlug = DevToolsSlug.Parse(selector) is not null;
+                if (!generatedSlug && (resolved.Absent || resolved.RemoteError?.Token == ReactorDescription.AbsentToken))
                 {
                     return null;
                 }
                 var message = resolved.RemoteError?.Message ?? resolved.Error ?? $"'{selector}' matched no element.";
                 Exception failure = resolved.Candidates.Length > 0
                     ? Ambiguous(message, resolved.Candidates)
-                    : resolved.Incomplete ? new InvalidOperationException(message)
+                    : resolved.Incomplete || generatedSlug ? new InvalidOperationException(
+                        generatedSlug ? message + " Re-run `winapp devtools inspect`, or use a stable `key=` selector for keyed Reactor rows." : message)
                     : new UiElementNotFoundException(selector);
                 failure.Data[resolved.Incomplete ? IncompleteKey : DevToolsKey] = true;
                 throw failure;

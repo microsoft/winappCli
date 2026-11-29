@@ -416,6 +416,10 @@ winapp ui wait-for btn-submit-a1b2 -a myapp --timeout 5000
 winapp ui wait-for itm-status-c3d4 -a myapp --value "Complete" --timeout 5000
 ```
 
+For keyed Reactor list rows, prefer `key=<row-key>` over generated DevTools slugs.
+A reorder can make a slug stale while its row remains visible; `--gone` treats a
+stale slug as unknown, not as confirmation that the row disappeared.
+
 ## Tips
 - Use `--interactive` with `inspect` as your first command — it shows only what you can act on
 - Chain commands with `;` to reduce round-trips (see note below on why not `&&`)
