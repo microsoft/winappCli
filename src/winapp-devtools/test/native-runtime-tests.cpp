@@ -1437,6 +1437,9 @@ static void CheckMalformedMutationHandles(const std::function<void(bool, const c
         ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Style", false, L"Double") &&
         !ResourceTypeKnownMismatch(L"", false, brushProp),
         "value-type pairs and unknown types are left to the runtime; a Style on a Double is refused");
+    check(ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Media.FontFamily", false, L"Double") &&
+        !ResourceTypeKnownMismatch(L"String", false, L"Microsoft.UI.Xaml.Media.FontFamily"),
+        "a FontFamily resource is refused for a Double property; a String on a FontFamily is left to the runtime");
     g_diag = previousDiagnostics;
 }
 

@@ -531,8 +531,11 @@ static bool ResourceTypeKnownMismatch(const std::wstring& resourceType, bool res
     };
     const std::wstring a = resourceIsBrush ? std::wstring(L"Brush") : family(resourceType), b = family(propType);
     if (b == L"Brush") return a != L"Brush" && a != L"Color";
+    // WinUI accepts a FontFamily resource on a number property and stores a meaningless tiny value, so FontFamily is
+    // refused like an object type. A String on a FontFamily property is still left to the runtime.
+    if (a == L"String" && b == L"FontFamily") return false;
     static const std::set<std::wstring> objects{ L"Brush", L"Style", L"DataTemplate", L"ControlTemplate",
-        L"ItemsPanelTemplate" };
+        L"ItemsPanelTemplate", L"FontFamily" };
     static const std::set<std::wstring> known{ L"Brush", L"Style", L"DataTemplate", L"ControlTemplate",
         L"ItemsPanelTemplate", L"Double", L"Thickness", L"Color", L"CornerRadius", L"Boolean", L"FontWeight",
         L"GridLength", L"FontFamily", L"String" };
