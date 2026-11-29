@@ -18,7 +18,7 @@ Each skill has the exact commands, flags, and failure handling. Load it before a
 | Package identity for notifications, background tasks, share target, startup tasks; run or debug with identity; sparse packages | `winapp-identity` |
 | Edit the manifest: aliases, file types, protocols, capabilities, icons and tiles | `winapp-manifest` |
 | .NET MAUI Windows packaging | `winapp-maui` |
-| Find or verify a Windows/WinRT/Windows App SDK API, enum, or member | `winapp-find-api` |
+| Fix CS1061, CS0117 or CS0246 for a Windows API, or verify an API, enum or member | `winapp-find-api` |
 | Find a WinUI control and a working sample | `winapp-find-ui` |
 | Inspect or drive a running app's UI, screenshots | `winapp-ui-automation` |
 | A running WinUI 3 app's XAML or Reactor UI: source lines and C# call sites, live properties, bindings, Reactor components, state, handlers and logs, the user's UI comments (`winapp devtools`) | `winui-devtools` |
