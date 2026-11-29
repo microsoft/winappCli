@@ -156,7 +156,7 @@ winapp devtools inspect
 winapp devtools search Save
 winapp devtools get-property SaveButton Content
 winapp devtools get-source SaveButton
-winapp devtools diagnose-binding SaveButton Content
+winapp devtools diagnose-binding StatusText Text
 winapp devtools set-property SaveButton Width 200
 ```
 
@@ -203,7 +203,16 @@ hidden by the text filter; it does not count elements left out of the XAML-only 
 `set-property` reports the value before and after. Changes are live only: they don't
 edit your source and are gone when the app restarts. Setting a bound property replaces
 its binding until you restart the app; the output warns you. `diagnose-binding` shows
-what a binding resolves to; add `--json` for every observation.
+what a binding resolves to; add `--json` for every observation. In the example above,
+`StatusText` means a TextBlock declared with `x:Name="StatusText"` and
+`Text="{Binding Status}"`. Use a control whose XAML actually binds the chosen property.
+
+A `state: none` result means DevTools confirmed a literal in the authored XAML.
+`state: unavailable` means it could not establish the binding state, for example
+because source information is missing. Compiled `{x:Bind}` values can appear as
+ordinary local values, so no observed runtime binding is not proof of a literal.
+The unavailable result exits with code 1 (`ok: false` in JSON); it does not prove
+the binding is broken. Inspect the source or rerun with the app's source information.
 
 For a brush, pass a fixed color, such as
 `winapp devtools set-property SaveButton Background '#FF0067C0'`.
