@@ -563,6 +563,25 @@ public class PackageCommandProjectModeTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void PackageCommand_MissingCert_ParseErrorSuggestsRemediation()
+    {
+        var csproj = CreateCsproj();
+        var missingCert = Path.Join(_tempDirectory.FullName, "missing-devcert.pfx");
+        var command = GetRequiredService<PackageCommand>();
+
+        var parseResult = command.Parse([csproj.FullName, "--cert", missingCert]);
+
+        Assert.HasCount(1, parseResult.Errors);
+        var error = parseResult.Errors[0].Message;
+        Assert.Contains("Certificate file not found", error);
+        Assert.Contains(missingCert, error);
+        Assert.Contains("winapp cert generate", error);
+        Assert.Contains("--generate-cert", error);
+        Assert.Contains("--no-sign", error);
+        Assert.IsFalse(error.Contains('\n'), "The remediation should fit on one parse-error line.");
+    }
+
+    [TestMethod]
     public async Task ProjectMode_NoSignWithCert_Conflicts()
     {
         var csproj = CreateCsproj();
