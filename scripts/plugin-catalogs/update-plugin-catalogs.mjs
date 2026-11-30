@@ -305,6 +305,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     .then(results => { if (results.some(r => r.status === 'failed')) process.exitCode = 1; })
     .catch(error => {
       console.error(`error: ${error.message}`);
+      // Failures before the per-catalog report (bad tag, expired token) also go to the run page.
+      if (process.env.GITHUB_ACTIONS) {
+        console.log(`::error::${error.message}`);
+        if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Plugin catalogs: failed\n\n${error.message}\n`);
+      }
       process.exitCode = 1;
     });
 }
