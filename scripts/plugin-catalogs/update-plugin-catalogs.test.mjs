@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { run } from './update-plugin-catalogs.mjs';
+import { run, timing } from './update-plugin-catalogs.mjs';
 
 const SHA = '1111111111111111111111111111111111111111';
 const BASE = '2222222222222222222222222222222222222222';
@@ -56,8 +56,8 @@ beforeEach(() => {
     const route = routes.find(([method, pattern]) => method === call.method && pattern.test(path));
     if (!route) throw new Error(`Unexpected request: ${call.method} ${path}`);
     const result = route[2](call);
-    const status = result === 404 ? 404 : 200;
-    const text = typeof result === 'string' ? result : JSON.stringify(result ?? {});
+    const status = typeof result === 'number' ? result : 200;
+    const text = typeof result === 'string' ? result : JSON.stringify(typeof result === 'number' ? { message: 'error' } : result ?? {});
     return { ok: status < 400, status, text: async () => text, json: async () => JSON.parse(text) };
   };
 });
@@ -118,4 +118,25 @@ test('refuses a release whose plugin manifests declare another version', async (
   serve([['GET', /^repos\/microsoft\/winappCli\/contents\/plugins\/winui\//, () => '{"version":"0.8.5"}']]);
 
   await assert.rejects(run(args(['--dry-run']), {}, quiet), /declares version 0\.8\.5, not 0\.9\.0/);
+});
+
+test('waits for a new fork to have its main branch before syncing it', async () => {
+  timing.pollMs = 0;
+  let forkLookups = 0;
+  let mainLookups = 0;
+  serve([
+    ['GET', /^repos\/catalog-bot\/win-dev-skills$/, () => (forkLookups++ === 0
+      ? 404
+      : { fork: true, parent: { full_name: 'microsoft/win-dev-skills' } })],
+    ['POST', /^repos\/microsoft\/win-dev-skills\/forks$/, () => ({})],
+    // The repository exists before its git data has been copied.
+    ['GET', /^repos\/catalog-bot\/win-dev-skills\/git\/ref\/heads\/main$/, () => (mainLookups++ < 2 ? 409 : { object: { sha: BASE } })],
+  ]);
+
+  const [result] = await run(args([]), env, quiet);
+
+  assert.equal(result.status, 'opened', result.reason);
+  const paths = calls.map(c => `${c.method} ${c.path}`);
+  assert.ok(paths.indexOf('POST repos/catalog-bot/win-dev-skills/merge-upstream') > paths.lastIndexOf('GET repos/catalog-bot/win-dev-skills/git/ref/heads/main'));
+  assert.equal(mainLookups, 3);
 });

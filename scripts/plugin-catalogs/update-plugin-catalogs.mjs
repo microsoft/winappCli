@@ -113,13 +113,22 @@ async function findOpenPr(gh, repo, pin, head) {
   return match?.html_url;
 }
 
+export const timing = { pollMs: 5000, attempts: 24 };
+
+// GitHub creates forks asynchronously: the repository can exist before its main branch does,
+// and git endpoints can answer 409 while the data is still being copied.
 async function waitForFork(gh, fork) {
-  for (let attempt = 0; attempt < 24; attempt++) {
-    const repo = await gh('GET', `repos/${fork}`, { allow404: true });
-    if (repo) return repo;
-    await new Promise(resolve => setTimeout(resolve, 5000));
+  let lastError;
+  for (let attempt = 0; attempt < timing.attempts; attempt++) {
+    try {
+      const repo = await gh('GET', `repos/${fork}`, { allow404: true });
+      if (repo && await gh('GET', `repos/${fork}/git/ref/heads/main`, { allow404: true })) return repo;
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise(resolve => setTimeout(resolve, timing.pollMs));
   }
-  throw new Error(`Fork ${fork} did not appear within two minutes.`);
+  throw new Error(`Fork ${fork} was not ready within ${(timing.attempts * timing.pollMs) / 1000} seconds. Rerun the workflow.${lastError ? ` ${lastError.message}` : ''}`);
 }
 
 // Returns `<login>/<repo>`, forking if needed. Syncing main puts the upstream commit the PR
