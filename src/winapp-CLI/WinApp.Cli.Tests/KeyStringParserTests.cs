@@ -274,44 +274,89 @@ public class KeyStringParserTests
     }
 
     [TestMethod]
-    [DataRow("semicolon", (ushort)0xBA, false)]
-    [DataRow("oem_semicolon", (ushort)0xBA, false)]
-    [DataRow("oem_1", (ushort)0xBA, false)]
-    [DataRow("plus", (ushort)0xBB, true)]
-    [DataRow("oem_plus", (ushort)0xBB, true)]
-    [DataRow("comma", (ushort)0xBC, false)]
-    [DataRow("oem_comma", (ushort)0xBC, false)]
-    [DataRow("minus", (ushort)0xBD, false)]
-    [DataRow("oem_minus", (ushort)0xBD, false)]
-    [DataRow("period", (ushort)0xBE, false)]
-    [DataRow("oem_period", (ushort)0xBE, false)]
-    [DataRow("slash", (ushort)0xBF, false)]
-    [DataRow("oem_slash", (ushort)0xBF, false)]
-    [DataRow("oem_2", (ushort)0xBF, false)]
-    [DataRow("backtick", (ushort)0xC0, false)]
-    [DataRow("oem_backtick", (ushort)0xC0, false)]
-    [DataRow("oem_3", (ushort)0xC0, false)]
-    [DataRow("lbracket", (ushort)0xDB, false)]
-    [DataRow("oem_lbracket", (ushort)0xDB, false)]
-    [DataRow("oem_4", (ushort)0xDB, false)]
-    [DataRow("backslash", (ushort)0xDC, false)]
-    [DataRow("oem_backslash", (ushort)0xDC, false)]
-    [DataRow("oem_5", (ushort)0xDC, false)]
-    [DataRow("rbracket", (ushort)0xDD, false)]
-    [DataRow("oem_rbracket", (ushort)0xDD, false)]
-    [DataRow("oem_6", (ushort)0xDD, false)]
-    [DataRow("quote", (ushort)0xDE, false)]
-    [DataRow("oem_quote", (ushort)0xDE, false)]
-    [DataRow("oem_7", (ushort)0xDE, false)]
-    public void Parse_PunctuationAliases_UseOemVirtualKeys(string name, ushort expectedVk, bool requiresShift)
+    [DataRow("oem_semicolon", (ushort)0xBA)]
+    [DataRow("oem_1", (ushort)0xBA)]
+    [DataRow("oem_plus", (ushort)0xBB)]
+    [DataRow("oem_comma", (ushort)0xBC)]
+    [DataRow("oem_minus", (ushort)0xBD)]
+    [DataRow("oem_period", (ushort)0xBE)]
+    [DataRow("oem_slash", (ushort)0xBF)]
+    [DataRow("oem_2", (ushort)0xBF)]
+    [DataRow("oem_backtick", (ushort)0xC0)]
+    [DataRow("oem_3", (ushort)0xC0)]
+    [DataRow("oem_lbracket", (ushort)0xDB)]
+    [DataRow("oem_4", (ushort)0xDB)]
+    [DataRow("oem_backslash", (ushort)0xDC)]
+    [DataRow("oem_5", (ushort)0xDC)]
+    [DataRow("oem_rbracket", (ushort)0xDD)]
+    [DataRow("oem_6", (ushort)0xDD)]
+    [DataRow("oem_quote", (ushort)0xDE)]
+    [DataRow("oem_7", (ushort)0xDE)]
+    public void Parse_OemAliases_UseFixedVirtualKeys(string name, ushort expectedVk)
     {
-        var chord = (KeyChord)KeyStringParser.Parse(name)[0];
+        var chord = (KeyChord)KeyStringParser.Parse(name, _ => -1)[0];
 
         Assert.AreEqual(expectedVk, chord.Vk);
-        Assert.AreSequenceEqual(
-            requiresShift ? new ushort[] { 0x10 } : Array.Empty<ushort>(),
-            chord.Modifiers.ToArray());
+        Assert.IsEmpty(chord.Modifiers);
         Assert.IsFalse(chord.Extended);
+    }
+
+    [TestMethod]
+    [DataRow("semicolon", ';', (ushort)0xBA)]
+    [DataRow("comma", ',', (ushort)0xBC)]
+    [DataRow("minus", '-', (ushort)0xBD)]
+    [DataRow("period", '.', (ushort)0xBE)]
+    [DataRow("backtick", '`', (ushort)0xC0)]
+    [DataRow("lbracket", '[', (ushort)0xDB)]
+    [DataRow("backslash", '\\', (ushort)0xDC)]
+    [DataRow("rbracket", ']', (ushort)0xDD)]
+    [DataRow("quote", '\'', (ushort)0xDE)]
+    public void Parse_FriendlyPunctuation_ResolvesItsCharacter(string name, char character, ushort expectedVk)
+    {
+        var chord = (KeyChord)KeyStringParser.Parse(name, c => c == character ? (short)expectedVk : (short)-1)[0];
+
+        Assert.AreEqual(expectedVk, chord.Vk);
+        Assert.IsEmpty(chord.Modifiers);
+    }
+
+    [TestMethod]
+    public void Parse_PunctuationNamesAndCharacters_UseTheSameLayout()
+    {
+        // German layout: plus is unshifted and slash needs Shift+7.
+        short Scan(char character) => character switch
+        {
+            '+' => 0xBB,
+            '/' => 0x0137,
+            _ => -1,
+        };
+
+        var actions = KeyStringParser.Parse("plus slash ctrl+slash ctrl+/", Scan);
+
+        Assert.HasCount(4, actions);
+        var plus = (KeyChord)actions[0];
+        Assert.AreEqual(0xBB, plus.Vk);
+        Assert.IsEmpty(plus.Modifiers);
+
+        var slash = (KeyChord)actions[1];
+        Assert.AreEqual(0x37, slash.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x10 }, slash.Modifiers.ToArray());
+
+        foreach (var chord in actions.Skip(2).Cast<KeyChord>())
+        {
+            Assert.AreEqual(0x37, chord.Vk);
+            Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray());
+        }
+    }
+
+    [TestMethod]
+    [DataRow("plus")]
+    [DataRow("ctrl+plus")]
+    public void Parse_UnmappedPunctuationAlias_ReportsLayoutError(string token)
+    {
+        var error = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse(token, _ => -1));
+
+        Assert.Contains("active keyboard layout", error.Message);
+        Assert.Contains("vk=0xNN", error.Message);
     }
 
     [TestMethod]
@@ -327,7 +372,7 @@ public class KeyStringParserTests
     [DataRow("ctrl+'", (ushort)0xDE)]
     public void Parse_SingleCharacterPunctuation_WorksAsChordMainKey(string token, ushort expectedVk)
     {
-        var chord = (KeyChord)KeyStringParser.Parse(token)[0];
+        var chord = (KeyChord)KeyStringParser.Parse(token, c => c == token[^1] ? (short)expectedVk : (short)-1)[0];
 
         Assert.AreEqual(expectedVk, chord.Vk);
         Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
@@ -338,7 +383,7 @@ public class KeyStringParserTests
     [DataRow("ctrl+_", (ushort)0xBD)]
     public void Parse_ShiftedSingleCharacterPunctuation_AddsShift(string token, ushort expectedVk)
     {
-        var chord = (KeyChord)KeyStringParser.Parse(token)[0];
+        var chord = (KeyChord)KeyStringParser.Parse(token, c => c == token[^1] ? (short)(0x0100 | expectedVk) : (short)-1)[0];
 
         Assert.AreEqual(expectedVk, chord.Vk);
         Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray());
@@ -367,7 +412,7 @@ public class KeyStringParserTests
     [TestMethod]
     public void Parse_ExplicitShiftWithPlusAlias_DoesNotDuplicateShift()
     {
-        var chord = (KeyChord)KeyStringParser.Parse("alt+shift+plus")[0];
+        var chord = (KeyChord)KeyStringParser.Parse("alt+shift+plus", c => c == '+' ? (short)0x01BB : (short)-1)[0];
 
         Assert.AreEqual(0xBB, chord.Vk);
         Assert.AreSequenceEqual(new ushort[] { 0x12, 0x10 }, chord.Modifiers.ToArray());

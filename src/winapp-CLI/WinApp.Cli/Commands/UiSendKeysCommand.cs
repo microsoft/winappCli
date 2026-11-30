@@ -28,9 +28,11 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
     {
         Description = "Keys to send. Whitespace-separated tokens: named keys (down, enter, tab, esc, f5), " +
                       "punctuation keys (plus, minus, comma, period, slash, backslash, semicolon, quote, backtick, " +
-                      "lbracket, rbracket; OEM forms such as oem_plus and oem_1..oem_7), modifier combos " +
+                      "lbracket, rbracket), modifier combos " +
                       "(ctrl+shift+t, alt+f4, ctrl+comma), single punctuation characters in combos (ctrl+, or ctrl+/), " +
                       "raw virtual keys (vk=0x42), or literal text (hello). " +
+                      "Friendly punctuation follows the keyboard layout. OEM aliases like oem_plus and oem_1..oem_7 " +
+                      "select fixed virtual keys with only the modifiers you specify. " +
                       "Hold capslock or insert for screen-reader commands (ctrl+capslock+f12 toggles Narrator " +
                       "developer mode); these require --via send-input. " +
                       "Use text=<literal> to type a single value verbatim when it would otherwise be read as a key " +

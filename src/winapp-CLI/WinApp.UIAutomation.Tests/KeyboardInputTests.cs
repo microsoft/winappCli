@@ -59,7 +59,13 @@ public class KeyboardInputTests
     [TestMethod]
     public void BuildSendInputBatch_NamedPlusAndMinusUseOemKeysWithCorrectShiftState()
     {
-        var actions = KeyStringParser.Parse("ctrl+plus ctrl+minus");
+        short ScanUsPunctuation(char character) => character switch
+        {
+            '+' => 0x01BB,
+            '-' => 0xBD,
+            _ => -1,
+        };
+        var actions = KeyStringParser.Parse("ctrl+plus ctrl+minus", ScanUsPunctuation);
 
         var inputs = KeyboardInput.BuildSendInputBatch(actions, _ => 0);
 

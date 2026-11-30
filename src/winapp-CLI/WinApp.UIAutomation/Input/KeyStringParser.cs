@@ -90,42 +90,42 @@ public static class KeyStringParser
         ["f5"] = (0x74, false), ["f6"] = (0x75, false), ["f7"] = (0x76, false), ["f8"] = (0x77, false),
         ["f9"] = (0x78, false), ["f10"] = (0x79, false), ["f11"] = (0x7A, false), ["f12"] = (0x7B, false),
         ["f13"] = (0x7C, false), ["f14"] = (0x7D, false), ["f15"] = (0x7E, false), ["f16"] = (0x7F, false),
+
+        // Explicit OEM names identify a fixed virtual key without adding modifiers.
+        ["oem_semicolon"] = (0xBA, false), ["oem_1"] = (0xBA, false),
+        ["oem_plus"] = (0xBB, false),
+        ["oem_comma"] = (0xBC, false),
+        ["oem_minus"] = (0xBD, false),
+        ["oem_period"] = (0xBE, false),
+        ["oem_slash"] = (0xBF, false), ["oem_2"] = (0xBF, false),
+        ["oem_backtick"] = (0xC0, false), ["oem_3"] = (0xC0, false),
+        ["oem_lbracket"] = (0xDB, false), ["oem_4"] = (0xDB, false),
+        ["oem_backslash"] = (0xDC, false), ["oem_5"] = (0xDC, false),
+        ["oem_rbracket"] = (0xDD, false), ["oem_6"] = (0xDD, false),
+        ["oem_quote"] = (0xDE, false), ["oem_7"] = (0xDE, false),
     };
 
-    // Friendly punctuation names and Win32 VK_OEM_* synonyms. These are physical OEM-key virtual
-    // keys rather than numpad VK_ADD/VK_SUBTRACT. A plus sign needs Shift on the OEM_PLUS key on the
-    // standard Windows keyboard layout; the other friendly aliases below name the unshifted symbol.
-    private readonly record struct PunctuationKey(ushort Vk, bool RequiresShift);
-
-    private static readonly Dictionary<string, PunctuationKey> PunctuationKeys = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, char> PunctuationCharacters = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["semicolon"] = new(0xBA, false), ["oem_semicolon"] = new(0xBA, false), ["oem_1"] = new(0xBA, false),
-        ["plus"] = new(0xBB, true), ["oem_plus"] = new(0xBB, true),
-        ["comma"] = new(0xBC, false), ["oem_comma"] = new(0xBC, false),
-        ["minus"] = new(0xBD, false), ["oem_minus"] = new(0xBD, false),
-        ["period"] = new(0xBE, false), ["oem_period"] = new(0xBE, false),
-        ["slash"] = new(0xBF, false), ["oem_slash"] = new(0xBF, false), ["oem_2"] = new(0xBF, false),
-        ["backtick"] = new(0xC0, false), ["oem_backtick"] = new(0xC0, false), ["oem_3"] = new(0xC0, false),
-        ["lbracket"] = new(0xDB, false), ["oem_lbracket"] = new(0xDB, false), ["oem_4"] = new(0xDB, false),
-        ["backslash"] = new(0xDC, false), ["oem_backslash"] = new(0xDC, false), ["oem_5"] = new(0xDC, false),
-        ["rbracket"] = new(0xDD, false), ["oem_rbracket"] = new(0xDD, false), ["oem_6"] = new(0xDD, false),
-        ["quote"] = new(0xDE, false), ["oem_quote"] = new(0xDE, false), ["oem_7"] = new(0xDE, false),
+        ["semicolon"] = ';', ["plus"] = '+', ["comma"] = ',', ["minus"] = '-',
+        ["period"] = '.', ["slash"] = '/', ["backtick"] = '`', ["lbracket"] = '[',
+        ["backslash"] = '\\', ["rbracket"] = ']', ["quote"] = '\'',
     };
 
     private static readonly Dictionary<string, string> PunctuationHints = new(StringComparer.OrdinalIgnoreCase)
     {
         ["dot"] = "Use 'period' (or '.') for the period key.",
-        ["colon"] = "Use 'semicolon' (or 'oem_1') and add shift if you mean ':'.",
-        ["question"] = "Use 'slash' (or 'oem_2') and add shift if you mean '?'.",
-        ["questionmark"] = "Use 'slash' (or 'oem_2') and add shift if you mean '?'.",
-        ["grave"] = "Use 'backtick' (or 'oem_3') for '`'; add shift if you mean '~'.",
-        ["tilde"] = "Use 'backtick' (or 'oem_3') and add shift if you mean '~'.",
+        ["colon"] = "Use the single character ':' in the combo, or 'semicolon' for ';'.",
+        ["question"] = "Use '?' for a question mark, 'slash' for '/', or 'oem_2' for the fixed virtual key.",
+        ["questionmark"] = "Use '?' for a question mark, 'slash' for '/', or 'oem_2' for the fixed virtual key.",
+        ["grave"] = "Use 'backtick' for '`', or the single character '~' in the combo.",
+        ["tilde"] = "Use the single character '~' in the combo, or 'backtick' for '`'.",
         ["openbracket"] = "Use 'lbracket' (or '[').",
         ["leftbracket"] = "Use 'lbracket' (or '[').",
         ["closebracket"] = "Use 'rbracket' (or ']').",
         ["rightbracket"] = "Use 'rbracket' (or ']').",
-        ["pipe"] = "Use 'backslash' (or 'oem_5') and add shift if you mean '|'.",
-        ["underscore"] = "Use 'minus' (or 'oem_minus') and add shift if you mean '_'.",
+        ["pipe"] = "Use the single character '|' in the combo.",
+        ["underscore"] = "Use the single character '_' in the combo, or 'minus' for '-'.",
         ["apostrophe"] = "Use 'quote' (or the single character '\'').",
         ["equals"] = "Use the single character '=' for equals, or 'plus' for '+'.",
         ["equal"] = "Use the single character '=' for equals, or 'plus' for '+'.",
@@ -137,6 +137,9 @@ public static class KeyStringParser
     /// <exception cref="FormatException">A token uses the <c>vk=</c> form with an invalid value, or an
     /// unknown modifier/key name was used inside a <c>+</c> combo.</exception>
     public static IReadOnlyList<KeyAction> Parse(string keys)
+        => Parse(keys, global::Windows.Win32.PInvoke.VkKeyScan);
+
+    internal static IReadOnlyList<KeyAction> Parse(string keys, Func<char, short> scanCharacter)
     {
         if (string.IsNullOrWhiteSpace(keys))
         {
@@ -160,7 +163,7 @@ public static class KeyStringParser
             // Modifier combo, e.g. ctrl+shift+t. Only treated as a chord when the leading segments
             // are real modifiers, so literal tokens that merely contain '+' (e.g. "C++", "a+b") are
             // typed as text instead of throwing. (A bare "+" main key is supported via vk=.)
-            if (TryParseChord(token, out var chord))
+            if (TryParseChord(token, scanCharacter, out var chord))
             {
                 actions.Add(chord);
                 continue;
@@ -180,12 +183,10 @@ public static class KeyStringParser
                 continue;
             }
 
-            if (PunctuationKeys.TryGetValue(token, out var punctuation))
+            if (PunctuationCharacters.TryGetValue(token, out var punctuation))
             {
-                actions.Add(new KeyChord(
-                    punctuation.RequiresShift ? [VkShift] : [],
-                    punctuation.Vk,
-                    Extended: false));
+                var scan = ScanPunctuation(token, punctuation, scanCharacter);
+                actions.Add(new KeyChord(GetVkKeyScanModifiers(scan), (ushort)(scan & 0xFF), Extended: false));
                 continue;
             }
 
@@ -294,7 +295,7 @@ public static class KeyStringParser
     /// token clearly *is* a modifier combo but is malformed or names an unknown modifier or main key
     /// (e.g. <c>ctrl++a</c>, <c>ctrl+a+b</c>, <c>ctrl+bogus</c>).
     /// </summary>
-    private static bool TryParseChord(string token, out KeyChord chord)
+    private static bool TryParseChord(string token, Func<char, short> scanCharacter, out KeyChord chord)
     {
         chord = null!;
 
@@ -342,7 +343,7 @@ public static class KeyStringParser
         }
 
         var mainKey = parts[^1];
-        if (!TryResolveKey(mainKey, out var vk, out var extended, out var requiredModifiers))
+        if (!TryResolveKey(mainKey, scanCharacter, out var vk, out var extended, out var requiredModifiers))
         {
             var punctuationHint = GetPunctuationHint(mainKey);
             throw new FormatException(
@@ -364,6 +365,7 @@ public static class KeyStringParser
 
     private static bool TryResolveKey(
         string name,
+        Func<char, short> scanCharacter,
         out ushort vk,
         out bool extended,
         out IReadOnlyList<ushort> requiredModifiers)
@@ -383,18 +385,19 @@ public static class KeyStringParser
             return true;
         }
 
-        if (PunctuationKeys.TryGetValue(name, out var punctuation))
+        if (PunctuationCharacters.TryGetValue(name, out var punctuation))
         {
-            vk = punctuation.Vk;
+            var scan = ScanPunctuation(name, punctuation, scanCharacter);
+            vk = (ushort)(scan & 0xFF);
             extended = false;
-            requiredModifiers = punctuation.RequiresShift ? [VkShift] : [];
+            requiredModifiers = GetVkKeyScanModifiers(scan);
             return true;
         }
 
         // Single character: map to its virtual key via the active keyboard layout.
         if (name.Length == 1)
         {
-            short scan = global::Windows.Win32.PInvoke.VkKeyScan(name[0]);
+            short scan = scanCharacter(name[0]);
             if (scan != -1)
             {
                 vk = (ushort)(scan & 0xFF);
@@ -409,6 +412,18 @@ public static class KeyStringParser
         extended = false;
         requiredModifiers = [];
         return false;
+    }
+
+    private static short ScanPunctuation(string name, char punctuation, Func<char, short> scanCharacter)
+    {
+        var scan = scanCharacter(punctuation);
+        if (scan == -1)
+        {
+            throw new FormatException(
+                $"Key '{name}' has no keystroke on the active keyboard layout. Use an OEM alias or vk=0xNN for a specific virtual key.");
+        }
+
+        return scan;
     }
 
     private static List<ushort> GetVkKeyScanModifiers(short scan)

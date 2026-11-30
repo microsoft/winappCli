@@ -67,12 +67,12 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
-    public async Task SendKeys_PunctuationAliases_UseOemPlusAndMinusSemantics()
+    public async Task SendKeys_OemAliases_UseFixedVirtualKeysAndExplicitModifiers()
     {
         var command = GetRequiredService<UiSendKeysCommand>();
 
         var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["ctrl+plus ctrl+minus", "-a", "TestApp"]);
+            ["ctrl+shift+oem_plus ctrl+oem_minus", "-a", "TestApp"]);
 
         Assert.AreEqual(0, exitCode);
         Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count);
