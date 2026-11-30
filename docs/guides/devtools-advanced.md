@@ -356,12 +356,12 @@ winapp devtools call Binding.writeSource handle=123 prop=Text value="Draft" -a 1
 - `Binding.install` replaces the property's binding with a new `{Binding}` on the
   DataContext. Use it to switch an `{x:Bind}` property to `{Binding}`; the app's compiled
   bindings can still overwrite the property when they next update. Converter, source and
-  other options are not kept; `warning` lists them. A path that reads a password, or whose
-  value prints one (such as a record with a `Password` member, a list of such records, or
-  a dictionary with a `Password` key, including one entry of it like `Pairs[0].Value`),
-  fails with `refused-secret`. DevTools puts the
-  previous value back when it can; the message says if it couldn't, or if it had to
-  refresh the page's compiled bindings to do it.
+  other options are not kept; `warning` lists them. It takes property paths only, such as
+  `Account.Name`; an indexed path like `Items[0]` fails with `bad-path`. A path that reads
+  a password, or whose value prints one (such as a record with a `Password` member, a list
+  of such records, or a dictionary with a `Password` key), fails with `refused-secret`.
+  DevTools puts the previous value back when it can; the message says if it couldn't, or
+  if it had to refresh the page's compiled bindings to do it.
 - `Binding.writeSource` writes through a TwoWay `{Binding}` to its source and keeps the
   binding. It needs the managed agent, which `winapp run --devtools on` and
   `winapp devtools attach` load into a .NET app. It has no `undo`: by the time you undo,
@@ -386,8 +386,9 @@ app's data:
 ```
 
 In a .NET app with the managed agent, replacing an app binding or `{x:Bind}` saves it
-first, so `undo` ends with `Binding.restore`. A later `Binding.capture` doesn't replace what
-the edit saved. For `{x:Bind}` it passes `confirmOwnerRebind`, which refreshes every
+first, so `undo` ends with `Binding.restore`, which puts that saved binding back. A later
+`Binding.capture` doesn't replace it. For `{x:Bind}` it passes `confirmOwnerRebind`, which
+refreshes every
 compiled binding on the owner. When nothing can be put back exactly (no managed agent, or a
 brush with partial opacity), `undo` is empty and `undoReason` says why. Changes apply to the
 running app only; your .xaml is unchanged.

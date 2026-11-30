@@ -1382,6 +1382,14 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
         secret.Find(L"error")->Find(L"data") && secret.Find(L"error")->Find(L"data")->GetString(L"token")==L"refused-secret" &&
         diagnostics.text.text==beforeSecret,
         "Binding.install refuses a path that reads a secret before touching the property, with its own token");
+    for (const wchar_t* indexed : {L"Pairs[0].Value", L"Accounts[0].Pairs[1].Value", L"Items[0]"}) {
+        DevToolsJson refusedIndexer;
+        DevToolsJsonParse(HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Binding.install\","
+            L"\"params\":{\"handle\":\""+handle+L"\",\"prop\":\"Text\",\"path\":\""+indexed+L"\"}}")),refusedIndexer);
+        check(refusedIndexer.Find(L"error") && refusedIndexer.Find(L"error")->Find(L"data") &&
+            refusedIndexer.Find(L"error")->Find(L"data")->GetString(L"token")==L"bad-path" && diagnostics.text.text==beforeSecret,
+            "Binding.install refuses an indexed path, whose entries DevTools can't check for a password, before touching the property");
+    }
 
     DevToolsJson listed;
     DevToolsJsonParse(HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Resource.list\","
@@ -1573,7 +1581,7 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         diagnostics.text.text=L"Hello";
         g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ diagnostics.text.text=L"Login { User = ada, Password = hunter2 }"; };
         g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-2\"}";
-        auto leak=callAgent(L"Binding.install",target+L",\"path\":\"Logins[0]\"");
+        auto leak=callAgent(L"Binding.install",target+L",\"path\":\"CurrentLogin\"");
         check(token(leak)==L"refused-secret" && leak.Find(L"error")->Find(L"data")->GetBool(L"restored",false) &&
             diagnostics.text.text==L"Hello" && leak.Find(L"error")->GetString(L"message").find(L"hunter2")==std::wstring::npos &&
             agent.Ops().empty(),
@@ -1635,6 +1643,14 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         tree.bound=false;
     }
     {
+        // The protocol's restore asks for the original a protocol edit saved; the in-app window's own "restore" doesn't.
+        FakeBindingAgent agent([](const std::wstring&) -> std::wstring { return L"{\"state\":\"restored\"}"; });
+        callAgent(L"Binding.restore",target);
+        callAgent(L"Binding.restore",target+L",\"confirmOwnerRebind\":true");
+        check(agent.Ops()==std::vector<std::wstring>{L"restoreoriginal",L"restoreoriginalconfirmed"},
+            "Binding.restore uses the protocol's restore of a saved original, leaving the window's restore as on main");
+    }
+    {
         // An earlier edit already holds the app's original: a failed second edit must not let go of it.
         FakeBindingAgent agent([](const std::wstring& op) -> std::wstring {
             if(op==L"captureoriginal") return L"{\"state\":\"captured\",\"restoreKind\":\"binding\",\"heldOriginal\":\"True\"}";
@@ -1653,7 +1669,7 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         diagnostics.text.text=L"Hello"; tree.local=true; tree.failClear=true;
         g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ diagnostics.text.text=L"Login { User = ada, Password = hunter2 }"; };
         g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-3\"}";
-        auto stuck=callAgent(L"Binding.install",target+L",\"path\":\"Logins[0]\"");
+        auto stuck=callAgent(L"Binding.install",target+L",\"path\":\"CurrentLogin\"");
         check(token(stuck)==L"refused-secret" && !stuck.Find(L"error")->Find(L"data")->GetBool(L"restored",true) &&
             stuck.Find(L"error")->GetString(L"message").find(L"still in place")!=std::wstring::npos,
             "a rollback whose clear fails says the new value is still in place, not that it was cleared");

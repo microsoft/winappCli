@@ -418,7 +418,7 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
                                L"bad-args");
         const wchar_t* op = m == L"Binding.diagnose" ? L"diagnose"
                           : m == L"Binding.capture"  ? L"capture"
-                          : m == L"Binding.restore"  ? (p.GetBool(L"confirmOwnerRebind", false) ? L"restoreconfirmed" : L"restore")
+                          : m == L"Binding.restore"  ? (p.GetBool(L"confirmOwnerRebind", false) ? L"restoreoriginalconfirmed" : L"restoreoriginal")
                                                      : L"clear";
         std::wstring reply = CmdBindingOp(wire, op, prop);
         if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);

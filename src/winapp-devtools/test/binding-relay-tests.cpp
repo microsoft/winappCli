@@ -189,6 +189,8 @@ static void Test_OnlyBindingOpsAreSendable()
     Check(DevToolsBindingRelay_IsAllowedOp(L"capture"),  "capture is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"restore"),  "restore is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"restoreconfirmed"), "explicit owner-wide restore is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"restoreoriginal") && DevToolsBindingRelay_IsAllowedOp(L"restoreoriginalconfirmed"),
+          "the protocol's restore of a saved original is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"clear"),    "clear is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"writesource"), "writesource is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"captureoriginal"), "captureoriginal (an edit holding the binding it replaces) is allowed");

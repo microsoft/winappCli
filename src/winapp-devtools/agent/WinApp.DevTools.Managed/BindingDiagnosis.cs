@@ -105,8 +105,11 @@ internal static class BindingDiagnosis
         "captureoriginal" => Capture(element, prop, authored, hold: true),
         // The edit that held an original did not happen, so nothing is left for Binding.restore to put back.
         "releaseoriginal" => ReleaseOriginal(element, prop),
-        "restore" => Restore(element, prop, authored, false),
-        "restoreconfirmed" => Restore(element, prop, authored, true),
+        "restore" => Restore(element, prop, authored, false, preferHeld: false),
+        "restoreconfirmed" => Restore(element, prop, authored, true, preferHeld: false),
+        // The protocol's Binding.restore and rollback: the original a protocol edit saved, if any, before a capture.
+        "restoreoriginal" => Restore(element, prop, authored, false, preferHeld: true),
+        "restoreoriginalconfirmed" => Restore(element, prop, authored, true, preferHeld: true),
         "clear" => Clear(element, prop),
         // Native DevToolsBindingInstall owns grafting. For writesource, authored carries the value instead of markup.
         "writesource" => WriteSource(element, prop, authored),
@@ -196,21 +199,6 @@ internal static class BindingDiagnosis
         return held is not string && (DevToolsSecrets.HoldsSecret(held?.GetType()) || DevToolsSecrets.HoldsSecretEntry(held));
     }
 
-    // The object a dotted path of properties reaches, or null when a step is missing or throws.
-    private static object? ReadSimplePath(object? source, string path, string kind)
-    {
-        var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.FlattenHierarchy |
-            (kind == "{x:Bind}" ? BindingFlags.NonPublic : 0);
-        object? current = source;
-        foreach (string seg in path.Length == 0 ? [] : path.Split('.'))
-        {
-            if (current is null) return null;
-            try { current = current.GetType().GetProperty(seg, flags)?.GetValue(current); }
-            catch (Exception ex) when (ex is TargetInvocationException or MethodAccessException or ArgumentException or AmbiguousMatchException) { return null; }
-        }
-        return current;
-    }
-
     private static string DiagnoseCompiledBinding(FrameworkElement element, DependencyProperty dp, string prop, string path, string authored)
     {
         if (!IsSimplePath(path))
@@ -237,17 +225,7 @@ internal static class BindingDiagnosis
         Type targetType, string prop, Func<object?> readTarget, IValueConverter? converter = null,
         object? converterParameter = null, string converterLanguage = "", string updateSourceTrigger = "Unknown")
     {
-        if (!IsSimplePath(path))
-        {
-            // An indexer is not walked, but what it indexes is: an entry of a list keyed "...Password" (Pairs[0].Value)
-            // is a secret whatever its target shows, so the answer says so.
-            int bracket = path.IndexOf('[');
-            string prefix = bracket < 0 ? "" : path[..bracket].TrimEnd('.');
-            bool secretPrefix = bracket >= 0 && (prefix.Length == 0 || IsSimplePath(prefix)) &&
-                DevToolsSecrets.HoldsSecretEntry(ReadSimplePath(source, prefix, kind), keysOnly: true);
-            string unsupported = UnsupportedPath(path, kind);
-            return secretPrefix ? unsupported[..^1] + ",\"redacted\":true}" : unsupported;
-        }
+        if (!IsSimplePath(path)) return UnsupportedPath(path, kind);
 
         object? current = source;
         // A Nullable<T> member boxes to T or null, so its Value and HasValue are answered from the declared type.
@@ -374,9 +352,9 @@ internal static class BindingDiagnosis
         if (dp is null) return Unavailable("'" + prop + "' is not a dependency property");
 
         var sb = new StringBuilder("{\"state\":\"captured\"");
-        if (Captured.TryGetHeld(element, prop, out BindingBase? held))
+        if (hold && Captured.TryGetHeld(element, prop, out BindingBase? held))
         {
-            // An earlier DevTools edit saved the original; keep it, so restoring still undoes that edit too.
+            // An earlier protocol edit saved the original; keep it, so its undo still puts that one back.
             Field(sb, "restoreKind", held is null ? "rebind" : "binding");
             Field(sb, "restoreScope", held is null ? "owner" : "element-property");
             if (held is Binding original)
@@ -432,7 +410,7 @@ internal static class BindingDiagnosis
         return "{\"state\":\"released\"}";
     }
 
-    private static string Restore(FrameworkElement element, string prop, string authored, bool confirmOwnerRebind)
+    private static string Restore(FrameworkElement element, string prop, string authored, bool confirmOwnerRebind, bool preferHeld)
     {
         BindingBase? saved = null;
         DependencyProperty? dp = FindDp(element, prop);
@@ -441,8 +419,9 @@ internal static class BindingDiagnosis
         var sb = new StringBuilder("{\"state\":\"restored\"");
         Field(sb, "before", Str(element.GetValue(dp)));
 
-        // The original a DevTools edit held wins over any later capture; it is released once it is back.
-        bool held = Captured.TryGetHeld(element, prop, out BindingBase? original);
+        // For the protocol, the original a protocol edit held wins over any capture; it is released once it is back.
+        BindingBase? original = null;
+        bool held = preferHeld && Captured.TryGetHeld(element, prop, out original);
         if (held && original is null)
         {
             CompiledOwner? compiledOwner;

@@ -367,7 +367,7 @@ static DevToolsRollback RollBackEdit(unsigned long long wire, const std::wstring
         }
         case DevToolsPriorKind::Binding:
             if (prior.captured)
-                out.restored = DevToolsJsonParse(CmdBindingOp(wire, L"restore", prop), answer) && answer.IsObject() &&
+                out.restored = DevToolsJsonParse(CmdBindingOp(wire, L"restoreoriginal", prop), answer) && answer.IsObject() &&
                                answer.GetString(L"state") == L"restored";
             break;
         default:
@@ -380,7 +380,7 @@ static DevToolsRollback RollBackEdit(unsigned long long wire, const std::wstring
             return RestorePriorLocalValue(ih, FindPropIndex(ih, prop), local);
         });
     if (prior.kind == DevToolsPriorKind::XBind && prior.captured && !out.restored)
-        out.restored = out.ownerRefreshed = DevToolsJsonParse(CmdBindingOp(wire, L"restoreconfirmed", prop), answer) &&
+        out.restored = out.ownerRefreshed = DevToolsJsonParse(CmdBindingOp(wire, L"restoreoriginalconfirmed", prop), answer) &&
                                             answer.IsObject() && answer.GetString(L"ownerUpdated") == L"True";
     // Back as it was: the saved original has nothing left to undo. Otherwise Binding.restore may still need it.
     if (out.restored) ReleaseHeldOriginal(wire, prop, prior);
@@ -566,6 +566,10 @@ static std::wstring RpcBindingInstall(DevToolsConn* conn, const std::wstring& id
     if (path.empty()) return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"path is required.", L"bad-args");
     if (const std::wstring why = DevToolsPathSyntax_Reason(path); !why.empty())
         return DevToolsRpcError(id, DevToolsErr::InvalidParams, why, L"bad-path");
+    // An indexer can reach entries DevTools can't check for a password, so only property paths are installed.
+    if (path.find(L'[') != std::wstring::npos)
+        return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"Binding.install takes property paths only, such as "
+            L"Account.Name. An indexed path like '" + path + L"' isn't supported.", L"bad-path");
     if (mode.empty())
         return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"mode must be OneWay, OneTime or TwoWay.", L"bad-args");
     if (DevToolsPathNamesSecret(path))
