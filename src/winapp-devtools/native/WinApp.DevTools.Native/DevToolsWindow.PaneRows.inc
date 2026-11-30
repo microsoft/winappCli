@@ -111,22 +111,15 @@ struct CommentBoxSaved {
 static std::map<InstanceHandle, std::wstring> g_commentDrafts; // unsaved text, per element
 static winrt::weak_ref<DevToolsXC::TextBox> g_commentBox;
 static std::shared_ptr<CommentBoxSaved> g_commentBoxSaved; // what the live box last loaded or saved
+static std::function<void(bool)> g_presentCommentBox;
 
-// Each property is its own named row so filtering, virtualization, and per-row actions can target one element.
-static std::wstring BuildPropsFragment(const std::wstring& type, const std::wstring& name,
-                                       const std::wstring& label, const std::wstring& breadcrumb,
-                                       const std::wstring& sourceUri, unsigned int sourceLine,
-                                       const std::vector<DevToolsCardRow>& rows,
-                                       const std::wstring& authoredState,
-                                       const std::wstring& authoredXaml,
-                                       const DevToolsWindowLayout* layout)
+// The source line: the file, its Open, Show in File Explorer and Copy path actions, and the authored XAML. Empty when
+// the element has neither a source location nor authored XAML.
+static std::wstring BuildSourceSection(const std::wstring& sourceUri, unsigned int sourceLine,
+                                       const std::wstring& authoredState, const std::wstring& authoredXaml)
 {
-    // The title, the breadcrumb and the Comment button live in the shell's details header, which does not scroll.
-    (void)type; (void)name; (void)label; (void)breadcrumb;
+    const bool csharp = authoredState == L"csharp";
     std::wstring m;
-    m += L"<StackPanel xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\""
-         L" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" Spacing=\"10\""
-         L" AutomationProperties.AutomationId=\"WinAppDevToolsProps\">";
     // Show a source link only with actual XBF/source instrumentation and a file resolved under
     // the configured source root. Environment delivery is the host's responsibility.
     // The file, its actions and the authored XAML come from one source lookup, so they share one Source expander.
@@ -171,11 +164,14 @@ static std::wstring BuildPropsFragment(const std::wstring& type, const std::wstr
     const std::wstring sourceIcon = L"<FontIcon Glyph=\"&#xE8A5;\" FontSize=\"12\" VerticalAlignment=\"Center\"" DT_FG_SECONDARY L"/>";
     if (!authoredXaml.empty()) {
         const bool likely = authoredState == L"likely";
-        const std::wstring note = likely
+        const std::wstring note = csharp
+            ? L"C# on disk at the Reactor call site that created this element. The running app may differ after a rebuild or hot reload."
+            : likely
             ? L"Likely source: unique line and identity match; compiled identity and line preservation are unverified."
             : L"Read from the file on disk. The running app may differ after a rebuild or hot reload.";
         m += L"<Expander x:Name=\"AxmlToggle\" HorizontalAlignment=\"Stretch\""
-             L" HorizontalContentAlignment=\"Stretch\" AutomationProperties.Name=\"Source XAML\""
+             L" HorizontalContentAlignment=\"Stretch\" AutomationProperties.Name=\"" +
+             std::wstring(csharp ? L"C# source" : L"Source XAML") + L"\""
              L" AutomationProperties.AutomationId=\"WinAppDevToolsAuthoredXamlToggle\" IsExpanded=\"" +
              std::wstring(g_axmlExpanded ? L"True" : L"False") + L"\"><Expander.Header>";
         m += L"<Grid ColumnSpacing=\"8\"><Grid.ColumnDefinitions><ColumnDefinition Width=\"Auto\"/>"
@@ -186,7 +182,7 @@ static std::wstring BuildPropsFragment(const std::wstring& type, const std::wstr
              L" BorderBrush=\"{ThemeResource ControlStrokeColorDefaultBrush}\""
              L" Background=\"{ThemeResource ControlFillColorSecondaryBrush}\""
              L" ToolTipService.ToolTip=\"" + DevToolsXmlEscape(note) + L"\">";
-        m += L"<TextBlock Text=\"" + std::wstring(likely ? L"likely match" : L"on disk") + L"\" FontSize=\"11\""
+        m += L"<TextBlock Text=\"" + std::wstring(csharp ? L"C# on disk" : likely ? L"likely match" : L"on disk") + L"\" FontSize=\"11\""
              DT_FG_SECONDARY L" AutomationProperties.HelpText=\"" + DevToolsXmlEscape(note) + L"\""
              L" AutomationProperties.AutomationId=\"WinAppDevToolsSourceNote\"/></Border>";
         m += L"</Grid></Expander.Header>";
@@ -200,6 +196,60 @@ static std::wstring BuildPropsFragment(const std::wstring& type, const std::wstr
              L"<ColumnDefinition Width=\"*\"/></Grid.ColumnDefinitions>" + sourceIcon + sourceText + L"</Grid>";
     }
     if (!sourceStatus.empty()) m += sourceStatus + L"</StackPanel>";
+    return m;
+}
+
+// Why the x:Bind and resource sources of an element's properties can't be shown, or empty when they can.
+static std::wstring AuthoredUnavailableReason(const std::wstring& sourceUri, const std::wstring& authoredState)
+{
+    // A Reactor element's C# is its authored source.
+    if (authoredState == L"available" || authoredState == L"csharp") return std::wstring();
+    // Framework source with no readable app declaration is not missing app instrumentation.
+    // Do not recommend changing a correct build for that case.
+    const bool frameworkDeclared = !sourceUri.empty() && !DevToolsAppXaml_IsAppAuthored(sourceUri);
+    if (frameworkDeclared)
+        return SourceFileName(sourceUri) + L" is framework XAML, not your app's, so there is no authored "
+               L"source to read for this element. Authored values ({x:Bind}, {ThemeResource}) are shown "
+               L"for elements your app declares.";
+    if (authoredState == L"noSourceInfo" && g_jmxSrcSeen > 0)
+        // Instrumentation demonstrably works in this process -- g_jmxSrcSeen counts nodes that DID report
+        // a source URI -- so the build and the launch are not the cause and must not be named as one.
+        return L"The runtime reported no XAML source location for this element, so its authored values "
+               L"can't be shown. Other elements in this app do report one, so the build and the launch are "
+               L"fine. An element created from a template or in code simply has no authored line.";
+    if (authoredState == L"noSourceInfo")
+        return L"XAML source info isn't available in this process, so authored values "
+               L"({x:Bind}, {ThemeResource}) can't be shown. Either the build carries no XBF line info "
+               L"(Debug bakes it in; a Release build needs -p:DisableXbfLineInfo=false), or this launch "
+               L"couldn't deliver ENABLE_XAML_DIAGNOSTICS_SOURCE_INFO. winapp warns when that is the reason.";
+    if (authoredState == L"noFile")
+        return L"The app's XAML source file couldn't be opened, so authored values "
+               L"({x:Bind}, {ThemeResource}) can't be shown. A value an {x:Bind} sets appears as Local.";
+    if (authoredState == L"stale")
+        return L"The source on disk changed after the captured build or source snapshot. "
+               L"Authored values are hidden because the running app's source identity is no longer verified.";
+    if (authoredState == L"unavailable")
+        return L"The source coordinates and element identity do not identify one XAML declaration. "
+               L"Authored values are hidden rather than attributed to a different element.";
+    if (authoredState == L"unverifiedBuild")
+        return L"The compiler output, original source and deployed XAML could not be verified together. "
+               L"Check the original XAML before editing; rebuilding alone does not verify the column mapping.";
+    if (authoredState == L"likely")
+        return L"The likely declaration is shown for review, but its authored values are not treated as verified runtime properties.";
+    return L"Authored values ({x:Bind}, {ThemeResource}) can't be shown for this element.";
+}
+
+// The details pane, built once per window and updated in place for each selection (ShowPropsForNode). Sections an
+// element doesn't have start collapsed. Each property is its own row in the ItemsRepeater, so filtering,
+// virtualization and per-row actions can target one property.
+static std::wstring BuildPaneShell()
+{
+    // The title, the breadcrumb and the Comment button live in the shell's details header, which does not scroll.
+    std::wstring m;
+    m += L"<StackPanel xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\""
+         L" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" Spacing=\"10\""
+         L" AutomationProperties.AutomationId=\"WinAppDevToolsProps\">";
+    m += L"<StackPanel x:Name=\"SourceSlot\" Visibility=\"Collapsed\"/>";
     if (g_ctx.writeFn) {
         m += L"<StackPanel x:Name=\"AddCommentBox\" Visibility=\"Collapsed\" Spacing=\"6\">"
              L"<TextBox x:Name=\"AddCommentText\" AcceptsReturn=\"True\" TextWrapping=\"Wrap\" MinHeight=\"56\" MaxHeight=\"120\""
@@ -209,7 +259,7 @@ static std::wstring BuildPropsFragment(const std::wstring& type, const std::wstr
              L" Style=\"{StaticResource CaptionTextBlockStyle}\" TextWrapping=\"Wrap\""
              DT_FG_SECONDARY L" AutomationProperties.LiveSetting=\"Polite\""
              L" AutomationProperties.AutomationId=\"WinAppDevToolsAddCommentStatus\"/></StackPanel>";
-        // The element's open comment. WireAddComment fills the card and swaps it with the box while editing.
+        // The element's open comment. PresentCommentBox fills the card and swaps it with the box while editing.
         m += L"<Border x:Name=\"CommentCard\" Visibility=\"Collapsed\" Padding=\"12,10\" CornerRadius=\"6\" BorderThickness=\"1\""
              L" BorderBrush=\"{ThemeResource CardStrokeColorDefaultBrush}\""
              L" Background=\"{ThemeResource CardBackgroundFillColorDefaultBrush}\""
@@ -235,66 +285,32 @@ static std::wstring BuildPropsFragment(const std::wstring& type, const std::wstr
              L"<TextBlock Text=\"Resolve\" FontSize=\"12\"/></StackPanel></Button>"
              L"</Grid></Border>";
     }
-    if (rows.empty()) {
-        m += L"<TextBlock Text=\"(no curated properties)\" Foreground=\"{ThemeResource TextFillColorTertiaryBrush}\"/>";
-        if (layout && (layout->haveDesired || layout->haveRender || layout->haveOffset)) m += BuildLayoutDisclosure(*layout, rows);
-        m += L"</StackPanel>";
-        return m;
-    }
-
-    if (authoredState != L"available") {
-        // Framework source with no readable app declaration is not missing app instrumentation.
-            // Do not recommend changing a correct build for that case.
-        const bool frameworkDeclared = !sourceUri.empty() && !DevToolsAppXaml_IsAppAuthored(sourceUri);
-        std::wstring why;
-        if (frameworkDeclared) {
-            why = SourceFileName(sourceUri) + L" is framework XAML, not your app's, so there is no authored "
-                  L"source to read for this element. Authored values ({x:Bind}, {ThemeResource}) are shown "
-                  L"for elements your app declares.";
-        } else if (authoredState == L"noSourceInfo" && g_jmxSrcSeen > 0) {
-            // Instrumentation demonstrably works in this process -- g_jmxSrcSeen counts nodes that DID report
-            // a source URI -- so the build and the launch are not the cause and must not be named as one.
-            why = L"The runtime reported no XAML source location for this element, so its authored values "
-                  L"can't be shown. Other elements in this app do report one, so the build and the launch are "
-                  L"fine. An element created from a template or in code simply has no authored line.";
-        } else if (authoredState == L"noSourceInfo") {
-            why = L"XAML source info isn't available in this process, so authored values "
-                  L"({x:Bind}, {ThemeResource}) can't be shown. Either the build carries no XBF line info "
-                  L"(Debug bakes it in; a Release build needs -p:DisableXbfLineInfo=false), or this launch "
-                  L"couldn't deliver ENABLE_XAML_DIAGNOSTICS_SOURCE_INFO. winapp warns when that is the reason.";
-        } else if (authoredState == L"noFile") {
-            why = L"The app's XAML source file couldn't be opened, so authored values "
-                  L"({x:Bind}, {ThemeResource}) can't be shown. A value an {x:Bind} sets appears as Local.";
-        } else if (authoredState == L"stale") {
-            why = L"The source on disk changed after the captured build or source snapshot. "
-                  L"Authored values are hidden because the running app's source identity is no longer verified.";
-        } else if (authoredState == L"unavailable") {
-            why = L"The source coordinates and element identity do not identify one XAML declaration. "
-                  L"Authored values are hidden rather than attributed to a different element.";
-        } else if (authoredState == L"unverifiedBuild") {
-            why = L"The compiler output, original source and deployed XAML could not be verified together. "
-                  L"Check the original XAML before editing; rebuilding alone does not verify the column mapping.";
-        } else if (authoredState == L"likely") {
-            why = L"The likely declaration is shown for review, but its authored values are not treated as verified runtime properties.";
-        } else {
-            why = L"Authored values ({x:Bind}, {ThemeResource}) can't be shown for this element.";
-        }
-        // One line in the header; the full reason is on hover and for screen readers. It names what is missing, so a
-        // Local value set by a compiled binding is not read as a plain literal.
-        m += L"<TextBlock Text=\"x:Bind and resource sources not shown (why?)\" FontSize=\"11\" TextWrapping=\"NoWrap\""
-             L" TextTrimming=\"CharacterEllipsis\" Margin=\"0,0,0,2\""
-             L" ToolTipService.ToolTip=\"" + DevToolsXmlEscape(why) + L"\""
-             DT_FG_SECONDARY
-             L" AutomationProperties.Name=\"x:Bind and resource sources not shown\""
-             L" AutomationProperties.HelpText=\"" + DevToolsXmlEscape(why) + L"\""
-             L" AutomationProperties.AutomationId=\"WinAppDevToolsAuthoredUnavailable\"/>";
-    }
-    if (layout && (layout->haveDesired || layout->haveRender || layout->haveOffset)) m += BuildLayoutDisclosure(*layout, rows);
-
-    // Property toolbar: the filter box, with the Computed | Set choice to its right. ApplyPropViewSelection
-    // rebuilds this fragment, so the selector's IsSelected state comes from the current view.
+    m += L"<TextBlock x:Name=\"NoProps\" Visibility=\"Collapsed\" Text=\"(no curated properties)\""
+         L" Foreground=\"{ThemeResource TextFillColorTertiaryBrush}\"/>";
+    // LabeledBy / DescribedBy / FlowsTo / FlowsFrom / XYFocus* edges from and to this element, above the (long)
+    // Reactor component section so they stay in view. Pending ones arrive later from the agent.
+    m += L"<StackPanel x:Name=\"ReferencesSlot\" Visibility=\"Collapsed\"/>";
+    m += L"<StackPanel x:Name=\"PendingReferences\"/>";
+    // A Reactor element: the component that renders it (props, state, contexts, handlers), filled in after load.
+    m += L"<StackPanel x:Name=\"ReactorSection\" Visibility=\"Collapsed\" Spacing=\"4\" Margin=\"0,8,0,0\""
+         L" AutomationProperties.AutomationId=\"WinAppDevToolsReactorSection\">";
+    m += L"<TextBlock Text=\"Reactor component\" Style=\"{StaticResource CaptionTextBlockStyle}\""
+         L" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\"/>";
+    m += L"<StackPanel x:Name=\"ReactorSectionBody\" Spacing=\"4\"><TextBlock x:Name=\"ReactorReading\" Text=\"Reading the component\u2026\" FontSize=\"12\""
+         L" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\"/></StackPanel></StackPanel>";
+    // One line in the header; the full reason is on hover and for screen readers. It names what is missing, so a
+    // Local value set by a compiled binding is not read as a plain literal. ShowPropsForNode sets the reason.
+    m += L"<TextBlock x:Name=\"AuthoredUnavailable\" Visibility=\"Collapsed\""
+         L" Text=\"x:Bind and resource sources not shown (why?)\" FontSize=\"11\" TextWrapping=\"NoWrap\""
+         L" TextTrimming=\"CharacterEllipsis\" Margin=\"0,0,0,2\""
+         DT_FG_SECONDARY
+         L" AutomationProperties.Name=\"x:Bind and resource sources not shown\""
+         L" AutomationProperties.AutomationId=\"WinAppDevToolsAuthoredUnavailable\"/>";
+    m += BuildLayoutDisclosure();
+    // Property toolbar: the filter box, with the Computed | Set choice to its right. The selector keeps the view
+    // across selections; it starts on the current one.
     const bool setView = ShowingSetView();
-    m += L"<Grid ColumnSpacing=\"8\" Margin=\"0,2,0,0\"><Grid.ColumnDefinitions>"
+    m += L"<Grid x:Name=\"PropToolbar\" ColumnSpacing=\"8\" Margin=\"0,2,0,0\"><Grid.ColumnDefinitions>"
          L"<ColumnDefinition Width=\"*\"/><ColumnDefinition Width=\"Auto\"/>"
          L"</Grid.ColumnDefinitions>";
     m += L"<TextBox x:Name=\"PropFilter\" MinHeight=\"32\" VerticalAlignment=\"Center\""
@@ -336,16 +352,14 @@ static std::wstring BuildPropsFragment(const std::wstring& type, const std::wstr
          L"</HyperlinkButton>";
     m += L"</StackPanel></Border>";
 
-    if (!setView) {
-        m += L"<HyperlinkButton x:Name=\"PropShowAll\" Padding=\"0\" Margin=\"0,4,0,0\" FontSize=\"12\""
-             L" AutomationProperties.AutomationId=\"WinAppDevToolsPropShowAll\""
-             L" AutomationProperties.Name=\"Toggle the full property list\">";
-        m += L"<TextBlock x:Name=\"PropShowAllLbl\" FontSize=\"12\" Text=\"" +
-             DevToolsXmlEscape(PropShowAllLabel(rows)) + L"\""
-             L" AutomationProperties.AutomationId=\"WinAppDevToolsPropShowAllLabel\""
-             L" AutomationProperties.AccessibilityView=\"Raw\"/>";
-        m += L"</HyperlinkButton>";
-    }
+    // Computed view only.
+    m += L"<HyperlinkButton x:Name=\"PropShowAll\" Visibility=\"Collapsed\" Padding=\"0\" Margin=\"0,4,0,0\" FontSize=\"12\""
+         L" AutomationProperties.AutomationId=\"WinAppDevToolsPropShowAll\""
+         L" AutomationProperties.Name=\"Toggle the full property list\">";
+    m += L"<TextBlock x:Name=\"PropShowAllLbl\" FontSize=\"12\""
+         L" AutomationProperties.AutomationId=\"WinAppDevToolsPropShowAllLabel\""
+         L" AutomationProperties.AccessibilityView=\"Raw\"/>";
+    m += L"</HyperlinkButton>";
     m += L"</StackPanel>";
     return m;
 }
@@ -384,6 +398,7 @@ static void StashCommentDraft()
 {
     auto box = g_commentBox.get();
     g_commentBox = nullptr;
+    g_presentCommentBox = nullptr;
     if (!box || !g_selWire) return;
     try {
         // A read-only box is mid-save: the writer already has this text, so it is not an unsaved draft.
@@ -445,21 +460,44 @@ static void ShowCommentDraftNotice(const wchar_t* text, const std::wstring& draf
 // arriving inside the window produce exactly one rebuild, once the app has settled.
 static const UINT_PTR kRefreshTimerId  = 0xD72; // unique on the inspector HWND (see kPlaceTimerId / kWatchTimerId)
 static const UINT     kRefreshDebounceMs = 250;
+// A tree that never settles (a list re-created on a timer) is followed at a steady pace instead of after every change:
+// at most one rebuild every two seconds, and none later than three seconds after the first change it shows. Each row
+// rebuild costs the app memory it does not give back, so a list that changes several times a second must not set
+// the pace.
+static const ULONGLONG kRefreshMinGapMs = 2000;
+static const ULONGLONG kRefreshMaxWaitMs = 3000;
+static ULONGLONG g_treeRefreshFirstPending = 0, g_treeRefreshLast = 0;
 static HWND Route1WindowHwnd();
+
+// When the live tree refresh runs, for a change at `now`: the debounce, held to the pace above.
+static ULONGLONG TreeRefreshDueAt(ULONGLONG now, ULONGLONG firstPending, ULONGLONG lastRefresh)
+{
+    ULONGLONG due = now + kRefreshDebounceMs;
+    if (lastRefresh) due = (std::max)(due, lastRefresh + kRefreshMinGapMs);
+    if (firstPending) due = (std::min)(due, firstPending + kRefreshMaxWaitMs);
+    return (std::max)(due, now);
+}
+
+// A new Reactor description changes which rows are the app's own; it is applied with the next paced refresh.
+static bool g_treeReclassifyPending = false;
 
 static VOID CALLBACK RefreshTimerProc(HWND hwnd, UINT, UINT_PTR id, DWORD)
 {
     KillTimer(hwnd, id);
-    RefreshTreeFromApp();
+    g_treeRefreshFirstPending = 0;
+    g_treeRefreshLast = GetTickCount64();
+    if (!g_treeReclassifyPending) { RefreshTreeFromApp(); return; }
+    g_treeReclassifyPending = false;
+    g_reclassifying = true;
+    struct Reset { ~Reset() { g_reclassifying = false; } } reset;
+    RefreshTreeFromApp(true);
 }
 
 static void ArmTreeRefresh()
 {
-    // Nothing rebuilds rows while the window is hidden. A rebuild allocates per-row sinks that are
-    // deliberately immortal (DevToolsSinkBase never frees), so letting a hidden window track every navigation the
-    // user makes with the inspector closed would grow the app for the life of the process -- the exact class
-    // of leak is about. The show path re-reads the tree before the window comes back on screen, so the
-    // work is deferred rather than dropped.
+    // Nothing rebuilds rows while the window is hidden, so a hidden window doesn't do tree work for every
+    // navigation the user makes with the inspector closed. The show path re-reads the tree before the window
+    // comes back on screen, so the work is deferred rather than dropped.
     if (g_route1WindowHidden) {
         DevToolsOverlayLog(L"route1.refresh NOT armed -- window is hidden; the tree is re-read on show");
         return;
@@ -471,7 +509,10 @@ static void ArmTreeRefresh()
     }
     // SetTimer returns 0 on failure. A refresh that never got scheduled must say so rather than leave the
     // window sitting on a stale tree looking like it is about to update.
-    if (!SetTimer(h, kRefreshTimerId, kRefreshDebounceMs, RefreshTimerProc))
+    const ULONGLONG now = GetTickCount64();
+    if (!g_treeRefreshFirstPending) g_treeRefreshFirstPending = now;
+    const UINT wait = static_cast<UINT>(TreeRefreshDueAt(now, g_treeRefreshFirstPending, g_treeRefreshLast) - now);
+    if (!SetTimer(h, kRefreshTimerId, (std::max)(wait, static_cast<UINT>(USER_TIMER_MINIMUM)), RefreshTimerProc))
         DevToolsOverlayLog(L"route1.refresh SetTimer FAILED (err=%lu) -- the tree will stay out of date", GetLastError());
 }
 
@@ -653,6 +694,8 @@ static void FillCombo(IInspectable* combo, const std::vector<std::wstring>& opti
     }
     reinterpret_cast<IUnknown*>(ic)->Release();
     if (!items) return;
+    // A reused editor already holds another property's choices.
+    DevToolsVecClear(reinterpret_cast<IInspectable*>(items));
     for (const std::wstring& o : options) {
         IInspectable* it = DevToolsActivate(L"Microsoft.UI.Xaml.Controls.ComboBoxItem");
         if (!it) continue;
@@ -697,23 +740,9 @@ static void ApplyRowExpansionState(void* rowFe, const std::wstring& path, bool o
 struct RowExpandSink : DevToolsSinkBase
 {
     // Unlike the shared/static sinks, these delegates have one owner per realized property row.
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID r, void** p) override
-    {
-        const HRESULT hr = DevToolsSinkBase::QueryInterface(r, p);
-        if (SUCCEEDED(hr) && r != __uuidof(IMarshal)) AddRef();
-        return hr;
-    }
-    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
-    ULONG STDMETHODCALLTYPE Release() override
-    {
-        const ULONG remaining = InterlockedDecrement(&refs);
-        if (!remaining) delete this;
-        return remaining;
-    }
     ~RowExpandSink()
     {
         if (rowFe) reinterpret_cast<IUnknown*>(rowFe)->Release();
-        if (ftm) ftm->Release();
     }
 
     void Retire()
@@ -775,7 +804,6 @@ struct RowExpandSink : DevToolsSinkBase
     std::shared_ptr<const DevToolsCardRow> row;
     winrt::com_ptr<IUnknown> publisher;
     __int64 token = 0;
-    long refs = 1;
     std::wstring path;
     InstanceHandle wire = 0;
     int edit = -1;
@@ -789,7 +817,7 @@ static void WireRowExpansion(const std::shared_ptr<const DevToolsCardRow>& row, 
                              int edit, void* rowFe, void* expander)
 {
     for (bool open : { true, false }) {
-        auto* sink = new RowExpandSink();
+        auto* sink = DevToolsNewSink<RowExpandSink>();
         sink->Init(row, path, edit, rowFe, open);
         const HRESULT hr = open ? DevToolsAddExpanding(expander, sink, &sink->token)
                                 : DevToolsAddCollapsed(expander, sink, &sink->token);

@@ -36,6 +36,36 @@ static void SyncTreeStructure();
 static unsigned g_route1Gen = 0;
 static unsigned g_treeRowsGen = 0;
 
+// Event sinks wired into the current details pane. The pane owns one reference to each and gives it up when the
+// pane is replaced, so a replaced pane's sinks are freed once XAML releases its own references. The release is
+// posted to the dispatcher: a sink whose event replaced the pane may still be running.
+static std::vector<DevToolsSinkBase*> g_paneSinks;
+static std::vector<DevToolsSinkBase*> g_paneSinksToRelease;
+
+template <class T>
+static T* NewPaneSink()
+{
+    T* sink = DevToolsNewSink<T>();
+    g_paneSinks.push_back(sink);
+    return sink;
+}
+
+static void ReleasePaneSinks()
+{
+    g_paneSinksToRelease.insert(g_paneSinksToRelease.end(), g_paneSinks.begin(), g_paneSinks.end());
+    g_paneSinks.clear();
+    if (g_paneSinksToRelease.empty()) return;
+    auto batch = std::make_shared<std::vector<DevToolsSinkBase*>>(std::move(g_paneSinksToRelease));
+    g_paneSinksToRelease.clear();
+    if (DevToolsPostLowPriority([batch] {
+            for (auto* sink : *batch) sink->Release();
+            batch->clear();
+        }))
+        return;
+    // Without a dispatcher, keep them for the next release rather than free a sink that may be running.
+    g_paneSinksToRelease = std::move(*batch);
+}
+
 // WIRE handle of the currently selected tree node (set on select in ShowPropsForNode, cleared on teardown).
 // Declared up here so the per-node hover-exit sink below can revert the app highlight back to the selected
 // node when the pointer leaves a row (0 = nothing selected -> clear the highlight). The rest of the editable
@@ -98,6 +128,9 @@ static DevToolsWindowElementFn g_elementFn = nullptr;
 // is what asks, is built long before that point in this file.
 // Path-walk callbacks are declared early because property expansions can ask before comment bridge code.
 static DevToolsWindowWalkFn g_walkFn;
+static DevToolsWindowAuthoredFn g_codeAuthoredFn;
+static std::function<void()> g_codeAuthoredRefreshFn;
+static bool g_reclassifying = false;
 static IUnknown*     g_inspectorXamlRoot = nullptr;
 static IInspectable* g_inspectorContent = nullptr;
 static IUnknown* g_captionTheme = nullptr;
@@ -194,6 +227,20 @@ static std::wstring         g_selLabel;
 static std::wstring         g_selBreadcrumb;
 static std::wstring         g_selSourceFile;
 static unsigned int         g_selSourceLine = 0;
+// The Reactor label of the selected element (`<Counter>`, `VStack`), shown ahead of its WinUI type.
+static std::wstring         g_selReactorLabel;
+static std::wstring         g_selTreeName;      // the row's name: the x:Name, or a Reactor element's C# name
+// The property pane's Reactor section: the component that renders the selected element, asked from a worker.
+static DevToolsWindowReactorAskFn g_reactorAskFn;
+static DevToolsWindowReferencesFn g_referencesFn;
+static DevToolsWindowPendingReferencesFn g_pendingReferencesFn;
+// The selected element's References section markup, read before the pane is built.
+static std::wstring g_selReferencesMarkup;
+static DevToolsComponentSection   g_reactorSection;
+// What the selected Reactor element's own C# sets (ThemeRefs, record properties, modifiers), from the section's last
+// answer. It arrives after the pane is built, so the pane is built once more when it changes.
+static InstanceHandle              g_reactorFactsWire = 0;
+static DevToolsReactorElementFacts g_reactorFacts;
 
 // The element whose per-selection pane state (pending writes, lost links, staged kinds) is current.
 static InstanceHandle g_dirtyNode = 0;
@@ -497,6 +544,10 @@ static std::vector<char>  g_treeAppAuthored;
 static bool  g_jmxActive    = false;
 static bool  g_jmxAvailable = false;
 static int   g_jmxSrcSeen = 0;
+// Rows a Reactor call site created. With none, the filter is about XAML and says so; with some, it covers code too.
+static int   g_jmxCodeSeen = 0;
+static const wchar_t* JmxName() { return g_jmxCodeSeen > 0 ? L"Just my code" : L"Just my XAML"; }
+static const wchar_t* JmxScope() { return g_jmxCodeSeen > 0 ? L"your XAML or Reactor code" : L"your XAML"; }
 static DevToolsPickRoute g_pickRoute;
 static bool  g_focusActive  = false;
 static void* g_jmxLbl       = nullptr;

@@ -25,6 +25,9 @@ extends:
         enabled: true
         break: true
         severity: 'Warning'
+      # Same suppressions as release.yml; see the comment there.
+      suppression:
+        suppressionFile: $(Build.SourcesDirectory)\.config\guardian\.gdnsuppress
       sourceAnalysisPool:
         name: Azure-Pipelines-1ESPT-ExDShared
         image: windows-latest
@@ -33,7 +36,7 @@ extends:
     - stage: Build
       jobs:
       - job: Build
-        # Same build as the release pipeline, which has already exceeded the 60-minute default.
+        # Builds and packages without running tests; the test lanes below run them in parallel.
         timeoutInMinutes: 120
         pool:
           name: Azure-Pipelines-1ESPT-ExDShared
@@ -49,3 +52,6 @@ extends:
               stable: 'false'
               DoEsrp: false
               signingIdentity: {}
+      - template: ./.pipelines/templates/test-jobs.yaml@self
+        parameters:
+          artifactsJob: Build

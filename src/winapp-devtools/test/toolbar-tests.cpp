@@ -10,6 +10,9 @@
 #include <utility>
 #include "DevToolsTestCheck.h"
 
+#include <regex>
+#include <set>
+
 static std::string ReadText(const std::filesystem::path& path)
 {
     std::ifstream input(path, std::ios::binary);
@@ -545,15 +548,14 @@ static void TestToolbarContract()
                      windowShell.find("<NavigationViewItem x:Name=\"CommentsTabBtn\"") != std::string::npos &&
                      windowShell.find("<InfoBadge x:Name=\"CommentsBadge\"") > windowShell.find("<NavigationViewItem x:Name=\"CommentsTabBtn\""),
                  "native NavigationView items report the showing view through SelectionItemPattern, and Comments carries the open count");
-    // Computed | Set sits beside the property filter, inside the fragment a view change rebuilds. The rebuild
-    // runs after the selection event, then gives keyboard focus back to the new selector if the old one had it.
+    // Computed | Set sits beside the property filter. A view change refreshes the pane in place, so the selector,
+    // and its keyboard focus, stay.
     Check(windowShell.find("PropViewSelector") == std::string::npos &&
                      window.find("<SelectorBar x:Name=\\\"PropViewSelector\\\"") != std::string::npos &&
-                     window.find("if (!queue || !queue.TryEnqueue(rebuild)) rebuild();") != std::string::npos &&
-                     window.find("*token = bar.Loaded(") != std::string::npos &&
-                     window.find("if (const auto item = loaded.SelectedItem())") != std::string::npos &&
-                     window.find("if (!item.Focus(DevToolsX::FocusState::Keyboard))") != std::string::npos,
-                 "the property view selector keeps keyboard focus across the rebuild it causes");
+                     window.find("g_propView = view;") != std::string::npos &&
+                     window.find("ShowPropsForNode(g_selWire, g_selLabel, g_selBreadcrumb, /*force*/ true);") != std::string::npos &&
+                     window.find("bar.Loaded(") == std::string::npos,
+                 "the property view selector stays in place, with its focus, when the view changes");
     Check(windowShell.find("<ToggleButton x:Name=\"PickBtn\"") != std::string::npos &&
                      windowShell.find("<ToggleButton x:Name=\"FocusBtn\"") != std::string::npos,
                  "inspector pick and focus modes expose TogglePattern through standard ToggleButtons");
@@ -634,8 +636,8 @@ static void TestToolbarContract()
                      window.find("AutomationProperties.Name=\\\"Copy path for: \" + subject") != std::string::npos,
                  "every always-on action names the comment it acts on, so N rows are not N identical names");
     // Always-VISIBLE is not always-PRESENT (part 3): the SET of actions is still the association answer.
-    Check(window.find("if (g_xamlHandlerPresent) {") != std::string::npos,
-                 "which actions exist still depends on whether anything opens .xaml");
+    Check(window.find("if (csharp ? g_csHandlerPresent : g_xamlHandlerPresent) {") != std::string::npos,
+                 "which actions exist still depends on whether anything opens the file's type (.xaml, or .cs for a C# comment)");
     // One writer updates total-versus-placed text without reparsing the list.
     Check(window.find("return DevToolsCommentText::OffscreenNote(offscreen);") != std::string::npos &&
                      window.find("static std::wstring CommentsOffscreenNote(size_t offscreen)") != std::string::npos,
@@ -701,6 +703,21 @@ static void TestToolbarContract()
                  "the inspector's Comment action saves through the in-app comment writer");
     Check(overlay.find("static EventSink g_protoSink[25];") != std::string::npos,
                  "toolbar owns independent pointer, click, resize and focus sinks");
+    Check(overlay.find("wireNamedClick(L\"DevToolsProtoHighlight\", g_protoSink[10], &ThenReturnFocus<&OnHighlightUpdatesClick>);") != std::string::npos &&
+                     xaml.find("x:Name=\"DevToolsProtoHighlight\" Visibility=\"Collapsed\"") != std::string::npos &&
+                     xaml.find("x:Name=\"DevToolsChipErrors\" Visibility=\"Collapsed\"") != std::string::npos &&
+                     xaml.find("x:Name=\"DevToolsBarErrors\" Visibility=\"Collapsed\"") != std::string::npos,
+                 "Highlight updates and the Reactor error badge start hidden and are wired by name");
+    // Binding a sink replaces its callback, so two controls on one sink both run the last handler bound: the pill
+    // once ran Highlight updates instead of opening the bar.
+    {
+        const std::regex wired(R"(wire(?:NamedClick|UiEvent)\([^;]*?g_protoSink\[(\d+)\])");
+        std::set<std::string> slots;
+        bool unique = true;
+        for (std::sregex_iterator it(overlay.begin(), overlay.end(), wired), end; it != end; ++it)
+            unique = slots.insert((*it)[1].str()).second && unique;
+        Check(unique && slots.size() >= 15, "each toolbar control has its own event sink");
+    }
     Check(overlay.find("wireNamedClick(L\"DevToolsProtoPick\", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);") != std::string::npos,
                  "Pick is wired by namescope identity, and gives focus back to the app after a command run through UI Automation");
     Check(overlay.find("wireNamedClick(L\"DevToolsProtoComments\", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);") != std::string::npos &&
