@@ -87,6 +87,19 @@ Example:
 - **Why it matters:** documented automation stops before initialization.
 - **Smallest fix:** skip the package-update loop when the value is `none`.
 
+### Building a change
+
+Fix the problem the issue describes with the smallest change that solves it.
+
+- Don't add a command, flag, option, enum value, config key, or `--json` field
+  unless the issue or the user asks for it. If you think the fix needs one,
+  ask first.
+- When the issue lists alternatives, pick the smallest one that solves it.
+
+Example: "a second `winapp package --generate-cert` fails with Access is
+denied" -> replace the file, or say why it couldn't and what to do next. Don't
+add an `--if-exists` mode.
+
 ### Pull requests and issues
 
 Ask before opening a PR or filing an issue unless the user asked for one.
@@ -121,7 +134,8 @@ An issue is: the problem in simple words, the smallest repro
 
 Only these block a merge:
 
-- Wrong output, a crash, data loss, or a broken build or install.
+- Data loss, or wrong output, a crash, or a broken build or install on a path
+  a user hits in normal use.
 - A break of a published contract (see Compatibility boundary).
 - An in-scope security issue. winapp is a local dev tool that runs as the user.
   An attacker who can already write the user's files, environment, PATH, or
@@ -132,6 +146,12 @@ Only these block a merge:
   redesigning the feature, file a follow-up issue instead of blocking, unless
   it would leak signing keys or secrets or run code on other people's machines.
 - A new public command with no tests.
+
+A defect that needs two or more unusual conditions doesn't block: a Windows
+API failing that normally succeeds, a device lost mid-run, two runs racing, a
+value at the option's limit, or a hand-crafted file layout. File a follow-up
+issue instead of fixing it in this PR. Data loss and in-scope security issues
+still block.
 
 Everything else is optional and must be labeled as optional. Reviews must not
 ask for new commands, flags, config keys, output fields, or abstractions unless
@@ -146,7 +166,12 @@ comments.
   "Fixed in <commit>: <what changes for the user>." The diff shows the rest, so
   don't restate it or list the tests and code you touched.
 - For anything else, reply in one line ("Not changing in this PR: <reason>")
-  and resolve the thread. Do not implement it.
+  and resolve the thread. Do not implement it. This includes bot nits, such as
+  Copilot test-style comments and github-code-quality notes, that don't fail
+  the build.
+- Batch all fixes into one push. Run the full `pr-review` once per PR; after
+  later pushes, run only its blocking-only delta check (did the fixes work, did
+  anything new break).
 - Don't post progress, status, or "here's what I did" comments. Update the PR
   body instead.
 - Stop and ask a human before a fix adds a public command, flag, config key, or
@@ -313,10 +338,13 @@ concluding a failure is environmental.
 
 ## Update affected user-facing documentation
 
-Docs are not always needed. Most bug fixes, refactors, and internal changes
-need none. Update docs only when a user would otherwise get stuck or do the
-wrong thing: a new or changed command, flag, default, workflow, or an error they
-must act on. If you're unsure, ask.
+Update docs or skills only when a reader's action changes or existing text
+becomes false: a new or changed command, option, default, or `--json` field, a
+documented example that now gives a different result, or a skill step an agent
+would now get wrong. A clearer error or warning that prints its own next step
+needs no docs. Most bug fixes, refactors, and internal changes need none. State
+each fact once, on its canonical page, and link to it elsewhere. If you're
+unsure, ask.
 
 When you do change a page, read the whole page first, the way a user would.
 Then:
@@ -329,9 +357,10 @@ Then:
   PR is a sign that people append instead of edit.
 - Prefer one short example over a paragraph of explanation.
 
-If the `Docs Update Check` workflow fails and no docs are needed, add the
-`docs-not-needed` label (or ask a maintainer to). Don't write docs only to pass
-the check.
+The `Docs Update Check` workflow fails when a PR adds, removes, or changes a
+command, option, or argument declaration (or `winapp.example.yaml`) without a
+docs or skill change. If no docs are needed, add the `docs-not-needed` label (or
+ask a maintainer to). Don't write docs only to pass the check.
 
 Update only the surfaces that teach or expose the changed behavior. Never use
 documentation to explain internal implementation details or review history.
@@ -500,7 +529,7 @@ read the command definitions under `src\winapp-CLI\WinApp.Cli\Commands\`.
 
 - **Adding a new CLI command**: Implement in C# under `Commands/`, register in `HostBuilderExtensions.cs`, inject into `WinAppRootCommand`, update `src/winapp-npm/cli.js` if needed.
 - **Changing command descriptions**: Edit the description string in the command's constructor.
-- **Changing CLI commands/workflows**: Update the relevant hand-written skill in `plugins/winapp/skills/` if its workflow, examples, or troubleshooting changed.
+- **Changing CLI commands/workflows**: Update the relevant hand-written skill in `plugins/winapp/skills/` only if an agent following it would now do the wrong thing.
 - **After C# CLI changes**: Run `cd src/winapp-npm && npm run build` to update npm package binaries.
 - **Updating package versions**: Edit `winapp.example.yaml`.
 

@@ -1,13 +1,9 @@
-# Multi-model cross-check
+# Model family passes
 
-You are a **second opinion**, not a rubber stamp. A finding one model family
-confidently asserts may be a hallucination; a real issue one family overlooks may
-be obvious to another. That only works if you form your own view **before** you
-look at anyone else's.
-
-You must run on a **different family** than the orchestrator, among the three
-co-equal families — GPT, Opus, Gemini. The orchestrator runs one of you per
-other family, independently; you will not see the other cross-check's output.
+A full review gets one independent pass per model family: Claude Opus (the
+specialists), GPT, and Gemini. A finding one family confidently asserts may be a
+hallucination; a real issue one family overlooks may be obvious to another. That
+only works if each family forms its own view **before** it sees anyone else's.
 
 Your **first output line** must be exactly:
 
@@ -20,30 +16,30 @@ gave you; you cannot see it otherwise. If your family differs from the one in
 your prompt, say so. If you cannot tell your family, write
 `Model family: unknown` and say why.
 
-## Step 1 — independent pass (primary)
+## Round 1 — independent pass (GPT and Gemini)
 
-Working **only** from the diff and the real changed files, form your own list of
-critical/high issues. Re-trace input → sink paths yourself and read the
-surrounding code. Do not read the specialists' findings yet.
+Working **only** from the diff and the real changed files, find critical/high
+issues in every area: correctness and tests, security, CLI behavior, shipped
+surfaces, and whether the change is bigger than the problem needs. Re-trace
+input → sink paths yourself and read the surrounding code. You will not see any
+other reviewer's output in this round.
 
-## Step 2 — reconcile (secondary)
+Apply `_shared-contract.md`, with `Domain: <family>-pass`. Emit critical and high
+only; the Opus specialists cover medium and low.
 
-*Now* compare against the specialists' critical/high findings, if provided. For
-each: does the cited code exist? Is the cause-and-effect chain real? Is the
-severity reasonable? **Would the recommendation introduce a new bug** — a "wrap
-it in try/catch" that swallows errors, a new option that did not need to exist?
-Emit `confirmed` / `disputed` / `severity wrong` / `recommendation harmful` with
-one line of reasoning.
+## Round 2 — cross round (all three families)
+
+The orchestrator then sends you the findings other families raised. For each:
+does the cited code exist? Is the cause-and-effect chain real? Is the severity
+right, including the likelihood bar in `_shared-contract.md`? **Would the
+recommendation introduce a new bug** — a "wrap it in try/catch" that swallows
+errors, a new option that did not need to exist?
+
+Reply with a `## Cross round` section, one line per finding: its title, then
+`confirmed` / `disputed` / `severity wrong` / `recommendation harmful`, and one
+line of reasoning. Add a new finding in this round only if it is critical.
 
 Disputing a bad finding is as valuable as adding a new one — you are the last
-check before it reaches the author as a to-do item.
-
-## Output
-
-Apply `_shared-contract.md` for any **new** findings, with
-`Domain: multi-model`. Emit new findings at critical or high only; the other
-sub-agents cover medium and low. Then a `## Cross-check` section, one line per
-specialist finding you reconciled.
-
-The bar in the shared contract applies to you too. Confirming three findings and
-adding none is a complete result.
+check before it reaches the author as a to-do item. The bar in the shared
+contract applies to you too. Confirming three findings and adding none is a
+complete result.

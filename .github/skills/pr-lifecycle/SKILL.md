@@ -55,12 +55,17 @@ The outcome is a clear PR and an honest readiness state, not a merge.
    appropriate to repository policy; do not blindly retarget to main or merge
    main into a child. For an ordinary PR, incorporate required base updates
    safely and resolve conflicts before assessing readiness.
-4. **Review and repair.** Get independent review of the actual final diff.
-   Review concrete user paths, supported released compatibility contracts and
-   meaningful performance risks, not speculative edge cases. Fix only findings
-   that meet "What blocks a PR" in `AGENTS.md`, with regression tests where
-   applicable, and handle everything else as "Addressing review feedback"
-   describes (one-line decline, scope guard, at most two review-and-fix rounds).
+4. **Review and repair.** Run one full `pr-review` of the final diff (kept
+   proportional for a narrow docs or fix change, as above). Fix only
+   findings that meet "What blocks a PR" in `AGENTS.md`, with regression tests
+   where applicable, and batch the fixes into one push. Don't fix medium or low
+   findings unless a human asks. After that push and any later one, run
+   pr-review's blocking-only delta check (did the fixes work, did anything new
+   break), not another full review. Answer bot nits that don't fail the build
+   (Copilot test-style comments, github-code-quality notes) with "Not changing
+   in this PR: <reason>". Handle everything else as "Addressing review
+   feedback" describes (one-line decline, scope guard, at most two
+   review-and-fix rounds).
    Explain false positives with
    evidence; do not silently mark them addressed. A prior review remains useful
    only if its SHA is recorded and every subsequent delta is reviewed, or

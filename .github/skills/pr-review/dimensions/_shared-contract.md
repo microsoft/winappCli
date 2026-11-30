@@ -56,7 +56,15 @@ Drop it if:
   Style, naming, and formatting are never findings.
 
 **Never drop** an in-scope security issue (see the threat model in
-`security.md`), data loss, a crash, wrong output, or a broken install. This bar removes polish and speculation, not defects.
+`security.md`), data loss, or a crash, wrong output, or broken install on a path
+a user hits in normal use. This bar removes polish and speculation, not defects.
+
+**Likelihood bar.** A defect that needs two or more unusual conditions is at
+most `medium`: a Windows API failing that normally succeeds, a device or
+monitor changing mid-run, two runs racing, a value at the option's limit, a
+library caller skipping CLI validation, or a hand-crafted file layout. Its
+smallest fix is "follow-up issue", not a change in this PR. In-scope security
+issues follow `security.md` instead, and data loss keeps its severity.
 
 **There is no quota, and zero findings is a good result.** Two precise findings
 beat eight thorough ones. Never invent one to avoid an empty report.
@@ -91,8 +99,8 @@ recommend speculative generality.
 | | |
 |---|---|
 | critical | Breaks users, corrupts data, leaks secrets, or blocks release |
-| high | Real bug, in-scope security issue, real UX defect, or a new public command with no tests |
-| medium | Worth fixing, not a blocker |
+| high | Real bug on a normal user path, in-scope security issue, real UX defect, or a new public command with no tests |
+| medium | Worth fixing, not a blocker; includes defects behind the likelihood bar |
 | low | Only if the improvement is concrete and actionable |
 
 Confidence is **high** when cause and effect are both visible in the diff,
