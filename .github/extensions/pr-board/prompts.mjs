@@ -141,7 +141,7 @@ export const SYNC_SHAPE = `pr_board_sync_sessions({
     activity: "busy" | "idle" | "unknown",
     awaitingInput: { requestId: "…", question: "…", choices: ["…"] } | null,  // from awaiting_input
     agentMerge: { enabled: true, actions: ["address_reviews", "fix_ci", "resolve_conflicts"] } | null,
-    prReview: { ranAt: "ISO time", headSha: "abc1234…", result: "drafted" | "posted", event?: "approve" | "request_changes" | "comment" } | null
+    prReview: { ranAt: "ISO time", headSha: "abc1234…", result: "drafted" | "posted", event?: "approve" | "request_changes" | "comment", scope?: "full" | "delta", blocking?: 0 } | null
   }]
 })`;
 
@@ -231,6 +231,14 @@ export function autoPrompt(job, card, repo) {
             WHAT_CHANGED_LINE(card, repo),
             `Then, only if it changes what the user should do, set the next step (rules below).`,
             NEXT_STEP_LINE(card, repo),
+        );
+    } else if (job.layer === "rereview" && (job.from || card.local?.review?.headSha || card.local?.prReview?.headSha)) {
+        const from = job.from || card.local?.review?.headSha || card.local?.prReview?.headSha;
+        lines.push(
+            `1. In the PR's session (${s?.id ? `it's linked to session \`${s.id}\`${s.name ? ` ("${s.name}")` : ""}; message it with \`send_session_message\`` : `use \`open_pr_session\` if you have it, else do it here`}):`,
+            ...deltaCheckLines(repo, card.number, from, job.head, { fix: false }).map((x) => `   ${x}`),
+            `2. ${WHAT_CHANGED_LINE(card, repo)}`,
+            `3. Set the next step with \`pr_board_set_next_step\` \`{ repo: "${repo}", pr: ${card.number}, owner: "you", action }\`, for example "Delta check: both asks fixed, nothing new broke → approve?".`,
         );
     } else if (job.layer === "rereview" || job.layer === "firstReview") {
         const again = job.layer === "rereview";
@@ -422,7 +430,7 @@ export function readyForReviewPrompt(card, repo, readiness) {
         s?.id
             ? `Ask its session \`${s.id}\`${s.name ? ` ("${s.name}")` : ""} with \`send_session_message\` to follow \`.github/skills/pr-lifecycle\` (Prepare, Present, Finish) to the \`ready-for-review\` label for the current head, and report back.`
             : `No session is linked. If you have \`open_pr_session\`, open one for this PR and ask it to follow \`.github/skills/pr-lifecycle\` to the \`ready-for-review\` label; otherwise do it yourself.`,
-        `As part of that, it should run pr-review on the latest non-merge commit and **fix the obvious blocking findings itself**, marking each fixed one \`status: "fixed"\` on the board (\`pr_board_update_review\` with the same finding id) so it doesn't show as still open. For a finding it disagrees with or can't fix safely, it records why, and the board asks the user to decide. While this is on, pr-review is a core gate: "ready" needs a clean pr-review of the latest non-merge commit, and the board requests a Copilot review of each new non-merge commit itself.`,
+        `As part of that, it should run pr-review **once, in full,** on the latest non-merge commit (unless a full pr-review already ran on this PR; then a delta check is enough) and **fix the obvious blocking findings itself**, marking each fixed one \`status: "fixed"\` on the board (\`pr_board_update_review\` with the same finding id) so it doesn't show as still open. Batch the fixes into a single push. For a finding it disagrees with or can't fix safely, it records why, and the board asks the user to decide. While this is on, pr-review is a core gate: "ready" needs one full pr-review plus, for each later non-merge commit, a blocking-only delta check (did the fixes work, did anything new break), and the board requests a Copilot review of each new non-merge commit itself.`,
         `Put 3-6 \`tryIt\` commands and, for a user-visible change, before/after \`media\` on the board with \`pr_board_update_review\`, so the user can try it and see it from the board.`,
         `Turn on Agent merge for the PR with \`manage_agent_merge\`: address_reviews, fix_ci and resolve_conflicts **on**, merge_pr **off**. Never merge, and never approve.`,
         !readiness?.gates ? `The board hasn't read this PR's readiness gates yet (Copilot, pr-review, discussion, CI, up to date), so check them as part of pr-lifecycle.`
@@ -508,14 +516,29 @@ export function trySeePrompt(card, repo, what) {
     return [...ask, `Report in one line with \`pr_board_reply\`. Don't post to GitHub.`].join("\n");
 }
 
-// Keep it ready: a new non-merge commit landed on a watched PR, so pr-review needs to run on it again.
+// After one full pr-review, later commits get a blocking-only delta check, not another full review.
+export function deltaCheckLines(repo, n, from, to, { fix }) {
+    const a = String(from || "").slice(0, 7), b = String(to || "").slice(0, 7);
+    return [
+        `pr-review already ran in full on ${a}. **Don't run a full pr-review again.** Do a blocking-only **delta check** of \`${a}...${b}\` (\`gh api repos/${repo}/compare/${a}...${b}\`): did the fixes for the earlier findings work, and did the new commits break anything? Report blocking problems only; no nits, style or new suggestions.`,
+        fix ? `Fix any blocking problem it finds, batching all fixes into a single push.` : `Don't change code; this is someone else's PR.`,
+        `Mark earlier findings fixed with \`pr_board_update_review\` \`{ repo: "${repo}", pr: ${n}, patch: { findings: [{ id, status: "fixed" }] } }\`, add any new blocking issue with \`pr_board_add_findings\`, then record the check with \`pr_board_sync_sessions\` and \`prReview: { ranAt, headSha: "${to}", scope: "delta", blocking: <number of blocking problems still open>, outcome: "<one line>" }\`.`,
+    ];
+}
+
+// Keep it ready: a new non-merge commit landed on a watched PR. After one full pr-review, a delta check covers it.
 export function rerunReviewPrompt(card, repo, sha) {
     const s = card.local?.session;
+    const full = card.local?.review?.headSha || card.local?.prReview?.headSha || null;
+    const who = s?.id
+        ? `Ask its session \`${s.id}\`${s.name ? ` ("${s.name}")` : ""} with \`send_session_message\` to`
+        : `No session is linked: use \`open_pr_session\` if you have it, otherwise do it yourself. It should`;
     return [
         `The PR board canvas: ${repo}#${card.number} "${card.title}" (${card.url}) is being kept ready for review, and its latest non-merge commit is now ${String(sha).slice(0, 7)}. pr-review hasn't run on it.`,
-        s?.id
-            ? `Ask its session \`${s.id}\`${s.name ? ` ("${s.name}")` : ""} with \`send_session_message\` to run \`.github/skills/pr-review\` on ${String(sha).slice(0, 7)}, fix the obvious blocking findings, re-check the pr-lifecycle label for the current head, and report back.`
-            : `No session is linked: use \`open_pr_session\` if you have it, otherwise run pr-review yourself.`,
-        `Record the result with \`pr_board_set_review\` (headSha ${sha}) or \`pr_board_sync_sessions\` with \`prReview: { ranAt, headSha: "${sha}", result }\`. Set the next step (owner "agent" while it works), and report with \`pr_board_reply\`. Don't merge or approve.`,
+        ...(full
+            ? [`${who} do the following, re-check the pr-lifecycle label for the current head, and report back.`, ...deltaCheckLines(repo, card.number, full, sha, { fix: true })]
+            : [`${who} run \`.github/skills/pr-review\` in full on ${String(sha).slice(0, 7)}, fix the obvious blocking findings in a single push, re-check the pr-lifecycle label for the current head, and report back.`,
+                `Record the result with \`pr_board_set_review\` (headSha ${sha}) or \`pr_board_sync_sessions\` with \`prReview: { ranAt, headSha: "${sha}", result }\`.`]),
+        `Set the next step (owner "agent" while it works), and report with \`pr_board_reply\`. Don't merge or approve.`,
     ].join("\n");
 }

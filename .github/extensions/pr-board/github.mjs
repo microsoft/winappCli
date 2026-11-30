@@ -986,7 +986,10 @@ function tracking(pr, data, local, ext) {
     // pr-review state: ran here (and on which commit), or a human review on GitHub.
     let review;
     const pv = local.prReview;
-    if (pv?.headSha && pr.headRefOid && !reviewShas.some((s) => sameCommit(s, pv.headSha))) review = { state: "stale", label: "Re-run needed", text: `pr-review ran on an older commit (${pv.headSha.slice(0, 7)}); new commits landed since.`, at: pv.at };
+    const dc = local.deltaCheck;
+    const deltaHere = !!dc?.headSha && reviewShas.some((s) => sameCommit(s, dc.headSha)) && !!(pv?.headSha || local.review?.headSha);
+    if (deltaHere) review = { state: "done", label: dc.blocking ? `Delta check: ${dc.blocking} blocking` : "Delta checked", text: `Full pr-review on ${String(pv?.headSha || local.review.headSha).slice(0, 7)}; blocking-only delta check on ${dc.headSha.slice(0, 7)}: ${dc.blocking ? `${dc.blocking} blocking problem${dc.blocking === 1 ? "" : "s"}` : "clean"}${dc.outcome ? ` (${dc.outcome})` : ""}.`, at: dc.at };
+    else if (pv?.headSha && pr.headRefOid && !reviewShas.some((s) => sameCommit(s, pv.headSha))) review = { state: "stale", label: "Re-run needed", text: `pr-review ran on an older commit (${pv.headSha.slice(0, 7)}); new commits landed since.`, at: pv.at };
     // pr-review ran in a session, but its findings never reached the board: say what we know, not "Drafted".
     else if (pv && pv.result !== "posted" && !local.review && !local.draft) review = { state: "done", label: section === "yours" ? "Ran (self-check)" : "Ran", detailsMissing: true, sha: pv.headSha || null, outcome: pv.outcome || null, text: `pr-review ran${pv.headSha ? ` on ${pv.headSha.slice(0, 7)}` : ""}${section === "yours" ? " as a self-check" : ""}${pv.outcome ? `: ${pv.outcome}` : ""}. Its details aren't on the board.`, at: pv.at };
     else if (pv) review = { state: "done", label: pv.result === "posted" ? "Posted" : "Drafted", text: pv.result === "posted" ? `Review posted${pv.event ? ` (${pv.event.replace("_", " ")})` : ""}.` : "A pr-review draft is ready.", at: pv.at };
@@ -996,7 +999,7 @@ function tracking(pr, data, local, ext) {
     else if (viewerReviewAt) review = { state: "done", label: "You reviewed", text: "You reviewed it on GitHub.", at: viewerReviewAt };
     else review = { state: "none", label: "Not run", text: "No pr-review here yet.", at: null };
     // Without a recorded commit, fall back to time: a push after our review means it needs another look.
-    if (review.state === "done" && !pv?.headSha && lastPush && review.at && lastPush > review.at) review = { state: "stale", label: "Needs re-review", text: "The author pushed after this review.", at: lastPush };
+    if (review.state === "done" && !deltaHere && !pv?.headSha && lastPush && review.at && lastPush > review.at) review = { state: "stale", label: "Needs re-review", text: "The author pushed after this review.", at: lastPush };
 
     // A short "what's happened so far" for reviews: human reviews, our drafts/posts, and the latest push.
     const story = [];
@@ -1267,9 +1270,13 @@ export function computeReadiness(raw, local = {}, ctx = {}) {
     const rvHead = rv?.headSha || pv?.headSha || null;
     const findings = { blocking: [], fixing: 0, other: 0 };
     const askedRerun = local.reviewAsked?.sha === reviewHead ? local.reviewAsked : null;
+    // One full pr-review per PR; each later head needs only a blocking-only delta check.
+    const dc = local.deltaCheck;
+    const delta = rvHead && dc?.headSha && !covers(rvHead) && !sameCommit(rvHead, reviewHead) && (covers(dc.headSha) || sameCommit(dc.headSha, reviewHead)) ? dc : null;
     let rvItem;
     if (!rv && !pv) rvItem = { state: keepReady ? "pending" : "todo", reason: askedRerun ? `Asked the agent to run it on ${short(reviewHead)} ${ago(askedRerun.at)}` : `Not run on ${short(reviewHead)} yet` };
-    else if (rvHead && !covers(rvHead) && !sameCommit(rvHead, reviewHead)) rvItem = { state: keepReady ? "pending" : "todo", reason: askedRerun ? `Asked the agent to rerun it on ${short(reviewHead)} ${ago(askedRerun.at)}` : `Ran on ${short(rvHead)}; not on ${short(reviewHead)} yet` };
+    else if (delta?.blocking) rvItem = { state: keepReady ? "fail" : "decide", delta: true, reason: `Delta check on ${short(reviewHead)} found ${delta.blocking} blocking problem${delta.blocking === 1 ? "" : "s"}${delta.outcome ? `: ${delta.outcome}` : ""}` };
+    else if (!delta && rvHead && !covers(rvHead) && !sameCommit(rvHead, reviewHead)) rvItem = { state: keepReady ? "pending" : "todo", reason: askedRerun ? `Asked the agent to check ${short(reviewHead)} ${ago(askedRerun.at)}` : `Full review on ${short(rvHead)}; no delta check on ${short(reviewHead)} yet` };
     else {
         for (const f of rv?.findings || []) {
             const t = local.triage?.[f.id] || {};
@@ -1279,9 +1286,10 @@ export function computeReadiness(raw, local = {}, ctx = {}) {
             findings.blocking.push({ id: f.id, title: f.title, severity: f.severity, category: f.category });
         }
         const n = rv?.findings?.length || 0;
+        const ran = delta ? `Full review on ${short(rvHead)}; delta check on ${short(reviewHead)} clean` : `Ran on ${short(rvHead || reviewHead)}`;
         rvItem = findings.blocking.length
             ? { state: keepReady ? "fail" : "decide", reason: `${findings.blocking.length} finding${findings.blocking.length === 1 ? "" : "s"} to fix or mark not needed`, items: findings.blocking }
-            : { state: "pass", reason: n ? `Ran on ${short(rvHead || reviewHead)}; ${findings.fixing ? `${findings.fixing} being fixed, ` : ""}${findings.fixed ? `${findings.fixed} fixed, ` : ""}nothing blocking among ${n} finding${n === 1 ? "" : "s"}` : `Ran on ${short(rvHead || reviewHead)}${rv ? "; no findings" : ""}` };
+            : { state: "pass", reason: n ? `${ran}; ${findings.fixing ? `${findings.fixing} being fixed, ` : ""}${findings.fixed ? `${findings.fixed} fixed, ` : ""}nothing blocking among ${n} finding${n === 1 ? "" : "s"}` : `${ran}${rv && !delta ? "; no findings" : ""}` };
     }
     if (keepReady) gates.splice(1, 0, { id: "review", label: "pr-review", url: null, ...rvItem });
     else extras.push({ id: "review", label: "pr-review", ...rvItem });
@@ -1306,7 +1314,7 @@ export function computeReadiness(raw, local = {}, ctx = {}) {
 
     const humans = raw.reviewRequests.nodes.map((r) => r.requestedReviewer?.login || r.requestedReviewer?.name).filter((l) => l && !COPILOT.test(l));
     return { head, reviewHead, keepReady, label, gates, extras, passed, total: gates.length, ready, allGreen: ready, outOfDate, findings, requestedHumans: humans,
-        copilot: { covered: copNow.length > 0, requested: copRequested, open: copOpen.length }, reviewCovered: rvItem.state === "pass" || !!rvItem.items, fetchedAt: raw.fetchedAt };
+        copilot: { covered: copNow.length > 0, requested: copRequested, open: copOpen.length }, reviewCovered: rvItem.state === "pass" || !!rvItem.items || !!rvItem.delta, fetchedAt: raw.fetchedAt };
 }
 
 // ---- Merging from the board (only ever on the user's click, after a confirmation) ---------------

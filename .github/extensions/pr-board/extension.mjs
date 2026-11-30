@@ -1358,7 +1358,7 @@ const tools = [
                             },
                             prReview: {
                                 type: ["object", "null"],
-                                properties: { ranAt: { type: "string" }, headSha: { type: "string" }, result: { type: "string", enum: ["drafted", "posted"] }, outcome: { type: "string", description: "One short line, e.g. \"clean\" or \"2 findings fixed, 1 declined\"." }, event: { type: "string", enum: ["approve", "request_changes", "comment"] } },
+                                properties: { ranAt: { type: "string" }, headSha: { type: "string" }, result: { type: "string", enum: ["drafted", "posted"] }, outcome: { type: "string", description: "One short line, e.g. \"clean\" or \"2 findings fixed, 1 declined\"." }, event: { type: "string", enum: ["approve", "request_changes", "comment"] }, scope: { type: "string", enum: ["full", "delta"], description: "full (default) = a full pr-review. delta = a blocking-only check of the commits since the full review (did the fixes work, did anything new break); it doesn't replace the full review." }, blocking: { type: "number", description: "scope delta: blocking problems still open after the check (0 = clean)." } },
                                 required: ["ranAt"],
                             },
                         },
@@ -1396,7 +1396,8 @@ const tools = [
                     if (e.agentMerge !== undefined) s.monitorPending = null;
                     if (!input || s.answered?.requestId !== input.requestId) s.answered = null;
                     if (input && s.dismissed && s.dismissed !== input.requestId) s.dismissed = null;
-                    if (e.prReview?.ranAt) s.prReview = { ...(s.prReview || {}), result: e.prReview.result || s.prReview?.result || "drafted", at: e.prReview.ranAt, headSha: fullSha(e.prReview.headSha, known) || s.prReview?.headSha || null, event: e.prReview.event || s.prReview?.event || null, outcome: e.prReview.outcome ? String(e.prReview.outcome).slice(0, 160) : s.prReview?.outcome || null, ...(e.prReview.result === "posted" ? { postedAt: e.prReview.ranAt } : { draftedAt: s.prReview?.draftedAt || e.prReview.ranAt }) };
+                    if (e.prReview?.ranAt && e.prReview.scope === "delta") s.deltaCheck = { headSha: fullSha(e.prReview.headSha, known) || null, at: e.prReview.ranAt, blocking: Math.max(0, Number(e.prReview.blocking) || 0), outcome: e.prReview.outcome ? String(e.prReview.outcome).slice(0, 160) : null };
+                    else if (e.prReview?.ranAt) s.prReview = { ...(s.prReview || {}), result: e.prReview.result || s.prReview?.result || "drafted", at: e.prReview.ranAt, headSha: fullSha(e.prReview.headSha, known) || s.prReview?.headSha || null, event: e.prReview.event || s.prReview?.event || null, outcome: e.prReview.outcome ? String(e.prReview.outcome).slice(0, 160) : s.prReview?.outcome || null, ...(e.prReview.result === "posted" ? { postedAt: e.prReview.ranAt } : { draftedAt: s.prReview?.draftedAt || e.prReview.ranAt }) };
                 });
                 updated.push(kind === "issue" ? `issue #${n}` : n);
             }

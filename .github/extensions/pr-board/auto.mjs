@@ -121,14 +121,16 @@ export function candidates(snap, settings, now = Date.now()) {
             // their pushes) don't count: a review of the latest real commit still covers the head.
             const reviewed = l.prReview?.headSha || l.review?.headSha || null;
             const covers = c.reviewShas?.length ? c.reviewShas : [c.headSha];
+            // A delta check on the current head (after one full review) covers it too.
+            const deltaOk = !!l.deltaCheck?.headSha && covers.some((s) => sameCommit(s, l.deltaCheck.headSha));
             const realHead = covers[0];
             const pushes = (c.activity || []).filter((e) => e.kind === "push" && !e.baseMerge);
             const lastPush = pushes.at(-1);
             const pushedSinceGitHubReview = c.myReviewAt && lastPush && ts(lastPush.at) > ts(c.myReviewAt);
-            if (settings.layers.rereview && realHead && ((reviewed && !covers.some((s) => sameCommit(s, reviewed))) || (!reviewed && pushedSinceGitHubReview))) {
+            if (settings.layers.rereview && realHead && !deltaOk && ((reviewed && !covers.some((s) => sameCommit(s, reviewed))) || (!reviewed && pushedSinceGitHubReview))) {
                 const who = lastPush?.who || c.author;
                 add({ layer: "rereview", key: `rereview:${realHead}`, priority: 1,
-                    reason: `${who} pushed ${short(realHead)}`, readyAt: ts(lastPush?.at) + settings.stableMin * 60_000, head: realHead, events: fresh });
+                    reason: `${who} pushed ${short(realHead)}`, readyAt: ts(lastPush?.at) + settings.stableMin * 60_000, head: realHead, from: l.deltaCheck?.headSha || reviewed, events: fresh });
                 picked = true;
             }
             // Layer 3: someone else's ready PR that asks for your review, or that nobody has reviewed yet.

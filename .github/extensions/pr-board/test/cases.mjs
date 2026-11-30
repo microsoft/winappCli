@@ -1083,6 +1083,47 @@ export function register(test) {
             assert.deepEqual(ctx.host.sends.filter((x) => /pr-review hasn't run on it/.test(x.prompt)).map((x) => x.prompt.slice(0, 80)), []);
         } finally { Date.now = realNow; }
     });
+    test("keep-ready: after one full pr-review, a new commit gets a blocking-only delta check, and full + delta counts as green", async (ctx) => {
+        const { page, world } = ctx;
+        world.allowMutations = true; // keep-ready requests a Copilot review of the new commit
+        const realNow = Date.now;
+        const later = (min) => { const off = min * 60_000; Date.now = () => realNow() + off; };
+        const gate = () => text(page, '#wsScroll .gates li[data-gate="review"]');
+        try {
+            const oid = world.push(101, "Cap retries at 5");
+            await refresh(ctx);
+            await sleep(800);
+            later(6);
+            await refresh(ctx);
+            const p = await waitForSend(ctx, /pr-review hasn't run on it/);
+            assert.match(p, /Don't run a full pr-review again/);
+            assert.match(p, new RegExp(`delta check\\*\\* of \`${HEAD[101].slice(0, 7)}\\.\\.\\.${oid.slice(0, 7)}\``));
+            assert.match(p, /blocking problems only/);
+            assert.match(p, /single push/);
+            assert.match(p, /scope: "delta"/);
+            await openRow(page, 101);
+            await tabTo(page, "overview");
+            await page.waitFor(`/no delta check|Asked the agent to check/.test(document.querySelector('#wsScroll .gates li[data-gate="review"]')?.innerText || '')`, 4000, "the gate waiting on a delta check");
+            // The session reports a clean delta check: the full review on the old head plus this one is green.
+            const sync = (blocking) => ctx.board.tool("pr_board_sync_sessions", { repo: REPO, sessions: [{ pr: 101, sessionId: "s-101", activity: "idle", prReview: { ranAt: new Date(Date.now()).toISOString(), headSha: oid.slice(0, 8), scope: "delta", blocking, outcome: blocking ? "the cap is off by one" : "fix works, nothing new" } }] });
+            await sync(0);
+            await refresh(ctx);
+            await page.waitFor(`/delta check on/.test(document.querySelector('#wsScroll .gates li[data-gate="review"]')?.innerText || '')`, 4000, "the delta check on the gate");
+            assert.match(await gate(), new RegExp(`Full review on ${HEAD[101].slice(0, 7)}; delta check on ${oid.slice(0, 7)} clean`));
+            assert.equal(await page.eval(`document.querySelector('#wsScroll .gates li[data-gate="review"]').className`), "gs-pass");
+            assert.equal(state(ctx).prs["101"].prReview.headSha, HEAD[101], "a delta check replaced the full review");
+            await sync(1);
+            await refresh(ctx);
+            await page.waitFor(`/found 1 blocking problem/.test(document.querySelector('#wsScroll .gates li[data-gate="review"]')?.innerText || '')`, 4000, "a failing delta check");
+            assert.match(await gate(), /the cap is off by one/);
+        } finally { Date.now = realNow; }
+        // Layer 2 on someone else's PR gets the same delta-only ask, with no code changes.
+        const { autoPrompt } = await import("../prompts.mjs");
+        const ap = autoPrompt({ layer: "rereview", head: "b".repeat(40), from: "a".repeat(40), reason: "bob pushed bbbbbbb", events: [] }, { number: 104, title: "Rework auth token refresh", url: "u", local: { review: { headSha: "a".repeat(40) } } }, REPO);
+        assert.match(ap, /Don't run a full pr-review again/);
+        assert.match(ap, /Don't change code/);
+        assert.doesNotMatch(ap, /pr_board_set_review/);
+    }, { changesGitHub: true, allowMutations: true });
     test("regression (#1391): pr-review ran in a session but no findings reached the board: say so, and load them instead of re-running", async (ctx) => {
         const { page } = ctx;
         await ctx.board.tool("pr_board_sync_sessions", { repo: REPO, sessions: [{ pr: 101, sessionId: "s-101", name: "Uploader retries", role: "author", activity: "idle", agentMerge: { enabled: true, actions: ["address_reviews"] }, prReview: { ranAt: new Date().toISOString(), headSha: HEAD[101], result: "drafted", outcome: "passed" } }] });
