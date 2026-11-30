@@ -199,7 +199,7 @@ static void CheckEditRecordsNow(InstanceHandle wire)
         if (!g_ctx.rowsFn) return;
         std::wstring type, name, authoredState, authoredXaml;
         std::vector<DevToolsCardRow> rows;
-        g_ctx.rowsFn(wire, type, name, rows, authoredState, authoredXaml);
+        ReadPaneRows(wire, type, name, rows, authoredState, authoredXaml);
         if (!rows.empty()) ReconcileEditRecords(wire, rows);
         return;
     }
@@ -309,28 +309,12 @@ static bool SameLayout(const DevToolsWindowLayout& a, const DevToolsWindowLayout
            a.gridRowSpan == b.gridRowSpan && a.gridColumnSpan == b.gridColumnSpan;
 }
 
-// Replaces only the Size & spacing section's contents, so the property rows, focus and scroll are untouched.
+// Updates only the Size & spacing section, so the property rows, focus and scroll are untouched.
 static bool ReplaceLayoutSection(const DevToolsWindowLayout& layout)
 {
     if (!g_layoutBody) return false;
-    const std::wstring markup = InlineResourceLiterals(
-        L"<StackPanel xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\""
-        L" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">" + BuildLayoutSection(layout, g_propRows) +
-        L"</StackPanel>", nullptr, nullptr);
-    IInspectable* frag = nullptr;
-    if (FAILED(LoadMarkupWin(markup, &frag)) || !frag) return false;
-    winrt::Windows::Foundation::IInspectable fresh{ nullptr };
-    winrt::attach_abi(fresh, frag);
-    try {
-        winrt::Windows::Foundation::IInspectable body{ nullptr };
-        winrt::copy_from_abi(body, g_layoutBody);
-        auto children = body.as<DevToolsXC::Panel>().Children();
-        children.Clear();
-        children.Append(fresh.as<DevToolsX::UIElement>());
-        return true;
-    } catch (...) {
-        return false;
-    }
+    return ShowInPaneSlot(g_layoutSlot, kPaneSectionOpen + BuildLayoutSection(layout, g_propRows) + L"</StackPanel>",
+                          nullptr) != nullptr;
 }
 
 // The section is drawn from the property rows too, so redraw it after one it reads changed, even when the
@@ -437,18 +421,17 @@ static void UpdateSelectedTreePreview()
     try {
         const auto caption = g_treeNodes[row->second].Content().as<DevToolsXC::TextBlock>();
         const auto inlines = caption.Inlines();
-        // The last three runs are reserved for the preview, including its empty state.
-        const uint32_t n = inlines.Size();
-        if (n < 4) throw winrt::hresult_error(E_UNEXPECTED, L"The tree caption has no preview runs.");
-        inlines.GetAt(n - 3).as<DevToolsXDoc::Run>().Text(after.empty() ? L"" : L"  \u201C");
-        inlines.GetAt(n - 2).as<DevToolsXDoc::Run>().Text(after);
-        inlines.GetAt(n - 1).as<DevToolsXDoc::Run>().Text(after.empty() ? L"" : L"\u201D");
+        // Three runs are reserved for the preview, including its empty state; a Reactor call site follows them.
+        if (inlines.Size() != kTreeCaptionRuns)
+            throw winrt::hresult_error(E_UNEXPECTED, L"The tree caption has no preview runs.");
+        inlines.GetAt(kTreePreviewRun).as<DevToolsXDoc::Run>().Text(after.empty() ? L"" : L"  \u201C");
+        inlines.GetAt(kTreePreviewRun + 1).as<DevToolsXDoc::Run>().Text(after);
+        inlines.GetAt(kTreePreviewRun + 2).as<DevToolsXDoc::Run>().Text(after.empty() ? L"" : L"\u201D");
         // Selection can reveal a nonmatching row. Keep that exception, not rows whose old caption matched.
         const bool keepRevealed = !g_treeFilterQuery.empty() && g_treeVisible[row->second] &&
             (RowHiddenByJmx(row->second) ||
              g_treeLabel[row->second].find(g_treeFilterQuery) == std::wstring::npos);
-        g_treeLabel[row->second] = DevToolsTreeLayout::BuildTreeFilterLabel(
-            node.type, node.name, after + L" " + node.searchText + L" " + node.sourceUri);
+        g_treeLabel[row->second] = DevToolsTreeLayout::BuildTreeFilterLabel(node.type, node.name, TreeRowSearchText(node, after));
         const bool matchesFilter = !RowHiddenByJmx(row->second) &&
             g_treeLabel[row->second].find(g_treeFilterQuery) != std::wstring::npos;
         // Collapsing and re-showing a revealed row would move keyboard focus away.

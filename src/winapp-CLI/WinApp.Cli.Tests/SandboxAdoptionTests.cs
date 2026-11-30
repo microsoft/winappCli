@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using WinApp.Cli.ExecutionTargets.Abstractions;
 using WinApp.Cli.ExecutionTargets.GuestAgent;
 using WinApp.Cli.ExecutionTargets.Orchestration;
@@ -36,7 +37,7 @@ public class SandboxAdoptionTests
             harness.Backend.EnsureConnectedAsync(new EnsureTargetOptions(true), TestContext.CancellationToken));
 
         Assert.AreEqual(ExecutionTargetErrorCodes.AgentUpgradeFailed, error.Error.Code);
-        StringAssert.Contains(error.Message, name);
+        Assert.Contains(name, error.Message);
         Assert.IsEmpty(harness.Cli.Operations);
     }
 
@@ -699,7 +700,7 @@ public class SandboxAdoptionTests
             harness.Cli.Operations.Any(op => op.Contains("AllowDevelopmentWithoutDevLicense", StringComparison.Ordinal)),
             "Developer Mode is machine-wide and nothing has set it in a guest winapp did not start.");
         Assert.IsTrue(
-            harness.Cli.Operations.Any(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal)),
+            harness.Cli.Operations.Any(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal)),
             "The agent's inbound rule must be created in an adopted guest too.");
     }
 
@@ -711,7 +712,7 @@ public class SandboxAdoptionTests
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             Array.Empty<string>(),
             harness.Cli.Stopped,
             "A Sandbox winapp did not start must survive whatever winapp fails at.");
@@ -752,7 +753,7 @@ public class SandboxAdoptionTests
         {
             Assert.AreNotEqual(@"C:\WinAppBootstrap", share, "Fixed guest paths can collide with a previous manager.");
             Assert.AreNotEqual(@"C:\WinAppBootstrapResult", share);
-            StringAssert.StartsWith(share, @"C:\WinAppBootstrap", StringComparison.Ordinal);
+            Assert.StartsWith(@"C:\WinAppBootstrap", share, StringComparison.Ordinal);
         }
 
         Assert.AreEqual(2, shares.Distinct(StringComparer.OrdinalIgnoreCase).Count());
@@ -772,7 +773,7 @@ public class SandboxAdoptionTests
         var firstPaths = GuestSharePaths(first);
         var secondPaths = GuestSharePaths(second);
 
-        CollectionAssert.AreNotEqual(
+        Assert.AreNotSequenceEqual(
             firstPaths,
             secondPaths,
             "Each generation must map its own guest paths, so a stale mapping cannot be mistaken for the current one.");
@@ -791,9 +792,9 @@ public class SandboxAdoptionTests
 
         foreach (var share in shares)
         {
-            StringAssert.Contains(
-                launch,
+            Assert.Contains(
                 share,
+                launch,
                 StringComparison.Ordinal,
                 "The agent must be told the folders this generation actually mapped.");
         }
@@ -809,15 +810,16 @@ public class SandboxAdoptionTests
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
-        var rule = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var rule = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         var bootstrapShare = GuestSharePaths(harness)
             .Single(path => !path.StartsWith(@"C:\WinAppBootstrapResult", StringComparison.Ordinal));
 
         var launch = harness.Cli.Operations.Single(op => op.StartsWith("launch-agent:", StringComparison.Ordinal));
         var executable = launch.Split('"')[1];
-        StringAssert.StartsWith(executable, bootstrapShare + @"\payload-", StringComparison.Ordinal);
-        StringAssert.EndsWith(executable, @"\" + GuestAgentCommandNames.BinaryName, StringComparison.Ordinal);
-        StringAssert.Contains(rule, $"$agent='{executable}'", StringComparison.Ordinal);
+        Assert.StartsWith(bootstrapShare + @"\payload-", executable, StringComparison.Ordinal);
+        Assert.EndsWith(@"\" + GuestAgentCommandNames.BinaryName, executable, StringComparison.Ordinal);
+        Assert.AreEqual(executable, FirewallProgram(rule));
+        Assert.AreEqual(2, rule.Split($@"program=""{executable}""").Length - 1, "Cleanup and the new rule both name this agent.");
     }
 
     [TestMethod]
@@ -828,19 +830,18 @@ public class SandboxAdoptionTests
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
-        var rule = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var rule = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         var material = harness.ReadMaterial();
         var expectedName = $"WinApp-Sandbox-Agent-{WindowsSandboxBackend.EpochToken(new ExecutionTargetEpoch(material.TargetEpoch))}";
+        var program = FirewallProgram(rule);
 
-        StringAssert.Contains(rule, $"$rule='{expectedName}'");
-        StringAssert.Contains(rule, "Get-NetFirewallApplicationFilter -Program $agent -PolicyStore ActiveStore");
-        StringAssert.Contains(rule, "Remove-NetFirewallRule -Name $existingRule.Name -PolicyStore ActiveStore");
-        StringAssert.Contains(rule, "Remove-NetFirewallRule -Name $existingRule.Name -PolicyStore PersistentStore");
-        StringAssert.Contains(rule, "Remove-NetFirewallRule -Name $rule -PolicyStore ActiveStore");
-        StringAssert.Contains(rule, "Remove-NetFirewallRule -Name $rule -PolicyStore PersistentStore");
-        StringAssert.Contains(rule, "New-NetFirewallRule -Name $rule");
-        Assert.DoesNotContain("Get-NetFirewallRule -PolicyStore ActiveStore", rule, StringComparison.Ordinal);
-        Assert.DoesNotContain("$_ | Get-NetFirewallApplicationFilter", rule, StringComparison.Ordinal);
+        // Every delete is scoped to this agent's program or this generation's name, never all rules.
+        Assert.AreEqual(expectedName, FirewallRuleName(rule));
+        var deletes = rule.Split('&').Where(step => step.Contains("delete rule", StringComparison.Ordinal)).ToList();
+        Assert.HasCount(2, deletes);
+        Assert.Contains($@"delete rule name=all program=""{program}""", deletes[0]);
+        Assert.Contains($@"delete rule name=""{expectedName}""", deletes[1]);
+        Assert.DoesNotContain("powershell", rule, StringComparison.OrdinalIgnoreCase);
     }
 
     [TestMethod]
@@ -849,18 +850,16 @@ public class SandboxAdoptionTests
         using var harness = new AdoptionHarness();
         harness.Cli.SetRunning(ManualInstanceId);
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
-        var first = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var first = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         harness.Cli.Operations.Clear();
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
-        var repaired = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
-        var assignment = first[first.IndexOf("$rule=", StringComparison.Ordinal)..];
-        assignment = assignment[..assignment.IndexOf(';')];
+        var repaired = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
 
-        StringAssert.Contains(repaired, assignment);
+        Assert.AreEqual(FirewallRuleName(first), FirewallRuleName(repaired));
         Assert.IsLessThan(
-            repaired.IndexOf("New-NetFirewallRule", StringComparison.Ordinal),
-            repaired.IndexOf("Remove-NetFirewallRule", StringComparison.Ordinal));
+            repaired.IndexOf("add rule", StringComparison.Ordinal),
+            repaired.IndexOf("delete rule", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -870,21 +869,19 @@ public class SandboxAdoptionTests
         harness.Cli.SetRunning(ManualInstanceId);
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
         var epoch = harness.ReadMaterial().TargetEpoch;
-        var first = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var first = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         File.WriteAllText(Path.Join(harness.BinaryDirectory, GuestAgentCommandNames.BinaryName), "rebuilt winapp");
         harness.Cli.Operations.Clear();
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(epoch, harness.ReadMaterial().TargetEpoch, "Agent repair must retain package ownership.");
-        var repaired = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
-        var originalAgent = first[first.IndexOf("$agent=", StringComparison.Ordinal)..first.IndexOf(';')];
-        Assert.DoesNotContain(originalAgent, repaired, StringComparison.Ordinal, "A rebuilt bundle must use its own immutable path.");
+        var repaired = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
+        Assert.DoesNotContain(FirewallProgram(first), repaired, StringComparison.Ordinal, "A rebuilt bundle must use its own immutable path.");
         var expectedName = $"WinApp-Sandbox-Agent-{WindowsSandboxBackend.EpochToken(new ExecutionTargetEpoch(epoch))}";
-        StringAssert.Contains(repaired, $"$rule='{expectedName}'");
-        StringAssert.Contains(repaired, "Remove-NetFirewallRule -Name $rule -PolicyStore ActiveStore");
-        Assert.IsLessThan(repaired.IndexOf("New-NetFirewallRule", StringComparison.Ordinal),
-            repaired.IndexOf("Remove-NetFirewallRule -Name $rule", StringComparison.Ordinal),
+        Assert.AreEqual(expectedName, FirewallRuleName(repaired));
+        Assert.IsLessThan(repaired.IndexOf("add rule", StringComparison.Ordinal),
+            repaired.IndexOf($@"delete rule name=""{expectedName}""", StringComparison.Ordinal),
             "The previous bundle's generation rule must be removed before reusing its name.");
     }
 
@@ -899,12 +896,16 @@ public class SandboxAdoptionTests
         await second.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
         Assert.AreNotEqual(first.ReadMaterial().TargetEpoch, second.ReadMaterial().TargetEpoch);
-        var firstRule = first.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
-        var secondRule = second.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
-        var assignment = firstRule[firstRule.IndexOf("$rule=", StringComparison.Ordinal)..];
-        assignment = assignment[..assignment.IndexOf(';')];
-        Assert.DoesNotContain(assignment, secondRule, StringComparison.Ordinal);
+        var firstRule = first.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
+        var secondRule = second.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
+        Assert.DoesNotContain(FirewallRuleName(firstRule), secondRule, StringComparison.Ordinal);
     }
+
+    private static string FirewallRuleName(string command) =>
+        Regex.Match(command, @"add rule name=""([^""]+)""").Groups[1].Value;
+
+    private static string FirewallProgram(string command) =>
+        Regex.Match(command, @"add rule .* program=""([^""]+)""").Groups[1].Value;
 
     [TestMethod]
     public async Task ManyGenerations_ArePrunedWithoutTouchingTheCurrentOne()
@@ -965,7 +966,7 @@ public class SandboxAdoptionTests
     {
         using var harness = new AdoptionHarness();
         harness.Cli.SetRunning(ManualInstanceId);
-        harness.Cli.GuestExitCodes["New-NetFirewallRule"] = 1;
+        harness.Cli.GuestExitCodes["advfirewall firewall add rule"] = 1;
 
         var failure = await Assert.ThrowsExactlyAsync<ExecutionTargetException>(
             () => harness.Backend.EnsureConnectedAsync(
@@ -1041,7 +1042,7 @@ public class SandboxAdoptionTests
                 new EnsureTargetOptions(true), TestContext.CancellationToken));
 
         Assert.AreEqual(ExecutionTargetErrorCodes.InputNotReady, failure.Error.Code);
-        StringAssert.Contains(failure.Error.NextCommand!.Command, "wsb connect", StringComparison.Ordinal);
+        Assert.Contains("wsb connect", failure.Error.NextCommand!.Command, StringComparison.Ordinal);
         Assert.IsTrue(failure.Error.NextCommand.Advisory);
         Assert.AreEqual(
             1,

@@ -61,9 +61,13 @@ Rules that matter when driving this from an agent:
   survived.
 - **Prefer one tight script over many round trips** for a known sequence: `winapp ui invoke View -w
   $hwnd; winapp ui search "Status bar" -w $hwnd; winapp ui click "Status bar" -w $hwnd; winapp ui yield`.
-- **`record` shares the turn with its own workflow**, so same-workflow clicks and typing are captured
-  while it runs — but only if both commands carry the same id. A `record` with no id blocks everyone
-  else for its whole duration.
+- **A `record` with no id lets anyone act while it runs.** It gives up the desktop after its first
+  frame (window or `--capture-screen`), so your clicks and typing are captured — and so is any other
+  workflow's activity. It prints a notice saying so (`desktopNotice` under `--json`). To keep the
+  desktop to yourself, set one `WINAPP_UI_WORKFLOW_ID` on the recording **and** every command it
+  should capture, **before** you start the recording: you usually run it in the background and will
+  not see its output in time. A recording with an id shares only with that id; other workflows wait.
+  On a PrintWindow-fallback host the recording holds the desktop for its whole length either way.
 - **Ordering is owner affinity, then FIFO.** An active workflow may keep issuing commands ahead of
   others already waiting; once it yields or its grace expires, waiters are served in arrival order.
 - **Waiting is indefinite and cancellable.** After one second a notice on stderr says what holds the
@@ -217,7 +221,7 @@ winapp ui screenshot -w <hwnd> --capture-screen --output with-popups.png
 winapp ui screenshot -a myapp --focus --output focused.png
 ```
 
-Default capture includes owned windows even with an explicit main HWND; it produces one labeled composite, not separate image files. An element selector for an item in an open menu, flyout, tooltip, or teaching tip crops from that item's popup window, so you don't need `--capture-screen` for it. For scope and on-screen overlay placement, see [Screenshot](https://github.com/microsoft/WinAppCli/blob/main/docs/ui-automation.md#screenshot). With `--on sandbox`, the reported screenshot path is the delivered host destination. In an app with WinUI DevTools attached, screenshots leave out its toolbar, markers, comment panel and inspector window.
+Default capture includes owned windows even with an explicit main HWND; it produces one labeled composite, not separate image files. An element selector for an item in an open menu, flyout, tooltip, or teaching tip crops from that item's popup window, so you don't need `--capture-screen` for it. For scope, black-image warnings, and on-screen overlay placement, see [Screenshot](https://github.com/microsoft/WinAppCli/blob/main/docs/ui-automation.md#screenshot). With `--on sandbox`, the reported screenshot path is the delivered host destination. In an app with WinUI DevTools attached, screenshots leave out its toolbar, markers, comment panel and inspector window.
 
 ### Record video (H.264 MP4)
 Record a window or element region to MP4. Prefer a positive `--duration-sec N` for

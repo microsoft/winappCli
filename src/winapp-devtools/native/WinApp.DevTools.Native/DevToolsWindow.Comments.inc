@@ -24,7 +24,7 @@ struct InspectorShellRefs
     DevToolsX::UIElement showInTree{nullptr}, addComment{nullptr};
 };
 static InspectorShellRefs g_shell;
-static std::function<void()> g_openCommentBox; // opens the selected element's comment box; set per fragment
+static std::function<void()> g_openCommentBox; // opens the selected element's comment box; set when the pane is built
 static bool g_navSyncing = false;              // the rail selection is being set from code, not by the user
 static std::vector<DevToolsWindowComment> g_commentRows;
 // The pane is a virtualizing list: one item per file caption or comment row, built only while it is on screen.
@@ -37,6 +37,7 @@ static void* g_commentRepeater = nullptr;
 static void* g_commentsOffNoteTb = nullptr;
 static void* g_commentsOffNoteUi = nullptr;
 static bool g_xamlHandlerPresent = false;
+static bool g_csHandlerPresent = false;
 static void RefreshCommentsPane();
 
 static void ReleaseCommentRowUi()
@@ -82,10 +83,14 @@ struct CommentRowSink : DevToolsSinkBase
 static void ResolveCommentById(const std::wstring& id, std::function<void(int)> done = nullptr)
 {
     if (id.empty()) return;
+    if (g_commentBoxSaved && g_commentBoxSaved->id == id) {
+        if (g_commentBoxSaved->resolving) return;
+        g_commentBoxSaved->resolving = true;
+    }
     const auto generation = g_route1Gen;
     const auto answered = std::make_shared<bool>(false);
     SetStatusText(L"Resolving " + id + L"\u2026");
-    if (!g_commentResolveFn || !g_commentResolveFn(id.c_str(), [generation, id, answered, done](int result) {
+    const auto complete = [generation, id, answered, done](int result) {
         if (*answered) return;
         *answered = true;
         if (generation != g_route1Gen) return;
@@ -93,12 +98,18 @@ static void ResolveCommentById(const std::wstring& id, std::function<void(int)> 
             result == 0x57410001 ? L"Resolved on the host; comment markers could not refresh: " + id :
             result == 0x57410002 ? L"The host comment changed after the earlier save. Refresh: " + id :
             L"Host resolution was not confirmed. Refresh before retrying: " + id);
+        // Both Resolve buttons retire the matching card's identity, never an unrelated element's draft.
+        if (g_commentBoxSaved && g_commentBoxSaved->id == id && g_commentBoxSaved->FinishResolve(result)) {
+            if (auto box = g_commentBox.get()) box.Text(L"");
+            if (g_presentCommentBox) g_presentCommentBox(false);
+        }
         if (done) done(result);
-    })) {
+    };
+    if (!g_commentResolveFn || !g_commentResolveFn(id.c_str(), complete)) {
         if (!*answered) {
-            *answered = true;
-            SetStatusText(L"Resolution could not start. Finish any pending comment save and check the CLI/host connection.");
-            if (done) done(1);
+            complete(1);
+            if (generation == g_route1Gen)
+                SetStatusText(L"Resolution could not start. Finish any pending comment save and check the CLI/host connection.");
         }
     }
 }
@@ -248,16 +259,18 @@ static std::wstring BuildCommentRowMarkup(size_t idx, const DevToolsWindowCommen
     m += L"<StackPanel x:Name=\"A" + i + L"\" Orientation=\"Horizontal\""
          L" Margin=\"16,0,0,4\" Spacing=\"4\">";
     if (!c.uri.empty()) {
-        if (g_xamlHandlerPresent) {
+        const bool csharp = IsCSharpPath(c.uri);
+        const std::wstring extension = csharp ? L".cs" : L".xaml";
+        if (csharp ? g_csHandlerPresent : g_xamlHandlerPresent) {
             m += L"<HyperlinkButton x:Name=\"O" + i + L"\" Content=\"Open source\" Padding=\"6,0\" FontSize=\"11\""
                  L" AutomationProperties.AutomationId=\"CommentOpenSource" + i + L"\""
                  L" AutomationProperties.Name=\"Open source for: " + subject + L"\""
-                 L" ToolTipService.ToolTip=\"Hand this file to whatever opens .xaml on this machine\"/>";
+                 L" ToolTipService.ToolTip=\"Hand this file to whatever opens " + extension + L" on this machine\"/>";
         } else {
             m += L"<HyperlinkButton x:Name=\"E" + i + L"\" Content=\"Show in File Explorer\" Padding=\"6,0\" FontSize=\"11\""
                  L" AutomationProperties.Name=\"Show in File Explorer: " + subject + L"\""
                  L" AutomationProperties.AutomationId=\"CommentReveal" + i + L"\""
-                 L" ToolTipService.ToolTip=\"Nothing on this machine opens .xaml files. Show it in File Explorer instead\"/>";
+                 L" ToolTipService.ToolTip=\"Nothing on this machine opens " + extension + L" files. Show it in File Explorer instead\"/>";
             m += L"<HyperlinkButton x:Name=\"C" + i + L"\" Content=\"Copy path\" Padding=\"6,0\" FontSize=\"11\""
                  L" AutomationProperties.AutomationId=\"CommentCopyPath" + i + L"\""
                  L" AutomationProperties.Name=\"Copy path for: " + subject + L"\""
@@ -294,6 +307,7 @@ static std::wstring BuildCommentsFragment(const std::vector<DevToolsWindowCommen
     g_commentRowItem.clear();
     g_commentItems.clear();
     g_xamlHandlerPresent = !ShellAssocFor(L".xaml").empty();
+    g_csHandlerPresent = !ShellAssocFor(L".cs").empty();
     size_t open = 0;
     for (const auto& c : all) if (c.status != L"resolved") ++open;
 
@@ -319,6 +333,8 @@ static std::wstring BuildCommentsFragment(const std::vector<DevToolsWindowCommen
         g_commentRowItem.push_back(static_cast<int>(g_commentItems.size()));
         g_commentItems.push_back({ CommentItemKind::Row, g_commentRows.size(), L"" });
         g_commentRows.push_back(c);
+        // A C# comment has no ms-appx URI; its row actions use the file's full path, which they accept directly.
+        if (auto& added = g_commentRows.back(); added.uri.empty()) added.uri = ResolveProjectCSharpFile(added.file);
         g_commentRowLive.push_back(live ? 1 : 0);
     };
     std::vector<std::wstring> files;
@@ -598,6 +614,17 @@ static void OnInspectorRailSelection(bool comments)
     SetCommentsView(comments);
 }
 
+// The details header's title: `Button #SaveButton`, or for a Reactor element its component or element kind first
+// (`<Counter>  ·  Border`), named by its x:Name or the C# variable it was assigned to.
+static std::wstring DetailsTitleText(const std::wstring& type, const std::wstring& name, const std::wstring& label)
+{
+    std::wstring text = type.empty() ? label : ShortType(type);
+    if (!g_selReactorLabel.empty()) text = g_selReactorLabel + L"  \u00B7  " + text;
+    if (!name.empty()) text += L" #" + name;
+    else if (!g_selTreeName.empty()) text += L" #" + g_selTreeName;
+    return text;
+}
+
 // The details header does not scroll: the element's title, its two nearest ancestors (the whole path is the
 // tooltip), the Comment button, and "Show in tree" while the Comments panel is open.
 static void UpdateDetailsHeader(const std::wstring& type, const std::wstring& name,
@@ -607,11 +634,7 @@ static void UpdateDetailsHeader(const std::wstring& type, const std::wstring& na
         const auto shown = [](bool v) { return v ? DevToolsX::Visibility::Visible : DevToolsX::Visibility::Collapsed; };
         const bool selected = g_selWire != 0;
         if (const auto& header = g_shell.detailsHeader) header.Visibility(shown(selected));
-        if (const auto& title = g_shell.detailTitle) {
-            std::wstring text = type.empty() ? label : ShortType(type);
-            if (!name.empty()) text += L" #" + name;
-            title.Text(text);
-        }
+        if (const auto& title = g_shell.detailTitle) title.Text(DetailsTitleText(type, name, label));
         if (const auto& crumb = g_shell.detailCrumb) {
             size_t segments = 0;
             crumb.Text(ElideBreadcrumb(breadcrumb, segments));
@@ -641,102 +664,85 @@ static bool SelectedElementComment(InstanceHandle wire, DevToolsWindowComment* o
 
 // The details header's Comment button opens a box under Source, already holding the element's comment if it has
 // one. A saved comment shows as a card with Edit and Resolve instead of the box. Enter saves through the in-app
-// comment writer, Shift+Enter starts a new line and Esc closes the box.
+// comment writer, Shift+Enter starts a new line and Esc closes the box. The box is part of the pane, so it is wired
+// once per window; its handlers read the selected element's state from g_commentBoxSaved.
+struct CommentBoxUi
+{
+    DevToolsX::UIElement box{ nullptr }, card{ nullptr };
+    DevToolsXC::TextBox text{ nullptr };
+    DevToolsXC::TextBlock status{ nullptr }, cardText{ nullptr }, cardMeta{ nullptr };
+};
+static CommentBoxUi g_commentUi;
 static unsigned g_addCommentGen = 0;
-static void WireAddComment(void* frameworkElement)
+
+// A saved comment shows as the card; the box shows while editing (or, without a card, whenever there is one).
+static void PresentCommentBox(bool editing)
+{
+    const auto& ui = g_commentUi;
+    const auto saved = g_commentBoxSaved;
+    if (!ui.box || !saved) return;
+    saved->editing = editing;
+    const bool exists = !saved->id.empty() && !saved->text.empty();
+    const bool asCard = ui.card && exists && !editing;
+    if (asCard) {
+        if (ui.cardText) ui.cardText.Text(saved->text);
+        if (ui.cardMeta) ui.cardMeta.Text(L"Open \u00B7 " + saved->id);
+    }
+    if (ui.card) ui.card.Visibility(asCard ? DevToolsX::Visibility::Visible : DevToolsX::Visibility::Collapsed);
+    ui.box.Visibility(editing || (exists && !ui.card) ? DevToolsX::Visibility::Visible : DevToolsX::Visibility::Collapsed);
+}
+
+static void WireCommentBox(void* frameworkElement)
 {
     g_openCommentBox = nullptr;
+    g_commentUi = {};
+    g_presentCommentBox = nullptr;
     try {
         winrt::Windows::Foundation::IInspectable object{ nullptr };
         winrt::copy_from_abi(object, frameworkElement);
         auto root = object.as<DevToolsX::FrameworkElement>();
-        auto box = root.FindName(L"AddCommentBox").try_as<DevToolsX::UIElement>();
-        auto text = root.FindName(L"AddCommentText").try_as<DevToolsXC::TextBox>();
-        auto status = root.FindName(L"AddCommentStatus").try_as<DevToolsXC::TextBlock>();
-        if (!box || !text || !status) return;
-        auto card = root.FindName(L"CommentCard").try_as<DevToolsX::UIElement>();
-        auto cardText = root.FindName(L"CommentCardText").try_as<DevToolsXC::TextBlock>();
-        auto cardMeta = root.FindName(L"CommentCardMeta").try_as<DevToolsXC::TextBlock>();
+        CommentBoxUi ui;
+        ui.box = root.FindName(L"AddCommentBox").try_as<DevToolsX::UIElement>();
+        ui.text = root.FindName(L"AddCommentText").try_as<DevToolsXC::TextBox>();
+        ui.status = root.FindName(L"AddCommentStatus").try_as<DevToolsXC::TextBlock>();
+        if (!ui.box || !ui.text || !ui.status) return;
+        ui.card = root.FindName(L"CommentCard").try_as<DevToolsX::UIElement>();
+        ui.cardText = root.FindName(L"CommentCardText").try_as<DevToolsXC::TextBlock>();
+        ui.cardMeta = root.FindName(L"CommentCardMeta").try_as<DevToolsXC::TextBlock>();
         auto cardEdit = root.FindName(L"CommentCardEdit").try_as<DevToolsXCP::ButtonBase>();
         auto cardResolve = root.FindName(L"CommentCardResolve").try_as<DevToolsXCP::ButtonBase>();
-        const unsigned gen = ++g_addCommentGen;
-        auto saved = std::make_shared<CommentBoxSaved>();
-        // The handlers below live on elements of this fragment, so they hold its elements weakly. A strong
-        // capture would form a cycle XAML cannot collect and keep every replaced pane alive.
-        const winrt::weak_ref<DevToolsX::UIElement> weakBox{ box }, weakCard{ card };
-        const winrt::weak_ref<DevToolsXC::TextBlock> weakCardText{ cardText }, weakCardMeta{ cardMeta };
-        const winrt::weak_ref<DevToolsXC::TextBox> weakText{ text };
-        const winrt::weak_ref<DevToolsXC::TextBlock> weakStatus{ status };
-        const bool hasCard = static_cast<bool>(card);
-        g_commentBoxParts = { box, text, status };
-        if (card) g_commentBoxParts.push_back(card);
-        if (cardText) g_commentBoxParts.push_back(cardText);
-        if (cardMeta) g_commentBoxParts.push_back(cardMeta);
-        // A saved comment shows as the card; the box shows while editing (or, without a card, whenever there is one).
-        auto present = [weakBox, weakCard, weakCardText, weakCardMeta, hasCard, saved](bool editing) {
-            auto box = weakBox.get();
-            if (!box) return;
-            auto card = weakCard.get();
-            auto cardText = weakCardText.get();
-            auto cardMeta = weakCardMeta.get();
-            saved->editing = editing;
-            const bool exists = !saved->id.empty() && !saved->text.empty();
-            const bool asCard = card && exists && !editing;
-            if (asCard) {
-                if (cardText) cardText.Text(saved->text);
-                if (cardMeta) cardMeta.Text(L"Open \u00B7 " + saved->id);
-            }
-            if (card) card.Visibility(asCard ? DevToolsX::Visibility::Visible : DevToolsX::Visibility::Collapsed);
-            box.Visibility(editing || (exists && !hasCard) ? DevToolsX::Visibility::Visible : DevToolsX::Visibility::Collapsed);
-        };
-        DevToolsWindowComment existing;
-        if (SelectedElementComment(g_selWire, &existing)) {
-            saved->id = existing.id;
-            saved->text = existing.text;
-            text.Text(existing.text);
-        }
-        g_commentBox = weakText;
-        g_commentBoxSaved = saved;
-        if (auto it = g_selWire ? g_commentDrafts.find(g_selWire) : g_commentDrafts.end(); it != g_commentDrafts.end()) {
-            text.Text(it->second);
-            status.Text(L"Your unsaved comment is back. Press Enter to save it, or Esc to discard it.");
-            present(true);
-            g_commentDrafts.erase(it);
-        } else {
-            present(false);
-        }
-        g_openCommentBox = [present, weakText]() {
-            present(true);
-            if (auto box = weakText.get()) box.Focus(DevToolsX::FocusState::Programmatic);
+        g_commentUi = ui;
+        // The handlers live on the pane's elements, so they read those elements from g_commentUi instead of
+        // capturing them: a captured element would form a cycle XAML cannot collect.
+        g_openCommentBox = []() {
+            PresentCommentBox(true);
+            if (const auto& text = g_commentUi.text) text.Focus(DevToolsX::FocusState::Programmatic);
         };
         if (cardEdit) {
-            cardEdit.Click([present, weakText](auto&&, auto&&) {
-                present(true);
-                if (auto text = weakText.get()) text.Focus(DevToolsX::FocusState::Programmatic);
+            cardEdit.Click([](auto&&, auto&&) {
+                PresentCommentBox(true);
+                if (const auto& text = g_commentUi.text) text.Focus(DevToolsX::FocusState::Programmatic);
             });
         }
         if (cardResolve) {
-            cardResolve.Click([present, weakText, gen, saved](auto&&, auto&&) {
-                auto text = weakText.get();
-                if (!text || saved->id.empty() || saved->resolving || text.IsReadOnly()) return;
-                saved->resolving = true;
-                ResolveCommentById(saved->id, [present, weakText, gen, saved](int result) {
-                    if (gen != g_addCommentGen || !saved->FinishResolve(result)) return;
-                    if (auto box = weakText.get()) box.Text(L"");
-                    present(false);
-                });
+            cardResolve.Click([](auto&&, auto&&) {
+                const auto text = g_commentUi.text;
+                const auto saved = g_commentBoxSaved;
+                if (!text || !saved || saved->id.empty() || saved->resolving || text.IsReadOnly()) return;
+                ResolveCommentById(saved->id);
             });
         }
-        text.PreviewKeyDown([present, weakText, weakStatus, gen, saved](auto&&, DevToolsXI::KeyRoutedEventArgs const& args) {
+        ui.text.PreviewKeyDown([](auto&&, DevToolsXI::KeyRoutedEventArgs const& args) {
             using winrt::Windows::System::VirtualKey;
-            auto text = weakText.get();
-            auto status = weakStatus.get();
-            if (!text || !status) return;
+            const auto text = g_commentUi.text;
+            const auto status = g_commentUi.status;
+            const auto saved = g_commentBoxSaved;
+            if (!text || !status || !saved) return;
             if (args.Key() == VirtualKey::Escape) {
                 args.Handled(true);
                 text.Text(saved->text);
                 status.Text(kAddCommentHint);
-                present(false);
+                PresentCommentBox(false);
                 return;
             }
             if (args.Key() != VirtualKey::Enter || (GetKeyState(VK_SHIFT) & 0x8000)) return;
@@ -747,9 +753,9 @@ static void WireAddComment(void* frameworkElement)
             text.IsReadOnly(true);
             status.Text(L"Saving\u2026");
             saved->id = DevToolsOverlay_AddComment(element, value, saved->id,
-                [weakText, weakStatus, present, gen, saved, value](int code) {
-                auto savedText = weakText.get();
-                auto savedStatus = weakStatus.get();
+                [gen = g_addCommentGen, saved, value](int code) {
+                const auto savedText = g_commentUi.text;
+                const auto savedStatus = g_commentUi.status;
                 if (!savedText || !savedStatus || gen != g_addCommentGen) return;
                 savedText.IsReadOnly(false);
                 if (code != 0) {
@@ -758,7 +764,7 @@ static void WireAddComment(void* frameworkElement)
                 }
                 saved->text = value;
                 savedStatus.Text(kAddCommentHint);
-                present(false);
+                PresentCommentBox(false);
                 SetStatusText(L"Comment saved.");
             });
             if (element) element->Release();
@@ -766,4 +772,46 @@ static void WireAddComment(void* frameworkElement)
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"route1.props comment box wiring failed hr=0x%08X", e.code().value);
     }
+}
+
+// Load the selected element's comment, or its unsaved draft, into the comment box.
+static void ShowSelectionComment()
+{
+    const auto& ui = g_commentUi;
+    if (!ui.text) return;
+    try {
+        ++g_addCommentGen;
+        auto saved = std::make_shared<CommentBoxSaved>();
+        g_commentBoxSaved = saved;
+        g_commentBox = ui.text;
+        g_presentCommentBox = PresentCommentBox;
+        ui.text.IsReadOnly(false);
+        ui.text.Text(L"");
+        ui.status.Text(kAddCommentHint);
+        DevToolsWindowComment existing;
+        if (SelectedElementComment(g_selWire, &existing)) {
+            saved->id = existing.id;
+            saved->text = existing.text;
+            ui.text.Text(existing.text);
+        }
+        if (auto it = g_selWire ? g_commentDrafts.find(g_selWire) : g_commentDrafts.end(); it != g_commentDrafts.end()) {
+            ui.text.Text(it->second);
+            ui.status.Text(L"Your unsaved comment is back. Press Enter to save it, or Esc to discard it.");
+            PresentCommentBox(true);
+            g_commentDrafts.erase(it);
+        } else {
+            PresentCommentBox(false);
+        }
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"route1.props comment box update failed hr=0x%08X", e.code().value);
+    }
+}
+
+static void ReleaseCommentBoxUi()
+{
+    g_commentUi = {};
+    g_commentBoxSaved = nullptr;
+    g_commentBox = nullptr;
+    g_openCommentBox = nullptr;
+    g_presentCommentBox = nullptr;
 }
