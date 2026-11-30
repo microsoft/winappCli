@@ -558,6 +558,20 @@ static void CheckEmptyString(const std::function<void(bool,const char*)>& check)
 // a DevTools write is named as one, and a runtime-only Local (Translation at 0,0,0) reads as Default.
 struct ElementLineTreeService : TextTreeService {
     using TextTreeService::TextTreeService;
+    HRESULT resourceResult = S_OK;
+    std::wstring resolvedKey;
+    ResourceType resolvedType = ResourceTypeStatic;
+    std::function<void()> onResourceWrite;
+    HRESULT STDMETHODCALLTYPE ResolveResource(InstanceHandle,LPCWSTR key,ResourceType type,unsigned int) override {
+        resolvedKey=key;resolvedType=type;
+        if (SUCCEEDED(resourceResult) && onResourceWrite) onResourceWrite();
+        return resourceResult;
+    }
+    HRESULT STDMETHODCALLTYPE GetProperty(InstanceHandle handle,unsigned int index,InstanceHandle* value) override {
+        *value=0;
+        if (handle!=901 || index!=0) return E_INVALIDARG;
+        *value=904;return S_OK;
+    }
     const wchar_t* chainText=nullptr; // when set, the chain keeps reporting this while the live value changes
     HRESULT STDMETHODCALLTYPE GetPropertyValuesChain(InstanceHandle handle,unsigned int* sc,PropertyChainSource** sources,
         unsigned int* pc,PropertyChainValue** values) override {
@@ -576,6 +590,193 @@ struct ElementLineTreeService : TextTreeService {
         return hr;
     }
 };
+
+struct EffectiveBrush : winrt::implements<EffectiveBrush, DevToolsXM::ISolidColorBrush, DevToolsXM::IBrush>
+{
+    bool fail = false;
+    double opacity = 1;
+    winrt::Windows::UI::Color color{0x80, 0x12, 0x34, 0x56};
+    winrt::Windows::UI::Color Color() const {
+        if (fail) throw winrt::hresult_error(E_FAIL);
+        return color;
+    }
+    void Color(winrt::Windows::UI::Color const&) { throw winrt::hresult_error(E_ACCESSDENIED); }
+    double Opacity() const { return opacity; }
+    void Opacity(double) { throw winrt::hresult_error(E_ACCESSDENIED); }
+    DevToolsXM::Transform Transform() const { return nullptr; }
+    void Transform(DevToolsXM::Transform const&) { throw winrt::hresult_error(E_ACCESSDENIED); }
+    DevToolsXM::Transform RelativeTransform() const { return nullptr; }
+    void RelativeTransform(DevToolsXM::Transform const&) { throw winrt::hresult_error(E_ACCESSDENIED); }
+};
+
+struct ResourceDiagnostics : TextDiagnostics {
+    std::map<InstanceHandle,winrt::Windows::Foundation::IInspectable> values;
+    HRESULT STDMETHODCALLTYPE GetIInspectableFromHandle(InstanceHandle handle,IInspectable** value) override {
+        if (handle==904) { winrt::box_value(text.text).as<IInspectable>().copy_to(value);return S_OK; }
+        const auto found=values.find(handle);
+        if (found!=values.end()) { found->second.as<IInspectable>().copy_to(value);return S_OK; }
+        return TextDiagnostics::GetIInspectableFromHandle(handle,value);
+    }
+};
+
+struct BrushTreeService : TextTreeService {
+    using TextTreeService::TextTreeService;
+    InstanceHandle brushHandle=902;
+    std::wstring color=L"#FF008000";
+    BaseValueSource source=BaseValueSourceLocal;
+    bool localBehindAnimation=false;
+    bool localBinding=false;
+    HRESULT STDMETHODCALLTYPE GetPropertyValuesChain(InstanceHandle handle,unsigned int* sc,PropertyChainSource** sources,
+        unsigned int* pc,PropertyChainValue** values) override {
+        const bool child=handle==brushHandle;
+        const HRESULT hr=TextTreeService::GetPropertyValuesChain(child ? 901 : handle,sc,sources,pc,values);
+        if(SUCCEEDED(hr) && *pc==4){
+            auto& row=(*values)[0];
+            SysFreeString(row.PropertyName);row.PropertyName=SysAllocString(child ? L"Color" : L"Foreground");
+            const wchar_t* type=child ? L"Windows.UI.Color" : L"Microsoft.UI.Xaml.Media.SolidColorBrush";
+            SysFreeString(row.Type);row.Type=SysAllocString(type);
+            SysFreeString(row.ValueType);row.ValueType=SysAllocString(type);
+            SysFreeString(row.Value);row.Value=SysAllocString(child ? color.c_str() : std::to_wstring(brushHandle).c_str());
+            row.MetadataBits=child ? None : localBinding ? IsValueBindingExpression : IsValueHandle;
+            if (!child) {
+                (*sources)[0].Source=source;
+                if (localBehindAnimation) {
+                    (*sources)[1].Source=BaseValueSourceLocal;
+                    auto& local=(*values)[1];
+                    local.Index=row.Index;
+                    SysFreeString(local.PropertyName);local.PropertyName=SysAllocString(L"Foreground");
+                    local.MetadataBits=IsValueHandle;
+                }
+            }
+        }
+        return hr;
+    }
+};
+
+struct CornerRollbackTreeService : ElementLineTreeService {
+    ResourceDiagnostics& diagnostics;
+    DevToolsX::CornerRadius radius{8,8,8,8};
+    bool readFails=false, restoreFails=false;
+    unsigned resources=0;
+    explicit CornerRollbackTreeService(ResourceDiagnostics& value):ElementLineTreeService(value.text),diagnostics(value){}
+    HRESULT STDMETHODCALLTYPE GetPropertyValuesChain(InstanceHandle handle,unsigned int* sc,PropertyChainSource** sources,
+        unsigned int* pc,PropertyChainValue** values) override {
+        const auto hr=ElementLineTreeService::GetPropertyValuesChain(handle,sc,sources,pc,values);
+        if (SUCCEEDED(hr) && *pc==4) {
+            for (unsigned i=0;i<2;++i) {
+                auto& row=(*values)[i];
+                row.Index=0;
+                SysFreeString(row.PropertyName);row.PropertyName=SysAllocString(L"CornerRadius");
+                SysFreeString(row.Type);row.Type=SysAllocString(L"Microsoft.UI.Xaml.CornerRadius");
+                SysFreeString(row.ValueType);row.ValueType=SysAllocString(L"Microsoft.UI.Xaml.CornerRadius");
+                SysFreeString(row.Value);row.Value=SysAllocString(L"");
+                row.MetadataBits=None;
+            }
+        }
+        return hr;
+    }
+    HRESULT STDMETHODCALLTYPE GetProperty(InstanceHandle handle,unsigned int index,InstanceHandle* value) override {
+        *value=0;
+        if (readFails) return E_FAIL;
+        if (handle!=901 || index!=0) return E_INVALIDARG;
+        diagnostics.values[905]=winrt::box_value(radius);
+        *value=905;return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetProperty(InstanceHandle,InstanceHandle value,unsigned int) override {
+        ++writes;
+        if (restoreFails || value!=905) return E_FAIL;
+        radius=winrt::unbox_value<DevToolsX::CornerRadius>(diagnostics.values.at(value));
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE ResolveResource(InstanceHandle,LPCWSTR,ResourceType,unsigned int) override {
+        ++resources;radius={0,0,0,0};return E_FAIL;
+    }
+};
+
+struct ConvertedResourceTreeService : BrushTreeService {
+    using BrushTreeService::BrushTreeService;
+    HRESULT STDMETHODCALLTYPE GetProperty(InstanceHandle handle,unsigned int index,InstanceHandle* value) override {
+        *value=0;
+        if (handle!=901 || index!=0) return E_INVALIDARG;
+        *value=brushHandle;return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE ResolveResource(InstanceHandle,LPCWSTR key,ResourceType,unsigned int) override {
+        if (std::wstring(key)!=L"ColorBrush") { brushHandle=0;return E_FAIL; }
+        brushHandle=903;return S_OK;
+    }
+};
+
+struct ResourceStringLess {
+    bool operator()(const winrt::Windows::Foundation::IInspectable& left,
+                    const winrt::Windows::Foundation::IInspectable& right) const {
+        return winrt::unbox_value<winrt::hstring>(left) < winrt::unbox_value<winrt::hstring>(right);
+    }
+};
+
+struct ThemeLookupDictionary : winrt::implements<ThemeLookupDictionary, DevToolsX::IResourceDictionary,
+    winrt::Windows::Foundation::Collections::IMap<winrt::Windows::Foundation::IInspectable,
+                                                winrt::Windows::Foundation::IInspectable>,
+    winrt::Windows::Foundation::Collections::IIterable<
+        winrt::Windows::Foundation::Collections::IKeyValuePair<winrt::Windows::Foundation::IInspectable,
+                                                              winrt::Windows::Foundation::IInspectable>>> {
+    using Value = winrt::Windows::Foundation::IInspectable;
+    using Map = winrt::Windows::Foundation::Collections::IMap<Value, Value>;
+    Map own = winrt::single_threaded_map<Value, Value>(std::map<Value, Value, ResourceStringLess>{});
+    Map themes = winrt::single_threaded_map<Value, Value>(std::map<Value, Value, ResourceStringLess>{});
+    Map implicit{nullptr};
+    winrt::Windows::Foundation::Collections::IVector<DevToolsX::ResourceDictionary> merged =
+        winrt::single_threaded_vector<DevToolsX::ResourceDictionary>();
+    Value Lookup(const Value& key) {
+        if (own.HasKey(key)) return own.Lookup(key);
+        if (implicit && implicit.HasKey(key)) return implicit.Lookup(key);
+        throw winrt::hresult_out_of_bounds{};
+    }
+    bool HasKey(const Value& key) { return own.HasKey(key) || (implicit && implicit.HasKey(key)); }
+    uint32_t Size() { return own.Size(); }
+    auto GetView() { return own.GetView(); }
+    bool Insert(const Value& key, const Value& value) { return own.Insert(key, value); }
+    void Remove(const Value& key) { own.Remove(key); }
+    void Clear() { own.Clear(); }
+    auto First() { return own.First(); }
+    winrt::Windows::Foundation::Uri Source() { return nullptr; }
+    void Source(const winrt::Windows::Foundation::Uri&) {}
+    auto MergedDictionaries() { return merged; }
+    auto ThemeDictionaries() { return themes; }
+};
+
+template<typename Check>
+static void CheckResourceThemeDictionary(Check check)
+{
+    const auto key = winrt::box_value(L"RaceBrush");
+    const auto lightValue = winrt::box_value(L"Light");
+    const auto darkValue = winrt::box_value(L"Dark");
+    const auto ownValue = winrt::box_value(L"Own");
+    auto light = winrt::make_self<ThemeLookupDictionary>();
+    auto dark = winrt::make_self<ThemeLookupDictionary>();
+    auto app = winrt::make_self<ThemeLookupDictionary>();
+    light->own.Insert(key, lightValue);
+    dark->own.Insert(key, darkValue);
+    app->themes.Insert(winrt::box_value(L"Light"), light.as<winrt::Windows::Foundation::IInspectable>());
+    app->themes.Insert(winrt::box_value(L"Dark"), dark.as<winrt::Windows::Foundation::IInspectable>());
+    app->implicit = light->own;
+    const auto dictionary = app.as<DevToolsX::ResourceDictionary>();
+    ResourceProbe probe;
+    winrt::Windows::Foundation::IInspectable found{nullptr};
+    check(FindInResourceDictionary(dictionary, key, L"Dark", probe, found) && found == darkValue,
+          "resource confirmation uses the element's Dark theme, not the application's implicit Light lookup");
+    app->own.Insert(key, ownValue);
+    probe = {};
+    check(FindInResourceDictionary(dictionary, key, L"Dark", probe, found) && found == ownValue,
+          "an explicitly declared resource still takes precedence over theme dictionaries");
+    app->own.Clear();
+    app->themes.Clear();
+    app->implicit = nullptr;
+    app->merged.Append(light.as<DevToolsX::ResourceDictionary>());
+    app->merged.Append(dark.as<DevToolsX::ResourceDictionary>());
+    probe = {};
+    check(FindInResourceDictionary(dictionary, key, L"Dark", probe, found) && found == darkValue,
+          "resource confirmation still searches merged dictionaries last first");
+}
 
 static std::wstring WriteElementLineXaml(const std::wstring& tag)
 {
@@ -607,7 +808,8 @@ static void RemoveElementLineXaml(const std::wstring& root)
 
 static void CheckLocalProvenance(const std::function<void(bool,const char*)>& check)
 {
-    TextDiagnostics diagnostics;
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    ResourceDiagnostics diagnostics;
     ElementLineTreeService tree(diagnostics.text);
     g_diag=&diagnostics;g_vts3=&tree;
     diagnostics.text.text=L"live";
@@ -690,14 +892,240 @@ static void CheckLocalProvenance(const std::function<void(bool,const char*)>& ch
     tree.chainText=nullptr;
     DevToolsBindingRow_ForgetLiveWrite(wire,L"Text");
 
+    DevToolsTrust_InitializePosture(DevToolsAccess::Mutation);
+    g_testResourceLookup=[](InstanceHandle,const std::wstring&) { return winrt::box_value(L"live"); };
+    for (const bool theme : {false,true}) {
+        check(SUCCEEDED(Route1Resolve(wire,L"Text",L"InspectorResource",theme)), "the inspector resource bridge assigns a resource");
+        read(props);
+        row=text(props);
+        check(row!=props.end() && row->source==kDevToolsReadLiveEditSource &&
+              row->liveResourceKind==(theme ? L"themeResource" : L"staticResource") &&
+              row->liveResourceKey==L"InspectorResource",
+            "an inspector resource write is visible to CLI reads with its kind and key");
+        if (row!=props.end()) {
+            const auto card=ToCardRow(*row);
+            check(card.liveResourceKind==row->liveResourceKind && card.liveResourceKey==row->liveResourceKey,
+                "the inspector row retains the CLI's resource metadata");
+        }
+        const auto prior=ReadPriorLocalValue(901,0,L"Text");
+        check(prior.resourceRestorable && prior.themeResourceKey==(theme ? L"InspectorResource" : L""),
+            "rollback preserves a live theme reference, not a stale authored reference");
+        tree.resourceResult=E_FAIL;
+        check(Route1Resolve(wire,L"Text",L"RejectedResource",theme)==E_FAIL,
+            "the inspector reports a rejected resource assignment");
+        std::wstring kind,key;
+        check(DevToolsBindingRow_LiveResource(wire,L"Text",&kind,&key) && key==L"InspectorResource",
+            "a rejected assignment does not record the attempted resource key");
+        tree.resourceResult=S_OK;
+        DevToolsBindingRow_ForgetLiveWrite(wire,L"Text");
+    }
+
+    const std::wstring themed=WriteElementLineXaml(L"<TextBlock Text=\"{ThemeResource AppText}\" />");
+    DevToolsAuthored_Init(themed,0);
+    const auto prior=ReadPriorLocalValue(901,0,L"Text");
+    check(prior.resourceRestorable && prior.themeResourceKey==L"AppText","rollback captures an authored ThemeResource key");
+    tree.resolvedKey.clear();
+    const unsigned writes=tree.writes;
+    RestorePriorLocalValue(901,0,prior);
+    check(tree.resolvedKey==L"AppText" && tree.resolvedType==ResourceTypeTheme && tree.writes==writes,
+        "rollback re-applies an authored ThemeResource instead of pinning its resolved value");
+    DevToolsBindingRow_NoteLiveWrite(wire,L"Text");
+    check(ReadPriorLocalValue(901,0,L"Text").themeResourceKey.empty(),
+        "a live literal over authored ThemeResource is restored as a literal");
+    DevToolsBindingRow_ForgetLiveWrite(wire,L"Text");
+
+    diagnostics.text.text=L"App replacement";
+    const auto appPrior=ReadPriorLocalValue(901,0,L"Text");
+    check(!appPrior.resourceRestorable && appPrior.themeResourceKey.empty() && appPrior.value==L"App replacement",
+        "an app value replacing authored ThemeResource does not capture the stale authored key for rollback");
+    tree.resolvedKey.clear();
+    const unsigned appWrites=tree.writes;
+    std::wstring error;
+    check(AssignResource(901,L"Text",L"RejectedResource",false,&error)==kResourceWriteUnsafe &&
+          tree.resolvedKey.empty() && tree.writes==appWrites && diagnostics.text.text==L"App replacement",
+        "a failed resource edit over a stale authored reference is refused without overwriting the app");
+    tree.resourceResult=E_FAIL;
+    check(FAILED(AssignResource(901,L"Text",L"RejectedResource",false,&error,true)) &&
+          tree.resolvedKey==L"RejectedResource" && diagnostics.text.text==L"App replacement",
+        "a forced rejected edit restores the captured app value, not the old authored resource");
+    tree.resourceResult=S_OK;
+    diagnostics.text.text=L"live";
+
+    DevToolsAuthored_Init(L"",0);
+    check(!ReadPriorLocalValue(901,0,L"Text").resourceRestorable,
+        "a local value without source or live-write evidence cannot promise to restore its reference");
+    tree.resolvedKey.clear();
+    const unsigned unsafeWrites=tree.writes;
+    check(AssignResource(901,L"Text",L"OtherResource",true,&error)==kResourceWriteUnsafe &&
+          error.find(L"unsafe-resource-write|")==0 && error.find(L"--force")!=std::wstring::npos &&
+          tree.writes==unsafeWrites && tree.resolvedKey.empty(),
+        "an unsafe resource write is refused before ResolveResource can destroy the old reference");
+    check(Route1Resolve(wire,L"Text",L"InspectorResource",true)==kResourceWriteUnsafe &&
+          tree.writes==unsafeWrites && tree.resolvedKey.empty(),
+        "the inspector uses the same default safety refusal and does not force an unsafe assignment");
+    error.clear();
+    check(SUCCEEDED(AssignResource(901,L"Text",L"OtherResource",true,&error,true)) &&
+          tree.resolvedKey==L"OtherResource",
+        "explicit force permits an otherwise unsafe resource assignment");
+    DevToolsBindingRow_ForgetLiveWrite(wire,L"Text");
+    tree.resourceResult=E_FAIL;
+    error.clear();
+    check(FAILED(AssignResource(901,L"Text",L"RejectedResource",true,&error,true)) &&
+          error.find(L"may be lost")!=std::wstring::npos && error.find(L"previous value was kept")==std::wstring::npos,
+        "a rejected forced write warns that the previous reference could not be preserved");
+    tree.resourceResult=S_OK;
+
+    tree.onResourceWrite=[&] { diagnostics.text.text=L"App replacement"; };
+    error.clear();
+    check(AssignResource(901,L"Text",L"OtherResource",false,&error,true)==kResourceWriteUnconfirmed &&
+          error.find(L"could not confirm")!=std::wstring::npos &&
+          !DevToolsBindingRow_WasWrittenLive(wire,L"Text") && diagnostics.text.text==L"App replacement",
+        "a synchronous app replacement fails confirmation without recording a resource or undoing the app's value");
+    diagnostics.text.text=L"live";
+    DevToolsAuthored_Init(authored,0);
+    check(Route1Resolve(wire,L"Text",L"InspectorResource",false)==kResourceWriteUnconfirmed &&
+          !DevToolsBindingRow_WasWrittenLive(wire,L"Text"),
+        "the inspector also rejects a synchronous app replacement before recording resource identity");
+    tree.onResourceWrite={};
+    diagnostics.text.text=L"live";
+    g_testResourceLookup={};
+    BrushTreeService brushes(diagnostics.text);
+    g_vts3=&brushes;
+    auto sharedBrush=winrt::make_self<EffectiveBrush>();
+    diagnostics.values[902]=sharedBrush.as<winrt::Windows::Foundation::IInspectable>();
+    diagnostics.values[903]=winrt::make<EffectiveBrush>();
+    for (const bool theme : {false,true}) {
+        brushes.brushHandle=902;
+        sharedBrush->color={0xFF,0,0x80,0};
+        brushes.color=L"#FF008000";
+        DevToolsBindingRow_NoteLiveResourceWrite(wire,L"Foreground",theme,L"SharedBrush");
+        read(props);
+        const auto brush=std::find_if(props.begin(),props.end(),[](const DevToolsReadProp& p){return p.name==L"Foreground";});
+        check(brush!=props.end() && brush->liveResourceKey==L"SharedBrush" &&
+              brush->children.size()==1 && brush->children[0].name==L"Color" && brush->children[0].writeType.empty(),
+            "a live-assigned shared brush exposes its Color read-only");
+        sharedBrush->color={0xFF,0xFF,0xA5,0};
+        brushes.color=L"#FFFFA500";
+        read(props);
+        const auto changed=std::find_if(props.begin(),props.end(),[](const DevToolsReadProp& p){return p.name==L"Foreground";});
+        check(changed!=props.end() && changed->value==L"#FFFFA500" && changed->liveResourceKey==L"SharedBrush" &&
+              changed->liveResourceKind==(theme ? L"themeResource" : L"staticResource") &&
+              changed->children.size()==1 && changed->children[0].writeType.empty(),
+            "mutating the same shared brush retains its resource identity and read-only children");
+        sharedBrush->fail=true;
+        read(props);
+        const auto unreadable=std::find_if(props.begin(),props.end(),[](const DevToolsReadProp& p){return p.name==L"Foreground";});
+        check(unreadable!=props.end() && unreadable->valueState==L"unresolved" &&
+              unreadable->liveResourceKey==L"SharedBrush" && unreadable->children.size()==1 &&
+              unreadable->children[0].writeType.empty(),
+            "a failed display read does not release ownership of the same shared resource object");
+        sharedBrush->fail=false;
+        brushes.brushHandle=903;
+        read(props);
+        const auto replaced=std::find_if(props.begin(),props.end(),[](const DevToolsReadProp& p){return p.name==L"Foreground";});
+        check(replaced!=props.end() && replaced->liveResourceKey.empty() &&
+              !DevToolsBindingRow_WasWrittenLive(wire,L"Foreground"),
+            "replacing the resource object in the same theme drops the old resource identity");
+        DevToolsBindingRow_ForgetLiveWrite(wire,L"Foreground");
+    }
+    brushes.brushHandle=902;
+    DevToolsBindingRow_NoteLiveResourceWrite(wire,L"Foreground",true,L"SharedBrush");
+    read(props);
+    brushes.source=static_cast<BaseValueSource>(12); // Animation
+    brushes.localBehindAnimation=true;
+    read(props);
+    check(DevToolsBindingRow_WasWrittenLive(wire,L"Foreground"),
+        "a higher-precedence animation preserves ownership while the local resource value remains in the chain");
+    brushes.localBehindAnimation=false;
+    brushes.source=BaseValueSourceLocal;
+    read(props);
+    check(std::any_of(props.begin(),props.end(),[](const auto& p){return p.liveResourceKey==L"SharedBrush";}),
+        "ending the animation restores the live resource label");
+    brushes.source=BaseValueSourceDefault;
+    read(props);
+    check(!DevToolsBindingRow_WasWrittenLive(wire,L"Foreground"),
+        "observing a cleared local value forgets the resource assignment");
+    brushes.source=BaseValueSourceLocal;
+    read(props);
+    check(std::none_of(props.begin(),props.end(),[](const auto& p){return p.liveResourceKey==L"SharedBrush";}),
+        "the app reusing the old resource object as a literal does not resurrect its resource key");
+    DevToolsBindingRow_NoteLiveResourceWrite(wire,L"Foreground",true,L"SharedBrush");
+    read(props);
+    brushes.localBinding=true;
+    read(props);
+    check(!DevToolsBindingRow_WasWrittenLive(wire,L"Foreground"),
+        "a local binding replacing the resource assignment also ends its ownership");
+    brushes.localBinding=false;
+    DevToolsBindingRow_NoteLiveWrite(wire,L"Foreground");
+    read(props);
+    const auto brush=std::find_if(props.begin(),props.end(),[](const DevToolsReadProp& p){return p.name==L"Foreground";});
+    check(brush!=props.end() && brush->children.size()==1 && brush->children[0].writeType==L"Color",
+        "a literal brush still exposes its Color editor");
+    DevToolsBindingRow_ForgetLiveWrite(wire,L"Foreground");
+
+    CornerRollbackTreeService corner(diagnostics);
+    g_vts3=&corner;
+    const std::wstring cornerXaml=WriteElementLineXaml(L"<Border CornerRadius=\"8\" />");
+    DevToolsAuthored_Init(cornerXaml,0);
+    g_testResourceLookup=[](InstanceHandle,const std::wstring&) { return winrt::box_value(L"incompatible"); };
+    const auto cornerPrior=ReadPriorLocalValue(901,0,L"CornerRadius");
+    check(cornerPrior.resourceRestorable && cornerPrior.objectRef && cornerPrior.object==905 &&
+          winrt::unbox_value<DevToolsX::CornerRadius>(
+              cornerPrior.objectRef.as<winrt::Windows::Foundation::IInspectable>())==DevToolsX::CornerRadius{8,8,8,8},
+        "rollback captures the exact boxed CornerRadius when its local chain text is empty");
+    error.clear();
+    check(AssignResource(901,L"CornerRadius",L"WrongBrush",false,&error)==E_FAIL &&
+          corner.radius==DevToolsX::CornerRadius{8,8,8,8} && error.find(L"previous value was kept")!=std::wstring::npos,
+        "a rejected resource assignment restores CornerRadius 8 instead of leaving the cleared default");
+    corner.readFails=true;
+    const auto attempts=corner.resources;
+    error.clear();
+    check(AssignResource(901,L"CornerRadius",L"WrongBrush",false,&error)==kResourceWriteUnsafe &&
+          corner.resources==attempts && error.find(L"was not changed")!=std::wstring::npos,
+        "an unreadable boxed local value is refused before attempting a destructive resource write");
+    corner.readFails=false;corner.restoreFails=true;
+    error.clear();
+    check(AssignResource(901,L"CornerRadius",L"WrongBrush",false,&error)==E_FAIL &&
+          error.find(L"previous value was kept")==std::wstring::npos &&
+          error.find(L"could not be preserved")!=std::wstring::npos,
+        "a failed rollback never claims that the previous value was kept");
+    RemoveElementLineXaml(cornerXaml);
+
+    ConvertedResourceTreeService converted(diagnostics.text);
+    g_vts3=&converted;
+    converted.color=L"#FFD13438";
+    const winrt::Windows::UI::Color accent{0xFF,0xD1,0x34,0x38};
+    auto firstBrush=winrt::make_self<EffectiveBrush>();
+    auto restoredBrush=winrt::make_self<EffectiveBrush>();
+    firstBrush->color=restoredBrush->color=accent;
+    diagnostics.values[902]=firstBrush.as<winrt::Windows::Foundation::IInspectable>();
+    diagnostics.values[903]=restoredBrush.as<winrt::Windows::Foundation::IInspectable>();
+    g_testResourceLookup=[accent](InstanceHandle,const std::wstring& key) {
+        return key==L"ColorBrush" ? winrt::box_value(accent) : winrt::box_value(L"incompatible");
+    };
+    DevToolsBindingRow_NoteLiveResourceWrite(wire,L"Foreground",true,L"ColorBrush");
+    read(props);
+    error.clear();
+    check(AssignResource(901,L"Foreground",L"WrongStyle",false,&error)==E_FAIL && converted.brushHandle==903,
+        "rollback re-applies a Color ThemeResource as a new brush after the rejected assignment");
+    read(props);
+    check(std::any_of(props.begin(),props.end(),[](const auto& p) {
+        return p.name==L"Foreground" && p.source==kDevToolsReadLiveEditSource &&
+               p.liveResourceKind==L"themeResource" && p.liveResourceKey==L"ColorBrush";
+    }),"the restored Color ThemeResource keeps its identity after its resolved brush handle changes");
+    DevToolsBindingRow_ForgetLiveWrite(wire,L"Foreground");
+    g_testResourceLookup={};
+
     DevToolsAuthored_Init(L"",0);
     RemoveElementLineXaml(unset);
     RemoveElementLineXaml(authored);
     RemoveElementLineXaml(propertyElement);
     RemoveElementLineXaml(content);
     RemoveElementLineXaml(otherChild);
+    RemoveElementLineXaml(themed);
     g_slots.clear(); g_freeSlots.clear(); g_ihToSlot.clear();
     g_diag=nullptr;g_vts3=nullptr;
+    winrt::uninit_apartment();
 }
 
 static void CheckSearchText(const std::function<void(bool,const char*)>& check)
@@ -766,15 +1194,6 @@ struct EffectiveFont : winrt::implements<EffectiveFont, DevToolsXM::IFontFamily>
     bool fail = false;
     winrt::hstring Source() const { if (fail) throw winrt::hresult_error(E_FAIL); return source; }
 };
-struct EffectiveBrush : winrt::implements<EffectiveBrush, DevToolsXM::ISolidColorBrush>
-{
-    bool fail = false;
-    winrt::Windows::UI::Color Color() const {
-        if (fail) throw winrt::hresult_error(E_FAIL);
-        return {0x80, 0x12, 0x34, 0x56};
-    }
-    void Color(winrt::Windows::UI::Color const&) { throw winrt::hresult_error(E_ACCESSDENIED); }
-};
 struct EffectiveDiagnostics : BindingDiagnostics
 {
     winrt::Windows::Foundation::IInspectable value{nullptr};
@@ -822,6 +1241,27 @@ static void CheckEffectiveValues(const std::function<void(bool,const char*)>& ch
         EffectiveTree tree(owner);
         EffectiveDiagnostics diag;
         g_diag = &diag; g_vts3 = &tree;
+        diag.value=winrt::box_value(0.5);
+        check(ResourceAssignmentMatches(901,0,L"Opacity",L"Double",winrt::box_value(0.5)),
+            "a separately boxed scalar resource is confirmed by its value");
+        diag.value=winrt::box_value(0.75);
+        check(!ResourceAssignmentMatches(901,0,L"Opacity",L"Double",winrt::box_value(0.5)),
+            "a synchronously replaced scalar cannot become the resource's first baseline");
+        diag.value=winrt::box_value(0.5000002);
+        check(!ResourceAssignmentMatches(901,0,L"Opacity",L"Double",winrt::box_value(0.5000001)),
+            "resource confirmation compares exact numbers even when their displayed text is the same");
+        diag.value=winrt::box_value(DevToolsX::Thickness{1,2,3,4.0000002});
+        check(!ResourceAssignmentMatches(901,0,L"Margin",L"Microsoft.UI.Xaml.Thickness",
+              winrt::box_value(DevToolsX::Thickness{1,2,3,4.0000001})),
+            "resource confirmation does not round structured values either");
+        auto convertedBrush=winrt::make_self<EffectiveBrush>();
+        diag.value=convertedBrush.as<winrt::Windows::Foundation::IInspectable>();
+        const auto colorResource=winrt::box_value(convertedBrush->color);
+        check(ResourceAssignmentMatches(901,0,L"Foreground",L"Microsoft.UI.Xaml.Media.Brush",colorResource),
+            "a Color resource converted to a solid brush is confirmed without rejecting WinUI's conversion");
+        convertedBrush->opacity=0.5;
+        check(!ResourceAssignmentMatches(901,0,L"Foreground",L"Microsoft.UI.Xaml.Media.Brush",colorResource),
+            "matching color alone does not confirm a converted brush whose opacity was changed");
         auto read = [&] {
             std::vector<DevToolsReadProp> props;
             check(SUCCEEDED(ReadCuratedProps(901, &props, nullptr)) && props.size() == 1, "effective property read succeeds");
@@ -1284,6 +1724,14 @@ static void CheckMalformedMutationHandles(const std::function<void(bool, const c
     }
     // '|' separates bridge fields, so a read must reject it before the line is split.
     const auto dispatchesBeforePipe = g_queryDispatches;
+    for (const auto* force : {L"\"true\"", L"1", L"null"}) {
+        const auto response = HandleRpc(nullptr, DevToolsRpcParse(
+            L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"HotReload.setProperty\",\"params\":{\"handle\":\"" +
+            handle + L"\",\"prop\":\"Text\",\"type\":\"\",\"value\":\"Key\",\"resource\":\"theme\",\"force\":" +
+            force + L"}}"));
+        check(response.find(L"bad-args") != std::wstring::npos && g_queryDispatches == dispatchesBeforePipe,
+            "resource force must be a boolean and malformed values never reach the UI dispatcher");
+    }
     checkMalformedRead(handle + L"|5");
     check(g_queryDispatches == dispatchesBeforePipe, "a handle containing '|' never dispatches a read");
     const auto enumerate = [](const std::wstring& params) {
@@ -1586,6 +2034,7 @@ int wmain(int argc, wchar_t** argv)
     }
     CheckEmptyString(check);
     CheckLocalProvenance(check);
+    CheckResourceThemeDictionary(check);
     CheckEffectiveValues(check);
     CheckCensusFollowsReparentsAndParentlessRemoves(check);
     CheckTreeDeltasFollowSubscription(check);

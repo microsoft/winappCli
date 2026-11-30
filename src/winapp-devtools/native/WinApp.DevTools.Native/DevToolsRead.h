@@ -103,7 +103,8 @@ bool DevToolsRead_IsUnsetRuntimeLocal(const std::wstring& name, const std::wstri
 // window's pill.
 std::wstring DevToolsRead_OriginLabel(const std::wstring& authoredKind, const std::wstring& authored,
                                       const std::wstring& authoredKey, const std::wstring& binding,
-                                      const std::wstring& valueSource, bool compact);
+                                      const std::wstring& valueSource, bool compact,
+                                      const std::wstring& liveResourceKind = {}, const std::wstring& liveResourceKey = {});
 
 std::wstring DevToolsRead_NormalizeColor(const std::wstring& raw);
 bool DevToolsRead_IsHexColor(const std::wstring& value);

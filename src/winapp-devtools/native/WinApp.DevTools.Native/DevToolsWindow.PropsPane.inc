@@ -108,11 +108,10 @@ static void ShowPropsForNode(InstanceHandle wire, const std::wstring& label, con
 
     const PaneEditMap emap = BuildEditMap(rows);
 
-    // Recompute resource-link state from authoredKind, including inherited parent linkage on child
-// property paths; runtime local values alone cannot establish that provenance.
+    // Include live resource assignments, including parent linkage on child property paths.
     g_linkedRows.clear();
     for (const auto& r : rows) {
-        if (r.authoredKind != L"themeResource" && r.authoredKind != L"staticResource") continue;
+        if (ResourceKindOf(r) != L"themeResource" && ResourceKindOf(r) != L"staticResource") continue;
         g_linkedRows.push_back(r.name);
         for (const auto& c : r.children) g_linkedRows.push_back(r.name + L"." + c.name);
     }

@@ -1544,6 +1544,14 @@ int main()
         DevToolsCardRow tag; tag.name=L"Tag"; tag.value=L"x";
         check(Decide(shown,std::vector<DevToolsCardRow>{tag},false,none).action==Action::Rebuild,
             "a property the pane does not list yet rebuilds it");
+        DevToolsCardRow resource = opacity;
+        resource.source = kDevToolsReadLiveEditSource;
+        resource.liveResourceKind = L"themeResource"; resource.liveResourceKey = L"First";
+        DevToolsCardRow reassigned = resource; reassigned.liveResourceKey = L"Second";
+        check(Decide({resource},{reassigned},false,none).action==Action::Rebuild,
+            "a different resource key rebuilds the label even when its resolved value is unchanged");
+        check(Decide({resource},{reassigned},true,none).action==Action::Defer,
+            "a CLI resource change does not discard an inspector draft");
         check(g_live.tokens.empty() && g_live.wire==0, "no property callbacks are held when nothing is followed");
         // The tree caption is read once per row; a live change reads it again (it stayed "Start focusing").
         static std::wstring appContent;
@@ -1565,6 +1573,78 @@ int main()
             "changed supplemental search text is refreshed even when the visible preview stays the same");
         check(!RereadTreeCaption(0, &before), "unchanged supplemental search text is left alone");
         g_ctx.previewFn = nullptr; g_allTreeNodes.clear();
+    }
+    {
+        const InstanceHandle previousSelection = g_selWire;
+        g_selWire = 500;
+        DevToolsCardRow row;
+        row.name = L"Foreground"; row.type = L"Brush"; row.value = L"#FF112233";
+        row.authoredKind = L"themeResource"; row.authoredKey = L"FromXaml";
+        row.source = kDevToolsReadLiveEditSource;
+        row.liveResourceKind = L"staticResource"; row.liveResourceKey = L"FromCli";
+        NoteSessionAssign(row.name, DevToolsKind::Theme, L"{ThemeResource FromInspector}");
+        NoteLinkLost(row.name);
+        check(CurrentKindOf(row,row.name)==DevToolsKind::Static &&
+              ResourceEditorSeed(row,row.name,DevToolsKind::Static)==L"FromCli",
+            "the editor uses a CLI assignment rather than stale inspector state or source XAML");
+        check(RowShownValue(row)==L"#FF112233 [DevTools StaticResource FromCli]" &&
+              RowAccessibleName(row,row.name).find(L"StaticResource FromCli")!=std::wstring::npos,
+            "the visible and accessible inspector value labels name the same resource as the CLI");
+        g_propRows = {row};
+        EditRecord original;
+        check(OriginalFor(row.name,row.value,original) && original.kind==DevToolsOriginal::Resource &&
+              original.key==L"FromCli" && !original.theme,
+            "an inspector edit remembers the CLI resource, not its resolved color, for Restore");
+        EditRecord edit = original;
+        edit.needsBaseline = false; edit.baseline = row.value;
+        edit.baselineResourceKind = row.liveResourceKind; edit.baselineResourceKey = row.liveResourceKey;
+        edit.baselineTheme = 1;
+        g_editRecords = {edit};
+        DevToolsCardRow newer = row; newer.liveResourceKey = L"NewerCliKey";
+        ReconcileEditRecordsAt(500,{newer},2);
+        check(!DirtyFind(row.name) && AppChanged(500,row.name),
+            "a CLI reassignment to an equal color drops stale Restore, including during a theme switch");
+        check(OriginalFor(row.name,row.value,original) && original.kind==DevToolsOriginal::Resource &&
+              original.key==L"NewerCliKey",
+            "the next inspector edit restores the latest CLI resource");
+        g_editRecords.clear(); g_appChanged.clear();
+        newer.liveResourceKind = L"themeResource";
+        edit.baselineResourceKind = newer.liveResourceKind; edit.baselineResourceKey = newer.liveResourceKey;
+        edit.baselineTheme = 1;
+        g_editRecords = {edit}; newer.value = L"#FF445566";
+        ReconcileEditRecordsAt(500,{newer},2);
+        check(DirtyFind(row.name) && DirtyFind(row.name)->baseline==newer.value,
+            "a theme switch keeps Restore when the assigned resource kind and key have not changed");
+        newer.value=L"#FFFFA500";
+        ReconcileEditRecordsAt(500,{newer},2);
+        check(DirtyFind(row.name) && DirtyFind(row.name)->baseline==newer.value && !AppChanged(500,row.name),
+            "mutating the same confirmed resource brush keeps Restore and refreshes its color baseline");
+        NoteSessionAssign(row.name,DevToolsKind::Theme,L"{ThemeResource NewerCliKey}");
+        DevToolsCardRow appRow=newer;
+        appRow.source=L"Local"; appRow.value=L"#FFFF0000";
+        appRow.liveResourceKind.clear(); appRow.liveResourceKey.clear();
+        ReconcileEditRecordsAt(500,{appRow},2);
+        check(!SessionAssignFind(row.name) && CurrentKindOf(appRow,row.name)==DevToolsKind::Literal &&
+              ResourceEditorSeed(appRow,row.name,DevToolsKind::Theme).empty(),
+            "an app replacement retires the inspector session key and its resource editor seed");
+        g_editRecords.clear(); g_appChanged.clear();
+        NoteSessionAssign(row.name,DevToolsKind::Theme,L"{ThemeResource NewerCliKey}");
+        ReconcileEditRecordsAt(500,{appRow},2);
+        check(!SessionAssignFind(row.name) && CurrentKindOf(appRow,row.name)==DevToolsKind::Literal &&
+              OriginalFor(row.name,appRow.value,original) && original.kind==DevToolsOriginal::Value &&
+              original.original==appRow.value,
+            "an app replacement after Restore retires the session key even without an edit record");
+        row.liveResourceKind.clear(); row.liveResourceKey.clear();
+        check(CurrentKindOf(row,row.name)==DevToolsKind::Literal &&
+              ResourceEditorSeed(row,row.name,DevToolsKind::Theme).empty() && RowShownValue(row)==row.value,
+            "a CLI literal write removes the resource editor seed despite stale inspector history");
+        DevToolsCardRow cached = newer;
+        OverlayLiveValues(cached,row);
+        check(cached.liveResourceKind.empty() && cached.liveResourceKey.empty(),
+            "a value refresh clears resource metadata after a literal replaces the resource");
+        g_ctx.resolveFn = nullptr;
+        g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear(); g_linkLost.clear(); g_propRows.clear();
+        g_selWire = previousSelection;
     }
     {
         // A live caption change rewrites a Reactor row's preview runs and keeps its Reactor identity: the call-site
@@ -1836,9 +1916,9 @@ int main()
         g_editRecords.clear(); g_appChanged.clear();
         // A {ThemeResource} that DevTools assigned still follows the theme after the selection moves away and back.
         live[500]=L"Hello"; liveSource=L"Local"; g_propRows={text};
-        g_ctx.resolveFn=[](InstanceHandle wire,const std::wstring&,const std::wstring&,bool){ live[wire]=L"LightBrush"; return true; };
+        g_ctx.resolveFn=[](InstanceHandle wire,const std::wstring&,const std::wstring&,bool){ live[wire]=L"LightBrush"; return S_OK; };
         std::wstring resolveError;
-        check(ApplyResourceKey(text,L"Text",L"Accent",/*asTheme*/ true,L"Hello",resolveError) && DirtyFind(L"Text") &&
+        check(ApplyResourceKey(L"Text",L"Accent",/*asTheme*/ true,L"Hello",resolveError) && DirtyFind(L"Text") &&
               DirtyFind(L"Text")->themeAssigned, "assigning a ThemeResource marks its record as following the theme");
         g_ctx.resolveFn=nullptr;
         if (EditRecord* r=DirtyFind(L"Text")) r->baselineTheme=1;
@@ -1851,27 +1931,73 @@ int main()
         check(DirtyFind(L"Text") && !DirtyFind(L"Text")->themeAssigned, "typing a literal over it stops following the theme");
         g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear(); live[500]=L"Hello";
 
-        // A failed resource Restore can clear the property; the value before it is put back and Restore stays.
+        unsigned unconfirmedResolves = 0;
+        g_propRows={text}; liveSource=L"Local";
+        g_ctx.resolveFn=[&](InstanceHandle wire,const std::wstring&,const std::wstring&,bool) {
+            ++unconfirmedResolves; live[wire]=L"AppReplacement"; return kResourceWriteUnconfirmed;
+        };
+        const unsigned editsUnconfirmed=edits;
+        check(!ApplyResourceKey(L"Text",L"NewResource",false,L"Hello",resolveError) &&
+              live[500]==L"AppReplacement" && unconfirmedResolves==1 && edits==editsUnconfirmed &&
+              !DirtyFind(L"Text") && !SessionAssignFind(L"Text") &&
+              resolveError.find(L"Check the current property")!=std::wstring::npos,
+            "an unconfirmed inspector resource assignment preserves the app's value without rollback or a success record");
+        live[500]=L"Lit"; g_propRows[0].value=L"Lit";
+        EditRecord unconfirmed; unconfirmed.wire=500; unconfirmed.prop=L"Text";
+        unconfirmed.kind=DevToolsOriginal::Resource; unconfirmed.key=L"OriginalResource";
+        unconfirmed.original=L"{StaticResource OriginalResource}";
+        unconfirmed.baseline=L"Lit"; unconfirmed.needsBaseline=false;
+        g_editRecords={unconfirmed}; unconfirmedResolves=0;
+        RestoreRowValue(500,L"Text",L"String");
+        check(live[500]==L"AppReplacement" && unconfirmedResolves==1 && edits==editsUnconfirmed &&
+              !DirtyFind(L"Text") && AppChanged(500,L"Text") &&
+              testStatus.text.find(L"Check the current property")!=std::wstring::npos,
+            "an unconfirmed resource Restore keeps the app's value and drops the stale Restore record");
+        RestoreRowValue(500,L"Text",L"String");
+        check(live[500]==L"AppReplacement" && unconfirmedResolves==1 && edits==editsUnconfirmed,
+            "retrying a stale Restore does not overwrite the app's replacement");
+        g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear();
+
+        // The shared resource writer keeps the value; the pane never performs a second rollback.
         g_editRecords.clear(); g_appChanged.clear();
         live[500]=L"Lit"; liveSource=L"Local"; g_propRows={text}; g_propRows[0].value=L"Lit";
         EditRecord linked; linked.wire=500; linked.prop=L"Text"; linked.kind=DevToolsOriginal::Resource;
         linked.original=L"{StaticResource Accent}"; linked.key=L"Accent"; linked.baseline=L"Lit"; linked.needsBaseline=false;
         g_editRecords.push_back(linked);
-        g_ctx.resolveFn=[](InstanceHandle wire,const std::wstring&,const std::wstring&,bool){ live[wire]=L""; return false; };
+        unsigned refusedResolves=0;
+        g_ctx.resolveFn=[&](InstanceHandle,const std::wstring&,const std::wstring&,bool){
+            ++refusedResolves; return kResourceNotInScope;
+        };
+        const unsigned editsRefused=edits;
         RestoreRowValue(500,L"Text",L"String");
         check(live[500]==L"Lit" && DirtyFind(L"Text") && !AppChanged(500,L"Text") &&
-              testStatus.text.find(L"Nothing was changed")!=std::wstring::npos,
-            "a failed resource Restore keeps the current value and the record");
-        // An empty string is a real value: a failed lookup that cleared it puts the empty string back.
+              edits==editsRefused && refusedResolves==1 && testStatus.text.find(L"was not changed")!=std::wstring::npos,
+            "a missing resource Restore does not pin a literal or retry the resource assignment");
+        // Missing-key Apply also leaves a style or binding intact, without a false restoration claim.
+        for (const auto* source : {L"Style",L"Binding"}) {
+            g_editRecords.clear(); g_appChanged.clear();
+            live[500]=L"FromApp"; liveSource=source; g_propRows={text};
+            g_propRows[0].source=source; g_propRows[0].value=live[500];
+            const unsigned before=refusedResolves;
+            check(!ApplyResourceKey(L"Text",L"MissingKey",false,L"OldPaneValue",resolveError) &&
+                  live[500]==L"FromApp" && liveSource==source && edits==editsRefused &&
+                  refusedResolves==before+1 && resolveError.find(L"was not changed")!=std::wstring::npos,
+                "a preflight refusal leaves style and binding values untouched instead of writing the pane's old value");
+        }
+        g_ctx.resolveFn=[](InstanceHandle,const std::wstring&,const std::wstring&,bool){ return kResourceWriteUnsafe; };
+        check(!ApplyResourceKey(L"Text",L"UnsafeKey",true,L"OldPaneValue",resolveError) &&
+              edits==editsRefused && resolveError.find(L"--force")!=std::wstring::npos,
+            "an unsafe inspector assignment explains the refusal without forcing or writing a literal");
+        // An empty string is a real value and needs no pane rollback after rejection.
         g_editRecords.clear(); g_appChanged.clear();
         live[500]=L""; liveSource=L"Local"; g_propRows={text}; g_propRows[0].value=L"";
         linked.baseline=L""; g_editRecords.push_back(linked);
-        g_ctx.resolveFn=[](InstanceHandle wire,const std::wstring&,const std::wstring&,bool){ live[wire]=L""; liveSource=L"Default"; return false; };
+        g_ctx.resolveFn=[](InstanceHandle,const std::wstring&,const std::wstring&,bool){ return kResourceNotInScope; };
         const unsigned editsEmpty=edits;
         RestoreRowValue(500,L"Text",L"String");
-        check(edits==editsEmpty+1 && liveSource==L"Local" && DirtyFind(L"Text") &&
-              testStatus.text.find(L"Nothing was changed")!=std::wstring::npos,
-            "a failed resource Restore puts back an empty string");
+        check(edits==editsEmpty && liveSource==L"Local" && DirtyFind(L"Text") &&
+              testStatus.text.find(L"was not changed")!=std::wstring::npos,
+            "a failed resource Restore preserves an empty string without another property write");
         g_ctx.resolveFn=nullptr; liveSource=L"Local";
 
         // Coming back to an element forgets that its resource link was replaced; Restore must still write directly.

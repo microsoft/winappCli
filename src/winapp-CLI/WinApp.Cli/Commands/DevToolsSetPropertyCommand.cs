@@ -58,6 +58,7 @@ internal class DevToolsSetPropertyCommand : DevToolsLiveCommand, IHelpExamples
         Options.Add(SharedDevToolsOptions.PropertyOption);
         Options.Add(SharedDevToolsOptions.TypeOption);
         Options.Add(SharedDevToolsOptions.ResourceOption);
+        Options.Add(SharedDevToolsOptions.ForceResourceOption);
         DevToolsQueryOptions.Add(this, write: true);
     }
 
@@ -134,6 +135,10 @@ internal class DevToolsSetPropertyCommand : DevToolsLiveCommand, IHelpExamples
             {
                 return Task.FromResult(Fail(json, target.Pid, resourceError, "bad-args"));
             }
+            if (parseResult.GetValue(SharedDevToolsOptions.ForceResourceOption) && resource is null)
+            {
+                return Task.FromResult(Fail(json, target.Pid, "--force only applies to resource assignments.", "bad-args"));
+            }
 
             var handle = RequireHandle(
                 target,
@@ -192,7 +197,8 @@ internal class DevToolsSetPropertyCommand : DevToolsLiveCommand, IHelpExamples
 
             var writeResponse = resource is null
                 ? tap.RequestSetProperty(handle, beforeRow.Name, writeType, value, cancellationToken)
-                : tap.RequestSetResource(handle, beforeRow.Name, resource.Kind, resource.Key, cancellationToken);
+                : tap.RequestSetResource(handle, beforeRow.Name, resource.Kind, resource.Key,
+                    parseResult.GetValue(SharedDevToolsOptions.ForceResourceOption), cancellationToken);
             if (!writeResponse.Ok)
             {
                 var error = writeResponse.Error!;
@@ -223,9 +229,9 @@ internal class DevToolsSetPropertyCommand : DevToolsLiveCommand, IHelpExamples
             // write the human path calls a failure has no usable signal at all, and this is the agent-facing
             // mode. `took || matchesRequested` is the honest test: a value the framework normalized on the way
             // in (Thickness "10" -> "10,10,10,10") DID take, while a value that neither changed nor equals the
-            // request demonstrably did not. A resource write has no literal to compare: the agent assigned the
-            // reference, and a readable value afterwards confirms it.
-            var succeeded = after is not null && (resource is not null || took || matchesRequested);
+            // request demonstrably did not. A resource write must retain its kind and key: a readable value
+            // alone cannot confirm the reference, since the app may have replaced it before read-back.
+            var succeeded = after is not null && (matchesRequested || (resource is null && took));
             // A local write replaces a {Binding} (confirmed by the read-back) and overrides an x:Bind.
             var replacedBinding = succeeded && (beforeRow.Binding is null || afterRow?.Binding is null)
                 ? BoundBy(beforeRow) : null;
@@ -300,6 +306,8 @@ internal class DevToolsSetPropertyCommand : DevToolsLiveCommand, IHelpExamples
                             "write-unconfirmed",
                             after is null
                                 ? "The write was accepted, but the value could not be read back."
+                                : resource is not null
+                                ? $"The value read back is {after}, but {resource.Markup} could not be confirmed."
                                 : $"The value read back is still {after}, which is neither a change nor the " +
                                   $"requested {value}, so the write could not be confirmed.");
                     }
@@ -315,13 +323,13 @@ internal class DevToolsSetPropertyCommand : DevToolsLiveCommand, IHelpExamples
                 return Task.FromResult(1);
             }
 
-            if (resource is not null)
+            if (resource is not null && matchesRequested)
             {
                 DevToolsRender.WriteMarkupLine(Console, took
                     ? $"{UiSymbols.Check} {label}: {Markup.Escape(before)} [grey]->[/] [green]{Markup.Escape(after)}[/] [grey](from {Markup.Escape(resource.Markup)})[/]"
                     : $"{UiSymbols.Check} {label}: now {Markup.Escape(resource.Markup)}; the value is still {Markup.Escape(after)}.");
             }
-            else if (took)
+            else if (resource is null && took)
             {
                 DevToolsRender.WriteMarkupLine(Console,
                     $"{UiSymbols.Check} {label}: {Markup.Escape(before)} [grey]->[/] [green]{Markup.Escape(after)}[/]");

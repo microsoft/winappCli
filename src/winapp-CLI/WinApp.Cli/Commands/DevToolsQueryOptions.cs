@@ -105,6 +105,10 @@ internal static class DevToolsQueryOptions
         string? resourceError = null;
         var resource = write ? ResourceReference(parse, out resourceError) : null;
         validation ??= resourceError;
+        if (write && parse.GetValue(SharedDevToolsOptions.ForceResourceOption) && resource is null)
+        {
+            validation ??= "--force only applies to resource assignments.";
+        }
         if (validation is not null)
         {
             return Fail(validation, "bad-args");
@@ -420,6 +424,10 @@ internal static class DevToolsQueryOptions
                 if (reference is not null)
                 {
                     writer.WriteString("resource", reference.Kind);
+                    if (parse.GetValue(SharedDevToolsOptions.ForceResourceOption))
+                    {
+                        writer.WriteBoolean("force", true);
+                    }
                 }
                 else if (parse.GetValue(SharedDevToolsOptions.TypeOption) is string writeType)
                 {

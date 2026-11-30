@@ -269,7 +269,7 @@ int main()
         g_ctx.resolveFn = [&](auto, const auto&, const auto& key, bool theme) {
             ++resolves;
             check(key == L"ChosenResource" && theme, "resource assignment forwards the exact chosen key and kind");
-            return true;
+            return S_OK;
         };
         KindKeySink preview;
         preview.Init(resourceCtx, false, true);
@@ -619,27 +619,26 @@ int main()
         PendingKindSet(L"Background", DevToolsKind::Theme);
         unsigned resolves = 0, restores = 0;
         g_ctx.resolveFn = [&](InstanceHandle, const std::wstring&, const std::wstring&, bool) {
-            ++resolves; return false;
+            ++resolves; return kResourceNotInScope;
         };
-        g_ctx.writeFn = [&](InstanceHandle, const std::wstring&, const std::wstring&, const std::wstring& value,
+        g_ctx.writeFn = [&](InstanceHandle, const std::wstring&, const std::wstring&, const std::wstring&,
                             bool, std::wstring*) {
             ++restores;
-            check(value == L"#FF808080", "failed resource lookup restores the earlier literal");
             return DevToolsWriteOutcome::Ok;
         };
         CommitKind(ctx);
-        check(resolves == 1 && restores == 1 && resourceError.visibility == 0 &&
+        check(resolves == 1 && restores == 0 && resourceError.visibility == 0 &&
               resourceError.text.find(L"MissingBrush") != std::wstring::npos &&
-              resourceError.text.find(L"previous value was restored") != std::wstring::npos,
-              "failed lookup displays the exact key and restoration outcome beside the editor");
+              resourceError.text.find(L"was not changed") != std::wstring::npos,
+              "failed lookup displays the exact key without writing a literal or claiming a restore");
         check(resourceBox.Text() == L"MissingBrush" && SessionAssignFind(L"Background") == nullptr &&
               PendingKindFind(L"Background") != nullptr,
               "failed lookup preserves the correction text without claiming the key was assigned");
         g_ctx.writeFn = [](InstanceHandle, const std::wstring&, const std::wstring&, const std::wstring&,
                            bool, std::wstring*) { return DevToolsWriteOutcome::Failed; };
         CommitKind(ctx);
-        check(resourceError.text.find(L"could not be restored") != std::wstring::npos,
-              "failed restoration is explicit rather than claiming the app was unchanged");
+        check(resourceError.text.find(L"was not changed") != std::wstring::npos,
+              "a preflight refusal needs no restoration even when a literal setter would fail");
         resourceBox.Text(L"");
         CommitKind(ctx);
         check(resourceError.text == L"Type a resource key first." && resolves == 2,
@@ -676,21 +675,23 @@ int main()
         }
         check(releasedSnapshots, "repeated editor replacement releases delegates with 4096-key snapshots");
         std::wstring error = L"old failure";
-        g_ctx.resolveFn = [](InstanceHandle, const std::wstring&, const std::wstring&, bool) { return true; };
-        check(ApplyResourceKey(row, L"Background", L"ValidBrush", true, row.value, error) && error.empty() &&
+        g_ctx.resolveFn = [](InstanceHandle, const std::wstring&, const std::wstring&, bool) { return S_OK; };
+        check(ApplyResourceKey(L"Background", L"ValidBrush", true, row.value, error) && error.empty() &&
               SessionAssignFind(L"Background") &&
               SessionAssignFind(L"Background")->detail == L"{ThemeResource ValidBrush}",
               "a corrected valid key is recorded only after the actual assignment succeeds");
         SessionAssignErase(L"Background");
         DirtyErase(L"Background");
         NoteSessionAssign(L"Background", DevToolsKind::Static, L"{StaticResource EarlierBrush}");
-        g_ctx.resolveFn = [](InstanceHandle, const std::wstring&, const std::wstring& key, bool theme) {
-            return key == L"EarlierBrush" && !theme;
+        unsigned refusedResolves = 0;
+        g_ctx.resolveFn = [&](InstanceHandle, const std::wstring&, const std::wstring&, bool) {
+            ++refusedResolves;
+            return kResourceNotInScope;
         };
-        check(!ApplyResourceKey(row, L"Background", L"MissingBrush", true, row.value, error) &&
-              error.find(L"previous value was restored") != std::wstring::npos &&
+        check(!ApplyResourceKey(L"Background", L"MissingBrush", true, row.value, error) &&
+              refusedResolves == 1 && error.find(L"was not changed") != std::wstring::npos &&
               SessionAssignFind(L"Background")->detail == L"{StaticResource EarlierBrush}",
-              "failed lookup restores the earlier resource key and kind without recording the bad key");
+              "failed lookup preserves the earlier resource key without a second assignment or a false restore claim");
         SessionAssignErase(L"Background");
         PendingKindErase(L"Background");
         g_ctx.writeFn = nullptr;
