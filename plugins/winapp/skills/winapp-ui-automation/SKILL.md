@@ -240,9 +240,8 @@ winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-popups
 # Show the mouse pointer and click rings (for demos of click-driven flows)
 winapp ui record -a myapp --cursor --duration-sec 10 --output demo.mp4
 
-# Framed demo, or a green border to key out in a video editor
+# Framed demo; use --background "#00FF00" instead for a green border to key out in a video editor
 winapp ui record -a myapp --padding 40 --background "#1e1e1e" --output framed.mp4
-winapp ui record -a myapp --padding 40 --background "#00FF00" --output green-screen.mp4
 
 # Programmatic stop: pipe a newline to stop and finalize the MP4 (for agent/script callers)
 "" | winapp ui record -a myapp --json --output capture.mp4
