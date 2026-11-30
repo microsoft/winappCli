@@ -2470,7 +2470,14 @@ winapp ui record -a "My App" --audio --duration-sec 10 -o with-sound.mp4
 - `--audio [app|system]` - Also record sound into the MP4 as an AAC track. `app` (the default) records only the target app and its child processes. `system` records everything the machine plays, including Narrator. With `--on sandbox` the default is `system`, which is only the Sandbox's sound. See [Recording sound](ui-automation.md#recording-sound).
 
 With `--json`, the final result includes the output path, dimensions, codec, capture mode, cadence,
-stop reason, optional `frameArtifacts` and `audio`, and warnings.
+stop reason, optional `frameArtifacts` and `audio`, warnings, and `desktopNotice` when other commands
+could use the desktop during the recording.
+
+Other `winapp ui` commands can drive the app while it records. With no `WINAPP_UI_WORKFLOW_ID`,
+the recording gives the desktop back after its first frame, so any workflow's activity may appear
+in the video. Set the same id on the recording and the commands it should capture, before starting
+them, to keep other workflows waiting until it ends. See
+[Coordinating concurrent UI workflows](ui-automation.md#coordinating-concurrent-ui-workflows).
 
 Recordings draw open menus, flyouts and tooltips in place; see
 [Menus and flyouts in recordings](ui-automation.md#menus-and-flyouts-in-recordings).
