@@ -1015,13 +1015,19 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             HRESULT h = DevToolsOverlay_SetComments(g_diag, root, view.empty() ? nullptr : view.data(), view.size(),
                 placed.get(), generation >= 0);
             if (FAILED(h)) return h;
+            std::wstring changed;
             {
                 std::lock_guard<std::mutex> lock(g_commentsMutex);
+                changed = TapCommentChange(g_comments, g_commentsResolved, *items, resolved > 0 ? resolved : 0);
                 g_comments = *items;
             }
             if (generation >= 0) g_commentsGeneration = generation;
+            g_commentsResolved = resolved > 0 ? resolved : 0;
             DevToolsWindow_SetResolvedCommentCount(resolved > 0 ? static_cast<size_t>(resolved) : 0);
             DevToolsWindow_RefreshComments();
+            if (!changed.empty())
+                DevToolsEvents_Broadcast(DevToolsDomain_Comment, DevToolsRpcEvent(L"Comment.changed", changed, L"null"),
+                                         DevToolsCoalesce_None, L"");
             return h;
         });
         if (FAILED(hr)) {
@@ -1084,17 +1090,26 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
                            L"not-on-dispatcher", L"\"hresult\":\"" + HrStr(postHr) + L"\"");
     }
     if (m == L"VisualTree.enable" || m == L"Property.enable" ||
-        m == L"Selection.enable" || m == L"Overlay.enable") {
+        m == L"Selection.enable" || m == L"Overlay.enable" || m == L"Comment.enable" || m == L"Surface.enable") {
         std::wstring dom = m.substr(0, m.size() - 7);
         uint32_t bit = DevToolsEvents_DomainBit(dom);
         if (bit == 0) {
             return DevToolsRpcError(id, DevToolsErr::MethodNotFound, L"domain has no events: " + dom, L"no-events");
         }
+        // Surface changes are found by comparing with the last state, so the first subscriber records it first.
+        if (bit == DevToolsDomain_Surface && g_dispatcher) {
+            if (!DevToolsTreeWatch_Subscribe(&OnSurfaceTreeChanged)) Log(L"surface.changed: tree watch not armed");
+            if (SUCCEEDED(RunOnUiThread([conn]() {
+                    if (!DevToolsEvents_AnySubscribed(DevToolsDomain_Surface)) TapSurfaceCheck_ui(true);
+                    DevToolsEvents_SetDomain(conn, DevToolsDomain_Surface, true);
+                    return S_OK;
+                }))) return DevToolsRpcResult(id, L"{\"enabled\":true}");
+        }
         DevToolsEvents_SetDomain(conn, bit, true);
         return DevToolsRpcResult(id, L"{\"enabled\":true}");
     }
     if (m == L"VisualTree.disable" || m == L"Property.disable" ||
-        m == L"Selection.disable" || m == L"Overlay.disable") {
+        m == L"Selection.disable" || m == L"Overlay.disable" || m == L"Comment.disable" || m == L"Surface.disable") {
         std::wstring dom = m.substr(0, m.size() - 8);
         uint32_t bit = DevToolsEvents_DomainBit(dom);
         if (bit == 0) {

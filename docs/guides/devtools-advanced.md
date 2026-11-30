@@ -293,6 +293,15 @@ as `handle=123`. The protocol is experimental (`protocolVersion` `"0"`); methods
 change. `Overlay.getState` reports where the toolbar is hosted: `uiLayer` (above the app)
 or `popup`, a fallback that sits under the app's open dialogs.
 
+A client that keeps its connection open can subscribe instead of polling.
+`Comment.enable` sends `Comment.changed` when the app's comments change, from any client,
+the CLI or the toolbar, for example `{"reason":"added","id":"c1","total":3}`.
+`Surface.enable` sends `Surface.changed` when an app window opens or closes, or the
+active surface changes, for example
+`{"reason":"added","surfaceCount":2,"activeSurface":"MainWindow"}`. `reason` is left
+out when several things changed at once; read `Comment.list` or `Surface.list` for the
+full state.
+
 In a Reactor app, `Reactor.enable` subscribes the connection to `Reactor.changed`
 events: state changes, unmounts, render and swallowed errors, warnings, hot reload
 and windows opening or closing, each with a `kind` and `level`. Pass `renders:=true`

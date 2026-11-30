@@ -1972,6 +1972,83 @@ static void CheckTreeDeltasFollowSubscription(const std::function<void(bool,cons
     }
 }
 
+// Comment.changed and Surface.changed: when each fires and what it names.
+static void CheckCommentAndSurfaceEvents(const std::function<void(bool,const char*)>& check)
+{
+    check(DevToolsEvents_DomainBit(L"Comment") == DevToolsDomain_Comment &&
+          DevToolsEvents_DomainBit(L"Surface") == DevToolsDomain_Surface &&
+          DevToolsDomain_Comment != DevToolsDomain_Surface && DevToolsDomain_Surface > DevToolsDomain_Reactor,
+          "Comment and Surface each have their own subscription bit");
+
+    auto comment = [](const wchar_t* id, const wchar_t* text) {
+        DevToolsWindowComment c; c.id = id; c.text = text; return c;
+    };
+    const std::vector<DevToolsWindowComment> one{ comment(L"a", L"x") };
+    const std::vector<DevToolsWindowComment> two{ comment(L"a", L"x"), comment(L"b", L"y") };
+    check(TapCommentChange(one, 0, one, 0).empty(), "an unchanged comment set raises no event");
+    check(TapCommentChange(one, 0, two, 0) == L"{\"reason\":\"added\",\"id\":\"b\",\"total\":2}", "one new comment is added");
+    check(TapCommentChange(two, 0, one, 0) == L"{\"reason\":\"deleted\",\"id\":\"b\",\"total\":1}",
+          "one comment gone with no new resolved one is deleted");
+    check(TapCommentChange(two, 1, one, 2) == L"{\"reason\":\"resolved\",\"id\":\"b\",\"total\":1}",
+          "one comment gone while the resolved count grows is resolved");
+    check(TapCommentChange(one, 1, two, 0) == L"{\"reason\":\"updated\",\"id\":\"b\",\"total\":2}",
+          "a reopened comment is updated");
+    check(TapCommentChange(one, 0, { comment(L"a", L"edited") }, 0) == L"{\"reason\":\"updated\",\"id\":\"a\",\"total\":1}",
+          "an edited comment is updated");
+    check(TapCommentChange({}, 0, two, 0) == L"{\"total\":2}", "several changes at once name no reason or id");
+    check(TapCommentChange(one, 2, one, 1) == L"{\"total\":1}", "a change only to resolved comments still raises an event");
+
+    TapSurfaceSeen seen;
+    check(TapSurfaceChange(seen, { 1, 2 }, 1, L"Main") == L"{\"reason\":\"added\",\"surfaceCount\":2,\"activeSurface\":\"Main\"}",
+          "the first surfaces reported are added");
+    check(TapSurfaceChange(seen, { 1, 2 }, 1, L"Main").empty(), "the same surfaces and active one raise no event");
+    check(TapSurfaceChange(seen, { 1, 2 }, 2, L"Second") == L"{\"reason\":\"active\",\"surfaceCount\":2,\"activeSurface\":\"Second\"}",
+          "switching the active surface is reported");
+    check(TapSurfaceChange(seen, { 1 }, 1, L"Main") == L"{\"reason\":\"removed\",\"surfaceCount\":1,\"activeSurface\":\"Main\"}",
+          "a closed window is removed");
+    check(TapSurfaceChange(seen, { 3 }, 3, L"Other") == L"{\"surfaceCount\":1,\"activeSurface\":\"Other\"}",
+          "a window opened while another closed names no reason");
+
+    const auto name = L"\\\\.\\pipe\\winapp-devtools-comment-event-test-" + std::to_wstring(GetCurrentProcessId());
+    HANDLE server = CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 1, 65536, 65536, 0, nullptr);
+    HANDLE client = server == INVALID_HANDLE_VALUE ? INVALID_HANDLE_VALUE
+        : CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    DevToolsConn* conn = client == INVALID_HANDLE_VALUE ? nullptr : DevToolsEvents_Register(server);
+    if (!conn) { check(false, "comment event test pipe"); return; }
+    auto readThrough = [&](const char* marker) {
+        DevToolsEvents_EnqueueResponse(conn, std::wstring(L"{\"marker\":\"") + std::wstring(marker, marker + strlen(marker)) + L"\"}");
+        std::string text;
+        for (int i = 0; i < 300 && text.find(marker) == std::string::npos; ++i) {
+            DWORD available = 0;
+            if (PeekNamedPipe(client, nullptr, 0, nullptr, &available, nullptr) && available) {
+                std::string chunk(available, '\0');
+                DWORD read = 0;
+                if (ReadFile(client, chunk.data(), available, &read, nullptr)) text.append(chunk.data(), read);
+            } else Sleep(10);
+        }
+        return text;
+    };
+    g_commentsGeneration = -1;
+    PushCommentSnapshot(20, L"first");
+    const auto unsubscribed = readThrough("first");
+    DevToolsEvents_SetDomain(conn, DevToolsDomain_Comment, true);
+    PushCommentSnapshot(21, L"first");
+    const auto unchanged = readThrough("second");
+    PushCommentSnapshot(22, L"next");
+    const auto changed = readThrough("third");
+    check(unsubscribed.find("first") != std::string::npos && unsubscribed.find("Comment.changed") == std::string::npos,
+          "no Comment.changed is sent while nobody subscribes to Comment");
+    check(unchanged.find("second") != std::string::npos && unchanged.find("Comment.changed") == std::string::npos,
+          "a push that changes nothing sends no Comment.changed");
+    check(changed.find("\"method\":\"Comment.changed\"") != std::string::npos && changed.find("\"total\":1") != std::string::npos,
+          "a Comment subscriber hears a push that changed the comments");
+    DevToolsEvents_Unregister(conn);
+    CloseHandle(client);
+    CloseHandle(server);
+    g_commentsGeneration = -1;
+}
+
 int wmain(int argc, wchar_t** argv)
 {
     if (argc == 3 && std::wstring(argv[1]) == L"--resolve-writer") {
@@ -2412,6 +2489,7 @@ int wmain(int argc, wchar_t** argv)
               "a push that counts resolved comments is accepted");
         g_commentsGeneration = -1;
     }
+    CheckCommentAndSurfaceEvents(check);
     {
         // A comment set larger than one pipe line arrives in parts and is applied once, from the last part.
         auto part = [](const std::wstring& batch, int index, int count, const std::wstring& data) {

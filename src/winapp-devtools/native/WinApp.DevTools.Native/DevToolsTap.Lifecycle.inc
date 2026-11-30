@@ -189,6 +189,7 @@ static void FollowAppForeground(HWND hwnd)
 static void CALLBACK OnAppForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD)
 {
     FollowAppForeground(hwnd);
+    TapSurfaceCheck_ui();
 }
 
 static void OnOverlayTreeChanged()

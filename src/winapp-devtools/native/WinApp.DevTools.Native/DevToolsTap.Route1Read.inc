@@ -227,6 +227,7 @@ static InstanceHandle RootVisual();
 // surface-switch verb (Surface.setActive) has to re-anchor the overlay onto a Panel of the TARGET surface,
 // and the default argument lives on the definition.
 static InstanceHandle CensusRootOf_nolock(InstanceHandle h);
+static void TapSurfaceCheck_ui(bool seed = false);
 static HRESULT EnsureSelectionHost(InstanceHandle anchor, bool selection = true)
 {
     if (!g_diag || !anchor || !WindowElementCurrent_ui(anchor)) return E_INVALIDARG;
@@ -234,9 +235,14 @@ static HRESULT EnsureSelectionHost(InstanceHandle anchor, bool selection = true)
     if (!DevToolsSurface_Resolve(g_diag, anchor, &surface)) return E_PENDING;
     const InstanceHandle panel = FindOutermostPanel(0, surface.xamlRootKey);
     if (!panel) return E_PENDING;
-    OverlayBuildScope scope;
-    return selection ? DevToolsOverlay_MoveSelectionToPanel(g_diag, panel) :
-        DevToolsOverlay_MoveHighlightToPanel(g_diag, panel);
+    HRESULT hr;
+    {
+        OverlayBuildScope scope;
+        hr = selection ? DevToolsOverlay_MoveSelectionToPanel(g_diag, panel) :
+            DevToolsOverlay_MoveHighlightToPanel(g_diag, panel);
+    }
+    TapSurfaceCheck_ui();
+    return hr;
 }
 // Make another window the inspected surface: picks, hover and the selection then happen there. RootVisual() reads the
 // active surface, so every hit-test follows.
@@ -245,8 +251,13 @@ static HRESULT SwitchActiveSurface_ui(unsigned long long xamlRootKey)
     if (!g_diag) return E_INVALIDARG;
     const InstanceHandle panel = FindOutermostPanel(0, xamlRootKey);
     if (!panel) return E_FAIL;
-    OverlayBuildScope scope;
-    return DevToolsOverlay_MoveSelectionToPanel(g_diag, panel);
+    HRESULT hr;
+    {
+        OverlayBuildScope scope;
+        hr = DevToolsOverlay_MoveSelectionToPanel(g_diag, panel);
+    }
+    TapSurfaceCheck_ui();
+    return hr;
 }
 static void Route1Highlight(InstanceHandle wire, bool select)
 {
@@ -274,6 +285,8 @@ static long long                     g_commentsGeneration = -1; // UI thread onl
 static std::vector<DevToolsWindowComment> g_comments;
 static std::wstring                  g_cliExe;
 
+static long long                     g_commentsResolved = 0; // UI thread only
+
 static bool TapComments(std::vector<DevToolsWindowComment>* out)
 {
     if (!out) return false;
@@ -281,6 +294,99 @@ static bool TapComments(std::vector<DevToolsWindowComment>* out)
     *out = g_comments;
     return true;
 }
+
+// Comment.changed params for one applied push, or empty when nothing changed. The reason and id are
+// named only when exactly one comment changed; a resolved comment leaves the open set and raises `resolved`.
+static std::wstring TapCommentChange(const std::vector<DevToolsWindowComment>& before, long long resolvedBefore,
+                                     const std::vector<DevToolsWindowComment>& after, long long resolvedAfter)
+{
+    auto same = [](const DevToolsWindowComment& a, const DevToolsWindowComment& b) {
+        return a.text == b.text && a.anchor == b.anchor && a.status == b.status && a.element == b.element &&
+               a.file == b.file && a.uri == b.uri && a.line == b.line && a.revision == b.revision;
+    };
+    std::vector<std::wstring> added, removed, updated;
+    for (const auto& c : after) {
+        auto it = std::find_if(before.begin(), before.end(), [&](const auto& b) { return b.id == c.id; });
+        if (it == before.end()) added.push_back(c.id);
+        else if (!same(*it, c)) updated.push_back(c.id);
+    }
+    for (const auto& b : before)
+        if (std::none_of(after.begin(), after.end(), [&](const auto& c) { return c.id == b.id; })) removed.push_back(b.id);
+    const long long resolvedDelta = resolvedAfter - resolvedBefore;
+    if (added.empty() && removed.empty() && updated.empty() && resolvedDelta == 0) return {};
+    const wchar_t* reason = nullptr;
+    std::wstring id;
+    if (added.size() == 1 && removed.empty() && updated.empty() && (resolvedDelta == 0 || resolvedDelta == -1)) {
+        reason = resolvedDelta == 0 ? L"added" : L"updated";
+        id = added[0];
+    } else if (removed.size() == 1 && added.empty() && updated.empty() && (resolvedDelta == 0 || resolvedDelta == 1)) {
+        reason = resolvedDelta == 0 ? L"deleted" : L"resolved";
+        id = removed[0];
+    } else if (updated.size() == 1 && added.empty() && removed.empty() && resolvedDelta == 0) {
+        reason = L"updated";
+        id = updated[0];
+    }
+    std::wstring params = L"{";
+    if (reason) params += L"\"reason\":\"" + std::wstring(reason) + L"\",\"id\":\"" + DevToolsJsonEscape(id) + L"\",";
+    return params + L"\"total\":" + std::to_wstring(after.size()) + L"}";
+}
+
+// What Surface.changed last announced; a check broadcasts only when the surfaces or the active one differ.
+struct TapSurfaceSeen {
+    bool valid = false;
+    std::vector<InstanceHandle> roots;
+    unsigned long long overlayActive = 0;
+    std::vector<unsigned long long> keys;
+    unsigned long long active = 0;
+};
+static TapSurfaceSeen g_surfaceSeen; // UI thread only
+
+// Surface.changed params when `keys` (sorted) or `active` differ from `seen`, else empty. Updates `seen`.
+static std::wstring TapSurfaceChange(TapSurfaceSeen& seen, const std::vector<unsigned long long>& keys,
+                                     unsigned long long active, const std::wstring& activeName)
+{
+    if (seen.valid && keys == seen.keys && active == seen.active) return {};
+    bool grew = false, shrank = false;
+    for (auto k : keys) if (!std::binary_search(seen.keys.begin(), seen.keys.end(), k)) grew = true;
+    for (auto k : seen.keys) if (!std::binary_search(keys.begin(), keys.end(), k)) shrank = true;
+    seen.valid = true;
+    seen.keys = keys;
+    seen.active = active;
+    std::wstring params = L"{";
+    if (grew != shrank) params += grew ? L"\"reason\":\"added\"," : L"\"reason\":\"removed\",";
+    else if (!grew) params += L"\"reason\":\"active\",";
+    return params + L"\"surfaceCount\":" + std::to_wstring(keys.size()) +
+           L",\"activeSurface\":\"" + DevToolsJsonEscape(activeName) + L"\"}";
+}
+
+// Reads the app's surfaces without touching overlay state and announces a change to Surface subscribers.
+// `seed` records the current state silently, so a new subscriber hears only later changes.
+static void TapSurfaceCheck_ui(bool seed)
+{
+    if (!g_diag || (!seed && !DevToolsEvents_AnySubscribed(DevToolsDomain_Surface))) return;
+    std::vector<InstanceHandle> roots = TapCensusRoots();
+    std::sort(roots.begin(), roots.end());
+    const DevToolsSurface& overlayActive = DevToolsOverlay_ActiveSurface();
+    if (!seed && g_surfaceSeen.valid && roots == g_surfaceSeen.roots &&
+        overlayActive.xamlRootKey == g_surfaceSeen.overlayActive) return;
+    g_surfaceSeen.roots = roots;
+    g_surfaceSeen.overlayActive = overlayActive.xamlRootKey;
+    std::vector<unsigned long long> keys;
+    unsigned long long active = 0;
+    std::wstring activeName;
+    for (const auto& s : DevToolsSurface_ResolveAll(g_diag, roots)) {
+        keys.push_back(s.xamlRootKey);
+        if (s.xamlRootKey == overlayActive.xamlRootKey) { active = s.xamlRootKey; activeName = s.displayName; }
+    }
+    std::sort(keys.begin(), keys.end());
+    keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+    if (seed) g_surfaceSeen.valid = false;
+    const std::wstring params = TapSurfaceChange(g_surfaceSeen, keys, active, activeName);
+    if (!seed && !params.empty())
+        DevToolsEvents_Broadcast(DevToolsDomain_Surface, DevToolsRpcEvent(L"Surface.changed", params, L"null"),
+                                 DevToolsCoalesce_KeepNewest, L"changed");
+}
+static void OnSurfaceTreeChanged() { TapSurfaceCheck_ui(); }
 
 // A comment's live anchor -> a WIRE handle the window can select, or 0 when its element isn't realized right
 // now. Same resolver the marker re-anchoring uses, so "the window says it's here" and "there's a marker on it"

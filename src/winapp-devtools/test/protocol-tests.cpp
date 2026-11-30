@@ -295,6 +295,18 @@ static void TestOverlaySelectionStateMethodsAreRegistered()
     }
     Check(sawArmChanged, "  Selection.armChanged is a registered event");
     Check(sawOverlayStateChanged, "  Overlay.stateChanged is a registered event");
+
+    for (const wchar_t* method : { L"Comment.enable", L"Comment.disable", L"Surface.enable", L"Surface.disable" }) {
+        const DevToolsProtocolMethod* entry = DevToolsProtocolFindMethod(method);
+        Check(entry && entry->access == DevToolsAccess::Read && entry->visibility == DevToolsVisibility::Public,
+              "  Comment/Surface subscriptions are public and read-tier");
+    }
+    bool sawCommentChanged = false, sawSurfaceChanged = false;
+    for (size_t i = 0; i < eventCount; ++i) {
+        if (std::wstring(events[i].name) == L"Comment.changed") sawCommentChanged = true;
+        if (std::wstring(events[i].name) == L"Surface.changed") sawSurfaceChanged = true;
+    }
+    Check(sawCommentChanged && sawSurfaceChanged, "  Comment.changed and Surface.changed are registered events");
 }
 
 // The clear verb ('s naming defect, arriving over the wire). Clearing a value and re-writing a previous
