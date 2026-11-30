@@ -32,8 +32,9 @@ user hasn't asked for another, run a **delta check** instead, then stop: read
 only the commits since the last reviewed head, confirm each fix resolves its
 finding, and look for anything the new commits broke. Do it yourself or with one
 sub-agent — no specialists, no family passes. Report blocking findings only, in
-the step 6 format. Skip it for a clean merge from main, a lint or CI fix, or a
-wording change. If the user asks for another full review, it is a **re-review**.
+the step 6 format. Skip it for a clean merge from main, or a lint or wording
+change that doesn't change what runs or what is tested. If the user asks for
+another full review, it is a **re-review**.
 
 ## 2. Three independent family passes
 
@@ -85,11 +86,10 @@ Dedupe (same file, overlapping lines, same root cause — keep the higher
 severity, and note internally which families found it).
 
 **Cross round.** Send each family the deduped findings it did not raise, and
-ask for one verdict each, as in round 2 of `dimensions/multi-model.md`. Continue
-each family's round-1 agent with a follow-up message (`write_agent`) when your
-host supports it — for Opus, the correctness specialist — otherwise start one
-on the same model. Send all three in one response. Skip a family with nothing
-to check, and skip the round when there are no findings.
+ask for one verdict each, as in round 2 of `dimensions/multi-model.md`. Start one
+fresh agent per family on that family's model, all in one response; a fresh
+agent isn't anchored on its own round-1 findings. Skip a family with nothing to
+check, and skip the round when there are no findings.
 
 Then decide each finding yourself:
 
