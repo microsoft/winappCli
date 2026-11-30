@@ -193,6 +193,7 @@ static void Test_OnlyBindingOpsAreSendable()
           "the protocol's restore of a saved original is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"clear"),    "clear is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"writesource"), "writesource is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"writesourceprotocol"), "the protocol's source write is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"captureoriginal"), "captureoriginal (an edit holding the binding it replaces) is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"releaseoriginal"), "releaseoriginal (an edit that did not happen lets go of it) is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"reactor"), "the Reactor element description is allowed");

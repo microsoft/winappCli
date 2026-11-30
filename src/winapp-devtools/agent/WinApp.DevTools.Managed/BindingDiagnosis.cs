@@ -112,7 +112,9 @@ internal static class BindingDiagnosis
         "restoreoriginalconfirmed" => Restore(element, prop, authored, true, preferHeld: true),
         "clear" => Clear(element, prop),
         // Native DevToolsBindingInstall owns grafting. For writesource, authored carries the value instead of markup.
-        "writesource" => WriteSource(element, prop, authored),
+        "writesource" => WriteSource(element, prop, authored, forProtocol: false),
+        // Binding.writeSource: also reports the source's old value, and redacts and clips the texts it returns.
+        "writesourceprotocol" => WriteSource(element, prop, authored, forProtocol: true),
         _ => Unavailable("unknown binding op: " + op),
     };
 
@@ -740,7 +742,7 @@ internal static class BindingDiagnosis
         Field(sb, "restoreDisclosure", "Compiled restore requests an owner-wide source refresh, not verified selected-property restoration; source/model changes are not undone.");
     }
 
-    private static string WriteSource(FrameworkElement element, string prop, string valueText)
+    private static string WriteSource(FrameworkElement element, string prop, string valueText, bool forProtocol)
     {
         DependencyProperty? dp = FindDp(element, prop);
         if (dp is null) return Unavailable("'" + prop + "' is not a dependency property");
@@ -774,12 +776,14 @@ internal static class BindingDiagnosis
         catch (Exception ex) { return Unavailable("'" + valueText + "' is not a " + ShortName(leaf.PropertyType) + " (" + Describe(ex) + ")"); }
 
         // The same rule Binding.diagnose redacts by: a secret on either side of the binding, or a type that holds one.
-        bool secret = DevToolsSecrets.IsSecretName(prop) || parts.Any(DevToolsSecrets.IsSecretName) ||
-            DevToolsSecrets.HoldsSecret(leaf.PropertyType);
+        bool secret = forProtocol && (DevToolsSecrets.IsSecretName(prop) || parts.Any(DevToolsSecrets.IsSecretName) ||
+            DevToolsSecrets.HoldsSecret(leaf.PropertyType));
+        // The in-app window's write gets the same reply as on main; only the protocol reads the source first.
+        string Shown() => secret ? DevToolsSecrets.Redacted : forProtocol ? Clip(Str(element.GetValue(dp))) : Str(element.GetValue(dp));
         var sb = new StringBuilder("{\"state\":\"wroteSource\"");
-        Field(sb, "before", secret ? DevToolsSecrets.Redacted : Clip(Str(element.GetValue(dp))));
+        Field(sb, "before", Shown());
         Field(sb, "sourceTarget", ShortName(owner!.GetType()) + "." + leaf.Name);
-        if (!secret)
+        if (forProtocol && !secret)
         {
             object? previous;
             try { previous = leaf.CanRead ? leaf.GetValue(owner) : null; }
@@ -791,7 +795,7 @@ internal static class BindingDiagnosis
         try { leaf.SetValue(owner, converted); }
         catch (Exception ex) { return Unavailable("writing the source threw " + Describe(ex)); }
 
-        Field(sb, "after", secret ? DevToolsSecrets.Redacted : Clip(Str(element.GetValue(dp))));
+        Field(sb, "after", Shown());
         if (secret) Field(sb, "redacted", "True");
         Field(sb, "bound", (ParentBindingOf(element.ReadLocalValue(dp)) is not null).ToString());
         sb.Append('}');

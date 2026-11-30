@@ -1593,6 +1593,23 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
             "and when the agent redacts it, as for a member that is null now but holds a password-printing type");
     }
     {
+        // A loaded agent that can't answer (a timeout, an oversized reply) is no check at all, so the install goes.
+        std::wstring diagnoseAnswer=L"{\"state\":\"unavailable\",\"reason\":\"the binding transfer timed out\"}";
+        FakeBindingAgent agent([&](const std::wstring& op) -> std::wstring {
+            return op==L"diagnose" ? diagnoseAnswer : std::wstring(L"{\"state\":\"none\"}");
+        });
+        diagnostics.text.text=L"Hello"; tree.local=true; tree.bound=false;
+        g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ diagnostics.text.text=L"System.Collections.Generic.Dictionary`2"; };
+        g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-7\"}";
+        auto unanswered=callAgent(L"Binding.install",target+L",\"path\":\"Creds\"");
+        check(token(unanswered)==L"binding-unavailable" && unanswered.Find(L"error")->Find(L"data")->GetBool(L"restored",false) &&
+            diagnostics.text.text==L"Hello",
+            "Binding.install does not keep a binding the loaded agent could not check, and puts the old value back");
+        diagnoseAnswer=L"{\"state\":\"unavailable\",\"reason\":\"'Text' is not a dependency property on TextBox\"}";
+        check(callAgent(L"Binding.install",target+L",\"path\":\"Title\"").Find(L"result")!=nullptr,
+            "CONTROL: a property the agent can't see gets the text check alone, as in an app without the agent");
+    }
+    {
         // A secret refused over a binding DevTools installed earlier: the rollback reinstalls that binding and does
         // not save the refused one as the app's original.
         FakeBindingAgent agent([](const std::wstring&) -> std::wstring { return L"{\"state\":\"none\"}"; });
@@ -1694,8 +1711,8 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         auto wrote=callAgent(L"Binding.writeSource",target+L",\"value\":\"Hi\"");
         const DevToolsJson* w=wrote.Find(L"result");
         check(w && w->GetString(L"state")==L"wroteSource" && w->GetString(L"sourceBefore")==L"Hello\nthere" &&
-            !w->Find(L"undo") && agent.Ops()==std::vector<std::wstring>{L"writesource"},
-            "Binding.writeSource reports the source's old value exactly, and no undo");
+            !w->Find(L"undo") && agent.Ops()==std::vector<std::wstring>{L"writesourceprotocol"},
+            "Binding.writeSource asks for the protocol's write, which reports the source's old value exactly, and no undo");
         check(token(callAgent(L"Binding.writeSource",target))==L"bad-args", "and says value is required when it is missing");
         writeAnswer=L"{\"state\":\"unavailable\",\"reason\":\"this binding is OneWay, so its source cannot be written\"}";
         auto oneWay=callAgent(L"Binding.writeSource",target+L",\"value\":\"Hi\"");

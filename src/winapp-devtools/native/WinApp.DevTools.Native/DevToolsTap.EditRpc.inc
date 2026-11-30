@@ -286,10 +286,12 @@ static HRESULT ApplyKeyChecked_ui(InstanceHandle ih, const std::wstring& prop, c
 }
 
 // After an install: the value the new binding shows, and whether it prints a secret its path does not name (a
-// record's text lists every member). Checks the text, then the managed agent's redaction, which also sees a declared
-// type whose value is null now. Not on the UI thread. False when the UI thread did not answer.
-static bool ReadInstalledValue(unsigned long long wire, const std::wstring& prop, std::wstring* value, bool* secret)
+// record's text lists every member). Checks the text, then the managed agent's redaction, which also sees collections.
+// Not on the UI thread. False when the UI thread did not answer; `unchecked` when a loaded agent gave no answer.
+static bool ReadInstalledValue(unsigned long long wire, const std::wstring& prop, std::wstring* value, bool* secret,
+                               bool* unchecked)
 {
+    *unchecked = false;
     auto read = std::make_shared<std::wstring>();
     bool completed = false;
     const HRESULT hr = RunOnUiThread([wire, prop, read]() -> HRESULT {
@@ -305,8 +307,13 @@ static bool ReadInstalledValue(unsigned long long wire, const std::wstring& prop
     if (!*secret) {
         DevToolsJson answer;
         const std::wstring json = CmdBindingOp(wire, L"diagnose", prop);
-        *secret = json.rfind(L"ERR ", 0) != 0 && DevToolsJsonParse(json, answer) && answer.IsObject() &&
-                  answer.GetBool(L"redacted", false);
+        const bool parsed = json.rfind(L"ERR ", 0) != 0 && DevToolsJsonParse(json, answer) && answer.IsObject();
+        *secret = parsed && answer.GetBool(L"redacted", false);
+        // A timeout, an oversized reply or a lost element is not a clean answer. A property the agent can't see (an
+        // attached one) gets the text check alone, as in an app without the agent.
+        const bool agentBlind = parsed && answer.GetString(L"reason").find(L"is not a dependency property") != std::wstring::npos;
+        *unchecked = !*secret && DevToolsBindingRelay_AgentPresent() && !agentBlind &&
+                     (!parsed || answer.GetString(L"state") == L"unavailable");
     }
     return true;
 }
@@ -605,14 +612,21 @@ static std::wstring RpcBindingInstall(DevToolsConn* conn, const std::wstring& id
     // Checked before anything reports the new value, so a refused binding never leaves the app. A binding nobody
     // could check is not left in place either.
     std::wstring after;
-    bool secret = false;
-    if (!ReadInstalledValue(wire, prop, &after, &secret)) {
+    bool secret = false, unchecked = false;
+    if (!ReadInstalledValue(wire, prop, &after, &secret, &unchecked)) {
         const DevToolsRollback back = RollBackEdit(wire, prop, prior, local);
         return DevToolsRpcError(id, DevToolsErr::NotOnDispatcher,
             L"The app's UI thread did not answer while DevTools checked the new binding, so it was not kept. " +
             RollbackSentence(back), L"ui-thread", L"\"restored\":" + std::wstring(back.restored ? L"true" : L"false"));
     }
     if (secret) return refuseSecret();
+    if (unchecked) {
+        const DevToolsRollback back = RollBackEdit(wire, prop, prior, local);
+        return DevToolsRpcError(id, DevToolsErr::CapabilityUnsupported,
+            L"The app's DevTools agent did not answer while DevTools checked the new binding for a password, so it was "
+            L"not kept. " + RollbackSentence(back) + L" Try again.", L"binding-unavailable",
+            L"\"restored\":" + std::wstring(back.restored ? L"true" : L"false"));
+    }
 
     SessionEditNoteBinding(wire, prop, path, mode, answer.GetString(L"after"));
     BroadcastEditedProperty(conn, wire, prop, after);
@@ -634,7 +648,7 @@ static std::wstring RpcBindingWriteSource(DevToolsConn* conn, const std::wstring
         return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"value must be a string.", L"bad-args");
     unsigned long long wire = 0;
     if (std::wstring refused = EditTargetFromParams(id, p, &wire); !refused.empty()) return refused;
-    const std::wstring json = CmdBindingOp(wire, L"writesource", prop, value->str);
+    const std::wstring json = CmdBindingOp(wire, L"writesourceprotocol", prop, value->str);
     if (json.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, json);
     DevToolsJson answer;
     if (!DevToolsJsonParse(json, answer) || !answer.IsObject())

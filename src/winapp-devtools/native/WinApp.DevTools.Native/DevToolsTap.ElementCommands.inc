@@ -55,7 +55,7 @@ static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op
         AcquireSRWLockShared(&g_censusLock); ok = ResolveWire_nolock(wire, &ih, &e); ReleaseSRWLockShared(&g_censusLock);
         if (!ok) return E_INVALIDARG;
         // writesource carries the value in this slot, so an empty value must not be replaced by the markup.
-        if (st->authored.empty() && op != L"writesource") {
+        if (st->authored.empty() && op != L"writesource" && op != L"writesourceprotocol") {
             std::vector<DevToolsReadProp> props;
             if (SUCCEEDED(ReadCuratedProps(ih, &props, nullptr))) {
                 for (const auto& r : props) { if (r.name == prop) { st->authored = r.authored; break; } }

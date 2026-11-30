@@ -371,7 +371,9 @@ winapp devtools call Binding.writeSource handle=123 prop=Text value="Draft" -a 1
 
 When `Binding.install` or `Binding.writeSource` can't make the change, or `Resource.assign`
 can't remove a binding before assigning a key, it fails with `binding-unavailable` and the
-error message says why.
+error message says why. `Binding.install` also fails this way, and puts the previous value
+back, when the app's DevTools agent doesn't answer its password check (for example while
+the app is busy); try again.
 
 `Resource.assign` and `Binding.install` return `before`, `after` and `undo`: the calls to
 run, in order, to put back what the edit replaced. For example, undoing `Binding.install`
