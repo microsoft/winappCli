@@ -44,6 +44,9 @@ function readTextFile(path, label) {
     return { text };
 }
 
+// One line, under 400 characters, rooted (C:\, \\server, /, ~) or relative with a file extension.
+const looksLikePath = (s) => !/[\r\n]/.test(s) && s.trim().length < 400 && (/^([A-Za-z]:[\\/]|\\\\|\/|~[\\/])/.test(s.trim()) || /^[^\s<>|"]+\.[A-Za-z0-9]{2,5}$/.test(s.trim()));
+
 // Replace file paths in review.media with board-served names, in place. Returns warnings.
 export function ingestMedia(repo, pr, review) {
     const warnings = [];
@@ -51,6 +54,12 @@ export function ingestMedia(repo, pr, review) {
         const label = `media ${i + 1}${m.title ? ` ("${m.title}")` : ""}`;
         for (const [from, to, textKey] of [["path", "file", "text"], ["before", "beforeFile", "beforeText"], ["after", "afterFile", "afterText"]]) {
             if (!m[from]) continue;
+            // Sessions sometimes put the terminal output itself here instead of a path: show it as text.
+            if (typeof m[from] === "string" && !looksLikePath(m[from])) {
+                if (m[textKey] === undefined) m[textKey] = m[from].replace(/\r\n/g, "\n");
+                delete m[from];
+                continue;
+            }
             if (typeof m[from] === "string" && TEXT_EXTS.has(extname(m[from]).toLowerCase())) {
                 const t = readTextFile(m[from], `${label} ${from}`);
                 if (t.warning) warnings.push(t.warning);

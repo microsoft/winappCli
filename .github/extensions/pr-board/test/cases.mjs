@@ -1260,7 +1260,9 @@ export function register(test) {
             { kind: "video", title: "A clip", path: `${dir}\\clip.mp4` },
             { kind: "image", title: "Missing", path: `${dir}\\nope.png` },
             { kind: "comparison", title: "Audio flag", before: `${dir}\\main.txt`, after: `${dir}\\pr.txt` },
-            { kind: "image", title: "Help text", path: `${dir}\\help.log` }] } });
+            { kind: "image", title: "Help text", path: `${dir}\\help.log` },
+            { kind: "comparison", title: "Inline in before", before: "> winapp ui click Save --modifiers ctrl\nUnrecognized option '--modifiers'", after: "> winapp ui click Save --modifiers ctrl\nClicked Save with Ctrl" },
+            { kind: "image", title: "One line", path: "Recording saved (6.0 s, audio: app)" }] } });
         assert.ok(r.warnings.some((w) => /media 4 \("Missing"\) path: .*nope\.png doesn't exist/.test(w)), JSON.stringify(r.warnings));
         assert.deepEqual(r.warnings.filter((w) => !/^media 4 /.test(w)), [], "the text files caused warnings");
         const audio = state(ctx).prs["104"].review.media.find((m) => m.title === "Audio flag");
@@ -1273,6 +1275,8 @@ export function register(test) {
         assert.match(see, /Before \(main\).*Unrecognized option.*After \(this PR\).*Done/);
         assert.match(see, /Audio flag Before \(main\) > winapp ui record --audio Unrecognized option '--audio' After \(this PR\) > winapp ui record --audio Recording with sound/);
         assert.match(see, /Help text Usage: winapp ui record \[options\]/);
+        assert.match(see, /Inline in before Before \(main\) > winapp ui click Save --modifiers ctrl Unrecognized option '--modifiers' After \(this PR\) > winapp ui click Save --modifiers ctrl Clicked Save with Ctrl/);
+        assert.match(see, /One line Recording saved \(6\.0 s, audio: app\)/);
         assert.doesNotMatch(see, /Missing/);
         assert.equal(await exists(page, "#wsScroll video"), true);
         await page.click('#wsScroll [data-act="see-mode"][data-mode="slider"]');
