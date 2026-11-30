@@ -725,7 +725,7 @@ internal partial class MsixService(
     {
         if (certPath.Exists && certIfExists == IfExists.Error)
         {
-            throw new InvalidOperationException($"Certificate file already exists: {certPath.FullName}{Environment.NewLine}To continue, add one of these flags to the same command:{Environment.NewLine}  Reuse it:    --if-exists skip{Environment.NewLine}  Replace it:  --if-exists overwrite{Environment.NewLine}Or use the existing file by replacing --generate-cert with:{Environment.NewLine}  --cert \"{certPath.FullName}\"");
+            throw new InvalidOperationException($"Certificate file already exists: {certPath.FullName}{Environment.NewLine}To continue, add one of these flags to the same command:{Environment.NewLine}  Reuse it:    --if-exists skip{Environment.NewLine}  Replace it:  --if-exists overwrite{Environment.NewLine}Or use the existing file by removing --generate-cert (and --if-exists) and adding:{Environment.NewLine}  --cert \"{certPath.FullName}\"");
         }
     }
 
