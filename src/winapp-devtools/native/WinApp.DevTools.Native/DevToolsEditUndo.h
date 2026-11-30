@@ -26,7 +26,6 @@ struct DevToolsSessionEdit
     std::wstring bindingId;          // binding: the runtime handle of the expression DevTools installed
     int          elementTheme = -1;  // resource: the element's ActualTheme when the key was assigned
     int          highContrast = -1;  // resource: whether High Contrast was on then (1) or off (0)
-    bool         byWindow = false;   // resource: assigned by the in-app window, which keeps its own record
 };
 
 // What the property holds now, beyond its row: the runtime identity of its binding, the element's theme and High

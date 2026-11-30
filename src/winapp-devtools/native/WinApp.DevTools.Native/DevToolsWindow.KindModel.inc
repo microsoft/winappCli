@@ -429,12 +429,10 @@ static bool ApplyLiteralValue(const std::wstring& path, const std::wstring& type
 // Resource assignment records a session witness because runtime local values forget the key.
 // A failed lookup can clear the target. Restore the prior session key, then authored key, then
 // literal when available; report both lookup and restoration outcomes.
-// `assigned` is the session key read before the lookup; a protocol client's key can't be read after it cleared the value.
-static bool RestoreAfterFailedResolve(const DevToolsCardRow& r, const std::wstring& path, const std::wstring& preVal,
-                                      const SessionAssign* assigned)
+static bool RestoreAfterFailedResolve(const DevToolsCardRow& r, const std::wstring& path, const std::wstring& preVal)
 {
     if (!g_ctx.resolveFn) return false;
-    if (const SessionAssign* sa = assigned)
+    if (const SessionAssign* sa = SessionAssignFind(path))
         if (KindIsResource(sa->kind))
             return g_ctx.resolveFn(g_selWire, path, MarkupInner(sa->detail), sa->kind == DevToolsKind::Theme);
     if (!r.authoredKey.empty() && (r.authoredKind == L"themeResource" || r.authoredKind == L"staticResource"))
@@ -454,15 +452,6 @@ static bool ApplyResourceKey(const DevToolsCardRow& r, const std::wstring& path,
     if (!g_ctx.resolveFn) { error = L"This build cannot assign resources."; SetStatusText(error); return false; }
     if (key.empty()) { error = L"Type a resource key first."; SetStatusText(error); return false; }
     CheckEditRecordsNow(g_selWire);
-    const DevToolsKind was = CurrentKindOf(r, path);
-    // What Restore puts back, read before the lookup: it replaces any key record a protocol client left.
-    EditRecord first;
-    const AppChange* appChange = AppChangedFind(g_selWire, path);
-    const std::wstring before = appChange ? appChange->value : preVal;
-    const bool haveFirst = !DirtyFind(path) && OriginalFor(path, before, first);
-    const SessionAssign* found = SessionAssignFind(path);
-    const bool hadAssign = found != nullptr;
-    const SessionAssign priorAssign = found ? *found : SessionAssign{};
     // CHECK THE RETURNED VALUE, not just that the call was made. The runtime's own return says nothing
     // -- IVisualTreeService3::ResolveResource answers S_OK for a key the app does not have -- so what is
     // being checked here is the tap's verdict, which is built from the diagnostics callback the failure
@@ -471,28 +460,20 @@ static bool ApplyResourceKey(const DevToolsCardRow& r, const std::wstring& path,
     if (!g_ctx.resolveFn(g_selWire, path, key, asTheme)) {
         // The failed lookup and the put-back are DevTools' changes, not the app's: rebaseline around them.
         RebaselineRecords(g_selWire);
-        const bool restored = RestoreAfterFailedResolve(r, path, preVal, hadAssign ? &priorAssign : nullptr);
+        const bool restored = RestoreAfterFailedResolve(r, path, preVal);
         RebaselineRecords(g_selWire);
-        // A failed lookup removes a binding; only Restore binding can put it back.
-        const bool bindingLost = was == DevToolsKind::Binding || was == DevToolsKind::XBind;
-        if (bindingLost) { DirtyErase(path); NoteBindingLost(path); }
         // SAY WHICH KEY, AND WHAT IT COST. The box takes free text against the APP's dictionary, so the
         // useful sentence separates "you typed it wrong" from "this app has no such resource" -- and then
         // says whether the value survived, which is not the same question and has a different answer.
         error = L"Resource '" + key + L"' was not found or could not be assigned to " + path + L". "
-              + (bindingLost ? std::wstring(L"Its binding was removed; use Restore binding to put it back.")
-                 : restored ? std::wstring(L"The previous value was restored. Check the key and resource type.")
-                            : std::wstring(L"The previous value could not be restored; set the property again."));
+              + (restored ? std::wstring(L"The previous value was restored. Check the key and resource type.")
+                          : std::wstring(L"The previous value could not be restored; set the property again."));
         SetStatusText(error);
         return false;
     }
     // Record the original before the session witness changes, so a first edit that assigns a resource still
     // remembers what the property was before it. Undo also clears the session assignment witness.
-    const std::wstring assigned = std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}";
-    if (haveFirst && !DirtyFind(path) && assigned != before) g_editRecords.push_back(std::move(first));
-    NoteChange(path, preVal, assigned);
-    // A key over a binding replaced it, as a literal does: offer Restore binding, not a Restore of its last value.
-    if (was == DevToolsKind::Binding || was == DevToolsKind::XBind) { DirtyErase(path); NoteBindingLost(path); }
+    NoteChange(path, preVal, std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}");
     NoteSessionAssign(path, asTheme ? DevToolsKind::Theme : DevToolsKind::Static,
                       std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}");
     if (EditRecord* rec = DirtyFind(path)) rec->themeAssigned = asTheme;
@@ -961,9 +942,15 @@ static void CALLBACK ValidateTimerProc(HWND, UINT, UINT_PTR id, DWORD)
 
 static void ApplyValidateAnswer(const std::wstring& json)
 {
-    bool resolves = false;
-    g_validateVerdict = DevToolsPathWalk_Verdict(json, DevToolsBindingRelay_AgentPresent(), &resolves);
-    g_validateBad = !resolves;
+    const DevToolsPathWalkView v = DevToolsPathWalk_FromJson(json, DevToolsBindingRelay_AgentPresent());
+    if (!v.show) {
+        g_validateBad = false;
+        g_validateVerdict = L"Resolves. Not applied yet.";
+    } else {
+        g_validateBad = true;
+        g_validateVerdict = v.answer.empty() ? std::wstring(L"This path does not resolve.") : v.answer;
+    }
+    if (!v.againstNote.empty()) g_validateVerdict = v.againstNote + L" " + g_validateVerdict;
     if (g_validateBad && g_validateFromXBind)
         g_validateVerdict += L" This path was copied from x:Bind, which starts at the page. {Binding} starts at "
                              L"the DataContext, so you may need to remove the first part (for example, ViewModel.).";
@@ -978,9 +965,7 @@ static void ValidateOnType(const std::wstring& prop, const std::wstring& text)
         g_validateVerdict.clear();
         g_validateBad = false;
     } else {
-        std::wstring why = DevToolsPathSyntax_Reason(text);
-        if (why.empty() && DevToolsPathNamesSecret(text))
-            why = L"This path reads a secret; DevTools does not walk or bind a path through it.";
+        const std::wstring why = DevToolsPathSyntax_Reason(text);
         g_validateBad = !why.empty();
         g_validateVerdict = why.empty() ? std::wstring(L"Checking \u2026") : why;
     }

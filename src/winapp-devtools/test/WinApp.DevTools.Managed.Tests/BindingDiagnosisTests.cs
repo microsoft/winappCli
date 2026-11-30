@@ -329,6 +329,36 @@ public sealed class BindingDiagnosisTests
     }
 
     [TestMethod]
+    [DataRow("Pairs[0].Value")]
+    [DataRow("Pairs[0]")]
+    [DataRow("Creds[Password]")]
+    public void AnIndexerIntoAListKeyedPasswordIsRedacted(string path)
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate(path, new CredentialSource(), "Source", "{Binding}", "OneWay",
+            typeof(string), "Text", () => null));
+        Assert.IsTrue(result.RootElement.TryGetProperty("redacted", out var redacted) && redacted.GetBoolean(),
+            result.RootElement.GetRawText());
+    }
+
+    [TestMethod]
+    public void ASingleEntryKeyedPasswordIsRedacted()
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate("", new KeyValuePair<string, string>("DbPassword", "hunter2"),
+            "Source", "{Binding}", "OneWay", typeof(object), "DataContext", () => null));
+        Assert.IsTrue(result.RootElement.GetProperty("redacted").GetBoolean(), result.RootElement.GetRawText());
+    }
+
+    [TestMethod]
+    [DataRow("Names[0]")]
+    [DataRow("Logins[0].User")]
+    public void AnIndexerIntoAListWithoutAPasswordKeyIsNotRedacted(string path)
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate(path, new CredentialSource(), "Source", "{Binding}",
+            "OneWay", typeof(string), "Text", () => null));
+        Assert.IsFalse(result.RootElement.TryGetProperty("redacted", out _), result.RootElement.GetRawText());
+    }
+
+    [TestMethod]
     public void WriteSourceTextsAreBudgetedInUtf8Bytes()
     {
         // 6000 CJK characters are 18000 UTF-8 bytes: within a character count, over the relay's byte budget.

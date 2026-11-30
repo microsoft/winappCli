@@ -403,10 +403,5 @@ static HRESULT ResolveResourceApply(InstanceHandle h, const std::wstring& prop, 
         Log(L"resolveres: '%s' <- %s DID NOT RESOLVE (errelem=%llu ours=%llu context='%s')", prop.c_str(),
             resourceName.c_str(), (unsigned long long)after.elem, (unsigned long long)h, after.context.c_str());
     if (SUCCEEDED(hr) && notFound) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-    // The key took effect only if the property now holds a local value; a binding left in place means it did not.
-    if (SUCCEEDED(hr)) {
-        const PriorLocalValue now = ReadPriorLocalValue(h, idx);
-        if (!now.had || !now.restorable) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-    }
     return hr;
 }

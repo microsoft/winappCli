@@ -56,20 +56,22 @@ internal static class DevToolsSecrets
 
     // Whether a list or dictionary would show a secret when bound: an entry keyed "...Password" ([Password, hunter2]), or
     // an entry whose runtime type holds one, as in a list typed as object that holds records with a Password member.
-    internal static bool HoldsSecretEntry(object? value)
+    // With keysOnly, only the first kind; a single key/value pair counts by its own key.
+    internal static bool HoldsSecretEntry(object? value, bool keysOnly = false)
     {
         try
         {
+            if (value is not null && KeyOf(value) is { } own) return IsSecretName(own);
             if (value is System.Collections.IDictionary dictionary)
             {
                 return dictionary.Count <= MaxKeys &&
                     (dictionary.Keys.Cast<object?>().Any(key => key is string name && IsSecretName(name)) ||
-                     dictionary.Values.Cast<object?>().Any(item => item is not null && HoldsSecret(item.GetType())));
+                     (!keysOnly && dictionary.Values.Cast<object?>().Any(item => item is not null && HoldsSecret(item.GetType()))));
             }
             if (value is System.Collections.ICollection { Count: <= MaxKeys } collection)
             {
                 return collection.Cast<object?>().Any(item => item is not null &&
-                    ((KeyOf(item) is { } name && IsSecretName(name)) || HoldsSecret(item.GetType())));
+                    ((KeyOf(item) is { } name && IsSecretName(name)) || (!keysOnly && HoldsSecret(item.GetType()))));
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)

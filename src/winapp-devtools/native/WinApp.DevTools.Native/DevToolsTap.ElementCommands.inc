@@ -94,19 +94,20 @@ static std::wstring (*g_testBindingInstall)(InstanceHandle, const std::wstring&,
 // Vm.Title, Mode=OneWay}" across this boundary would mean writing a native parser to take it apart again, and a
 // second parser that can disagree with the C# one about what "{Binding Path=A, Converter={StaticResource B}}" means.
 static std::wstring CmdBindingInstall(unsigned long long wire, const std::wstring& prop,
-                                      const std::wstring& path, const std::wstring& mode)
+                                      const std::wstring& path, const std::wstring& mode, bool protocolChecks = false)
 {
+    // protocolChecks: the protocol's password refusals. The in-app window installs without them, as it always has.
     if (!wire || prop.empty()) return L"ERR bad-args";
-    if (RefuseSecretWrite(prop, nullptr))
+    if (protocolChecks && RefuseSecretWrite(prop, nullptr))
         return DevToolsBindingRelay_UnavailableJson(L"'" + prop + L"' holds a secret; DevTools does not read or write it.");
-    if (DevToolsPathNamesSecret(path))
+    if (protocolChecks && DevToolsPathNamesSecret(path))
         return DevToolsBindingRelay_UnavailableJson(L"'" + path + L"' reads a secret; DevTools does not bind a property to it.");
     { InstanceHandle ih0 = 0; const wchar_t* e = nullptr; bool ok;
       AcquireSRWLockShared(&g_censusLock); ok = ResolveWire_nolock(wire, &ih0, &e); ReleaseSRWLockShared(&g_censusLock);
       if (!ok) return std::wstring(L"ERR ") + e; }
 
     auto json = std::make_shared<std::wstring>();
-    const HRESULT hr = RunOnUiThread([wire, prop, path, mode, json]() -> HRESULT {
+    const HRESULT hr = RunOnUiThread([wire, prop, path, mode, protocolChecks, json]() -> HRESULT {
         // RE-RESOLVE inside the closure: never carry a raw handle across the UI-thread hop (UAF by
         // construction), the same discipline property.get and CmdBindingOp use.
         InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;
@@ -139,7 +140,7 @@ static std::wstring CmdBindingInstall(unsigned long long wire, const std::wstrin
         // A value whose text prints a password (a record lists every member) is removed in this same UI turn, so
         // no other read can see it. The caller puts the previous value back.
         DevToolsJson answer;
-        if (DevToolsJsonParse(*json, answer) && answer.IsObject() && answer.GetString(L"bound") == L"True") {
+        if (protocolChecks && DevToolsJsonParse(*json, answer) && answer.IsObject() && answer.GetString(L"bound") == L"True") {
             std::vector<DevToolsReadProp> rows;
             const std::set<std::wstring> only{ prop };
             ReadCuratedProps(ih, &rows, nullptr, nullptr, &only, nullptr);

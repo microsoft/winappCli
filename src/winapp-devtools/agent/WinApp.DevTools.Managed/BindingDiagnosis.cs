@@ -196,6 +196,21 @@ internal static class BindingDiagnosis
         return held is not string && (DevToolsSecrets.HoldsSecret(held?.GetType()) || DevToolsSecrets.HoldsSecretEntry(held));
     }
 
+    // The object a dotted path of properties reaches, or null when a step is missing or throws.
+    private static object? ReadSimplePath(object? source, string path, string kind)
+    {
+        var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.FlattenHierarchy |
+            (kind == "{x:Bind}" ? BindingFlags.NonPublic : 0);
+        object? current = source;
+        foreach (string seg in path.Length == 0 ? [] : path.Split('.'))
+        {
+            if (current is null) return null;
+            try { current = current.GetType().GetProperty(seg, flags)?.GetValue(current); }
+            catch (Exception ex) when (ex is TargetInvocationException or MethodAccessException or ArgumentException or AmbiguousMatchException) { return null; }
+        }
+        return current;
+    }
+
     private static string DiagnoseCompiledBinding(FrameworkElement element, DependencyProperty dp, string prop, string path, string authored)
     {
         if (!IsSimplePath(path))
@@ -222,7 +237,17 @@ internal static class BindingDiagnosis
         Type targetType, string prop, Func<object?> readTarget, IValueConverter? converter = null,
         object? converterParameter = null, string converterLanguage = "", string updateSourceTrigger = "Unknown")
     {
-        if (!IsSimplePath(path)) return UnsupportedPath(path, kind);
+        if (!IsSimplePath(path))
+        {
+            // An indexer is not walked, but what it indexes is: an entry of a list keyed "...Password" (Pairs[0].Value)
+            // is a secret whatever its target shows, so the answer says so.
+            int bracket = path.IndexOf('[');
+            string prefix = bracket < 0 ? "" : path[..bracket].TrimEnd('.');
+            bool secretPrefix = bracket >= 0 && (prefix.Length == 0 || IsSimplePath(prefix)) &&
+                DevToolsSecrets.HoldsSecretEntry(ReadSimplePath(source, prefix, kind), keysOnly: true);
+            string unsupported = UnsupportedPath(path, kind);
+            return secretPrefix ? unsupported[..^1] + ",\"redacted\":true}" : unsupported;
+        }
 
         object? current = source;
         // A Nullable<T> member boxes to T or null, so its Value and HasValue are answered from the declared type.

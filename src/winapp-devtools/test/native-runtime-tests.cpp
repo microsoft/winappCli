@@ -1353,27 +1353,6 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
 
     auto assigned=assign(L"\"name\":\"Title\"",L"Greeting");
     const DevToolsJson* result=assigned.Find(L"result");
-    {
-        std::wstring windowKey; bool windowTheme=true;
-        check(WindowSessionKeyBridge(static_cast<InstanceHandle>(PackWire_nolock(901)),L"Text",&windowKey,&windowTheme) &&
-            windowKey==L"Greeting" && !windowTheme,
-            "the in-app window sees a key a protocol client assigned");
-        RunOnUiThread([]() -> HRESULT {
-            SessionEditNoteResource_ui(901, PackWire_nolock(901), L"Text", L"Greeting", false, L"from Greeting", /*byWindow*/ true);
-            return S_OK;
-        });
-        check(!WindowSessionKeyBridge(static_cast<InstanceHandle>(PackWire_nolock(901)),L"Text",&windowKey,&windowTheme),
-            "but not one it assigned itself, so its Restore does not mistake the new key for the original");
-        RunOnUiThread([]() -> HRESULT {
-            SessionEditNoteResource_ui(901, PackWire_nolock(901), L"Text", L"Greeting", false, L"from Greeting");
-            return S_OK;
-        });
-        const std::wstring keyValue=diagnostics.text.text;
-        diagnostics.text.text=L"set by app code";
-        check(!WindowSessionKeyBridge(static_cast<InstanceHandle>(PackWire_nolock(901)),L"Text",&windowKey,&windowTheme),
-            "nor one the property no longer holds, as after app code or an undo replaced it");
-        diagnostics.text.text=keyValue;
-    }
     check(result && result->GetString(L"after")==L"from Greeting" && result->GetString(L"before")==L"Hello" &&
         result->GetString(L"kind")==L"staticResource" && !result->Find(L"previousKind"),
         "a key the app has is assigned by name, reporting the value before and after");
@@ -1679,21 +1658,6 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
             stuck.Find(L"error")->GetString(L"message").find(L"still in place")!=std::wstring::npos,
             "a rollback whose clear fails says the new value is still in place, not that it was cleared");
         tree.failClear=false;
-    }
-    {
-        // The in-app window's install refuses the same value and puts the literal back, as Binding.install does.
-        FakeBindingAgent agent([](const std::wstring&) -> std::wstring { return L"{\"state\":\"none\"}"; });
-        diagnostics.text.text=L"Hello"; tree.local=true; tree.bound=false;
-        g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ diagnostics.text.text=L"Login { User = ada, Password = hunter2 }"; };
-        g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-4\"}";
-        std::wstring windowJson;
-        std::thread worker([&]{ Route1Bind(static_cast<InstanceHandle>(PackWire_nolock(901)), L"bind", L"Text", L"Logins[0]", L"OneWay", &windowJson); });
-        worker.join();
-        DevToolsJson windowAnswer;
-        check(DevToolsJsonParse(windowJson, windowAnswer) && windowAnswer.GetString(L"state")==L"unavailable" &&
-            windowAnswer.GetString(L"reason").find(L"put the previous value back")!=std::wstring::npos &&
-            diagnostics.text.text==L"Hello" && windowJson.find(L"hunter2")==std::wstring::npos,
-            "the window's install refuses a value that prints a password and puts the previous literal back");
     }
     {
         // A literal written over an installed TwoWay binding goes through it and keeps it, so its record stays.

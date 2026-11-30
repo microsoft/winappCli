@@ -358,7 +358,8 @@ winapp devtools call Binding.writeSource handle=123 prop=Text value="Draft" -a 1
   bindings can still overwrite the property when they next update. Converter, source and
   other options are not kept; `warning` lists them. A path that reads a password, or whose
   value prints one (such as a record with a `Password` member, a list of such records, or
-  a dictionary with a `Password` key), fails with `refused-secret`. DevTools puts the
+  a dictionary with a `Password` key, including one entry of it like `Pairs[0].Value`),
+  fails with `refused-secret`. DevTools puts the
   previous value back when it can; the message says if it couldn't, or if it had to
   refresh the page's compiled bindings to do it.
 - `Binding.writeSource` writes through a TwoWay `{Binding}` to its source and keeps the

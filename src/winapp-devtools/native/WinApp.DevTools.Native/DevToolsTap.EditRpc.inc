@@ -50,14 +50,13 @@ static int ElementTheme_ui(InstanceHandle ih)
     return theme;
 }
 
-// UI thread. Records a key assigned to `prop` (by Resource.assign or the in-app inspector), so a later protocol edit
-// can undo back to the key rather than the value it produced, even after a theme change alters that value.
+// UI thread. Records a key Resource.assign put on `prop`, so a later protocol edit can undo back to the key rather
+// than the value it produced, even after a theme change alters that value.
 static void SessionEditNoteResource_ui(InstanceHandle ih, unsigned long long wire, const std::wstring& prop,
-                                       const std::wstring& key, bool theme, const std::wstring& after,
-                                       bool byWindow = false)
+                                       const std::wstring& key, bool theme, const std::wstring& after)
 {
     DevToolsSessionEdit record;
-    record.resource = true; record.key = key; record.theme = theme; record.after = after; record.byWindow = byWindow;
+    record.resource = true; record.key = key; record.theme = theme; record.after = after;
     record.elementTheme = ElementTheme_ui(ih);
     record.highContrast = DevToolsResourceKeys_HighContrast() ? 1 : 0;
     SessionEditNote(wire, prop, record);
@@ -275,24 +274,15 @@ static DevToolsReadProp ReadEditedRow_ui(InstanceHandle ih, const std::wstring& 
     return {};
 }
 
-// The in-app window's view of a key a protocol client assigned, so it edits and undoes that key, not the XAML's. A key
-// the window assigned itself is left to the window's own record. UI thread, like the window. The same check as a
-// protocol edit's undo: the property must still hold that key's value.
-static bool WindowSessionKeyBridge(InstanceHandle wire, const std::wstring& prop, std::wstring* key, bool* theme)
+// UI thread. Assigns `key` and confirms it took: ResolveResource answers S_OK for an unknown key, and a TwoWay
+// binding left in place takes the value through to the app's data without holding it, so neither counts.
+static HRESULT ApplyKeyChecked_ui(InstanceHandle ih, const std::wstring& prop, const std::wstring& key, bool theme)
 {
-    DevToolsSessionEdit record;
-    if (!key || !theme || !SessionEditFind((unsigned long long)wire, prop, &record) || !record.resource || record.byWindow)
-        return false;
-    InstanceHandle ih = 0; const wchar_t* e = nullptr;
-    { CensusSharedLock lock; if (!ResolveWire_nolock((unsigned long long)wire, &ih, &e)) return false; }
-    const DevToolsReadProp row = ReadEditedRow_ui(ih, prop);
-    DevToolsEditObserved observed = ObserveEditTarget_ui(ih, prop);
-    observed.sessionKeyMatch = KeyMatch_ui(ih, prop, row, record.key);
-    const DevToolsEditPrior now = DevToolsClassifyPrior(row, &record, observed);
-    if (now.kind != DevToolsPriorKind::Resource || now.key != record.key) return false;
-    *key = record.key;
-    *theme = record.theme;
-    return true;
+    const HRESULT hr = ResolveResourceApply(ih, prop, key, theme);
+    if (FAILED(hr)) return hr;
+    const unsigned int idx = FindPropIndex(ih, prop);
+    const PriorLocalValue now = idx == 0xFFFFFFFF ? PriorLocalValue{} : ReadPriorLocalValue(ih, idx);
+    return now.had && now.restorable ? hr : HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 }
 
 // After an install: the value the new binding shows, and whether it prints a secret its path does not name (a
@@ -364,13 +354,13 @@ static DevToolsRollback RollBackEdit(unsigned long long wire, const std::wstring
             break;
         case DevToolsPriorKind::Resource:
             out.restored = EditStepOnUi(wire, [wire, prop, prior](InstanceHandle ih) {
-                const HRESULT hr = ResolveResourceApply(ih, prop, prior.key, prior.theme);
+                const HRESULT hr = ApplyKeyChecked_ui(ih, prop, prior.key, prior.theme);
                 if (SUCCEEDED(hr)) SessionEditNoteResource_ui(ih, wire, prop, prior.key, prior.theme, ReadEditedRow_ui(ih, prop).value);
                 return hr;
             });
             break;
         case DevToolsPriorKind::InstalledBinding: {
-            const std::wstring json = CmdBindingInstall(wire, prop, prior.path, prior.mode);
+            const std::wstring json = CmdBindingInstall(wire, prop, prior.path, prior.mode, /*protocolChecks*/ true);
             out.restored = DevToolsJsonParse(json, answer) && answer.IsObject() && answer.GetString(L"bound") == L"True";
             if (out.restored) SessionEditNoteBinding(wire, prop, prior.path, prior.mode, answer.GetString(L"after"));
             break;
@@ -513,7 +503,7 @@ static std::wstring RpcResourceAssign(DevToolsConn* conn, const std::wstring& id
         { CensusSharedLock lock; if (!ResolveWire_nolock(wire, &ih, &out->error)) return E_INVALIDARG; }
         if (FindPropIndex(ih, prop) == 0xFFFFFFFF || !WindowElementCurrent_ui(ih)) return E_INVALIDARG;
         if (clearFirst && FAILED(ClearPropertyByPath(ih, prop))) { ClearOriginatedError(); out->kept = true; return S_OK; }
-        const HRESULT applied = ResolveResourceApply(ih, prop, key, theme);
+        const HRESULT applied = ApplyKeyChecked_ui(ih, prop, key, theme);
         ClearOriginatedError();
         if (FAILED(applied)) return S_OK;
         out->applied = true;
@@ -589,7 +579,7 @@ static std::wstring RpcBindingInstall(DevToolsConn* conn, const std::wstring& id
     if (std::wstring refused = ReadEditPrior(id, wire, prop, &before, &prior, &local); !refused.empty()) return refused;
     CapturePriorBinding(wire, prop, &prior);
 
-    const std::wstring json = CmdBindingInstall(wire, prop, path, mode);
+    const std::wstring json = CmdBindingInstall(wire, prop, path, mode, /*protocolChecks*/ true);
     DevToolsJson answer;
     const bool parsed = json.rfind(L"ERR ", 0) != 0 && DevToolsJsonParse(json, answer) && answer.IsObject();
     auto refuseSecret = [&]() {
