@@ -313,16 +313,9 @@ internal partial class MsixService
                 return skipResult with { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
             }
 
-            // Unregister any existing package first (preserving app data by default)
-            await UnregisterExistingPackageAsync(
-                identity.PackageName,
-                taskContext,
-                identity.Publisher,
-                preserveAppData: !clean,
-                cancellationToken);
-
-            // Register from the AppX layout directory
-            await RegisterLooseLayoutPackageAsync(registrationManifest, taskContext, cancellationToken);
+            await RegisterLooseLayoutWithoutRemovingExistingAsync(
+                registrationManifest, previousManifestBytes, identity.PackageName, identity.Publisher,
+                clean, taskContext, cancellationToken);
 
             return new MsixIdentityResult(identity.PackageName, identity.Publisher, identity.ApplicationId) { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
         }
@@ -503,16 +496,9 @@ internal partial class MsixService
                 return skipResult with { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
             }
 
-            // Unregister any existing package first (preserving app data by default)
-            await UnregisterExistingPackageAsync(
-                identity.PackageName,
-                taskContext,
-                identity.Publisher,
-                preserveAppData: !clean,
-                cancellationToken);
-
-            // Register the new debug manifest with external location
-            await RegisterLooseLayoutPackageAsync(copiedAppxManifestPath, taskContext, cancellationToken);
+            await RegisterLooseLayoutWithoutRemovingExistingAsync(
+                copiedAppxManifestPath, previousRawManifestBytes, identity.PackageName, identity.Publisher,
+                clean, taskContext, cancellationToken);
 
             return new MsixIdentityResult(identity.PackageName, identity.Publisher, identity.ApplicationId) { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
         }
@@ -2670,6 +2656,71 @@ internal partial class MsixService
         catch (Exception ex)
         {
             throw new InvalidOperationException($"Failed to register sparse package: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Updates a loose-layout registration without first deleting a working registration. Windows can
+    /// re-register a development package of the same identity in place; if the new registration fails,
+    /// winapp must not have preemptively removed the previous one. --clean retains its remove-first
+    /// behavior because the user explicitly requested that the old app data be cleared.
+    /// </summary>
+    private async Task RegisterLooseLayoutWithoutRemovingExistingAsync(
+        FileInfo manifestPath, byte[]? previousManifestBytes, string packageName, string publisher,
+        bool clean, TaskContext taskContext, CancellationToken cancellationToken)
+    {
+        if (clean)
+        {
+            await UnregisterExistingPackageAsync(
+                packageName, taskContext, publisher, preserveAppData: false, cancellationToken);
+            await RegisterLooseLayoutPackageAsync(manifestPath, taskContext, cancellationToken);
+            return;
+        }
+
+        try
+        {
+            await RegisterLooseLayoutPackageAsync(manifestPath, taskContext, cancellationToken);
+        }
+        catch (Exception registrationError)
+        {
+            // Both staging paths overwrite the canonical manifest before registering. Put back the
+            // previous manifest only when it belongs to the same package identity. This preserves
+            // the old registration's manifest if Windows refuses the new registration. Other staged
+            // files may have changed; do not claim that the whole previous build was restored.
+            var restoredManifest = false;
+            if (previousManifestBytes is not null)
+            {
+                try
+                {
+                    var previous = AppxManifestDocument.Parse(Encoding.UTF8.GetString(previousManifestBytes));
+                    if (string.Equals(previous.IdentityName, packageName, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(previous.IdentityPublisher, publisher, StringComparison.OrdinalIgnoreCase))
+                    {
+                        await File.WriteAllBytesAsync(manifestPath.FullName, previousManifestBytes, CancellationToken.None);
+                        restoredManifest = true;
+                    }
+                }
+                catch (Exception restoreError)
+                {
+                    throw new InvalidOperationException(
+                        $"{registrationError.Message} winapp did not unregister the existing package, but could not restore the previous manifest: " +
+                        $"{restoreError.Message}. Check the layout before launching the previous version.",
+                        new AggregateException(registrationError, restoreError));
+                }
+            }
+
+            if (registrationError is OperationCanceledException)
+            {
+                throw;
+            }
+
+            throw new InvalidOperationException(
+                $"{registrationError.Message} winapp did not unregister the existing package." +
+                (restoredManifest
+                    ? " Its previous layout manifest was restored."
+                    : "") +
+                " Other staged files may have changed; rebuild the previous version if it no longer launches.",
+                registrationError);
         }
     }
 

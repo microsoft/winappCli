@@ -7,7 +7,7 @@ using WinApp.Cli.Models;
 
 namespace WinApp.Cli.Services;
 
-// Issue #537: skip the unregister/register pair on `winapp run` / `dotnet run`
+// Issue #537: skip needless re-registration on `winapp run` / `dotnet run`
 // when the AppxManifest on disk is byte-identical to the previously-registered
 // manifest. Windows resets per-package capability consent (camera, mic, etc.)
 // on every re-registration regardless of RemovalOptions.PreserveApplicationData,
@@ -24,8 +24,7 @@ internal partial class MsixService
     /// <summary>
     /// If the conditions for safely skipping re-registration are met, returns an
     /// <see cref="MsixIdentityResult"/> describing the existing registration. Otherwise
-    /// returns <c>null</c> and the caller should fall through to the
-    /// unregister + register path.
+    /// returns <c>null</c> and the caller should register the updated layout.
     /// </summary>
     /// <remarks>
     /// Centralizes the skip-path messaging (default-verbosity status + verbose debug detail)
@@ -79,8 +78,8 @@ internal partial class MsixService
     /// </param>
     /// <remarks>
     /// Conservative by design: returns <c>false</c> on any uncertainty (multiple packages with
-    /// the same name, missing install location, read failures, etc.) so the caller falls back
-    /// to the safe unregister+register path. <see cref="OperationCanceledException"/> is always
+    /// the same name, missing install location, read failures, etc.) so the caller re-registers
+    /// the staged layout. <see cref="OperationCanceledException"/> is always
     /// propagated to honor cooperative cancellation.
     /// </remarks>
     internal bool IsExistingRegistrationUpToDate(
@@ -162,8 +161,8 @@ internal partial class MsixService
         }
         catch (Exception ex)
         {
-            // Any failure inspecting the existing registration is non-fatal — fall back
-            // to the unregister+register path so behavior remains correct.
+            // Any failure inspecting the existing registration is non-fatal — attempt
+            // registration rather than assuming the installed version is current.
             taskContext.AddDebugMessage($"{UiSymbols.Note} Could not determine if existing registration is up to date: {ex.Message}");
             return false;
         }
