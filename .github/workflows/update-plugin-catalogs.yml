@@ -1,0 +1,105 @@
+name: Update plugin catalogs
+
+# When a release is published as a full release, open PRs that pin the winui and winappcli
+# plugins to it in microsoft/win-dev-skills and github/awesome-copilot. Setup and the manual
+# dry run are described in .pipelines/README.md ("Plugin catalog PRs").
+on:
+  release:
+    # `released` fires when a release is published as a full release, or when a prerelease is
+    # changed to a full release. The release pipeline publishes prereleases, so this is the
+    # moment a maintainer marks the release final.
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to pin, for example v0.8.0
+        required: true
+        type: string
+      dry_run:
+        description: Print the catalog edits and PR bodies without opening PRs
+        required: true
+        type: boolean
+        default: true
+      target:
+        description: Which catalog to update
+        required: true
+        type: choice
+        default: all
+        options: [all, win-dev-skills, awesome-copilot]
+  pull_request:
+    branches: [main]
+    paths:
+      - scripts/plugin-catalogs/**
+      - .github/workflows/update-plugin-catalogs.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.tag || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  # On PRs that change this automation: unit tests, then a dry run against the latest release.
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Unit tests
+        run: node --test scripts/plugin-catalogs/catalog-edits.test.mjs scripts/plugin-catalogs/update-plugin-catalogs.test.mjs
+
+      - name: Dry run for the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          node scripts/plugin-catalogs/update-plugin-catalogs.mjs --tag "$tag" --dry-run
+
+  update:
+    if: github.event_name != 'pull_request' && github.repository == 'microsoft/winappCli'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/plugin-catalogs
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Update catalogs
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          TARGET: ${{ inputs.target || 'all' }}
+          CATALOG_TOKEN: ${{ secrets.PLUGIN_CATALOG_PR_TOKEN }}
+          READ_TOKEN: ${{ github.token }}
+        run: |
+          args=(--tag "$TAG" --target "$TARGET")
+          if [ "$DRY_RUN" = "true" ]; then
+            # Reads only; the job token is enough.
+            export GH_TOKEN="$READ_TOKEN"
+            args+=(--dry-run)
+          else
+            if [ -z "$CATALOG_TOKEN" ]; then
+              echo "::error::The PLUGIN_CATALOG_PR_TOKEN secret is not set. See 'Plugin catalog PRs' in .pipelines/README.md."
+              exit 1
+            fi
+            export GH_TOKEN="$CATALOG_TOKEN"
+          fi
+          node scripts/plugin-catalogs/update-plugin-catalogs.mjs "${args[@]}"

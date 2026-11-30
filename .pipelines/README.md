@@ -72,6 +72,53 @@ scope update with the ESRP Release team before its first release. Otherwise the 
 
 ---
 
+## Plugin catalog PRs
+
+The `winui` and `winappcli` plugins are also listed in two catalogs that pin a release:
+[microsoft/win-dev-skills](https://github.com/microsoft/win-dev-skills) and
+[github/awesome-copilot](https://github.com/github/awesome-copilot). When a maintainer marks a
+GitHub release as a full release (this pipeline publishes it as a prerelease), the
+[`Update plugin catalogs`](../.github/workflows/update-plugin-catalogs.yml) workflow opens a PR in
+each catalog. The PR sets each listing's `source.ref` to the tag, `source.sha` to the commit the
+tag points at, and `version` to the release version. The win-dev-skills PR also adds a
+`CHANGELOG.md` bullet. Catalog maintainers review and merge them as usual.
+
+The workflow skips a catalog that already pins this release or a newer one, or that already has
+an open PR whose title names the tag and both plugins. It never pins a prerelease or a tag like
+`v1.0.0-preview.1`.
+
+To see what it would do, without opening PRs:
+
+```powershell
+gh workflow run update-plugin-catalogs.yml -f tag=v0.8.0 -f dry_run=true
+# or locally:
+$env:GH_TOKEN = gh auth token
+node scripts/plugin-catalogs/update-plugin-catalogs.mjs --tag v0.8.0 --dry-run
+```
+
+The run summary shows each catalog's diff and PR body. To open the PRs by hand, for example after
+fixing a failed run, run the workflow with `-f dry_run=false`.
+
+### One-time setup
+
+We can't push branches to either catalog repo, so the PRs come from forks owned by the account
+behind a token:
+
+1. Pick a bot account, for example the one behind the release pipeline's `GITHUB_TOKEN_2`, which
+   already owns the WinGet and docs forks. It needs no access to either catalog repo, and it must
+   sign the Microsoft CLA on its first win-dev-skills PR.
+2. On that account, create a classic personal access token with only the `public_repo` scope. A
+   fine-grained token or a GitHub App can't open a PR in a repo owned by another organization. If
+   the account is a microsoft org member, authorize the token for SSO.
+3. A repo admin stores it as an Actions secret:
+   `gh secret set PLUGIN_CATALOG_PR_TOKEN -R microsoft/winappCli`.
+
+On first use the workflow forks both catalog repos into that account, and it syncs each fork's
+`main` before every PR. When the token expires, the run fails with an authentication error in its
+summary. Replace the secret, then rerun the workflow.
+
+---
+
 ## The weekly release rehearsal
 
 ### Why
