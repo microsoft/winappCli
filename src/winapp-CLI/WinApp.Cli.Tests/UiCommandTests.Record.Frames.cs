@@ -409,6 +409,71 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    public async Task RecordFrameBundleWriter_TrimThatGrowsImagesPastTheLimitKeepsATruncatedPrefix()
+    {
+        // Two window-only 32x32 images fit the limit, but once they're put back into the 64x64 frames each one is
+        // about 2 KB larger, so only the first still fits. The bundle must keep it and say it's truncated rather
+        // than failing and losing every image.
+        var realJpeg = RecordFrameBundleWriter.s_encodeJpeg;
+        try
+        {
+            RecordFrameBundleWriter.s_encodeJpeg = (pixels, width, height) =>
+                width == 64 ? [.. realJpeg(pixels, width, height), .. new byte[2_000]] : realJpeg(pixels, width, height);
+            var finalDirectory = Path.Join(_tempDirectory.FullName, "trim-limited.frames");
+            var configuration = CreateFrameConfiguration(finalDirectory, maximumBundleBytes: 1024 * 1024 + 3_000);
+            await using var writer = new RecordFrameBundleWriter(new RecordFrameBundleConfiguration
+            {
+                FinalDirectory = configuration.FinalDirectory,
+                VideoPath = configuration.VideoPath,
+                Width = 64,
+                Height = 64,
+                WindowCrop = new RecordTrimPlan(64, 64, 16, 16, 32, 32, 32, 32, 32, 32),
+                MaximumBundleBytes = configuration.MaximumBundleBytes,
+                Requested = configuration.Requested,
+                Logger = configuration.Logger,
+            });
+            for (var index = 0; index < 3; index++)
+            {
+                var pixels = Enumerable.Repeat((byte)(index == 0 ? 0 : 0xFF), 32 * 32 * 4).ToArray();
+                await writer.WriteAsync(pixels, new RecordFrameSample
+                {
+                    SampleIndex = index,
+                    ElapsedMs = index * 100L,
+                    MediaTimeMs = index * 100d,
+                    WindowOnly = true,
+                }, CancellationToken.None);
+            }
+
+            var result = await writer.CompleteAsync(new RecordFrameCompletion
+            {
+                Status = "complete",
+                StopReason = "cancelled",
+                StartedUtc = DateTimeOffset.Parse("2026-01-01T00:00:00Z"),
+                ElapsedMs = 300,
+                AchievedFps = 10,
+                CadenceRatio = 1,
+                VideoStatus = "complete",
+                VideoFrameCount = 3,
+                Trim = new RecordTrimPlan(64, 64, 0, 0, 64, 64, 64, 64, 64, 64),
+            });
+
+            Assert.IsTrue(result.Truncated);
+            Assert.AreEqual((1, 1), (result.Images, result.Samples));
+            Assert.IsTrue(result.TotalBytes <= result.ByteLimit);
+            Assert.HasCount(1, Directory.GetFiles(Path.Join(finalDirectory, "frames"), "*.jpg"));
+            Assert.HasCount(1, await File.ReadAllLinesAsync(Path.Join(finalDirectory, "frames.ndjson")));
+            var manifest = JsonSerializer.Deserialize<JsonElement>(
+                await File.ReadAllTextAsync(Path.Join(finalDirectory, "manifest.json")));
+            Assert.AreEqual("truncated", manifest.GetProperty("status").GetString());
+            Assert.AreEqual(64, manifest.GetProperty("frames").GetProperty("width").GetInt32());
+        }
+        finally
+        {
+            RecordFrameBundleWriter.ResetTestSeams();
+        }
+    }
+
+    [TestMethod]
     public async Task RecordFrameBundleWriter_FixedQueueAppliesBackpressure()
     {
         using var releaseEncoder = new ManualResetEventSlim();
