@@ -425,6 +425,8 @@ internal sealed partial class UiRecordingService(
                     Options = options,
                     EncoderWidth = encoderW,
                     EncoderHeight = encoderH,
+                    WindowCrop = windowCrop,
+                    Background = background ?? 0,
                     Coordinates = coordinates,
                 });
             }
@@ -504,6 +506,7 @@ internal sealed partial class UiRecordingService(
 
                 RecordFrameCursor? cursor = null;
                 RecordFrameClick[]? clicks = null;
+                byte[]? windowFrame = null;
                 if (cursorOverlay is not null)
                 {
                     if (sharesSourceBuffer)
@@ -520,19 +523,23 @@ internal sealed partial class UiRecordingService(
 
                 if (frameOutput is not null)
                 {
-                    await frameOutput.WriteAsync(processedFrame, new RecordFrameSample
+                    // Until a popup reaches past the window, save just the window, like the video; otherwise every
+                    // image would be padded and need cutting down after the recording stops.
+                    windowFrame = windowCrop is not null && paddedEncoder is null ? windowCrop.Apply(processedFrame) : null;
+                    await frameOutput.WriteAsync(windowFrame ?? processedFrame, new RecordFrameSample
                     {
                         SampleIndex = sampleIndex,
                         ElapsedMs = elapsedMs,
                         MediaTimeMs = sampleIndex * 1000.0 / options.Fps,
                         Cursor = cursor,
                         Clicks = clicks,
+                        WindowOnly = windowFrame is not null,
                     }).ConfigureAwait(false);
                 }
 
                 if (windowCrop is not null)
                 {
-                    encoder.WriteFrame(windowCrop.Apply(processedFrame), sampleIndex * frameDurationHns, frameDurationHns);
+                    encoder.WriteFrame(windowFrame ?? windowCrop.Apply(processedFrame), sampleIndex * frameDurationHns, frameDurationHns);
                     if (paddedEncoder is not null)
                     {
                         try

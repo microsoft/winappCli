@@ -155,6 +155,12 @@ internal sealed class RecordFrameSample
     public double MediaTimeMs { get; init; }
     public RecordFrameCursor? Cursor { get; init; }
     public RecordFrameClick[]? Clicks { get; init; }
+
+    /// <summary>
+    /// The pixels are the window alone, sized by <see cref="RecordFrameBundleConfiguration.WindowCrop"/>, rather
+    /// than the whole padded frame. Pointer positions are still in padded-frame pixels.
+    /// </summary>
+    public bool WindowOnly { get; init; }
 }
 
 /// <summary>Where the mouse pointer was when a frame was sampled, in that frame's pixel coordinates.</summary>

@@ -4,6 +4,7 @@
 extern alias uia;
 
 using Microsoft.Extensions.Logging;
+using SkiaSharp;
 using System.Diagnostics;
 using System.Text.Json;
 using HWND = uia::Windows.Win32.Foundation.HWND;
@@ -124,6 +125,88 @@ public partial class RealRecordingTests
         Assert.AreEqual((64, 64), (result.Width, result.Height));
         var encoder = encoders.Single();
         Assert.IsTrue(encoder.LastFrame!.Chunk(4).All(p => p[0] == 0x44), "every pixel is the window, none is border");
+    }
+
+    // Skia's own file API doesn't handle long paths.
+    private static SKBitmap DecodeImage(string path)
+    {
+        using var file = File.OpenRead(path);
+        return SKBitmap.Decode(file);
+    }
+
+    [TestMethod]
+    public async Task RecordAsync_AutoPadding_FramesWithoutMenu_SavesWindowImagesOnce()
+    {
+        using var fx = new UiaTestFixture();
+        using var grabber = BorderedWindow(() => false);
+        var capture = new FakeWindowCapture { Supported = true, StartGrabberCallback = (_, _) => grabber };
+        Mp4SinkWriterEncoder.s_createNoClobber = (path, width, height, _, _) => new FakeVideoEncoder(path, width, height);
+        UiRecordingService.s_trimVideo = (_, _, _, _) => throw new AssertFailedException("nothing needs re-encoding");
+        var encodes = new List<(int Width, int Height)>();
+        var encodeJpeg = RecordFrameBundleWriter.s_encodeJpeg;
+        RecordFrameBundleWriter.s_encodeJpeg = (pixels, width, height) =>
+        {
+            lock (encodes)
+            {
+                encodes.Add((width, height));
+            }
+            return encodeJpeg(pixels, width, height);
+        };
+        var output = ScratchOutput("auto-no-menu-frames.mp4");
+
+        var result = await NewRecordingService(NewAutomation(), capture).RecordAsync(SessionFor(fx), null, new RecordOptions
+        {
+            OutputPath = output,
+            FramesDirectory = output + ".frames",
+            DurationSec = 2,
+            Fps = 2,
+        }, CancellationToken.None);
+
+        Assert.IsNotNull(result.FrameArtifacts);
+        Assert.AreEqual(1, result.FrameArtifacts.Images);
+        Assert.AreSequenceEqual(new[] { (64, 64) }, encodes.ToArray(), "the one image is saved at the window's size and never re-saved");
+        using var image = DecodeImage(Directory.GetFiles(Path.Join(output + ".frames", "frames"), "*.jpg").Single());
+        Assert.AreEqual((64, 64), (image.Width, image.Height));
+    }
+
+    [TestMethod]
+    public async Task RecordAsync_AutoPadding_FramesWithMenu_ImagesMatchTheJoinedVideo()
+    {
+        // The first frame is saved as just the window, the later ones padded. After the menu opens above the
+        // window, every image is cut to the window plus the menu, with the background where the menu was not.
+        using var fx = new UiaTestFixture();
+        var encoders = new List<FakeVideoEncoder>();
+        using var grabber = BorderedWindow(() => encoders.Count > 0 && encoders[0].FramesWritten > 0);
+        var capture = new FakeWindowCapture { Supported = true, StartGrabberCallback = (_, _) => grabber };
+        Mp4SinkWriterEncoder.s_createNoClobber = (path, width, height, _, _) =>
+        {
+            var encoder = new FakeVideoEncoder(path, width, height);
+            encoders.Add(encoder);
+            return encoder;
+        };
+        UiRecordingService.s_trimVideo = (_, destination, _, _) => File.WriteAllBytes(destination, [9, 9]);
+        var output = ScratchOutput("auto-menu-frames.mp4");
+
+        var result = await NewRecordingService(NewAutomation(), capture).RecordAsync(SessionFor(fx), null, new RecordOptions
+        {
+            OutputPath = output,
+            FramesDirectory = output + ".frames",
+            DurationSec = 2,
+            Fps = 2,
+        }, CancellationToken.None);
+
+        Assert.AreEqual((64, 80), (result.Width, result.Height));
+        Assert.IsNotNull(result.FrameArtifacts);
+        Assert.AreEqual(2, result.FrameArtifacts.Images, "the window alone, then the window with the menu");
+        var images = Directory.GetFiles(Path.Join(output + ".frames", "frames"), "*.jpg").Order().ToArray();
+        using var before = DecodeImage(images[0]);
+        using var after = DecodeImage(images[1]);
+        Assert.AreEqual((64, 80), (before.Width, before.Height));
+        Assert.AreEqual((64, 80), (after.Width, after.Height));
+        Assert.IsLessThan(16, (int)before.GetPixel(32, 8).Red, "no menu yet: the background shows above the window");
+        Assert.IsGreaterThan(0xE0, (int)after.GetPixel(32, 8).Red, "the menu above the window");
+        Assert.AreEqual(0x44, before.GetPixel(32, 48).Red, 6, "the window");
+        Assert.AreEqual(0x44, after.GetPixel(32, 48).Red, 6, "the window");
     }
 
     [TestMethod]

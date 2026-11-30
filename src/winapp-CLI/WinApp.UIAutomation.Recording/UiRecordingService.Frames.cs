@@ -19,6 +19,8 @@ internal sealed partial class UiRecordingService
         public required RecordOptions Options { get; init; }
         public required int EncoderWidth { get; init; }
         public required int EncoderHeight { get; init; }
+        public RecordTrimPlan? WindowCrop { get; init; }
+        public int Background { get; init; }
         public CaptureCoordinates? Coordinates { get; init; }
     }
 
@@ -31,6 +33,8 @@ internal sealed partial class UiRecordingService
             VideoPath = setup.Options.OutputPath,
             Width = setup.EncoderWidth,
             Height = setup.EncoderHeight,
+            WindowCrop = setup.WindowCrop,
+            Background = setup.Background,
             Coordinates = setup.Coordinates,
             Requested = new RecordFrameRequestManifest
             {

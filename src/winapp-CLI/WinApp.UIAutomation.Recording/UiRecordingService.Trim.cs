@@ -35,6 +35,31 @@ internal sealed record RecordTrimPlan(
             OutputWidth, OutputHeight, DisplayWidth, DisplayHeight);
     }
 
+    /// <summary>
+    /// The reverse of <see cref="Apply"/>: puts a final frame back where it sits in a recorded frame, with
+    /// <paramref name="background"/> (0xRRGGBB) around it.
+    /// </summary>
+    public byte[] ToSource(byte[] outputFrame, int background)
+    {
+        var source = new byte[checked(SourceWidth * SourceHeight * 4)];
+        MemoryMarshal.Cast<byte, uint>(source.AsSpan()).Fill(0xFF000000 | (uint)background);
+        var content = outputFrame;
+        if (CropWidth != OutputWidth || CropHeight != OutputHeight)
+        {
+            // The output was scaled or letterboxed; scale its content back to the cropped size.
+            var (x, y0, w, h) = CaptureGeometry.ComputeFittedContentRect(
+                CropWidth, CropHeight, OutputWidth, OutputHeight, DisplayWidth, DisplayHeight);
+            content = UiRecordingService.ProcessFrame(outputFrame, OutputWidth, OutputHeight, x, y0, w, h,
+                CropWidth, CropHeight, CropWidth, CropHeight);
+        }
+        var rowBytes = CropWidth * 4;
+        for (var y = 0; y < CropHeight; y++)
+        {
+            Buffer.BlockCopy(content, y * rowBytes, source, ((CropY + y) * SourceWidth + CropX) * 4, rowBytes);
+        }
+        return source;
+    }
+
     /// <summary>Moves a point in a recorded frame to the same spot in the final frame.</summary>
     /// <returns>The new position, and whether it is inside the kept area.</returns>
     public (int X, int Y, bool Inside) MapPoint(int x, int y)
@@ -204,30 +229,5 @@ internal sealed record RecordTrimSources(string PaddedVideo, int PaddedStartFram
     public string WindowVideo { get; init; } = "";
 
     /// <summary>Puts a frame of the window recording back where it sits in a padded frame.</summary>
-    public byte[] ToPadded(byte[] windowFrame)
-    {
-        var crop = WindowCrop;
-        var padded = new byte[checked(crop.SourceWidth * crop.SourceHeight * 4)];
-        MemoryMarshal.Cast<byte, uint>(padded.AsSpan()).Fill(0xFF000000 | (uint)Background);
-        if (crop.CropWidth == crop.OutputWidth && crop.CropHeight == crop.OutputHeight)
-        {
-            var rowBytes = crop.CropWidth * 4;
-            for (var y = 0; y < crop.CropHeight; y++)
-            {
-                Buffer.BlockCopy(windowFrame, y * rowBytes, padded, ((crop.CropY + y) * crop.SourceWidth + crop.CropX) * 4, rowBytes);
-            }
-            return padded;
-        }
-        // A tiny window was letterboxed up to the encoder's minimum; scale its content back into place.
-        var (x, y0, w, h) = CaptureGeometry.ComputeFittedContentRect(
-            crop.CropWidth, crop.CropHeight, crop.OutputWidth, crop.OutputHeight, crop.DisplayWidth, crop.DisplayHeight);
-        var window = UiRecordingService.ProcessFrame(windowFrame, crop.OutputWidth, crop.OutputHeight, x, y0, w, h,
-            crop.CropWidth, crop.CropHeight, crop.CropWidth, crop.CropHeight);
-        var windowRow = crop.CropWidth * 4;
-        for (var y = 0; y < crop.CropHeight; y++)
-        {
-            Buffer.BlockCopy(window, y * windowRow, padded, ((crop.CropY + y) * crop.SourceWidth + crop.CropX) * 4, windowRow);
-        }
-        return padded;
-    }
+    public byte[] ToPadded(byte[] windowFrame) => WindowCrop.ToSource(windowFrame, Background);
 }
