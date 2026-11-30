@@ -240,7 +240,6 @@ winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-popups
 # Show the mouse pointer and click rings (for demos of click-driven flows)
 winapp ui record -a myapp --cursor --duration-sec 10 --output demo.mp4
 
-# Also record sound: the app's own (default), or everything incl. Narrator with `--audio system`
 winapp ui record -a myapp --audio --duration-sec 10 --output with-sound.mp4
 
 # Programmatic stop: pipe a newline to stop and finalize the MP4 (for agent/script callers)
