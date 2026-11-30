@@ -103,7 +103,7 @@ public class UiHelpTests : BaseCommandTests
     [TestMethod]
     public void SendKeysHelp_ExplainsNamedAndSingleCharacterPunctuation()
     {
-        var output = CompactHelpRenderer.Render(GetRequiredService<UiSendKeysCommand>());
+        var output = Regex.Replace(CompactHelpRenderer.Render(GetRequiredService<UiSendKeysCommand>()), @"\s+", " ");
 
         Assert.Contains("plus", output);
         Assert.Contains("minus", output);

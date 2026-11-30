@@ -217,7 +217,7 @@ public static class KeyStringParser
     /// backslash-escape decoding. The command-level counterpart to the per-token <c>text=</c> escape
     /// (exposed as <c>--verbatim</c>), for when the whole payload is literal text that would otherwise
     /// be read as keys — e.g. typing the word <c>enter</c>, the phrase <c>down down enter</c>, or text
-    /// with exact internal spacing that <see cref="Parse"/> would collapse.
+    /// with exact internal spacing that <see cref="Parse(string)"/> would collapse.
     /// </summary>
     /// <exception cref="FormatException">The string is null or empty.</exception>
     public static IReadOnlyList<KeyAction> ParseVerbatim(string keys)
