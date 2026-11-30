@@ -934,7 +934,7 @@ internal class NewCommand : Command, IShortDescription
                             return (false, null, null, null, err);
                         }
                         var resolved = await QueryInstalledPackVersionAsync(cwd, cancellationToken);
-                        return (true, resolved, null, false, null);
+                        return (true, resolved, null, null, null);
                     }
 
                     // A pack is installed: only replace it with a strictly newer feed version. A floating
@@ -944,8 +944,9 @@ internal class NewCommand : Command, IShortDescription
                     var (checkSucceeded, feedLatest) = await WithSpinnerAsync(
                         "Checking for WinUI template pack updates...",
                         () => GetLatestAvailableVersionAsync(cwd, installed, cancellationToken));
+                    var comparison = feedLatest is null ? 0 : NuGetVersionHelper.Compare(installed, feedLatest);
 
-                    if (!checkSucceeded)
+                    if (!checkSucceeded || comparison is null)
                     {
                         // Fail rather than keep the installed pack: the caller explicitly asked for the
                         // latest, and a silent success would let automation build from stale templates.
@@ -955,7 +956,7 @@ internal class NewCommand : Command, IShortDescription
 
                     templateUpdateThrottle.Record(installed, feedLatest);
 
-                    if (feedLatest is null || NuGetVersionHelper.Compare(installed, feedLatest) is not int cmp || cmp >= 0)
+                    if (feedLatest is null || comparison >= 0)
                     {
                         if (!isJson && !quiet)
                         {
@@ -984,43 +985,35 @@ internal class NewCommand : Command, IShortDescription
                             return (false, null, null, null, err);
                         }
                         var resolved = await QueryInstalledPackVersionAsync(cwd, cancellationToken);
-                        return (true, resolved, null, false, null);
+                        return (true, resolved, null, null, null);
                     }
 
                     // Installed: only offer an update when the pack is actually behind the feed. The
                     // feed round-trip is throttled to once a day so back-to-back invocations (e.g. list
                     // then scaffold) don't each pay the latency; between checks the cached result is reused.
-                    string? latest;
-                    bool updateKnown;
-                    if (templateUpdateThrottle.TryGetRecentLatest(installed, out var cachedLatest))
+                    var checkSucceeded = templateUpdateThrottle.TryGetRecentLatest(installed, out var latest);
+                    var comparison = latest is null ? 0 : NuGetVersionHelper.Compare(installed, latest);
+                    if (!checkSucceeded || comparison is null)
                     {
-                        latest = cachedLatest;
-                        updateKnown = true;
-                    }
-                    else
-                    {
-                        var (checkSucceeded, feedLatest) = await WithSpinnerAsync(
+                        (checkSucceeded, latest) = await WithSpinnerAsync(
                             "Checking for WinUI template pack updates...",
                             () => GetLatestAvailableVersionAsync(cwd, installed, cancellationToken));
-                        latest = feedLatest;
-                        updateKnown = checkSucceeded;
+                        comparison = latest is null ? 0 : NuGetVersionHelper.Compare(installed, latest);
 
-                        // Only throttle a check that actually reached the feed. A transient failure must
-                        // retry on the next run rather than be cached as "up-to-date" for a day.
-                        if (checkSucceeded)
+                        if (checkSucceeded && comparison is not null)
                         {
                             templateUpdateThrottle.Record(installed, latest);
                         }
                     }
 
-                    var isStale = latest is not null
-                        && NuGetVersionHelper.Compare(installed, latest) is int cmp && cmp < 0;
-
-                    if (!isStale)
+                    if (!checkSucceeded || comparison is null)
                     {
-                        return updateKnown
-                            ? (true, installed, null, false, null)
-                            : (true, installed, null, null, null);
+                        return (true, installed, null, null, null);
+                    }
+
+                    if (latest is null || comparison >= 0)
+                    {
+                        return (true, installed, null, false, null);
                     }
 
                     // In non-interactive contexts (or when merely listing) keep the installed pack:
