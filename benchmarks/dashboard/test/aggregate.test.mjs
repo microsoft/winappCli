@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costRatio, metrics, pairedGap, skillActivation, wilson,
+  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, isWorking, metrics, pairedGap, skillActivation, wilson,
 } from '../lib/aggregate.mjs';
 import { loadData } from '../lib/load.mjs';
 import { buildSiteData, loadTargetSkills, parseCli } from '../build.mjs';
@@ -25,6 +25,39 @@ function t(o = {}) {
     ...(o.extra ?? {}),
   };
 }
+
+test('credits per working app: crashed apps count toward spend, harness errors do not, and none worked is null', () => {
+  const req = (passed) => [
+    { id: 'builds', kind: 'required', passed: true }, { id: 'launches', kind: 'required', passed: true },
+    { id: 'requirement-1', kind: 'improvement', passed: true, source: 'judge' }, { id: 'requirement-2', kind: 'improvement', passed, source: 'judge' },
+  ];
+  const m = metrics([
+    t({ checks: req(true), nanoAiu: 2e9 }),
+    t({ checks: req(false), nanoAiu: 4e9 }),
+    t({ outcome: 'app-failed', checks: req(true), nanoAiu: 6e9 }),
+    t({ outcome: 'harness-error', checks: req(true), nanoAiu: 100e9 }),
+  ]);
+  assert.deepEqual([m.attempts, m.working, m.creditsPerWorking], [3, 1, 12]);
+  const none = metrics([t({ checks: req(false), nanoAiu: 3e9 })]);
+  assert.deepEqual([none.working, none.creditsPerWorking], [0, null]);
+  assert.equal(isWorking(t({ checks: [{ id: 'builds', kind: 'required', passed: true }, { id: 'launches', kind: 'required', passed: true }] })), false, 'an app with no requirement checks is not counted as working');
+  assert.equal(isWorking(t({ benchmark: 'tasks' })), true, 'a tasks run works when it passed');
+});
+
+test('cost bottom line: template sentences, parts skipped when data is missing', () => {
+  assert.equal(costSentence({ creditsMean: 127, creditsPerWorking: 109.2 }, { creditsMean: 100, creditsPerWorking: 102.9 }),
+    'Skills cost 27% more per attempt and 6% more per working app (109.2 vs 102.9 credits).');
+  assert.equal(costSentence({ creditsMean: 93, creditsPerWorking: 404.3 }, { creditsMean: 100, creditsPerWorking: 450.5 }, 'Opus 5.5: skills'),
+    'Opus 5.5: skills cost 7% less per attempt and 10% less per working app (404.3 vs 450.5 credits).');
+  assert.equal(costSentence({ creditsMean: 50, creditsPerWorking: null }, { creditsMean: 50, creditsPerWorking: 10 }), 'Skills cost the same per attempt.');
+  assert.equal(costSentence({}, {}), null);
+  const lines = costBottomLine({
+    barebones: { all: { creditsMean: 10, creditsPerWorking: 20 }, byModel: { 'claude-sonnet-5.5': { creditsMean: 10, creditsPerWorking: 20 } } },
+    'cli-plus-skills': { all: { creditsMean: 12, creditsPerWorking: 18 }, byModel: { 'claude-sonnet-5.5': {} } },
+  }, ['claude-sonnet-5.5']);
+  assert.deepEqual(lines, ['Skills cost 20% more per attempt and 10% less per working app (18.0 vs 20.0 credits).']);
+  assert.equal(costBottomLine({ barebones: { all: {}, byModel: {} } }, []).length, 0);
+});
 
 test('cost: token means and the skills / barebones credit ratio use valid runs, per model and overall', () => {
   const withUsage = (o, input, output, cacheRead, nanoAiu) => {

@@ -35,6 +35,7 @@
     requirements: "Requirements met: share of the scenario's requested features that the judge model found working, in valid runs.",
     works: 'Built and launched: share of valid runs where the app built and its window opened. Runs our harness failed are not counted.',
     credits: 'Credits per app: mean AI credits Copilot CLI reported per valid run (1 credit = 1,000,000,000 nano-AIU).',
+    working: 'Credits per working app: credits spent on every run except harness errors (crashed apps count), divided by the number of working apps. A working app built, launched and passed every requirement check; a tasks run works when it fully passed. "none worked" when there were none.',
     minutes: 'Minutes per app: mean wall-clock time per valid run.',
     pass: 'Pass rate: share of valid runs where every required check passed (builds, launches, right framework).',
     design: "Design score: the judge model's 0-10 rating. Detail only; it never changes a pass.",
@@ -593,6 +594,7 @@
         <li>${esc(DEFS.pass)} Pass rates show a 95% confidence interval (Wilson).</li>
         <li>${esc(DEFS.design)}</li>
         <li>${esc(DEFS.credits)} No dollar prices are used.</li>
+      <li>${esc(DEFS.working)}</li>
         <li>A scenario passed in ${Math.round(D.rules.sanityPassRate * 100)}% or more of valid runs ${esc(armLabel(BASE).toLowerCase())} is a sanity check: it can't show whether the tools help (<a href="${REPO}/issues/1253">#1253</a>). Sanity-check tasks are left out of the tasks headline; apps scenarios are flagged but kept.</li>
         <li>Flags: a model is flagged when its pass rate on a setup differs from the other models' by ${Math.round(D.rules.modelSplitPoints * 100)} points or more, or when it uses more than ${D.rules.costMultiple}x the credits it used on the other setups. Flags point to where to look; they are not results.</li>
         <li>Skill claims (Helps, Helps but costs more, No measurable difference, Not enough data) will come from fixed rules in <a href="${REPO}/issues/1182">#1182</a>. Until then every skill shows "Not enough data".</li>
@@ -619,13 +621,28 @@
     };
     const rows = [['all', (a) => b.headline[a].all, b.costRatio?.all], ...b.models.map((m) => [m, (a) => b.headline[a].byModel[m], b.costRatio?.byModel[m]])];
     const body = rows.map(([m, get, ratio]) => `<tr class="${m === 'all' ? 'all-models' : ''}"><th scope="row" class="text">${esc(modelLabel(m))}</th>${b.arms.map((a) => cell(get(a))).join('')}<td>${ratioText(ratio)}</td></tr>`).join('');
-    return `<h3><code>${esc(name)}</code></h3>${table(`Mean credits per ${unit} (valid runs), with mean input and output tokens per ${unit}`, head, body)}`;
+    return `<h3><code>${esc(name)}</code></h3>${table(`Mean credits per ${unit} (valid runs), with mean input and output tokens per ${unit}`, head, body)}${workingTable(name, b)}`;
+  }
+
+  function workingTable(name, b) {
+    const head = `<tr><th scope="col" class="text">Model</th>${b.arms.map((a) => `<th scope="col">${armHtml(a)}</th>`).join('')}</tr>`;
+    const cell = (v) => {
+      if (!v?.attempts) return `<td>${NA}</td>`;
+      const val = v.creditsPerWorking == null ? '<span class="muted">none worked</span>' : num(v.creditsPerWorking, 1);
+      return `<td>${val}<span class="ci">${v.working} of ${v.attempts} worked</span></td>`;
+    };
+    const rows = [['all', (a) => b.headline[a].all], ...b.models.map((m) => [m, (a) => b.headline[a].byModel[m]])];
+    const body = rows.map(([m, get]) => `<tr class="${m === 'all' ? 'all-models' : ''}"><th scope="row" class="text">${esc(modelLabel(m))}</th>${b.arms.map((a) => cell(get(a))).join('')}</tr>`).join('');
+    return table(`${tip('Credits per working app', 'working')} (<code>${esc(name)}</code>)`, head, body);
   }
 
   function renderCost(r) {
     const parts = ['apps', 'tasks'].filter((n) => r.benchmarks[n]).map((n) => costTable(n, r.benchmarks[n]));
     if (!parts.length) return '<h2>Cost</h2><p>No runs in this entry.</p>';
-    return `<h2>Cost</h2>${parts.join('')}
+    const bottom = ['apps', 'tasks'].filter((n) => r.benchmarks[n]?.costBottomLine?.length)
+      .map((n) => `<p><strong><code>${esc(n)}</code>:</strong></p><ul>${r.benchmarks[n].costBottomLine.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`).join('');
+    const bottomBlock = bottom ? `<div class="callout"><h3>Bottom line</h3>${bottom}<p class="muted">${esc(D.rules.costCaveat ?? '')}</p></div>` : '';
+    return `<h2>Cost</h2>${bottomBlock}${parts.join('')}
       <p class="muted">Credits already reflect each model's price (1 credit = 1,000,000,000 nano-AIU); tokens don't, so don't compare tokens across models. Hover a credit value for cache-read tokens.</p>`;
   }
 

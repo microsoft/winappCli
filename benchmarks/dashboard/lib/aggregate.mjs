@@ -156,6 +156,51 @@ export function minutes(t) {
   return typeof ms === 'number' ? ms / 60000 : null;
 }
 
+// A working app (apps) passed builds, launches and every requirement-* check, with at least one
+// requirement. A tasks run works when it fully passed. Runs other than valid ones are never working.
+export function isWorking(t) {
+  if (t.outcome !== 'valid') return false;
+  if (t.benchmark === 'tasks') return t.passed === true;
+  const checks = t.checks ?? [];
+  const ok = (id) => checks.some((c) => c.id === id && c.passed);
+  const reqs = checks.filter(isRequirementCheck);
+  return ok('builds') && ok('launches') && reqs.length > 0 && reqs.every((c) => c.passed);
+}
+
+// Credits per working app: credits spent on every run except harness errors (app-failed runs
+// count), divided by the number of working apps. Null when nothing worked.
+export function workingCost(trials) {
+  const counted = trials.filter((t) => t.outcome !== 'harness-error');
+  const spent = counted.reduce((s, t) => s + (credits(t) ?? 0), 0);
+  const working = counted.filter(isWorking).length;
+  return { attempts: counted.length, working, creditsPerWorking: working ? spent / working : null };
+}
+
+const MODEL_NAMES = { 'claude-sonnet-5.5': 'Sonnet 5.5', 'claude-opus-5.5': 'Opus 5.5', 'gpt-6.1-sol': 'GPT-6.1 Sol' };
+const pctPhrase = (w, o) => {
+  const d = Math.round((w / o - 1) * 100);
+  return d === 0 ? 'the same' : `${Math.abs(d)}% ${d > 0 ? 'more' : 'less'}`;
+};
+
+// Template sentences for the Cost tab: no free text. A part is skipped when its data is missing.
+export function costSentence(skill, base, subject = 'Skills') {
+  const parts = [];
+  if (skill?.creditsMean != null && base?.creditsMean) parts.push(`${pctPhrase(skill.creditsMean, base.creditsMean)} per attempt`);
+  const w = skill?.creditsPerWorking, o = base?.creditsPerWorking;
+  if (w != null && o != null) parts.push(`${pctPhrase(w, o)} per working app (${w.toFixed(1)} vs ${o.toFixed(1)} credits)`);
+  return parts.length ? `${subject} cost ${parts.join(' and ')}.` : null;
+}
+
+export const COST_CAVEAT = 'About 26 trials per model and setup; differences under ~10% may be noise.';
+
+export function costBottomLine(headline, models) {
+  const skill = headline[SKILLS_ARM], base = headline[BASE_ARM];
+  if (!skill || !base) return [];
+  const lines = [costSentence(skill.all, base.all)];
+  for (const m of models) lines.push(costSentence(skill.byModel[m], base.byModel[m], `${MODEL_NAMES[m] ?? m}: skills`));
+  return lines.filter(Boolean);
+}
+
 export function tokenField(t, key) {
   const v = t.usage?.tokens?.[key];
   return typeof v === 'number' ? v : null;
@@ -255,6 +300,7 @@ export function metrics(trials) {
     designN: design.length,
     creditsMean: mean(valid.map(credits)),
     creditsSpent: trials.reduce((s, t) => s + (credits(t) ?? 0), 0),
+    ...workingCost(trials),
     minutesMean: mean(valid.map(minutes)),
     tokensMean: mean(valid.map(tokens)),
     inputTokensMean: mean(valid.map((t) => tokenField(t, 'input'))),
@@ -450,6 +496,7 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
     headlineExcludingSanity,
     effect: armDiff(headline),
     costRatio: costRatio(headline),
+    costBottomLine: costBottomLine(headline, models),
     pairedQualityGap: pairedGap(perScenario, models, 'qualityRate'),
     effectExcludingSanity: armDiff(headlineExcludingSanity),
     sanityScenarios,
