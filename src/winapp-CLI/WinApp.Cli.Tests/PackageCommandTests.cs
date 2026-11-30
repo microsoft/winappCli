@@ -2564,8 +2564,8 @@ public class PackageCommandTests : BaseCommandTests
             certIfExists: IfExists.Error,
             cancellationToken: CancellationToken.None));
 
-        StringAssert.Contains(ex.GetBaseException().Message, "Certificate file already exists");
-        StringAssert.Contains(ex.GetBaseException().Message, "--if-exists");
+        Assert.Contains("Certificate file already exists", ex.GetBaseException().Message);
+        Assert.Contains("--if-exists", ex.GetBaseException().Message);
         Assert.AreEqual("existing", await File.ReadAllTextAsync(existingCert, TestContext.CancellationToken));
     }
 
@@ -2617,8 +2617,8 @@ public class PackageCommandTests : BaseCommandTests
                 generateDevCert: true,
                 cancellationToken: CancellationToken.None));
 
-            StringAssert.Contains(ex.GetBaseException().Message, "Unable to replace the existing certificate");
-            StringAssert.Contains(ex.GetBaseException().Message, "--if-exists skip");
+            Assert.Contains("Unable to replace the existing certificate", ex.GetBaseException().Message);
+            Assert.Contains("--if-exists skip", ex.GetBaseException().Message);
         }
         finally
         {
@@ -2652,7 +2652,8 @@ public class PackageCommandTests : BaseCommandTests
         var second = await PackAsync(IfExists.Skip);
 
         Assert.IsTrue(second.Signed);
-        CollectionAssert.AreEqual(original, await File.ReadAllBytesAsync(cert, TestContext.CancellationToken));
+        var after = await File.ReadAllBytesAsync(cert, TestContext.CancellationToken);
+        Assert.IsTrue(original.AsSpan().SequenceEqual(after));
     }
 
     [TestMethod]

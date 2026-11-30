@@ -110,7 +110,7 @@ public class PackageCommandFakeMsixTests : BaseCommandTests
         var exitCode = await ParseAndInvokeWithCaptureAsync(packageCommand, new[] { _tempDirectory.FullName, "--if-exists", "skip" });
 
         Assert.AreEqual(1, exitCode);
-        StringAssert.Contains(ConsoleStdErr.ToString(), "--if-exists only applies together with --generate-cert");
+        Assert.Contains("--if-exists only applies together with --generate-cert", ConsoleStdErr.ToString());
     }
 
     [TestMethod]
