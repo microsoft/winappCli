@@ -156,6 +156,22 @@ export function minutes(t) {
   return typeof ms === 'number' ? ms / 60000 : null;
 }
 
+export function tokenField(t, key) {
+  const v = t.usage?.tokens?.[key];
+  return typeof v === 'number' ? v : null;
+}
+
+// Credits with skills divided by credits without our tools (cli-plus-skills / barebones), overall
+// and per model. Credits already include each model's price, so no price constants are used.
+export function costRatio(byArm) {
+  const skill = byArm[SKILLS_ARM], base = byArm[BASE_ARM];
+  if (!skill || !base) return null;
+  const r = (w, o) => (w?.creditsMean == null || !o?.creditsMean ? null : w.creditsMean / o.creditsMean);
+  const byModel = {};
+  for (const m of Object.keys(skill.byModel)) byModel[m] = r(skill.byModel[m], base.byModel[m]);
+  return { all: r(skill.all, base.all), byModel };
+}
+
 export function tokens(t) {
   const tk = t.usage?.tokens;
   if (!tk) return null;
@@ -241,6 +257,9 @@ export function metrics(trials) {
     creditsSpent: trials.reduce((s, t) => s + (credits(t) ?? 0), 0),
     minutesMean: mean(valid.map(minutes)),
     tokensMean: mean(valid.map(tokens)),
+    inputTokensMean: mean(valid.map((t) => tokenField(t, 'input'))),
+    outputTokensMean: mean(valid.map((t) => tokenField(t, 'output'))),
+    cacheReadTokensMean: mean(valid.map((t) => tokenField(t, 'cacheRead'))),
     askedBeforeAdmin: outcomes['asked-before-admin'] ?? 0,
     launchLevels,
     outcomes,
@@ -430,6 +449,7 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
     headline,
     headlineExcludingSanity,
     effect: armDiff(headline),
+    costRatio: costRatio(headline),
     pairedQualityGap: pairedGap(perScenario, models, 'qualityRate'),
     effectExcludingSanity: armDiff(headlineExcludingSanity),
     sanityScenarios,

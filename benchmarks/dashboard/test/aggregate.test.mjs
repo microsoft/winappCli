@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, metrics, pairedGap, skillActivation, wilson,
+  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costRatio, metrics, pairedGap, skillActivation, wilson,
 } from '../lib/aggregate.mjs';
 import { loadData } from '../lib/load.mjs';
 import { buildSiteData, loadTargetSkills, parseCli } from '../build.mjs';
@@ -25,6 +25,30 @@ function t(o = {}) {
     ...(o.extra ?? {}),
   };
 }
+
+test('cost: token means and the skills / barebones credit ratio use valid runs, per model and overall', () => {
+  const withUsage = (o, input, output, cacheRead, nanoAiu) => {
+    const x = t(o);
+    x.usage = { tokens: { input, output, cacheRead }, nanoAiu, wallClockMs: 60000 };
+    return x;
+  };
+  const b = aggregateBenchmark([
+    withUsage({ arm: 'barebones', model: 'a' }, 100, 10, 50, 2e9),
+    withUsage({ arm: 'barebones', model: 'a', trial: 2 }, 300, 30, 150, 4e9),
+    withUsage({ arm: 'barebones', model: 'a', trial: 3, outcome: 'harness-error' }, 9e9, 9e9, 0, 900e9),
+    withUsage({ arm: 'cli-plus-skills', model: 'a' }, 500, 50, 0, 6e9),
+    withUsage({ arm: 'barebones', model: 'b' }, 100, 10, 0, 10e9),
+    withUsage({ arm: 'cli-plus-skills', model: 'b' }, 100, 10, 0, 5e9),
+  ]);
+  const base = b.headline.barebones.byModel.a;
+  assert.deepEqual([base.inputTokensMean, base.outputTokensMean, base.cacheReadTokensMean], [200, 20, 100]);
+  assert.equal(base.creditsMean, 3);
+  assert.equal(b.costRatio.byModel.a, 2);
+  assert.equal(b.costRatio.byModel.b, 0.5);
+  // All models: skills mean (6 + 5) / 2 = 5.5 over barebones mean (2 + 4 + 10) / 3.
+  assert.equal(b.costRatio.all.toFixed(4), (5.5 / (16 / 3)).toFixed(4));
+  assert.equal(costRatio({ barebones: b.headline.barebones }), null, 'no ratio without the skills setup');
+});
 
 test('metrics count rates and means over valid runs only, but totals over all runs', () => {
   const m = metrics([

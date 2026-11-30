@@ -607,6 +607,28 @@
     return `<h2>Details</h2>${outcomesSection(r)}${tasksSection(r)}${commandsSection(r)}${methodSection(r)}`;
   }
 
+  // ---------- cost ----------
+  const ratioText = (x) => (x == null ? NA : `${x.toFixed(2)}×`);
+  function costTable(name, b) {
+    const unit = name === 'apps' ? 'app' : 'run';
+    const head = `<tr><th scope="col" class="text">Model</th>${b.arms.map((a) => `<th scope="col">${armHtml(a)}</th>`).join('')}<th scope="col">${esc(armLabel(WITH))} ÷ ${esc(armLabel(BASE).toLowerCase())}</th></tr>`;
+    const cell = (v) => {
+      if (!v?.valid) return `<td>${NA}</td>`;
+      const tokTitle = `Mean tokens per ${unit}: input ${Math.round(v.inputTokensMean ?? 0).toLocaleString('en-US')}, output ${Math.round(v.outputTokensMean ?? 0).toLocaleString('en-US')}, cache read ${Math.round(v.cacheReadTokensMean ?? 0).toLocaleString('en-US')}; ${v.valid} valid runs`;
+      return `<td><span title="${esc(tokTitle)}">${num(v.creditsMean, 1)}</span><span class="ci">${big(v.inputTokensMean)} in · ${big(v.outputTokensMean)} out</span></td>`;
+    };
+    const rows = [['all', (a) => b.headline[a].all, b.costRatio?.all], ...b.models.map((m) => [m, (a) => b.headline[a].byModel[m], b.costRatio?.byModel[m]])];
+    const body = rows.map(([m, get, ratio]) => `<tr class="${m === 'all' ? 'all-models' : ''}"><th scope="row" class="text">${esc(modelLabel(m))}</th>${b.arms.map((a) => cell(get(a))).join('')}<td>${ratioText(ratio)}</td></tr>`).join('');
+    return `<h3><code>${esc(name)}</code></h3>${table(`Mean credits per ${unit} (valid runs), with mean input and output tokens per ${unit}`, head, body)}`;
+  }
+
+  function renderCost(r) {
+    const parts = ['apps', 'tasks'].filter((n) => r.benchmarks[n]).map((n) => costTable(n, r.benchmarks[n]));
+    if (!parts.length) return '<h2>Cost</h2><p>No runs in this entry.</p>';
+    return `<h2>Cost</h2>${parts.join('')}
+      <p class="muted">Credits already reflect each model's price (1 credit = 1,000,000,000 nano-AIU); tokens don't, so don't compare tokens across models. Hover a credit value for cache-read tokens.</p>`;
+  }
+
   // ---------- page ----------
   const current = () => D.releases.find((x) => x.id === state.release) ?? D.releases[0];
   const entryName = (r) => r.label ?? (r.id === 'dev' ? 'dev (development runs)' : r.id);
@@ -621,6 +643,7 @@
     $('panel-overview').innerHTML = renderOverview(r);
     $('panel-apps').innerHTML = renderApps(r);
     $('panel-skills').innerHTML = renderSkills(r);
+    $('panel-cost').innerHTML = renderCost(r);
     $('panel-details').innerHTML = renderDetails(r);
     drawTrends();
     $('footer').innerHTML = `Built ${esc(D.generatedAt.slice(0, 16).replace('T', ' '))} UTC. All numbers: <a href="data.json">data.json</a>.`;
