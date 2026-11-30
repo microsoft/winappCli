@@ -448,11 +448,10 @@ internal static class Program
 
             // A local run or ui command on a desktop the user cannot see is legal but surprising:
             // the app it launches, or the windows it looks for, are on that hidden desktop. Said on
-            // standard error, and not under --json, where `run` reports it as `hiddenDesktop`.
+            // standard error, so --json output on standard output stays unchanged.
             if (ExecutionTargetSelection.IsCommandInvocation(parsedArgs) &&
                 (parsedArgs.CommandResult.Command is RunCommand || IsUiDescendant(parsedArgs)) &&
                 !targetsSandbox &&
-                !effectiveJson &&
                 !parsedArgs.GetValue(WinAppRootCommand.QuietOption) &&
                 UserDesktop.HiddenDesktopWarning(uiCommand: IsUiDescendant(parsedArgs)) is { } hiddenDesktopWarning)
             {

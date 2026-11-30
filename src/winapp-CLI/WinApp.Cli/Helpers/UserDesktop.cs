@@ -42,9 +42,6 @@ internal static partial class UserDesktop
     /// </summary>
     public static bool IsElsewhere => IsHidden(CurrentName.Value);
 
-    /// <summary>The name of the desktop this process runs on, or null when it cannot be read.</summary>
-    public static string? Current => CurrentName.Value;
-
     /// <summary>
     /// The one-line warning for a local <c>run</c> or <c>ui</c> command on a desktop the user cannot see,
     /// or null when this process runs on the user's desktop.
