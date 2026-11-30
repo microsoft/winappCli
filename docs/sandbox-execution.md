@@ -430,7 +430,7 @@ copying a suggestion keeps it on the same execution target.
 | `sandbox_agent_busy` | Wait for another command to finish, then retry |
 | `sandbox_terminated`, `sandbox_target_stale`, `sandbox_stale_handle` | Rerun the app and rediscover guest PIDs/windows |
 | `sandbox_state_unavailable` | Ensure `%USERPROFILE%\.winapp\state` is writable, or correct `WINAPP_TARGET_STATE_ROOT` if set |
-| "Only one running instance of Windows Sandbox is allowed" when opening Windows Sandbox from Start | A Sandbox is already running, and Start cannot attach to it. Switch to **Windows Sandbox** in the taskbar. If it has no window, run your next winapp command with `--on sandbox`, such as `winapp run . --on sandbox`; winapp reopens the window on your desktop |
+| "Only one running instance of Windows Sandbox is allowed" when opening Windows Sandbox from Start | A Sandbox is already running, and Start cannot attach to it. Switch to **Windows Sandbox** in the taskbar. If it has no window, run a command that shows the app or sends input, such as `winapp run . --on sandbox`; winapp reopens the window on your desktop. Read-only commands such as `winapp ui list-windows --on sandbox` don't |
 | `sandbox_deployment_dirty`, `sandbox_transfer_interrupted` | Retry the deployment or transfer |
 | `sandbox_runtime_provision_failed` | Resolve the named dependency or unsupported runtime configuration; see [Shared runtimes](#shared-runtimes) |
 | `sandbox_package_conflict`, `sandbox_provisioned_package_conflict` | Follow the package-specific action; do not remove unrelated or inbox packages |

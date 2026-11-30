@@ -172,7 +172,8 @@ suppressed with `--quiet`/`--json`.
   missing Sandbox window on the user's desktop.
 - "Only one running instance of Windows Sandbox is allowed" from the Start menu: a Sandbox
   is already running. Point the user to **Windows Sandbox** in the taskbar; if it has no
-  window, the next winapp command with `--on sandbox` reopens it on the user's desktop.
+  window, run a command that shows the app or sends input, such as `winapp run . --on sandbox`;
+  winapp reopens it on the user's desktop. Read-only commands such as `ui list-windows` don't.
   Never stop the Sandbox without consent.
 - Incompatible CLI: follow the error; upgrade the installed CLI through its install method,
   **not `winapp update`**. Obtain consent before stopping a Sandbox (`wsb stop --id <id>`)
