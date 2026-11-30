@@ -47,6 +47,7 @@ $testCpps = @(
     (Join-Path $testDir "toolbarcorner-tests.cpp"),
     (Join-Path $testDir "toolbar-tests.cpp"),
     (Join-Path $testDir "selectionplacement-tests.cpp"),
+    (Join-Path $testDir "inspectorplacement-tests.cpp"),
     (Join-Path $testDir "inspector-acceptance-tests.cpp"),
     (Join-Path $testDir "selectiontracking-tests.cpp"),
     (Join-Path $testDir "binding-relay-tests.cpp"),
@@ -70,7 +71,11 @@ $testCpps = @(
     (Join-Path $testDir "shellopen-tests.cpp"),
     (Join-Path $testDir "pipeaccept-tests.cpp"),
     (Join-Path $testDir "framing-tests.cpp"),
-    (Join-Path $testDir "events-tests.cpp")
+    (Join-Path $testDir "events-tests.cpp"),
+    (Join-Path $testDir "componentpanel-tests.cpp"),
+    (Join-Path $testDir "reactoranchor-tests.cpp"),
+    (Join-Path $testDir "reactorpublished-tests.cpp"),
+    (Join-Path $testDir "references-tests.cpp")
 )
 $unitCpps = @(
     (Join-Path $srcDir "DevToolsTreeLayout.cpp"),

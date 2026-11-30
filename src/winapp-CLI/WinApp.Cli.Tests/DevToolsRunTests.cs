@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using System.Text.Json;
 using WinApp.Cli.Commands;
 using WinApp.Cli.ExecutionTargets.Abstractions;
+using WinApp.Cli.ExecutionTargets.Orchestration;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
@@ -55,6 +56,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         File.WriteAllText(manifest, RunCommandTests.TestManifestContent);
         var exe = Path.Combine(output, "TestApp.exe");
         File.WriteAllText(exe, "MZ");
+        File.WriteAllText(Path.Combine(output, "Microsoft.WinUI.dll"), "");
         string input;
         string? source = null;
         if (mode == "folder")
@@ -191,17 +193,17 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
             ["run", app.Input, "--devtools", devToolsMode, "--detach", .. target, .. format, .. manifest, "--", "space value", "tail"]);
         Assert.AreEqual(0, exit, TestAnsiConsole.Output);
         Assert.AreEqual(0, _backend.Calls);
-        CollectionAssert.AreEqual(new List<string> { "environment", "launch", "attach" }, _order);
+        Assert.AreSequenceEqual(new List<string> { "environment", "launch", "attach" }, _order);
         Assert.AreEqual((app.Source, mode != "folder"), _environments.Single());
         Assert.AreEqual(LaunchStdioMode.Suppress, _launcher.LastLaunchStdioMode);
         Assert.AreEqual("1", _launcher.LastEnvironment!["ENABLE_XAML_DIAGNOSTICS_SOURCE_INFO"]);
         Assert.IsNull(_launcher.LastEnvironment["WINAPP_WATCH_PID"]);
         Assert.IsFalse(_launcher.LastEnvironment.ContainsKey("DOTNET_MODIFIABLE_ASSEMBLIES"));
         var launch = _launcher.LaunchExecutableCalls.Single();
-        StringAssert.Contains(launch.Arguments!, "\"space value\"");
+        Assert.Contains("\"space value\"", launch.Arguments!);
         if (!packaged)
         {
-            StringAssert.StartsWith(launch.Arguments!, "--from-project ");
+            Assert.StartsWith("--from-project ", launch.Arguments!);
         }
         Assert.AreEqual(packaged ? app.Output : _tempDirectory.FullName, launch.WorkingDirectory);
         Assert.AreEqual(0, _launcher.LaunchCalls.Count);
@@ -227,8 +229,8 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         }
         else
         {
-            StringAssert.Contains(TestAnsiConsole.Output, "12345");
-            StringAssert.Contains(TestAnsiConsole.Output, "Next: winapp devtools inspect -a 12345");
+            Assert.Contains("12345", TestAnsiConsole.Output);
+            Assert.Contains("Next: winapp devtools inspect -a 12345", TestAnsiConsole.Output);
         }
     }
 
@@ -264,7 +266,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
             message = document.RootElement.GetProperty("Error").GetString()!;
             Assert.IsFalse(document.RootElement.TryGetProperty("ProcessId", out _));
         }
-        StringAssert.Contains(message, "does not support --with-alias, --debug-output or --unregister-on-exit");
+        Assert.Contains("does not support --with-alias, --debug-output or --unregister-on-exit", message);
     }
 
     private sealed class UnusedTargetBackend : IExecutionTargetBackend
@@ -324,10 +326,10 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
             using var document = JsonDocument.Parse(message);
             message = document.RootElement.GetProperty("Error").GetString()!;
         }
-        StringAssert.Contains(message, "DevTools attached to process 12345");
-        StringAssert.Contains(message, "AcrylicBackgroundFillColorDefaultBrush");
-        StringAssert.Contains(message, "winapp devtools inspect -a 12345");
-        StringAssert.Contains(message, "--devtools headless");
+        Assert.Contains("DevTools attached to process 12345", message);
+        Assert.Contains("AcrylicBackgroundFillColorDefaultBrush", message);
+        Assert.Contains("winapp devtools inspect -a 12345", message);
+        Assert.Contains("--devtools headless", message);
     }
     [TestMethod]
     public async Task Folder_ManagedRuntimeConfig_ArmsBindingHostWithoutInventingSourceRoot()
@@ -436,7 +438,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, _launcher.LaunchCalls.Count);
         Assert.AreEqual(0, _launcher.LaunchExecutableCalls.Count);
         Assert.AreEqual(0, _attach.Calls.Count);
-        StringAssert.Contains(TestAnsiConsole.Output, "No existing instance was adopted");
+        Assert.Contains("No existing instance was adopted", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -450,7 +452,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, _attach.Calls.Count);
         Assert.IsTrue(_process.Disposed);
         Assert.IsFalse(_process.Killed);
-        StringAssert.Contains(TestAnsiConsole.Output, "Exit code: 0");
+        Assert.Contains("Exit code: 0", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -461,8 +463,8 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         GetRequiredService<RunCommand.Handler>().CloseRunningProcess = _ => false;
         Assert.AreEqual(1, await Run(app.Input, "--devtools", "on", "--detach"));
         var output = TestAnsiConsole.Output + ConsoleStdErr + ConsoleStdOut;
-        StringAssert.Contains(output, "The app is already running (PID 4242)");
-        StringAssert.Contains(output, "close it, then run again");
+        Assert.Contains("The app is already running (PID 4242)", output);
+        Assert.Contains("close it, then run again", output);
         Assert.IsEmpty(_msix.AddLooseLayoutCalls);
         Assert.IsEmpty(_launcher.LaunchExecutableCalls);
     }
@@ -475,7 +477,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         GetRequiredService<RunCommand.Handler>().ProcessesRunningFrom = image =>
             image == _target.TargetExecutable ? [4242] : [];
         Assert.AreEqual(1, await Run(app.Input, "--devtools", "on", "--detach", "--json"));
-        StringAssert.Contains(TestAnsiConsole.Output, "already running (PID 4242)");
+        Assert.Contains("already running (PID 4242)", TestAnsiConsole.Output);
         Assert.IsFalse(TestAnsiConsole.Output.Contains("exited", StringComparison.Ordinal), TestAnsiConsole.Output);
         using var json = JsonDocument.Parse(TestAnsiConsole.Output);
         Assert.AreEqual(4242u, json.RootElement.GetProperty("ProcessId").GetUInt32());
@@ -490,7 +492,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         handler.CloseRunningProcess = _ => true;
         handler.ProcessHasExited = pid => pid == 4242;
         Assert.AreEqual(0, await Run(app.Input, "--detach"), TestAnsiConsole.Output);
-        StringAssert.Contains(TestAnsiConsole.Output, "Closed the running instance (PID 4242)");
+        Assert.Contains("Closed the running instance (PID 4242)", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -501,7 +503,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(1, await Run(app.Input, "--devtools", "on", "--detach", "--json"));
         Assert.IsFalse(_process.Killed);
         Assert.IsTrue(_process.Disposed);
-        StringAssert.Contains(TestAnsiConsole.Output, "controlled attach failure");
+        Assert.Contains("controlled attach failure", TestAnsiConsole.Output);
         using var json = JsonDocument.Parse(TestAnsiConsole.Output);
         Assert.AreEqual(12345u, json.RootElement.GetProperty("ProcessId").GetUInt32());
     }
@@ -540,7 +542,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, await Run(app.Input, "--devtools", "on", "--detach", "--json"));
         ResetOwnedProcess(12346);
         Assert.AreEqual(0, await Run(app.Input, "--devtools", "on", "--detach", "--json"));
-        CollectionAssert.AreEqual(new List<uint> { 12345, 12346 }, _attach.Calls.Select(c => c.Pid).ToList());
+        Assert.AreSequenceEqual(new List<uint> { 12345, 12346 }, _attach.Calls.Select(c => c.Pid).ToList());
         Assert.AreEqual(2, _launcher.LaunchExecutableCalls.Count);
         Assert.AreEqual(0, _launcher.LaunchCalls.Count);
         Assert.IsTrue(first.Disposed);
@@ -571,7 +573,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, _launcher.LaunchExecutableCalls.Count);
         Assert.AreEqual(0, _launcher.LaunchCalls.Count);
         Assert.AreEqual(0, _attach.Calls.Count);
-        StringAssert.Contains(TestAnsiConsole.Output, "controlled staging failure");
+        Assert.Contains("controlled staging failure", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -601,7 +603,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.IsEmpty(_launcher.LaunchCalls);
         Assert.IsEmpty(_attach.Calls);
         using var json = JsonDocument.Parse(TestAnsiConsole.Output);
-        StringAssert.Contains(json.RootElement.GetProperty("Error").GetString()!, "controlled staging failure");
+        Assert.Contains("controlled staging failure", json.RootElement.GetProperty("Error").GetString()!);
         Assert.IsFalse(json.RootElement.TryGetProperty("ProcessId", out _));
     }
 
@@ -617,7 +619,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(1, await Run(app.Input, ["--devtools", "on", "--detach", .. format]));
         Assert.IsEmpty(_launcher.LaunchExecutableCalls);
         Assert.IsEmpty(_attach.Calls);
-        StringAssert.Contains(TestAnsiConsole.Output + ConsoleStdErr, "controlled staging failure");
+        Assert.Contains("controlled staging failure", TestAnsiConsole.Output + ConsoleStdErr);
     }
 
     [TestMethod]
@@ -632,7 +634,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, await Run(app.Input, "--detach", "--json"), TestAnsiConsole.Output);
         Assert.IsEmpty(_attach.Calls);
         Assert.AreEqual(1, _launcher.LaunchCalls.Count + _launcher.LaunchExecutableCalls.Count);
-        StringAssert.Contains(DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!, "controlled staging failure");
+        Assert.Contains("controlled staging failure", DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!);
     }
 
     [TestMethod]
@@ -653,12 +655,12 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         };
 
         Assert.AreEqual(0, await Run(app.Input, "--detach", "--json"), TestAnsiConsole.Output);
-        CollectionAssert.AreEqual(new List<int> { 4242 }, closed);
+        Assert.AreSequenceEqual(new List<int> { 4242 }, closed);
         Assert.HasCount(1, _msix.AddLooseLayoutCalls);
         Assert.HasCount(1, _launcher.LaunchCalls);
         Assert.IsEmpty(_launcher.LaunchExecutableCalls);
         Assert.IsEmpty(_attach.Calls);
-        StringAssert.Contains(DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!, "controlled staging failure");
+        Assert.Contains("controlled staging failure", DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!);
     }
 
     [TestMethod]
@@ -701,7 +703,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.IsFalse(probed.Contains(previousLayout.FullName));
         using var json = JsonDocument.Parse(TestAnsiConsole.Output);
         Assert.IsFalse(json.RootElement.TryGetProperty("Error", out _));
-        StringAssert.Contains(DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!, "controlled staging failure");
+        Assert.Contains("controlled staging failure", DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!);
     }
 
     [TestMethod]
@@ -745,7 +747,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
             Assert.AreEqual(preparationFails ? 0 : 1, _launcher.LaunchCalls.Count + _launcher.LaunchExecutableCalls.Count);
             if (preparationFails)
             {
-                StringAssert.Contains(TestAnsiConsole.Output, "controlled staging failure");
+                Assert.Contains("controlled staging failure", TestAnsiConsole.Output);
             }
         }
         finally
@@ -777,9 +779,9 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
 
         Assert.AreEqual(1, await Run(app.Input, ["--devtools", mode, "--detach", .. format]));
         var output = TestAnsiConsole.Output + ConsoleStdErr;
-        StringAssert.Contains(output, "DevTools requires WinUI 3");
-        StringAssert.Contains(output, "WPF-only");
-        StringAssert.Contains(output, "--devtools off");
+        Assert.Contains("DevTools requires WinUI 3", output);
+        Assert.Contains("WPF-only", output);
+        Assert.Contains("--devtools off", output);
         Assert.IsEmpty(_environments);
         Assert.IsEmpty(closed);
         Assert.IsEmpty(_msix.AddLooseLayoutCalls);
@@ -815,6 +817,76 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.IsEmpty(_environments);
         Assert.IsEmpty(_attach.Calls);
         Assert.AreEqual(1, _launcher.LaunchCalls.Count + _launcher.LaunchExecutableCalls.Count);
+    }
+
+    [TestMethod]
+    [DataRow("on", false)]
+    [DataRow("on", true)]
+    [DataRow("headless", false)]
+    [DataRow("headless", true)]
+    public async Task Explicit_NonWinUIFolder_FailsBeforeEngineRegistrationOrLaunch(string mode, bool json)
+    {
+        var app = Prepare("folder", true);
+        File.Delete(Path.Combine(app.Output, "Microsoft.WinUI.dll"));
+        var staging = Directory.CreateDirectory(Path.Combine(app.Output, "AppX"));
+        File.WriteAllText(Path.Combine(staging.FullName, "resources.pri"), "");
+        var closed = new List<int>();
+        var handler = GetRequiredService<RunCommand.Handler>();
+        handler.ProcessesRunningFromLayout = _ => [4242];
+        handler.CloseRunningProcess = pid => { closed.Add(pid); return true; };
+        string[] format = json ? ["--json"] : [];
+
+        Assert.AreEqual(1, await Run(app.Input, ["--devtools", mode, "--detach", .. format]));
+        using var document = json ? JsonDocument.Parse(TestAnsiConsole.Output) : null;
+        var message = document is not null
+            ? document.RootElement.GetProperty("Error").GetString()
+            : ConsoleStdErr.ToString();
+        Assert.Contains("DevTools requires WinUI 3", message!);
+        Assert.Contains($"'{app.Output}' does not contain a WinUI 3 app", message!);
+        Assert.Contains("--devtools off", message!);
+        Assert.IsEmpty(_environments);
+        Assert.IsEmpty(closed);
+        Assert.IsEmpty(_msix.AddLooseLayoutCalls);
+        Assert.IsEmpty(_launcher.LaunchExecutableCalls);
+        Assert.IsEmpty(_launcher.LaunchCalls);
+        Assert.IsEmpty(_attach.Calls);
+        if (document is not null)
+        {
+            Assert.IsFalse(document.RootElement.TryGetProperty("ProcessId", out _));
+        }
+    }
+
+    [TestMethod]
+    [DataRow("off")]
+    [DataRow("default")]
+    public async Task NonWinUIFolder_OffAndDefaultStillLaunch(string mode)
+    {
+        var app = Prepare("folder", true);
+        File.Delete(Path.Combine(app.Output, "Microsoft.WinUI.dll"));
+        var handler = GetRequiredService<RunCommand.Handler>();
+        handler.ReadCiVariable = () => null;
+        handler.ReadDefaultMode = () => DevToolsMode.On;
+        string[] requested = mode == "default" ? [] : ["--devtools", mode];
+
+        Assert.AreEqual(0, await Run(app.Input, [.. requested, "--detach"]), TestAnsiConsole.Output);
+        Assert.IsEmpty(_environments);
+        Assert.IsEmpty(_attach.Calls);
+        Assert.AreEqual(1, _launcher.LaunchCalls.Count + _launcher.LaunchExecutableCalls.Count);
+    }
+
+    [TestMethod]
+    [DataRow("App.build.appxrecipe")]
+    [DataRow("resources.pri")]
+    public async Task Explicit_PossibleWinUIFolder_StillLaunches(string marker)
+    {
+        var app = Prepare("folder", true);
+        File.Delete(Path.Combine(app.Output, "Microsoft.WinUI.dll"));
+        File.WriteAllText(Path.Combine(app.Output, marker), "");
+
+        Assert.AreEqual(0, await Run(app.Input, "--devtools", "on", "--detach"), TestAnsiConsole.Output);
+        Assert.HasCount(1, _environments);
+        Assert.HasCount(1, _launcher.LaunchExecutableCalls);
+        Assert.HasCount(1, _attach.Calls);
     }
 
     [TestMethod]
@@ -918,6 +990,393 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
     {
         _process?.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    [TestMethod]
+    public async Task Watch_Unpackaged_RunsDotnetWatch_AndAttachesEveryAppItStarts()
+    {
+        var app = Prepare("project", false);
+        // An unpackaged app starts without the ComputeRunArguments hook, so it keeps working on the .NET 8 SDK.
+        _projects.PackagedWatchSdkError = "The .NET SDK 8.0.428 can't relaunch a packaged app under --watch.";
+        var handler = GetRequiredService<RunCommand.Handler>();
+        var polls = 0;
+        handler.ProcessDescendants = _ =>
+        {
+            // First poll: the first launch. Second: dotnet watch restarted the app after an edit, then exits.
+            polls++;
+            if (polls >= 2)
+            {
+                _process.HasExited = true;
+            }
+            return polls == 1 ? [(4242, "dotnet.exe"), (4243, "TestApp.exe")] : [(4243, "TestApp.exe"), (5151, "testapp.EXE")];
+        };
+        handler.ProcessHasExited = _ => false;
+
+        var exit = await Run(app.Input, "--devtools", "headless", "--watch", "--", "--preview", "Counter");
+
+        Assert.AreEqual(0, exit, TestAnsiConsole.Output);
+        var launch = _launcher.LaunchExecutableCalls.Single();
+        Assert.AreEqual("dotnet", launch.ExePath);
+        Assert.StartsWith("watch --project ", launch.Arguments!);
+        Assert.Contains("--non-interactive", launch.Arguments!);
+        Assert.Contains("--no-launch-profile", launch.Arguments!);
+        Assert.EndsWith(" -- --preview Counter", launch.Arguments!);
+        Assert.AreEqual(LaunchStdioMode.Inherit, _launcher.LastLaunchStdioMode);
+        Assert.AreEqual("1", _launcher.LastEnvironment!["ENABLE_XAML_DIAGNOSTICS_SOURCE_INFO"]);
+        Assert.AreEqual("1", _launcher.LastEnvironment["REACTOR_SOURCEMAP"]);
+        Assert.IsNull(_launcher.LastEnvironment["DOTNET_STARTUP_HOOKS"], "dotnet watch and dotnet run must not load the agent");
+        Assert.AreSequenceEqual(new uint[] { 4243, 5151 }, _attach.Calls.Select(call => call.Pid).ToArray());
+        Assert.IsTrue(_attach.Calls.All(call => !call.Overlay && call.Access == DevToolsAccess.Mutation));
+        Assert.Contains("DevTools attached again", TestAnsiConsole.Output);
+    }
+
+    [TestMethod]
+    public async Task Watch_Packaged_RunsDotnetWatch_ThatRelaunchesThroughWinapp()
+    {
+        var app = Prepare("project", true);
+        GetRequiredService<RunCommand.Handler>().WinappExecutable = () => @"C:\tools\win;app,x\winapp.exe";
+        _launcher.LaunchOverride = () => { _process.HasExited = true; return _process; };
+
+        var exit = await Run(app.Input, "--devtools", "headless", "--watch", "--configuration", "Release", "-p", "Foo=Bar",
+            "--", "--preview", "Counter");
+
+        Assert.AreEqual(0, exit, TestAnsiConsole.Output + ConsoleStdErr);
+        var launch = _launcher.LaunchExecutableCalls.Single();
+        Assert.AreEqual("dotnet", launch.ExePath);
+        Assert.StartsWith("watch --project ", launch.Arguments!);
+        Assert.Contains("--non-interactive", launch.Arguments!);
+        Assert.Contains(@"--property:WinAppDevToolsWatchRunCommand=C:\tools\win%3Bapp%2Cx\winapp.exe", launch.Arguments!);
+        Assert.Contains("\"--property:WinAppDevToolsWatchRunArguments=run --devtools-watch-launch\"", launch.Arguments!);
+        var targets = WindowsCommandLine.SplitArguments(launch.Arguments!)
+            .Single(token => token.StartsWith("--property:CustomAfterMicrosoftCommonTargets=", StringComparison.Ordinal))
+            ["--property:CustomAfterMicrosoftCommonTargets=".Length..];
+        Assert.Contains("AfterTargets=\"ComputeRunArguments\"", File.ReadAllText(targets));
+        _ = System.Xml.Linq.XDocument.Load(targets);
+        Assert.IsFalse(launch.Arguments!.Contains(" -- ", StringComparison.Ordinal), "App arguments go to the launch step, not to dotnet watch.");
+        Assert.AreSequenceEqual(
+            new[] { app.Input, "--no-build", "--devtools", "headless", "--configuration", "Release", "--property", "Foo=Bar", "--", "--preview", "Counter" },
+            WindowsCommandLine.SplitArguments(_launcher.LastEnvironment![RunCommand.Handler.WatchLaunchVariable]!).ToArray());
+        Assert.IsFalse(_launcher.LastEnvironment.ContainsKey("DOTNET_STARTUP_HOOKS"), "The launch step composes the hooks itself.");
+        Assert.IsEmpty(_attach.Calls, "The launch step attaches DevTools.");
+        Assert.IsEmpty(_msix.AddLooseLayoutInspectorRequests, "The launch step registers the package.");
+    }
+
+    /// <summary>
+    /// A two-framework app: <c>winapp run . --watch</c> built the first framework, so <c>dotnet watch</c> must build
+    /// that one too, with the same publish profile and CsWinRT metadata, instead of stopping at "Specify which
+    /// framework to run using '--framework'".
+    /// </summary>
+    [TestMethod]
+    public async Task Watch_BuildsWithTheOptionsTheFirstBuildResolved()
+    {
+        var app = Prepare("project", true);
+        GetRequiredService<RunCommand.Handler>().WinappExecutable = () => @"C:\tools\winapp.exe";
+        _launcher.LaunchOverride = () => { _process.HasExited = true; return _process; };
+        _projects.BuildOutcome = _projects.BuildOutcome! with
+        {
+            Resolution = _projects.BuildOutcome!.Resolution! with
+            {
+                BuildOptions = new ProjectRunOptions("Debug", "x64", "net10.0-windows10.0.19041.0", false, false, [],
+                    PublishProfile: "win-x64.pubxml"),
+                CsWinRTMetadata = @"C:\cache\winmd",
+            },
+        };
+
+        Assert.AreEqual(0, await Run(app.Input, "--devtools", "headless", "--watch"), TestAnsiConsole.Output + ConsoleStdErr);
+
+        var arguments = _launcher.LaunchExecutableCalls.Single().Arguments!;
+        Assert.Contains("-f net10.0-windows10.0.19041.0", arguments);
+        Assert.Contains("--property:PublishProfile=win-x64.pubxml", arguments);
+        Assert.Contains(@"--property:CsWinRTWindowsMetadata=C:\cache\winmd", arguments);
+    }
+
+    /// <summary>
+    /// A packaged watch relaunches the app after the SDK's <c>ComputeRunArguments</c> target, which the .NET 8 SDK
+    /// lacks. It is refused before the build when the project already evaluates as packaged, otherwise after the
+    /// build, and in both cases before <c>dotnet watch</c> starts.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Watch_Packaged_OnSdkWithoutComputeRunArguments_IsRefused(bool packagedBeforeBuild)
+    {
+        var app = Prepare("project", true);
+        _projects.PackagedWatchSdkError = "The .NET SDK 8.0.428 can't relaunch a packaged app under --watch.";
+        _projects.PackagedBeforeBuild = packagedBeforeBuild;
+
+        var exit = await Run(app.Input, "--devtools", "headless", "--watch");
+
+        Assert.AreNotEqual(0, exit);
+        Assert.Contains("can't relaunch a packaged app under --watch", ConsoleStdErr.ToString());
+        Assert.HasCount(packagedBeforeBuild ? 0 : 1, _projects.BuildOptions);
+        Assert.IsEmpty(_launcher.LaunchExecutableCalls);
+    }
+
+    [TestMethod]
+    public async Task Watch_CppProject_FailsBeforeBuilding()
+    {
+        var source = _tempDirectory.CreateSubdirectory("cpp");
+        var vcxproj = new FileInfo(Path.Combine(source.FullName, "CppConsole.vcxproj"));
+        File.WriteAllText(vcxproj.FullName, "<Project />");
+        _projects.InputResolutionOverride = new RunInputResolution(WinAppRunMode.Project, vcxproj, source);
+
+        var exit = await Run(vcxproj.FullName, "--devtools", "on", "--watch");
+
+        Assert.AreNotEqual(0, exit);
+        Assert.Contains("--watch needs a .NET project (.csproj)", ConsoleStdErr.ToString());
+        Assert.IsEmpty(_projects.BuildOptions, "a C++ project must be rejected before it builds");
+        Assert.IsEmpty(_launcher.LaunchExecutableCalls);
+    }
+
+    [TestMethod]
+    public async Task Watch_Packaged_ForwardsEveryLaunchOption_OrRejectsIt()
+    {
+        // Every run option must be forwarded to the launch step, rejected by --watch, or listed here with the reason
+        // it can't change the launch. A new option fails this test until it is classified.
+        // Options the launch step sets itself: it always names the resolved project and runs without building.
+        string[] decidedByTheLaunchStep = ["--devtools", "--no-build", "--args", "--watch", "--devtools-watch-launch", "--project",
+            "--verbose", "--quiet"]; // --verbose and --quiet travel on the launch step's own command line
+        string[] inert =
+        [
+            "--no-restore", // the launch step doesn't build
+            "--symbols", // only used with --debug-output, which --watch rejects
+            "--profile-mode", "--profile-duration-sec", "--profile-max-size-mib", // only used with --profile, which --watch rejects
+            "--devtools-sources", // only for a build output folder from 'dotnet run'; --watch needs a project
+        ];
+        var app = Prepare("project", true);
+        var rejected = new Dictionary<string, string[]>
+        {
+            ["--detach"] = [],
+            ["--json"] = [],
+            ["--debug-output"] = [],
+            ["--aot"] = [],
+            ["--clean"] = [],
+            ["--unregister-on-exit"] = [],
+            ["--no-launch"] = [],
+            ["--without-alias"] = [],
+            ["--profile"] = [Path.Combine(_tempDirectory.FullName, "trace")],
+            ["--guest-inspector-application"] = ["App"],
+        };
+        var command = GetRequiredService<RunCommand>();
+        var csproj = new FileInfo(app.Input);
+        var dropped = new List<string>();
+
+        foreach (var option in command.Options)
+        {
+            if (decidedByTheLaunchStep.Contains(option.Name) || inert.Contains(option.Name))
+            {
+                continue;
+            }
+            if (rejected.TryGetValue(option.Name, out var rejectedValue))
+            {
+                var launches = _launcher.LaunchExecutableCalls.Count;
+                Assert.AreNotEqual(0, await Run(app.Input, ["--devtools", "on", "--watch", option.Name, .. rejectedValue]), option.Name);
+                Assert.AreEqual(launches, _launcher.LaunchExecutableCalls.Count, $"--watch must reject {option.Name} before starting dotnet watch.");
+                continue;
+            }
+            string[] value = option.ValueType == typeof(bool) ? []
+                : option.ValueType == typeof(FileInfo) || option.ValueType == typeof(DirectoryInfo) ? [Path.Combine(_tempDirectory.FullName, "value")]
+                : option.ValueType == typeof(string[]) ? ["Foo=Bar"]
+                : ["Release"];
+            var parse = command.Parse([app.Input, "--devtools", "on", "--watch", option.Name, .. value]);
+            Assert.IsEmpty(parse.Errors, $"{option.Name}: {string.Join("; ", parse.Errors.Select(error => error.Message))}");
+
+            var tokens = RunCommand.Handler.WatchLaunchTokens(parse, csproj, null, null, showToolbar: true);
+
+            var at = tokens.ToList().IndexOf(option.Name);
+            if (at < 0)
+            {
+                dropped.Add(option.Name);
+            }
+            else if (value.Length > 0)
+            {
+                Assert.AreEqual(value[0], tokens[at + 1], option.Name);
+            }
+        }
+        Assert.IsEmpty(dropped, $"--watch drops {string.Join(", ", dropped)}: forward each in WatchLaunchTokens, or reject it in WatchConflict.");
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WatchLaunch_StoppedByDotnetWatchForARestart_ExitsCleanly()
+    {
+        var app = Prepare("project", true);
+        GetRequiredService<RunCommand.Handler>().ContainProcess = _ => null;
+        using var process = new RunningProcess(_target);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        _launcher.LaunchOverride = () => process;
+        _attach.OnConnect = () => stop.CancelAfter(TimeSpan.FromMilliseconds(50));
+        using var environment = new EnvironmentScope(
+            (RunCommand.Handler.WatchLaunchVariable, WindowsCommandLine.JoinArguments([app.Input, "--no-build", "--devtools", "on"])),
+            ("DOTNET_WATCH_ITERATION", "1"));
+
+        var exit = await ParseAndInvokeWithCaptureAsync(GetRequiredService<RunCommand>(), ["--devtools-watch-launch"], stop.Token);
+
+        Assert.AreEqual(0, exit, "dotnet watch stopping the step to restart the app is not an error. " + ConsoleStdErr);
+        Assert.IsTrue(process.Killed, "the app goes with the step, so dotnet watch can start the new build");
+    }
+
+    // An app that runs until it is killed.
+    private sealed class RunningProcess(ExecutionAliasResolver.AliasTarget target) : ILaunchedProcess
+    {
+        public uint ProcessId => 12345;
+        public bool Killed { get; private set; }
+        public bool HasExited => Killed;
+        public int ExitCode => Killed ? -1 : 0;
+        public string? PackageFamilyName => target.PackageFamilyName;
+        public string? ApplicationUserModelId => target.ApplicationUserModelId;
+        public string? ExecutablePath => target.TargetExecutable;
+        public Task WaitForExitAsync(CancellationToken cancellationToken) =>
+            Killed ? Task.CompletedTask : Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        public void Kill() => Killed = true;
+        public void Dispose() { }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow("1", false)]
+    [DataRow("3", true)]
+    public async Task WatchLaunch_RegistersTheBuild_LaunchesThroughTheStagedAlias_AndTiesTheAppToItself(string iteration, bool restart)
+    {
+        var app = Prepare("project", true);
+        var handler = GetRequiredService<RunCommand.Handler>();
+        var contained = new List<uint>();
+        handler.ContainProcess = pid => { contained.Add(pid); return null; };
+        using var process = new ExitOneProcess(_target);
+        _launcher.LaunchOverride = () => { _order.Add("launch"); return process; };
+        _attach.OnConnect = () => process.AllowExit = true;
+        using var environment = new EnvironmentScope(
+            (RunCommand.Handler.WatchLaunchVariable, WindowsCommandLine.JoinArguments([app.Input, "--no-build", "--devtools", "headless", "--", "--preview", "Counter"])),
+            ("DOTNET_WATCH_ITERATION", iteration),
+            ("DOTNET_STARTUP_HOOKS", @"C:\sdk\DotNetDeltaApplier.dll"),
+            ("DOTNET_MODIFIABLE_ASSEMBLIES", "debug"),
+            ("DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME", "hot-reload-pipe"));
+
+        var exit = await ParseAndInvokeWithCaptureAsync(GetRequiredService<RunCommand>(), ["--devtools-watch-launch"]);
+
+        Assert.AreEqual(1, exit, "The launch step exits with the app's exit code. " + ConsoleStdErr);
+        Assert.IsNull(Environment.GetEnvironmentVariable("DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME"),
+            "Processes the launch step starts besides the app (MSBuild) must not take dotnet watch's pipe.");
+        Assert.IsNull(Environment.GetEnvironmentVariable("DOTNET_STARTUP_HOOKS"));
+        Assert.AreEqual("hot-reload-pipe", _launcher.LastEnvironment!["DOTNET_WATCH_HOTRELOAD_NAMEDPIPE_NAME"]);
+        Assert.AreEqual("debug", _launcher.LastEnvironment["DOTNET_MODIFIABLE_ASSEMBLIES"]);
+        Assert.StartsWith(@"C:\sdk\DotNetDeltaApplier.dll;", _launcher.LastEnvironment["DOTNET_STARTUP_HOOKS"]!);
+        Assert.EndsWith(@"C:\owned\WinApp.DevTools.Managed.dll", _launcher.LastEnvironment["DOTNET_STARTUP_HOOKS"]!);
+        Assert.IsTrue(_projects.BuildOptions.Single().NoBuild);
+        Assert.IsNotNull(_msix.AddLooseLayoutInspectorRequests.Single());
+        Assert.AreSequenceEqual(new List<string> { "environment", "launch", "attach" }, _order);
+        Assert.IsNull(_launcher.LastEnvironment![RunCommand.Handler.WatchLaunchVariable], "The app must not see the launch step's run.");
+        Assert.EndsWith("--preview Counter", _launcher.LaunchExecutableCalls.Single().Arguments!);
+        Assert.AreEqual(12345u, contained.Single());
+        Assert.IsFalse(_attach.Calls.Single().Overlay);
+        Assert.Contains(restart ? "DevTools attached again" : "DevTools attached to the app", TestAnsiConsole.Output);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task WatchLaunch_WaitsForThePreviousLaunchToClose(bool closes)
+    {
+        var app = Prepare("project", true);
+        var handler = GetRequiredService<RunCommand.Handler>();
+        handler.ContainProcess = _ => null;
+        handler.WatchDelay = (_, _) => Task.CompletedTask;
+        handler.LayoutCloseTimeout = closes ? TimeSpan.FromMinutes(1) : TimeSpan.Zero;
+        var polls = 0;
+        handler.ProcessesRunningFromLayout = _ => closes && ++polls >= 3 ? [] : [777];
+        using var process = new ExitOneProcess(_target);
+        _launcher.LaunchOverride = () => process;
+        _attach.OnConnect = () => process.AllowExit = true;
+        using var environment = new EnvironmentScope(
+            (RunCommand.Handler.WatchLaunchVariable, WindowsCommandLine.JoinArguments([app.Input, "--no-build", "--devtools", "on"])),
+            ("DOTNET_WATCH_ITERATION", "2"));
+
+        var exit = await ParseAndInvokeWithCaptureAsync(GetRequiredService<RunCommand>(), ["--devtools-watch-launch"]);
+
+        // A previous launch that outlives the wait is closed, as for any explicit DevTools run, and the build relaunches.
+        Assert.AreEqual(1, exit, ConsoleStdErr.ToString());
+        Assert.HasCount(1, _attach.Calls);
+        if (!closes)
+        {
+            Assert.Contains("Closed 1 running instance(s) of this app (PID 777)", TestAnsiConsole.Output);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(null)]
+    [DataRow("C:\\App\\App.csproj --devtools on")]
+    [DataRow("C:\\App\\App.csproj --no-build --devtools on --watch")]
+    public async Task WatchLaunch_RefusesToRunOutsideAPackagedWatch(string? run)
+    {
+        using var environment = new EnvironmentScope((RunCommand.Handler.WatchLaunchVariable, run), ("DOTNET_WATCH_ITERATION", null));
+
+        Assert.AreEqual(1, await ParseAndInvokeWithCaptureAsync(GetRequiredService<RunCommand>(), ["--devtools-watch-launch"]));
+
+        Assert.Contains("winapp run --watch", ConsoleStdErr.ToString());
+        Assert.IsEmpty(_projects.BuildAndResolveCalls);
+        Assert.IsEmpty(_launcher.LaunchExecutableCalls);
+    }
+
+    [TestMethod]
+    public void EscapeMSBuildProperty_KeepsSeparatorsInsideTheValue()
+    {
+        Assert.AreEqual(@"C:\a%253Bb%3Bc%2Cd\winapp.exe", RunCommand.Handler.EscapeMSBuildProperty(@"C:\a%3Bb;c,d\winapp.exe"));
+    }
+
+    private sealed class EnvironmentScope : IDisposable
+    {
+        private readonly List<(string Name, string? Value)> _previous = [];
+
+        public EnvironmentScope(params (string Name, string? Value)[] variables)
+        {
+            foreach (var (name, value) in variables)
+            {
+                _previous.Add((name, Environment.GetEnvironmentVariable(name)));
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var (name, value) in _previous)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("folder", new string[] { "--devtools", "on", "--watch" }, ".csproj")]
+    [DataRow("single", new string[] { "--devtools", "on", "--watch" }, ".csproj")]
+    [DataRow("project", new string[] { "--devtools", "off", "--watch" }, "can't be combined with --devtools off")]
+    [DataRow("project", new string[] { "--watch", "--no-launch" }, "can't be combined with --no-launch")]
+    [DataRow("project", new string[] { "--watch", "--without-alias" }, "can't be combined with --without-alias")]
+    [DataRow("project", new string[] { "--devtools", "on", "--watch", "--detach" }, "--detach")]
+    [DataRow("project", new string[] { "--devtools", "on", "--watch", "--no-build" }, "--no-build")]
+    [DataRow("project", new string[] { "--devtools", "on", "--watch", "--clean", "--unregister-on-exit" }, "--clean, --unregister-on-exit")]
+    public async Task Watch_RefusesWhatItCannotRun_BeforeBuilding(string mode, string[] options, string expected)
+    {
+        var app = Prepare(mode, false);
+
+        Assert.AreEqual(1, await Run(app.Input, options));
+
+        Assert.Contains(expected, ConsoleStdErr.ToString());
+        Assert.IsEmpty(_projects.BuildAndResolveCalls);
+        Assert.IsEmpty(_launcher.LaunchExecutableCalls);
+    }
+
+    [TestMethod]
+    public void WatchEnvironment_KeepsTheDevelopersOwnStartupHooksOnly()
+    {
+        var launch = DevToolsArtifacts.ComposeLaunchEnvironment(@"C:\src\App", @"C:\owned\WinApp.DevTools.Managed.dll",
+            @"C:\source\WinApp.DevTools.Managed.dll", @"C:\developer\diagnostics.dll");
+
+        Assert.AreEqual(@"C:\developer\diagnostics.dll",
+            RunCommand.Handler.WatchEnvironment(launch, @"C:\developer\diagnostics.dll")["DOTNET_STARTUP_HOOKS"]);
+        Assert.IsNull(RunCommand.Handler.WatchEnvironment(launch, null)["DOTNET_STARTUP_HOOKS"]);
+        Assert.AreEqual("1", RunCommand.Handler.WatchEnvironment(launch, null)["REACTOR_SOURCEMAP"]);
     }
 
     private sealed class RecordingAttach(List<string> order) : IDevToolsService
@@ -1075,7 +1534,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         _launcher.FakePackageFullName = null;
         var trace = Path.Join(app.Output, "trace");
         Assert.AreEqual(1, await Run(app.Input, "--profile", trace, "--profile-mode", "elevated", "--detach", "--json"));
-        StringAssert.Contains(TestAnsiConsole.Output, "--profile-mode attach");
+        Assert.Contains("--profile-mode attach", TestAnsiConsole.Output);
         Assert.IsFalse(Directory.Exists(trace));
         Assert.IsEmpty(_attach.Calls);
         Assert.IsEmpty(_environments);
@@ -1095,7 +1554,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         var message = json
             ? JsonDocument.Parse(TestAnsiConsole.Output).RootElement.GetProperty("Error").GetString()!
             : ConsoleStdErr.ToString() + TestAnsiConsole.Output;
-        StringAssert.Contains(message, "--profile measures the app without DevTools; remove --devtools or --profile.");
+        Assert.Contains("--profile measures the app without DevTools; remove --devtools or --profile.", message);
     }
 
     [TestMethod]
@@ -1138,7 +1597,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         using var document = JsonDocument.Parse(TestAnsiConsole.Output);
         Assert.IsFalse(document.RootElement.TryGetProperty("Error", out _), TestAnsiConsole.Output);
         Assert.AreEqual(12345u, document.RootElement.GetProperty("ProcessId").GetUInt32());
-        StringAssert.Contains(DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!, "The agent did not answer.");
+        Assert.Contains("The agent did not answer.", DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!);
         AssertTelemetry(DevToolsMode.On, DevToolsModeSource.Default, DevToolsOutcome.FellBack);
     }
 
@@ -1152,8 +1611,8 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, exit, TestAnsiConsole.Output);
         var output = System.Text.RegularExpressions.Regex.Replace($"{ambient}{ConsoleStdOut}{ConsoleStdErr}{TestAnsiConsole.Output}", @"\s+", " ");
         Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Count(output, "DevTools unavailable"), output);
-        StringAssert.Contains(output,
-            "DevTools unavailable: Could not locate the target's Windows App Runtime: missing · the app runs without DevTools");
+        Assert.Contains("DevTools unavailable: Could not locate the target's Windows App Runtime: missing · the app runs without DevTools",
+            output);
         Assert.DoesNotContain("attach --pid", output);
     }
 
@@ -1206,7 +1665,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.HasCount(1, _launcher.LaunchCalls, "launched by AUMID, as a plain run");
         using var document = JsonDocument.Parse(TestAnsiConsole.Output);
         Assert.IsFalse(document.RootElement.TryGetProperty("Error", out _), TestAnsiConsole.Output);
-        StringAssert.Contains(DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!, "aliases are turned off");
+        Assert.Contains("aliases are turned off", DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!);
         AssertTelemetry(DevToolsMode.On, DevToolsModeSource.Default, DevToolsOutcome.FellBack);
     }
 
@@ -1221,7 +1680,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, await Run(app.Input, "--detach"), TestAnsiConsole.Output);
         Assert.AreEqual(4242, closed.Single());
         Assert.HasCount(1, _attach.Calls);
-        StringAssert.Contains(TestAnsiConsole.Output, "Closed 1 running instance(s) of this app (PID 4242) so DevTools starts cold.");
+        Assert.Contains("Closed 1 running instance(s) of this app (PID 4242) so DevTools starts cold.", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -1234,7 +1693,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, await Run(app.Input, "--detach", "--json"), TestAnsiConsole.Output);
         Assert.IsEmpty(_attach.Calls);
         Assert.HasCount(1, _launcher.LaunchCalls);
-        StringAssert.Contains(DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!, "4242");
+        Assert.Contains("4242", DevToolsJson(TestAnsiConsole.Output)!.Value.GetProperty("unavailable").GetString()!);
     }
 
     [TestMethod]
@@ -1251,9 +1710,9 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, await Run(app.Input, "--devtools", mode, "--detach"), TestAnsiConsole.Output);
         Assert.AreEqual(4242, closed.Single());
         Assert.HasCount(1, _attach.Calls);
-        CollectionAssert.AreEqual(new List<string> { "environment", "close", "launch", "attach" }, _order);
+        Assert.AreSequenceEqual(new List<string> { "environment", "close", "launch", "attach" }, _order);
         Assert.HasCount(1, _environments, "Launch must reuse the prepared engine environment.");
-        StringAssert.Contains(TestAnsiConsole.Output, "Closed 1 running instance(s) of this app (PID 4242) so DevTools starts cold.");
+        Assert.Contains("Closed 1 running instance(s) of this app (PID 4242) so DevTools starts cold.", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -1268,7 +1727,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.AreEqual(0, await Run(app.Input, "--devtools", "off", "--detach"), TestAnsiConsole.Output);
         Assert.AreEqual(4242, closed.Single());
         Assert.IsEmpty(_attach.Calls);
-        StringAssert.Contains(TestAnsiConsole.Output, "Closed the running instance (PID 4242)");
+        Assert.Contains("Closed the running instance (PID 4242)", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -1280,7 +1739,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         handler.CloseRunningProcess = _ => false;
         Assert.AreEqual(1, await Run(app.Input, "--devtools", "on", "--detach", "--json"), TestAnsiConsole.Output);
         Assert.IsEmpty(_attach.Calls);
-        StringAssert.Contains(TestAnsiConsole.Output, "already running (PID 4242) and could not be closed");
+        Assert.Contains("already running (PID 4242) and could not be closed", TestAnsiConsole.Output);
     }
 
     // A running instance is asked to close normally, so it can save its work, and is terminated only if it doesn't.
@@ -1304,7 +1763,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
     {
         var parsed = GetRequiredService<WinAppRootCommand>().Parse(["run", ".", "--devtools", "headless"], WinAppParserConfiguration.Default);
         var context = new WinApp.Cli.Telemetry.Events.CommandInvokedEvent(parsed.CommandResult, DateTime.UnixEpoch).Context;
-        StringAssert.Contains(context, "Headless");
+        Assert.Contains("Headless", context);
         Assert.IsFalse(context.Contains("[string]", StringComparison.Ordinal), context);
     }
 
@@ -1373,6 +1832,49 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
             ["run", output, .. options, "--devtools-sources", sources, "--project-framework", framework, "--caller", "nuget-package"]);
 
     [TestMethod]
+    public async Task NuGetWinUIRun_ExplicitWithoutLocalWinUIFiles_StillLaunches()
+    {
+        var run = NuGetWinUIRun();
+        File.Delete(Path.Combine(run.Output, "Microsoft.WinUI.dll"));
+
+        Assert.AreEqual(0, await DotnetRun(run.Output, "winui", run.SourcesFile, "--devtools", "on", "--detach"), TestAnsiConsole.Output);
+        Assert.HasCount(1, _attach.Calls);
+        Assert.HasCount(1, _launcher.LaunchExecutableCalls);
+    }
+
+    [TestMethod]
+    [DataRow("wpf", true)]
+    [DataRow("winforms", true)]
+    [DataRow("wpf", false)]
+    public async Task NuGetRun_ExplicitForWpfOrWinForms_DependsOnWinUIFiles(string framework, bool hasWinUIFiles)
+    {
+        // A WPF or Windows Forms app can host WinUI content, so the label alone must not refuse DevTools.
+        var run = NuGetWinUIRun();
+        if (!hasWinUIFiles)
+        {
+            File.Delete(Path.Combine(run.Output, "Microsoft.WinUI.dll"));
+        }
+
+        var code = await DotnetRun(run.Output, framework, run.SourcesFile, "--devtools", "on", "--detach", "--json");
+
+        if (hasWinUIFiles)
+        {
+            Assert.AreEqual(0, code, TestAnsiConsole.Output);
+            Assert.HasCount(1, _launcher.LaunchExecutableCalls);
+            Assert.HasCount(1, _attach.Calls);
+        }
+        else
+        {
+            Assert.AreEqual(1, code);
+            var error = JsonDocument.Parse(TestAnsiConsole.Output).RootElement.GetProperty("Error").GetString()!;
+            Assert.Contains($"DevTools requires WinUI 3; '{run.Output}' does not contain a WinUI 3 app", error);
+            Assert.Contains("Run with -p:WinAppRunDevTools=off", error);
+            Assert.IsEmpty(_launcher.LaunchExecutableCalls);
+            Assert.IsEmpty(_attach.Calls);
+        }
+    }
+
+    [TestMethod]
     public async Task NuGetWinUIRun_IsOnByDefault_AndInspectsTheProjectSources()
     {
         var run = NuGetWinUIRun();
@@ -1423,5 +1925,30 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
             RunCommand.Handler.DefaultDevToolsLine(new(DevToolsMode.On, DevToolsModeSource.Default), dotnetRun: true));
         Assert.AreEqual("DevTools off (your default) · turn on for one run: -p:WinAppRunDevTools=on · by default: winapp config set run.devtools on",
             RunCommand.Handler.DefaultDevToolsLine(new(DevToolsMode.Off, DevToolsModeSource.Setting), dotnetRun: true));
+    }
+
+    /// <summary>
+    /// A Reactor project with C# but no XAML launches in Sandbox with comments on, because its C# files anchor them,
+    /// so it must not be told comments are off. Only a project with neither gets that warning.
+    /// </summary>
+    [TestMethod]
+    public void SandboxCommentsOff_OnlyWhenAReactorProjectHasNoCSharpEither()
+    {
+        var reactor = new ReactorBuildFacts(true, null, false, false, null);
+        var empty = _tempDirectory.CreateSubdirectory("empty");
+        var emptyProject = new FileInfo(Path.Combine(empty.FullName, "App.csproj"));
+        File.WriteAllText(emptyProject.FullName, "<Project />");
+        var withCode = _tempDirectory.CreateSubdirectory("with-code");
+        var codeProject = new FileInfo(Path.Combine(withCode.FullName, "App.csproj"));
+        File.WriteAllText(codeProject.FullName, "<Project />");
+        File.WriteAllText(Path.Combine(withCode.FullName, "App.cs"), "class App { }");
+
+        Assert.IsTrue(RunCommand.Handler.SandboxCommentsOff(emptyProject, [], reactor), "no XAML and no C#: comments are off");
+        Assert.IsFalse(RunCommand.Handler.SandboxCommentsOff(codeProject, [], reactor), "the project's C# anchors comments");
+        Assert.IsFalse(RunCommand.Handler.SandboxCommentsOff(emptyProject, ["MainPage.xaml"], reactor), "XAML anchors comments");
+
+        var handler = GetRequiredService<RunCommand.Handler>();
+        Assert.IsNull(handler.SandboxDevToolsSourceGate(codeProject, [], reactor), "a Reactor project starts without XAML");
+        Assert.IsNotNull(handler.SandboxDevToolsSourceGate(codeProject, [], reactor: null), "a XAML app still needs XAML sources");
     }
 }

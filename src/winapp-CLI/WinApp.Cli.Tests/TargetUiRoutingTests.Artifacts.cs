@@ -27,7 +27,7 @@ public partial class TargetUiRoutingTests
         }
         else
         {
-            StringAssert.StartsWith(Path.GetFileName(routed.Artifact.HostDestination), "recording-");
+            Assert.StartsWith("recording-", Path.GetFileName(routed.Artifact.HostDestination));
             Assert.IsFalse(routed.Artifact.Overwrite);
         }
         Assert.AreEqual(routed.Artifact.GuestFullPath,
@@ -135,8 +135,8 @@ public partial class TargetUiRoutingTests
         Assert.AreEqual("previous video", await File.ReadAllTextAsync(artifact.HostDestination, TestContext.CancellationToken));
         Assert.IsTrue(File.Exists(Path.Join(error.Error.Context!["hostRecoveryPath"], "take.mp4")));
         Assert.IsTrue(File.Exists(Path.Join(_guestManaged, "artifacts", scope.Scope!, "take.mp4")));
-        StringAssert.Contains(error.Error.UserAction!, "winapp target exec");
-        StringAssert.Contains(error.Error.UserAction!, "relative to that folder");
+        Assert.Contains("winapp target exec", error.Error.UserAction!);
+        Assert.Contains("relative to that folder", error.Error.UserAction!);
     }
 
     [TestMethod]
@@ -158,6 +158,20 @@ public partial class TargetUiRoutingTests
             Path.Join(recovery, "take.frames", "manifest.json"), TestContext.CancellationToken));
         Assert.AreEqual(Path.Join(recovery, "take.mp4"),
             manifest.RootElement.GetProperty("video").GetProperty("path").GetString());
+    }
+
+    [TestMethod]
+    public void Relay_StreamsTheDesktopNoticeButHoldsOtherDiagnostics()
+    {
+        var artifact = RecordingArtifact("notice.mp4");
+        using var errors = new StringWriter();
+        var relay = new ExecutionTargetUiRouter.ArtifactErrorRelay(errors, artifact);
+
+        relay.Write(Encoding.UTF8.GetBytes($"{UiRecordCommand.DesktopNoticePrefix}, and anything they bring on screen may appear in the video.\n"));
+        relay.Write(Encoding.UTF8.GetBytes("Recorded 10 frames\n"));
+
+        Assert.StartsWith(UiRecordCommand.DesktopNoticePrefix, errors.ToString(), "the warning must reach the host while it records");
+        Assert.DoesNotContain("Recorded 10 frames", errors.ToString());
     }
 
     [TestMethod]
