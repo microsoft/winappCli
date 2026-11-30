@@ -563,8 +563,7 @@ internal sealed class WindowsSandboxWindowController : IWindowsSandboxWindowCont
             throw ExecutionTargetException.Create(
                 ExecutionTargetErrorCodes.NoInteractiveSession,
                 "No Windows Sandbox window is open on your desktop, so winapp cannot capture or send input to it.",
-                userAction: SandboxWindowRecovery.UserAction,
-                nextCommand: SandboxWindowRecovery.NextCommand);
+                userAction: SandboxWindowRecovery.UserAction);
         }
 
         throw ExecutionTargetException.Create(

@@ -232,11 +232,10 @@ public class WindowsSandboxWindowControllerTests
             () => WindowsSandboxWindowController.ResolveClient(remembered: null, []));
 
         Assert.AreEqual(ExecutionTargetErrorCodes.NoInteractiveSession, ex.Error.Code);
-        Assert.IsNotNull(ex.Error.UserAction);
-
-        // The exact recovery is a winapp command, so the window reopens on the user's desktop even
-        // when an agent tool runs winapp on a hidden one.
-        Assert.AreEqual(SandboxWindowRecovery.NextCommand.Command, ex.Error.NextCommand?.Command);
+        // A winapp retry reopens the window on the user's desktop even when an agent tool runs
+        // winapp on a hidden one; no extra command, and no file written to reach that state.
+        Assert.AreEqual(SandboxWindowRecovery.UserAction, ex.Error.UserAction);
+        Assert.IsNull(ex.Error.NextCommand);
     }
 
     [TestMethod]

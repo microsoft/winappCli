@@ -91,7 +91,7 @@ public class GuestAgentReadinessTests
     }
 
     [TestMethod]
-    public void Describe_DisconnectedClient_ReportsInputNotReadyWithWinappReconnect()
+    public void Describe_DisconnectedClient_ReportsInputNotReadyWithWinappRetry()
     {
         var error = GuestAgentReadiness.Describe(GuestReadinessFailure.NoInputDesktop);
 
@@ -100,7 +100,9 @@ public class GuestAgentReadinessTests
         Assert.AreEqual(ExecutionTargetErrorCodes.InputNotReady, error.Code);
 
         // Never `wsb connect`: from an agent tool's hidden desktop it opens the window there.
-        Assert.StartsWith("winapp ", error.NextCommand!.Command, StringComparison.Ordinal);
+        // Retrying the winapp command reopens it on the user's desktop.
+        Assert.AreEqual(SandboxWindowRecovery.UserAction, error.UserAction);
+        Assert.IsNull(error.NextCommand);
     }
 
     [TestMethod]

@@ -159,7 +159,6 @@ internal static class GuestAgentReadiness
         {
             Code = Abstractions.ExecutionTargetErrorCodes.InputNotReady,
             Message = "The Windows Sandbox window is disconnected, so real input and screen capture are unavailable.",
-            NextCommand = Abstractions.SandboxWindowRecovery.NextCommand,
             UserAction = Abstractions.SandboxWindowRecovery.UserAction,
         },
 
