@@ -63,7 +63,7 @@ jobs:
           # An empty diff is not evidence of a docs-only change.
           $code = $files.Count -eq 0 -or $codeFiles.Count -gt 0
           $restoreFiles = @($files | Where-Object {
-            $_ -match '\.(csproj|props|targets)$|(^|/)(nuget\.config|global\.json)$' -or
+            $_ -match '\.(csproj|props|targets)$|(^|/)nuget\.config$' -or
             $_ -in 'scripts/test-package-age.ps1', '.github/workflows/build-package.yml'
           })
           $restore = $files.Count -eq 0 -or $restoreFiles.Count -gt 0

@@ -49,6 +49,17 @@ function Get-ResolvedPackages([string]$Root, [string]$Work) {
     if ($projects.Count -eq 0) { throw "No projects found under $Root\src." }
 
     $packages = @{}
+    # NuGet-based MSBuild SDKs, such as Sdk="MSTest.Sdk/4.5.3", are restored outside the package graph.
+    foreach ($project in $projects) {
+        $xml = [System.Xml.Linq.XDocument]::Load($project)
+        $references = @($xml.Root.Attribute('Sdk')?.Value -split ';' | Where-Object { $_ -like '*/*' })
+        $references += @($xml.Descendants() | Where-Object { $_.Name.LocalName -in 'Sdk', 'Import' } | ForEach-Object {
+                $name = $_.Attribute('Name')?.Value ?? $_.Attribute('Sdk')?.Value
+                $version = $_.Attribute('Version')?.Value
+                if ($name -and $version) { "$name/$version" }
+            })
+        foreach ($reference in $references) { $packages[$reference.Trim().ToLowerInvariant()] = $reference.Trim() }
+    }
     $collect = {
         foreach ($project in $projects) {
             $assetsPath = Join-Path (Split-Path $project) 'obj\project.assets.json'
@@ -69,7 +80,9 @@ function Get-ResolvedPackages([string]$Root, [string]$Work) {
     }
 
     $solution = Join-Path $Work 'restore.slnx'
-    Set-Content -Path $solution -Value ("<Solution>`n" + (($projects | ForEach-Object { "  <Project Path=`"$_`" />" }) -join "`n") + "`n</Solution>")
+    ([System.Xml.Linq.XElement]::new('Solution', @($projects | ForEach-Object {
+                [System.Xml.Linq.XElement]::new('Project', [System.Xml.Linq.XAttribute]::new('Path', $_))
+            }))).Save($solution)
     Write-Host "Restoring $($projects.Count) projects in $Root..."
     dotnet restore $solution | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Restore failed in $Root." }

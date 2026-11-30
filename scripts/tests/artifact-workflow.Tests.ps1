@@ -392,7 +392,7 @@ Describe 'Docs-only change classification' {
     It 'classifies <Case> as restore=<Restore>' -ForEach @(
         @{ Case = 'a central package version bump'; Files = @('src/winapp-CLI/Directory.Packages.props'); Restore = 'true' }
         @{ Case = 'a project file'; Files = @('src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj'); Restore = 'true' }
-        @{ Case = 'the SDK pin'; Files = @('global.json'); Restore = 'true' }
+        @{ Case = 'the SDK pin, whose SDK packs this check does not compare'; Files = @('global.json'); Restore = 'false' }
         @{ Case = 'source code and docs only'; Files = @('src/winapp-CLI/WinApp.Cli/Program.cs', 'docs/usage.md'); Restore = 'false' }
     ) {
         $output = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))

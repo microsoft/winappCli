@@ -405,7 +405,7 @@ every build and test lane and run only the docs port tests (`docs-tests`).
 
 The ADO pipelines restore only from the internal `pde-oss_Internal` feed, which refuses most
 nuget.org versions until they are about 7 days old. When a PR or merge group changes restore
-inputs (`*.csproj`, `*.props`, `*.targets`, `nuget.config`, `global.json`), the `package-age`
+inputs (`*.csproj`, `*.props`, `*.targets`, `nuget.config`), the `package-age`
 job restores at the base and head commits and fails if the change adds a package version, direct
 or transitive, published to nuget.org less than 7 days ago. Run it locally with
 `.\scripts\test-package-age.ps1 -BaseRef origin/main`.
