@@ -594,6 +594,10 @@ It works in layers, each one on or off in the Auto panel:
 | 4 · Issue follow-through | Yes | The reporter replies on an issue you're in | A summary, then an attempt to reproduce or validate it: "Reproduced", "Not reproduced" or "Fixed by #n", with evidence |
 | 5 · Keep your PRs ready | Yes | Your PR, or one our session opened, shows up without keep-ready. Drafts wait until they're marked ready | **Get it ready & keep it ready** turns on by itself, once. The card says *On automatically* with **Turn off**; once you turn it off, it stays off for that PR |
 
+No layer runs on someone else's PR while its `license/cla` check hasn't passed (a first-time contributor who
+hasn't signed the Contributor License Agreement). The row says *Waiting on CLA*, waiting on the author. When the
+check turns green, the row is marked new with *CLA signed: ready for first review*, and layer 3 picks it up.
+
 ```text
 Row:    PR #104 Rework auth token refresh
           Agent: Auto: re-review because bob pushed 104aaaa
@@ -757,7 +761,7 @@ node test/ui.mjs --live         # read-only smoke test of your real board
   ✓ thread column: an anchor chip switches the tab on the left while the thread stays put (893ms)
   ✓ composer: a failed send puts the text back (921ms)
   ...
-103 passed, 0 failed, 103 total (394s)
+104 passed, 0 failed, 104 total (417s)
 ```
 
 The offline tests run the real extension and page in headless Edge (or Chrome; set

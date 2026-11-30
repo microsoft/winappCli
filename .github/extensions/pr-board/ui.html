@@ -1459,7 +1459,7 @@ function latestReplyAt(c) {
   let at = 0;
   for (const m of l.thread || []) if (m.role === "agent") at = Math.max(at, tms(m.at));
   // A reply on GitHub from the person we were waiting on counts too.
-  return Math.max(at, tms(l.reviewSetAt), tms(l.draft?.attachedAt), tms(c?.replied?.at));
+  return Math.max(at, tms(l.reviewSetAt), tms(l.draft?.attachedAt), tms(c?.replied?.at), tms(l.claSignedAt));
 }
 const seenAt = (c) => Math.max(tms(c?.local?.lastSeenAt), tms(snap?.readBaseline));
 const isUnread = (c) => !!c && latestReplyAt(c) > seenAt(c);
@@ -2414,6 +2414,8 @@ function deriveBallRaw(c, skipYou) {
   const mine = issue ? !!l.session?.id : c.section === "yours";
   if (!skipYou && !issue && mine && c.ci?.state === "failing") return { st: "blocked", ask: `CI failing: ${(c.ci.failing || []).slice(0, 2).join(", ") || "checks"}`, fix: true, since, stuck };
   if (!skipYou && !issue && mine && /conflict/i.test(c.reason?.label || "")) return { st: "blocked", ask: "Merge conflicts with main", fix: true, since, stuck };
+  // The author signed the CLA in the last week and nobody has reviewed it yet: it's newly reviewable.
+  if (!skipYou && !issue && l.claSignedAt && c.cla !== "unsigned" && !c.myReviewAt && !l.review && !l.prReview && !l.draft && Date.now() - tms(l.claSignedAt) < 7 * 864e5) return { st: "ready", ask: "CLA signed: ready for first review", review: true, since: l.claSignedAt };
   if (!skipYou && !issue && c.group === "you") {
     const r = rvOf(c);
     const drafted = r && c.review?.state !== "stale" && l.prReview?.result !== "posted";

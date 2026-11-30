@@ -169,9 +169,17 @@ export function createWorld({ now = Date.now() } = {}) {
             p.updated = 0;
             return id;
         },
-        // A new PR shows up (author, CI state, who's asked to review).
-        addPr({ number, title, author, requested = [], ci = "SUCCESS" }) {
-            world.prs.push({ number, title, author, requested, isDraft: false, reviewDecision: "REVIEW_REQUIRED", labels: [], reviews: [], headRefName: `branch-${number}`, head: sha(number), body: "New PR.", created: 30, updated: 20, checks: [check("build-and-package", ci)] });
+        // A new PR shows up (author, CI state, who's asked to review). cla: "QUEUED" for a first-time contributor
+        // who hasn't signed the CLA yet (its license/cla check waits), "SUCCESS" once signed.
+        addPr({ number, title, author, requested = [], ci = "SUCCESS", cla = null }) {
+            const checks = [check("build-and-package", ci)];
+            if (cla) checks.push({ __typename: "CheckRun", name: "license/cla", status: cla === "SUCCESS" ? "COMPLETED" : "QUEUED", conclusion: cla === "SUCCESS" ? "SUCCESS" : "", startedAt: ago(25), completedAt: "0001-01-01T00:00:00Z" });
+            world.prs.push({ number, title, author, requested, isDraft: false, reviewDecision: "REVIEW_REQUIRED", labels: [], reviews: [], headRefName: `branch-${number}`, head: sha(number), body: "New PR.", created: 30, updated: 20, checks });
+        },
+        // The author signs the CLA: its check turns green.
+        signCla(n) {
+            const c = world.prs.find((p) => p.number === n).checks.find((x) => x.name === "license/cla");
+            Object.assign(c, { status: "COMPLETED", conclusion: "SUCCESS", completedAt: new Date().toISOString() });
         },
         otherMerges: new Set(), // second parents of merges that bring in more than the base branch
         // The author merges main into the PR ("Update branch"): a merge commit whose second parent is on main.

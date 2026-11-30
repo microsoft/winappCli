@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joinSession, createCanvas, CanvasError } from "@github/copilot-sdk/extension";
-import { buildCards, buildIssueCards, detectRepo, computeReadiness, fetchReadinessRaw, requestCopilotReview, fetchBranchCompare, fetchChangesSince, fetchCodeRefs, fetchDetail, fetchPrFiles, fetchGitHubView, fetchIssues, fetchRepoData, fetchReviewDiff, fetchMergeInfo, mergePr, cancelMerge, fullSha, GhError, GROUPS } from "./github.mjs";
+import { buildCards, buildIssueCards, detectRepo, computeReadiness, fetchReadinessRaw, requestCopilotReview, fetchBranchCompare, fetchChangesSince, fetchCodeRefs, fetchDetail, fetchPrFiles, fetchGitHubView, fetchIssues, fetchRepoData, fetchReviewDiff, fetchMergeInfo, mergePr, cancelMerge, fullSha, claState, GhError, GROUPS } from "./github.mjs";
 import { addHistory, addMessage, readState, stateFile, updateItem, updateMeta, updatePr } from "./store.mjs";
 import { adaptFinding, adaptReview, composeGithubReview, GUIDE, mergeReview, normalizeReview, REVIEW_SCHEMA, withLinks } from "./review.mjs";
 import { writeFileSync as writeFile, mkdirSync as mkdir } from "node:fs";
@@ -110,6 +110,12 @@ class Board {
                 // A merged PR's agent isn't working any more: clear a "running" status that never got reported back.
                 for (const p of this.data.merged) {
                     if (st.prs[String(p.number)]?.agent?.status === "running") updatePr(this.repo, p.number, (s) => { s.agent = null; addHistory(s, "Cleared a leftover \"agent working\" status: the PR is merged"); });
+                }
+                // Remember a PR waiting on its CLA, and flag it once when the CLA turns green.
+                for (const p of this.data.open) {
+                    const cla = claState(p.statusCheckRollup), had = st.prs[String(p.number)]?.claPending;
+                    if (cla === "unsigned" && !had) updatePr(this.repo, p.number, (s) => { if (!s.claPending) s.claPending = { at: nowIso() }; });
+                    else if (cla === "signed" && had) updatePr(this.repo, p.number, (s) => { if (!s.claPending) return; s.claPending = null; s.claSignedAt = nowIso(); note(s, "CLA signed: ready for first review"); });
                 }
                 // Only issues someone is working on here (a linked session); assigned issues come from GitHub.
                 const linked = Object.entries(st.issues).filter(([, v]) => v.session?.id).map(([k]) => Number(k));

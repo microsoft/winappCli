@@ -106,6 +106,8 @@ export function candidates(snap, settings, now = Date.now()) {
         const mine = kind === "pr" && (c.author === viewer || l.role === "author");
         const fresh = unseenActivity(c, viewer, snap.readBaseline);
         let picked = false;
+        // Someone else's PR waiting on its CLA: nothing can be reviewed or built yet, so no layer spends a run on it.
+        if (kind === "pr" && !mine && c.cla === "unsigned") continue;
 
         // Layer 4 for an issue a PR fixes: the issue has no row of its own, so its reply shows on the PR.
         const ir = kind === "pr" && c.replied?.issue && c.replied.kind === "comment" ? c.replied : null;

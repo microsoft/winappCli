@@ -320,6 +320,35 @@ export function register(test) {
         assert.equal(ctx.world.mutations.length, 0);
     }, { changesGitHub: true });
 
+    test("CLA: a PR whose author hasn't signed the CLA waits on them and gets no auto runs; once signed it's flagged and gets its first review", async (ctx) => {
+        const { page, world } = ctx;
+        world.addPr({ number: 113, title: "Add a Spanish README", author: "abot", cla: "QUEUED" });
+        await autoOn(ctx, { maxConcurrent: 5, layers: { firstReview: false, notice: true, rereview: true } });
+        await refresh(ctx);
+        await page.waitFor(`!!document.querySelector('#overview .ov-title[data-pr="113"]')`, 4000, "#113 on the board");
+        const before = await rowText(page, 113);
+        assert.match(before, /Waiting on CLA/);
+        assert.match(before, /abot/);
+        assert.ok(state(ctx).prs["113"].claPending, "the board didn't note the CLA wait");
+        await autoOn(ctx, { layers: { firstReview: true } });
+        await refresh(ctx);
+        await sleep(800);
+        assert.equal(autoPrompts(ctx).filter((s) => /#113\b/.test(s.prompt)).length, 0, "an auto run started on a PR waiting on its CLA");
+        // The author signs: the row says so and is new, and the first review starts.
+        await autoOn(ctx, { layers: { firstReview: false } });
+        world.signCla(113);
+        await refresh(ctx);
+        await page.waitFor(`/CLA signed: ready for first review/.test(document.querySelector('#overview .ov-title[data-pr="113"]').closest('.ov-row, .ym-card').innerText)`, 4000, "the CLA-signed flag");
+        assert.equal((await rows(page)).find((r) => r.n === 113).unread, true, "the CLA-signed PR isn't flagged as new");
+        assert.equal(state(ctx).prs["113"].claPending, null);
+        await autoOn(ctx, { layers: { firstReview: true } });
+        await refresh(ctx);
+        await waitForSend(ctx, /Auto: first review of contoso\/widgets#113 /);
+        await refresh(ctx);
+        await sleep(300);
+        assert.equal(state(ctx).prs["113"].thread.filter((m) => /CLA signed/.test(m.text)).length, 1, "the CLA-signed note was added more than once");
+    }, { changesGitHub: true });
+
     test("layer 5: your PRs get Get it ready & keep it ready on their own, show it, skip drafts, and stay off once you turn it off", async (ctx) => {
         const { page } = ctx;
         await page.eval(`post("/api/action", { pr: 101, action: "monitor", enable: false })`); // you turned it off for #101 earlier

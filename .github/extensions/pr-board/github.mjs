@@ -718,6 +718,14 @@ export function ciSummary(rollup) {
     return { state: "passing", text: "All passing", failing: [], pending: [] };
 }
 
+// The Microsoft CLA check (`license/cla`, a check run or a status). "unsigned" until it passes; null without one.
+export function claState(rollup) {
+    const c = (rollup || []).find((x) => /^license\/cla$/i.test(x.name || x.context || ""));
+    if (!c) return null;
+    const state = c.__typename === "StatusContext" ? c.state : (c.status === "COMPLETED" ? c.conclusion : c.status);
+    return state === "SUCCESS" ? "signed" : "unsigned";
+}
+
 function sizeLabel(pr) {
     const n = (pr.additions || 0) + (pr.deletions || 0);
     const label = n < 10 ? "XS" : n < 50 ? "S" : n < 250 ? "M" : n < 1000 ? "L" : "XL";
@@ -829,6 +837,13 @@ export function classify(pr, ctx, local) {
         const since = act.lastPush || pr.createdAt;
         return { lane: "waiting", waitingOn: `${author}: PR is still a draft`, who: authorWho, ci,
             reason: reason("Draft, author still working", `It's a draft. Last push ${duration(since)} ago.`, since, stuckIf(since, "draftNoPush", "no new commits on this draft"), isMine ? null : { label: "Ask if it's still active", nudge: `${at}, is this draft still active? If you've moved on, closing it keeps the PR list tidy; if you're blocked, say what would help.` }) };
+    }
+
+    // A first-time contributor's PR can't be reviewed or built until its author signs the CLA.
+    if (!isMine && claState(pr.statusCheckRollup) === "unsigned") {
+        const since = local?.claPending?.at || pr.createdAt;
+        return { lane: "waiting", waitingOn: `${pr.author.login}: Waiting on CLA (the author signs the Contributor License Agreement)`, who: "author", ci,
+            reason: reason("Waiting on CLA", "The author hasn't signed the Contributor License Agreement yet, so CI can't run and the board won't review it.", since, null) };
     }
 
     if (pr.reviewDecision === "CHANGES_REQUESTED") {
@@ -1013,6 +1028,7 @@ export function buildCards(data, localPrs) {
             isDraft: pr.isDraft,
             size: sizeLabel(pr),
             ci: c.ci,
+            cla: claState(pr.statusCheckRollup),
             reviewDecision: pr.reviewDecision || "",
             reviewers: (pr.latestReviews || []).filter(humanReview).map((r) => ({ login: r.author.login, state: r.state })),
             requested: (pr.reviewRequests || []).map((r) => r.login || r.name || r.slug).filter(Boolean),
