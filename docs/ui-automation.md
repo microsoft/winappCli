@@ -709,6 +709,8 @@ whenever they are open. No flag is needed.
 - With `--padding <px>`, every frame has that many pixels of empty space on every side instead, and
   popups beyond it are cut off. `--padding 0` records only the window.
 - `--background <color>` sets the color of the empty space, black by default.
+- Sandbox recordings (`--on sandbox`) default to `--padding 0`; see
+  [Screenshots and recordings](sandbox-execution.md#screenshots-and-recordings).
 - If Windows refuses to capture a popup directly, winapp renders it with PrintWindow instead. It then
   appears as a plain rectangle, without rounded corners or transparency.
 - If a popup can't be captured, the recording continues without it and the result's `warnings`

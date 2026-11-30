@@ -64,4 +64,18 @@ public partial class UiCommandTests
         Assert.Contains("only apply when recording a whole window", ConsoleStdErr.ToString());
         Assert.IsNull(_fakeRecording.LastRecordOptions);
     }
+
+    [TestMethod]
+    [DataRow("--capture-screen")]
+    [DataRow("btn-save")]
+    public async Task Record_PaddingZeroIsAcceptedForAnyRecording(string notWholeWindow)
+    {
+        // Sandbox recordings are sent with --padding 0, including element and screen recordings.
+        var output = Path.Join(_tempDirectory.FullName, "padding-zero.mp4");
+        _ = await ParseAndInvokeWithCaptureAsync(
+            GetRequiredService<UiRecordCommand>(),
+            [notWholeWindow, "-a", "TestApp", "--duration-sec", "1", "--padding", "0", "-o", output]);
+
+        Assert.DoesNotContain("only apply when recording a whole window", ConsoleStdErr.ToString());
+    }
 }

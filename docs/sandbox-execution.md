@@ -264,6 +264,10 @@ winapp target record sandbox --duration-sec 20 --frames -o .\sandbox.mp4
 
 Outputs land on the **host**, including when you omit `-o`. Screenshots default to
 `screenshot.png`; recordings use `recording-<timestamp>-<guid>.mp4`.
+`ui record --on sandbox` records only the window (`--padding 0`), so menus that reach past its
+edge are cut off. Pass `--padding auto` to include them; a long recording stopped with Ctrl+C
+can then be cut short, because a menu adds a few seconds of processing per minute after stop,
+and Sandbox gives a stopped recording only 5 seconds to finish. Use `--duration-sec` with it.
 For recordings, `--frames` also delivers the `<output-name>.frames` directory containing
 JPEGs, `frames.ndjson`, and `manifest.json`. Results report host paths. Target recordings
 run in the guest; their host files become available after recording finishes and delivery completes.

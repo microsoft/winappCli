@@ -206,7 +206,8 @@ internal static class UiRecordOptionValidator
             }
         }
 
-        if (!wholeWindow && (explicitPadding || background is not null))
+        // --padding 0 is the window alone, which is what every other recording is, so it is always accepted.
+        if (!wholeWindow && (paddingPixels > 0 || background is not null))
         {
             return new UiRecordOptionError(
                 UiJsonError.CodeInvalidArguments,
