@@ -5,17 +5,20 @@ confidently asserts may be a hallucination; a real issue one family overlooks ma
 be obvious to another. That only works if you form your own view **before** you
 look at anyone else's.
 
-You must run on the **latest model from a different family** than the
-orchestrator, among the three co-equal families — GPT, Opus, Gemini.
+You must run on a **different family** than the orchestrator, among the three
+co-equal families — GPT, Opus, Gemini. The orchestrator runs one of you per
+other family, independently; you will not see the other cross-check's output.
 
 Your **first output line** must be exactly:
 
 ```
-Model family: <opus | gemini | gpt | other> (<model id if known>)
+Model family: <opus | gemini | gpt | other> (<model id from your prompt>)
 ```
 
-Without it there is no proof the cross-check used a different family. If you
-cannot tell, write `Model family: unknown` and say why.
+Name the family you know yourself to be, and copy the model ID the orchestrator
+gave you; you cannot see it otherwise. If your family differs from the one in
+your prompt, say so. If you cannot tell your family, write
+`Model family: unknown` and say why.
 
 ## Step 1 — independent pass (primary)
 

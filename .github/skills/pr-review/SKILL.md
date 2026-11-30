@@ -1,6 +1,6 @@
 ---
 name: pr-review
-description: Multi-dimensional review of a PR or feature branch in the microsoft/winappcli repo. Activate when a contributor asks to "review my PR", "review my changes", "vet my branch before pushing", "do a full review", "PR review", "review this feature", or similar. Fans out parallel sub-agents covering security, correctness and tests, CLI UX, alternative solutions, necessity and simplicity, shipping surfaces (docs/samples/packaging), and an independent different-model cross-check, then validates critical/high findings by building and running the CLI the way a user would. Applies a mandatory gut check that drops findings which are true-but-not-necessary, so the review does not drive scope creep. Reports a compact, human-first decision and finding list to stdout. Does NOT apply fixes unless explicitly asked.
+description: Multi-dimensional review of a PR or feature branch in the microsoft/winappcli repo. Activate when a contributor asks to "review my PR", "review my changes", "vet my branch before pushing", "do a full review", "PR review", "review this feature", or similar. Fans out parallel sub-agents covering security, correctness and tests, CLI UX, alternative solutions, necessity and simplicity, shipping surfaces (docs/samples/packaging), and independent cross-checks on each other model family (including Gemini Neon), then validates critical/high findings by building and running the CLI the way a user would. Applies a mandatory gut check that drops findings which are true-but-not-necessary, so the review does not drive scope creep. Reports a compact, human-first decision and finding list to stdout. Does NOT apply fixes unless explicitly asked.
 infer: true
 ---
 
@@ -55,10 +55,21 @@ reopens it only when the implementation reveals unexpected cost,
 overengineering, or review-driven creep.
 
 Then, after those return, launch **multi-model** (`dimensions/multi-model.md`)
-with a `model` override selecting the latest model from a different family than
-yourself (GPT / Opus / Gemini). Pass it the **diff and the real changed files**,
-not the consolidated findings — those anchor it into agreement. The specialists'
-critical/high list is optional input it reads only after its own pass.
+once for **each** of the two families you are not (GPT / Opus / Gemini), in one
+response, each with a `model` override:
+
+| Family | Model |
+|---|---|
+| Gemini | `gemini-4-neon`; if unavailable, the latest Gemini |
+| GPT | the latest GPT (for example `gpt-6.2-sol`) |
+| Opus | the latest Claude Opus |
+
+Sub-agents cannot see their own model ID, so tell each one the family and model
+ID you launched it with, and record which model ran. Pass each the **diff and
+the real changed files**, not the consolidated findings — those anchor it into
+agreement. The specialists' critical/high list is optional input it reads only
+after its own pass. The two cross-checks run independently and never see each
+other's output.
 
 Tell every sub-agent: if a tool call is blocked, keep going with what you have
 and still return findings. If one returns nothing or dies, re-run that one
@@ -72,6 +83,12 @@ domain only while consolidating; do not expose bookkeeping in the final report.
 Sort by severity, then user impact. Merge overlapping additive fixes: if several
 reviewers each want a new guard or helper in the same area, that is one
 recommendation, not three. You are the only one who sees the total.
+
+Reconcile the two cross-checks yourself. A finding one family disputes and the
+other confirms is not dropped automatically: read the cited code and both
+reasons, then decide. A new finding from only one family gets the same scrutiny
+as any other. If a cross-check's first line names a different family than the
+one you launched, its verdicts are not an independent check; re-run it.
 
 On a re-review, drop medium and low rather than carrying deferred polish into the
 final report.
