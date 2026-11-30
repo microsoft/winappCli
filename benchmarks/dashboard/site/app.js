@@ -15,8 +15,8 @@
       desc: 'No winapp CLI and no plugin skills. The agent works from what the model already knows and the standard Windows and .NET tools on the machine.',
     },
     [CLI]: {
-      label: 'winapp CLI only',
-      desc: 'The winapp CLI is on PATH, with no plugin skills. Runs made after #1263 also tell the agent in the prompt that winapp is installed.',
+      label: 'winapp CLI + project template',
+      desc: 'The winapp CLI is on PATH, with no plugin skills. Runs made after #1263 tell the agent in the prompt that winapp is installed, and the agent then starts from winapp new, so this setup measures the CLI plus its project template, not the CLI by itself.',
     },
     [WITH]: {
       label: 'With winapp + skills',
@@ -406,6 +406,9 @@
     const controls = `<div class="inline-control"><label for="trend-series">Show</label><select id="trend-series">${seriesOpts}</select>
       <label for="trend-model">Model</label><select id="trend-model">${modelOpts}</select></div>`;
     const head = `<h2>Trends</h2>${controls}`;
+    const excludedNote = T?.qualityExcludedChecks?.length
+      ? `<p class="muted">Quality checks met here leaves out ${T.qualityExcludedChecks.map((c) => `<code>${esc(c.toUpperCase())}</code>`).join(', ')}, which earlier runs rarely measured, so every run is compared on the checks they all measured. Other tabs include them.</p>`
+      : '';
     if (pts.length < 2) {
       const msg = pts.length === 0
         ? (state.series === 'release' ? 'No releases are published yet. The release trend uses releases only, never development runs.' : 'No development runs yet.')
@@ -455,6 +458,7 @@
     const notes = T.notes.map((nt) => `<div class="callout warn"><p><strong>${esc(armLabel(BASE))} moved: something other than the skills changed (model, machine or harness).</strong> Between ${esc(nameOf(T, nt.from))} and ${esc(nameOf(T, nt.to))}: ${nt.moved.map((x) => `${esc(TREND_METRICS[x.metric])} ${pctText(x.from)} → ${pctText(x.to)}`).join(', ')}.</p></div>`).join('');
 
     return `${head}
+      ${excludedNote}
       ${notes}
       ${gapChart}
       <div class="inline-control"><label for="trend-metric">Setups</label><select id="trend-metric">${metricOpts}</select></div>
@@ -471,7 +475,7 @@
     const head = `<tr><th scope="col" class="text">App</th>${T.points.map((p) => `<th scope="col">${esc(p.name)}</th>`).join('')}<th scope="col" class="text">Flag</th></tr>`;
     const body = T.decay.map((d) => `<tr><th scope="row" class="text">${esc(d.scenario)}</th>${d.values.map((v) => (v ? `<td title="Pass rate ${pctText(v.passRate ?? 0)}, ${v.valid} valid of ${v.total}">${pct(v[d.metric])} <span class="ci">pass ${pct(v.passRate)}</span></td>` : `<td>${NA}</td>`)).join('')}<td class="text">${d.rising ? '<span class="tag">Getting easier</span>' : ''}</td></tr>`).join('');
     return `<h3>${esc(armLabel(BASE))}, per app</h3>
-      <p class="muted">Quality checks met ${esc(armLabel(BASE).toLowerCase())}. "Getting easier" means it rose more than ${Math.round(D.rules.controlShift * 100)} points across comparable runs, so models may be solving the app without help.</p>
+      <p class="muted">Quality checks met ${esc(armLabel(BASE).toLowerCase())}. "Getting easier" means it rose more than ${Math.round((D.rules.appShift ?? D.rules.controlShift) * 100)} points across comparable runs, so models may be solving the app without help.</p>
       ${table(`${esc(armLabel(BASE))} quality checks met per app and run`, head, body)}`;
   }
 

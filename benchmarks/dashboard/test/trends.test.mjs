@@ -71,12 +71,36 @@ test('a change that keeps barebones comparable breaks only the other setups and 
   assert.equal(notes.values.length, 2);
 });
 
+test('an app is flagged as getting easier only above the 12-point per-app threshold', () => {
+  const t = trendSeries([
+    run('Run 2', { day: '2026-11-05' }),
+    run('Run 3', { day: '2026-11-11', scenarioBase: { calc: 0.6, notes: 0.7 } }),
+  ], 'apps', [RUN3]);
+  const calc = t.decay.find((d) => d.scenario === 'calc'), notes = t.decay.find((d) => d.scenario === 'notes');
+  assert.equal(calc.rising, false, '+10 points is within per-app noise');
+  assert.equal(notes.rising, true, '+20 points is flagged');
+});
+
 test('small barebones moves between comparable runs are not flagged', () => {
   const t = trendSeries([run('A', { day: '2026-11-01' }), run('B', { day: '2026-11-03' })], 'apps', [RUN3]);
   assert.equal(t.steps[0].changes.length, 0);
   assert.equal(t.steps[0].comparable.gap, true);
   assert.deepEqual(t.notes, []);
   assert.ok(t.decay.every((d) => !d.rising));
+});
+
+test('trendExcludeChecks leaves those checks out of every quality point in the series', () => {
+  // Run B adds a q1 check that always passes, and fails q0; with q1 counted, barebones would jump.
+  const a = run('A', { day: '2026-11-05' });
+  const b = run('B', { day: '2026-11-11', extra: { checks: [{ id: 'q0', kind: 'improvement', passed: false }, { id: 'q1', kind: 'improvement', passed: true }] } });
+  const kept = trendSeries([a, b], 'apps', [RUN3]);
+  const dropped = trendSeries([a, b], 'apps', [{ ...RUN3, trendExcludeChecks: ['Q1'] }]);
+  assert.equal(kept.points[1].arms.barebones.all.qualityRate, 0.5);
+  assert.equal(dropped.points[1].arms.barebones.all.qualityRate, 0);
+  assert.equal(dropped.points[1].scenarios.calc.qualityRate, 0);
+  assert.equal(dropped.points[0].arms.barebones.all.qualityRate, 0.5, 'the earlier run has no q1, so it is unchanged');
+  assert.deepEqual(dropped.qualityExcludedChecks, ['q1']);
+  assert.deepEqual(kept.qualityExcludedChecks, []);
 });
 
 test('a scoring version change with no changelog entry still breaks the line', () => {

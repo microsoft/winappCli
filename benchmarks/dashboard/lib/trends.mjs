@@ -5,13 +5,33 @@ import { BASE_ARM, SKILLS_ARM } from './aggregate.mjs';
 // If barebones (the control) moves more than this between comparable runs, something other
 // than the skills changed. Also used to flag apps that get easier for barebones over time.
 export const CONTROL_SHIFT = 0.05;
+// Per app, barebones swung 5 to 11 points between run 2 and run 3 with 7 to 9 trials per app,
+// so an app is flagged only above that.
+export const APP_SHIFT = 0.12;
 
 const RATE_KEYS = ['qualityRate', 'packagingRate', 'reqRate', 'passRate'];
 const day = (iso) => (iso ? iso.slice(0, 10) : '');
 
-function pick(m) {
+function pick(m, exclude = new Set()) {
   const out = { valid: m.valid, total: m.total };
   for (const k of RATE_KEYS) out[k] = m[k];
+  if (exclude.size && m.qualityByCheck) {
+    let met = 0, total = 0;
+    for (const [id, v] of Object.entries(m.qualityByCheck)) {
+      if (exclude.has(id)) continue;
+      met += v.met;
+      total += v.total;
+    }
+    out.qualityRate = total ? met / total : null;
+  }
+  return out;
+}
+
+// Checks to leave out of every quality point in a series: the `trendExcludeChecks` of each
+// method change that falls between two of its points (for example checks the earlier runs rarely measured).
+export function trendExcludedChecks(stepChanges) {
+  const out = new Set();
+  for (const changes of stepChanges) for (const c of changes) for (const id of c.trendExcludeChecks ?? []) out.add(String(id).toLowerCase());
   return out;
 }
 
@@ -50,13 +70,13 @@ export function changesBetween(prev, cur, benchmark, methodChanges) {
   return out;
 }
 
-function point(entry, b) {
+function point(entry, b, exclude = new Set()) {
   const arms = {};
   for (const arm of b.arms) {
     const h = b.headline[arm];
     const byModel = {};
-    for (const [m, v] of Object.entries(h.byModel)) byModel[m] = pick(v);
-    arms[arm] = { all: pick(h.all), byModel };
+    for (const [m, v] of Object.entries(h.byModel)) byModel[m] = pick(v, exclude);
+    arms[arm] = { all: pick(h.all, exclude), byModel };
   }
   const gapOf = (w, o) => {
     const out = {};
@@ -66,7 +86,7 @@ function point(entry, b) {
   const gap = { all: gapOf(arms[SKILLS_ARM]?.all, arms[BASE_ARM]?.all), byModel: {} };
   for (const m of b.models) gap.byModel[m] = gapOf(arms[SKILLS_ARM]?.byModel[m], arms[BASE_ARM]?.byModel[m]);
   const scenarios = {};
-  for (const s of b.perScenario) if (s.cells[BASE_ARM]) scenarios[s.scenario] = pick(s.cells[BASE_ARM].all);
+  for (const s of b.perScenario) if (s.cells[BASE_ARM]) scenarios[s.scenario] = pick(s.cells[BASE_ARM].all, exclude);
   return {
     id: entry.id,
     name: entry.label ?? entry.id,
@@ -86,11 +106,14 @@ function point(entry, b) {
 export function trendSeries(entries, benchmark, methodChanges = []) {
   const withB = entries.filter((e) => e.benchmarks[benchmark])
     .sort((a, b) => (a.benchmarks[benchmark].firstStartedAt ?? '').localeCompare(b.benchmarks[benchmark].firstStartedAt ?? ''));
-  const points = withB.map((e) => point(e, e.benchmarks[benchmark]));
+  const stepChanges = [];
+  for (let i = 1; i < withB.length; i++) stepChanges.push(changesBetween(withB[i - 1], withB[i], benchmark, methodChanges));
+  const excluded = trendExcludedChecks(stepChanges);
+  const points = withB.map((e) => point(e, e.benchmarks[benchmark], excluded));
   const arms = [...new Set(points.flatMap((p) => Object.keys(p.arms)))];
   const steps = [];
   for (let i = 1; i < withB.length; i++) {
-    const changes = changesBetween(withB[i - 1], withB[i], benchmark, methodChanges);
+    const changes = stepChanges[i - 1];
     const comparable = {};
     for (const arm of arms) comparable[arm] = changes.every((c) => comparableFor(c, arm));
     comparable.gap = comparable[BASE_ARM] !== false && comparable[SKILLS_ARM] !== false;
@@ -118,10 +141,10 @@ export function trendSeries(entries, benchmark, methodChanges = []) {
       const a = points[i].scenarios[name]?.[decayKey], b = points[i + 1].scenarios[name]?.[decayKey];
       if (a != null && b != null) rise += b - a;
     });
-    return { scenario: name, metric: decayKey, values: points.map((p) => p.scenarios[name] ?? null), rise, rising: rise > CONTROL_SHIFT };
+    return { scenario: name, metric: decayKey, values: points.map((p) => p.scenarios[name] ?? null), rise, rising: rise > APP_SHIFT };
   });
 
-  return { benchmark, points, steps, notes, decay };
+  return { benchmark, points, steps, notes, decay, qualityExcludedChecks: [...excluded].sort() };
 }
 
 // Dev runs and releases are separate series (#1182: the release trend uses releases only).

@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildTrends, CONTROL_SHIFT } from './lib/trends.mjs';
+import { buildTrends, CONTROL_SHIFT, APP_SHIFT } from './lib/trends.mjs';
 import { aggregateRelease, compareEntries, ACTIVATION_MIN_RATE, BASE_ARM, SKILLS_ARM, OUTLIER_RULES, SANITY_PASS_RATE } from './lib/aggregate.mjs';
 import { loadData } from './lib/load.mjs';
 
@@ -63,7 +63,7 @@ export function buildSiteData(sources, { rawDataUrl = DEFAULT_RAW_DATA_URL, now 
   return {
     generatedAt: now.toISOString(),
     rawDataUrl,
-    rules: { sanityPassRate: SANITY_PASS_RATE, baseArm: BASE_ARM, skillsArm: SKILLS_ARM, controlShift: CONTROL_SHIFT, activationMinRate: ACTIVATION_MIN_RATE, ...OUTLIER_RULES },
+    rules: { sanityPassRate: SANITY_PASS_RATE, baseArm: BASE_ARM, skillsArm: SKILLS_ARM, controlShift: CONTROL_SHIFT, appShift: APP_SHIFT, activationMinRate: ACTIVATION_MIN_RATE, ...OUTLIER_RULES },
     warnings,
     releases: out,
     methodChanges,

@@ -169,6 +169,8 @@ export function metrics(trials) {
   const passed = valid.filter((t) => t.passed).length;
   let qualityMet = 0, qualityTotal = 0, reqMet = 0, reqTotal = 0, impMet = 0, impTotal = 0;
   let packMet = 0, packTotal = 0, allMet = 0, allTotal = 0;
+  // Per check, so trends can leave out checks that earlier runs rarely measured.
+  const qualityByCheck = {};
   for (const t of valid) {
     impMet += t.improvements?.met ?? 0;
     impTotal += t.improvements?.total ?? 0;
@@ -185,6 +187,10 @@ export function metrics(trials) {
         } else {
           qualityTotal++;
           if (checkPassed(c)) qualityMet++;
+          const id = String(c.id).toLowerCase();
+          qualityByCheck[id] ??= { met: 0, total: 0 };
+          qualityByCheck[id].total++;
+          if (checkPassed(c)) qualityByCheck[id].met++;
         }
       }
     }
@@ -219,6 +225,7 @@ export function metrics(trials) {
     qualityTotal,
     // Quality checks without packaging; qualityAll* includes packaging.
     qualityRate: ratio(qualityMet, qualityTotal),
+    qualityByCheck,
     qualityAllMet: allMet,
     qualityAllTotal: allTotal,
     qualityAllRate: ratio(allMet, allTotal),
