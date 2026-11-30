@@ -581,7 +581,9 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
         var result = await OffDeploymentCallbackAsync(pm.RegisterPackageAsync(
             manifestUri,
             null,
-            DeploymentOptions.DevelopmentMode | DeploymentOptions.ForceApplicationShutdown
+            DeploymentOptions.DevelopmentMode |
+            DeploymentOptions.ForceApplicationShutdown |
+            DeploymentOptions.ForceUpdateFromAnyVersion
         ).AsTask(cancellationToken));
         return new DeploymentOutcome(result.IsRegistered, result.ErrorText, result.ExtendedErrorCode?.HResult);
     }

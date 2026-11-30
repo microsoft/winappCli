@@ -2692,7 +2692,8 @@ internal partial class MsixService
             {
                 try
                 {
-                    var previous = AppxManifestDocument.Parse(Encoding.UTF8.GetString(previousManifestBytes));
+                    using var snapshot = new MemoryStream(previousManifestBytes, writable: false);
+                    var previous = AppxManifestDocument.Load(snapshot);
                     if (string.Equals(previous.IdentityName, packageName, StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(previous.IdentityPublisher, publisher, StringComparison.OrdinalIgnoreCase))
                     {
@@ -2702,10 +2703,16 @@ internal partial class MsixService
                 }
                 catch (Exception restoreError)
                 {
-                    throw new InvalidOperationException(
-                        $"{registrationError.Message} winapp did not unregister the existing package, but could not restore the previous manifest: " +
-                        $"{restoreError.Message}. Check the layout before launching the previous version.",
-                        new AggregateException(registrationError, restoreError));
+                    var message = "winapp did not unregister the existing package, but could not restore the previous manifest: " +
+                        $"{restoreError.Message}. Check the layout before launching the previous version.";
+
+                    if (registrationError is not OperationCanceledException)
+                    {
+                        throw new InvalidOperationException($"{registrationError.Message} {message}",
+                            new AggregateException(registrationError, restoreError));
+                    }
+
+                    taskContext.AddStatusMessage($"{UiSymbols.Warning} {message}");
                 }
             }
 
@@ -2735,7 +2742,7 @@ internal partial class MsixService
 
             taskContext.AddDebugMessage($"{UiSymbols.Check} Package registered successfully");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new InvalidOperationException($"Failed to register package: {ex.Message}", ex);
         }

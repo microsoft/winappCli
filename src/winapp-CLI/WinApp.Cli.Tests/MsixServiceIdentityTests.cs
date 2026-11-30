@@ -2508,9 +2508,10 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     [TestMethod]
-    [DataRow(false, DisplayName = "raw manifest")]
-    [DataRow(true, DisplayName = "MSBuild manifest")]
-    public async Task AddLooseLayoutIdentityAsync_FailedUpdate_DoesNotRemoveExistingRegistration(bool msbuild)
+    [DataRow(false, false, DisplayName = "raw manifest")]
+    [DataRow(true, false, DisplayName = "MSBuild manifest")]
+    [DataRow(true, true, DisplayName = "MSBuild manifest with a UTF-8 BOM")]
+    public async Task AddLooseLayoutIdentityAsync_FailedUpdate_DoesNotRemoveExistingRegistration(bool msbuild, bool hasBom)
     {
         var srcDir = _tempDirectory.CreateSubdirectory("update-source");
         var output = _tempDirectory.CreateSubdirectory("registered-layout");
@@ -2519,7 +2520,9 @@ public class MsixServiceIdentityTests : BaseCommandTests
         var newManifest = previousManifest.Replace("Version=\"1.0.0.0\"", "Version=\"1.0.0.1\"");
         await File.WriteAllTextAsync(sourceManifest.FullName, newManifest, TestContext.CancellationToken);
         await File.WriteAllTextAsync(Path.Join(srcDir.FullName, "TestApp.exe"), "old executable", TestContext.CancellationToken);
-        await File.WriteAllTextAsync(Path.Join(output.FullName, "appxmanifest.xml"), previousManifest, TestContext.CancellationToken);
+        var layoutManifestPath = Path.Join(output.FullName, "appxmanifest.xml");
+        await File.WriteAllTextAsync(layoutManifestPath, previousManifest, new UTF8Encoding(hasBom), TestContext.CancellationToken);
+        var previousManifestBytes = await File.ReadAllBytesAsync(layoutManifestPath, TestContext.CancellationToken);
 
         _fakeRegistration.FakeDevPackages =
             [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0",
@@ -2536,9 +2539,32 @@ public class MsixServiceIdentityTests : BaseCommandTests
         Assert.Contains("did not unregister", error.Message);
         Assert.IsEmpty(_fakeRegistration.UnregisterCalls);
         Assert.IsEmpty(_fakeRegistration.UnregisterByFullNameCalls);
-        Assert.AreEqual(previousManifest,
-            await File.ReadAllTextAsync(Path.Join(output.FullName, "appxmanifest.xml"), TestContext.CancellationToken),
+        Assert.AreSequenceEqual(previousManifestBytes,
+            await File.ReadAllBytesAsync(layoutManifestPath, TestContext.CancellationToken),
             "The loose-layout manifest previously serving the registered app must be restored on failure.");
+    }
+
+    [TestMethod]
+    public async Task AddLooseLayoutIdentityAsync_CancelledUpdate_PropagatesCancellationWhenRestoreFails()
+    {
+        var srcDir = _tempDirectory.CreateSubdirectory("cancelled-update-source");
+        var output = _tempDirectory.CreateSubdirectory("registered-layout");
+        var sourceManifest = new FileInfo(Path.Join(srcDir.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(sourceManifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(srcDir.FullName, "TestApp.exe"), "exe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(output.FullName, "appxmanifest.xml"), "<Package", TestContext.CancellationToken);
+        _fakeRegistration.FakeDevPackages =
+            [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0",
+                output.FullName, IsDevelopmentMode: true, Publisher: "CN=TestPublisher")];
+        var cancellation = new OperationCanceledException(new CancellationToken(canceled: true));
+        _fakeRegistration.RegisterLooseLayoutThrows = cancellation;
+
+        var error = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
+            _msixService.AddLooseLayoutIdentityAsync(sourceManifest, srcDir, output, TestTaskContext,
+                selfContained: true, cancellationToken: TestContext.CancellationToken));
+
+        Assert.AreSame(cancellation, error);
+        Assert.IsEmpty(_fakeRegistration.UnregisterByFullNameCalls);
     }
 
     [TestMethod]
