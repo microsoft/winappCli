@@ -582,6 +582,7 @@ body.tc-narrow:not(.tc-open) .tcol-body { display: none; }
 button.ico, a.ico { padding: 3px 6px; }
 .ov-title-row { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .ov-title-row .ov-title { min-width: 0; }
+.repo-tag { flex: none; font-size: var(--t-meta); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; line-height: 16px; white-space: nowrap; }
 .ov-title-row a.ico { border-color: transparent; color: var(--muted); }
 .ov-title-row a.ico:hover { color: var(--fg); }
 
@@ -883,6 +884,9 @@ body.narrow header.top { flex-wrap: wrap; row-gap: var(--s2); gap: var(--s2); }
 <script>
 const params = new URLSearchParams(location.search);
 const REPO = params.get("repo");
+// Several repos in one board (?repos=a,b); REPO is the first, which owns settings and sync.
+const REPOS = (params.get("repos") || REPO || "").split(",").filter(Boolean);
+const MULTI = REPOS.length > 1;
 const TOKEN = params.get("t");
 const $ = (id) => document.getElementById(id);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -1034,10 +1038,17 @@ function toast(text) {
 }
 
 async function post(path, body) {
-  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-PR-Board-Token": TOKEN }, body: JSON.stringify({ repo: REPO, ...body }) });
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-PR-Board-Token": TOKEN }, body: JSON.stringify({ repo: bodyRepo(body), ...body }) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
   return data;
+}
+// A board-wide action goes to every repo shown (the one filtered to, if any). Counts in the answers add up.
+async function postAll(path, body) {
+  const out = await Promise.all((repoFilter ? [repoFilter] : REPOS).map((r) => post(path, { ...body, repo: r })));
+  if (out.length === 1) return out[0];
+  const sum = (k) => out.reduce((n, o) => n + (Number(o?.[k]) || 0), 0);
+  return { ...out[0], tracked: sum("tracked"), count: sum("count") };
 }
 
 const DONE_TOAST = { "load-review": "Asked the session for its pr-review details", review: "Asked the agent for a review", post: "Asked the agent to post the draft", ship: "Asked the agent to ship it", summarize: "Asked the agent for a summary", explain: "Asked the agent to explain it", "post-findings": "Asked the agent to post the review", "open-chat": "Asked the agent to open the chat", reset: "Agent status reset" };
@@ -1105,7 +1116,7 @@ function sinceLine(c) {
   return `<span class="since">for ${esc(dur(s.since))}</span>`;
 }
 
-const cardsOf = () => snap?.cards || [];
+const cardsOf = () => (snap?.cards || []).filter(inRepoFilter);
 // A short SHA a session wrote ("03aab4ec") is the same commit as the full one it starts.
 const sameSha = (a, b) => { const x = String(a || "").toLowerCase(), y = String(b || "").toLowerCase(); return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 7 && (x.startsWith(y) || y.startsWith(x)))); };
 const current = () => cardsOf().find((c) => c.number === selected) || issuesOf().find((c) => c.number === selected) || null;
@@ -1332,7 +1343,7 @@ async function loadGitHubView(kind, n, force = false) {
   if (cur?.data && !force && Date.now() - cur.at < 4 * 60_000) return;
   ghViews.set(key, { ...(cur || {}), loading: true });
   try {
-    const res = await fetch(`/api/github?repo=${encodeURIComponent(REPO)}&kind=${kind}&n=${n}${force ? "&force=1" : ""}`);
+    const res = await fetch(`/api/github?repo=${encodeURIComponent(repoFor(kind, n))}&kind=${kind}&n=${n}${force ? "&force=1" : ""}`);
     const data = await res.json();
     ghViews.set(key, res.ok ? { data, at: Date.now() } : { error: data.error || "HTTP " + res.status, data: cur?.data, at: cur?.at });
   } catch (e) { ghViews.set(key, { error: e.message, data: cur?.data, at: cur?.at }); }
@@ -1689,7 +1700,7 @@ async function loadPrFiles(c, force = false) {
   if (cur?.loading || (cur?.data && cur.head === c.headSha && !force)) return;
   prFiles.set(c.number, { ...(cur || {}), loading: true });
   try {
-    const res = await fetch(`/api/pr-files?repo=${encodeURIComponent(REPO)}&pr=${c.number}${force ? "&force=1" : ""}`);
+    const res = await fetch(`/api/pr-files?repo=${encodeURIComponent(repoOf(c))}&pr=${c.number}${force ? "&force=1" : ""}`);
     const data = await res.json();
     prFiles.set(c.number, res.ok ? { data, head: c.headSha } : { error: data.error || "HTTP " + res.status });
   } catch (e) { prFiles.set(c.number, { error: e.message }); }
@@ -1721,7 +1732,7 @@ async function loadCodeRefs(c, force = false) {
   if (cur?.loading || (cur?.data && cur.key === c.updatedAt && !force)) return;
   codeRefs.set(c.number, { ...(cur || {}), loading: true });
   try {
-    const res = await fetch(`/api/code-refs?repo=${encodeURIComponent(REPO)}&issue=${c.number}${force ? "&force=1" : ""}`);
+    const res = await fetch(`/api/code-refs?repo=${encodeURIComponent(repoOf(c))}&issue=${c.number}${force ? "&force=1" : ""}`);
     const data = await res.json();
     codeRefs.set(c.number, res.ok ? { data, key: c.updatedAt } : { error: data.error || "HTTP " + res.status, key: c.updatedAt });
   } catch (e) { codeRefs.set(c.number, { error: e.message, key: c.updatedAt }); }
@@ -1812,7 +1823,7 @@ async function loadTry(c) {
   const cur = tryStates.get(c.number) || {};
   tryStates.set(c.number, { ...cur, loading: true });
   try {
-    const res = await fetch(`/api/try?repo=${encodeURIComponent(REPO)}&pr=${c.number}`);
+    const res = await fetch(`/api/try?repo=${encodeURIComponent(repoOf(c))}&pr=${c.number}`);
     const data = await res.json();
     tryStates.set(c.number, res.ok ? { data } : { error: data.error || "HTTP " + res.status });
   } catch (e) { tryStates.set(c.number, { error: e.message }); }
@@ -1849,7 +1860,7 @@ function tryTabHtml(c) {
 
 // ---- See it: before and after, as screenshots, videos or terminal output ----
 const seeModes = new Map(); // "pr:index" -> "side" | "slider"
-const mediaUrl = (c, f) => `/api/media?repo=${encodeURIComponent(REPO)}&pr=${c.number}&f=${encodeURIComponent(f)}`;
+const mediaUrl = (c, f) => `/api/media?repo=${encodeURIComponent(repoOf(c))}&pr=${c.number}&f=${encodeURIComponent(f)}`;
 const isVideo = (f) => /\.(mp4|webm)$/i.test(f || "");
 function mediaEl(c, f, label) {
   return isVideo(f) ? `<video controls preload="metadata" src="${esc(mediaUrl(c, f))}" aria-label="${esc(label)}"></video>` : `<img src="${esc(mediaUrl(c, f))}" alt="${esc(label)}" loading="lazy">`;
@@ -1905,7 +1916,7 @@ async function loadDraft(c) {
   if (drafts.has(k) || loadDraft.busy?.has(k)) return;
   (loadDraft.busy ??= new Set()).add(k);
   try {
-    const res = await fetch(`/api/draft?repo=${encodeURIComponent(REPO)}&pr=${c.number}`);
+    const res = await fetch(`/api/draft?repo=${encodeURIComponent(repoOf(c))}&pr=${c.number}`);
     const data = await res.json();
     drafts.set(k, res.ok ? data : { error: data.error || "Couldn't load the draft" });
   } catch (e) { drafts.set(k, { error: e.message }); }
@@ -1919,7 +1930,7 @@ async function loadDetail(c, { force = false } = {}) {
   if (cur && !force && cur.updatedAt === (c.updatedAt || c.mergedAt)) return;
   details.set(c.number, { loading: true, updatedAt: c.updatedAt || c.mergedAt });
   try {
-    const res = await fetch(`/api/detail?repo=${encodeURIComponent(REPO)}&pr=${c.number}`);
+    const res = await fetch(`/api/detail?repo=${encodeURIComponent(repoOf(c))}&pr=${c.number}`);
     const data = await res.json();
     details.set(c.number, res.ok ? { data, updatedAt: c.updatedAt || c.mergedAt } : { error: data.error || "HTTP " + res.status, updatedAt: c.updatedAt || c.mergedAt });
   } catch (e) { details.set(c.number, { error: e.message }); }
@@ -1944,7 +1955,7 @@ async function loadBranch(n, force = false) {
   if (cur?.data && !force && Date.now() - cur.at < 60_000) return;
   branchViews.set(n, { ...(cur || {}), loading: true });
   try {
-    const res = await fetch(`/api/branch?repo=${encodeURIComponent(REPO)}&issue=${n}${force ? "&force=1" : ""}`);
+    const res = await fetch(`/api/branch?repo=${encodeURIComponent(repoFor("issue", n))}&issue=${n}${force ? "&force=1" : ""}`);
     const data = await res.json();
     branchViews.set(n, res.ok ? { data, at: Date.now() } : { error: data.error || "HTTP " + res.status, data: cur?.data, at: cur?.at });
   } catch (e) { branchViews.set(n, { error: e.message, data: cur?.data, at: cur?.at }); }
@@ -2522,7 +2533,7 @@ function yourMoveBox(items) {
     const q = b.question ? `<div class="ov-ask-inline"><input data-pr="${c.number}" data-kind="${kind}" placeholder="Or type an answer…" aria-label="Answer for #${c.number}" value="${esc(answers.get(c.number) || "")}"><button data-act="answer-text" data-pr="${c.number}">Send</button><button class="quiet" data-act="dismiss" data-pr="${c.number}" title="Hide this question on the board. It doesn't answer the session.">Dismiss</button></div>` : "";
     return `<article class="ym-card st-${b.st}" role="listitem">
       <div class="ym-h">${ballGlyph(b)}<span class="ym-kind">${esc(BALL[b.st].label)}</span>${isWorking(c) && b.st !== "agent" ? `<span class="row-hint">the agent is also working</span>` : ""}<span class="sp"></span>${agePill(b)}</div>
-      <div class="ym-t">${isUnread(c) ? '<span class="unread-dot" aria-label="Unread"></span>' : ""}${typeTag(c)}<button class="ov-title" data-act="open-item" data-kind="${kind}" data-pr="${c.number}" title="${esc(c.title)}">      ${esc(c.title)}</button>${issueChips(c)}${replyMarks(c)}</div>
+      <div class="ym-t">${isUnread(c) ? '<span class="unread-dot" aria-label="Unread"></span>' : ""}${repoTag(c)}${typeTag(c)}<button class="ov-title" data-act="open-item" data-kind="${kind}" data-pr="${c.number}" title="${esc(c.title)}">      ${esc(c.title)}</button>${issueChips(c)}${replyMarks(c)}</div>
       <div class="ym-ask">${esc(b.ask)}</div>
       ${whatChangedLine(c)}
       ${q}
@@ -2619,7 +2630,7 @@ function ovRow(c, sec) {
   return `<div class="ov-row r2${mine ? " mine" : ""} st-${b.st}${isUnread(c) ? " unread" : ""}" role="listitem">
     <span class="rail">${ballGlyph(b)}</span>
     <div class="ov-main">
-      <div class="ov-title-row">${isUnread(c) ? `<span class="unread-dot" aria-label="Unread"></span>` : ""}${typeTag(c)}<button class="ov-title" data-act="open-item" data-kind="${kind}" data-pr="${c.number}" title="${esc(c.title)}">${pin}${esc(c.title)}</button>${issueChips(c)}${replyMarks(c)}${isWorking(c) && b.st !== "agent" && !mine ? spinner("Agent working on something here") : ""}${browserLink(c)}</div>
+      <div class="ov-title-row">${isUnread(c) ? `<span class="unread-dot" aria-label="Unread"></span>` : ""}${repoTag(c)}${typeTag(c)}<button class="ov-title" data-act="open-item" data-kind="${kind}" data-pr="${c.number}" title="${esc(c.title)}">${pin}${esc(c.title)}</button>${issueChips(c)}${replyMarks(c)}${isWorking(c) && b.st !== "agent" && !mine ? spinner("Agent working on something here") : ""}${browserLink(c)}</div>
       <div class="ask">${lead}${esc(b.ask)}${b.then ? ` <span class="row-hint">· ${esc(b.then)}</span>` : ""}${mine && isWorking(c) ? ` <span class="row-hint">· the agent is also working on it</span>` : ""}${hintHtml(c)}</div>
       ${whatChangedLine(c)}
     </div>
@@ -2689,7 +2700,15 @@ document.addEventListener("toggle", (e) => {
 const changes = new Map(); // pr -> { loading } | { data } | { error }
 let stickBottom = false; // after you send, the next render scrolls the thread to the bottom
 
-const issuesOf = () => snap?.issues || [];
+const issuesOf = () => (snap?.issues || []).filter(inRepoFilter);
+// The repo an item belongs to (an item the filter hides still has one), and the repo a POST body is about.
+const repoFor = (kind, n) => ((kind === "issue" ? snap?.issues : snap?.cards) || []).find((c) => c.number === Number(n))?.repo || REPO;
+const repoOf = (c) => c?.repo || REPO;
+const bodyRepo = (b) => b.kind === "issue" ? repoFor("issue", b.pr ?? b.number ?? b.issue) : b.pr != null ? repoFor("pr", b.pr) : b.issue != null ? repoFor("issue", b.issue) : REPO;
+let repoFilter = MULTI ? store.get("prb-repo-filter") || "" : "";
+if (repoFilter && !REPOS.includes(repoFilter)) repoFilter = "";
+function inRepoFilter(c) { return !repoFilter || c.repo === repoFilter; }
+const repoTag = (c) => MULTI ? `<span class="repo-tag" title="${esc(repoOf(c))}">${esc(repoOf(c).split("/")[1])}</span>` : "";
 const itemOf = (kind, n) => (kind === "issue" ? issuesOf() : cardsOf()).find((c) => c.number === n) || null;
 
 // The PR state of an issue: No PR, Draft PR #n, PR #n open, Merged #n. Opens the PR when it's on the board.
@@ -2926,7 +2945,7 @@ async function loadChanges(n) {
   changes.set(n, { loading: true });
   render(true);
   try {
-    const res = await fetch(`/api/changes?repo=${encodeURIComponent(REPO)}&pr=${n}`);
+    const res = await fetch(`/api/changes?repo=${encodeURIComponent(repoFor("pr", n))}&pr=${n}`);
     const data = await res.json();
     changes.set(n, res.ok ? { data } : { error: data.error || "HTTP " + res.status });
     if (res.ok && data.base && data.base !== data.head && data.commits.length) await post("/api/action", { pr: n, action: "explain-changes" }).catch(() => {});
@@ -2939,7 +2958,7 @@ function renderOverview() {
   const scroll = el.scrollTop;
   for (const inp of el.querySelectorAll(".ov-ask input, .ov-ask-inline input")) answers.set(Number(inp.dataset.pr), inp.value);
   const f = document.activeElement?.closest?.("#overview [data-act], #overview input, #overview select");
-  const fk = f ? [f.tagName, f.dataset.act || "", f.dataset.pr || "", f.dataset.answer || "", f.dataset.enable || ""].join("|") : null;
+  const fk = f ? [f.tagName === "SELECT" ? "SELECT#" + f.id : f.tagName, f.dataset.act || "", f.dataset.pr || "", f.dataset.answer || "", f.dataset.enable || ""].join("|") : null;
   const cards = cardsOf();
   const unreadN = allItems().filter(isUnread).length;
   if (!unreadN && unreadOnly && !allItems().some(isReplying)) unreadOnly = false;
@@ -2956,7 +2975,7 @@ function renderOverview() {
   const { rows: secRows, merged } = sectionRows(keep);
   el.innerHTML = `<div class="ov-inner">
     <div class="ov-bar"><nav class="ov-jump" aria-label="Filter by whose move it is">${unreadN || unreadOnly ? `<button class="unread-chip${unreadOnly ? " on" : ""}" data-act="unread-only" aria-pressed="${unreadOnly}" title="${unreadOnly ? "Show everything again" : "Show only items with a reply you haven't read, or one still being written"}"><span class="unread-dot" aria-hidden="true"></span>Unread <span class="n">${unreadN}</span></button>${unreadN ? `<button class="quiet" data-act="mark-all-read">Mark all read</button>` : ""}` : ""}${GROUPS.filter(([id]) => gCount[id] || ballFilter === id).map(([id, label]) => `<button class="state-chip${ballFilter === id ? " on" : ""}" data-act="ball-filter" data-g="${id}" aria-pressed="${ballFilter === id}" ${id === "watching" ? 'title="PRs Agent merge is watching: it addresses reviews, fixes CI and resolves conflicts as they come in"' : ""}>${id === "watching" ? `<span class="g g-watch">${icon("eye", "sm")}</span>` : ballGlyph({ st: glyphFor[id] })}${esc(label)} <span class="n">${gCount[id]}</span></button>`).join("")}</nav>
-      <span class="right"><label for="ovSort">Sort</label><select id="ovSort">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${k === sortBy ? "selected" : ""}>${l}</option>`).join("")}</select></span></div>
+      <span class="right">${MULTI ? `<label for="ovRepo">Repo</label><select id="ovRepo"><option value="">All repos</option>${REPOS.map((r) => `<option value="${esc(r)}" ${r === repoFilter ? "selected" : ""}>${esc(r.split("/")[1])}</option>`).join("")}</select>` : ""}<label for="ovSort">Sort</label><select id="ovSort">${Object.entries(SORTS).map(([k, [l]]) => `<option value="${k}" ${k === sortBy ? "selected" : ""}>${l}</option>`).join("")}</select></span></div>
     ${ballFilter || unreadOnly ? "" : yourMoveBox(yourMove)}
     ${SECTIONS.map(([id, title, hint, cols], i) => {
       const rows = secRows[i];
@@ -2972,7 +2991,7 @@ function renderOverview() {
   el.scrollTop = scroll;
   if (fk) {
     const [tag, act, pr, ans, en] = fk.split("|");
-    const sel = tag === "SELECT" ? "#ovSort" : tag === "INPUT" ? `.ov-ask-inline input[data-pr="${pr}"]` : `[data-act="${act}"]${pr ? `[data-pr="${pr}"]` : ""}${ans ? `[data-answer="${CSS.escape(ans)}"]` : ""}${en ? `[data-enable="${en}"]` : ""}`;
+    const sel = tag.startsWith("SELECT") ? "#" + (tag.split("#")[1] || "ovSort") : tag === "INPUT" ? `.ov-ask-inline input[data-pr="${pr}"]` : `[data-act="${act}"]${pr ? `[data-pr="${pr}"]` : ""}${ans ? `[data-answer="${CSS.escape(ans)}"]` : ""}${en ? `[data-enable="${en}"]` : ""}`;
     const t = el.querySelector(sel);
     if (t) { t.focus(); if (tag === "INPUT") t.setSelectionRange(t.value.length, t.value.length); }
   }
@@ -3087,7 +3106,7 @@ function renderAutoPanel() {
   </aside>`;
 }
 async function saveAuto(patch) {
-  try { await post("/api/settings", { settings: patch }); } catch (e) { toast("Couldn't save: " + e.message); }
+  try { await Promise.all(REPOS.map((r) => post("/api/settings", { settings: patch, repo: r }))); } catch (e) { toast("Couldn't save: " + e.message); }
 }
 
 function renderSyncInfo() {
@@ -3103,15 +3122,16 @@ function renderSyncInfo() {
 }
 
 async function requestSync() {
-  try { const r = await post("/api/sync", {}); toast(`Asked the agent to sync ${r.tracked} PR${r.tracked === 1 ? "" : "s"}`); }
+  try { const r = await postAll("/api/sync", {}); toast(`Asked the agent to sync ${r.tracked} PR${r.tracked === 1 ? "" : "s"}`); }
   catch (e) { toast("Couldn't start a sync: " + e.message); }
 }
 
 function render(force = false) {
   if (!snap) return;
   $("repo").textContent = snap.repo;
-  $("banner").hidden = !snap.error;
+  $("banner").hidden = !snap.error && !collisions.length;
   if (snap.error) $("banner").innerHTML = `${icon("alert")}<span>${esc(snap.error.message)}</span>`;
+  else if (collisions.length) $("banner").innerHTML = `${icon("alert")}<span>Not shown: ${esc(collisions.join(", "))}, because another repo here has an item with the same number. Open that repo's board on its own to see it.</span>`;
   const cards = cardsOf();
   const open = cards.filter((c) => c.group !== "merged").length;
   $("meta").textContent = snap.loading && !snap.fetchedAt ? "Loading…" : `${open} open · ${cards.length - open} merged today · ${snap.loading ? "refreshing…" : "updated " + ago(snap.fetchedAt) + (ago(snap.fetchedAt) === "just now" ? "" : " ago")}` + (snap.viewer ? ` · @${snap.viewer}` : "");
@@ -3227,7 +3247,7 @@ async function loadMerge(keepError = false) {
   const n = mergeDlg?.pr;
   if (!n) return;
   try {
-    const res = await fetch(`/api/merge-info?repo=${encodeURIComponent(REPO)}&n=${n}`);
+    const res = await fetch(`/api/merge-info?repo=${encodeURIComponent(repoFor("pr", n))}&n=${n}`);
     const d = await res.json();
     if (!res.ok) throw new Error(d.error || res.statusText);
     if (mergeDlg?.pr === n) Object.assign(mergeDlg, { info: d, loading: false }, keepError ? {} : { error: null });
@@ -3352,7 +3372,7 @@ document.addEventListener("click", (e) => {
     return select(rowPr, { focus: false });
   }
   if (a === "unread-only") { unreadOnly = !unreadOnly; return render(); }
-  if (a === "mark-all-read") return post("/api/seen", { all: true }).then(() => toast("Marked everything as read")).catch((err) => toast("Couldn't do that: " + err.message));
+  if (a === "mark-all-read") return postAll("/api/seen", { all: true }).then(() => toast("Marked everything as read")).catch((err) => toast("Couldn't do that: " + err.message));
   if (a === "mark-read") { openMenu = null; const it = itemOf(el.dataset.kind || "pr", rowPr); if (!it) return; return post("/api/seen", { pr: rowPr, kind: el.dataset.kind || "pr" }).then(() => toast("Marked as read")).catch((err) => toast("Couldn't do that: " + err.message)); }
   if (a === "jump") { const s = document.getElementById("sec-" + el.dataset.sec); if (s) { s.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); s.querySelector(".ov-title")?.focus({ preventScroll: true }); } return; }
   if (a === "open-item") return openItem(el.dataset.kind || "pr", rowPr, el);
@@ -3553,6 +3573,7 @@ document.addEventListener("change", (e) => {
   const fid = e.target.dataset?.finding;
   if (fid && current()) { const cur = current(); cur.local.triage = { ...(cur.local.triage || {}), [fid]: { ...(cur.local.triage?.[fid] || {}), note: e.target.value } }; saveTriage(cur.number, fid, { note: e.target.value }); return; }
   if (e.target.id === "ovSort") { sortBy = e.target.value; store.set("prb-sort", sortBy); render(); }
+  if (e.target.id === "ovRepo") { repoFilter = e.target.value; store.set("prb-repo-filter", repoFilter); render(true); }
 });
 
 
@@ -3588,36 +3609,66 @@ $("sync").innerHTML = `${icon("reset", "sm")}Sync`;
 $("sync").dataset.act = "sync";
 $("toOverview").innerHTML = `${icon("chevLeft", "sm")}Overview`;
 new ResizeObserver(([entry]) => document.body.classList.toggle("ovnarrow", entry.contentRect.width < 900)).observe(document.body);
-$("refresh").addEventListener("click", async () => { try { await post("/api/refresh", {}); } catch (e) { toast("Couldn't refresh: " + e.message); } });
+$("refresh").addEventListener("click", async () => { try { await postAll("/api/refresh", {}); } catch (e) { toast("Couldn't refresh: " + e.message); } });
 $("sumAll").addEventListener("click", async () => {
-  try { const r = await post("/api/summarize-all", {}); toast(r.count ? `Asked the agent to summarize ${r.count} PR${r.count === 1 ? "" : "s"}` : "Every PR that needs you already has a summary"); }
+  try { const r = await postAll("/api/summarize-all", {}); toast(r.count ? `Asked the agent to summarize ${r.count} PR${r.count === 1 ? "" : "s"}` : "Every PR that needs you already has a summary"); }
   catch (e) { toast("Couldn't start summaries: " + e.message); }
 });
 
 // Ages and snoozes change with time, not just with data.
 setInterval(() => { if (document.visibilityState === "visible") render(); }, 60000);
 
-function connect() {
-  const es = new EventSource(`/events?repo=${encodeURIComponent(REPO)}`);
-  es.addEventListener("board", (ev) => {
-    snap = JSON.parse(ev.data);
-    streams.clear();
-    for (const [k, v] of Object.entries(snap.streams || {})) streams.set(k, v);
-    render();
-  });
-  es.addEventListener("stream", (ev) => {
-    const u = JSON.parse(ev.data);
-    const key = `${u.kind}:${u.number}`;
-    if (u.done) streams.delete(key); else streams.set(key, { text: u.text || "", step: u.step || "" });
-    const c = itemOf(u.kind, u.number);
-    for (const node of document.querySelectorAll(`[data-stream-key="${key}"]`)) {
-      const box = node.closest("#tScroll, #wsScroll") || node.parentElement;
-      const atBottom = box && box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-      node.innerHTML = streamInner(c, streams.get(key));
-      if (atBottom) box.scrollTop = box.scrollHeight;
+// One board can show several repos: one live connection per repo, merged into one list. Each item keeps its repo,
+// and every request about it goes to that repo. The primary repo (the first) owns settings and sync.
+const REPO_SNAPS = new Map();
+const collisions = [];
+function mergeSnaps() {
+  const parts = REPOS.map((r) => REPO_SNAPS.get(r)).filter(Boolean);
+  if (!parts.length) return null;
+  const primary = REPO_SNAPS.get(REPO) || parts[0];
+  const seen = new Set(), cards = [], issues = [];
+  collisions.length = 0;
+  for (const s of parts) {
+    for (const [list, out, kind] of [[s.cards || [], cards, "pr"], [s.issues || [], issues, "issue"]]) {
+      for (const c of list) {
+        // The board keys items by number. Two repos could share one; the second is left out and named in the banner.
+        const k = `${kind}:${c.number}`;
+        if (seen.has(k)) { collisions.push(`${s.repo}#${c.number}`); continue; }
+        seen.add(k);
+        out.push({ ...c, repo: s.repo });
+      }
     }
-  });
-  es.onerror = () => { $("meta").textContent = "Reconnecting…"; };
+  }
+  const errors = parts.filter((s) => s.error).map((s) => REPOS.length > 1 ? { ...s.error, message: `${s.repo}: ${s.error.message}` } : s.error);
+  const times = parts.map((s) => s.fetchedAt).filter(Boolean).sort();
+  return { ...primary, repo: REPOS.length > 1 ? REPOS.join(" + ") : primary.repo, cards, issues, error: errors[0] || null,
+    fetchedAt: times[0] || null, loading: parts.some((s) => s.loading) || parts.length < REPOS.length,
+    streams: Object.assign({}, ...parts.map((s) => s.streams || {})) };
+}
+function connect() {
+  for (const r of REPOS) {
+    const es = new EventSource(`/events?repo=${encodeURIComponent(r)}`);
+    es.addEventListener("board", (ev) => {
+      REPO_SNAPS.set(r, JSON.parse(ev.data));
+      snap = mergeSnaps();
+      streams.clear();
+      for (const [k, v] of Object.entries(snap.streams || {})) streams.set(k, v);
+      render();
+    });
+    es.addEventListener("stream", (ev) => {
+      const u = JSON.parse(ev.data);
+      const key = `${u.kind}:${u.number}`;
+      if (u.done) streams.delete(key); else streams.set(key, { text: u.text || "", step: u.step || "" });
+      const c = itemOf(u.kind, u.number);
+      for (const node of document.querySelectorAll(`[data-stream-key="${key}"]`)) {
+        const box = node.closest("#tScroll, #wsScroll") || node.parentElement;
+        const atBottom = box && box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        node.innerHTML = streamInner(c, streams.get(key));
+        if (atBottom) box.scrollTop = box.scrollHeight;
+      }
+    });
+    es.onerror = () => { $("meta").textContent = "Reconnecting…"; };
+  }
 }
 setInterval(() => { if (snap) render(); }, 30000);
 if (!REPO) { $("banner").hidden = false; $("banner").textContent = "No repo was given to this board."; }

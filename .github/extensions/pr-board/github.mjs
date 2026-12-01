@@ -1243,17 +1243,22 @@ export function computeReadiness(raw, local = {}, ctx = {}) {
 
     // Required CI: every required check green on this head. Missing required checks are pending, never a pass.
     const ctxs = (raw.commits.nodes[0]?.commit?.statusCheckRollup?.contexts?.nodes || []).map((c) => ({ name: c.name || c.context, state: c.__typename === "StatusContext" ? c.state : c.status === "COMPLETED" ? c.conclusion : c.status, url: c.detailsUrl || c.targetUrl || null, required: !!c.isRequired }));
-    const reqNames = [...new Set([...(raw.required || []), ...ctxs.filter((c) => c.required).map((c) => c.name)])];
-    if (!reqNames.length) gate("ci", "Required CI", raw.required === null ? "pending" : "pass", raw.required === null ? "Couldn't read the required checks" : "No required checks on this branch");
+    let reqNames = [...new Set([...(raw.required || []), ...ctxs.filter((c) => c.required).map((c) => c.name)])];
+    // A repo that marks no check required (win-dev-skills runs "Catalog check" and vally lint unmarked): every check
+    // on the head counts, except the CLA, which has its own state on the row.
+    const noneDeclared = !reqNames.length && raw.required !== null;
+    const ciLabel = noneDeclared ? "CI" : "Required CI";
+    if (noneDeclared) reqNames = [...new Set(ctxs.map((c) => c.name).filter((n) => n && !/^license\/cla$/i.test(n)))];
+    if (!reqNames.length) gate("ci", "Required CI", raw.required === null ? "pending" : "pass", raw.required === null ? "Couldn't read the required checks" : "No checks on this commit");
     else {
         const rows = reqNames.map((n) => ctxs.find((c) => c.name === n) || { name: n, state: "MISSING" });
         const bad = rows.filter((r) => !PASS_CHECK.has(r.state) && !SOFT_CHECK.has(r.state) && !PENDING.has(r.state) && r.state !== "MISSING");
         const wait = rows.filter((r) => PENDING.has(r.state) || r.state === "MISSING");
         const soft = rows.filter((r) => SOFT_CHECK.has(r.state));
-        if (bad.length) gate("ci", "Required CI", "fail", `${bad.map((r) => r.name).join(", ")} ${bad[0].state.toLowerCase().replace(/_/g, " ")}`, bad[0].url);
-        else if (wait.length) gate("ci", "Required CI", "pending", wait.map((r) => `${r.name} ${r.state === "MISSING" ? "hasn't started" : "is running"}`).join(", "), wait[0].url);
-        else if (soft.length) gate("ci", "Required CI", "pending", `${soft.map((r) => r.name).join(", ")} was ${soft[0].state.toLowerCase()}; check that's expected`, soft[0].url);
-        else gate("ci", "Required CI", "pass", `${rows.map((r) => r.name).join(", ")} passed on ${short(head)}`, rows[0].url);
+        if (bad.length) gate("ci", ciLabel, "fail", `${bad.map((r) => r.name).join(", ")} ${bad[0].state.toLowerCase().replace(/_/g, " ")}`, bad[0].url);
+        else if (wait.length) gate("ci", ciLabel, "pending", wait.map((r) => `${r.name} ${r.state === "MISSING" ? "hasn't started" : "is running"}`).join(", "), wait[0].url);
+        else if (soft.length) gate("ci", ciLabel, "pending", `${soft.map((r) => r.name).join(", ")} was ${soft[0].state.toLowerCase()}; check that's expected`, soft[0].url);
+        else gate("ci", ciLabel, "pass", `${noneDeclared ? "All checks" : rows.map((r) => r.name).join(", ")} passed on ${short(head)}${noneDeclared ? ` (${rows.map((r) => r.name).join(", ")}; the branch marks none required)` : ""}`, rows[0].url);
     }
 
     // Up to date: no conflicts. Unknown mergeability is not ready.

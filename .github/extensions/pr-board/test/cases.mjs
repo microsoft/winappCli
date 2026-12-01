@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as zlib from "node:zlib";
-import { HEAD, REPO } from "./fixtures/world.mjs";
+import { join } from "node:path";
+import { createWorld, HEAD, REPO } from "./fixtures/world.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const J = JSON.stringify;
@@ -348,6 +349,48 @@ export function register(test) {
         await sleep(300);
         assert.equal(state(ctx).prs["113"].thread.filter((m) => /CLA signed/.test(m.text)).length, 1, "the CLA-signed note was added more than once");
     }, { changesGitHub: true });
+
+    test("several repos: one board lists both with repo tags and a filter, sends each action to its own repo, and reads each repo's checks", async (ctx) => {
+        const { page, board } = ctx;
+        const OTHER = "contoso/gadgets";
+        const other = createWorld({ repo: OTHER });
+        Object.assign(other, { prs: [], merged: [], queue: [], issues: {}, required: [] }); // like win-dev-skills: no check marked required
+        other.addPr({ number: 7, title: "Add the catalog entry", author: "me", checks: [["Catalog check", "FAILURE"], ["Local plugin lint (vally)", "SUCCESS"]] });
+        other.addPr({ number: 8, title: "Fix a typo", author: "abot", cla: "QUEUED" });
+        const otherState = join(board.home, "extensions", "pr-board", "artifacts", "contoso__gadgets.json");
+        fs.writeFileSync(otherState, JSON.stringify({ repo: OTHER, prs: {}, issues: {}, meta: { auto: { settings: { paused: true, v: 2, layers: { notice: true, rereview: true, firstReview: false, issues: true, keepReady: false } } } } }));
+        const own = globalThis.__prBoardGh;
+        globalThis.__prBoardGh = (args) => (args.some((a) => a.includes(OTHER) || a === "name=gadgets") ? other.handle(args) : own(args));
+        try {
+            const opened = await board.canvas.open({ instanceId: "ui-multi", input: { repos: [REPO, OTHER] }, sessionId: "test-session" });
+            assert.match(opened.title, /widgets \+ gadgets/);
+            await page.goto(opened.url);
+            await page.waitFor(`!!document.querySelector('#overview .ov-title[data-pr="7"]') && !!document.querySelector('#overview .ov-title[data-pr="104"]')`, 15000, "PRs from both repos");
+            const row = (n) => page.eval(`document.querySelector('#overview .ov-title[data-pr="${n}"]').closest('.ov-row, .ym-card').textContent.replace(/\\s+/g, ' ')`);
+            assert.match(await row(7), /gadgets/);
+            assert.match(await row(104), /widgets/);
+            assert.match(await row(8), /Waiting on CLA/);
+            // The filter shows one repo.
+            await page.eval(`(() => { const s = document.getElementById('ovRepo'); s.value = '${OTHER}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+            await page.waitFor(`!document.querySelector('#overview .ov-title[data-pr="104"]')`, 3000, "the filter to hide widgets");
+            assert.equal(await exists(page, '#overview .ov-title[data-pr="7"]'), true);
+            await page.eval(`(() => { const s = document.getElementById('ovRepo'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+            // An action on #7 lands in gadgets' state, not widgets'.
+            await page.eval(`post("/api/seen", { pr: 7 })`);
+            assert.ok(JSON.parse(fs.readFileSync(otherState, "utf8")).prs["7"]?.lastSeenAt, "the action didn't reach gadgets");
+            assert.equal(state(ctx).prs["7"], undefined, "the action went to widgets");
+            // gadgets marks no check required, so every check counts: the failing Catalog check fails CI.
+            await openRow(page, 7);
+            await tabTo(page, "overview");
+            await page.waitFor(`/\\bCI\\s*Catalog check failure/.test(document.querySelector('#wsScroll .gates li[data-gate="ci"]')?.textContent || '')`, 8000, "the CI gate failing on Catalog check");
+            // pr_board_tick with no repo covers every repo on an open board.
+            const tick = await board.tool("pr_board_tick", { dryRun: true });
+            assert.deepEqual(tick.repos.map((r) => r.repo).sort(), [OTHER, REPO].sort());
+        } finally {
+            globalThis.__prBoardGh = own;
+            await board.canvas.onClose({ instanceId: "ui-multi" });
+        }
+    });
 
     test("layer 5: your PRs get Get it ready & keep it ready on their own, show it, skip drafts, and stay off once you turn it off", async (ctx) => {
         const { page } = ctx;

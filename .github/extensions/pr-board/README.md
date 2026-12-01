@@ -15,6 +15,22 @@ Open the PR board canvas
 
 The board uses the current repo. To pick another one, pass `{ "repo": "owner/name" }`.
 
+To see several repos in one list, pass `repos`:
+
+```json
+{ "repos": ["microsoft/winappCli", "microsoft/win-dev-skills"] }
+```
+
+Each row gets a small repo tag, and a **Repo** filter sits next to Sort. Every
+action goes to the item's own repo, and each repo keeps its own state file.
+**Sync**, **Refresh**, **Mark all read** and **Summarize all needing me** cover
+every repo shown (or only the one filtered to). Auto settings apply to all of
+them, and `pr_board_tick` without `repo` runs for every repo on an open board.
+Readiness reads each repo's own branch rules. When a repo marks no check as
+required, every check on the head counts, except `license/cla`. If two repos
+have an item with the same number, the board shows the first and names the
+other in a banner.
+
 ## Overview
 
 The first screen answers one question for every PR and issue: **whose move is
@@ -765,7 +781,7 @@ node test/ui.mjs --live         # read-only smoke test of your real board
   ✓ thread column: an anchor chip switches the tab on the left while the thread stays put (893ms)
   ✓ composer: a failed send puts the text back (921ms)
   ...
-105 passed, 0 failed, 105 total (434s)
+106 passed, 0 failed, 106 total (438s)
 ```
 
 The offline tests run the real extension and page in headless Edge (or Chrome; set

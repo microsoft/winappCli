@@ -364,7 +364,7 @@ function defaultRepo() {
 // the repo of an open board, then to the only repo with saved board state.
 async function resolveRepo(repo) {
     let r = repo || (await defaultRepo());
-    if (!r) r = [...new Set(instances.values())][0] || [...boards.keys()][0] || null;
+    if (!r) r = hostedRepos()[0] || [...boards.keys()][0] || null;
     if (!r) {
         const saved = (() => { try { return readdirSync(artifactsDir()).filter((f) => /^[\w.-]+__[\w.-]+\.json$/.test(f)); } catch { return []; } })();
         if (saved.length === 1) r = saved[0].replace(/\.json$/, "").replace("__", "/");
@@ -937,8 +937,9 @@ function httpError(status, message) {
 // ---- Loopback server (one for the whole extension) -------------------------
 
 let serverEntry = null;
-const instances = new Map(); // instanceId → repo
-const hostsBoard = (repo) => [...instances.values()].includes(repo);
+const instances = new Map(); // instanceId → [repo, …] (one board can show several repos)
+const hostsBoard = (repo) => [...instances.values()].some((rs) => rs.includes(repo));
+const hostedRepos = () => [...new Set([...instances.values()].flat())];
 
 function readBody(req) {
     return new Promise((resolve, reject) => {
@@ -1570,16 +1571,22 @@ const tools = [
         description: "Run the PR board's proactive scheduler once: re-read GitHub, work out which auto runs are due (notice and summarize, re-review after a push, first review, issue follow-through), and start the ones that fit the user's limits. Returns each started run with its prompt: do what each prompt says (they never post to GitHub). Call it on a schedule (for example every 30 minutes) so work starts while the board is closed. dryRun: plan only, start nothing.",
         parameters: { type: "object", properties: { repo: repoProp, dryRun: { type: "boolean", description: "Only show what would start." } } },
         handler: async (args) => {
-            const repo = await resolveRepo(args.repo);
-            const b = board(repo);
-            // A tick must see GitHub as it is now; forced reads are spaced 5 s apart, so wait out the gap.
-            const gap = MIN_FORCED_GAP_MS - (Date.now() - b.fetchedAt);
-            if (b.data && gap > 0) await new Promise((r) => setTimeout(r, gap + 50));
-            b.noAuto = true;
-            try { await b.refresh({ force: true }); } finally { b.noAuto = false; }
-            if (b.error) throw new Error(`Couldn't read GitHub: ${b.error.message}`);
-            const { started, plan: p } = await b.autoTick({ how: args.dryRun ? "none" : "return" });
-            return { repo, paused: !!p?.settings.paused, started, wouldStart: args.dryRun ? (p?.start || []).map(({ events, reply, ...j }) => j) : undefined, queue: p?.queue || [], running: p?.running || [], capacity: p?.capacity || null };
+            // Without repo, tick every repo an open board shows (or the default one).
+            const repos = args.repo ? [await resolveRepo(args.repo)] : hostedRepos().length ? hostedRepos() : [await resolveRepo()];
+            const results = [];
+            for (const repo of repos) {
+                const b = board(repo);
+                // A tick must see GitHub as it is now; forced reads are spaced 5 s apart, so wait out the gap.
+                const gap = MIN_FORCED_GAP_MS - (Date.now() - b.fetchedAt);
+                if (b.data && gap > 0) await new Promise((r) => setTimeout(r, gap + 50));
+                b.noAuto = true;
+                try { await b.refresh({ force: true }); } finally { b.noAuto = false; }
+                if (b.error) { results.push({ repo, error: `Couldn't read GitHub: ${b.error.message}` }); continue; }
+                const { started, plan: p } = await b.autoTick({ how: args.dryRun ? "none" : "return" });
+                results.push({ repo, paused: !!p?.settings.paused, started, wouldStart: args.dryRun ? (p?.start || []).map(({ events, reply, ...j }) => j) : undefined, queue: p?.queue || [], running: p?.running || [], capacity: p?.capacity || null });
+            }
+            if (results.length === 1) { if (results[0].error) throw new Error(results[0].error); return results[0]; }
+            return { repos: results };
         },
     },
     {
@@ -1710,10 +1717,10 @@ const tools = [
 
 // ---- Canvas ------------------------------------------------------------------
 
-function instanceRepo(ctx) {
-    const repo = instances.get(ctx.instanceId);
-    if (!repo) throw new CanvasError("not_open", "This canvas instance isn't open.");
-    return repo;
+function instanceRepos(ctx) {
+    const repos = instances.get(ctx.instanceId);
+    if (!repos?.length) throw new CanvasError("not_open", "This canvas instance isn't open.");
+    return repos;
 }
 
 // An auto run is finished when the agent reports on that item. A next step for the agent, or a "running"
@@ -1751,11 +1758,14 @@ session = await joinSession({
         createCanvas({
             id: "pr-board",
             displayName: "PR board",
-            description: "Inbox of a GitHub repo's pull requests grouped by who they wait on, with a per-PR workspace: status, timeline, draft review, review/post/merge buttons and an inline thread with the agent.",
+            description: "Inbox of a GitHub repo's pull requests (or several repos' in one list) grouped by who they wait on, with a per-PR workspace: status, timeline, draft review, review/post/merge buttons and an inline thread with the agent.",
             inputSchema: {
                 type: "object",
                 additionalProperties: false,
-                properties: { repo: { type: "string", pattern: "^[\\w.-]+/[\\w.-]+$", description: "owner/name; defaults to the current repo" } },
+                properties: {
+                    repo: { type: "string", pattern: "^[\\w.-]+/[\\w.-]+$", description: "owner/name; defaults to the current repo" },
+                    repos: { type: "array", minItems: 1, maxItems: 6, items: { type: "string", pattern: "^[\\w.-]+/[\\w.-]+$" }, description: "Several repos in one board, e.g. [\"microsoft/winappCli\", \"microsoft/win-dev-skills\"]. Rows get a repo tag and a filter." },
+                },
             },
             actions: [
                 {
@@ -1763,10 +1773,14 @@ session = await joinSession({
                     description: "Re-read pull request data from GitHub now.",
                     inputSchema: { type: "object", additionalProperties: false, properties: {} },
                     handler: async (ctx) => {
-                        const b = board(instanceRepo(ctx));
-                        await b.refresh({ force: true });
-                        const snap = b.snapshot();
-                        return { ok: !snap.error, error: snap.error, cards: snap.cards.length, fetchedAt: snap.fetchedAt };
+                        const out = [];
+                        for (const repo of instanceRepos(ctx)) {
+                            const b = board(repo);
+                            await b.refresh({ force: true });
+                            const snap = b.snapshot();
+                            out.push({ repo, ok: !snap.error, error: snap.error, cards: snap.cards.length, fetchedAt: snap.fetchedAt });
+                        }
+                        return out.length === 1 ? out[0] : { ok: out.every((r) => r.ok), repos: out };
                     },
                 },
                 {
@@ -1774,31 +1788,36 @@ session = await joinSession({
                     description: "Return the PRs: group (who it waits on), next step, linked session, agent status and recent thread messages.",
                     inputSchema: { type: "object", additionalProperties: false, properties: { group: { type: "string", enum: GROUPS.map((g) => g.id) } } },
                     handler: async (ctx) => {
-                        const repo = instanceRepo(ctx);
-                        const b = board(repo);
-                        await b.refresh();
-                        const all = b.snapshot().cards;
-                        return {
-                            repo,
-                            error: b.error,
-                            counts: Object.fromEntries(GROUPS.map((g) => [g.id, all.filter((c) => c.group === g.id).length])),
-                            cards: all.filter((c) => !ctx.input?.group || c.group === ctx.input.group).map(summarizeCard),
-                        };
+                        const out = [];
+                        for (const repo of instanceRepos(ctx)) {
+                            const b = board(repo);
+                            await b.refresh();
+                            const all = b.snapshot().cards;
+                            out.push({
+                                repo,
+                                error: b.error,
+                                counts: Object.fromEntries(GROUPS.map((g) => [g.id, all.filter((c) => c.group === g.id).length])),
+                                cards: all.filter((c) => !ctx.input?.group || c.group === ctx.input.group).map(summarizeCard),
+                            });
+                        }
+                        return out.length === 1 ? out[0] : { repos: out };
                     },
                 },
             ],
             open: async (ctx) => {
-                let repo;
+                let repos;
                 try {
-                    repo = await resolveRepo(ctx.input?.repo);
+                    const asked = ctx.input?.repos?.length ? ctx.input.repos : [ctx.input?.repo];
+                    repos = [...new Set(await Promise.all(asked.map((r) => resolveRepo(r))))];
                 } catch (e) {
                     throw new CanvasError("repo_unknown", e.message);
                 }
                 const { port } = await ensureServer();
-                instances.set(ctx.instanceId, repo);
-                board(repo).refresh();
-                const qs = new URLSearchParams({ repo, t: TOKEN });
-                return { title: `PR board · ${repo}`, status: "Pull requests", url: `http://127.0.0.1:${port}/?${qs}` };
+                instances.set(ctx.instanceId, repos);
+                for (const r of repos) board(r).refresh();
+                const qs = new URLSearchParams({ repo: repos[0], t: TOKEN });
+                if (repos.length > 1) qs.set("repos", repos.join(","));
+                return { title: `PR board · ${repos.map((r) => r.split("/")[1]).join(" + ")}`, status: "Pull requests", url: `http://127.0.0.1:${port}/?${qs}` };
             },
             onClose: async (ctx) => {
                 instances.delete(ctx.instanceId);

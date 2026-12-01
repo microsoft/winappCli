@@ -24,7 +24,9 @@ const sha = (n, salt = "") => (String(n) + salt + "0123456789abcdef".repeat(3)).
 export const HEAD = { 101: sha(101), 102: sha(102), 103: sha(103), 104: sha(104), 105: sha(105), 106: sha(106), 107: sha(107), 108: sha(108), 203: sha(203) };
 const OLD = { 102: sha(102, "f") };
 
-export function createWorld({ now = Date.now() } = {}) {
+// repo: a second fake repo for a board showing several (it starts empty; add PRs with addPr).
+export function createWorld({ now = Date.now(), repo = REPO } = {}) {
+    const REPO = repo;
     const ago = (min) => new Date(now - min * 60_000).toISOString();
     const url = (kind, n) => `https://github.com/${REPO}/${kind}/${n}`;
     const check = (name, state, min = 30) => ({
@@ -76,7 +78,7 @@ export function createWorld({ now = Date.now() } = {}) {
         comments: { nodes: [] },
         history: { nodes: [{ commit: { oid: (p.head || HEAD[p.number]), committedDate: ago(p.updated + 5), parents: { totalCount: 1, nodes: [{ oid: sha(p.number, "p") }] } } }] },
         reqEvents: { nodes: p.requestedMin ? p.requested.map((login) => ({ createdAt: ago(p.requestedMin), requestedReviewer: { login } })) : [] },
-        commits: { nodes: [{ commit: { committedDate: ago(p.updated + 5), statusCheckRollup: { contexts: { nodes: p.checks.map((c) => ({ __typename: "CheckRun", name: c.name, status: c.status, conclusion: c.conclusion, detailsUrl: c.detailsUrl, isRequired: c.name === "build-and-package" })) } } } }] },
+        commits: { nodes: [{ commit: { committedDate: ago(p.updated + 5), statusCheckRollup: { contexts: { nodes: p.checks.map((c) => ({ __typename: "CheckRun", name: c.name, status: c.status, conclusion: c.conclusion, detailsUrl: c.detailsUrl, isRequired: world.required.includes(c.name) })) } } } }] },
         reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
     });
     // The Merge dialog's read: queue entry, auto-merge, reviews on which commit, who pushed last, required checks.
@@ -91,7 +93,7 @@ export function createWorld({ now = Date.now() } = {}) {
                 isInMergeQueue: !!entry, mergeQueueEntry: entry ? { position: entry.position, state: entry.state } : null,
                 latestReviews: { nodes: p.reviews.map((r) => ({ author: r.author, state: r.state, commit: r.commit })) },
                 reviewRequests: { nodes: p.requested.map((login) => ({ requestedReviewer: { login } })) },
-                commits: { nodes: [{ commit: { author: { user: { login: p.pusher || p.author } }, statusCheckRollup: { state: "SUCCESS", contexts: { nodes: p.checks.map((c) => ({ __typename: "CheckRun", name: c.name, status: c.status, conclusion: c.conclusion, isRequired: c.name === "build-and-package" })) } } } }] },
+                commits: { nodes: [{ commit: { author: { user: { login: p.pusher || p.author } }, statusCheckRollup: { state: "SUCCESS", contexts: { nodes: p.checks.map((c) => ({ __typename: "CheckRun", name: c.name, status: c.status, conclusion: c.conclusion, isRequired: world.required.includes(c.name) })) } } } }] },
             },
         };
     };
@@ -171,8 +173,8 @@ export function createWorld({ now = Date.now() } = {}) {
         },
         // A new PR shows up (author, CI state, who's asked to review). cla: "QUEUED" for a first-time contributor
         // who hasn't signed the CLA yet (its license/cla check waits), "SUCCESS" once signed.
-        addPr({ number, title, author, requested = [], ci = "SUCCESS", cla = null }) {
-            const checks = [check("build-and-package", ci)];
+        addPr({ number, title, author, requested = [], ci = "SUCCESS", cla = null, checks: named = null }) {
+            const checks = named ? named.map(([n, s]) => check(n, s)) : [check("build-and-package", ci)];
             if (cla) checks.push({ __typename: "CheckRun", name: "license/cla", status: cla === "SUCCESS" ? "COMPLETED" : "QUEUED", conclusion: cla === "SUCCESS" ? "SUCCESS" : "", startedAt: ago(25), completedAt: "0001-01-01T00:00:00Z" });
             world.prs.push({ number, title, author, requested, isDraft: false, reviewDecision: "REVIEW_REQUIRED", labels: [], reviews: [], headRefName: `branch-${number}`, head: sha(number), body: "New PR.", created: 30, updated: 20, checks });
         },
@@ -207,6 +209,7 @@ export function createWorld({ now = Date.now() } = {}) {
             return oid;
         },
         allowMutations: false,
+        required: ["build-and-package"], // checks the branch rules require; [] = none declared
         hasQueue: true, autoMergeAllowed: true, mergeError: null,
         builds: {}, // head SHA -> "success" | "building" | "failure" | "none" for Try it
         async handle(args) {
@@ -252,7 +255,7 @@ export function createWorld({ now = Date.now() } = {}) {
             if (a.startsWith(`issue list -R ${REPO} --assignee @me`)) return Object.values(world.issues).filter((i) => i.assignees.some((x) => x.login === VIEWER)).map(issueJson);
             if (/^issue view \d+/.test(a)) { const i = world.issues[Number(args[2])]; if (!i) throw new Error("not found"); return issueJson(i); }
             if (a.startsWith(`api repos/${REPO}/branches/`) && a.endsWith("--jq .commit.sha")) return `${HEAD[203]}\n`;
-            if (a === `api repos/${REPO}/rules/branches/main`) return [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "build-and-package" }] } }, { type: "pull_request", parameters: { required_approving_review_count: 1, require_last_push_approval: true } }];
+            if (a === `api repos/${REPO}/rules/branches/main`) return [...(world.required.length ? [{ type: "required_status_checks", parameters: { required_status_checks: world.required.map((context) => ({ context })) } }] : []), { type: "pull_request", parameters: { required_approving_review_count: 1, require_last_push_approval: true } }];
             if (a === `api repos/${REPO}/branches/main/protection/required_status_checks`) throw new Error("HTTP 404: Branch not protected");
             if (a.startsWith(`api repos/${REPO}/compare/`) && a.endsWith("--jq .behind_by")) return "0\n";
             if (a.startsWith(`api repos/${REPO}/compare/`) && a.endsWith("--jq .status")) return world.otherMerges.has(a.split("...")[1].split(" ")[0]) ? "diverged\n" : "behind\n";
