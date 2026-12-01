@@ -73,10 +73,30 @@ function mergeCovered(cards, issues) {
     return { cards: merged, issues };
 }
 
+// The last GitHub read that worked, on disk, so a failed read (or a fresh extension process) can still show the
+// board and run a tick. Maps are stored as entry lists.
+const snapshotFile = (repo) => join(artifactsDir(), `${repo.replace("/", "__")}.github.json`);
+function saveSnapshot(repo, data) {
+    try {
+        mkdir(artifactsDir(), { recursive: true });
+        writeFile(snapshotFile(repo), JSON.stringify({ at: Date.now(), data: { ...data, queue: [...(data.queue || new Map())], activity: [...(data.activity || new Map())] } }));
+    } catch { /* best effort */ }
+}
+function loadSnapshot(repo) {
+    try {
+        const s = JSON.parse(readFileSync(snapshotFile(repo), "utf8"));
+        return { at: s.at, data: { ...s.data, queue: new Map(s.data.queue), activity: new Map(s.data.activity) } };
+    } catch { return null; }
+}
+// How old a fallback snapshot may be for a tick to still start work from it.
+const STALE_TICK_MS = 30 * 60_000;
+const agoText = (ms) => { const m = Math.round((Date.now() - ms) / 60_000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+
 class Board {
     constructor(repo) {
         this.repo = repo;
         this.data = null;
+        this.dataAt = 0; // when this.data was read from GitHub
         this.error = null;
         this.fetchedAt = 0;
         this.inflight = null;
@@ -106,6 +126,8 @@ class Board {
         this.inflight = (async () => {
             try {
                 this.data = await fetchRepoData(this.repo);
+                this.dataAt = Date.now();
+                saveSnapshot(this.repo, this.data);
                 const st = readState(this.repo);
                 // A merged PR's agent isn't working any more: clear a "running" status that never got reported back.
                 for (const p of this.data.merged) {
@@ -129,6 +151,11 @@ class Board {
                 if (!this.noAuto && hostsBoard(this.repo)) this.autoTick().catch(() => {});
             } catch (e) {
                 this.error = { code: e instanceof GhError ? e.code : "error", message: e.message };
+                // GitHub didn't answer: keep showing the last good read (from this process, or from disk) and say how old it is.
+                if (!["gh_auth", "gh_missing"].includes(this.error.code)) {
+                    if (!this.data) { const s = loadSnapshot(this.repo); if (s) { this.data = s.data; this.dataAt = s.at; } }
+                    if (this.data && this.dataAt) Object.assign(this.error, { stale: true, dataAt: new Date(this.dataAt).toISOString(), message: `GitHub didn't answer (${e.message}). Showing what the board read ${agoText(this.dataAt)}.` });
+                }
             } finally {
                 this.fetchedAt = Date.now();
                 this.inflight = null;
@@ -1581,9 +1608,10 @@ const tools = [
                 if (b.data && gap > 0) await new Promise((r) => setTimeout(r, gap + 50));
                 b.noAuto = true;
                 try { await b.refresh({ force: true }); } finally { b.noAuto = false; }
-                if (b.error) { results.push({ repo, error: `Couldn't read GitHub: ${b.error.message}` }); continue; }
+                if (b.error && !(b.error.stale && Date.now() - b.dataAt < STALE_TICK_MS)) { results.push({ repo, error: `Couldn't read GitHub: ${b.error.message}` }); continue; }
+                const warning = b.error ? b.error.message : undefined;
                 const { started, plan: p } = await b.autoTick({ how: args.dryRun ? "none" : "return" });
-                results.push({ repo, paused: !!p?.settings.paused, started, wouldStart: args.dryRun ? (p?.start || []).map(({ events, reply, ...j }) => j) : undefined, queue: p?.queue || [], running: p?.running || [], capacity: p?.capacity || null });
+                results.push({ repo, warning, paused: !!p?.settings.paused, started, wouldStart: args.dryRun ? (p?.start || []).map(({ events, reply, ...j }) => j) : undefined, queue: p?.queue || [], running: p?.running || [], capacity: p?.capacity || null });
             }
             if (results.length === 1) { if (results[0].error) throw new Error(results[0].error); return results[0]; }
             return { repos: results };

@@ -1694,6 +1694,37 @@ export function register(test) {
         await page.waitFor(`document.getElementById('banner').hidden`, 4000, "the banner to clear");
     });
 
+    test("robustness: a 504 or a cut-off answer is retried, the PRs are read a few at a time if the big read keeps failing, and a tick uses the last good read", async (ctx) => {
+        const { page, world, board } = ctx;
+        const bigRead = (a) => a[0] === "pr" && a[1] === "list" && a.includes("open") && String(a[a.indexOf("--json") + 1]).includes("statusCheckRollup");
+        // One 504: the retry gets it, and nothing shows.
+        let left = 1;
+        world.fault = { match: (a) => bigRead(a) && left-- > 0, error: "HTTP 504: Gateway Timeout (https://api.github.com/graphql)" };
+        await refresh(ctx);
+        await sleep(300);
+        assert.equal(await page.eval(`document.getElementById('banner').hidden`), true, "a single 504 reached the user");
+        // The big read keeps failing: the board lists the numbers and reads the PRs one by one instead.
+        world.fault = { match: bigRead, error: "Unexpected end of JSON input" };
+        const views = world.viewCalls;
+        await refresh(ctx);
+        await sleep(300);
+        assert.ok(world.viewCalls - views >= 8, `the PRs weren't read one by one (${world.viewCalls - views})`);
+        assert.equal(await page.eval(`document.getElementById('banner').hidden`), true, "the fallback read still showed an error");
+        assert.ok((await rows(page)).length >= 8);
+        // GitHub is down for every open-PR read: the board keeps the last good read and says how old it is.
+        world.fault = { match: (a) => a[0] === "pr" && a.includes("open"), error: "HTTP 504: Gateway Timeout" };
+        const tick = await board.tool("pr_board_tick", { repo: REPO, dryRun: true });
+        assert.match(tick.warning, /GitHub didn't answer \(HTTP 504: Gateway Timeout\)\. Showing what the board read (just now|\d+ min ago)/);
+        assert.ok(Array.isArray(tick.queue), "the tick didn't plan from the last good read");
+        await page.waitFor(`!document.getElementById('banner').hidden`, 4000, "the banner");
+        assert.match(await text(page, "#banner"), /Showing what the board read/);
+        assert.ok((await rows(page)).length >= 8, "the rows went away");
+        assert.ok(fs.existsSync(join(board.home, "extensions", "pr-board", "artifacts", "contoso__widgets.github.json")), "no last-good snapshot on disk");
+        world.fault = null;
+        await refresh(ctx);
+        await page.waitFor(`document.getElementById('banner').hidden`, 4000, "the banner to clear");
+    });
+
     test("robustness: live updates don't reset scroll or focus", async (ctx) => {
         const { page } = ctx;
         await page.eval(`document.getElementById('overview').scrollTop = 350`);

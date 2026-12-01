@@ -35,6 +35,7 @@ export function gh(args, { cwd, timeoutMs = 30000 } = {}) {
             if (err.code === "ENOENT") {
                 return reject(new GhError("gh_missing", "The GitHub CLI (gh) isn't installed or isn't on PATH. Install it from https://cli.github.com, then run `gh auth login`."));
             }
+            if (err.killed) return reject(new GhError("gh_timeout", `GitHub didn't answer within ${Math.round(timeoutMs / 1000)} s (timed out)`));
             const text = String(stderr || err.message || "");
             if (/auth login|not logged|authentication|HTTP 401/i.test(text)) {
                 return reject(new GhError("gh_auth", "The GitHub CLI isn't signed in. Run `gh auth login`, then press Refresh."));
@@ -74,9 +75,39 @@ async function mergeQueue(repo, branch) {
     }
 }
 
-// Timing signals for every open PR in one GraphQL call: pushes, author replies,
-// ready-for-review and review-requested events, and auto-merge.
-const ACTIVITY_QUERY = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:60,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{
+// GitHub sometimes answers a big read with a 502/503/504, times out, or cuts the answer off ("Unexpected end of
+// JSON input"). Those are worth retrying with backoff; anything else (auth, not found, bad query) isn't.
+const TRANSIENT = /HTTP 50[234]|Gateway Time-?out|Bad Gateway|Service Unavailable|timed out|ETIMEDOUT|ECONNRESET|Unexpected end of JSON|incomplete answer|stream error|something went wrong/i;
+export const isTransient = (e) => !["gh_auth", "gh_missing"].includes(e?.code) && TRANSIENT.test(String(e?.message || e));
+const retryDelays = () => globalThis.__prBoardRetryMs || [1500, 4000];
+export async function withRetry(fn, { tries = retryDelays().length + 1 } = {}) {
+    const delays = retryDelays();
+    for (let i = 0; ; i++) {
+        try { return await fn(); } catch (e) {
+            if (i + 1 >= tries || !isTransient(e)) throw e;
+            await new Promise((r) => setTimeout(r, delays[Math.min(i, delays.length - 1)]));
+        }
+    }
+}
+// gh output parsed as JSON; a cut-off answer is a transient error, so it gets retried.
+export async function ghJson(args, opts = {}, { tries } = {}) {
+    return withRetry(async () => {
+        const out = await gh(args, opts);
+        try { return JSON.parse(out); } catch (e) { throw new GhError("gh_failed", `GitHub sent an incomplete answer (${e.message})`); }
+    }, { tries });
+}
+async function mapLimit(items, limit, fn) {
+    const out = new Array(items.length);
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+        while (next < items.length) { const i = next++; out[i] = await fn(items[i]); }
+    }));
+    return out;
+}
+
+// Timing signals for every open PR: pushes, author replies, ready-for-review and review-requested events, and
+// auto-merge. Read 15 PRs per page, so one slow page doesn't time the whole read out.
+const ACTIVITY_QUERY = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:15,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage endCursor} nodes{
  number mergeStateStatus baseRefName autoMergeRequest{enabledAt}
  commits(last:1){nodes{commit{committedDate}}}
  timelineItems(last:40,itemTypes:[PULL_REQUEST_REVIEW,ISSUE_COMMENT,READY_FOR_REVIEW_EVENT,REVIEW_REQUESTED_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT]){nodes{
@@ -91,28 +122,47 @@ const ACTIVITY_QUERY = `query($owner:String!,$name:String!){repository(owner:$ow
 
 async function fetchActivity(repo) {
     const [owner, name] = repo.split("/");
+    const map = new Map();
     try {
-        const out = await gh(["api", "graphql", "-f", `query=${ACTIVITY_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`]);
-        const nodes = JSON.parse(out)?.data?.repository?.pullRequests?.nodes || [];
-        return new Map(nodes.map((n) => [n.number, n]));
+        let after = null;
+        for (let page = 0; page < 6; page++) {
+            const d = await ghJson(["api", "graphql", "-f", `query=${ACTIVITY_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`, ...(after ? ["-F", `after=${after}`] : [])]);
+            const prs = d?.data?.repository?.pullRequests;
+            for (const n of prs?.nodes || []) map.set(n.number, n);
+            if (!prs?.pageInfo?.hasNextPage) break;
+            after = prs.pageInfo.endCursor;
+        }
     } catch {
-        return new Map(); // Reasons fall back to what gh pr list provides.
+        // Keep the pages read so far; reasons fall back to what gh pr list provides for the rest.
+    }
+    return map;
+}
+
+// Open PRs: one read normally. When GitHub can't serve it (a 504 or a cut-off answer on a busy repo), list the
+// numbers and read the PRs a few at a time instead.
+async function fetchOpenPrs(repo) {
+    try {
+        return await ghJson(["pr", "list", "-R", repo, "--state", "open", "--limit", "60", "--json", PR_FIELDS], { timeoutMs: 45000 }, { tries: 2 });
+    } catch (e) {
+        if (!isTransient(e)) throw e;
+        const nums = await ghJson(["pr", "list", "-R", repo, "--state", "open", "--limit", "60", "--json", "number"]);
+        return mapLimit(nums.map((x) => x.number), 6, (n) => ghJson(["pr", "view", String(n), "-R", repo, "--json", PR_FIELDS]));
     }
 }
 
 export async function fetchRepoData(repo) {
-    const [openJson, mergedJson, viewer, defaultBranch, activity] = await Promise.all([
-        gh(["pr", "list", "-R", repo, "--state", "open", "--limit", "60", "--json", PR_FIELDS]),
-        gh(["pr", "list", "-R", repo, "--state", "merged", "--limit", "8", "--json", "number,title,url,author,mergedAt,createdAt,additions,deletions,changedFiles,latestReviews,body"]),
-        viewerLogin(),
-        gh(["repo", "view", repo, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"]).then((s) => s.trim() || "main"),
+    const [open, merged, viewer, defaultBranch, activity] = await Promise.all([
+        fetchOpenPrs(repo),
+        ghJson(["pr", "list", "-R", repo, "--state", "merged", "--limit", "8", "--json", "number,title,url,author,mergedAt,createdAt,additions,deletions,changedFiles,latestReviews,body"]),
+        withRetry(() => viewerLogin()),
+        withRetry(() => gh(["repo", "view", repo, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"])).then((s) => s.trim() || "main"),
         fetchActivity(repo),
     ]);
     const queue = await mergeQueue(repo, defaultBranch);
     await markBaseMerges(repo, activity);
     return {
-        open: JSON.parse(openJson),
-        merged: JSON.parse(mergedJson),
+        open,
+        merged,
         viewer,
         defaultBranch,
         queue,

@@ -209,6 +209,7 @@ export function createWorld({ now = Date.now(), repo = REPO } = {}) {
             return oid;
         },
         allowMutations: false,
+        viewCalls: 0, // single-PR reads (the batched fallback)
         required: ["build-and-package"], // checks the branch rules require; [] = none declared
         hasQueue: true, autoMergeAllowed: true, mergeError: null,
         builds: {}, // head SHA -> "success" | "building" | "failure" | "none" for Try it
@@ -251,6 +252,8 @@ export function createWorld({ now = Date.now(), repo = REPO } = {}) {
             if (a.startsWith(`pr list -R ${REPO} --state merged`)) return world.merged;
             if (a.startsWith(`pr list -R ${REPO} --head `)) { const b = args[args.indexOf("--head") + 1]; return world.prs.filter((p) => p.headRefName === b).map((p) => ({ number: p.number, state: "OPEN", isDraft: p.isDraft, url: url("pull", p.number) })); }
             if (/^pr view \d+ -R .* --json number,state,isDraft,url$/.test(a)) { const p = world.prs.find((x) => x.number === Number(args[2])); if (!p) throw new Error("not found"); return { number: p.number, state: "OPEN", isDraft: p.isDraft, url: url("pull", p.number) }; }
+            // One PR with the board's full field list: the fallback when the big open-PR read keeps failing.
+            if (/^pr view \d+ -R \S+ --json number,title,/.test(a)) { const p = world.prs.find((x) => x.number === Number(args[2])); if (!p) throw new Error("not found"); world.viewCalls++; return listJson(p); }
             if (/^pr view \d+ -R .* --json files$/.test(a)) return { files: [{ path: "src/main.js", additions: 30, deletions: 10 }, { path: "README.md", additions: 10, deletions: 2 }] };
             if (a.startsWith(`issue list -R ${REPO} --assignee @me`)) return Object.values(world.issues).filter((i) => i.assignees.some((x) => x.login === VIEWER)).map(issueJson);
             if (/^issue view \d+/.test(a)) { const i = world.issues[Number(args[2])]; if (!i) throw new Error("not found"); return issueJson(i); }

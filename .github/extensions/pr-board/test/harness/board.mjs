@@ -12,6 +12,7 @@ import { createWorld, HEAD, REPO } from "../fixtures/world.mjs";
 export async function startBoard({ live = false } = {}) {
     const home = mkdtempSync(join(tmpdir(), "prb-ui-"));
     process.env.COPILOT_HOME = home;
+    globalThis.__prBoardRetryMs = [20, 40]; // retry GitHub hiccups fast in tests
     const repo = live ? (process.env.PR_BOARD_LIVE_REPO || "microsoft/winappCli") : REPO;
     const stateFile = join(home, "extensions", "pr-board", "artifacts", `${repo.replace("/", "__")}.json`);
     // Live mode reads a copy of your real board state, so opening items can't mark anything read for real.

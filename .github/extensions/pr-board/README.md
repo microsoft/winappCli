@@ -31,6 +31,11 @@ required, every check on the head counts, except `license/cla`. If two repos
 have an item with the same number, the board shows the first and names the
 other in a banner.
 
+When GitHub is slow or down (a 502/504, a timeout or a cut-off answer), the board retries with
+backoff. If the full PR list still fails, it reads the PRs a few at a time. If GitHub doesn't answer
+at all, the board keeps showing its last good read, with a banner saying how old it is. `pr_board_tick`
+plans from that read for up to 30 minutes and returns a `warning` instead of failing.
+
 ## Overview
 
 The first screen answers one question for every PR and issue: **whose move is
@@ -781,7 +786,7 @@ node test/ui.mjs --live         # read-only smoke test of your real board
   ✓ thread column: an anchor chip switches the tab on the left while the thread stays put (893ms)
   ✓ composer: a failed send puts the text back (921ms)
   ...
-106 passed, 0 failed, 106 total (438s)
+107 passed, 0 failed, 107 total (460s)
 ```
 
 The offline tests run the real extension and page in headless Edge (or Chrome; set
