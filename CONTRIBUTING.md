@@ -78,6 +78,16 @@ Build with `-c Release` before you push. Code style warnings are errors in Relea
 
 Build output goes to the `artifacts` folder. See [AGENTS.md](AGENTS.md) for repository layout, sample tests, and CI details.
 
+### Review your changes before opening a PR
+
+Run the [`pr-review`](.github/skills/pr-review/SKILL.md) skill on your branch to catch common review findings before a maintainer looks at your PR. In GitHub Copilot CLI, or any agent that reads skill files, ask:
+
+```text
+review my PR
+```
+
+The skill reviews your changes for security, correctness and tests, CLI usability, simpler alternatives, and missing docs or samples. It then builds and runs the CLI to confirm the most serious findings, and prints a short list of what to fix. It doesn't change your code unless you ask it to.
+
 ### What to include
 
 - **Tests** for any bug you fix or behavior you add. A new public command must have tests.
