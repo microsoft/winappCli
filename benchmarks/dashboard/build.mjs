@@ -3,11 +3,12 @@
 //   node benchmarks/dashboard/build.mjs --data <dir> [--label <text>] [--data <dir> [--label <text>] ...] --out <dir>
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildTrends, CONTROL_SHIFT, APP_SHIFT } from './lib/trends.mjs';
 import { aggregateRelease, compareEntries, ACTIVATION_MIN_RATE, BASE_ARM, SKILLS_ARM, OUTLIER_RULES, SANITY_PASS_RATE, COST_CAVEAT } from './lib/aggregate.mjs';
-import { loadData } from './lib/load.mjs';
+import { loadData, findReleaseFolders } from './lib/load.mjs';
+import { checkReleaseFolder } from '../runner/integrity.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_RAW_DATA_URL = 'https://github.com/microsoft/winappCli/tree/benchmark-data';
@@ -71,6 +72,33 @@ export function buildSiteData(sources, { rawDataUrl = DEFAULT_RAW_DATA_URL, now 
   };
 }
 
+// Release folders (vX.Y.Z) are public results, so each one must be a complete, planned release run: the same
+// check publish-results.ps1 runs (runner/integrity.mjs), recomputed here rather than trusted. Development data
+// (folders named dev) is built with a "development run" banner and never needs this.
+export function checkPublishable(sources, { methodChanges = loadMethodChanges([]) } = {}) {
+  const known = methodChanges.map((c) => c.methodVersion).filter((v) => Number.isInteger(v));
+  const refused = [];
+  for (const s of sources) {
+    const root = typeof s === 'string' ? s : s.dir;
+    const releaseDirs = new Set(findReleaseFolders(root).filter((d) => isReleaseTag(basename(d))));
+    for (const d of findPlannedReleaseFolders(root)) releaseDirs.add(d);
+    for (const dir of releaseDirs) {
+      const r = checkReleaseFolder(dir, { knownMethodVersions: known });
+      if (!r.ok) refused.push({ dir, problems: r.problems });
+    }
+  }
+  return refused;
+}
+
+const isReleaseTag = (name) => /^v\d+\.\d+\.\d+(-r\d+)?$/.test(name);
+function findPlannedReleaseFolders(root, depth = 0) {
+  const out = [];
+  let entries;
+  try { entries = readdirSync(root, { withFileTypes: true }); } catch { return out; }
+  if (isReleaseTag(basename(root)) && entries.some((e) => e.name === 'plan.json' || e.name === 'trials')) out.push(root);
+  if (depth < 3) for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.')) out.push(...findPlannedReleaseFolders(join(root, e.name), depth + 1));
+  return out;
+}
 const USAGE = 'Usage: node build.mjs --data <folder> [--label <text>] [--data <folder> [--label <text>] ...] --out <folder> [--raw-data-url <url>]';
 
 // --label applies to the --data just before it, so the order of the arguments matters.
@@ -110,6 +138,15 @@ function main() {
   }
   const sources = opts.sources.map((s) => ({ dir: resolve(s.dir), label: s.label }));
   const outDir = resolve(opts.out);
+  const refused = checkPublishable(sources);
+  if (refused.length) {
+    console.error('Refusing to build: these release folders are not complete, planned release runs. Nothing was written.');
+    for (const r of refused) {
+      console.error(`  ${r.dir}`);
+      for (const p of r.problems) console.error(`    - ${p}`);
+    }
+    process.exit(1);
+  }
   const data = buildSiteData(sources, { rawDataUrl: opts.rawDataUrl ?? DEFAULT_RAW_DATA_URL });
   if (!data.releases.length) {
     console.error('No trial files found. Point --data at a folder that contains dev or vX.Y.Z release folders.');

@@ -3,18 +3,44 @@
     "date": "2026-11-10",
     "id": "run-3-fixes",
     "title": "Run 3 fixes",
-    "affects": ["apps", "tasks"],
-    "comparable": { "barebones": true, "cli-only": false, "cli-plus-skills": false },
-    "trendExcludeChecks": ["q1", "l2"],
-    "detail": "Trials on a locked desktop are excluded. Builds retry with Visual Studio MSBuild. launchLevel is left empty when it was not measured. With the desktop unlocked, keyboard focus (Q1) and launch level (L2) are now measured in almost every trial; earlier runs rarely measured them, so trends leave both out of quality checks met. Prompts for setups that have winapp (cli-only and cli-plus-skills) now say winapp is installed, so cli-only agents start from winapp new and those two setups are not comparable with earlier runs; barebones is, on the checks both runs measured."
+    "affects": [
+      "apps",
+      "tasks"
+    ],
+    "comparable": {
+      "barebones": true,
+      "cli-only": false,
+      "cli-plus-skills": false
+    },
+    "trendExcludeChecks": [
+      "q1",
+      "l2"
+    ],
+    "detail": "Trials on a locked desktop are excluded. Builds retry with Visual Studio MSBuild. launchLevel is left empty when it was not measured. With the desktop unlocked, keyboard focus (Q1) and launch level (L2) are now measured in almost every trial; earlier runs rarely measured them, so trends leave both out of quality checks met. Prompts for setups that have winapp (cli-only and cli-plus-skills) now say winapp is installed, so cli-only agents start from winapp new and those two setups are not comparable with earlier runs; barebones is, on the checks both runs measured.",
+    "methodVersion": 2
   },
   {
     "date": "2026-11-10",
     "id": "scoring-v4",
     "title": "Scoring version 4",
-    "affects": ["apps"],
+    "affects": [
+      "apps"
+    ],
     "scoringVersion": 4,
     "comparable": false,
-    "detail": "The judge reports a requirement as not run when it can't verify it, instead of passing or failing it."
+    "detail": "The judge reports a requirement as not run when it can't verify it, instead of passing or failing it.",
+    "methodVersion": 3
+  },
+  {
+    "date": "2026-12-01",
+    "id": "method-4",
+    "methodVersion": 4,
+    "title": "Planned release runs and a judge from another model family",
+    "affects": [
+      "apps",
+      "tasks"
+    ],
+    "comparable": false,
+    "detail": "Requirements are judged by a model from another family than the agent (GPT-6.1 Sol judges Claude agents; Claude Sonnet 5.5 judges GPT agents); earlier runs used Claude Sonnet 5.5 for every agent, so requirement results are not compared across this change. Every run now starts from a written plan, retries only named harness errors (at most twice), records the versions and box of every trial (trial schema 2), and tags each check as works, user-facing, technique or outcome-when-asked. Claude Haiku 5.5 joins the models."
   }
 ]

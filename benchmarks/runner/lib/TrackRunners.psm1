@@ -51,7 +51,12 @@ function Invoke-AppsTrial {
     }
     $node = (Get-Command node -ErrorAction Stop).Source
     $r = Invoke-LoggedCommand -File $node -Arguments @('--expose-gc', '--import', 'tsx', 'src/headless.ts', '--run-meta', $meta) -WorkingDirectory $apps -Environment $envs -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes ($MaxBuildMinutes + 60)
-    $file = Get-ChildItem $AttemptDir -Recurse -Filter trial-result.json -File -ErrorAction SilentlyContinue | Where-Object FullName -notmatch '\\\.attempts\\' | Select-Object -First 1
+    # Only the file the harness writes, next to its results.json. The agent's own workspace (app\) is inside this
+    # folder too, so a trial-result.json the agent planted there must never be read.
+    $file = Get-ChildItem $AttemptDir -Recurse -Filter trial-result.json -File -ErrorAction SilentlyContinue | Where-Object {
+        $rel = [System.IO.Path]::GetRelativePath($AttemptDir, $_.DirectoryName)
+        ($rel -split '[\\/]').Count -eq 2 -and $rel -notmatch '(^|[\\/])(app|runs|\.attempts)([\\/]|$)' -and (Test-Path (Join-Path $_.DirectoryName 'results.json'))
+    } | Select-Object -First 1
     return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
 }
 

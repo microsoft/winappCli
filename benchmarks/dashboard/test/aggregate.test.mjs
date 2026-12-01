@@ -316,13 +316,24 @@ test('site data from the fixture has the expected counts', () => {
 test('build.mjs writes a site that loads its data', () => {
   const out = mkdtempSync(join(tmpdir(), 'winapp-dash-test-'));
   try {
-    execFileSync(process.execPath, [join(here, '..', 'build.mjs'), '--data', fixture, '--out', out], { stdio: 'pipe' });
+    execFileSync(process.execPath, [join(here, '..', 'build.mjs'), '--data', join(fixture, 'apps'), '--out', out], { stdio: 'pipe' });
     for (const f of ['index.html', 'app.js', 'styles.css', 'data.json', 'data.js']) assert.ok(existsSync(join(out, f)), f);
     const data = JSON.parse(readFileSync(join(out, 'data.json'), 'utf8'));
-    assert.equal(data.releases.length, 2);
+    assert.equal(data.releases.length, 1);
     assert.ok(readFileSync(join(out, 'data.js'), 'utf8').startsWith('window.BENCH_DATA = {'));
   } finally {
     rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('build.mjs refuses a release folder that is not a complete, planned release run, and writes nothing', () => {
+  const out = join(mkdtempSync(join(tmpdir(), 'winapp-dash-refuse-')), 'site');
+  try {
+    // fixture/v0.7.1 holds release trial files with no plan.json or manifest.json.
+    assert.throws(() => execFileSync(process.execPath, [join(here, '..', 'build.mjs'), '--data', fixture, '--out', out], { stdio: 'pipe' }), /Refusing to build[\s\S]*plan\.json is missing/);
+    assert.equal(existsSync(out), false);
+  } finally {
+    rmSync(dirname(out), { recursive: true, force: true });
   }
 });
 

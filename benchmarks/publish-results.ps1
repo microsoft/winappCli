@@ -1,26 +1,23 @@
 <#
 .SYNOPSIS
-  Collects trial result files from a benchmark run, writes a per-release index.json, and
-  (only with -OpenPr) opens a pull request that adds them to the `benchmark-data` branch.
+  Stages one complete release run for the `benchmark-data` branch and (only with -OpenPr) opens the pull request
+  that publishes it.
 .DESCRIPTION
-  Benchmark runs only write files on the machine that ran them. This script is the one
-  deliberate step that can publish them, and it is meant to be run by hand after a release
-  is chosen. See benchmarks\RESULTS-FORMAT.md, "Publishing a release".
+  Input is the release folder collect.ps1 writes: plan.json, manifest.json, interventions.log and trials\<track>\.
+  The script refuses anything that isn't publishable: a development run, an incomplete run, a manifest that
+  doesn't match its trial files, trial files that fail the schema, or a method version not in method-changes.json.
+  It recomputes completeness itself (runner\integrity.mjs) rather than trusting manifest.json.
 
-  Without -OpenPr it never touches git or GitHub: it stages the release folder under -OutDir
-  and prints a summary, so anyone can preview a run.
-
-  With -OpenPr it refuses unless the results are for a real release run from a clean checkout
-  of the commit the results were measured on. It then pushes a `results/<release>` branch and
-  opens a pull request into `benchmark-data` (never `main`). The merge is the publish.
+  Without -OpenPr it never touches git or GitHub: it stages releases\<release>\ under -OutDir and prints a summary.
+  With -OpenPr it also requires a clean checkout of the release tag, then pushes `results/<release>` and opens a
+  pull request into `benchmark-data` (never `main`). The merge is the publish. See benchmarks\RESULTS-FORMAT.md.
 .EXAMPLE
-  pwsh benchmarks\publish-results.ps1 -Path .\artifacts\bench            # preview only
+  pwsh benchmarks\publish-results.ps1 -Path C:\winapp-bench\collected\v0.9.0            # preview
 .EXAMPLE
-  pwsh benchmarks\publish-results.ps1 -Path .\artifacts\bench -OpenPr    # release owner
+  pwsh benchmarks\publish-results.ps1 -Path C:\winapp-bench\collected\v0.9.0 -OpenPr    # release owner
 #>
 [CmdletBinding()]
 param(
-    # Folder to search (recursively) for trial files from the `tasks` and `apps` harnesses.
     [Parameter(Mandatory)][string]$Path,
     [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "winapp-bench-publish-$PID"),
     [switch]$OpenPr,
@@ -29,137 +26,78 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (& git -C $PSScriptRoot rev-parse --show-toplevel).Trim()
+$src = [IO.Path]::GetFullPath($Path)
+if (-not (Test-Path -LiteralPath (Join-Path $src 'plan.json'))) { throw "$src has no plan.json. Point -Path at the release folder collect.ps1 wrote." }
 
-# 1. Find trial files, only where the harnesses write them: `tasks` puts `trials\` next to run-info.json,
-#    `apps` puts trial-result.json next to results.json. Anything under a `runs\` or `app\` folder is
-#    skipped, because the agent under test can write there, and so is `.attempts\`, where a rerun keeps the old attempt.
-$root = [IO.Path]::GetFullPath($Path).TrimEnd('\') + '\'
-$candidates = @(Get-ChildItem -LiteralPath $Path -Filter *.json -File -Recurse | Where-Object {
-        $folders = [IO.Path]::GetFullPath($_.DirectoryName).TrimEnd('\') + '\'
-        $folders = $folders.Substring([math]::Min($root.Length, $folders.Length)).Split('\', [StringSplitOptions]::RemoveEmptyEntries)
-        if ($folders -match '^(runs|app|\.attempts)$') { return $false }
-        ($_.Name -eq 'trial-result.json' -and (Test-Path -LiteralPath (Join-Path $_.DirectoryName 'results.json'))) -or
-        ($_.Directory.Name -eq 'trials' -and (Test-Path -LiteralPath (Join-Path $_.Directory.Parent.FullName 'run-info.json')))
-    })
-$trials = foreach ($f in $candidates) {
-    $t = Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json
-    if ($t.schemaVersion -eq 1 -and $t.benchmark) { [pscustomobject]@{ Source = $f.FullName; Trial = $t } }
+# 1. Publishable at all? Same rules as the box, collect.ps1 and the site build (runner\integrity.mjs).
+$methodVersions = @((Get-Content -Raw (Join-Path $PSScriptRoot 'dashboard\method-changes.json') | ConvertFrom-Json) | ForEach-Object { $_.PSObject.Properties['methodVersion']?.Value } | Where-Object { $_ })
+$check = (& node (Join-Path $PSScriptRoot 'runner\integrity.mjs') --release-folder $src) -join "`n" | ConvertFrom-Json
+$problems = [System.Collections.Generic.List[string]]::new()
+foreach ($p in @($check.problems)) { $problems.Add($p) }
+$plan = Get-Content -Raw (Join-Path $src 'plan.json') | ConvertFrom-Json
+if ($plan.methodVersion -notin $methodVersions) { $problems.Add("Method version $($plan.methodVersion) is not in dashboard\method-changes.json; record what changed before publishing.") }
+& (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'validate-results.ps1') -Path (Join-Path $src 'trials') *> $null
+if ($LASTEXITCODE) { $problems.Add('Some trial files fail validate-results.ps1.') }
+if ($problems.Count) {
+    Write-Host "Not publishable ($src):" -ForegroundColor Red
+    foreach ($p in $problems) { Write-Host "  - $p" -ForegroundColor Red }
+    exit 1
 }
-if (-not $trials) { throw "No trial result files found under $Path." }
+$release = $plan.release; $commit = $plan.commit
+if ($release -notmatch '^v\d+\.\d+\.\d+$') { throw "Release '$release' is not a vX.Y.Z tag." }
 
-$releases = @($trials.Trial.release | Select-Object -Unique)
-$commits = @($trials.Trial.commit | Select-Object -Unique)
-if ($releases.Count -ne 1) { throw "Results mix releases ($($releases -join ', ')). Publish one release at a time." }
-if ($commits.Count -ne 1) { throw "Results were measured on $($commits.Count) different commits ($($commits -join ', ')). A release run must use one commit." }
-$release = $releases[0]; $commit = $commits[0]
-
-# 2. Stage <OutDir>\<release>\ with the canonical file names. Every value that becomes part of a
-#    path is checked first, and the staging folder is never allowed to hold a source file, so a
-#    preview can't delete or overwrite the results it is reading.
-$safe = '^[A-Za-z0-9][A-Za-z0-9._-]*$'
-if ($release -notmatch $safe -or $release -match '\.\.') { throw "Release '$release' is not a safe folder name." }
-foreach ($x in $trials) {
-    $t = $x.Trial
-    foreach ($field in 'scenario', 'arm', 'model') {
-        if ([string]$t.$field -notmatch $safe -or [string]$t.$field -match '\.\.') { throw "$field '$($t.$field)' in $($x.Source) is not safe to use in a file name." }
-    }
-    if ([string]$t.trial -notmatch '^\d+$') { throw "trial '$($t.trial)' in $($x.Source) is not a number." }
-}
-$stage = Join-Path ([IO.Path]::GetFullPath($OutDir)) $release
-$stagePrefix = $stage.TrimEnd('\') + '\'
-foreach ($x in $trials) {
-    if ([IO.Path]::GetFullPath($x.Source).StartsWith($stagePrefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "-OutDir '$OutDir' would overwrite the results being read ($($x.Source)). Choose a different -OutDir."
-    }
+# 2. Stage releases\<release>\. The staging folder must never hold the source, so a preview can't overwrite it.
+$stage = Join-Path ([IO.Path]::GetFullPath($OutDir)) "releases\$release"
+if ($src.TrimEnd('\').StartsWith($stage.TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase) -or $stage.TrimEnd('\').StartsWith($src.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw "-OutDir '$OutDir' overlaps the results being read ($src). Choose a different -OutDir."
 }
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
-$seen = @{}
-foreach ($x in $trials) {
-    $t = $x.Trial
-    $name = '{0}__{1}__{2}__{3}.json' -f $t.scenario, $t.arm, $t.model, $t.trial
-    if ($seen.ContainsKey($name)) { throw "Two files describe the same trial ($name): $($seen[$name]) and $($x.Source)." }
-    $seen[$name] = $x.Source
-    Copy-Item -LiteralPath $x.Source -Destination (Join-Path $stage $name)
-}
-& (Join-Path $PSScriptRoot 'validate-results.ps1') -Path $stage
-if ($LASTEXITCODE -ne 0) { throw 'Validation failed; nothing was published.' }
+foreach ($f in 'plan.json', 'manifest.json', 'interventions.log') { if (Test-Path (Join-Path $src $f)) { Copy-Item (Join-Path $src $f) $stage } }
+Copy-Item (Join-Path $src 'trials') $stage -Recurse
 
-# 3. index.json: one row per trial and one summary per scenario/arm/model, so a reader
-#    needs one request, not hundreds.
-function Get-Median($values) {
-    $v = @($values | Where-Object { $null -ne $_ } | Sort-Object)
-    if (-not $v) { return $null }
-    $mid = [int][math]::Floor($v.Count / 2)
-    if ($v.Count % 2) { $v[$mid] } else { [int64](($v[$mid - 1] + $v[$mid]) / 2) }
-}
-function Sum-Counts($items, $key, $count) {
-    $totals = [ordered]@{}
-    foreach ($i in $items) { $totals[[string]$i.$key] = ($totals[[string]$i.$key] ?? 0) + [int]($i.$count ?? 1) }
-    @($totals.Keys | Sort-Object | ForEach-Object { [ordered]@{ name = $_; count = $totals[$_] } })
-}
-
-$rows = @($trials.Trial | Sort-Object benchmark, scenario, arm, model, trial | ForEach-Object {
+# 3. index.json: one row per trial, so a reader loads one file instead of hundreds.
+$trials = @(Get-ChildItem (Join-Path $stage 'trials') -Recurse -Filter *.json -File | ForEach-Object {
+        $t = Get-Content -Raw $_.FullName | ConvertFrom-Json
         [ordered]@{
-            file = '{0}__{1}__{2}__{3}.json' -f $_.scenario, $_.arm, $_.model, $_.trial
-            benchmark = $_.benchmark; scenario = $_.scenario; set = $_.set; arm = $_.arm; model = $_.model; trial = $_.trial
-            outcome = $_.outcome; passed = $_.passed; improvements = $_.improvements
-            nanoAiu = $_.usage.nanoAiu; wallClockMs = $_.usage.wallClockMs
+            file = [IO.Path]::GetRelativePath($stage, $_.FullName).Replace('\', '/')
+            planRow = $t.planRow; track = $t.track; scenario = $t.scenario; set = $t.set; setup = $t.setup; model = $t.model; trial = $t.trial; copy = $t.copy
+            outcome = $t.outcome; passed = $t.passed; improvements = $t.improvements; attempt = $t.attempt
+            nanoAiu = $t.usage.nanoAiu; wallClockMs = $t.usage.wallClockMs; box = $t.machine.box
         }
-    })
-$groups = @($trials.Trial | Group-Object { '{0}|{1}|{2}|{3}|{4}' -f $_.benchmark, $_.scenario, $_.set, $_.arm, $_.model } | ForEach-Object {
-        $g = @($_.Group); $first = $g[0]
-        [ordered]@{
-            benchmark = $first.benchmark; scenario = $first.scenario; set = $first.set; arm = $first.arm; model = $first.model
-            trials = $g.Count
-            validTrials = @($g | Where-Object outcome -eq 'valid').Count
-            passed = @($g | Where-Object passed).Count
-            improvementsMet = ($g | ForEach-Object { $_.improvements.met } | Measure-Object -Sum).Sum
-            improvementsTotal = ($g | ForEach-Object { $_.improvements.total } | Measure-Object -Sum).Sum
-            medianNanoAiu = Get-Median ($g | ForEach-Object { $_.usage.nanoAiu })
-            medianWallClockMs = Get-Median ($g | ForEach-Object { $_.usage.wallClockMs })
-            skills = @(Sum-Counts @($g | ForEach-Object { $_.skills } | Where-Object { $_ }) 'name' 'count')
-            winappCommands = @(Sum-Counts @($g | ForEach-Object { $_.winappCommands } | Where-Object { $_ }) 'command' 'count')
-        }
-    } | Sort-Object { $_.benchmark }, { $_.scenario }, { $_.arm }, { $_.model })
+    } | Sort-Object { $_.planRow })
+[ordered]@{
+    schemaVersion = 2; release = $release; commit = $commit; runId = $plan.runId; planHash = $plan.planHash; methodVersion = $plan.methodVersion
+    generatedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); trialCount = $trials.Count; trials = $trials
+} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stage 'index.json') -Encoding utf8NoBOM
 
-$index = [ordered]@{
-    schemaVersion = 1
-    release = $release
-    commit = $commit
-    generatedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    trialCount = $rows.Count
-    groups = $groups
-    trials = $rows
-}
-$index | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $stage 'index.json') -Encoding utf8
-
-Write-Host "Staged $($rows.Count) trial(s) in $($groups.Count) group(s) for release $release at $($commit.Substring(0, 8))"
+Write-Host "Staged release $release ($($check.result.planned) planned, $($check.result.valid) valid, $($check.result.agentFailures) agent failures, $($check.result.harnessErrors) harness errors) measured on $($commit.Substring(0, 9))."
 Write-Host "Folder: $stage"
-if (-not $OpenPr) { Write-Host 'Preview only. Nothing was pushed. Use -OpenPr to open a pull request.'; return }
+if (-not $OpenPr) { Write-Host 'Preview only. Nothing was pushed. Use -OpenPr to open the data pull request.'; return }
 
-# 4. Guards for the one run that is allowed to become public.
-if ($release -notmatch '^v\d+\.\d+\.\d+$') { throw "Release is '$release'. Only vX.Y.Z results can be published; dev runs stay local." }
-if (@(& git -C $repoRoot status --porcelain).Count) { throw 'The working tree has uncommitted changes. Publish from a clean checkout of the release commit.' }
+# 4. Guards for the one run that becomes public.
+if (@(& git -C $repoRoot status --porcelain --untracked-files=no).Count) { throw 'The working tree has uncommitted changes. Publish from a clean checkout of the release tag.' }
 $head = (& git -C $repoRoot rev-parse HEAD).Trim()
-if ($head -ne $commit) { throw "Checked out commit is $($head.Substring(0, 8)) but the results were measured on $($commit.Substring(0, 8)). Check out that commit first." }
+if ($head -ne $commit) { throw "Checked out commit is $($head.Substring(0, 9)) but the results were measured on $($commit.Substring(0, 9)). Check out $release first." }
 $tagCommit = (& git -C $repoRoot rev-parse --verify --quiet "refs/tags/$release^{commit}" 2>$null)
-if (-not $tagCommit -or $tagCommit.Trim() -ne $commit) { throw "Tag $release does not point at $($commit.Substring(0, 8)). Results must be measured on the commit the release tag points at." }
+if (-not $tagCommit -or $tagCommit.Trim() -ne $commit) { throw "Tag $release does not point at $($commit.Substring(0, 9))." }
+
 # 5. Branch off benchmark-data, add the folder, open the PR.
 & git -C $repoRoot fetch origin $DataBranch 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "origin/$DataBranch does not exist. A maintainer must create it first (see RESULTS-FORMAT.md)." }
-if (& git -C $repoRoot ls-tree --name-only "origin/$DataBranch" "$release/") { throw "$release is already on $DataBranch. Published releases are not overwritten." }
-
+if (& git -C $repoRoot ls-tree --name-only "origin/$DataBranch" "releases/$release/") { throw "$release is already on $DataBranch. Published releases are never overwritten; publish a correction as $release-r2." }
 $branch = "results/$release"
 $wt = Join-Path ([IO.Path]::GetTempPath()) "winapp-bench-wt-$PID"
 & git -C $repoRoot worktree add -b $branch $wt "origin/$DataBranch" | Out-Null
 try {
-    Copy-Item -LiteralPath $stage -Destination (Join-Path $wt $release) -Recurse
-    & git -C $wt add -- $release
+    New-Item -ItemType Directory -Force (Join-Path $wt 'releases') | Out-Null
+    Copy-Item -LiteralPath $stage -Destination (Join-Path $wt "releases\$release") -Recurse
+    & git -C $wt add -- "releases/$release"
     & git -C $wt commit -q -m "Add benchmark results for $release" -m "Measured on $commit." -m 'Co-authored-by: Copilot App <223556219+Copilot@users.noreply.github.com>'
     & git -C $wt push -u origin $branch
     if ($LASTEXITCODE -ne 0) { throw "Could not push $branch." }
-    & gh pr create --base $DataBranch --head $branch --title "Benchmark results for $release" --body "Results for $release, measured on commit ``$commit``: $($rows.Count) trials in $($groups.Count) scenario/arm/model groups. Merging publishes them. Files were validated against benchmarks/results.schema.json."
+    $body = "Results for $release, measured on ``$commit``: $($check.result.planned) planned trials, $($check.result.valid) valid, $($check.result.agentFailures) agent failures, $($check.result.harnessErrors) harness errors after retries, 0 missing. Every check passed (complete run, one set of versions, release mode, boxes match runner-profile.json). Merging publishes them. A second person who didn't run the benchmark should review manifest.json and interventions.log."
+    & gh pr create --base $DataBranch --head $branch --title "Benchmark results for $release" --body $body
     if ($LASTEXITCODE -ne 0) { throw 'gh pr create failed; the results branch was pushed but no pull request was opened.' }
 }
 finally {

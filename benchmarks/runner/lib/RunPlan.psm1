@@ -270,78 +270,23 @@ function Test-RunHealth {
 
 function Test-RunCompleteness {
     <#
-      Compares the plan with the trial files and returns the manifest verdict. A run is complete when no
-      planned trial is missing, final harness errors are at most 2% of planned trials, every planned cell
-      has at least 2 measured trials (a result, pass or fail, not a harness error), every trial has the same fingerprint and plan, there are no trials
-      outside the plan, and (for release) every trial is a release-mode trial of this release on a box
-      that matches runner-profile.json.
+      Compares the plan with the trial files and returns the verdict. The rules live in ..\integrity.mjs, the one
+      implementation run.ps1, collect.ps1, publish-results.ps1 and the dashboard build all use.
+      -ShardOnly: one box's share. Cells span boxes, so their minimum is checked when collect.ps1 combines the shards.
     #>
-    # -ShardOnly: one box's share. Cells span boxes, so their minimum is checked when collect.ps1 combines the shards.
     param([Parameter(Mandatory)]$Plan, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Trials, [Parameter(Mandatory)]$Policy, [switch]$ShardOnly)
-    $problems = [System.Collections.Generic.List[string]]::new()
-    $keyOf = { param($t) Get-RowKey ([pscustomobject]@{ track = $t.track; scenario = $t.scenario; setup = $t.setup; model = $t.model; trial = $t.trial; copy = $t.copy }) }
-    $byKey = @{}
-    foreach ($t in $Trials) {
-        $k = & $keyOf $t
-        if ($byKey.ContainsKey($k)) { $problems.Add("Two trial files for $k.") }
-        $byKey[$k] = $t
-    }
-    $planned = @($Plan.rows)
-    $plannedKeys = [System.Collections.Generic.HashSet[string]]::new()
-    $missing = [System.Collections.Generic.List[string]]::new()
-    foreach ($r in $planned) {
-        $k = Get-RowKey $r; [void]$plannedKeys.Add($k)
-        if (-not $byKey.ContainsKey($k)) { $missing.Add($k) }
-    }
-    foreach ($k in @($byKey.Keys | Where-Object { -not $plannedKeys.Contains($_) } | Sort-Object)) { $problems.Add("Trial $k is not in the plan.") }
-    $present = @($byKey.Values | Where-Object { $plannedKeys.Contains((& $keyOf $_)) })
-
-    $valid = @($present | Where-Object outcome -eq 'valid').Count
-    $harness = @($present | Where-Object outcome -eq 'harness-error')
-    $agentFailures = @($present | Where-Object { $_.outcome -notin 'valid', 'harness-error' }).Count
-    $retried = @($present | Where-Object { $_.attempt -gt 1 }).Count
-
-    $cells = @{}
-    foreach ($r in ($planned | Where-Object { $_.copy -eq 1 })) { $cells['{0}|{1}|{2}|{3}' -f $r.track, $r.scenario, $r.setup, $r.model] = 0 }
-    # A failed build or crashed app is a real result for its setup; only harness errors leave a gap.
-    foreach ($t in ($present | Where-Object { $_.copy -eq 1 -and $_.outcome -ne 'harness-error' })) { $cells['{0}|{1}|{2}|{3}' -f $t.track, $t.scenario, $t.setup, $t.model]++ }
-    $thinCells = @($cells.GetEnumerator() | Where-Object { $_.Value -lt $Policy.minValidTrialsPerCell } | ForEach-Object Key | Sort-Object)
-
-    $fingerprints = @($present | ForEach-Object { $_.fingerprint.hash } | Select-Object -Unique)
-    $planHashes = @($present | ForEach-Object planHash | Select-Object -Unique)
-    $modes = @($present | ForEach-Object mode | Select-Object -Unique)
-    $releases = @($present | ForEach-Object release | Select-Object -Unique)
-    $profileMismatch = @($present | Where-Object { -not $_.machine.profile.matches })
-
-    if ($missing.Count) { $problems.Add("$($missing.Count) planned trial(s) have no trial file.") }
-    $maxHarness = [Math]::Floor($Policy.maxFinalHarnessErrorShare * $planned.Count)
-    if ($harness.Count -gt $maxHarness) { $problems.Add("$($harness.Count) trial(s) ended in a harness error after retries; at most $maxHarness ($([Math]::Round(100 * $Policy.maxFinalHarnessErrorShare))% of $($planned.Count) planned) are allowed.") }
-    if ($ShardOnly) { $thinCells = @() }
-    if ($thinCells.Count) { $problems.Add("$($thinCells.Count) cell(s) have fewer than $($Policy.minValidTrialsPerCell) measured trials (harness errors don't count).") }
-    if ($fingerprints.Count -gt 1) { $problems.Add("Trials ran with $($fingerprints.Count) different version fingerprints; one run must use one set of versions.") }
-    if ($planHashes.Count -gt 1 -or ($planHashes.Count -eq 1 -and $planHashes[0] -ne $Plan.planHash)) { $problems.Add('Some trials come from a different plan than plan.json.') }
-    if ($Plan.mode -eq 'release') {
-        if ($present.Count -and ($modes.Count -ne 1 -or $modes[0] -ne 'release')) { $problems.Add('Some trials were not run in release mode.') }
-        if ($present.Count -and ($releases.Count -ne 1 -or $releases[0] -ne $Plan.release)) { $problems.Add("Some trials are not from release $($Plan.release).") }
-        if ($profileMismatch.Count) { $problems.Add("$($profileMismatch.Count) trial(s) ran on a box that doesn't match runner-profile.json.") }
-    }
-
-    return [ordered]@{
-        verdict            = $problems.Count ? 'incomplete' : 'complete'
-        problems           = @($problems)
-        planned            = $planned.Count
-        valid              = $valid
-        agentFailures      = $agentFailures
-        harnessErrors      = $harness.Count
-        missing            = $missing.Count
-        retriedTrials      = $retried
-        cellsBelowMinimum  = $thinCells
-        missingTrials      = @($missing)
-        harnessErrorTrials = @($harness | ForEach-Object { '{0}|{1}|{2}|{3}|{4}|{5}: {6}' -f $_.track, $_.scenario, $_.setup, $_.model, $_.trial, $_.copy, $_.error })
-        fingerprints       = $fingerprints
-        planHash           = $Plan.planHash
-    }
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "winapp-integrity-$PID-$([Guid]::NewGuid().ToString('n').Substring(0, 8))"
+    New-Item -ItemType Directory -Force (Join-Path $tmp 'trials') | Out-Null
+    try {
+        $Plan | ConvertTo-Json -Depth 8 -Compress | Set-Content (Join-Path $tmp 'plan.json') -Encoding utf8NoBOM
+        [ordered]@{ completeness = $Policy } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $tmp 'policy.json') -Encoding utf8NoBOM
+        $i = 0; foreach ($t in $Trials) { $i++; $t | ConvertTo-Json -Depth 20 -Compress | Set-Content (Join-Path $tmp "trials\$i.json") -Encoding utf8NoBOM }
+        $cli = @((Join-Path $PSScriptRoot '..\integrity.mjs'), '--plan', (Join-Path $tmp 'plan.json'), '--trials', (Join-Path $tmp 'trials'), '--policy', (Join-Path $tmp 'policy.json'))
+        if ($ShardOnly) { $cli += '--shard-only' }
+        $json = & node @cli
+        if ($LASTEXITCODE) { throw "integrity.mjs failed (exit $LASTEXITCODE)." }
+        return ($json -join "`n") | ConvertFrom-Json -AsHashtable
+    } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
-
 Export-ModuleMember -Function Get-StableHash, Get-Sha256Text, Get-TrialFileName, Get-RowKey, New-RunPlan, Get-CheckCategory, ConvertTo-TrialV2,
 Get-HarnessErrorReason, Get-RetryDecision, Test-RunHealth, Test-RunCompleteness
