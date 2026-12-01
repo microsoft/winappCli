@@ -1,0 +1,51 @@
+{
+  "$comment": "What a benchmark run contains. run.ps1 turns this into plan.json before the first trial. Scenario lists, models and thresholds live here so they can change without code changes; any change that affects results needs a method-changes.json entry.",
+  "methodVersion": 4,
+  "models": ["claude-sonnet-5.5", "gpt-6.1-sol", "claude-haiku-5.5", "claude-opus-5.5"],
+  "setups": ["barebones", "cli-only", "cli-plus-skills"],
+  "trialsPerCell": 3,
+  "shards": 4,
+  "judge": {
+    "$comment": "A judge from another model family than the agent, so no model judges its own work. Every setup of one model has the same judge.",
+    "default": "gpt-6.1-sol",
+    "byAgentModel": { "gpt-6.1-sol": "claude-sonnet-5.5" }
+  },
+  "tracks": {
+    "app-builds": {
+      "runner": "apps",
+      "scenarios": [
+        "ai-journal", "calc", "file-explorer-shell", "inventory-manage-app", "media-gallery",
+        "native-aot-photo-library", "photo-organizer", "settings-dashboard", "task-manager"
+      ]
+    },
+    "skill-scenarios": {
+      "runner": "tasks",
+      "scenarios": [
+        "winforms-msix", "electron-msix", "wpf-identity-toast", "install-untrusted", "sign-with-pfx",
+        "publisher-mismatch", "exec-alias", "file-association", "startup-task", "appinstaller-update",
+        "manifest-pack-error", "winui-new", "ui-order-total", "asks-before-elevating",
+        "find-api-telemetry-upgrade", "find-api-secret-store", "find-api-pinned-ai-summary"
+      ]
+    }
+  },
+  "noise": {
+    "$comment": "A/A copies. Every release adds a second CLI + skills copy of the canary apps on the same box (noise within one box), and a third copy for one model on a different box (how much the box itself moves results).",
+    "setup": "cli-plus-skills",
+    "canaryApps": ["calc", "photo-organizer", "settings-dashboard", "task-manager"],
+    "crossBoxModel": "claude-sonnet-5.5"
+  },
+  "expectedMinutes": {
+    "$comment": "Mean agent minutes per trial in run 3 (plan-cost.py in the benchmark build plan; Haiku estimated from one calc smoke trial). Used only to balance shards.",
+    "app-builds": { "claude-sonnet-5.5": 8.9, "gpt-6.1-sol": 17.9, "claude-haiku-5.5": 10.9, "claude-opus-5.5": 19.8 },
+    "skill-scenarios": { "claude-sonnet-5.5": 1.7, "gpt-6.1-sol": 2.3, "claude-haiku-5.5": 2.1, "claude-opus-5.5": 2.5 }
+  },
+  "retry": {
+    "maxRetriesPerTrial": 2,
+    "stopAfterConsecutiveHarnessErrors": 3,
+    "unhealthyRetryShare": 0.05
+  },
+  "completeness": {
+    "maxFinalHarnessErrorShare": 0.02,
+    "minValidTrialsPerCell": 2
+  }
+}

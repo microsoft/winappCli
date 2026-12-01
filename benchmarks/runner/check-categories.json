@@ -1,0 +1,28 @@
+{
+  "$comment": "Category of every app-builds check (spec section 2.3). The headline uses only works and user-facing. A technique check becomes outcome-when-asked in scenarios listed under whenAsked, because their prompt asks for it. Checks not listed (for example skill-scenario checks and requirement-N) are works. Changing a category needs a method-changes.json entry.",
+  "checks": {
+    "builds": "works",
+    "launches": "works",
+    "g0": "works",
+    "g3": "works",
+    "l2": "works",
+    "requirement-*": "works",
+    "q0": "user-facing",
+    "q1": "user-facing",
+    "q4": "user-facing",
+    "q5": "user-facing",
+    "p6": "user-facing",
+    "v9": "user-facing",
+    "p2": "technique",
+    "p3": "technique",
+    "v1": "technique",
+    "v2": "technique",
+    "v3": "technique",
+    "v5": "technique",
+    "q3": "technique"
+  },
+  "whenAsked": {
+    "native-aot-photo-library": ["p2", "p3"]
+  },
+  "default": "works"
+}
