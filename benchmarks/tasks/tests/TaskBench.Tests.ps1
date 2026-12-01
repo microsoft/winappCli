@@ -335,10 +335,12 @@ Describe 'ConvertTo-TrialResult' {
         $t.usage.tokens.cacheRead | Should -Be 7
         $t.skills[0].name | Should -Be 'winapp-msix'
     }
-    It 'writes no file for a run that timed out, even if its checks passed' {
+    It 'records a run that timed out as timed-out, never a pass, even if its checks passed' {
         $r = New-Record
         $r | Add-Member timedOut $true
-        Convert $r | Should -BeNullOrEmpty
+        $x = Convert $r
+        $x.outcome | Should -Be 'timed-out'
+        $x.passed | Should -BeFalse
     }
 
     It 'writes an empty skills list when a run with plugins loaded none, and none for an arm without plugins' {

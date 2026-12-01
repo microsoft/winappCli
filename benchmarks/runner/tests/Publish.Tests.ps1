@@ -17,6 +17,8 @@ BeforeAll {
         $c.tracks = [pscustomobject]@{ 'app-builds' = [pscustomobject]@{ runner = 'apps'; scenarios = @('calc', 'ai-journal') } }
         $release = $Mode -eq 'release' ? 'v0.9.0' : 'dev'
         $plan = New-RunPlan -Config $c -RunId 'v0.9.0' -Release $release -Mode $Mode -Commit $Commit -Shards 4
+        New-Item -ItemType Directory -Force $Dir | Out-Null
+        $c | ConvertTo-Json -Depth 10 | Set-Content (Join-Path (Split-Path $Dir) 'run-config.json')
         New-Item -ItemType Directory -Force (Join-Path $Dir 'trials\app-builds') | Out-Null
         $plan | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Dir 'plan.json')
         $fp = [ordered]@{ hash = 'sha256:' + 'b' * 64; winappCommit = $Commit; winappVersion = '0.9.0'; plugins = [ordered]@{ winapp = $Commit }; skillsHash = 'sha256:' + 'c' * 64
@@ -36,7 +38,7 @@ BeforeAll {
         return $Dir
     }
     function Invoke-Publish([string]$Dir) {
-        $out = & $Pwsh -NoProfile -File (Join-Path $Bench 'publish-results.ps1') -Path $Dir -OutDir (Join-Path $TestDrive "pub-$([guid]::NewGuid().ToString('n'))") 2>&1 | Out-String
+        $out = & $Pwsh -NoProfile -File (Join-Path $Bench 'publish-results.ps1') -Path $Dir -OutDir (Join-Path $TestDrive "pub-$([guid]::NewGuid().ToString('n'))") -PlanConfig (Join-Path (Split-Path $Dir) 'run-config.json') 2>&1 | Out-String
         [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $out }
     }
     function Invoke-SiteGate([string]$Root) {
@@ -75,6 +77,27 @@ Describe 'Publishing refuses anything but a complete release run' {
         $gate = @(Invoke-SiteGate $root)
         $gate.Count | Should -Be 1
         ($gate[0].problems -join ' ') | Should -Match $expect
+    }
+
+    It 'refuses a plan with a whole cell removed after the run, even when its manifest and trials agree' {
+        $d = New-ReleaseFolder (Join-Path $TestDrive 'cut\v0.9.0')
+        $plan = Get-Content -Raw (Join-Path $d 'plan.json') | ConvertFrom-Json
+        $cut = { param($r) $r.scenario -eq 'ai-journal' -and $r.setup -eq 'cli-only' }
+        $plan.rows = @($plan.rows | Where-Object { -not (& $cut $_) })
+        $plan | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $d 'plan.json')
+        Get-ChildItem (Join-Path $d 'trials') -Recurse -Filter 'ai-journal__cli-only__*' | Remove-Item
+        $m = Get-Content -Raw (Join-Path $d 'manifest.json') | ConvertFrom-Json; $m.planned = $plan.rows.Count; $m.valid = $plan.rows.Count
+        $m | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $d 'manifest.json')
+        $r = Invoke-Publish $d
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output | Should -Match "plan.json isn't the plan run-config.json gives"
+    }
+
+    It 'never checks the data pull request against a substitute config' {
+        $d = New-ReleaseFolder (Join-Path $TestDrive 'sub\v0.9.0')
+        $out = & $Pwsh -NoProfile -File (Join-Path $Bench 'publish-results.ps1') -Path $d -OpenPr -PlanConfig (Join-Path (Split-Path $d) 'run-config.json') 2>&1 | Out-String
+        $LASTEXITCODE | Should -Not -Be 0
+        $out | Should -Match 'for previews only'
     }
 
     It 'refuses a development run' {

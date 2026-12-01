@@ -10,7 +10,7 @@ BeforeAll {
 
     function Invoke-Run([string]$BenchHome, [hashtable]$Env = @{}, [string[]]$Extra = @()) {
         $saved = @{}
-        foreach ($k in 'FAKE_RUNNER_SCRIPT', 'FAKE_RUNNER_CRASH_ROW') { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Env[$k]) }
+        foreach ($k in 'FAKE_RUNNER_SCRIPT', 'FAKE_RUNNER_CRASH_ROW', 'FAKE_RUNNER_CRASH_ALWAYS') { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Env[$k]) }
         try {
             $args = @('-NoProfile', '-File', $Run) + $Extra + @('-BenchHome', $BenchHome)
             $out = & $Pwsh @args 2>&1 | Out-String
@@ -54,8 +54,23 @@ Describe 'run.ps1 (dev run, fake runner)' {
         Get-Content (Join-Path $h 'runs\dev-t\shard-1\interventions.log') -Raw | Should -Match 'interrupted'
     }
 
-    It 'stops after three harness errors in a row and resumes from there' {
-        $h = Join-Path $TestDrive 'c'
+    It 'ends a trial that kills the run on every attempt as a harness error after 3 attempts' {
+        $h = Join-Path $TestDrive 'k'
+        $crash = @{ FAKE_RUNNER_CRASH_ROW = '5'; FAKE_RUNNER_CRASH_ALWAYS = '1' }
+        (Invoke-Run $h $crash $DevArgs).ExitCode | Should -Be 9
+        (Invoke-Run $h $crash @('-Resume')).ExitCode | Should -Be 9
+        (Invoke-Run $h $crash @('-Resume')).ExitCode | Should -Be 9
+        $last = Invoke-Run $h $crash @('-Resume')
+        $t = Get-Trials $h
+        $t.Count | Should -Be 14 -Because $last.Output
+        $row5 = $t | Where-Object planRow -eq 5
+        $row5.outcome | Should -Be 'harness-error'
+        $row5.attempt | Should -Be 3
+        $row5.retryReasons | Should -Be @('runner-killed', 'runner-killed')
+        Test-Path (Join-Path $h 'active-run.json') | Should -BeFalse -Because 'a finished shard must not be resumed again'
+    }
+
+    It 'stops after three harness errors in a row and resumes from there' {        $h = Join-Path $TestDrive 'c'
         $bad = '["harness:something unknown"]'
         $r = Invoke-Run $h @{ FAKE_RUNNER_SCRIPT = "{`"1`":$bad,`"2`":$bad,`"3`":$bad}" } $DevArgs
         $r.ExitCode | Should -Be 4

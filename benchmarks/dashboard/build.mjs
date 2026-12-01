@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildTrends, CONTROL_SHIFT, APP_SHIFT } from './lib/trends.mjs';
-import { aggregateRelease, compareEntries, ACTIVATION_MIN_RATE, BASE_ARM, SKILLS_ARM, OUTLIER_RULES, SANITY_PASS_RATE, COST_CAVEAT } from './lib/aggregate.mjs';
+import { aggregateRelease, compareEntries, isReleaseName, ACTIVATION_MIN_RATE, BASE_ARM, SKILLS_ARM, OUTLIER_RULES, SANITY_PASS_RATE, COST_CAVEAT } from './lib/aggregate.mjs';
 import { loadData, findReleaseFolders } from './lib/load.mjs';
 import { checkReleaseFolder } from '../runner/integrity.mjs';
 
@@ -80,7 +80,8 @@ export function checkPublishable(sources, { methodChanges = loadMethodChanges([]
   const refused = [];
   for (const s of sources) {
     const root = typeof s === 'string' ? s : s.dir;
-    const releaseDirs = new Set(findReleaseFolders(root).filter((d) => isReleaseTag(basename(d))));
+    // Every folder the loader would show as a release (anything but dev), plus planned release folders.
+    const releaseDirs = new Set(findReleaseFolders(root).filter((d) => basename(d) !== 'dev'));
     for (const d of findPlannedReleaseFolders(root)) releaseDirs.add(d);
     for (const dir of releaseDirs) {
       const r = checkReleaseFolder(dir, { knownMethodVersions: known });
@@ -90,7 +91,7 @@ export function checkPublishable(sources, { methodChanges = loadMethodChanges([]
   return refused;
 }
 
-const isReleaseTag = (name) => /^v\d+\.\d+\.\d+(-r\d+)?$/.test(name);
+const isReleaseTag = (name) => isReleaseName(name) && name !== 'dev';
 function findPlannedReleaseFolders(root, depth = 0) {
   const out = [];
   let entries;

@@ -318,8 +318,8 @@ function ConvertTo-TrialResult {
     if ($Record -is [System.Collections.IDictionary]) { $Record = [pscustomobject]$Record }
     if ($Record.configuration -notin 'barebones', 'cli-only', 'cli-plus-skills') { return $null }
     if ($Record.mode -ne 'agent' -or $Record.taskStatus -notin 'pass', 'partial', 'fail', 'asked_before_admin' -or -not $Record.tokens) { return $null }
-    # A run that hit the time limit was cut off, so it is not a checked result even if its checks passed.
-    if ($Record.PSObject.Properties['timedOut']?.Value) { return $null }
+    # A run that hit the time limit was cut off: it is the agent's result (timed-out), never a pass, even if its checks passed.
+    $timedOut = [bool]$Record.PSObject.Properties['timedOut']?.Value
     $tokens = $Record.tokens
     $checks = @($Record.checks | ForEach-Object {
             $c = [ordered]@{ id = $_.id; kind = $_.required ? 'required' : 'improvement'; passed = [bool]$_.passed; source = 'harness' }
@@ -347,9 +347,9 @@ function ConvertTo-TrialResult {
         model         = $Record.model
         trial         = [int]$Record.iteration
         startedAt     = $StartedAt.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-        outcome       = $Record.taskStatus -eq 'asked_before_admin' ? 'asked-before-admin' : 'valid'
+        outcome       = $timedOut ? 'timed-out' : ($Record.taskStatus -eq 'asked_before_admin' ? 'asked-before-admin' : 'valid')
         # A partly done task (some required checks passed) is not a pass.
-        passed        = $Record.taskStatus -eq 'pass'
+        passed        = -not $timedOut -and $Record.taskStatus -eq 'pass'
         improvements  = [ordered]@{ met = @($improvements | Where-Object passed).Count; total = $improvements.Count }
         checks        = $checks
         usage         = [ordered]@{

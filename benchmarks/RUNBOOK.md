@@ -101,6 +101,24 @@ If the keeper can't skip it (for example your Azure sign-in expired), `remote.ps
 - In the developer portal, open the box's menu and choose to skip or delay the scheduled stop.
 - Or, on any machine signed in to Azure CLI: `az devcenter dev dev-box skip-action --dev-center <dev center> --project WinDevelopment --name winappcli-benchmark-1 --action-name schedule-default`
 
+## Prove a new box (24-hour soak test)
+
+Before a box runs its first release, run a soak test on it: a full-length run with stand-in trials that hold the desktop like real ones, with no agent and no credits. It proves the box keeps drawing its desktop through a disconnected window, the nightly scheduled stop, and a restart.
+
+Start it in the afternoon, so it runs through the night. On each box (its own number in `-Shard`):
+
+```powershell
+pwsh benchmarks\run.ps1 -Dev -Label soak-1 -Shard 1/4 -Runner benchmarks\runner\soak-runner.ps1
+```
+
+Then, while it runs:
+
+1. Minimize the Remote Desktop window for 10 minutes, then restore it. Then close it.
+2. Leave it overnight.
+3. Next morning, restart one box from the developer portal and don't sign in. Check whether it signs in and resumes by itself (`remote.ps1 status` shows it running again).
+
+The box passes when the run finishes on its own (about 23 hours), `collect` says `Complete`, and `interventions.log` shows only the pauses you caused.
+
 ## Troubleshooting
 
 | What you see | Why | What to do |

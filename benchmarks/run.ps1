@@ -223,7 +223,22 @@ if (-not $SkipPreflight) {
 }
 Exit-IfRefused
 $preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); mode = $mode; skipped = [bool]$SkipPreflight; warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
-$preflightRecord | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'preflight.json') -Encoding utf8NoBOM
+$firstPreflight = Join-Path $runDir 'preflight.json'
+if (Test-Path $firstPreflight) {
+    # Resuming: the versions must be the ones the run started with. A restart is when an update most likely landed.
+    $was = (Get-Content -Raw $firstPreflight | ConvertFrom-Json).fingerprint
+    if ($was.hash -ne $fingerprint.hash) {
+        $changed = @($fingerprint.Keys | Where-Object { $_ -ne 'hash' -and (($was.$_ | ConvertTo-Json -Compress) -ne ($fingerprint[$_] | ConvertTo-Json -Compress)) })
+        $why = "Versions changed since this run started ($($changed -join ', ')). One run must use one set of versions; start a new run."
+        if ($mode -eq 'release') {
+            [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); reason = $why } | ConvertTo-Json | Set-Content (Join-Path $runDir 'stopped.json') -Encoding utf8NoBOM
+            Write-Line "Stopped: $why" Red
+            exit 6
+        }
+        Add-Intervention "Dev run continues with changed versions: $why"
+    }
+    $preflightRecord | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir "preflight-$((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')).json") -Encoding utf8NoBOM
+} else { $preflightRecord | ConvertTo-Json -Depth 8 | Set-Content $firstPreflight -Encoding utf8NoBOM }
 
 # Record how to resume now that the run has passed its checks, so a crash or restart picks it up again.
 $resumeArgs = @{}; foreach ($k in $PSBoundParameters.Keys) { if ($k -notin 'PlanOnly') { $resumeArgs[$k] = $PSBoundParameters[$k] } }
@@ -284,20 +299,45 @@ function Stop-Run([string]$Reason, [int]$Code) {
 $retryPolicy = $config.retry
 $consecutive = 0
 $unhealthyWarned = $false
+# The 5% rule counts retries since this start, so a person can resume a run that stopped for being unhealthy.
+$retriedAtStart = @($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count
 Write-Status 'running' 'Starting.' $null
 foreach ($row in $mine) {
     $key = "$($row.row)"
     if (-not $state.rows.ContainsKey($key)) { $state.rows[$key] = @{ attempts = 0; reasons = @(); final = $false; outcome = $null } }
     $rs = $state.rows[$key]
     if ($rs.final) { continue }
+    $killedOut = $false
     if ($rs.attempts -gt @($rs.reasons).Count) {
         # The last attempt never finished: the runner, the box or this script stopped in the middle of it.
-        $rs.reasons = @($rs.reasons) + 'runner-killed'
-        Add-Intervention "Row $($row.row) attempt $($rs.attempts) was interrupted; running it again."
+        $consecutive++
+        if ($rs.attempts -gt $retryPolicy.maxRetriesPerTrial) {
+            # Same cap as any harness error: after 1 + maxRetries attempts the trial ends as a harness error.
+            $killedOut = $true
+            Add-Intervention "Row $($row.row) attempt $($rs.attempts) was interrupted; that was its last allowed attempt, so it ends as a harness error."
+        } else {
+            $rs.reasons = @($rs.reasons) + 'runner-killed'
+            Add-Intervention "Row $($row.row) attempt $($rs.attempts) was interrupted; running it again."
+        }
     }
-    if (Test-Path (Join-Path $runDir 'stop-request.json')) { Remove-Item (Join-Path $runDir 'stop-request.json'); Stop-Run 'Stopped on request. Start run.ps1 -Resume to continue.' 5 }
+    if (Test-Path (Join-Path $runDir 'stop-request.json')) { Remove-Item (Join-Path $runDir 'stop-request.json'); Stop-Run 'Stopped on request. Start the same run.ps1 command again to continue.' 5 }
 
     while (-not $rs.final) {
+        if ($killedOut) {
+            $v1 = @{ scenario = $row.scenario; model = $row.model; trial = $row.trial; arm = $row.setup; set = 'tuning'; startedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+                outcome = 'harness-error'; passed = $false; error = "runner killed: the trial was interrupted on all $($rs.attempts) attempts"; improvements = @{ met = 0; total = 0 }; checks = @()
+                usage = @{ tokens = @{ input = 0; output = 0; cacheRead = 0 }; nanoAiu = $null; wallClockMs = 0 } }
+            $v2 = ConvertTo-TrialV2 -Trial $v1 -Plan $plan -Row $row -Attempt $rs.attempts -RetryReasons @($rs.reasons) -Fingerprint $fingerprint -Machine $machine -Categories $categories `
+                -ScenarioVersion (Get-ScenarioVersion -RepoRoot $repo -Track $row.track -Scenario $row.scenario) -ModelReported $null -JudgePromptHash $null -JudgeNanoAiu $null
+            $dest = Join-Path $runDir "trials\$(Get-TrialFileName $row)"
+            New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+            $v2 | ConvertTo-Json -Depth 20 | Set-Content $dest -Encoding utf8NoBOM
+            $rs.final = $true; $rs.outcome = 'harness-error'
+            Save-State
+            $health = Test-RunHealth -Planned $mine.Count -RetriedTrials 0 -ConsecutiveHarnessErrors $consecutive -Policy $retryPolicy
+            if ($health.Stop) { Stop-Run $health.Reason 4 }
+            break
+        }
         Wait-ForDesktop $row
         if (-not $Runner) {
             $now = Get-Fingerprint -RepoRoot $repo -WinappExe $winappExe
@@ -347,7 +387,7 @@ foreach ($row in $mine) {
             Write-Line "  $($v2.outcome)$($v2.passed ? ', passed' : '')" ($v2.outcome -eq 'valid' ? 'Green' : 'Yellow')
         }
         Save-State
-        $health = Test-RunHealth -Planned $mine.Count -RetriedTrials @($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count -ConsecutiveHarnessErrors $consecutive -Policy $retryPolicy
+        $health = Test-RunHealth -Planned $mine.Count -RetriedTrials (@($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count - $retriedAtStart) -ConsecutiveHarnessErrors $consecutive -Policy $retryPolicy
         if ($health.Stop -and ($mode -eq 'release' -or $consecutive -ge $retryPolicy.stopAfterConsecutiveHarnessErrors)) { Stop-Run $health.Reason 4 }
         if ($health.Stop -and -not $unhealthyWarned) { $unhealthyWarned = $true; Add-Intervention "Dev run would stop in release mode: $($health.Reason)" }
     }
@@ -375,6 +415,8 @@ if ($box -and $box.PSObject.Properties['controlDir'] -and $box.controlDir -and (
     Copy-Item $zip $outbox -Force
 }
 [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); zip = $zip; verdict = $verdict.verdict } | ConvertTo-Json | Set-Content (Join-Path $runDir 'finished.json') -Encoding utf8NoBOM
+# Nothing is running any more, so the watchdog and the sign-in task must not try to resume it.
+if ((Test-Path $activePath) -and (Get-Content -Raw $activePath | ConvertFrom-Json).runDir -eq $runDir) { Remove-Item $activePath }
 Write-Status 'done' "Finished: $($verdict.verdict). Zip: $zip" $null
 Write-Line "Shard $shardNo of $shardCount finished: $($verdict.planned) planned, $($verdict.valid) valid, $($verdict.agentFailures) agent failures, $($verdict.harnessErrors) harness errors, $($verdict.missing) missing." White
 if (-not $schemaOk) { Write-Line "Some trial files failed schema checks; see $runDir\logs\validate.log." Red }

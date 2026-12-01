@@ -6,29 +6,35 @@
 #>
 Set-StrictMode -Version Latest
 
+function ConvertTo-CommandLine {
+    # Windows command-line quoting (the rules CommandLineToArgvW reads back), for paths with spaces or quotes.
+    param([string[]]$Arguments)
+    ($Arguments | ForEach-Object {
+            if ($_ -and $_ -notmatch '[\s"]') { $_ }
+            else { '"' + ([regex]::Replace($_, '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' }
+        }) -join ' '
+}
+
 function Invoke-LoggedCommand {
+    # Runs a program with its output in log files. Output goes straight to files (no PowerShell callbacks: those run
+    # on threads without a runspace and crash the host).
     param([string]$File, [string[]]$Arguments, [string]$WorkingDirectory, [hashtable]$Environment, [string]$LogPath, [int]$TimeoutMinutes)
-    $psi = [System.Diagnostics.ProcessStartInfo]::new($File)
-    foreach ($a in $Arguments) { $psi.ArgumentList.Add($a) }
-    $psi.WorkingDirectory = $WorkingDirectory
-    $psi.UseShellExecute = $false
-    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-    foreach ($k in $Environment.Keys) { $psi.Environment[$k] = $Environment[$k] }
-    $log = [System.IO.StreamWriter]::new($LogPath, $true, [System.Text.UTF8Encoding]::new($false))
-    $log.AutoFlush = $true
+    $saved = @{}
+    foreach ($k in $Environment.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Environment[$k]) }
     try {
-        $p = [System.Diagnostics.Process]::new(); $p.StartInfo = $psi
-        $handler = [System.Diagnostics.DataReceivedEventHandler] { param($s, $e) if ($null -ne $e.Data) { $log.WriteLine($e.Data) } }
-        $p.add_OutputDataReceived($handler); $p.add_ErrorDataReceived($handler)
-        [void]$p.Start(); $p.BeginOutputReadLine(); $p.BeginErrorReadLine()
-        if (-not $p.WaitForExit($TimeoutMinutes * 60000)) {
-            # A trial that outlives its limit has hung somewhere in our tooling.
-            $p.Kill($true); $p.WaitForExit()
-            return [pscustomobject]@{ ExitCode = -1; TimedOut = $true }
-        }
-        $p.WaitForExit()
-        return [pscustomobject]@{ ExitCode = $p.ExitCode; TimedOut = $false }
-    } finally { $log.Dispose() }
+        $p = Start-Process -FilePath $File -ArgumentList (ConvertTo-CommandLine $Arguments) -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru `
+            -RedirectStandardOutput $LogPath -RedirectStandardError ([System.IO.Path]::ChangeExtension($LogPath, '.err.log'))
+        $null = $p.Handle   # keeps the exit code readable after the process ends
+    } finally {
+        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+    }
+    if (-not $p.WaitForExit($TimeoutMinutes * 60000)) {
+        # A trial that outlives its limit has hung somewhere in our tooling.
+        $p.Kill($true); $p.WaitForExit()
+        return [pscustomobject]@{ ExitCode = -1; TimedOut = $true }
+    }
+    $p.WaitForExit()
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; TimedOut = $false }
 }
 
 function Invoke-AppsTrial {
@@ -75,4 +81,4 @@ function Invoke-TasksTrial {
     return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
 }
 
-Export-ModuleMember -Function Invoke-LoggedCommand, Invoke-AppsTrial, Invoke-TasksTrial
+Export-ModuleMember -Function ConvertTo-CommandLine, Invoke-LoggedCommand, Invoke-AppsTrial, Invoke-TasksTrial

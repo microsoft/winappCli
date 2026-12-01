@@ -21,7 +21,9 @@ param(
     [Parameter(Mandatory)][string]$Path,
     [string]$OutDir = (Join-Path ([IO.Path]::GetTempPath()) "winapp-bench-publish-$PID"),
     [switch]$OpenPr,
-    [string]$DataBranch = 'benchmark-data'
+    [string]$DataBranch = 'benchmark-data',
+    # Previews only (tests): check plan.json against this run-config.json instead of the release commit's.
+    [string]$PlanConfig
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +38,19 @@ $problems = [System.Collections.Generic.List[string]]::new()
 foreach ($p in @($check.problems)) { $problems.Add($p) }
 $plan = Get-Content -Raw (Join-Path $src 'plan.json') | ConvertFrom-Json
 if ($plan.methodVersion -notin $methodVersions) { $problems.Add("Method version $($plan.methodVersion) is not in dashboard\method-changes.json; record what changed before publishing.") }
+# plan.json must be exactly the plan the release commit's run-config.json gives, so no trial or cell can be dropped
+# from the plan (and its trial files) after the run.
+if ($PlanConfig -and $OpenPr) { throw '-PlanConfig is for previews only; the data pull request always checks the plan against the release commit.' }
+$configText = $PlanConfig ? (Get-Content -Raw $PlanConfig) : ((& git -C $repoRoot show "$($plan.commit):benchmarks/runner/run-config.json" 2>$null) -join "`n")
+if (-not $configText) { $problems.Add("Can't check plan.json against run-config.json at $($plan.commit.Substring(0, 9)): that commit isn't in this clone. Run git fetch --tags and try again.") }
+else {
+    Import-Module (Join-Path $PSScriptRoot 'runner\lib\RunPlan.psm1') -Force
+    $expected = New-RunPlan -Config ($configText | ConvertFrom-Json) -RunId $plan.runId -Release $plan.release -Mode $plan.mode -Commit $plan.commit
+    $keyOf = { param($r) '{0}|{1}' -f (Get-RowKey $r), $r.shard }
+    $want = @($expected.rows | ForEach-Object { & $keyOf $_ }) -join "`n"
+    $have = @($plan.rows | ForEach-Object { & $keyOf $_ }) -join "`n"
+    if ($expected.planHash -ne $plan.planHash -or $want -ne $have) { $problems.Add("plan.json isn't the plan run-config.json gives for $($plan.release) at $($plan.commit.Substring(0, 9)); trials may have been added or removed after the run.") }
+}
 & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'validate-results.ps1') -Path (Join-Path $src 'trials') *> $null
 if ($LASTEXITCODE) { $problems.Add('Some trial files fail validate-results.ps1.') }
 if ($problems.Count) {
