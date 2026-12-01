@@ -150,7 +150,8 @@ A defect that needs two or more unusual conditions doesn't block: a Windows
 API failing that normally succeeds, a device lost mid-run, two runs racing, a
 value at the option's limit, or a hand-crafted file layout. File a follow-up
 issue instead of fixing it in this PR. Data loss and in-scope security issues
-still block.
+still block. A condition the feature exists to handle isn't unusual: for an
+audio recorder, unplugging headphones mid-recording is normal use.
 
 Everything else is optional and must be labeled as optional. Reviews must not
 ask for new commands, flags, config keys, output fields, or abstractions unless

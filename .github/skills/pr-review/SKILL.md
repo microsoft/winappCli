@@ -160,6 +160,9 @@ critical/high finding with real evidence, and record what you could not do.
    changes validate the built MSIX. Prefer a cold cache.
 3. **Exercise the changed commands** against a throwaway app in a temp dir. For
    UI-automation changes, drive a real window — test fakes mask real behavior.
+   For UI, DevTools, or Sandbox changes, also run the PR's main flow once in a
+   real app, as its description shows, and report anything that breaks. If you
+   can't, put **Not run in a real app** at the top of the report.
 4. **Try the security red-team attempt** the security reviewer described.
 5. Mark each finding `validated` (reproduced — add the runtime evidence),
    **drop** it (refuted — record why internally), or leave it `static-only`
@@ -174,6 +177,8 @@ explicitly asked. State each finding once.
 
 ```markdown
 # PR Review — <head> vs <base>
+
+<**Not run in a real app**, only when step 5 required a live run you couldn't do>
 
 ## Decision
 <merge | changes required | blocked> — <one or two plain sentences explaining why>

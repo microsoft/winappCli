@@ -64,7 +64,12 @@ most `medium`: a Windows API failing that normally succeeds, a device or
 monitor changing mid-run, two runs racing, a value at the option's limit, a
 library caller skipping CLI validation, or a hand-crafted file layout. Its
 smallest fix is "follow-up issue", not a change in this PR. In-scope security
-issues follow `security.md` instead, and data loss keeps its severity.
+issues follow `security.md` instead, and data loss keeps its severity. A
+condition the feature exists to handle is not unusual: for a recorder,
+unplugging headphones mid-recording is normal use.
+
+Dismiss a finding as "by design" only if you can quote the PR, its issue, or the
+docs saying so.
 
 **There is no quota, and zero findings is a good result.** Two precise findings
 beat eight thorough ones. Never invent one to avoid an empty report.

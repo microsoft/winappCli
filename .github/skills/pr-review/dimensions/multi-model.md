@@ -37,7 +37,9 @@ errors, a new option that did not need to exist?
 
 Reply with a `## Cross round` section, one line per finding: its title, then
 `confirmed` / `disputed` / `severity wrong` / `recommendation harmful`, and one
-line of reasoning. Add a new finding in this round only if it is critical.
+line of reasoning. A `recommendation harmful` verdict must give the input that
+breaks with the proposed fix; without one, it counts as `confirmed`. Add a new
+finding in this round only if it is critical.
 
 Disputing a bad finding is as valuable as adding a new one — you are the last
 check before it reaches the author as a to-do item. The bar in the shared
