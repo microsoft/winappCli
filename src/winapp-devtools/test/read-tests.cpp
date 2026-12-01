@@ -580,6 +580,22 @@ static void Test_OriginLabel()
     themed.authoredKey = L"TextFillColorSecondaryBrush";
     Check(Contains(DevToolsRead_SerializeProps(1, { themed }, L""), L"\"origin\":\"ThemeResource TextFillColorSecondaryBrush\""),
            "Property.get rows carry the label as origin");
+    themed.source = kDevToolsReadLiveEditSource;
+    themed.liveResourceKind = L"themeResource"; themed.liveResourceKey = L"TextFillColorPrimaryBrush";
+    const std::wstring live = DevToolsRead_SerializeProps(1, { themed }, L"");
+    Check(Contains(live, L"\"origin\":\"DevTools ThemeResource TextFillColorPrimaryBrush\"") &&
+          Contains(live, L"\"liveResourceKey\":\"TextFillColorPrimaryBrush\"") &&
+          Contains(live, L"\"authoredKey\":\"TextFillColorSecondaryBrush\""),
+          "a DevTools resource write names the key it assigned, and the XAML key stays as authored");
+    DevToolsReadProp fontSize;
+    fontSize.name = L"FontSize"; fontSize.value = L"18"; fontSize.source = L"Default";
+    fontSize.defaultMayBeInherited = true;
+    Check(Contains(DevToolsRead_SerializeProps(1, { fontSize }, L""), L"\"origin\":\"Default or inherited\""),
+          "the inherited-default label survives alongside live resource metadata");
+    fontSize.source = kDevToolsReadLiveEditSource;
+    fontSize.liveResourceKind = L"staticResource"; fontSize.liveResourceKey = L"BodySize";
+    Check(Contains(DevToolsRead_SerializeProps(1, { fontSize }, L""), L"\"origin\":\"DevTools StaticResource BodySize\""),
+          "a live resource assignment takes precedence over the inherited-default hint");
 }
 
 int RunReadTests()

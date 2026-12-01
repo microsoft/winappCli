@@ -59,6 +59,12 @@ struct DevToolsReadProp
 
     std::wstring authoredKey;
 
+    // A DevTools write that assigned a resource and still owns the value: "themeResource"/"staticResource" and its
+    // key. Kept apart from authored*, which always describe the XAML file.
+    std::wstring liveResourceKind;
+
+    std::wstring liveResourceKey;
+
     // Supported complex values expose one level of ordinary child rows, sharing top-level rendering.
     std::vector<DevToolsReadProp> children;
 
@@ -100,7 +106,8 @@ bool DevToolsRead_IsUnsetRuntimeLocal(const std::wstring& name, const std::wstri
 // window's pill.
 std::wstring DevToolsRead_OriginLabel(const std::wstring& authoredKind, const std::wstring& authored,
                                       const std::wstring& authoredKey, const std::wstring& binding,
-                                      const std::wstring& valueSource, bool compact, bool defaultMayBeInherited = false);
+                                      const std::wstring& valueSource, bool compact, bool defaultMayBeInherited = false,
+                                      const std::wstring& liveResourceKind = {}, const std::wstring& liveResourceKey = {});
 
 std::wstring DevToolsRead_NormalizeColor(const std::wstring& raw);
 bool DevToolsRead_IsHexColor(const std::wstring& value);

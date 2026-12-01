@@ -102,6 +102,13 @@ internal static class DevToolsQueryOptions
         DevToolsProtocolResponse? existingResponse = null)
     {
         var validation = Validate(parse, !exact, out var fields);
+        string? resourceError = null;
+        var resource = write ? ResourceReference(parse, out resourceError) : null;
+        validation ??= resourceError;
+        if (write && parse.GetValue(SharedDevToolsOptions.ForceResourceOption) && resource is null)
+        {
+            validation ??= "--force only applies to resource assignments.";
+        }
         if (validation is not null)
         {
             return Fail(validation, "bad-args");
@@ -171,6 +178,11 @@ internal static class DevToolsQueryOptions
             console.Profile.Out.Writer.WriteLine(DevToolsJson.Serialize(writer =>
             {
                 writer.WriteNumber("processId", target.Pid);
+                if (resource is not null)
+                {
+                    writer.WriteString("resourceKind", resource.RowKind);
+                    writer.WriteString("resourceKey", resource.Key);
+                }
                 writer.WriteNumber("matchCount", rows.GetArrayLength());
                 writer.WriteBoolean("hasMore", shown.Length < rows.GetArrayLength());
                 foreach (var property in result.EnumerateObject())
@@ -285,7 +297,9 @@ internal static class DevToolsQueryOptions
 
                 if (result.TryGetProperty("after", out var after))
                 {
-                    DevToolsRender.WriteTextLine(console, "After: " + FormatField(after));
+                    DevToolsRender.WriteTextLine(console, "After: " + FormatField(after) +
+                        (resource is null || result.GetProperty("status").GetString() != "applied"
+                            ? string.Empty : $" (from {resource.Markup})"));
                 }
 
                 if (write)
@@ -405,13 +419,30 @@ internal static class DevToolsQueryOptions
 
             if (write)
             {
-                writer.WriteString("value", parse.GetValue(Value));
-                if (parse.GetValue(SharedDevToolsOptions.TypeOption) is string writeType)
+                var reference = ResourceReference(parse, out _);
+                writer.WriteString("value", reference?.Key ?? parse.GetValue(Value));
+                if (reference is not null)
+                {
+                    writer.WriteString("resource", reference.Kind);
+                    if (parse.GetValue(SharedDevToolsOptions.ForceResourceOption))
+                    {
+                        writer.WriteBoolean("force", true);
+                    }
+                }
+                else if (parse.GetValue(SharedDevToolsOptions.TypeOption) is string writeType)
                 {
                     writer.WriteString("writeType", writeType);
                 }
             }
         }, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>The resource reference a query-targeted set assigns, or null for a literal write.</summary>
+    internal static DevToolsResourceReference? ResourceReference(ParseResult parse, out string? error)
+    {
+        error = DevToolsResourceReference.Resolve(parse.GetValue(SharedDevToolsOptions.ResourceOption),
+            parse.GetValue(SharedDevToolsOptions.TypeOption), parse.GetValue(Value), out var reference);
+        return reference;
     }
 
     internal static bool ValidResult(JsonElement result, bool write)

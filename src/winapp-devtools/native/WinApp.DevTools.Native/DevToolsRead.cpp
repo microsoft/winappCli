@@ -168,8 +168,10 @@ static void AppendProp(std::wstring& out, const DevToolsReadProp& source, int de
     if (!p.authored.empty())    { out += L",\"authored\":\"";    out += DevToolsJsonEscape(p.authored);    out += L"\""; }
     if (!p.authoredKind.empty()) { out += L",\"authoredKind\":\""; out += DevToolsJsonEscape(p.authoredKind); out += L"\""; }
     if (!p.authoredKey.empty()) { out += L",\"authoredKey\":\""; out += DevToolsJsonEscape(p.authoredKey); out += L"\""; }
+    if (!p.liveResourceKind.empty()) { out += L",\"liveResourceKind\":\""; out += DevToolsJsonEscape(p.liveResourceKind); out += L"\""; }
+    if (!p.liveResourceKey.empty())  { out += L",\"liveResourceKey\":\"";  out += DevToolsJsonEscape(p.liveResourceKey);  out += L"\""; }
     const std::wstring origin = DevToolsRead_OriginLabel(p.authoredKind, p.authored, p.authoredKey, p.binding,
-        p.source, false, p.defaultMayBeInherited);
+        p.source, false, p.defaultMayBeInherited, p.liveResourceKind, p.liveResourceKey);
     if (!origin.empty())        { out += L",\"origin\":\"";      out += DevToolsJsonEscape(origin);        out += L"\""; }
     if (p.redacted) out += L",\"redacted\":true";
     if (!p.chain.empty())
@@ -570,9 +572,13 @@ std::wstring DevToolsRead_ShortTypeName(const std::wstring& type)
 
 std::wstring DevToolsRead_OriginLabel(const std::wstring& authoredKind, const std::wstring& authored,
                                       const std::wstring& authoredKey, const std::wstring& binding,
-                                      const std::wstring& valueSource, bool compact, bool defaultMayBeInherited)
+                                      const std::wstring& valueSource, bool compact, bool defaultMayBeInherited,
+                                      const std::wstring& liveResourceKind, const std::wstring& liveResourceKey)
 {
-    if (valueSource == kDevToolsReadLiveEditSource) return valueSource;
+    if (valueSource == kDevToolsReadLiveEditSource) {
+        if (liveResourceKind.empty()) return valueSource;
+        return valueSource + (liveResourceKind == L"themeResource" ? L" ThemeResource " : L" StaticResource ") + liveResourceKey;
+    }
     auto resource = [&](const wchar_t* kind) { return authoredKey.empty() ? std::wstring(kind) : std::wstring(kind) + L" " + authoredKey; };
     auto or_ = [](const std::wstring& value, const wchar_t* fallback) { return value.empty() ? std::wstring(fallback) : value; };
     if (authoredKind == L"themeResource")   return compact ? L"Theme resource" : resource(L"ThemeResource");

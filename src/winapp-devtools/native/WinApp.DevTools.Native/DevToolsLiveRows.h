@@ -20,7 +20,8 @@ struct Plan
 
 inline bool SameValue(const DevToolsCardRow& a, const DevToolsCardRow& b)
 {
-    return a.value == b.value && a.valueState == b.valueState && a.source == b.source;
+    return a.value == b.value && a.valueState == b.valueState && a.source == b.source &&
+           a.liveResourceKind == b.liveResourceKind && a.liveResourceKey == b.liveResourceKey;
 }
 
 // `editing`: an editor has focus or a write is pending, so nothing is replaced yet. `expanded`: whether a row's
@@ -38,7 +39,9 @@ inline Plan Decide(const std::vector<DevToolsCardRow>& shown, const std::vector<
         if (match == shown.size()) { rebuild = true; continue; }
         if (SameValue(shown[match], fresh[k])) continue;
         plan.changed.emplace_back(match, k);
-        rebuild = rebuild || expanded(shown[match].name);
+        rebuild = rebuild || expanded(shown[match].name) || shown[match].source != fresh[k].source ||
+                  shown[match].liveResourceKind != fresh[k].liveResourceKind ||
+                  shown[match].liveResourceKey != fresh[k].liveResourceKey;
     }
     if (!rebuild && plan.changed.empty()) return plan;
     if (editing) { plan.action = Action::Defer; plan.changed.clear(); return plan; }

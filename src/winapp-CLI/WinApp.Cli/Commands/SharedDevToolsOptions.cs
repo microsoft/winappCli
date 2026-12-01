@@ -36,4 +36,21 @@ internal static class SharedDevToolsOptions
     {
         Description = "XAML type to create the value as (e.g. Double, Boolean, String, Thickness). Inferred from the value when omitted.",
     };
+
+    public static Option<string?> ResourceOption { get; } = CreateResourceOption();
+
+    public static Option<bool> ForceResourceOption { get; } = new("--force")
+    {
+        Description = "Allow a resource assignment when failure could lose the previous binding or theme updates.",
+    };
+
+    private static Option<string?> CreateResourceOption()
+    {
+        var option = new Option<string?>("--resource")
+        {
+            Description = "Assign the value as a resource key: theme for {ThemeResource key}, static for {StaticResource key}.",
+        };
+        option.AcceptOnlyFromAmong("theme", "static");
+        return option;
+    }
 }

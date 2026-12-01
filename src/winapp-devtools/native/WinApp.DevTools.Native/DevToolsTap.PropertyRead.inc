@@ -446,6 +446,18 @@ static DevToolsAuthoredState ReadElementAuthoredContext(InstanceHandle h, const 
     return state;
 }
 
+// The element's ActualTheme (0 Default, 1 Light, 2 Dark), or -1 when it can't be read. UI thread.
+static int ElementActualTheme(InstanceHandle h)
+{
+    if (!g_diag) return -1;
+    winrt::com_ptr<IInspectable> element;
+    if (FAILED(g_diag->GetIInspectableFromHandle(h, element.put())) || !element) return -1;
+    winrt::com_ptr<IUnknown> fe;
+    if (FAILED(element->QueryInterface(DevToolsIid<DevToolsX::IFrameworkElement>(), fe.put_void())) || !fe) return -1;
+    int theme = -1;
+    return SUCCEEDED(DevToolsGetActualTheme(fe.get(), &theme)) ? theme : -1;
+}
+
 // Read effective chain properties on the UI thread; editor metadata comes from runtime types.
 // outIndices receives, per emitted name, the chain index and declared type a later single-property read can use.
 static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>* out, std::wstring* outAuthoredState,
@@ -650,9 +662,34 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
             // The runtime calls a DevTools write Local, like a XAML attribute. Name it, so it is not credited to XAML,
             // but only while the value is still the one DevTools wrote. Some values have no chain text (CornerRadius,
             // a local enum), so the comparison also uses the value read live.
-            const std::wstring observed = rawValue + L'\x1F' + prop.valueState + L'\x1F' + prop.value;
-            if (prop.source == L"Local" && !isBinding && DevToolsBindingRow_LiveWriteHolds(wire, name, observed)) {
+            if (DevToolsBindingRow_WasWrittenLive(wire, name)) {
+                bool hasLocalValue = false, sourcesKnown = true;
+                for (unsigned int j = 0; j < pc; ++j) {
+                    if (v[j].Index != v[i].Index) continue;
+                    const unsigned int sourceIndex = v[j].PropertyChainIndex;
+                    if (!s || sourceIndex >= sc) sourcesKnown = false;
+                    else if (s[sourceIndex].Source == 4 /*Local*/ && !(v[j].MetadataBits & 0x10 /*binding*/))
+                        hasLocalValue = true;
+                }
+                // An animation can hide a local value without removing it. A clear or local binding ends ownership.
+                if (sourcesKnown && !hasLocalValue)
+                    DevToolsBindingRow_ForgetLiveWrite(wire, name);
+            }
+            std::wstring liveKind, liveKey;
+            const bool liveResource = prop.source == L"Local" && !isBinding &&
+                                      DevToolsBindingRow_LiveResource(wire, name, &liveKind, &liveKey);
+            // A resource brush can change color without replacing the shared object.
+            const std::wstring observed = liveResource && isHandle ? rawValue
+                : rawValue + L'\x1F' + prop.valueState + L'\x1F' + prop.value;
+            if (prop.source == L"Local" && !isBinding &&
+                DevToolsBindingRow_LiveWriteHolds(wire, name, observed, liveResource ? ElementActualTheme(h) : -1, [&] {
+                    winrt::Windows::Foundation::IInspectable expected{nullptr};
+                    return FindResourceInScope_ui(h, liveKey, nullptr, &expected) == ResourceLookup::Found &&
+                           ResourceAssignmentMatches(h, v[i].Index, name, declaredType, expected);
+                })) {
                 prop.source = kDevToolsReadLiveEditSource;
+                prop.liveResourceKind = std::move(liveKind);
+                prop.liveResourceKey = std::move(liveKey);
                 liveNames.insert(name);
             } else if (prop.source == L"Local" && !isBinding && prop.authored.empty() &&
                        DevToolsRead_IsUnsetRuntimeLocal(name, prop.value)) {
@@ -669,7 +706,8 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
                     const InstanceHandle child = (InstanceHandle)wcstoull(rawValue.c_str(), nullptr, 10);
                     if (child) {
                         ReadChildProps(child, expandKind,
-                                       DevToolsRead_ChildEditingIsSafe(prop.source, prop.authoredKind),
+                                       DevToolsRead_ChildEditingIsSafe(prop.source,
+                                           prop.liveResourceKind.empty() ? prop.authoredKind : prop.liveResourceKind),
                                        &prop.children);
                     }
                 }

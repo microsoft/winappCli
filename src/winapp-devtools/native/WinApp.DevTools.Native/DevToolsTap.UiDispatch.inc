@@ -8,6 +8,8 @@ static TreeCb g_treeCb;
 static HRESULT (*g_testEnqueueUiOperation)(void*, IUnknown*, bool*) = nullptr;
 static HRESULT (*g_testPropertyMutation)(InstanceHandle, const std::wstring&, const std::wstring&,
     const std::wstring&, bool) = nullptr;
+static HRESULT (*g_testResourceAssignment)(InstanceHandle, const std::wstring& prop, const std::wstring& key,
+    bool asTheme, std::wstring* error) = nullptr;
 #endif
 
 static HRESULT EnqueueUiOperation(void* dispatcher, IUnknown* handler, bool* enqueued)
@@ -215,16 +217,28 @@ static bool RefuseSecretWrite(const std::wstring& prop, std::wstring* error)
 // Resolve a property's diagnostics index from its chain on the UI thread. Do not cache by
 // raw handle: handles can be reused for an element with different property indices.
 // GetPropertyIndex needs a fully qualified name whose declaring type also requires that chain.
-static unsigned int FindPropIndex(InstanceHandle h, const std::wstring& prop)
+static unsigned int FindPropIndex(InstanceHandle h, const std::wstring& prop, std::wstring* declaredType = nullptr)
 {
     unsigned int idx = 0xFFFFFFFF, sc = 0, pc = 0;
     PropertyChainSource* s = nullptr; PropertyChainValue* v = nullptr;
     if (g_vts3 && SUCCEEDED(ReadPropChain(h, &sc, &s, &pc, &v)) && v)
         for (unsigned int i = 0; i < pc; i++)
-            if (v[i].PropertyName && prop == v[i].PropertyName) { idx = v[i].Index; break; }
+            if (v[i].PropertyName && prop == v[i].PropertyName) {
+                idx = v[i].Index;
+                if (declaredType) *declaredType = v[i].Type ? v[i].Type : L"";
+                break;
+            }
     FreePropChain(sc, s, pc, v);
     return idx;
 }
+// Defined in DevToolsTap.PropertyRead.inc; reads also identify the resource a rejected write must preserve.
+static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>* out, std::wstring* outAuthoredState,
+                                std::wstring* outAuthoredXaml, const std::set<std::wstring>* projection,
+                                size_t* retrievedRows,
+                                std::map<std::wstring, std::pair<unsigned int, std::wstring>>* outIndices = nullptr);
+static HRESULT ReadInspectableValue(IInspectable* value, const std::wstring& name,
+    const std::wstring& declaredType, std::wstring* out, std::wstring* effectiveType);
+
 // A rejected write can still leave the new value stored: TitleBar.Content = "x" fails with E_NOINTERFACE yet keeps
 // "x", and the TitleBar then fail-fasts the app the next time the window is activated. So every write remembers
 // the property's local value first and puts it back when the setter fails.
@@ -232,38 +246,111 @@ struct PriorLocalValue
 {
     bool had = false;            // a local value was set
     bool restorable = true;      // false for a binding, which cannot be re-created from the chain
+    bool resourceRestorable = false; // the original reference is known, or there is no local reference to lose
     InstanceHandle object = 0;   // an object value, by diagnostics handle
+    winrt::com_ptr<IInspectable> objectRef; // keeps the object alive: a failed resource write can release it
     std::wstring type, value;    // a literal value
     std::wstring owner;          // the property's declaring type, for the message
+    std::wstring prop;           // the property, for re-applying a resource
+    std::wstring themeResourceKey; // restoring a ThemeResource's resolved object would stop theme updates
+    bool liveThemeResource = false;
 };
 
-static PriorLocalValue ReadPriorLocalValue(InstanceHandle h, unsigned int idx)
+static HRESULT ResolveResourceApply(InstanceHandle h, const std::wstring& prop, const std::wstring& resourceName, bool asTheme,
+    const winrt::Windows::Foundation::IInspectable* expected = nullptr);
+enum class ResourceLookup { Found, NotFound, Unknown };
+static ResourceLookup FindResourceInScope_ui(InstanceHandle h, const std::wstring& key, std::wstring* valueType,
+    winrt::Windows::Foundation::IInspectable* value);
+static bool ResourceAssignmentMatches(InstanceHandle h, unsigned int idx, const std::wstring& prop,
+    const std::wstring& declaredType, const winrt::Windows::Foundation::IInspectable& expected);
+static bool IsParsableValueType(const std::wstring& declaredType);
+
+static PriorLocalValue ReadPriorLocalValue(InstanceHandle h, unsigned int idx, const std::wstring& prop)
 {
     PriorLocalValue prior;
+    prior.prop = prop;
+    std::wstring declaredType;
     unsigned int sc = 0, pc = 0;
     PropertyChainSource* s = nullptr; PropertyChainValue* v = nullptr;
     if (g_vts3 && SUCCEEDED(ReadPropChain(h, &sc, &s, &pc, &v)) && v) {
         for (unsigned int i = 0; i < pc; i++) {
             if (v[i].Index != idx) continue;
+            if (declaredType.empty() && v[i].Type) declaredType = v[i].Type;
             if (prior.owner.empty() && v[i].DeclaringType) prior.owner = v[i].DeclaringType;
             const unsigned int si = v[i].PropertyChainIndex;
-            if (!s || si >= sc || s[si].Source != 4 /*Local*/) continue;
+            if (!s || si >= sc) continue;
+            prior.resourceRestorable = true;
+            if (s[si].Source != 4 /*Local*/) continue;
             prior.had = true;
             if (v[i].MetadataBits & 0x10 /*binding*/) prior.restorable = false;
             else if (v[i].MetadataBits & 0x1 /*object handle*/) prior.object = v[i].Value ? _wcstoui64(v[i].Value, nullptr, 10) : 0;
-            else { prior.type = v[i].ValueType ? v[i].ValueType : L""; prior.value = v[i].Value ? v[i].Value : L""; }
+            else {
+                prior.type = v[i].ValueType ? v[i].ValueType : L"";
+                prior.value = v[i].Value ? v[i].Value : L"";
+                if (prior.value.empty() && IsParsableValueType(declaredType)) {
+                    // Some structs have no chain text. Keep the exact boxed local value, not its display string.
+                    prior.restorable = !v[i].Overridden && g_diag &&
+                        SUCCEEDED(g_vts3->GetProperty(h, idx, &prior.object)) && prior.object &&
+                        SUCCEEDED(g_diag->GetIInspectableFromHandle(prior.object, prior.objectRef.put())) && prior.objectRef;
+                    if (!prior.restorable)
+                        Log(L"setres: cannot capture the local value of '%s' for rollback", prop.c_str());
+                }
+            }
         }
     }
     FreePropChain(sc, s, pc, v);
+    if (prior.had) prior.resourceRestorable = false;
+    if (prior.object && !prior.objectRef && g_diag) g_diag->GetIInspectableFromHandle(prior.object, prior.objectRef.put());
+    if (prior.had && prior.restorable) {
+        std::vector<DevToolsReadProp> rows;
+        if (SUCCEEDED(ReadCuratedProps(h, &rows, nullptr, nullptr, nullptr, nullptr))) {
+            for (const auto& row : rows) {
+                if (row.name != prop) continue;
+                if (row.source == kDevToolsReadLiveEditSource && row.liveResourceKind == L"themeResource") {
+                    prior.themeResourceKey = row.liveResourceKey;
+                    prior.liveThemeResource = true;
+                }
+                prior.resourceRestorable = row.source == kDevToolsReadLiveEditSource ||
+                    (row.source == L"Local" && row.authoredKind == L"literal");
+                if (row.source == L"Local" && !row.authoredKey.empty() &&
+                    (row.authoredKind == L"themeResource" || row.authoredKind == L"staticResource")) {
+                    winrt::Windows::Foundation::IInspectable expected{nullptr};
+                    // Authored XAML is history: the app may have replaced its resource with another local value.
+                    prior.resourceRestorable =
+                        FindResourceInScope_ui(h, row.authoredKey, nullptr, &expected) == ResourceLookup::Found &&
+                        ResourceAssignmentMatches(h, idx, prop, declaredType, expected);
+                    if (prior.resourceRestorable && row.authoredKind == L"themeResource")
+                        prior.themeResourceKey = row.authoredKey;
+                }
+                break;
+            }
+        }
+    }
     return prior;
 }
 
-static void RestorePriorLocalValue(InstanceHandle h, unsigned int idx, const PriorLocalValue& prior)
+static HRESULT RestorePriorLocalValue(InstanceHandle h, unsigned int idx, const PriorLocalValue& prior)
 {
-    if (!prior.restorable || !WindowElementCurrent_ui(h)) return;
-    HRESULT hr = S_OK;
-    if (!prior.had) hr = g_vts3->ClearProperty(h, idx);
-    else if (prior.object) hr = g_vts3->SetProperty(h, prior.object, idx);
+    if (!prior.restorable) return kResourceWriteUnsafe;
+    if (!WindowElementCurrent_ui(h)) return E_ACCESSDENIED;
+    HRESULT hr = prior.themeResourceKey.empty() ? E_FAIL
+                                                : ResolveResourceApply(h, prior.prop, prior.themeResourceKey, true);
+    if (hr == kResourceWriteUnconfirmed) return hr;
+    const bool resourceRestored = SUCCEEDED(hr);
+    if (SUCCEEDED(hr)) {
+        if (prior.liveThemeResource) {
+            // Color resources create a new brush on re-application. Confirm its new handle before the next read.
+            AcquireSRWLockShared(&g_censusLock);
+            const auto wire = PackWire_nolock(h);
+            ReleaseSRWLockShared(&g_censusLock);
+            DevToolsBindingRow_NoteLiveResourceWrite(wire, prior.prop, true, prior.themeResourceKey);
+        }
+    } else if (!prior.had) hr = g_vts3->ClearProperty(h, idx);
+    else if (prior.object) {
+        InstanceHandle object = prior.object;
+        if (prior.objectRef) g_diag->GetHandleFromIInspectable(prior.objectRef.get(), &object);
+        hr = g_vts3->SetProperty(h, object, idx);
+    }
     else {
         BSTR tn = SysAllocString(prior.type.c_str()), vv = SysAllocString(prior.value.c_str());
         InstanceHandle valH = 0;
@@ -271,7 +358,14 @@ static void RestorePriorLocalValue(InstanceHandle h, unsigned int idx, const Pri
         if (SUCCEEDED(hr) && valH) hr = g_vts3->SetProperty(h, valH, idx);
         SysFreeString(tn); SysFreeString(vv);
     }
-    Log(L"setprop: restored the previous value after a rejected write (hr=0x%08X)", hr);
+    Log(L"setprop: restored the previous value after a rejected write (hr=0x%08X had=%d object=%llu type='%s' resource='%s')",
+        hr, prior.had ? 1 : 0, prior.object, prior.type.c_str(), prior.themeResourceKey.c_str());
+    if (resourceRestored && prior.liveThemeResource) {
+        std::vector<DevToolsReadProp> written;
+        const std::set<std::wstring> only{prior.prop};
+        ReadCuratedProps(h, &written, nullptr, nullptr, &only, nullptr, nullptr);
+    }
+    return !prior.themeResourceKey.empty() && !resourceRestored && SUCCEEDED(hr) ? kResourceWriteUnsafe : hr;
 }
 
 // Takes (and so clears) the error WinUI originated on this thread. Left in place, a later failure on this thread, for
@@ -281,12 +375,6 @@ static void ClearOriginatedError()
     IRestrictedErrorInfo* info = nullptr;
     if (SUCCEEDED(GetRestrictedErrorInfo(&info)) && info) info->Release();
 }
-
-// Defined in DevToolsTap.PropertyRead.inc; SetLiteral reads the property it wrote through it.
-static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>* out, std::wstring* outAuthoredState,
-                                std::wstring* outAuthoredXaml, const std::set<std::wstring>* projection,
-                                size_t* retrievedRows,
-                                std::map<std::wstring, std::pair<unsigned int, std::wstring>>* outIndices = nullptr);
 
 // Set a literal property: CreateInstance from a XAML type-converter literal, then SetProperty. UI thread.
 static HRESULT SetLiteral(InstanceHandle h, const std::wstring& prop, const std::wstring& type, const std::wstring& value,
@@ -299,7 +387,7 @@ static HRESULT SetLiteral(InstanceHandle h, const std::wstring& prop, const std:
 #endif
     unsigned int idx = FindPropIndex(h, prop);
     if (idx == 0xFFFFFFFF) { Log(L"setprop: '%s' not found on %llu", prop.c_str(), h); return E_INVALIDARG; }
-    const PriorLocalValue prior = ReadPriorLocalValue(h, idx);
+    const PriorLocalValue prior = ReadPriorLocalValue(h, idx, prop);
     BSTR tn = SysAllocString(type.c_str()), vv = SysAllocString(value.c_str());
     InstanceHandle valH = 0;
     bool attempted = false;
@@ -315,7 +403,7 @@ static HRESULT SetLiteral(InstanceHandle h, const std::wstring& prop, const std:
     SysFreeString(tn); SysFreeString(vv);
     if (FAILED(hr) && attempted) {
         ClearOriginatedError();
-        RestorePriorLocalValue(h, idx, prior);
+        const HRESULT restored = RestorePriorLocalValue(h, idx, prior);
         ClearOriginatedError();
         if (error) {
             wchar_t hex[16]{};
@@ -323,7 +411,8 @@ static HRESULT SetLiteral(InstanceHandle h, const std::wstring& prop, const std:
             const std::wstring owner = prior.owner.empty() ? std::wstring(L"The element") : DevToolsRead_ShortTypeName(prior.owner);
             *error = L"property-write-failed|Couldn't set " + prop + L": " + owner + L" rejected '" + value + L"'" +
                      (type.empty() ? std::wstring() : L" (" + DevToolsRead_ShortTypeName(type) + L")") +
-                     (prior.restorable ? L". The previous value was kept (" : L" (") + hex + L")";
+                     (SUCCEEDED(restored) ? L". The previous value was kept (" :
+                      L". The previous value could not be restored; read the current property before trying again (") + hex + L")";
         }
     }
     // Every live write (quick panel, inspector, set-property) is remembered so a binding's status can say it is
@@ -377,25 +466,307 @@ static HRESULT ClearPropertyByPath(InstanceHandle h, const std::wstring& prop)
     return ClearLiteral(target, leaf);
 }
 
-// Assign a named resource in the element's lookup scope, not a recovered original resource link.
-// Convert ErrorResourceNotFound observed during the call into failure, even if ResolveResource
-// returned S_OK, so callers never report a miss as a successful assignment.
-static HRESULT ResolveResourceApply(InstanceHandle h, const std::wstring& prop, const std::wstring& resourceName, bool asTheme)
+// Looks a resource key up the way XAML does for one element: the element's and each ancestor's Resources, then the
+// app's, then framework resources. Each dictionary is checked directly, then its active theme dictionary, then
+// its merged dictionaries, last first. Unknown means the expected value cannot be verified.
+#ifdef WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+static std::function<winrt::Windows::Foundation::IInspectable(InstanceHandle, const std::wstring&)> g_testResourceLookup;
+#endif
+
+struct ResourceProbe
+{
+    std::set<void*> seen;
+    size_t dictionaries = 0;
+    bool partial = false;
+};
+
+static bool FindInResourceDictionary(const DevToolsX::ResourceDictionary& dictionary,
+                                     const winrt::Windows::Foundation::IInspectable& key, const wchar_t* theme,
+                                     ResourceProbe& probe, winrt::Windows::Foundation::IInspectable& found)
+{
+    if (!dictionary || !probe.seen.insert(winrt::get_abi(dictionary)).second) return false;
+    if (++probe.dictionaries > 128) { probe.partial = true; return false; }
+    // HasKey/Lookup can use the application's theme even when this element uses another theme.
+    const auto requested = winrt::unbox_value<winrt::hstring>(key);
+    for (const auto& entry : dictionary) {
+        const auto name = entry.Key().try_as<winrt::Windows::Foundation::IReference<winrt::hstring>>();
+        if (name && name.Value() == requested) { found = entry.Value(); return true; }
+    }
+    const auto themes = dictionary.ThemeDictionaries();
+    auto themeKey = winrt::box_value(theme);
+    if (!themes.HasKey(themeKey)) themeKey = winrt::box_value(L"Default");
+    if (themes.HasKey(themeKey) &&
+        FindInResourceDictionary(themes.Lookup(themeKey).try_as<DevToolsX::ResourceDictionary>(), key, theme, probe, found))
+        return true;
+    const auto merged = dictionary.MergedDictionaries();
+    for (uint32_t i = merged.Size(); i > 0 && !probe.partial; --i)
+        if (FindInResourceDictionary(merged.GetAt(i - 1), key, theme, probe, found)) return true;
+    return false;
+}
+
+static ResourceLookup FindResourceInScope_ui(InstanceHandle h, const std::wstring& key, std::wstring* valueType,
+    winrt::Windows::Foundation::IInspectable* value = nullptr)
+{
+    if (!g_diag) return ResourceLookup::Unknown;
+    try {
+#ifdef WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+        if (g_testResourceLookup) {
+            const auto found = g_testResourceLookup(h, key);
+            if (value) *value = found;
+            if (valueType && found) *valueType = winrt::get_class_name(found);
+            return found ? ResourceLookup::Found : ResourceLookup::NotFound;
+        }
+#endif
+        winrt::com_ptr<IInspectable> raw;
+        if (FAILED(g_diag->GetIInspectableFromHandle(h, raw.put())) || !raw) return ResourceLookup::Unknown;
+        winrt::Windows::Foundation::IInspectable element;
+        winrt::copy_from_abi(element, raw.get());
+        HIGHCONTRASTW contrast{ sizeof(contrast) };
+        const bool highContrast = SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0) &&
+                                  (contrast.dwFlags & HCF_HIGHCONTRASTON);
+        const auto fe = element.try_as<DevToolsX::FrameworkElement>();
+        const wchar_t* theme = highContrast ? L"HighContrast"
+            : fe && fe.ActualTheme() == DevToolsX::ElementTheme::Dark ? L"Dark" : L"Light";
+        const auto boxedKey = winrt::box_value(key);
+        ResourceProbe probe;
+        winrt::Windows::Foundation::IInspectable found{ nullptr };
+        bool hit = false;
+        auto node = element.try_as<DevToolsX::DependencyObject>();
+        for (size_t ancestors = 0; node && !hit && !probe.partial; ++ancestors) {
+            if (ancestors > 128) { probe.partial = true; break; }
+            const auto current = node.try_as<DevToolsX::FrameworkElement>();
+            if (current) hit = FindInResourceDictionary(current.Resources(), boxedKey, theme, probe, found);
+            node = current && current.Parent() ? current.Parent() : DevToolsXM::VisualTreeHelper::GetParent(node);
+        }
+        if (!hit && !probe.partial && DevToolsX::Application::Current())
+            hit = FindInResourceDictionary(DevToolsX::Application::Current().Resources(), boxedKey, theme, probe, found);
+        if (!hit && !probe.partial && !key.empty()) {
+            // Core keys are identifiers. Scoped keys were searched verbatim; never parse arbitrary key text as markup.
+            const bool frameworkKey = std::all_of(key.begin(), key.end(), [](wchar_t c) {
+                return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') ||
+                       (c >= L'0' && c <= L'9') || c == L'_' || c == L'.' || c == L'-';
+            });
+            if (frameworkKey) {
+                // Dictionary Lookup uses the app's theme. An unattached element resolves core resources for this
+                // target's theme without changing the app or target; Tag retains any boxed resource value.
+                const auto targetTheme = fe ? fe.ActualTheme() :
+                    DevToolsX::Application::Current() &&
+                    DevToolsX::Application::Current().RequestedTheme() == DevToolsX::ApplicationTheme::Dark
+                        ? DevToolsX::ElementTheme::Dark : DevToolsX::ElementTheme::Light;
+                const std::wstring markup = L"<Border xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\""
+                    L" RequestedTheme=\"" + std::wstring(targetTheme == DevToolsX::ElementTheme::Dark ? L"Dark" : L"Light") +
+                    L"\" Tag=\"{ThemeResource " + key + L"}\"/>";
+                try {
+                    found = DevToolsXMk::XamlReader::Load(markup).as<DevToolsXC::Border>().Tag();
+                    hit = true;
+                } catch (const winrt::hresult_error& error) {
+                    Log(L"setres: framework lookup for '%s' failed hr=0x%08X",
+                        key.c_str(), static_cast<unsigned>(error.code()));
+                    ClearOriginatedError();
+                    constexpr HRESULT xamlParseFailed = static_cast<HRESULT>(0x802B000A);
+                    if (error.code() != xamlParseFailed) probe.partial = true;
+                }
+            } else {
+                Log(L"setres: framework lookup skipped for non-identifier key '%s'", key.c_str());
+            }
+        }
+        if (hit) {
+            if (value) *value = found;
+            if (valueType && found) {
+                std::wstring type(winrt::get_class_name(found));
+                const std::wstring boxed = L"Windows.Foundation.IReference`1<";
+                if (type.starts_with(boxed) && type.back() == L'>') type = type.substr(boxed.size(), type.size() - boxed.size() - 1);
+                *valueType = type;
+            }
+            return ResourceLookup::Found;
+        }
+        return probe.partial ? ResourceLookup::Unknown : ResourceLookup::NotFound;
+    } catch (const winrt::hresult_error& e) {
+        Log(L"setres: resource lookup for '%s' failed hr=0x%08X", key.c_str(), static_cast<unsigned>(e.code()));
+        return ResourceLookup::Unknown;
+    }
+}
+
+static bool ResourceAssignmentMatches(InstanceHandle h, unsigned int idx, const std::wstring& prop,
+    const std::wstring& declaredType, const winrt::Windows::Foundation::IInspectable& expected)
+{
+    namespace WF = winrt::Windows::Foundation;
+    try {
+        InstanceHandle handle = 0;
+        HRESULT hr = g_vts3->GetProperty(h, idx, &handle);
+        winrt::com_ptr<IInspectable> raw;
+        if (SUCCEEDED(hr) && handle) hr = g_diag->GetIInspectableFromHandle(handle, raw.put());
+        if (FAILED(hr) || (handle && !raw)) {
+            Log(L"setres: '%s' readback failed hr=0x%08X", prop.c_str(), FAILED(hr) ? hr : E_UNEXPECTED);
+            return false;
+        }
+        WF::IInspectable actual{nullptr};
+        if (raw) winrt::copy_from_abi(actual, raw.get());
+        if (!expected || !actual) return !expected && !actual;
+        if (expected.as<IUnknown>().get() == actual.as<IUnknown>().get()) return true;
+        // A different shared object is not the resource, even if its displayed color matches.
+        if (expected.try_as<DevToolsX::DependencyObject>()) return false;
+
+        bool comparable = false;
+        auto same = [&]<typename T>() {
+            const auto right = actual.try_as<WF::IReference<T>>();
+            if (!right) return false;
+            comparable = true;
+            auto left = expected.try_as<WF::IReference<T>>();
+            if (!left) {
+                auto type = winrt::xaml_typename<T>();
+                if (DevToolsRead_ShortTypeName(declaredType) != type.Name)
+                    type = {winrt::hstring(declaredType), winrt::Windows::UI::Xaml::Interop::TypeKind::Metadata};
+                left = DevToolsXMk::XamlBindingHelper::ConvertValue(type, expected).try_as<WF::IReference<T>>();
+            }
+            if (!left) return false;
+            const auto a = left.Value(), b = right.Value();
+            if constexpr (std::is_floating_point_v<T>) return a == b || (a != a && b != b);
+            else return a == b;
+        };
+        // Compare boxed values, not the rounded text shown in the property grid.
+        const bool matched = same.operator()<bool>() || same.operator()<uint8_t>() ||
+            same.operator()<int16_t>() || same.operator()<uint16_t>() || same.operator()<int32_t>() ||
+            same.operator()<uint32_t>() || same.operator()<int64_t>() || same.operator()<uint64_t>() ||
+            same.operator()<float>() || same.operator()<double>() || same.operator()<char16_t>() ||
+            same.operator()<winrt::hstring>() || same.operator()<winrt::guid>() ||
+            same.operator()<WF::DateTime>() || same.operator()<WF::TimeSpan>() ||
+            same.operator()<WF::Point>() || same.operator()<WF::Size>() || same.operator()<WF::Rect>() ||
+            same.operator()<WF::Numerics::float2>() || same.operator()<WF::Numerics::float3>() ||
+            same.operator()<WF::Numerics::float4>() || same.operator()<WF::Numerics::float3x2>() ||
+            same.operator()<WF::Numerics::float4x4>() ||
+            same.operator()<DevToolsX::Thickness>() || same.operator()<DevToolsX::CornerRadius>() ||
+            same.operator()<DevToolsX::GridLength>() || same.operator()<DevToolsX::Duration>() ||
+            same.operator()<winrt::Windows::UI::Color>() || same.operator()<winrt::Windows::UI::Text::FontWeight>();
+        if (comparable) return matched;
+
+        if (const auto brush = actual.try_as<DevToolsXM::SolidColorBrush>()) {
+            if (const auto color = expected.try_as<WF::IReference<winrt::Windows::UI::Color>>())
+                return color.Value() == brush.Color() && brush.Opacity() == 1;
+            const auto converted = DevToolsXMk::XamlBindingHelper::ConvertValue(
+                winrt::xaml_typename<DevToolsXM::Brush>(), expected).try_as<DevToolsXM::SolidColorBrush>();
+            return converted && converted.Color() == brush.Color() && converted.Opacity() == brush.Opacity();
+        }
+        if (const auto family = actual.try_as<DevToolsXM::FontFamily>()) {
+            const auto converted = DevToolsXMk::XamlBindingHelper::ConvertValue(
+                winrt::xaml_typename<DevToolsXM::FontFamily>(), expected).try_as<DevToolsXM::FontFamily>();
+            return converted && converted.Source() == family.Source();
+        }
+        const auto converted = DevToolsXMk::XamlBindingHelper::ConvertValue(
+            {winrt::hstring(declaredType), winrt::Windows::UI::Xaml::Interop::TypeKind::Metadata}, expected);
+        std::wstring a, b;
+        return converted && ReadInspectableValue(static_cast<IInspectable*>(winrt::get_abi(converted)),
+                   prop, declaredType, &a, nullptr) == S_OK &&
+               ReadInspectableValue(raw.get(), prop, declaredType, &b, nullptr) == S_OK && a == b;
+    } catch (const winrt::hresult_error& e) {
+        Log(L"setres: '%s' resource confirmation failed hr=0x%08X", prop.c_str(), static_cast<unsigned>(e.code()));
+        ClearOriginatedError();
+        return false;
+    }
+}
+
+// Capture the resource before invoking the setter: the app can replace the property synchronously.
+static HRESULT ResolveResourceApply(InstanceHandle h, const std::wstring& prop, const std::wstring& resourceName, bool asTheme,
+    const winrt::Windows::Foundation::IInspectable* expected)
 {
     if (RefuseSecretWrite(prop, nullptr)) return E_ACCESSDENIED;
-    unsigned int idx = FindPropIndex(h, prop);
+    std::wstring declaredType;
+    const unsigned int idx = FindPropIndex(h, prop, &declaredType);
     if (idx == 0xFFFFFFFF) { Log(L"resolveres: '%s' not found on %llu", prop.c_str(), h); return E_INVALIDARG; }
     if (!g_vts3) return E_NOINTERFACE;
-    ResourceType rt = asTheme ? ResourceTypeTheme : ResourceTypeStatic;
+    winrt::Windows::Foundation::IInspectable resource{nullptr};
+    if (!expected) {
+        const auto lookup = FindResourceInScope_ui(h, resourceName, nullptr, &resource);
+        if (lookup != ResourceLookup::Found)
+            return lookup == ResourceLookup::NotFound ? kResourceNotInScope : kResourceLookupFailed;
+        expected = &resource;
+    }
     const DevToolsResourceError before = ResourceErrorSnapshot();
-    HRESULT hr = g_vts3->ResolveResource(h, resourceName.c_str(), rt, idx);
-    const DevToolsResourceError after  = ResourceErrorSnapshot();
-    const bool notFound = after.seq != before.seq;
+    const HRESULT hr = g_vts3->ResolveResource(h, resourceName.c_str(), asTheme ? ResourceTypeTheme : ResourceTypeStatic, idx);
+    const DevToolsResourceError after = ResourceErrorSnapshot();
     Log(L"resolveres: '%s' <- %s (theme=%d) idx=%u hr=0x%08X errseq %llu->%llu", prop.c_str(), resourceName.c_str(),
         asTheme ? 1 : 0, idx, hr, before.seq, after.seq);
-    if (notFound)
-        Log(L"resolveres: '%s' <- %s DID NOT RESOLVE (errelem=%llu ours=%llu context='%s')", prop.c_str(),
-            resourceName.c_str(), (unsigned long long)after.elem, (unsigned long long)h, after.context.c_str());
-    if (SUCCEEDED(hr) && notFound) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    if (SUCCEEDED(hr) && after.seq != before.seq) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    if (SUCCEEDED(hr) && !ResourceAssignmentMatches(h, idx, prop, declaredType, *expected)) {
+        Log(L"resolveres: '%s' <- %s was not retained", prop.c_str(), resourceName.c_str());
+        return kResourceWriteUnconfirmed;
+    }
     return hr;
+}
+
+// Assign {ThemeResource key} or {StaticResource key} to a property. UI thread. A key that is not in the element's
+// scope is refused before anything is written, because a failed lookup can clear the property. If the runtime still
+// rejects the assignment, the previous value is put back, as SetLiteral does.
+static HRESULT AssignResource(InstanceHandle h, const std::wstring& prop, const std::wstring& key, bool asTheme,
+                              std::wstring* error = nullptr, bool force = false)
+{
+    if (!WindowElementCurrent_ui(h)) return E_ACCESSDENIED;
+    if (RefuseSecretWrite(prop, error)) return E_ACCESSDENIED;
+#ifdef WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+    if (g_testResourceAssignment) return g_testResourceAssignment(h, prop, key, asTheme, error);
+#endif
+    const unsigned int idx = FindPropIndex(h, prop);
+    if (idx == 0xFFFFFFFF) { Log(L"setres: '%s' not found on %llu", prop.c_str(), h); return E_INVALIDARG; }
+    const std::wstring markup = std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}";
+    std::wstring valueType;
+    winrt::Windows::Foundation::IInspectable expected{nullptr};
+    const ResourceLookup lookup = FindResourceInScope_ui(h, key, &valueType, &expected);
+    Log(L"setres: '%s' <- %s lookup=%d type='%s'", prop.c_str(), markup.c_str(), static_cast<int>(lookup), valueType.c_str());
+    if (lookup == ResourceLookup::NotFound) {
+        if (error) *error = L"resource-not-found|Resource '" + key + L"' was not found in this element's resources, "
+                            L"its parents' resources, or the app's resources. " + prop + L" was not changed.";
+        return kResourceNotInScope;
+    }
+    if (lookup == ResourceLookup::Unknown) {
+        if (error) *error = L"property-write-failed|DevTools could not read resource '" + key +
+            L"' to verify the assignment. " + prop + L" was not changed.";
+        return kResourceLookupFailed;
+    }
+    const PriorLocalValue prior = ReadPriorLocalValue(h, idx, prop);
+    if (!prior.resourceRestorable && !force) {
+        if (error) *error = L"unsafe-resource-write|DevTools cannot safely restore " + prop +
+            L" if the resource assignment fails. " + prop + L" was not changed. Use --force to allow the "
+            L"assignment anyway; a failed write may lose its binding or theme updates.";
+        Log(L"setres: refused '%s' <- %s because its previous reference cannot be restored", prop.c_str(), markup.c_str());
+        return kResourceWriteUnsafe;
+    }
+    const HRESULT hr = ResolveResourceApply(h, prop, key, asTheme, &expected);
+    if (hr == kResourceWriteUnconfirmed) {
+        if (error) *error = L"property-write-failed|DevTools could not confirm " + markup + L" on " + prop +
+            L". The app may have replaced the value. Read the current property before trying again.";
+        return hr;
+    }
+    if (FAILED(hr)) {
+        ClearOriginatedError();
+        const HRESULT restored = RestorePriorLocalValue(h, idx, prior);
+        ClearOriginatedError();
+        if (error) {
+            wchar_t hex[16]{};
+            swprintf_s(hex, L"0x%08X", static_cast<unsigned int>(hr));
+            const std::wstring kept = prior.resourceRestorable && SUCCEEDED(restored) ? L" The previous value was kept."
+                : L" The previous reference could not be preserved; its binding or theme updates may be lost. "
+                  L"Read the current property before trying again.";
+            if (hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) && lookup == ResourceLookup::Found)
+                // The key exists, so the runtime refused it because its type doesn't fit the property.
+                *error = L"property-write-failed|Resource '" + key + L"'" +
+                         (valueType.empty() ? std::wstring() : L" is a " + DevToolsRead_ShortTypeName(valueType) + L", which") +
+                         L" can't be assigned to " + prop + L"." + kept;
+            else if (hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND))
+                *error = L"resource-not-found|Resource '" + key + L"' could not be resolved for " + prop + L"." + kept;
+            else
+                *error = L"property-write-failed|Couldn't set " + prop + L" to " + markup +
+                         (valueType.empty() ? std::wstring() : L" (the resource is a " + DevToolsRead_ShortTypeName(valueType) + L")") +
+                         L" (" + hex + L")." + kept;
+        }
+        return hr;
+    }
+    if (TryAcquireSRWLockShared(&g_censusLock)) {
+        const unsigned long long wire = PackWire_nolock(h);
+        ReleaseSRWLockShared(&g_censusLock);
+        DevToolsBindingRow_NoteLiveResourceWrite(wire, prop, asTheme, key);
+        std::vector<DevToolsReadProp> written;
+        const std::set<std::wstring> only{ prop };
+        ReadCuratedProps(h, &written, nullptr, nullptr, &only, nullptr, nullptr);
+    }
+    return S_OK;
 }

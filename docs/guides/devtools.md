@@ -205,10 +205,32 @@ edit your source and are gone when the app restarts. Setting a bound property re
 its binding until you restart the app; the output warns you. `diagnose-binding` shows
 what a binding resolves to; add `--json` for every observation.
 
-For a brush, pass a fixed color, such as
-`winapp devtools set-property SaveButton Background '#FF0067C0'`.
-The CLI does not create `{ThemeResource key}` or `{StaticResource key}` references.
-To change the reference permanently, edit the XAML and rebuild the app.
+To use a resource instead of a fixed value, pass it the way you would write it in
+XAML, or pass the key with `--resource theme|static`:
+
+```powershell
+winapp devtools set-property SaveButton Background '{ThemeResource AccentFillColorDefaultBrush}'
+winapp devtools set-property SaveButton Style AccentButtonStyle --resource static
+```
+
+A `{ThemeResource}` value follows light and dark theme changes. Both `get-property`
+and the inspector show the resource kind and key assigned from either tool, for example
+`Foreground: #E4000000 [DevTools ThemeResource TextFillColorPrimaryBrush]`. If the key isn't found
+from the element, its parents or the app, nothing is written and the command fails
+with `resource-not-found`. To write text such as `{ThemeResource X}` literally, add
+`--type`. To change the reference permanently, edit the XAML and rebuild the app.
+
+If DevTools cannot safely restore the previous reference after a rejected assignment,
+the command stops with `unsafe-resource-write` without changing the app. This can
+happen when XAML source information is unavailable. To accept the risk explicitly:
+
+```powershell
+winapp devtools set-property SaveButton Background AccentFillColorDefaultBrush --resource theme --force
+```
+
+`--force` applies only to resource assignments, including query-targeted writes.
+A rejected forced write may restore the visible value but lose its binding or
+future theme updates. Restart the app to recover its original references.
 
 In the inspector, choose **ThemeResource** or **StaticResource** in the property's
 kind list to try a resource on the running app. Type a key, such as `BBAccentBrush`;
