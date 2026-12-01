@@ -4,13 +4,13 @@
     Start, check, stop and collect benchmark runs on the boxes from your own machine, through the shared control
     folder (OneDrive by default). Each box picks up a command within about a minute. See benchmarks\RUNBOOK.md.
 .EXAMPLE
-    pwsh benchmarks\remote.ps1 start -Release v0.9.0          # every box runs its share: box-N runs shard N/4
+    pwsh benchmarks\remote.ps1 start -Release v0.8.0          # every box runs its share: box-N runs shard N/4
 .EXAMPLE
     pwsh benchmarks\remote.ps1 status
 .EXAMPLE
     pwsh benchmarks\remote.ps1 start -Dev -Label smoke -Box box-1 -Scenario calc -Model claude-sonnet-5.5 -Trials 1
 .EXAMPLE
-    pwsh benchmarks\remote.ps1 collect -Release v0.9.0
+    pwsh benchmarks\remote.ps1 collect -Release v0.8.0
 #>
 [CmdletBinding()]
 param(

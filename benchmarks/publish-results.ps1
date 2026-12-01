@@ -12,9 +12,9 @@
   With -OpenPr it also requires a clean checkout of the release tag, then pushes `results/<release>` and opens a
   pull request into `benchmark-data` (never `main`). The merge is the publish. See benchmarks\RESULTS-FORMAT.md.
 .EXAMPLE
-  pwsh benchmarks\publish-results.ps1 -Path C:\winapp-bench\collected\v0.9.0            # preview
+  pwsh benchmarks\publish-results.ps1 -Path C:\winapp-bench\collected\v0.8.0            # preview
 .EXAMPLE
-  pwsh benchmarks\publish-results.ps1 -Path C:\winapp-bench\collected\v0.9.0 -OpenPr    # release owner
+  pwsh benchmarks\publish-results.ps1 -Path C:\winapp-bench\collected\v0.8.0 -OpenPr    # release owner
 #>
 [CmdletBinding()]
 param(

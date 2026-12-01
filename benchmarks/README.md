@@ -15,9 +15,9 @@ The commands, in the order you use them:
 
 ```powershell
 pwsh -File benchmarks\setup-runner.ps1 -Box box-1                  # once per box, as administrator
-pwsh benchmarks\remote.ps1 start -Release v0.9.0                    # from your machine: every box runs its share
+pwsh benchmarks\remote.ps1 start -Release v0.8.0                    # from your machine: every box runs its share
 pwsh benchmarks\remote.ps1 status
-pwsh benchmarks\remote.ps1 collect -Release v0.9.0                  # combine the boxes' results and check the run
+pwsh benchmarks\remote.ps1 collect -Release v0.8.0                  # combine the boxes' results and check the run
 pwsh benchmarks\run.ps1 -Dev -Label try -Scenario calc -Trials 1    # on one box: a small development run
 ```
 

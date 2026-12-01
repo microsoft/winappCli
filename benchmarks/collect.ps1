@@ -4,9 +4,9 @@
     Combines the shard zips of one run into one release folder, checks it is complete, and (release runs only)
     hands it to publish-results.ps1. See benchmarks\RUNBOOK.md.
 .EXAMPLE
-    pwsh benchmarks\collect.ps1 -Release v0.9.0                # combine and check; preview the publish
+    pwsh benchmarks\collect.ps1 -Release v0.8.0                # combine and check; preview the publish
 .EXAMPLE
-    pwsh benchmarks\collect.ps1 -Release v0.9.0 -OpenPr        # also open the data pull request
+    pwsh benchmarks\collect.ps1 -Release v0.8.0 -OpenPr        # also open the data pull request
 .EXAMPLE
     pwsh benchmarks\collect.ps1 -Dev -Label smoke -From C:\zips # a dev run: combined and checked, never published
 #>

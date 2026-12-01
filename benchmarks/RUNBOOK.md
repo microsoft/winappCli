@@ -46,10 +46,10 @@ Run setup again on a box whenever `setup-runner.ps1` has changed (the `-Check` s
 From your own machine, with this repository checked out:
 
 ```powershell
-pwsh benchmarks\remote.ps1 start -Release v0.9.0        # every box runs its share: box-N runs shard N of 4
+pwsh benchmarks\remote.ps1 start -Release v0.8.0        # every box runs its share: box-N runs shard N of 4
 ```
 
-Each box picks the command up within about a minute, checks out the tag, runs the box checks, and starts. To start a box by hand instead, open it and run `pwsh -File benchmarks\run.ps1 -Release v0.9.0 -Shard 2/4` (its own number).
+Each box picks the command up within about a minute, checks out the tag, runs the box checks, and starts. To start a box by hand instead, open it and run `pwsh -File benchmarks\run.ps1 -Release v0.8.0 -Shard 2/4` (its own number).
 
 **Then close every Remote Desktop window. Don't sign out.** Trials need a desktop that draws. When you close the window, the box moves your session to its own screen and keeps going. While a Remote Desktop window is connected to a box, a release run pauses before its next trial and says so; it continues by itself once you close the window.
 
@@ -67,8 +67,8 @@ pwsh benchmarks\remote.ps1 status
 ```
 
 ```text
-box-1    running v0.9.0 shard 1: 112/248 done, 0 harness errors, 2 retried. Row 140, attempt 1. (updated 3 min ago)
-box-2    paused v0.9.0 shard 2: 98/250 done, ... A Remote Desktop window is connected. Close it ...
+box-1    running v0.8.0 shard 1: 112/248 done, 0 harness errors, 2 retried. Row 140, attempt 1. (updated 3 min ago)
+box-2    paused v0.8.0 shard 2: 98/250 done, ... A Remote Desktop window is connected. Close it ...
 box-3    no heartbeat for 42 min: the box may be stopped, asleep or signed out
 ```
 
@@ -87,10 +87,10 @@ To stop every box after its current trial: `pwsh benchmarks\remote.ps1 stop`.
 When all 4 boxes say `done`:
 
 ```powershell
-pwsh benchmarks\remote.ps1 collect -Release v0.9.0
+pwsh benchmarks\remote.ps1 collect -Release v0.8.0
 ```
 
-This combines the 4 zips and checks the whole run. It prints `Complete` or a list of what's wrong (for example a missing box, too many harness errors, or a cell with fewer than 2 measured trials). Only a complete release run can be published; see [RESULTS-FORMAT.md](RESULTS-FORMAT.md#publishing-a-release). Opening the data pull request (`collect.ps1 -Release v0.9.0 -OpenPr`) waits until the team has decided how results are published.
+This combines the 4 zips and checks the whole run. It prints `Complete` or a list of what's wrong (for example a missing box, too many harness errors, or a cell with fewer than 2 measured trials). Only a complete release run can be published; see [RESULTS-FORMAT.md](RESULTS-FORMAT.md#publishing-a-release). Opening the data pull request (`collect.ps1 -Release v0.8.0 -OpenPr`) waits until the team has decided how results are published.
 
 ## The nightly scheduled stop
 

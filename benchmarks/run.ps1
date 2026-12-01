@@ -5,13 +5,13 @@
     retries only named harness errors, validates the result and writes a zip. See benchmarks\RUNBOOK.md.
 .DESCRIPTION
     Release run (publishable): a clean checkout of the release tag, the full plan, every check:
-        pwsh benchmarks\run.ps1 -Release v0.9.0 -Shard 2/4
+        pwsh benchmarks\run.ps1 -Release v0.8.0 -Shard 2/4
     Development run (stays local, any subset, checks only warn):
         pwsh benchmarks\run.ps1 -Dev -Label smoke -Scenario calc -Model claude-sonnet-5.5 -Trials 1
     Resume after a crash, restart or stop (the box's sign-in task does this automatically):
         pwsh benchmarks\run.ps1 -Resume
     Show the plan without running anything:
-        pwsh benchmarks\run.ps1 -Release v0.9.0 -Shard 2/4 -PlanOnly
+        pwsh benchmarks\run.ps1 -Release v0.8.0 -Shard 2/4 -PlanOnly
 #>
 [CmdletBinding(DefaultParameterSetName = 'Dev')]
 param(
@@ -93,7 +93,7 @@ function Exit-IfRefused {
 
 # --- Release rules: the published commit, unchanged, at the tag ---------------------------------------------
 if ($mode -eq 'release') {
-    if ($Release -notmatch '^v\d+\.\d+\.\d+$') { throw "-Release must be a release tag like v0.9.0, not '$Release'." }
+    if ($Release -notmatch '^v\d+\.\d+\.\d+$') { throw "-Release must be a release tag like v0.8.0, not '$Release'." }
     $tagCommit = (& git -C $repo rev-parse --verify --quiet "refs/tags/$Release^{commit}" 2>$null)
     if (-not $tagCommit) { $problems.Add("Tag $Release doesn't exist in this checkout. Run: git fetch --tags, then git checkout $Release.") }
     elseif ($tagCommit.Trim() -ne $commit) { $problems.Add("This checkout is at $($commit.Substring(0, 9)), not at $Release ($($tagCommit.Trim().Substring(0, 9))). Run: git checkout $Release.") }
