@@ -10,7 +10,7 @@ BeforeAll {
 
     function Invoke-Run([string]$BenchHome, [hashtable]$Env = @{}, [string[]]$Extra = @()) {
         $saved = @{}
-        foreach ($k in 'FAKE_RUNNER_SCRIPT', 'FAKE_RUNNER_CRASH_ROW', 'FAKE_RUNNER_CRASH_ALWAYS') { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Env[$k]) }
+        foreach ($k in 'FAKE_RUNNER_SCRIPT', 'FAKE_RUNNER_CRASH_ROW', 'FAKE_RUNNER_CRASH_ALWAYS', 'FAKE_RUNNER_THROW_ROW') { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Env[$k]) }
         try {
             $args = @('-NoProfile', '-File', $Run) + $Extra + @('-BenchHome', $BenchHome)
             $out = & $Pwsh @args 2>&1 | Out-String
@@ -54,6 +54,14 @@ Describe 'run.ps1 (dev run, fake runner)' {
         Get-Content (Join-Path $h 'runs\dev-t\shard-1\interventions.log') -Raw | Should -Match 'interrupted'
     }
 
+    It 'reports stopped, not running, when the run fails unexpectedly' {
+        $h = Join-Path $TestDrive 'throw'
+        $r = Invoke-Run $h @{ FAKE_RUNNER_THROW_ROW = '2' } $DevArgs
+        $r.ExitCode | Should -Not -Be 0
+        $s = Get-Content -Raw (Join-Path $h 'runs\dev-t\shard-1\status.json') | ConvertFrom-Json
+        $s.phase | Should -Be 'stopped'
+        $s.message | Should -Match 'fake runner failed'
+    }
     It 'ends a trial that kills the run on every attempt as a harness error after 3 attempts' {
         $h = Join-Path $TestDrive 'k'
         $crash = @{ FAKE_RUNNER_CRASH_ROW = '5'; FAKE_RUNNER_CRASH_ALWAYS = '1' }

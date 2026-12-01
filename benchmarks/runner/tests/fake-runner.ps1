@@ -2,6 +2,7 @@
 # Test stand-in for the apps and tasks runners: writes a schema 1 trial file for a plan row, with no agent.
 # FAKE_RUNNER_SCRIPT (JSON) scripts failures: { "<row>": ["harness:<error>" | "nofile" | "<outcome>", ...per attempt] }.
 param([Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [int]$Attempt = 1)
+if ($env:FAKE_RUNNER_THROW_ROW -eq "$($Row.row)") { throw 'fake runner failed' }
 if ($env:FAKE_RUNNER_CRASH_ROW -eq "$($Row.row)" -and ($Attempt -eq 1 -or $env:FAKE_RUNNER_CRASH_ALWAYS)) { [Environment]::Exit(9) }
 $script = $env:FAKE_RUNNER_SCRIPT ? ($env:FAKE_RUNNER_SCRIPT | ConvertFrom-Json -AsHashtable) : @{}
 $plan = $script["$($Row.row)"]

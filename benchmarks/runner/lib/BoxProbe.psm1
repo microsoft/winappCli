@@ -259,7 +259,7 @@ function Stop-DesktopSampler {
     Remove-Item "$OutPath.stop" -ErrorAction SilentlyContinue
     $s = (Test-Path $OutPath) ? @(Get-Content -Raw $OutPath | ConvertFrom-Json) : @()
     $idle = @($s | ForEach-Object { $_.idleSeconds } | Where-Object { $null -ne $_ })
-    return [pscustomobject]@{ samples = $s.Count; maxIdleSeconds = ($idle ? ($idle | Measure-Object -Maximum).Maximum : $null); lockedSamples = @($s | Where-Object locked).Count }
+    return [pscustomobject]@{ samples = $s.Count; maxIdleSeconds = ($idle ? ($idle | Measure-Object -Maximum).Maximum : $null); lockedSamples = @($s | Where-Object { $_.PSObject.Properties['locked'] -and $_.locked }).Count }
 }
 function Reset-RunEnvironment {
     <#

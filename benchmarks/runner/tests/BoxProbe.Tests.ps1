@@ -69,3 +69,13 @@ Describe 'Test-PinnedCopilot' {
         $r.Ok | Should -BeTrue; $r.Repaired | Should -BeFalse
     }
 }
+
+Describe 'Stop-DesktopSampler' {
+    It 'summarizes a samples file that has no locked field instead of failing the run' {
+        $out = Join-Path $TestDrive 'desktop-samples.json'
+        '[{"at":"x","renders":true,"idleSeconds":5,"session":"console"}]' | Set-Content $out
+        $job = Start-ThreadJob { }
+        $r = Stop-DesktopSampler -Job $job -OutPath $out
+        $r.samples | Should -Be 1; $r.lockedSamples | Should -Be 0; $r.maxIdleSeconds | Should -Be 5
+    }
+}

@@ -40,6 +40,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+# An unexpected error must not leave the box reporting 'running' forever: record it as stopped, then fail.
+trap { if (Get-Command Write-Status -ErrorAction SilentlyContinue) { try { Write-Status 'stopped' "run.ps1 failed: $($_.Exception.Message)" $null } catch { } }; break }
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Import-Module (Join-Path $PSScriptRoot 'runner\lib\RunPlan.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'runner\lib\BoxProbe.psm1') -Force
