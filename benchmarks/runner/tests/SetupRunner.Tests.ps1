@@ -1,0 +1,357 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# Tests for setup-runner.ps1 and the scripts its scheduled tasks run. Nothing here changes the machine: system
+# calls are replaced, and scheduled tasks are only built as objects, never registered.
+
+BeforeAll {
+    $script:Runner = Join-Path $PSScriptRoot '..'
+    $script:State = Join-Path $TestDrive 'state'
+    New-Item -ItemType Directory $State -Force | Out-Null
+    . (Join-Path $Runner 'watchdog.ps1') -StateDir $State
+    . (Join-Path $Runner 'keeper.ps1') -StateDir $State
+    . (Join-Path $Runner '..\setup-runner.ps1') -Box box-1 -ControlDir (Join-Path $TestDrive 'control') -StateDir $State
+
+    $script:Connected = @(
+        ' SESSIONNAME       USERNAME                 ID  STATE   TYPE        DEVICE '
+        '>services                                    0  Disc                        '
+        ' rdp-tcp#3         jaylynbarbee              2  Active                      '
+        ' console                                     1  Conn                        '
+        ' rdp-tcp                                 65536  Listen                      ')
+    $script:Disconnected = @(
+        ' SESSIONNAME       USERNAME                 ID  STATE   TYPE        DEVICE '
+        '>services                                    0  Disc                        '
+        '                   jaylynbarbee              2  Disc                        '
+        ' console                                     1  Conn                        '
+        ' rdp-tcp                                 65536  Listen                      ')
+    $script:User = 'AzureAD\jaylynbarbee'
+
+    function New-ActiveRun([string]$Name, [int]$ProcessId = 4242) {
+        $runDir = Join-Path $TestDrive $Name
+        New-Item -ItemType Directory $runDir -Force | Out-Null
+        @{ runDir = $runDir; pid = $ProcessId; startedAt = '2026-12-01T10:00:00Z' } | ConvertTo-Json | Set-Content (Join-Path $State 'active-run.json')
+        return $runDir
+    }
+    function Set-BoxJson {
+        @{ box = 'box-1'; user = $User; devBox = @{ name = 'winappcli-benchmark-1'; project = 'WinDevelopment'
+                endpoint = 'https://tenant-windev.eastus2.devcenter.azure.com/'; devCenter = $null }; repo = 'D:\repo' } |
+            ConvertTo-Json -Depth 4 | Set-Content (Join-Path $State 'box.json')
+    }
+    $script:Now = [datetime]::new(2026, 12, 1, 18, 0, 0, [DateTimeKind]::Utc)
+}
+
+Describe 'Console handoff on disconnect' {
+    It 'parses query session output, including a disconnected session with no session name' {
+        $s = @(ConvertFrom-QuerySession -Text $Disconnected)
+        $s.Count | Should -Be 4
+        $mine = $s | Where-Object id -EQ 2
+        $mine.name | Should -BeNullOrEmpty
+        $mine.user | Should -Be 'jaylynbarbee'
+        $mine.state | Should -Be 'Disc'
+        ($s | Where-Object id -EQ 65536).state | Should -Be 'Listen'
+        ($s | Where-Object id -EQ 1).user | Should -BeNullOrEmpty
+    }
+
+    It 'moves the disconnected session of the benchmark user' {
+        $pick = Select-SessionToMove -Sessions (ConvertFrom-QuerySession -Text $Disconnected) -User $User
+        $pick.session.id | Should -Be 2
+    }
+
+    It 'never moves a session that is still connected' {
+        $pick = Select-SessionToMove -Sessions (ConvertFrom-QuerySession -Text $Connected) -User $User
+        $pick.session | Should -BeNullOrEmpty
+        $pick.reason | Should -Match 'still Active'
+    }
+
+    It 'does nothing when the user also has a connected session, or two disconnected ones' {
+        $sessions = @(
+            [pscustomobject]@{ id = 2; name = $null; user = 'jaylynbarbee'; domain = 'AzureAD'; state = 'Disc' }
+            [pscustomobject]@{ id = 3; name = 'RDP-Tcp#4'; user = 'jaylynbarbee'; domain = 'AzureAD'; state = 'Active' })
+        (Select-SessionToMove -Sessions $sessions -User $User).session | Should -BeNullOrEmpty
+        $sessions[1].state = 'Disc'
+        (Select-SessionToMove -Sessions $sessions -User $User).reason | Should -Match '2 disconnected sessions'
+    }
+
+    It "ignores other users' sessions and accepts names cut to 20 characters" {
+        $other = [pscustomobject]@{ id = 5; name = $null; user = 'someoneelse'; domain = 'AzureAD'; state = 'Disc' }
+        (Select-SessionToMove -Sessions @($other) -User $User).session | Should -BeNullOrEmpty
+        $long = [pscustomobject]@{ id = 6; name = $null; user = 'averyveryverylongnam'; domain = $null; state = 'Disc' }
+        (Select-SessionToMove -Sessions @($long) -User 'AzureAD\averyveryverylongname').session.id | Should -Be 6
+    }
+
+    It 'checks again before tscon and leaves a session that reconnected' {
+        Set-BoxJson
+        $script:reads = 0; $script:moved = @()
+        $get = { $script:reads++; if ($script:reads -eq 1) { ConvertFrom-QuerySession -Text $Disconnected } else { ConvertFrom-QuerySession -Text $Connected } }
+        $tscon = { param($Id) $script:moved += $Id; 0 }
+        Invoke-ConsoleHandoff -StateDir $State -SettleSeconds 0 -GetSessions $get -Tscon $tscon | Should -Be 'none'
+        $script:moved | Should -BeNullOrEmpty
+        Get-Content (Join-Path $State 'logs\console-handoff.log') -Raw | Should -Match 'session=2 action=none reason=reconnected'
+    }
+
+    It 'runs tscon for a disconnected session and logs the exit code' {
+        Set-BoxJson
+        $script:moved = @()
+        $tscon = { param($Id) $script:moved += $Id; 0 }
+        Invoke-ConsoleHandoff -StateDir $State -SettleSeconds 0 -GetSessions { ConvertFrom-QuerySession -Text $Disconnected } -Tscon $tscon | Should -Be 'moved:2'
+        $script:moved | Should -Be @(2)
+        Get-Content (Join-Path $State 'logs\console-handoff.log') -Raw | Should -Match '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ session=2 action=tscon exit=0'
+    }
+}
+
+Describe 'Watchdog' {
+    BeforeEach { Remove-Item (Join-Path $State 'active-run.json') -ErrorAction SilentlyContinue }
+
+    It 'decides what to do from the run state' {
+        $run = [pscustomobject]@{ runDir = 'x'; pid = 1; startedAt = $Now.AddHours(-5); stopped = $false }
+        (Get-WatchdogDecision -Run $null -ProcessAlive $false -Now $Now).action | Should -Be 'none'
+        (Get-WatchdogDecision -Run ([pscustomobject]@{ runDir = 'x'; pid = 1; startedAt = $null; stopped = $true }) -ProcessAlive $false -Now $Now).action | Should -Be 'none'
+        (Get-WatchdogDecision -Run $run -ProcessAlive $true -Now $Now).action | Should -Be 'none'
+        (Get-WatchdogDecision -Run $run -ProcessAlive $false -Now $Now).action | Should -Be 'restart'
+        (Get-WatchdogDecision -Run $run -ProcessAlive $false -RecentRestarts @($Now.AddMinutes(-4)) -Now $Now).action | Should -Be 'wait'
+        (Get-WatchdogDecision -Run $run -ProcessAlive $false -RecentRestarts @($Now.AddMinutes(-50), $Now.AddMinutes(-35), $Now.AddMinutes(-20)) -Now $Now).action | Should -Be 'give-up'
+    }
+
+    It 'treats a reused process id as a dead run' {
+        $run = [pscustomobject]@{ pid = 4242; startedAt = $Now.AddHours(-5) }
+        Test-RunProcessAlive -Run $run -GetProcess { $null } | Should -BeFalse
+        Test-RunProcessAlive -Run $run -GetProcess { [pscustomobject]@{ ProcessName = 'notepad'; StartTime = $Now.AddHours(-5) } } | Should -BeFalse
+        Test-RunProcessAlive -Run $run -GetProcess { [pscustomobject]@{ ProcessName = 'pwsh'; StartTime = $Now.AddHours(-1) } } | Should -BeFalse
+        Test-RunProcessAlive -Run $run -GetProcess { [pscustomobject]@{ ProcessName = 'pwsh'; StartTime = $Now.AddHours(-5).AddSeconds(3) } } | Should -BeTrue
+    }
+
+    It 'restarts a dead run once, notes it in interventions.log, then waits' {
+        Set-BoxJson
+        $runDir = New-ActiveRun 'run-dead'
+        $script:starts = 0
+        $start = { param($Repo) $script:starts++; 'test' }
+        (Invoke-Watchdog -StateDir $State -Now $Now -GetProcess { $null } -StartRun $start -NoHeartbeat).action | Should -Be 'restart'
+        (Invoke-Watchdog -StateDir $State -Now $Now.AddMinutes(5) -GetProcess { $null } -StartRun $start -NoHeartbeat).action | Should -Be 'wait'
+        $script:starts | Should -Be 1
+        Get-Content (Join-Path $runDir 'interventions.log') | Should -Match 'watchdog restarted run.ps1 after the process exited'
+    }
+
+    It 'leaves a stopped run alone' {
+        $runDir = New-ActiveRun 'run-stopped'
+        '{}' | Set-Content (Join-Path $runDir 'stopped.json')
+        $script:starts = 0
+        (Invoke-Watchdog -StateDir $State -Now $Now -GetProcess { $null } -StartRun { $script:starts++ } -NoHeartbeat).action | Should -Be 'none'
+        $script:starts | Should -Be 0
+    }
+}
+
+Describe 'Keeper' {
+    BeforeAll {
+        function New-Az([System.Collections.Specialized.OrderedDictionary]$Map) {
+            $calls = [System.Collections.Generic.List[string]]::new()
+            $invoker = {
+                param([string[]]$AzArgs)
+                $line = $AzArgs -join ' '; $calls.Add($line)
+                foreach ($k in $Map.Keys) { if ($line -match $k) { $v = $Map[$k]; if ($v -is [scriptblock]) { return & $v } return $v } }
+                throw "unexpected az call: $line"
+            }.GetNewClosure()
+            [pscustomobject]@{ Invoker = $invoker; Calls = $calls }
+        }
+        $script:Actions = @(@{ name = 'schedule-default'; actionType = 'Stop'; sourceId = '/projects/WinDevelopment/pools/p/schedules/default'
+                next = @{ scheduledTime = '2026-12-02T01:00:00+00:00' } }) | ConvertTo-Json -Depth 4 -AsArray
+    }
+    BeforeEach {
+        Remove-Item (Join-Path $State 'active-run.json'), (Join-Path $State 'alerts') -Recurse -ErrorAction SilentlyContinue
+        Set-BoxJson
+    }
+
+    It 'does nothing without an active run' {
+        $az = New-Az ([ordered]@{})
+        (Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now).status | Should -Be 'idle'
+        $az.Calls.Count | Should -Be 0
+    }
+
+    It 'skips tonight''s stop and logs it' {
+        $null = New-ActiveRun 'run-keep'
+        $az = New-Az ([ordered]@{ 'get-access-token' = '"2026-12-01 19:00:00"'; 'list-action' = $Actions; 'skip-action' = '{}' })
+        $r = Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now
+        $r.status | Should -Be 'ok'
+        Get-Content (Join-Path $State 'logs\keeper.log') -Raw | Should -Match 'schedule-default at 2026-12-02 01:00 UTC: skipped via az skip-action'
+    }
+
+    It 'asks a person to sign in again when az is signed out, once an hour' {
+        $runDir = New-ActiveRun 'run-signedout'
+        $az = New-Az ([ordered]@{ 'get-access-token' = { throw 'AADSTS700082: The refresh token has expired' } })
+        $r = Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now
+        $r.status | Should -Be 'signed-out'
+        Get-Content $r.alert -Raw | Should -Match 'Next step: Sign in again: .*az login'
+        $null = Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now.AddMinutes(15)
+        @(Get-ChildItem (Join-Path $State 'alerts') -Filter 'keeper-*.txt').Count | Should -Be 1
+        @(Get-Content (Join-Path $runDir 'interventions.log')).Count | Should -Be 1
+    }
+
+    It 'raises an alert when the stop cannot be skipped or delayed' {
+        $null = New-ActiveRun 'run-fail'
+        $az = New-Az ([ordered]@{ 'get-access-token' = '"x"'; 'list-action' = $Actions; 'skip|delay' = { throw 'Forbidden' } })
+        $r = Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now
+        $r.status | Should -Be 'failed'
+        Get-Content $r.alert -Raw | Should -Match 'Could not skip or delay the Dev Box stop'
+    }
+}
+
+Describe 'setup-runner.ps1 steps' {
+    BeforeEach { $script:Steps.Clear() }
+
+    It 'reports DRIFT in -Check mode and changes nothing' {
+        $Check = $true
+        $script:applied = 0
+        Invoke-Step -What 'Thing' -Test { $false } -Apply { $script:applied++ } 6>$null
+        $script:applied | Should -Be 0
+        $script:Steps[-1].Status | Should -Be 'DRIFT'
+    }
+
+    It 'reports CHANGED after a fix, and FAILED when the fix does not stick' {
+        $Check = $false
+        $script:value = 1
+        Invoke-Step -What 'Thing' -Test { $script:value -eq 0 } -Apply { $script:value = 0 } 6>$null
+        $script:Steps[-1].Status | Should -Be 'CHANGED'
+        Invoke-Step -What 'Other' -Test { $false } -Apply { } -Next 'Do it by hand.' 6>$null
+        $script:Steps[-1].Status | Should -Be 'FAILED'
+        $script:Steps[-1].Next | Should -Be 'Do it by hand.'
+    }
+
+    It 'names the policy that overrides a setting' {
+        $Check = $false
+        $policy = 'HKCU:\Software\Policies\Microsoft\Windows\Control Panel\Desktop'
+        Mock Get-RegValue { if ($Path -eq $policy) { '1' } else { '0' } }
+        Mock Set-RegValue { }
+        Invoke-RegistrySetting -What 'Screen saver lock: off' -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaverIsSecure' -Value '0' -Type String `
+            -Policies @(@{ Path = $policy; Name = 'ScreenSaverIsSecure' }) 6>$null
+        $script:Steps[-1].Status | Should -Be 'FAILED'
+        $script:Steps[-1].What | Should -Match ([regex]::Escape("a policy sets it to 1 at $policy\ScreenSaverIsSecure"))
+        Should -Invoke Set-RegValue -Times 0
+    }
+
+    It 'reads the plugged-in value from powercfg output' {
+        $standby = @(
+            'Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)'
+            '  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)'
+            '    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)'
+            '      Minimum Possible Setting: 0x00000000'
+            '      Maximum Possible Setting: 0xffffffff'
+            '      Possible Settings increment: 0x00000001'
+            '      Possible Settings units: Seconds'
+            '    Current AC Power Setting Index: 0x00000708'
+            '    Current DC Power Setting Index: 0x00000384')
+        Get-PowerAcValue $standby | Should -Be 1800
+        $hybrid = @('      Possible Setting Index: 000', '      Possible Setting Friendly Name: Off', '      Possible Setting Index: 001',
+            '    Current AC Power Setting Index: 0x00000000', '    Current DC Power Setting Index: 0x00000001')
+        Get-PowerAcValue $hybrid | Should -Be 0
+    }
+
+    It 'builds the automatic sign-in user name' {
+        $u = Resolve-AutologonUser -Upn 'jaylyn@contoso.com' -Domain 'AzureAD' -User 'jaylyn'
+        $u.DefaultUserName | Should -Be 'AzureAD\jaylyn@contoso.com'
+        $u.DefaultDomainName | Should -Be 'AzureAD'
+        (Resolve-AutologonUser -Domain 'REDMOND' -User 'jaylyn').DefaultUserName | Should -Be 'REDMOND\jaylyn'
+        (Resolve-AutologonUser -Requested 'jaylyn@contoso.com').DefaultDomainName | Should -Be ''
+    }
+
+    It 'compares installed tool versions with pins' {
+        Test-VersionPin -Installed @('22.11.0') -Pin '22.11' | Should -BeTrue
+        Test-VersionPin -Installed @('9.0.300', '10.0.100') -Pin '10.0.100' | Should -BeTrue
+        Test-VersionPin -Installed @('22.1.0') -Pin '22.11' | Should -BeFalse
+        Test-VersionPin -Installed @() -Pin '1.0' | Should -BeFalse
+        (Resolve-ToolPin $null) | Should -BeNullOrEmpty
+        (Resolve-ToolPin ([pscustomobject]@{ version = '10.0.100'; wingetId = 'Microsoft.DotNet.SDK.10' })).wingetId | Should -Be 'Microsoft.DotNet.SDK.10'
+        Get-ToolWingetId -Key 'dotnetSdk' -Pin (Resolve-ToolPin '9.0.300') | Should -Be 'Microsoft.DotNet.SDK.9'
+    }
+
+    It 'builds a repeating, interactive, single-instance task for the signed-in user' {
+        $t = New-UserBenchTask -Script 'D:\repo\benchmarks\runner\control-poll.ps1' -RepeatMinutes 1 -TimeLimit ([TimeSpan]::FromMinutes(30)) -User 'AzureAD\jaylyn'
+        $t.Triggers[0].CimClass.CimClassName | Should -Be 'MSFT_TaskLogonTrigger'
+        $t.Triggers[0].Repetition.Interval | Should -Be 'PT1M'
+        $t.Principal.LogonType | Should -Be 'Interactive'
+        $t.Principal.RunLevel | Should -Be 'Limited'
+        $t.Settings.MultipleInstances | Should -Be 'IgnoreNew'
+        $t.Actions[0].Execute | Should -Match 'conhost\.exe$'
+        $t.Actions[0].Arguments | Should -Match '^--headless ".*pwsh\.exe" -NoProfile -ExecutionPolicy Bypass -File "D:\\repo\\benchmarks\\runner\\control-poll\.ps1"$'
+        $resume = New-UserBenchTask -Script 'D:\repo\benchmarks\run.ps1' -Arguments @('-Resume') -DelayMinutes 2 -TimeLimit ([TimeSpan]::Zero) -User 'AzureAD\jaylyn'
+        $resume.Triggers[0].Delay | Should -Be 'PT2M'
+        $resume.Settings.ExecutionTimeLimit | Should -Be 'PT0S'
+        $resume.Actions[0].Arguments | Should -Match 'run\.ps1" -Resume$'
+    }
+
+    It 'builds the disconnect task as SYSTEM on remote disconnect' {
+        $t = New-ConsoleHandoffTask
+        $t.Triggers[0].CimClass.CimClassName | Should -Be 'MSFT_TaskSessionStateChangeTrigger'
+        $t.Triggers[0].StateChange | Should -Be 4
+        $t.Principal.UserId | Should -Be 'SYSTEM'
+        $t.Actions[0].Arguments | Should -Match 'console-on-disconnect\.ps1"$'
+    }
+
+    It 'sees a task as changed when its schedule differs' {
+        $a = New-UserBenchTask -Script 'D:\x.ps1' -RepeatMinutes 5 -User 'AzureAD\jaylyn'
+        $b = New-UserBenchTask -Script 'D:\x.ps1' -RepeatMinutes 5 -User 'AzureAD\jaylyn'
+        $c = New-UserBenchTask -Script 'D:\x.ps1' -RepeatMinutes 15 -User 'AzureAD\jaylyn'
+        Get-TaskFingerprint $a | Should -Be (Get-TaskFingerprint $b)
+        Get-TaskFingerprint $a | Should -Not -Be (Get-TaskFingerprint $c)
+    }
+
+    It 'writes box.json with the lane, user, Dev Box and setup hash' {
+        $id = [pscustomobject]@{ name = 'winappcli-benchmark-1'; project = 'WinDevelopment'; endpoint = 'https://e/'; devCenter = $null }
+        $p = [pscustomobject]@{ devBox = [pscustomobject]@{ project = 'WinDevelopment'; devCenter = 'windev'; endpoint = $null } }
+        $r = New-BoxRecord -Identity $id -RunnerProfile $p -Existing $null -Now $Now
+        $r.box | Should -Be 'box-1'
+        $r.user | Should -Match '\\'
+        $r.devBox.name | Should -Be 'winappcli-benchmark-1'
+        $r.devBox.devCenter | Should -Be 'windev'
+        $r.setupHash | Should -Match '^sha256:[0-9a-f]{64}$'
+        $r.setupAt | Should -Be '2026-12-01T18:00:00Z'
+        # Re-running setup later is not drift: setupAt is left out of the comparison.
+        $later = New-BoxRecord -Identity $id -RunnerProfile $p -Existing $null -Now $Now.AddDays(1)
+        Get-BoxRecordKey ([pscustomobject]$later) | Should -Be (Get-BoxRecordKey ([pscustomobject]$r))
+    }
+}
+
+Describe 'setup-runner.ps1 -Check from run.ps1 (not elevated, no prompts)' {
+    BeforeEach {
+        $script:Steps.Clear()
+        $Check = $true
+        $script:IsElevated = $false
+        Mock Read-Host { throw 'setup must not prompt during -Check' }
+        Mock Test-LsaSecret { throw 'LSA secrets need elevation' }
+    }
+
+    It 'does not fail just because it is not elevated' {
+        Test-Prerequisites 6>$null | Out-Null
+        ($script:Steps | Where-Object What -Like 'Running elevated*').Status | Should -Be 'SKIPPED'
+    }
+
+    It 'checks the automatic sign-in that setup recorded, without reading the LSA secret' {
+        $saved = [pscustomobject]@{ autologon = [pscustomobject]@{ user = 'AzureAD\jaylyn@contoso.com'; domain = 'AzureAD' } }
+        $script:Autologon = Resolve-AutologonPlan -Saved $saved
+        Mock Get-RegValue {
+            switch ($Name) { 'DefaultUserName' { 'AzureAD\jaylyn@contoso.com' } 'DefaultDomainName' { 'AzureAD' } 'AutoAdminLogon' { '1' } default { $null } }
+        }
+        Invoke-AutologonStep 6>$null
+        @($script:Steps | Where-Object Status -In 'FAILED', 'DRIFT') | Should -BeNullOrEmpty
+        ($script:Steps | Where-Object What -Like 'Sign-in password*').Status | Should -Be 'SKIPPED'
+        Should -Invoke Test-LsaSecret -Times 0
+        Should -Invoke Read-Host -Times 0
+    }
+
+    It 'passes a box that was set up with -SkipAutologon' {
+        $script:Autologon = Resolve-AutologonPlan -Saved ([pscustomobject]@{ autologon = $null })
+        $script:Autologon | Should -BeNullOrEmpty
+        Invoke-AutologonStep 6>$null
+        $script:Steps[-1].Status | Should -Be 'SKIPPED'
+    }
+
+    It 'reports "not signed in to Azure CLI" instead of running az login' {
+        $script:azCalls = @()
+        function az { $script:azCalls += ($args -join ' '); $global:LASTEXITCODE = 0 }
+        Mock Get-AzCliVersion { [version]'2.80.0' }
+        Mock Test-AzSignedIn { $false }
+        Mock Get-DevBoxIdentity { throw 'must not look up the Dev Box when signed out' }
+        Invoke-AzureCliSteps -RunnerProfile ([pscustomobject]@{}) 6>$null | Should -BeNullOrEmpty
+        $failed = @($script:Steps | Where-Object Status -EQ 'FAILED')
+        $failed.Count | Should -Be 1
+        $failed[0].What | Should -Be 'not signed in to Azure CLI'
+        $script:azCalls | Should -Not -Contain 'login --only-show-errors --output none'
+        @($script:azCalls | Where-Object { $_ -match 'login' }).Count | Should -Be 0
+    }
+}

@@ -1,0 +1,866 @@
+#Requires -Version 7.4
+<#
+.SYNOPSIS
+  Prepares a Dev Box to run the WinUI agent benchmark unattended for days.
+.DESCRIPTION
+  Run once per box from an elevated PowerShell 7 inside the box's Remote Desktop session. Every step is safe to
+  run again, and each prints one line:
+    OK       already set
+    CHANGED  set now
+    FAILED   could not set; the summary says what a person must do
+    SKIPPED  not run (for example with -SkipAutologon)
+    DRIFT    (-Check only) not set yet; run again without -Check to fix it
+  -Check changes nothing, needs no elevation and never prompts. It compares the box with what setup recorded in
+  C:\winapp-bench\box.json and exits 0 when they match, 1 when anything drifted. run.ps1 runs it before every run.
+.EXAMPLE
+  pwsh -File benchmarks\setup-runner.ps1 -Box box-1
+.EXAMPLE
+  pwsh -File benchmarks\setup-runner.ps1 -Box box-1 -Check
+#>
+[CmdletBinding()]
+param(
+    # Lane id recorded in every trial this box runs.
+    [Parameter(Mandatory)][ValidateSet('box-1', 'box-2', 'box-3', 'box-4')][string]$Box,
+    # Shared folder the box polls for remote commands. Required when OneDrive is not set up.
+    [string]$ControlDir = $(if ($env:OneDrive) { Join-Path $env:OneDrive 'winapp-benchmark' } else { $null }),
+    [switch]$Check,
+    [switch]$SkipAutologon,
+    # Ask for the sign-in password again even when automatic sign-in is already set up (after a password change).
+    [switch]$UpdatePassword,
+    # Winlogon user name for automatic sign-in. Default: AzureAD\<user@domain> for Entra ID accounts, else DOMAIN\user.
+    [string]$AutologonUser,
+    [string]$StateDir = 'C:\winapp-bench'
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$script:SetupDotSourced = $MyInvocation.InvocationName -eq '.'
+# -Check compares with what setup recorded in box.json unless these are passed again.
+$script:BoundAtStart = @{} + $PSBoundParameters
+Import-Module (Join-Path $PSScriptRoot 'runner\lib\DevBox.psm1') -Force
+
+$script:SetupScriptPath = Join-Path $PSScriptRoot 'setup-runner.ps1'
+$script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$script:TaskPath = '\WinappBench\'
+$script:Pwsh = Join-Path $PSHOME 'pwsh.exe'
+$script:CurrentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$script:CurrentUserSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$script:WinlogonPath = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+$script:WuUx = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+$script:WuPolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+$script:WuMdm = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Update'
+$script:Steps = [System.Collections.Generic.List[object]]::new()
+$script:NeedsRestart = $false
+$script:IsElevated = $false
+$script:SavedBox = $null
+$script:Autologon = $null
+$script:ControlDirToUse = $ControlDir
+
+#region Step reporting
+
+function Write-Step {
+    param(
+        [Parameter(Mandatory)][ValidateSet('OK', 'CHANGED', 'FAILED', 'SKIPPED', 'DRIFT')][string]$Status,
+        [Parameter(Mandatory)][string]$What,
+        [string]$Next,
+        [string]$Note
+    )
+    $script:Steps.Add([pscustomobject]@{ Status = $Status; What = $What; Next = $Next })
+    $color = @{ OK = 'Green'; CHANGED = 'Cyan'; FAILED = 'Red'; SKIPPED = 'DarkGray'; DRIFT = 'Yellow' }[$Status]
+    Write-Host "$($Status): $What" -ForegroundColor $color
+    if ($Note) { Write-Host "    $Note" }
+}
+
+function Invoke-Step {
+    <#
+      One idempotent step. Test says whether the setting is already right. Blocker returns a reason (such as a
+      policy path) when Apply can't fix it. With -Check, a wrong setting is reported as DRIFT and nothing changes.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$What,
+        [Parameter(Mandatory)][scriptblock]$Test,
+        [scriptblock]$Apply,
+        [scriptblock]$Blocker,
+        [string]$Next = 'Rerun setup-runner.ps1 and read the error above.',
+        [string]$Note
+    )
+    try {
+        if (& $Test) { Write-Step OK $What; return }
+        $why = if ($Blocker) { & $Blocker }
+        if ($why) { Write-Step FAILED "$What ($why)" -Next $Next; return }
+        if ($Check -or -not $Apply) { Write-Step DRIFT $What -Next "Run setup-runner.ps1 -Box $Box without -Check. ($Next)"; return }
+        $null = & $Apply
+        if (& $Test) { Write-Step CHANGED $What -Note $Note; return }
+        $why = if ($Blocker) { & $Blocker }
+        Write-Step FAILED $(if ($why) { "$What ($why)" } else { "$What (still not set after changing it)" }) -Next $Next
+    } catch {
+        Write-Step FAILED "$What ($($_.Exception.Message))" -Next $Next
+    }
+}
+
+function Write-Summary {
+    Write-Host ''
+    Write-Host 'Summary'
+    $script:Steps | Format-Table @{ l = 'Status'; e = { $_.Status } }, @{ l = 'Step'; e = { $_.What } } -AutoSize -Wrap | Out-Host
+    $problems = @($script:Steps | Where-Object { $_.Status -in 'FAILED', 'DRIFT' })
+    if ($script:NeedsRestart) {
+        Write-Host 'Restart the Dev Box once so the Remote Desktop GPU priority takes effect, then sign in again over Remote Desktop.' -ForegroundColor Yellow
+    }
+    if ($problems.Count -eq 0) { Write-Host 'All steps passed.' -ForegroundColor Green; return 0 }
+    Write-Host 'Next steps for a person:' -ForegroundColor Yellow
+    $i = 1
+    foreach ($p in $problems) { Write-Host "  $i. $($p.What)`n     $($p.Next)"; $i++ }
+    return $problems.Count
+}
+
+#endregion
+
+#region Registry
+
+function Get-RegValue {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Name)
+    $item = Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction SilentlyContinue
+    if ($null -eq $item) { return $null }
+    return $item.$Name
+}
+
+function Set-RegValue {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)]$Value,
+        [ValidateSet('String', 'DWord')][string]$Type = 'DWord')
+    if (-not (Test-Path -LiteralPath $Path)) { New-Item -Path $Path -Force | Out-Null }
+    New-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
+}
+
+function Get-EffectiveRegValue {
+    # A policy value, when present, wins over the user or machine preference.
+    param([string]$Path, [string]$Name, [object[]]$Policies = @())
+    foreach ($p in $Policies) {
+        $v = Get-RegValue -Path $p.Path -Name $p.Name
+        if ($null -ne $v) { return [pscustomobject]@{ Value = $v; Source = "$($p.Path)\$($p.Name)" } }
+    }
+    return [pscustomobject]@{ Value = (Get-RegValue -Path $Path -Name $Name); Source = "$Path\$Name" }
+}
+
+function Invoke-RegistrySetting {
+    param(
+        [Parameter(Mandatory)][string]$What, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)]$Value, [ValidateSet('String', 'DWord')][string]$Type = 'DWord',
+        [object[]]$Policies = @(), [string]$Note
+    )
+    $wanted = "$Value"
+    Invoke-Step -What $What -Note $Note `
+        -Test { "$((Get-EffectiveRegValue -Path $Path -Name $Name -Policies $Policies).Value)" -eq $wanted } `
+        -Apply { Set-RegValue -Path $Path -Name $Name -Value $Value -Type $Type } `
+        -Blocker {
+            $e = Get-EffectiveRegValue -Path $Path -Name $Name -Policies $Policies
+            if ($e.Source -ne "$Path\$Name") { "a policy sets it to $($e.Value) at $($e.Source)" }
+        } `
+        -Next 'A policy (Group Policy or Intune) overrides this. Ask the Intune admin to exclude the benchmark Dev Boxes from it.'
+}
+
+#endregion
+
+#region b. Power
+
+$script:PowerSettings = @(
+    @{ What = 'Sleep: never (plugged in)'; Sub = 'SUB_SLEEP'; Setting = 'STANDBYIDLE' }
+    @{ What = 'Hibernate after: never (plugged in)'; Sub = 'SUB_SLEEP'; Setting = 'HIBERNATEIDLE' }
+    @{ What = 'Hybrid sleep: off (plugged in)'; Sub = 'SUB_SLEEP'; Setting = 'HYBRIDSLEEP' }
+    @{ What = 'Turn off display: never (plugged in)'; Sub = 'SUB_VIDEO'; Setting = 'VIDEOIDLE' }
+    @{ What = 'Turn off hard disk: never (plugged in)'; Sub = 'SUB_DISK'; Setting = 'DISKIDLE' }
+)
+
+function Get-PowerAcValue {
+    # `powercfg /query` ends each setting with the AC then the DC value as 0x........; any range lines come first.
+    # Reading the second-to-last hex value works in every display language.
+    param([AllowEmptyString()][string[]]$QueryOutput)
+    $hex = @([regex]::Matches(($QueryOutput -join "`n"), '0x[0-9a-fA-F]{8}') | ForEach-Object { $_.Value })
+    if ($hex.Count -lt 2) { return $null }
+    return [Convert]::ToInt64($hex[-2].Substring(2), 16)
+}
+
+function Invoke-Powercfg {
+    param([string[]]$Arguments)
+    $out = & powercfg.exe @Arguments 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "powercfg $($Arguments -join ' ') failed: $(($out | Out-String).Trim())" }
+    return $out
+}
+
+function Invoke-PowerSteps {
+    foreach ($s in $script:PowerSettings) {
+        try { $null = Invoke-Powercfg -Arguments @('/query', 'SCHEME_CURRENT', $s.Sub, $s.Setting) }
+        catch { Write-Step SKIPPED "$($s.What) (this setting doesn't exist on this machine)"; continue }
+        Invoke-Step -What $s.What `
+            -Test { (Get-PowerAcValue (Invoke-Powercfg -Arguments @('/query', 'SCHEME_CURRENT', $s.Sub, $s.Setting))) -eq 0 } `
+            -Apply {
+                $null = Invoke-Powercfg -Arguments @('/setacvalueindex', 'SCHEME_CURRENT', $s.Sub, $s.Setting, '0')
+                $null = Invoke-Powercfg -Arguments @('/setactive', 'SCHEME_CURRENT')
+            } `
+            -Next 'A power policy may manage this. Check with: powercfg /query SCHEME_CURRENT'
+    }
+}
+
+#endregion
+
+#region c. No lock
+
+function Invoke-NoLockSteps {
+    $desktop = 'HKCU:\Control Panel\Desktop'
+    $desktopPolicies = { param($n) @(
+            @{ Path = 'HKCU:\Software\Policies\Microsoft\Windows\Control Panel\Desktop'; Name = $n }
+            @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Control Panel\Desktop'; Name = $n }) }
+    Invoke-RegistrySetting -What 'Screen saver: off' -Path $desktop -Name 'ScreenSaveActive' -Value '0' -Type String -Policies (& $desktopPolicies 'ScreenSaveActive')
+    Invoke-RegistrySetting -What 'Screen saver lock: off' -Path $desktop -Name 'ScreenSaverIsSecure' -Value '0' -Type String -Policies (& $desktopPolicies 'ScreenSaverIsSecure')
+    Invoke-RegistrySetting -What 'Foreground lock timeout: 0 (launched apps may take focus)' -Path $desktop -Name 'ForegroundLockTimeout' -Value 0 -Type DWord
+    Invoke-RegistrySetting -What 'Machine inactivity lock: off' -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'InactivityTimeoutSecs' -Value 0 -Type DWord
+    Invoke-RegistrySetting -What 'Dynamic lock: off' -Path 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name 'EnableGoodbye' -Value 0 -Type DWord `
+        -Policies @(@{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork\DynamicLock'; Name = 'DynamicLock' })
+    $mdm = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\DeviceLock'
+    Invoke-Step -What 'No Intune device lock timeout' `
+        -Test { $v = Get-RegValue -Path $mdm -Name 'MaxInactivityTimeDeviceLock'; $null -eq $v -or [int]$v -eq 0 } `
+        -Blocker { "Intune locks the screen after $(Get-RegValue -Path $mdm -Name 'MaxInactivityTimeDeviceLock') minutes ($mdm\MaxInactivityTimeDeviceLock)" } `
+        -Next 'Ask the Intune admin to exclude the benchmark Dev Boxes from the device lock policy.'
+}
+
+#endregion
+
+#region Scheduled tasks
+
+function Get-CimValue {
+    param($Instance, [string]$Name)
+    if ($null -eq $Instance -or $Instance -isnot [Microsoft.Management.Infrastructure.CimInstance]) { return $null }
+    $p = $Instance.CimInstanceProperties | Where-Object { $_.Name -eq $Name } | Select-Object -First 1
+    if ($p) { return $p.Value }
+    return $null
+}
+
+function New-BenchTaskAction {
+    <#
+      pwsh -NoProfile -ExecutionPolicy Bypass -File <script>. Tasks in the desktop session start through
+      `conhost --headless`, so no console window flashes up and takes focus from the app a trial is driving.
+    #>
+    param([Parameter(Mandatory)][string]$Script, [string[]]$Arguments = @(), [switch]$Headless)
+    $pwshArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$Script`"") + $Arguments
+    if ($Headless) {
+        $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
+        return New-ScheduledTaskAction -Execute $conhost -Argument ((@('--headless', "`"$script:Pwsh`"") + $pwshArgs) -join ' ') -WorkingDirectory $script:RepoRoot
+    }
+    return New-ScheduledTaskAction -Execute $script:Pwsh -Argument ($pwshArgs -join ' ') -WorkingDirectory $script:RepoRoot
+}
+
+function New-UserBenchTask {
+    # Runs as the signed-in user, only while signed in ("Run only when user is logged on"), so it has the desktop.
+    param(
+        [Parameter(Mandatory)][string]$Script, [string[]]$Arguments = @(), [string]$Description = 'winapp benchmark task',
+        [int]$RepeatMinutes, [int]$DelayMinutes, [TimeSpan]$TimeLimit = [TimeSpan]::FromMinutes(10),
+        [string]$User = $script:CurrentUser
+    )
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $User
+    if ($DelayMinutes) { $trigger.Delay = 'PT{0}M' -f $DelayMinutes }
+    if ($RepeatMinutes) {
+        # A logon trigger can't take -RepetitionInterval; borrow the repetition of a one-time trigger (no end = forever).
+        $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At ([datetime]::Today) -RepetitionInterval (New-TimeSpan -Minutes $RepeatMinutes)).Repetition
+    }
+    $principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit $TimeLimit
+    $task = New-ScheduledTask -Action (New-BenchTaskAction -Script $Script -Arguments $Arguments -Headless) -Trigger $trigger `
+        -Principal $principal -Settings $settings -Description $Description
+    # The user may read and start the task without elevation: -Check runs unelevated, and the watchdog starts Resume.
+    $task.SecurityDescriptor = "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$script:CurrentUserSid)"
+    return $task
+}
+
+function New-ConsoleHandoffTask {
+    $class = Get-CimClass -Namespace 'Root/Microsoft/Windows/TaskScheduler' -ClassName 'MSFT_TaskSessionStateChangeTrigger'
+    $trigger = New-CimInstance -CimClass $class -ClientOnly
+    $trigger.StateChange = 4 # TASK_REMOTE_DISCONNECT, for any user
+    $trigger.Enabled = $true
+    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+    $task = New-ScheduledTask -Action (New-BenchTaskAction -Script (Join-Path $script:RepoRoot 'benchmarks\runner\console-on-disconnect.ps1')) `
+        -Trigger $trigger -Principal $principal -Settings $settings `
+        -Description 'winapp benchmark: when Remote Desktop disconnects, move the benchmark session to the console so it stays unlocked.'
+    # Readable by the user, so -Check can see it without elevation.
+    $task.SecurityDescriptor = "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GR;;;$script:CurrentUserSid)"
+    return $task
+}
+
+function Get-TaskFingerprint {
+    # The parts of a task that matter, as text, so a registered task can be compared with the wanted one.
+    param([Parameter(Mandatory)]$Task)
+    $tail = { param($u) if ($u) { ("$u" -split '\\')[-1].ToLowerInvariant() } }
+    $lines = @()
+    $lines += @($Task.Actions | ForEach-Object { 'action|{0}|{1}|{2}' -f $_.Execute, $_.Arguments, $_.WorkingDirectory })
+    $lines += @($Task.Triggers | ForEach-Object {
+            $rep = Get-CimValue $_ 'Repetition'
+            'trigger|{0}|delay={1}|state={2}|user={3}|repeat={4}' -f $_.CimClass.CimClassName, (Get-CimValue $_ 'Delay'),
+            (Get-CimValue $_ 'StateChange'), (& $tail (Get-CimValue $_ 'UserId')), (Get-CimValue $rep 'Interval')
+        })
+    $lines += 'principal|{0}|{1}|{2}' -f (Get-CimValue $Task.Principal 'LogonType'), (Get-CimValue $Task.Principal 'RunLevel'), (& $tail (Get-CimValue $Task.Principal 'UserId'))
+    $lines += 'settings|{0}|{1}' -f (Get-CimValue $Task.Settings 'MultipleInstances'), (Get-CimValue $Task.Settings 'ExecutionTimeLimit')
+    return ($lines -join "`n").ToLowerInvariant()
+}
+
+function Invoke-TaskStep {
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$What, [Parameter(Mandatory)]$Task)
+    Invoke-Step -What "Task $Name`: $What" `
+        -Test {
+            $existing = Get-ScheduledTask -TaskPath $script:TaskPath -TaskName $Name -ErrorAction SilentlyContinue
+            [bool]$existing -and (Get-TaskFingerprint $existing) -eq (Get-TaskFingerprint $Task)
+        } `
+        -Apply { Register-ScheduledTask -TaskPath $script:TaskPath -TaskName $Name -InputObject $Task -Force | Out-Null } `
+        -Next "Open Task Scheduler > Task Scheduler Library > WinappBench and check $Name, then rerun setup-runner.ps1."
+}
+
+#endregion
+
+#region e. Automatic sign-in
+
+function Initialize-LsaType {
+    if ('WinappBench.Lsa' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+namespace WinappBench {
+public static class Lsa {
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UNICODE_STRING { public ushort Length; public ushort MaximumLength; public IntPtr Buffer; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OBJECT_ATTRIBUTES { public int Length; public IntPtr RootDirectory; public IntPtr ObjectName; public uint Attributes; public IntPtr SecurityDescriptor; public IntPtr SecurityQualityOfService; }
+    [DllImport("advapi32.dll")] private static extern uint LsaOpenPolicy(IntPtr systemName, ref OBJECT_ATTRIBUTES attributes, uint access, out IntPtr handle);
+    [DllImport("advapi32.dll")] private static extern uint LsaStorePrivateData(IntPtr handle, ref UNICODE_STRING key, IntPtr data);
+    [DllImport("advapi32.dll")] private static extern uint LsaRetrievePrivateData(IntPtr handle, ref UNICODE_STRING key, out IntPtr data);
+    [DllImport("advapi32.dll")] private static extern uint LsaClose(IntPtr handle);
+    [DllImport("advapi32.dll")] private static extern uint LsaFreeMemory(IntPtr buffer);
+    [DllImport("advapi32.dll")] private static extern int LsaNtStatusToWinError(uint status);
+    private const uint POLICY_GET_PRIVATE_INFORMATION = 0x4, POLICY_CREATE_SECRET = 0x20, STATUS_OBJECT_NAME_NOT_FOUND = 0xC0000034;
+
+    private static IntPtr Open(uint access) {
+        var attributes = new OBJECT_ATTRIBUTES();
+        attributes.Length = Marshal.SizeOf(attributes);
+        IntPtr handle;
+        uint status = LsaOpenPolicy(IntPtr.Zero, ref attributes, access, out handle);
+        if (status != 0) throw new Win32Exception(LsaNtStatusToWinError(status));
+        return handle;
+    }
+    private static UNICODE_STRING Key(string name, out IntPtr memory) {
+        memory = Marshal.StringToHGlobalUni(name);
+        return new UNICODE_STRING { Length = (ushort)(name.Length * 2), MaximumLength = (ushort)((name.Length + 1) * 2), Buffer = memory };
+    }
+    // Stores charCount UTF-16 characters at secret. The caller owns that memory and zeroes it afterwards.
+    public static void Store(string keyName, IntPtr secret, int charCount) {
+        IntPtr handle = Open(POLICY_CREATE_SECRET), keyMemory, data = IntPtr.Zero;
+        var key = Key(keyName, out keyMemory);
+        try {
+            var value = new UNICODE_STRING { Length = (ushort)(charCount * 2), MaximumLength = (ushort)(charCount * 2), Buffer = secret };
+            data = Marshal.AllocHGlobal(Marshal.SizeOf(value));
+            Marshal.StructureToPtr(value, data, false);
+            uint status = LsaStorePrivateData(handle, ref key, data);
+            if (status != 0) throw new Win32Exception(LsaNtStatusToWinError(status));
+        } finally {
+            if (data != IntPtr.Zero) Marshal.FreeHGlobal(data);
+            Marshal.FreeHGlobal(keyMemory);
+            LsaClose(handle);
+        }
+    }
+    // True when a non-empty secret exists. The secret's bytes are zeroed before the memory is freed.
+    public static bool Exists(string keyName) {
+        IntPtr handle = Open(POLICY_GET_PRIVATE_INFORMATION), keyMemory, data = IntPtr.Zero;
+        var key = Key(keyName, out keyMemory);
+        try {
+            uint status = LsaRetrievePrivateData(handle, ref key, out data);
+            if (status == STATUS_OBJECT_NAME_NOT_FOUND) return false;
+            if (status != 0) throw new Win32Exception(LsaNtStatusToWinError(status));
+            if (data == IntPtr.Zero) return false;
+            var value = Marshal.PtrToStructure<UNICODE_STRING>(data);
+            if (value.Buffer != IntPtr.Zero) for (int i = 0; i < value.Length; i++) Marshal.WriteByte(value.Buffer, i, 0);
+            return value.Length > 0;
+        } finally {
+            if (data != IntPtr.Zero) LsaFreeMemory(data);
+            Marshal.FreeHGlobal(keyMemory);
+            LsaClose(handle);
+        }
+    }
+}
+}
+'@
+}
+
+function Test-LsaSecret { param([string]$Name = 'DefaultPassword') Initialize-LsaType; return [WinappBench.Lsa]::Exists($Name) }
+
+function Set-LsaSecretFromSecureString {
+    # The password goes from the SecureString to unmanaged memory to LSA; it never becomes a .NET string.
+    param([Parameter(Mandatory)][securestring]$Secret, [string]$Name = 'DefaultPassword')
+    Initialize-LsaType
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($Secret)
+    try { [WinappBench.Lsa]::Store($Name, $ptr, $Secret.Length) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeGlobalAllocUnicode($ptr) }
+}
+
+function Get-CurrentUpn {
+    try {
+        $upn = & whoami.exe /upn 2>$null
+        if ($LASTEXITCODE -eq 0 -and $upn) { return "$upn".Trim() }
+    } catch { Write-Verbose "whoami /upn failed: $_" }
+    return $null
+}
+
+function Resolve-AutologonUser {
+    # Returns the Winlogon DefaultUserName and DefaultDomainName for automatic sign-in.
+    param([string]$Requested, [string]$Upn, [string]$Domain = $env:USERDOMAIN, [string]$User = $env:USERNAME)
+    $name = if ($Requested) { $Requested } elseif ($Domain -eq 'AzureAD' -and $Upn) { "AzureAD\$Upn" } else { "$Domain\$User" }
+    $domainPart = if ($name.Contains('\')) { $name.Split('\')[0] } else { '' }
+    return [pscustomobject]@{ DefaultUserName = $name; DefaultDomainName = $domainPart }
+}
+
+function Resolve-AutologonPlan {
+    <#
+      The automatic sign-in to set up or check, or $null for none. -Check without -SkipAutologon/-AutologonUser
+      checks what setup recorded in box.json, so a box set up with -SkipAutologon still passes.
+    #>
+    param($Saved)
+    $explicit = $script:BoundAtStart.ContainsKey('SkipAutologon') -or $script:BoundAtStart.ContainsKey('AutologonUser')
+    if ($Check -and -not $explicit -and $Saved) {
+        $a = Get-Prop $Saved 'autologon'
+        if (-not $a) { return $null }
+        return [pscustomobject]@{ DefaultUserName = "$(Get-Prop $a 'user')"; DefaultDomainName = "$(Get-Prop $a 'domain')" }
+    }
+    if ($SkipAutologon) { return $null }
+    return Resolve-AutologonUser -Requested $AutologonUser -Upn (Get-CurrentUpn)
+}
+
+function Invoke-AutologonStep {
+    $logon = $script:Autologon
+    if (-not $logon) {
+        Write-Step SKIPPED 'Automatic sign-in after a restart (not set up: -SkipAutologon); a person must sign in over Remote Desktop after every restart'
+        return
+    }
+    Write-Host "    Automatic sign-in: DefaultUserName=$($logon.DefaultUserName) DefaultDomainName=$($logon.DefaultDomainName)"
+    if (-not $Check) {
+        Write-Host '    Warning: automatic sign-in may not work for Entra ID accounts that need MFA or Conditional Access. The soak test restarts the box to check it; if it fails, a person must sign in after each restart.' -ForegroundColor Yellow
+    }
+
+    Invoke-Step -What 'No plain-text DefaultPassword in the Winlogon registry key' `
+        -Test { $null -eq (Get-RegValue -Path $script:WinlogonPath -Name 'DefaultPassword') } `
+        -Apply { Remove-ItemProperty -LiteralPath $script:WinlogonPath -Name 'DefaultPassword' }
+
+    $what = 'Sign-in password stored as the LSA secret DefaultPassword'
+    if ($Check -and -not $script:IsElevated) {
+        # Reading LSA secrets needs elevation; run.ps1 runs -Check unelevated, so only the Winlogon values are checked.
+        Write-Step SKIPPED "$what (can't be read without elevation)"
+    } else {
+        $hasSecret = $false
+        try { $hasSecret = Test-LsaSecret } catch { Write-Step FAILED "$what (could not read LSA secrets: $($_.Exception.Message))" -Next 'Run setup from an elevated PowerShell 7.'; return }
+        if ($hasSecret -and -not $UpdatePassword) { Write-Step OK $what }
+        elseif ($Check) { Write-Step DRIFT $what -Next "Run setup-runner.ps1 -Box $Box without -Check."; return }
+        else {
+            $secret = Read-Host -AsSecureString -Prompt "Password for $($logon.DefaultUserName) (used only for automatic sign-in; not shown, not saved to disk)"
+            if ($secret.Length -eq 0) { Write-Step FAILED "$what (no password entered)" -Next "Rerun setup-runner.ps1 -Box $Box and type the password, or pass -SkipAutologon."; return }
+            try {
+                Set-LsaSecretFromSecureString -Secret $secret
+                if (Test-LsaSecret) { Write-Step CHANGED $what } else { Write-Step FAILED "$what (not readable after storing)" -Next 'Rerun setup-runner.ps1.'; return }
+            } catch { Write-Step FAILED "$what ($($_.Exception.Message))" -Next 'Rerun setup-runner.ps1 from an elevated PowerShell 7.'; return }
+            finally { $secret.Dispose() }
+        }
+    }
+    Invoke-RegistrySetting -What "Winlogon DefaultUserName = $($logon.DefaultUserName)" -Path $script:WinlogonPath -Name 'DefaultUserName' -Value $logon.DefaultUserName -Type String
+    Invoke-RegistrySetting -What "Winlogon DefaultDomainName = $($logon.DefaultDomainName)" -Path $script:WinlogonPath -Name 'DefaultDomainName' -Value $logon.DefaultDomainName -Type String
+    Invoke-RegistrySetting -What 'Winlogon AutoAdminLogon = 1' -Path $script:WinlogonPath -Name 'AutoAdminLogon' -Value '1' -Type String
+}
+
+#endregion
+
+#region h. Azure CLI and Dev Box
+
+function Install-WingetPackage {
+    param([Parameter(Mandatory)][string]$Id, [string]$Version, [switch]$Upgrade)
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw 'winget is not available on this box.' }
+    $verb = if ($Upgrade) { 'upgrade' } else { 'install' }
+    $wingetArgs = @($verb, '--id', $Id, '--exact', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+    if ($Version) { $wingetArgs += @('--version', $Version, '--force') }
+    & winget @wingetArgs | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "winget $verb $Id$(if ($Version) { " $Version" }) failed (exit $LASTEXITCODE)" }
+}
+
+function Update-SessionPath {
+    $env:Path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -join ';'
+}
+
+function Get-AzCliVersion {
+    try {
+        $json = (& az version --output json 2>$null) -join "`n"
+        if ($LASTEXITCODE -ne 0) { return $null }
+        return [version](Get-Prop ($json | ConvertFrom-Json) 'azure-cli')
+    } catch { return $null }
+}
+
+function Invoke-AzureCliSteps {
+    param($RunnerProfile)
+    Invoke-Step -What 'Azure CLI is installed' -Test { [bool](Get-Command az -ErrorAction SilentlyContinue) } `
+        -Apply { Install-WingetPackage -Id 'Microsoft.AzureCLI'; Update-SessionPath } `
+        -Next 'Install Azure CLI: winget install -e --id Microsoft.AzureCLI, then rerun setup.'
+    if (-not (Get-Command az -ErrorAction SilentlyContinue)) { Write-Step SKIPPED 'Dev Box record and schedule (Azure CLI is missing)'; return $null }
+    Invoke-Step -What 'Azure CLI is version 2.75 or later' -Test { $v = Get-AzCliVersion; [bool]$v -and $v -ge [version]'2.75.0' } `
+        -Apply { Install-WingetPackage -Id 'Microsoft.AzureCLI' -Upgrade; Update-SessionPath } `
+        -Next 'Update Azure CLI: winget upgrade -e --id Microsoft.AzureCLI'
+    Invoke-Step -What 'Azure CLI devcenter extension is installed' `
+        -Test { & az extension show --name devcenter --output none 2>$null; $LASTEXITCODE -eq 0 } `
+        -Apply { & az extension add --name devcenter --upgrade --only-show-errors; if ($LASTEXITCODE -ne 0) { throw "az extension add failed (exit $LASTEXITCODE)" } } `
+        -Next 'Run: az extension add --name devcenter --upgrade'
+    $signInWhat = 'Azure CLI is signed in (keeper.ps1 uses this sign-in to skip Dev Box stops)'
+    if (Test-AzSignedIn) { Write-Step OK $signInWhat }
+    elseif ($Check) { Write-Step FAILED 'not signed in to Azure CLI' -Next 'Sign in again: open Remote Desktop to this box and run az login.' }
+    else {
+        Invoke-Step -What $signInWhat -Test { Test-AzSignedIn } `
+            -Apply {
+                Write-Host '    Sign in to Azure in the window that opens.'
+                & az login --only-show-errors --output none
+                if ($LASTEXITCODE -ne 0) { throw "az login failed (exit $LASTEXITCODE)" }
+            } `
+            -Next 'Run: az login'
+    }
+    if (-not (Test-AzSignedIn)) { Write-Step SKIPPED 'Dev Box record and schedule (Azure CLI is not signed in)'; return $null }
+
+    $reason = $null
+    $identity = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -StateDir $StateDir -AllowPrompt:(-not $Check) -FailureReason ([ref]$reason) -WarningAction SilentlyContinue
+    if (-not $identity) {
+        Write-Step FAILED "Find this machine's Dev Box record ($reason)" `
+            -Next 'Check that this box is one of your Dev Boxes in the project named in runner-profile.json. If listing fails, set devBox.devCenter or devBox.endpoint there.'
+        return $null
+    }
+    Write-Step OK ('This is Dev Box {0} (project {1}, pool {2}, {3}; found by {4})' -f $identity.name, $identity.project, $identity.pool, $identity.location, $identity.matchedBy) `
+        -Note "Hibernate support: $($identity.hibernateSupport). Image: $($identity.image.name) $($identity.image.version)."
+    if (-not $Check) { Save-DevBoxIdentityCache -Identity $identity -StateDir $StateDir }
+
+    try { $actions = @(Get-DevBoxActions -Identity $identity) }
+    catch {
+        Write-Step FAILED "Read the Dev Box stop schedule ($($_.Exception.Message))" `
+            -Next 'keeper.ps1 needs this. Set devBox.endpoint in runner-profile.json (Dev Box portal > box > Connect via app shows it), then rerun setup.'
+        return $identity
+    }
+    if ($actions.Count -eq 0) { Write-Step OK 'Dev Box schedule: no stop or hibernate is scheduled' }
+    foreach ($a in $actions) {
+        if ($a.name -like 'idle-*' -or $a.sourceType -eq 'Idle') {
+            Write-Step FAILED "The pool hibernates this box after Remote Desktop disconnects ($($a.name))" `
+                -Next 'Ask the Dev Box pool admin to turn off hibernate on disconnect for this pool; until then keep a Remote Desktop window connected during runs.'
+            continue
+        }
+        $verb = switch ($a.actionType) { 'Stop' { 'stops' } 'Hibernate' { 'hibernates' } default { 'acts on' } }
+        Write-Step OK ("Dev Box schedule: {0} {1} the box at {2}; keeper.ps1 skips it while a run is active" -f $a.name, $verb, (Format-Utc $a.effectiveTime))
+    }
+    return $identity
+}
+
+function Invoke-ProfileComparison {
+    param($RunnerProfile, $Identity)
+    $machine = Get-MachineDetails -Identity $Identity -StateDir $StateDir -RunnerProfile $RunnerProfile -NoCacheWrite:$Check
+    Write-Host ('    This box: {0}, {1}, {2} logical processors, {3} GB, Windows {4}, region {5}, image {6} {7}' -f
+        $machine.arch, $machine.cpu, $machine.cores, $machine.memoryGb, $machine.osBuild, $machine.region, $machine.image, $machine.imageVersion)
+    $cmp = Compare-RunnerProfile -RunnerProfile $RunnerProfile -Machine $machine
+    if ($cmp.matches) { Write-Step OK 'This box matches runner-profile.json' }
+    elseif ($Check) {
+        # run.ps1 applies its own rule (release refuses, dev warns), so a mismatch alone doesn't fail -Check.
+        Write-Step SKIPPED "This box does not match runner-profile.json (run.ps1 decides): $($cmp.mismatches -join ' ')"
+    }
+    else {
+        Write-Step FAILED "This box does not match runner-profile.json: $($cmp.mismatches -join ' ')" `
+            -Next 'Release runs will refuse this box. Use a box from the pool runner-profile.json names, or use this one for dev runs only.'
+    }
+    foreach ($n in $cmp.notes) { Write-Host "    Note: $n" }
+}
+
+#endregion
+
+#region j. Windows Update
+
+function Get-UpdatePauseBlocker {
+    foreach ($path in @($script:WuPolicy, $script:WuMdm)) {
+        $v = Get-RegValue -Path $path -Name 'SetDisablePauseUXAccess'
+        if ($null -ne $v -and [int]$v -eq 1) { return "$path\SetDisablePauseUXAccess" }
+    }
+    return $null
+}
+
+function Get-UpdatePauseExpiry {
+    $v = Get-RegValue -Path $script:WuUx -Name 'PauseUpdatesExpiryTime'
+    if (-not $v) { return $null }
+    try { return ConvertTo-UtcDate $v } catch { return $null }
+}
+
+function Set-UpdatePause {
+    param([datetime]$Now = [datetime]::UtcNow, [int]$Days = 35)
+    $start = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $end = $Now.AddDays($Days).ToString('yyyy-MM-ddTHH:mm:ssZ')
+    foreach ($n in 'PauseFeatureUpdatesStartTime', 'PauseQualityUpdatesStartTime', 'PauseUpdatesStartTime') { Set-RegValue -Path $script:WuUx -Name $n -Value $start -Type String }
+    foreach ($n in 'PauseFeatureUpdatesEndTime', 'PauseQualityUpdatesEndTime', 'PauseUpdatesExpiryTime') { Set-RegValue -Path $script:WuUx -Name $n -Value $end -Type String }
+}
+
+function Invoke-WindowsUpdateSteps {
+    $policy = { param($n) @(@{ Path = $script:WuPolicy; Name = $n }, @{ Path = $script:WuMdm; Name = $n }) }
+    Invoke-RegistrySetting -What 'Windows Update: active hours adjust automatically: off' -Path $script:WuUx -Name 'SmartActiveHoursState' -Value 0 -Type DWord
+    Invoke-RegistrySetting -What 'Windows Update: active hours start at 06:00' -Path $script:WuUx -Name 'ActiveHoursStart' -Value 6 -Type DWord -Policies (& $policy 'ActiveHoursStart')
+    Invoke-RegistrySetting -What 'Windows Update: active hours end at 00:00 (18 hours, the maximum)' -Path $script:WuUx -Name 'ActiveHoursEnd' -Value 0 -Type DWord -Policies (& $policy 'ActiveHoursEnd')
+    $what = 'Windows Update: feature and quality updates paused for at least 7 more days'
+    $blocker = Get-UpdatePauseBlocker
+    if ($blocker) {
+        if ($Check) {
+            # Setup can't change this either, so it is not drift; the run may be interrupted by an update restart.
+            Write-Step SKIPPED "$what (a policy blocks pausing: $blocker; an update restart may interrupt the run)"
+            return
+        }
+        Write-Step FAILED "$what (a policy blocks pausing: $blocker)" `
+            -Next 'Intune manages updates on this box. Ask the admin to pause updates or block restarts for the benchmark boxes during runs.'
+        return
+    }
+    Invoke-Step -What $what -Test { $e = Get-UpdatePauseExpiry; [bool]$e -and $e -gt [datetime]::UtcNow.AddDays(7) } -Apply { Set-UpdatePause } `
+        -Next 'Pause updates in Settings > Windows Update > Pause updates.' -Note 'Paused for 35 days; rerun setup to extend it.'
+    if ((Test-Path -LiteralPath $script:WuMdm) -and @((Get-Item -LiteralPath $script:WuMdm).Property).Count -gt 0) {
+        Write-Host "    Note: Intune sets update policies on this box ($script:WuMdm); check that Settings > Windows Update shows the pause."
+    }
+}
+
+#endregion
+
+#region k. Pinned tools
+
+function Get-CommandVersion {
+    param([Parameter(Mandatory)][string]$Command, [string[]]$Arguments = @('--version'))
+    if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) { return }
+    $out = (& $Command @Arguments 2>$null) -join "`n"
+    $m = [regex]::Match($out, '\d+(\.\d+)+')
+    if ($m.Success) { $m.Value }
+}
+
+function Get-DotnetSdkVersion {
+    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { return }
+    foreach ($line in @(& dotnet --list-sdks 2>$null)) { if ($line -match '^(\d+\.\d+\.\d+\S*)') { $Matches[1] } }
+}
+
+$script:ToolCatalog = [ordered]@{
+    copilotCli = @{ Label = 'GitHub Copilot CLI'; WingetId = 'GitHub.Copilot'; Get = { Get-CommandVersion -Command 'copilot' } }
+    dotnetSdk  = @{ Label = '.NET SDK'; WingetId = 'Microsoft.DotNet.SDK.10'; Get = { Get-DotnetSdkVersion } }
+    node       = @{ Label = 'Node.js'; WingetId = 'OpenJS.NodeJS'; Get = { Get-CommandVersion -Command 'node' } }
+    pwsh       = @{ Label = 'PowerShell 7'; WingetId = 'Microsoft.PowerShell'; Get = { Get-CommandVersion -Command $script:Pwsh } }
+    git        = @{ Label = 'Git'; WingetId = 'Git.Git'; Get = { Get-CommandVersion -Command 'git' } }
+}
+
+function Resolve-ToolPin {
+    # A pin is a version string, or { version, wingetId } to install from a different winget package.
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [string]) {
+        if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
+        return [pscustomobject]@{ version = $Value.Trim(); wingetId = $null }
+    }
+    $version = Get-Prop $Value 'version'
+    if (-not $version) { return $null }
+    return [pscustomobject]@{ version = "$version"; wingetId = Get-Prop $Value 'wingetId' }
+}
+
+function Test-VersionPin {
+    # Installed matches when its first parts equal every part of the pin: pin 22.11 matches 22.11.0.
+    param([AllowEmptyCollection()][string[]]$Installed, [Parameter(Mandatory)][string]$Pin)
+    $want = $Pin.TrimStart('v', 'V').Split('.')
+    foreach ($v in $Installed) {
+        $have = $v.TrimStart('v', 'V').Split('.')
+        if ($have.Count -lt $want.Count) { continue }
+        $ok = $true
+        for ($i = 0; $i -lt $want.Count; $i++) { if ($have[$i] -ne $want[$i]) { $ok = $false; break } }
+        if ($ok) { return $true }
+    }
+    return $false
+}
+
+function Get-ToolWingetId {
+    param([string]$Key, $Pin)
+    if ($Pin -and $Pin.wingetId) { return $Pin.wingetId }
+    if ($Key -eq 'dotnetSdk' -and $Pin) { return 'Microsoft.DotNet.SDK.' + $Pin.version.Split('.')[0] }
+    return $script:ToolCatalog[$Key].WingetId
+}
+
+function Invoke-PinSteps {
+    param($RunnerProfile)
+    $pins = Get-Prop $RunnerProfile 'pins'
+    foreach ($key in $script:ToolCatalog.Keys) {
+        $tool = $script:ToolCatalog[$key]
+        $pin = Resolve-ToolPin (Get-Prop $pins $key)
+        $wingetId = Get-ToolWingetId -Key $key -Pin $pin
+        $installed = @(& $tool.Get)
+        $found = if ($installed.Count) { $installed -join ', ' } else { 'not installed' }
+        $what = if ($pin) { "$($tool.Label) $($pin.version) (pinned; found $found)" } else { "$($tool.Label) installed (found $found; not pinned yet)" }
+        $installArgs = @{ Id = $wingetId }
+        if ($pin) { $installArgs.Version = $pin.version }
+        Invoke-Step -What $what `
+            -Test { $now = @(& $tool.Get); if ($pin) { Test-VersionPin -Installed $now -Pin $pin.version } else { $now.Count -gt 0 } } `
+            -Apply { Install-WingetPackage @installArgs; Update-SessionPath } `
+            -Next "Install it: winget install -e --id $wingetId$(if ($pin) { " --version $($pin.version)" })"
+    }
+}
+
+#endregion
+
+#region State folder, control folder, box.json
+
+function Test-UserCanModify {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][Security.Principal.SecurityIdentifier]$Sid)
+    $acl = Get-Acl -LiteralPath $Path
+    $modify = [System.Security.AccessControl.FileSystemRights]::Modify
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($rule.IdentityReference -eq $Sid -and $rule.AccessControlType -eq 'Allow' -and ($rule.FileSystemRights -band $modify) -eq $modify) { return $true }
+    }
+    return $false
+}
+
+function Invoke-StateFolderStep {
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    Invoke-Step -What "State folder $StateDir (logs, alerts) is writable by $script:CurrentUser" `
+        -Test {
+            (Test-Path -LiteralPath (Join-Path $StateDir 'logs')) -and (Test-Path -LiteralPath (Join-Path $StateDir 'alerts')) -and
+            (Test-UserCanModify -Path $StateDir -Sid $sid)
+        } `
+        -Apply {
+            foreach ($d in @($StateDir, (Join-Path $StateDir 'logs'), (Join-Path $StateDir 'alerts'))) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+            $acl = Get-Acl -LiteralPath $StateDir
+            $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($sid, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+            Set-Acl -LiteralPath $StateDir -AclObject $acl
+        }
+}
+
+function New-BoxRecord {
+    param($Identity, $RunnerProfile, $Existing, [datetime]$Now = [datetime]::UtcNow)
+    $pick = { param($a, $b, $c) foreach ($v in @($a, $b, $c)) { if ($null -ne $v -and "$v" -ne '') { return $v } }; return $null }
+    return [ordered]@{
+        box        = $Box
+        user       = $script:CurrentUser
+        devBox     = [ordered]@{
+            name      = & $pick (Get-Prop $Identity 'name') (Get-Prop $Existing 'devBox.name') $null
+            project   = & $pick (Get-Prop $Identity 'project') (Get-Prop $RunnerProfile 'devBox.project') (Get-Prop $Existing 'devBox.project')
+            endpoint  = & $pick (Get-Prop $Identity 'endpoint') (Get-Prop $RunnerProfile 'devBox.endpoint') (Get-Prop $Existing 'devBox.endpoint')
+            devCenter = & $pick (Get-Prop $Identity 'devCenter') (Get-Prop $RunnerProfile 'devBox.devCenter') (Get-Prop $Existing 'devBox.devCenter')
+        }
+        controlDir = $script:ControlDirToUse
+        autologon  = if ($script:Autologon) { [ordered]@{ user = $script:Autologon.DefaultUserName; domain = $script:Autologon.DefaultDomainName } } else { $null }
+        repo       = $script:RepoRoot
+        setupHash  = 'sha256:' + (Get-FileHash -Algorithm SHA256 -LiteralPath $script:SetupScriptPath).Hash.ToLowerInvariant()
+        setupAt    = $Now.ToString('yyyy-MM-ddTHH:mm:ssZ')
+    }
+}
+
+function Get-BoxRecordKey {
+    # Everything in box.json except setupAt, for comparing an existing file with the wanted one.
+    param($Record)
+    return (@('box', 'user', 'devBox.name', 'devBox.project', 'devBox.endpoint', 'devBox.devCenter', 'controlDir', 'autologon.user', 'autologon.domain', 'repo', 'setupHash') |
+        ForEach-Object { "$_=$(Get-Prop $Record $_)" }) -join '|'
+}
+
+function Invoke-BoxJsonStep {
+    param($Identity, $RunnerProfile)
+    $path = Join-Path $StateDir 'box.json'
+    $existing = $null
+    if (Test-Path -LiteralPath $path) { try { $existing = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } catch { $existing = $null } }
+    $record = New-BoxRecord -Identity $Identity -RunnerProfile $RunnerProfile -Existing $existing
+    $note = if ($existing -and (Get-Prop $existing 'setupHash') -ne $record.setupHash) { 'setup-runner.ps1 changed since this box was last set up.' }
+    Invoke-Step -What "box.json records $Box, $($record.user), Dev Box $($record.devBox.name)" -Note $note `
+        -Test {
+            $current = if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } else { $null }
+            [bool]$current -and (Get-BoxRecordKey $current) -eq (Get-BoxRecordKey ([pscustomobject]$record))
+        } `
+        -Apply { $record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding utf8 }
+}
+
+#endregion
+
+#region a. Prerequisites
+
+function Test-IsElevated {
+    return ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Test-Prerequisites {
+    $ok = $true
+    if ($script:IsElevated) { Write-Step OK 'Running elevated' }
+    elseif ($Check) { Write-Step SKIPPED 'Running elevated (not needed for -Check)' }
+    else { Write-Step FAILED 'Running elevated' -Next 'Open PowerShell 7 with "Run as administrator" inside the Remote Desktop session and run setup again.'; $ok = $false }
+    $session = (Get-Process -Id $PID).SessionId
+    if ($session -ne 0 -and [Environment]::UserInteractive) { Write-Step OK "Interactive desktop session $session ($env:SESSIONNAME)" }
+    else { Write-Step FAILED 'Interactive desktop session' -Next 'Run setup inside the box''s Remote Desktop session, not from a remote shell.'; $ok = $false }
+    $os = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    $proc = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
+    if ($os -eq 'X64' -and $proc -eq 'X64') { Write-Step OK 'x64 Windows and x64 PowerShell' }
+    else { Write-Step FAILED "x64 Windows and x64 PowerShell (found Windows $os, PowerShell $proc)" -Next 'Benchmark boxes must be x64. Use an x64 Dev Box and x64 PowerShell 7.'; $ok = $false }
+    return $ok
+}
+
+#endregion
+
+function Read-SavedBox {
+    $path = Join-Path $StateDir 'box.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    try { return Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } catch { return $null }
+}
+
+function Invoke-SetupRunner {
+    $script:Steps.Clear()
+    $script:NeedsRestart = $false
+    $script:IsElevated = Test-IsElevated
+    $script:SavedBox = Read-SavedBox
+    $script:ControlDirToUse = $ControlDir
+    if ($Check -and -not $script:BoundAtStart.ContainsKey('ControlDir') -and (Get-Prop $script:SavedBox 'controlDir')) {
+        $script:ControlDirToUse = Get-Prop $script:SavedBox 'controlDir'
+    }
+    Write-Host "Setting up $Box$(if ($Check) { ' (check only: nothing changes)' })"
+    if (-not $script:ControlDirToUse) {
+        Write-Step FAILED 'Control folder (-ControlDir is required because OneDrive is not set up for this user)' -Next 'Pass -ControlDir with a folder this box and your PC can both reach.'
+        return [int](Write-Summary)
+    }
+    if (-not (Test-Prerequisites)) { return [int](Write-Summary) }
+    try { $runnerProfile = Get-RunnerProfile }
+    catch { Write-Step FAILED "Read runner-profile.json ($($_.Exception.Message))" -Next 'Update the repo checkout on this box.'; return [int](Write-Summary) }
+    $script:Autologon = Resolve-AutologonPlan -Saved $script:SavedBox
+
+    Invoke-StateFolderStep
+    $controlDir = $script:ControlDirToUse
+    Invoke-Step -What "Control folder $controlDir exists" -Test { Test-Path -LiteralPath $controlDir } `
+        -Apply { New-Item -ItemType Directory -Path $controlDir -Force | Out-Null } -Next 'Sign in to OneDrive on this box, or pass -ControlDir.'
+
+    Invoke-PowerSteps
+    Invoke-NoLockSteps
+
+    Invoke-RegistrySetting -What 'Remote Desktop GPU real-time priority (SetGpuRealtimePriority = 2)' `
+        -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations' -Name 'SetGpuRealtimePriority' -Value 2 -Type DWord `
+        -Note 'Takes effect after the next restart.'
+    if ($script:Steps[-1].Status -eq 'CHANGED') { $script:NeedsRestart = $true }
+    Invoke-TaskStep -Name 'WinappBench-ConsoleOnDisconnect' -What 'on Remote Desktop disconnect, move the session to the console (SYSTEM)' -Task (New-ConsoleHandoffTask)
+
+    Invoke-AutologonStep
+
+    $runner = Join-Path $script:RepoRoot 'benchmarks\runner'
+    Invoke-TaskStep -Name 'WinappBench-Resume' -What 'run.ps1 -Resume 2 minutes after sign-in' -Task (New-UserBenchTask `
+            -Script (Join-Path $script:RepoRoot 'benchmarks\run.ps1') -Arguments @('-Resume') -DelayMinutes 2 -TimeLimit ([TimeSpan]::Zero) `
+            -Description 'winapp benchmark: resume the active run after sign-in.')
+    Invoke-TaskStep -Name 'WinappBench-Control' -What 'poll the control folder every minute' -Task (New-UserBenchTask `
+            -Script (Join-Path $runner 'control-poll.ps1') -RepeatMinutes 1 -TimeLimit ([TimeSpan]::FromMinutes(30)) `
+            -Description 'winapp benchmark: run commands left in the shared control folder.')
+    Invoke-TaskStep -Name 'WinappBench-Keeper' -What 'skip Dev Box stops every 15 minutes while a run is active' -Task (New-UserBenchTask `
+            -Script (Join-Path $runner 'keeper.ps1') -RepeatMinutes 15 -TimeLimit ([TimeSpan]::FromMinutes(10)) `
+            -Description 'winapp benchmark: skip the Dev Box stop schedule while a run is active.')
+    $identity = Invoke-AzureCliSteps -RunnerProfile $runnerProfile
+    Invoke-ProfileComparison -RunnerProfile $runnerProfile -Identity $identity
+
+    Invoke-TaskStep -Name 'WinappBench-Watchdog' -What 'restart run.ps1 if it exits, every 5 minutes' -Task (New-UserBenchTask `
+            -Script (Join-Path $runner 'watchdog.ps1') -RepeatMinutes 5 -TimeLimit ([TimeSpan]::FromMinutes(5)) `
+            -Description 'winapp benchmark: restart run.ps1 if its process exits; write heartbeat.json.')
+
+    Invoke-WindowsUpdateSteps
+    Invoke-PinSteps -RunnerProfile $runnerProfile
+    if (Test-Path -LiteralPath $StateDir) { Invoke-BoxJsonStep -Identity $identity -RunnerProfile $runnerProfile }
+    else { Write-Step SKIPPED 'box.json (state folder does not exist yet)' }
+    return [int](Write-Summary)
+}
+
+if (-not $script:SetupDotSourced) {
+    try { $problems = Invoke-SetupRunner | Select-Object -Last 1 }
+    catch { Write-Host "FAILED: setup-runner.ps1 stopped: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
+    exit $(if ($problems -gt 0) { 1 } else { 0 })
+}

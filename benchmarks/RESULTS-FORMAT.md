@@ -1,23 +1,67 @@
 # Benchmark results format
 
-Each benchmark trial (one agent attempt: one scenario, model and arm) writes one
-small JSON file. The schema is [`results.schema.json`](results.schema.json).
-An example is in [`examples\`](examples).
+Each benchmark trial (one agent attempt: one scenario, model and setup) writes one small JSON file. Runs started with `benchmarks\run.ps1` write **schema 2** ([`trial.v2.schema.json`](trial.v2.schema.json)): every trial belongs to a written plan and records the versions and box it ran on. Earlier runs (runs 2 and 3) wrote **schema 1** ([`results.schema.json`](results.schema.json)), described further down; it stays readable but can't be published.
 
-Release results go in one folder per
-release, flat files inside:
+Validate files of either schema with:
+
+```powershell
+pwsh benchmarks\validate-results.ps1 -Path <folder>
+```
+
+## A run (schema 2)
+
+`run.ps1` writes `plan.json` before the first trial: every planned trial, which box (shard) runs it, and in what order. A release folder, as `collect.ps1` writes it and `benchmark-data` stores it, looks like this:
+
+```text
+releases\v0.9.0\
+  plan.json            every planned trial; planHash identifies the plan
+  manifest.json        complete or incomplete, with the counts below, per box
+  index.json           one row per trial
+  interventions.log    every pause, resume, restart and manual step, with time and reason
+  trials\app-builds\calc__cli-plus-skills__claude-sonnet-5.5__2.json
+  trials\app-builds\calc__cli-plus-skills__claude-sonnet-5.5__2__copy2.json     noise copy
+  trials\skill-scenarios\sign-with-pfx__barebones__gpt-6.1-sol__1.json
+         <track>\<scenario>__<setup>__<model>__<trial>[__copy<n>].json
+```
+
+A run is **complete** only when all of these hold; otherwise it is kept for debugging and never published:
+
+- No planned trial is missing.
+- At most 2% of planned trials ended in a harness error after retries.
+- Every cell (one scenario, setup and model) has at least 2 measured trials. A failed build or crashed app counts: it is the agent's result. A harness error doesn't.
+- Every trial has the same version fingerprint and comes from the same plan.
+- Release runs: every trial ran in release mode, for this release, on a box that matches `runner-profile.json`.
+
+The rules are in one file, [`runner\integrity.mjs`](runner/integrity.mjs), which `run.ps1`, `collect.ps1`, `publish-results.ps1` and the dashboard build all use.
+
+### Fields added in schema 2
+
+Schema 2 keeps the schema 1 fields below, except that `arm` is now `setup` and `benchmark` is now `track`.
+
+| Field | Meaning |
+|---|---|
+| `methodVersion` | Method version from `dashboard\method-changes.json`. Results with different versions are compared only where that file says they are comparable |
+| `mode` | `release` (clean checkout of the release tag, full plan, every check passed before the run) or `dev` |
+| `runId`, `planHash`, `planRow` | The run, its plan, and the plan row this trial fills |
+| `track` | `app-builds`, `skill-scenarios`, `skill-loading` or `tooling` |
+| `scenarioVersion` | SHA-256 of the scenario's prompt, fixtures and checks |
+| `setup` | `barebones`, `cli-only` or `cli-plus-skills` |
+| `modelReported` | Model id Copilot CLI reported, or `null` when it reported none |
+| `copy`, `noise` | `1` for a measured trial. `2` or more for an A/A noise copy of the same trial: `same-box` or `cross-box`. Copies never count toward a cell |
+| `attempt`, `retryReasons` | `1` plus the number of retries, and why each earlier attempt was retried |
+| `checks[].category` | `works`, `user-facing`, `technique` or `outcome-when-asked` (from `runner\check-categories.json`). Headlines use only `works` and `user-facing` |
+| `judge.promptHash` | SHA-256 of the judge prompt |
+| `usage.judgeNanoAiu` | Credits the judge used, kept apart from the agent's |
+| `fingerprint` | Every pinned version (winapp commit and version, plugin commits, skill names and descriptions, Copilot CLI, harness, Windows, .NET SDK, MSBuild) and a hash over them |
+| `machine` | The box: id (`box-1`), shard, CPU, cores, memory, Windows build, region, image and version, setup script hash, and whether it matched `runner-profile.json`. No host or account names |
+
+## Schema 1 (runs 2 and 3)
+
+Development trials use `"release": "dev"` and stay local. Release folders held flat files:
 
 ```text
 v0.7.1\winforms-msix__cli-only__sonnet-5.5__1.json
        <scenario>__<arm>__<model>__<trial>.json
-```
-
-Development trials use the same format with `"release": "dev"` and stay local.
-
-Validate files with:
-
-```powershell
-pwsh benchmarks\validate-results.ps1 -Path .\v0.7.1
 ```
 
 ## Fields
@@ -109,26 +153,14 @@ command was run in the trial; they are omitted when the harness could not read t
 
 ## Publishing a release
 
-Everything above stays on the machine that ran it. Only one deliberate step publishes:
-the release owner runs the benchmark on the chosen release commit, then:
+Trial files stay on the boxes until one deliberate step publishes a complete release run. After every box has finished its shard (see [RUNBOOK.md](RUNBOOK.md)):
 
 ```powershell
-pwsh benchmarks\publish-results.ps1 -Path .\<run folder>             # preview: stages files, touches nothing else
-pwsh benchmarks\publish-results.ps1 -Path .\<run folder> -OpenPr     # opens a PR into benchmark-data
+pwsh benchmarks\collect.ps1 -Release v0.9.0            # combine the shard zips and check the whole run
+pwsh benchmarks\collect.ps1 -Release v0.9.0 -OpenPr    # also open the data pull request
 ```
 
-The script finds the trial files under `-Path` where the harnesses write them (`trials\` next to `run-info.json`, or `trial-result.json` next to `results.json`) and ignores anything under a `runs\`, `app\` or `.attempts\` folder (earlier attempts of a rerun trial). It names them as above, validates them and
-writes `<release>\index.json`: one row per trial and one summary per
-scenario, arm and model (pass count, improvements met, median credits and time, skill and
-command counts), so a reader loads one file instead of hundreds.
-
-`-OpenPr` refuses unless the release is `vX.Y.Z` (not `dev`), every file was measured on
-the same commit, the working tree is clean and checked out at that commit, the `vX.Y.Z` tag points at that commit, and the release
-is not already on `benchmark-data`. It pushes `results/<release>` and opens a PR whose base
-is `benchmark-data`, not `main`. A second person reviews the numbers; merging is the publish.
-Protect `benchmark-data` so that a merged PR is the only way to change it.
-
+`collect.ps1` refuses a run with a box's zip missing or boxes that ran different plans. `publish-results.ps1` (which `collect.ps1` calls) recomputes completeness from the trial files rather than trusting `manifest.json`, and refuses a dev run, an incomplete run, a manifest that disagrees with its files, files that fail the schema, and a method version that isn't in `method-changes.json`. With `-OpenPr` it also requires a clean checkout of the release tag, then pushes `results/<release>` and opens a pull request into `benchmark-data` (never `main`). A second person who didn't run the benchmark reviews it; merging is the publish. A published release is never edited: a correction is a new folder such as `v0.9.0-r2`. The dashboard build refuses any `vX.Y.Z` folder that fails the same checks.
 ## Rules the validator enforces
 
-Besides the schema: `passed` and `improvements` must match `checks`, check ids are
-unique, the file name matches its fields, and the folder name matches `release`.
+Besides the schema: `passed` and `improvements` must match `checks`, check ids are unique, and the file name matches its fields. Schema 1 files sit in a folder named after `release`; schema 2 files sit in a folder named after `track`, `noise` is set exactly on copies, and `attempt` is one more than the number of `retryReasons`.
