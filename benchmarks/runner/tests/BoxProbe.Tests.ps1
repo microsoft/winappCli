@@ -34,14 +34,14 @@ Describe 'The pinned Copilot CLI' {
 
 Describe 'Reset-RunEnvironment' {
     It 'drops what an agent shell injects (its git, tokens, Copilot flags) and keeps registry and benchmark variables' {
-        $names = 'GIT_EXEC_PATH', 'GH_TOKEN', 'COPILOT_CLI_ENABLED_FEATURE_FLAGS', 'WINAPP_BENCH_HOME', 'FAKE_RUNNER_SCRIPT'
+        $names = 'GIT_EXEC_PATH', 'GH_TOKEN', 'COPILOT_CLI_ENABLED_FEATURE_FLAGS', 'COPILOT_CLI_DIST_DIR', 'WINAPP_BENCH_HOME', 'FAKE_RUNNER_SCRIPT'
         $saved = @{}; foreach ($n in $names + 'PATH') { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
         try {
-            $env:GIT_EXEC_PATH = 'C:\agent\git'; $env:GH_TOKEN = 'secret'; $env:COPILOT_CLI_ENABLED_FEATURE_FLAGS = 'X'
+            $env:GIT_EXEC_PATH = 'C:\agent\git'; $env:GH_TOKEN = 'secret'; $env:COPILOT_CLI_ENABLED_FEATURE_FLAGS = 'X'; $env:COPILOT_CLI_DIST_DIR = 'C:\pkg\1.0.118-3'
             $env:WINAPP_BENCH_HOME = 'C:\b'; $env:FAKE_RUNNER_SCRIPT = '{}'
             $env:PATH = 'C:\agent\git\cmd;' + $env:PATH
             $removed = Reset-RunEnvironment
-            $removed | Should -Contain 'GIT_EXEC_PATH'; $removed | Should -Contain 'GH_TOKEN'; $removed | Should -Contain 'COPILOT_CLI_ENABLED_FEATURE_FLAGS'
+            $removed | Should -Contain 'GIT_EXEC_PATH'; $removed | Should -Contain 'GH_TOKEN'; $removed | Should -Contain 'COPILOT_CLI_ENABLED_FEATURE_FLAGS'; $removed | Should -Contain 'COPILOT_CLI_DIST_DIR'
             $env:GIT_EXEC_PATH | Should -BeNullOrEmpty
             $env:WINAPP_BENCH_HOME | Should -Be 'C:\b'
             $env:FAKE_RUNNER_SCRIPT | Should -Be '{}'

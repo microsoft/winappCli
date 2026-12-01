@@ -243,6 +243,8 @@ $copilotExe = Join-Path $apps "node_modules\@github\copilot-win32-$arch\copilot.
 # winget-installed 1.0.115) unless auto-update is off. A newer CLI speaks a newer protocol than the pinned SDK, so every
 # trial would fail; and the trial would not run the version the fingerprint records. Off for this process and every child.
 $env:COPILOT_AUTO_UPDATE = 'false'
+# These pick another installed CLI even with auto-update off (agent windows set them), so they never reach a trial.
+foreach ($v in 'COPILOT_CLI_VERSION', 'COPILOT_CLI_DIST_DIR', 'COPILOT_PKG_CACHE_HOME', 'COPILOT_CACHE_HOME') { [Environment]::SetEnvironmentVariable($v, $null) }
 if (-not $Runner -and (Test-Path $copilotExe)) {
     $running = ((& $copilotExe --version 2>&1 | Out-String) -replace '\s+', ' ').Trim()
     if ($running -notmatch "\b$([regex]::Escape($copilotVersion))\b") {
