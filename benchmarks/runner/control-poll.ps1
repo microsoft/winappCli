@@ -49,6 +49,10 @@ $active = Get-ActiveRun
     run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool]($active -and $active.Running)
 } | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
 if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
+# Alerts the keeper and watchdog write on the box (for example an expired Azure sign-in), so remote.ps1 status shows them.
+foreach ($a in Get-ChildItem (Join-Path $BenchHome 'alerts') -Filter *.txt -File -ErrorAction SilentlyContinue) {
+    Copy-Item $a.FullName (Join-Path $dir "alert-$($a.Name)") -Force
+}
 
 # --- One new command at a time ---------------------------------------------------------------------------------
 $cmdPath = Join-Path $dir 'command.json'
