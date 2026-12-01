@@ -46,7 +46,32 @@ public partial class UiCommandTests
         var command = GetRequiredService<UiWaitForCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["#el", "-a", "TestApp", "--gone", "--json", "--timeout", "1000"]);
         Assert.AreEqual(0, exitCode);
-        StringAssert.Contains(TestAnsiConsole.Output, "\"found\": false");
+        Assert.Contains("\"found\": false", TestAnsiConsole.Output);
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Gone_DevToolsAmbiguity_IsNotDisappearance()
+    {
+        var ambiguous = new UiAmbiguousSelectorException("key=save matches 2 rendered elements.");
+        ambiguous.Data[Services.DevTools.DevToolsSelectorUiAutomation.DevToolsKey] = true;
+        _fakeUia.FindSingleThrow = ambiguous;
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["key=save", "-a", "TestApp", "--gone", "--json", "--timeout", "1000"]);
+        Assert.AreEqual(1, exitCode);
+        Assert.IsFalse(TestAnsiConsole.Output.Contains("\"found\": false", StringComparison.Ordinal), TestAnsiConsole.Output);
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Gone_IncompleteDevToolsSearch_KeepsLookingUntilTheTimeout()
+    {
+        var incomplete = new InvalidOperationException("Not every window answered.");
+        incomplete.Data[Services.DevTools.DevToolsSelectorUiAutomation.IncompleteKey] = true;
+        _fakeUia.FindSingleThrow = incomplete;
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["key=save", "-a", "TestApp", "--gone", "--json", "--timeout", "150"]);
+        Assert.AreNotEqual(0, exitCode);
+        Assert.IsFalse(TestAnsiConsole.Output.Contains("\"timedOut\": false", StringComparison.Ordinal), TestAnsiConsole.Output);
+        Assert.IsTrue(_fakePollDelay.CallCount >= 1, "an incomplete search is looked at again");
     }
 
     [TestMethod]
@@ -73,7 +98,7 @@ public partial class UiCommandTests
             ["doc-1", "-a", "TestApp", "--value", "ELLO", "--contains", "--json", "--timeout", "1000"]);
 
         Assert.AreEqual(0, exitCode);
-        StringAssert.Contains(TestAnsiConsole.Output, "\"found\": true");
+        Assert.Contains("\"found\": true", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -106,7 +131,7 @@ public partial class UiCommandTests
         var command = GetRequiredService<UiWaitForCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["#el", "-a", "TestApp", "--json", "--timeout", "150"]);
         Assert.AreEqual(1, exitCode);
-        StringAssert.Contains(TestAnsiConsole.Output, "\"timedOut\": true");
+        Assert.Contains("\"timedOut\": true", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -196,7 +221,7 @@ public partial class UiCommandTests
             ["edit-1", "-a", "TestApp", "--value", "target", "--json", "--timeout", "2000"]);
 
         Assert.AreEqual(0, exitCode);
-        StringAssert.Contains(TestAnsiConsole.Output, "\"found\": true");
+        Assert.Contains("\"found\": true", TestAnsiConsole.Output);
         Assert.IsTrue(_fakePollDelay.CallCount >= 1,
             "the value-not-yet-matched poll must drive a keep-polling continuation");
     }

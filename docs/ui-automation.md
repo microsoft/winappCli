@@ -237,15 +237,41 @@ than a mix of before and after. Encoding and writing the file happen after the d
 > `winapp ui list-windows -a <app>` and retry with `-w <hwnd>`, or drop `--capture-screen` to
 > composite every window from its own contents.
 
-`record` shares its turn, so same-workflow input can interleave with the capture — that is how you
-record a workflow driving an app. Two caveats:
+`record` lets you record an app while you drive it. Start the recording, then send input from
+another shell; the input runs right away and appears in the video:
 
-- A `record` with **no** workflow id is a one-shot owner, so it blocks every other workflow for its
-  whole duration. To record and click at the same time, give both commands the same
-  `WINAPP_UI_WORKFLOW_ID`.
-- On a host without frame-capture support, recording falls back to PrintWindow, whose blank-frame
-  recovery can foreground the window at any moment. There the desktop is held for the **entire**
-  recording and the command says so in its output; even same-workflow input will wait.
+```powershell
+Start-Process winapp -ArgumentList 'ui record -a myapp --duration-sec 8 -o demo.mp4'
+Start-Sleep 3
+winapp ui invoke SettingsButton -a myapp   # runs immediately and shows up ~3s into demo.mp4
+```
+
+A recording with **no** workflow id only needs the desktop while it starts. After the first frame
+it gives the turn back, so any command, including another workflow's, can run while it records. That
+applies to window and `--capture-screen` recordings alike, and the recording prints a notice on
+stderr when it starts (the `desktopNotice` field under `--json`):
+
+```text
+Other commands can use the desktop while this records, and their activity in this window may appear in the video. Set WINAPP_UI_WORKFLOW_ID on this and the commands you want to capture to keep the desktop to yourself.
+```
+
+To keep the desktop to yourself, give the recording and the commands it should capture the same
+`WINAPP_UI_WORKFLOW_ID` before you start them:
+
+```powershell
+$env:WINAPP_UI_WORKFLOW_ID = 'settings-demo'
+Start-Process winapp -ArgumentList 'ui record -a myapp --duration-sec 8 -o demo.mp4'
+Start-Sleep 3
+winapp ui invoke SettingsButton -a myapp   # same id: runs immediately; other workflows wait
+```
+
+A recording with a workflow id holds the turn for its whole length. Commands with the same id run
+alongside it, and other workflows wait until it ends.
+
+On a host without frame-capture support, recording falls back to PrintWindow, whose blank-frame
+recovery can foreground the window at any moment. There the desktop is held for the **entire**
+recording, with or without an id, and the command says so in its output; even same-workflow input
+will wait.
 
 Errors you may see: `invalid_ui_workflow_id` (the variable is set but empty or over 256 characters),
 `desktop_coordination_unavailable` (coordination state is unreadable and cannot be safely rebuilt, or
@@ -564,6 +590,13 @@ With `--on sandbox`, `--output` names the host destination. Successful plain out
 
 The default capture path uses **Windows.Graphics.Capture (WGC)**, reading the actual DWM-composited surface — preserving rounded corners, transparency, and working even while the window is occluded by other windows. If WGC is unavailable (older Windows builds) the CLI falls back to **PrintWindow**.
 
+If a captured window or element is entirely black, winapp writes a warning to stderr,
+including with `--json` or `--quiet`. The PNG is still saved and the exit code remains 0:
+a genuinely black window can produce the same result. If the window has visible content,
+retry with the suggested `winapp ui screenshot -w <hwnd> --capture-screen` command.
+This activates the window and can include overlapping windows. No automatic switch to
+screen capture occurs. Partly black images do not trigger this warning.
+
 Use `--capture-screen -w <hwnd>` when you need visible popups or tooltips in their on-screen positions, including overlays that aren't owned by the target window. It reads that window's screen region rather than composing labeled panels, and brings the window to the foreground first. With `-a`, it requires exactly one matching window; if several top-level or owned windows match, use `winapp ui list-windows -a <app>` and retry with `-w <hwnd>`. Use `--focus` if you just want to foreground the window without switching capture modes (e.g., to ensure the screenshot matches what the user is currently looking at).
 
 > Because the screen DC captures whatever is actually in front, `--capture-screen` **verifies the target reached the foreground immediately before capturing** and fails with **`foreground_not_target`** if it didn't (focus-stealing prevention, a UAC prompt, or another window activating itself). No image is written in that case — previously the command exited 0 and handed back a picture of the wrong window. `ui record --capture-screen` applies the same check before the first frame.
@@ -673,8 +706,8 @@ whenever they are open. No flag is needed.
 Screenshots show the same popups as separate labeled panels instead; see [screenshot](#screenshot).
 
 **JSON output (`--json`):**
-- **stdout:** Final recording result, including cadence, stop reason, optional `frameArtifacts`, and warnings.
-- **stderr:** One JSON object per line: a `recording-started` event after the first frame, followed by an error if recording later fails. Frame paths are included only when frame output is active.
+- **stdout:** Final recording result, including cadence, stop reason, optional `frameArtifacts`, warnings, and `desktopNotice` when other commands could use the desktop while it recorded.
+- **stderr:** One JSON object per line: a `recording-started` event after the first frame (with the same `desktopNotice`), followed by an error if recording later fails. Frame paths are included only when frame output is active.
 
 **Error codes:**
 - `element_not_found` — The selector did not match.
@@ -750,12 +783,14 @@ winapp ui click btn-column1-a3f2 -a myapp              # single click by slug
 winapp ui click "Column1" -a myapp                      # single click by text search
 winapp ui click btn-column1-a3f2 -a myapp --double      # double-click
 winapp ui click btn-column1-a3f2 -a myapp --right       # right-click
+winapp ui click itm-row7-c1d2 -a myapp --modifiers ctrl # ctrl+click to add a row to the selection
 winapp ui click --at 1520,780 -a myapp                  # click a screen point instead of an element
 ```
 
 **Options:**
 - `--at <x,y>` — Click this screen point (same space `winapp ui inspect` reports) instead of an element's center. Use it inside a WebView2 page, or to press one part of a control, such as the header line of an expanded tree row. It can't be combined with a selector or with `--root`/`--type`/`--class-name`. A point outside the target window still gets clicked, with a warning (`warnings[]` in `--json`).
 - `--double` / `--right` — Double-click or right-click. Both work with `--at`.
+- `--modifiers <keys>` — Hold `ctrl`, `shift`, and/or `alt` during the click, for example `--modifiers ctrl` to add to a selection or `--modifiers shift` to select a range. Combine keys with `,` or `+` (`ctrl+shift`). The keys are released when the click finishes. Works with `--double`, `--right`, and `--at`.
 
 > Like the other input-injecting verbs, `click` brings the target to the foreground and **fails fast** (`no_interactive_desktop` on a locked/secure desktop, `foreground_not_target` if focus couldn't be transferred) rather than clicking the wrong window. It also **re-resolves the element just before the button-down**: after positioning the cursor it does one final position check, so a continuously moving/animating target fails with **`target_moved`** instead of reporting success after the click landed on empty space — a reported success means the target was still in place when the button went down. With `--at` there is no element to re-check, so the point is used as-is.
 

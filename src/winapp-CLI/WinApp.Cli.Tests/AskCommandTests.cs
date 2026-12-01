@@ -65,7 +65,7 @@ public class AskCommandTests : BaseCommandTests
     [TestMethod]
     public async Task Search_Text_ShowsSamplesBeforeRequestingDocsAndEscapesMarkup()
     {
-        _learn.BeforeSearch = () => StringAssert.Contains(TestAnsiConsole.Output, "gallery-tabview-1");
+        _learn.BeforeSearch = () => Assert.Contains("gallery-tabview-1", TestAnsiConsole.Output);
         _learn.Results = [new LearnSearchResult("Docs [example]", new Uri("https://learn.microsoft.com/windows/apps/example"), "Short [excerpt]")];
         var exit = await ParseAndInvokeWithCaptureAsync(Command(), ["tabview"]);
         var output = TestAnsiConsole.Output;
@@ -73,10 +73,10 @@ public class AskCommandTests : BaseCommandTests
         Assert.AreEqual(0, exit);
         Assert.IsTrue(output.IndexOf("WinUI samples", StringComparison.Ordinal)
             < output.IndexOf("Docs [example]", StringComparison.Ordinal));
-        StringAssert.Contains(output, "Tabs [example]");
-        StringAssert.Contains(output, "Docs [example]");
-        StringAssert.Contains(output, "Short [excerpt]");
-        StringAssert.Contains(output, "winapp find-ui --id <id>");
+        Assert.Contains("Tabs [example]", output);
+        Assert.Contains("Docs [example]", output);
+        Assert.Contains("Short [excerpt]", output);
+        Assert.Contains("winapp find-ui --id <id>", output);
         Assert.IsFalse(output.Contains("Reactor tabs", StringComparison.Ordinal));
     }
 
@@ -86,7 +86,7 @@ public class AskCommandTests : BaseCommandTests
         var command = Command();
         _samples.LoadedOrigin = CorpusOrigin.Embedded;
         await ParseAndInvokeWithCaptureAsync(command, ["tabview"]);
-        StringAssert.Contains(TestAnsiConsole.Output, "Using samples built into the CLI");
+        Assert.Contains("Using samples built into the CLI", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -134,7 +134,7 @@ public class AskCommandTests : BaseCommandTests
         Assert.AreEqual(0, exit);
         Assert.AreEqual(1, doc.RootElement.GetProperty("matches").GetArrayLength());
         Assert.AreEqual(0, doc.RootElement.GetProperty("docs").GetArrayLength());
-        StringAssert.Contains(doc.RootElement.GetProperty("docsError").GetString()!, "Docs unavailable");
+        Assert.Contains("Docs unavailable", doc.RootElement.GetProperty("docsError").GetString()!);
     }
 
     [TestMethod]
@@ -143,9 +143,9 @@ public class AskCommandTests : BaseCommandTests
         _learn.Error = new TimeoutException();
         var exit = await ParseAndInvokeWithCaptureAsync(Command(), ["tabview", "--quiet"]);
         Assert.AreEqual(0, exit);
-        StringAssert.Contains(TestAnsiConsole.Output, "gallery-tabview-1");
-        StringAssert.Contains(TestAnsiConsole.Output, "Docs unavailable: Microsoft Learn timed out");
-        StringAssert.Contains(TestAnsiConsole.Output, "ask about one feature");
+        Assert.Contains("gallery-tabview-1", TestAnsiConsole.Output);
+        Assert.Contains("Docs unavailable: Microsoft Learn timed out", TestAnsiConsole.Output);
+        Assert.Contains("ask about one feature", TestAnsiConsole.Output);
     }
 
     [TestMethod]
@@ -187,8 +187,8 @@ public class AskCommandTests : BaseCommandTests
         }
         else
         {
-            StringAssert.Contains(TestAnsiConsole.Output, "No WinUI samples matched.");
-            StringAssert.Contains(TestAnsiConsole.Output, "No docs matched.");
+            Assert.Contains("No WinUI samples matched.", TestAnsiConsole.Output);
+            Assert.Contains("No docs matched.", TestAnsiConsole.Output);
         }
     }
 
@@ -269,7 +269,7 @@ public class AskCommandTests : BaseCommandTests
         Assert.IsTrue(root.Subcommands.Any(c => c.Name == "ask"));
         var exit = await ParseAndInvokeWithCaptureAsync(root, ["ask", "--help"]);
         Assert.AreEqual(0, exit);
-        StringAssert.Contains(TestAnsiConsole.Output, "Every question is sent");
+        Assert.Contains("Every question is sent", TestAnsiConsole.Output);
         Assert.AreEqual(0, _learn.Calls);
     }
 
@@ -296,8 +296,8 @@ public class AskCommandTests : BaseCommandTests
             var exit = await ParseAndInvokeWithCaptureAsync(GetRequiredService<AskCommand>(), ["tabview", "--quiet"]);
             Assert.AreEqual(0, exit);
             Assert.IsFalse(TestAnsiConsole.Output.Contains("built into the CLI", StringComparison.Ordinal));
-            StringAssert.Contains(TestAnsiConsole.Output, "tabview-1");
-            StringAssert.Contains(TestAnsiConsole.Output, "Short excerpt");
+            Assert.Contains("tabview-1", TestAnsiConsole.Output);
+            Assert.Contains("Short excerpt", TestAnsiConsole.Output);
         }
     }
 

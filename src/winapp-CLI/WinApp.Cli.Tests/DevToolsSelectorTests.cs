@@ -95,7 +95,303 @@ public class DevToolsSelectorTests
         {"matches":{{matches}},"query":"q","appAuthoredOnly":false,"searchedNodes":2,"censusNodes":2,"truncated":false}
         """;
 
+    // ---- Reactor: one tree, every window ------------------------------------------------------------------
+
+    /// <summary>A XAML window and a Reactor window: the Reactor root renders a Border wrapper for &lt;Counter&gt;.</summary>
+    private const string TwoWindowEnvelope =
+        """
+        {"nodes":[
+          {"handle":"10","name":"Root","type":"Microsoft.UI.Xaml.Controls.Grid","file":"ms-appx:///MainWindow.xaml","id":"aaaaaaaaaa","uniqueName":true,"childCount":0,"children":[]},
+          {"handle":"20","type":"Microsoft.UI.Xaml.Controls.StackPanel","id":"ffffffffff","childCount":1,"children":[
+            {"handle":"21","type":"Microsoft.UI.Xaml.Controls.Border","id":"1212121212","childCount":0,"children":[]}]}],
+         "authored":true,"sourceInstrumented":true,"classificationTruncated":false,"classifiedNodes":5,"censusNodes":5,"authoredNodes":3,"classifier":"allowlist",
+         "windows":[{"window":"100","title":"Main","surface":"Main","roots":["10"]},{"window":"200","title":"Settings","surface":"Settings","roots":["20"]}],
+         "reactor":{"present":true,"agent":"ok","version":"1.0","sourceMap":true,
+           "nodes":[{"handle":"20","element":"Stack","file":0,"line":7,"host":{"kind":"window","window":"200","windowId":"win-2","windowKey":"Settings","root":{"kind":"class","name":"SettingsPage"}}},
+                    {"handle":"21","parent":"20","element":"Component","file":0,"line":9,"component":{"kind":"class","name":"Counter"}}],
+           "files":["C:\\src\\App.cs"],"unmapped":0,"truncated":false}}
+        """;
+
+    [TestMethod]
+    public async Task Inspect_AsksForAnnotations_AndShowsXamlAndReactorInOneTreePerWindow()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.enumerate", TwoWindowEnvelope, IsAuthoredRequest);
+
+        var (exit, output) = await RunAsync(new DevToolsInspectCommand(), agent, []);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.IsTrue(agent.ReceivedRequests.All(request => !request.Contains("VisualTree.enumerate") || request.Contains("\"annotate\":true")),
+            "inspect asks for the window and Reactor annotations in the same request");
+        Assert.IsFalse(agent.ReceivedRequests.Any(request => request.Contains("Reactor.describe")), "no extra round trip");
+        Assert.Contains("Window \"Main\" -w 100", output);
+        Assert.Contains("Window \"Settings\" -w 200 Reactor win-2 key=Settings", output);
+        Assert.Contains("<SettingsPage> root", output);
+        Assert.Contains("<Counter> App.cs:9", output);
+        Assert.Contains("MainWindow.xaml", output);
+        Assert.Contains("your XAML and Reactor code", output, "the footer names both kinds of elements shown");
+        Assert.IsTrue(output.IndexOf("Main", StringComparison.Ordinal) < output.IndexOf("Settings", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow(true, false, "your XAML")]
+    [DataRow(false, false, "your XAML")]
+    [DataRow(false, true, "your Reactor code")]
+    [DataRow(true, true, "your XAML and Reactor code")]
+    public void ReactorDescription_YourCode_NamesWhatTheAppIsMadeOf(bool xaml, bool reactor, string expected)
+    {
+        Assert.AreEqual(expected, ReactorDescription.YourCode(xaml, reactor));
+    }
+
+    /// <summary>A plain Reactor Button has no label (it would repeat its type), but it is still Reactor code.</summary>
+    [TestMethod]
+    public async Task Search_ReactorMatchWithoutLabel_SaysYourReactorCode()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", Find(
+                """[{"handle":"22","name":"","type":"Microsoft.UI.Xaml.Controls.Button","depth":9,"reactor":{"element":"Button","file":"C:\\src\\Program.cs","line":33,"name":"incrementButton","owner":"Counter"}}]"""));
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["Clicks"]);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("#incrementButton Program.cs:33 in <Counter>", output);
+        Assert.Contains("Found 1 match(es) in your Reactor code", output);
+    }
+
+    /// <summary>A Reactor-only app has no XAML, so the search fallback must not say "your XAML".</summary>
+    [TestMethod]
+    public async Task Search_NoAuthoredMatch_InAReactorApp_SaysYourReactorCode()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find",
+                """{"matches":[],"query":"phi","appAuthoredOnly":true,"searchedNodes":2,"censusNodes":20,"truncated":false,"sourceInstrumented":true,"classificationTruncated":false}""",
+                request => request.Contains("\"appAuthoredOnly\":true", StringComparison.Ordinal))
+            .Answer("VisualTree.find",
+                """{"matches":[{"handle":"42","name":"","type":"Microsoft.UI.Xaml.Controls.NavigationViewItem","depth":9}],"query":"phi","appAuthoredOnly":false,"searchedNodes":20,"censusNodes":20,"truncated":false}""")
+            .Answer("Reactor.describe", CounterInTwoWindows())
+            .Answer("VisualTree.getAppAuthored", """{"appAuthored":["20","21","30","31"],"sourceInstrumented":true}""");
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["Phi 3 Medium"]);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("Nothing in your Reactor code matches", output);
+    }
+
+    [TestMethod]
+    public async Task Inspect_Json_CarriesWindowsAndReactorPerElement()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.enumerate", TwoWindowEnvelope, IsAuthoredRequest);
+
+        var (_, output) = await RunAsync(new DevToolsInspectCommand(), agent, ["--json"]);
+        using var doc = JsonDocument.Parse(output);
+        var root = doc.RootElement;
+
+        Assert.AreEqual(2, root.GetProperty("windows").GetArrayLength());
+        Assert.IsTrue(root.GetProperty("reactor").GetProperty("present").GetBoolean());
+        var reactorRoot = root.GetProperty("elements")[1];
+        Assert.AreEqual("200", reactorRoot.GetProperty("window").GetString());
+        Assert.AreEqual("SettingsPage", reactorRoot.GetProperty("reactor").GetProperty("host").GetProperty("root").GetProperty("name").GetString());
+        Assert.AreEqual("Counter", reactorRoot.GetProperty("children")[0].GetProperty("reactor").GetProperty("component").GetProperty("name").GetString());
+    }
+
+    [TestMethod]
+    public async Task Inspect_ReactorWithoutAgent_FallsBackOnceWithTheReactorReason()
+    {
+        const string noAgent = """
+            {"nodes":[],"authored":true,"sourceInstrumented":false,"classificationTruncated":false,"classifiedNodes":3,"censusNodes":3,"authoredNodes":0,"classifier":"allowlist",
+             "windows":[],"reactor":{"present":true,"agent":"absent","reason":"no managed DevTools agent is loaded in this app"}}
+            """;
+        const string raw = """
+            {"nodes":[{"handle":"10","type":"Microsoft.UI.Xaml.Controls.Grid","childCount":0,"children":[]}],"authored":false,
+             "windows":[],"reactor":{"present":true,"agent":"absent","reason":"no managed DevTools agent is loaded in this app"}}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.enumerate", noAgent, IsAuthoredRequest)
+            .Answer("VisualTree.enumerate", raw);
+
+        var (exit, output) = await RunAsync(new DevToolsInspectCommand(), agent, []);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("This app uses Microsoft.UI.Reactor, but its components cannot be read", output);
+        Assert.AreEqual(1, output.Split("cannot be read").Length - 1, "the Reactor note is said once");
+        Assert.IsFalse(output.Contains("XAML source information"), "the reason is Reactor, not missing XAML source info");
+    }
+
     // ---- 1. authored-first inspect ------------------------------------------------------------------------
+
+    private const string CounterNodes = """
+        ,{"handle":"21","parent":"20","element":"Component","file":0,"line":36,"component":{"kind":"class","name":"Counter","type":"TaskBoard.Counter"}},
+         {"handle":"30","element":"Stack","file":0,"line":77,"host":{"kind":"window","window":"200","title":"Settings","root":{"kind":"class","name":"SettingsPage"}}},
+         {"handle":"31","parent":"30","element":"Component","file":0,"line":79,"component":{"kind":"class","name":"Counter","type":"TaskBoard.Counter"}}
+        """;
+
+    /// <summary>Reactor.describe: a &lt;Counter&gt; in the main window and another in Settings.</summary>
+    private static string CounterInTwoWindows(bool complete = true, bool withCounters = true) =>
+        """{"state":"ok","version":"1.0","sourceMap":true,"nodes":[{"handle":"20","element":"Stack","file":0,"line":7,"host":{"kind":"window","window":"100","title":"TaskBoard","root":{"kind":"class","name":"App"}}}"""
+        + (withCounters ? CounterNodes : "")
+        + """],"files":["C:\\src\\App.cs"],"unmapped":0,"truncated":false,"complete":""" + (complete ? "true}" : "false}");
+
+    [TestMethod]
+    [DataRow("Counter")]
+    [DataRow("<Counter>")]
+    [DataRow("TaskBoard.Counter")]
+    public async Task Search_Component_ListsEveryInstanceInEveryWindow(string name)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Reactor.describe", CounterInTwoWindows())
+            .Answer("VisualTree.enumerate", """{"nodes":[]}""");
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["--component", name]);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("<Counter> App.cs:36 window \"TaskBoard\" (-w 100)", output);
+        Assert.Contains("<Counter> App.cs:79 window \"Settings\" (-w 200)", output);
+        Assert.Contains("Found 2 match(es)", output);
+    }
+
+    [TestMethod]
+    public async Task Search_Component_IncompleteDescription_SaysToRetryInsteadOfNotRendered()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Reactor.describe", CounterInTwoWindows(complete: false, withCounters: false));
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["--component", "Counter", "--json"]);
+
+        Assert.AreNotEqual(0, exit);
+        Assert.Contains("reactor-incomplete", output);
+        Assert.Contains("Run the command again", output);
+        Assert.IsFalse(output.Contains("No rendered Reactor component", StringComparison.Ordinal), output);
+    }
+
+    [TestMethod]
+    public async Task Search_Component_CompleteDescriptionWithoutIt_IsANoMatch()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Reactor.describe", CounterInTwoWindows(withCounters: false));
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["--component", "Counter", "--json"]);
+
+        Assert.AreNotEqual(0, exit);
+        Assert.Contains("no-match", output);
+        Assert.Contains("No rendered Reactor component is named <Counter>", output);
+    }
+
+    [TestMethod]
+    public async Task Search_ComponentWithOfType_SuggestsARootEachInstanceAccepts()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Reactor.describe", CounterInTwoWindows());
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["--component", "Counter", "--of-type", "Button"]);
+
+        Assert.AreNotEqual(0, exit);
+        Assert.Contains("--root 21 or --root 31", output);
+        Assert.IsFalse(output.Contains("selector to --root", StringComparison.Ordinal), "--root takes a handle, not a selector");
+        Assert.IsFalse(agent.ReceivedRequests.Any(request => request.Contains("VisualTree.query", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    [DataRow(true, null, true)]
+    [DataRow(true, 100L, false)]
+    [DataRow(false, null, false)]
+    public void ReactorAmbiguity_SuggestsDashW_OnlyWhenItWouldPickOne(bool twoWindows, long? window, bool suggested)
+    {
+        // Two <Counter>s: one per window, or both in the TaskBoard window.
+        var described = twoWindows
+            ? CounterInTwoWindows()
+            : CounterInTwoWindows().Replace("""{"handle":"30","element":"Stack","file":0,"line":77,"host":{"kind":"window","window":"200","title":"Settings","root":{"kind":"class","name":"SettingsPage"}}},""",
+                """{"handle":"30","parent":"20","element":"Stack","file":0,"line":77},""", StringComparison.Ordinal);
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Reactor.describe", described)
+            .Answer("VisualTree.enumerate", """{"nodes":[]}""");
+
+        var resolved = DevToolsSelector.Resolve(new VisualTreeTap(unchecked((uint)agent.Pid), window: window), "<Counter>");
+
+        Assert.IsFalse(resolved.Ok);
+        Assert.HasCount(2, resolved.Candidates);
+        Assert.AreEqual(suggested, resolved.Error!.Contains("-w", StringComparison.Ordinal), resolved.Error);
+        Assert.Contains("one of their selectors:", resolved.Error);
+    }
+
+    [TestMethod]
+    public async Task Search_ReactorPath_ListsWhatItSelectsInEveryWindow()
+    {
+        const string described = """
+            {"state":"ok","nodes":[
+              {"handle":"20","element":"Stack","file":0,"line":7,"host":{"kind":"window","window":"100","title":"TaskBoard","root":{"kind":"class","name":"App"}}},
+              {"handle":"21","parent":"20","element":"Component","file":0,"line":36,"component":{"kind":"class","name":"Counter"}},
+              {"handle":"22","parent":"21","element":"Button","file":0,"line":67},
+              {"handle":"30","element":"Stack","file":0,"line":77,"host":{"kind":"window","window":"200","title":"Settings","root":{"kind":"class","name":"SettingsPage"}}},
+              {"handle":"31","parent":"30","element":"Component","file":0,"line":79,"component":{"kind":"class","name":"Counter"}},
+              {"handle":"32","parent":"31","element":"Button","file":0,"line":67}],
+             "files":["C:\\src\\App.cs"],"unmapped":0,"truncated":false,"complete":true}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", Find("[]"))
+            .Answer("Reactor.describe", described)
+            .Answer("VisualTree.enumerate", """{"nodes":[]}""");
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["<Counter>/Button"]);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("App.cs:67 window \"TaskBoard\" (-w 100)", output);
+        Assert.Contains("App.cs:67 window \"Settings\" (-w 200)", output);
+        Assert.Contains("Found 2 match(es)", output);
+    }
+
+    /// <summary>A key is exact, as in get-state: key=v1 must not also list v10, which text search would.</summary>
+    [TestMethod]
+    public async Task Search_ReactorKey_IsExact_NotASubstringOfLongerKeys()
+    {
+        const string described = """
+            {"state":"ok","nodes":[
+              {"handle":"20","element":"Stack","file":0,"line":7,"host":{"kind":"window","window":"100","title":"Perf","root":{"kind":"class","name":"App"}}},
+              {"handle":"21","parent":"20","element":"Border","key":"v1","file":0,"line":29},
+              {"handle":"22","parent":"20","element":"Border","key":"v10","file":0,"line":29}],
+             "files":["C:\\src\\Program.cs"],"unmapped":0,"truncated":false,"complete":true}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", Find("""
+                [{"handle":"21","name":"","type":"Microsoft.UI.Xaml.Controls.Border","depth":3,"reactor":{"element":"Border","key":"v1"}},
+                 {"handle":"22","name":"","type":"Microsoft.UI.Xaml.Controls.Border","depth":3,"reactor":{"element":"Border","key":"v10"}}]
+                """))
+            .Answer("Reactor.describe", described)
+            .Answer("VisualTree.enumerate", """{"nodes":[]}""");
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["key=v1"]);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("key=v1 ", output);
+        Assert.IsFalse(output.Contains("key=v10", StringComparison.Ordinal), output);
+        Assert.Contains("Found 1 match(es)", output);
+    }
+
+    [TestMethod]
+    public async Task Search_ReactorKey_NotRendered_SaysSoInsteadOfListingSimilarKeys()
+    {
+        const string described = """
+            {"state":"ok","nodes":[
+              {"handle":"22","element":"Border","key":"v10","file":0,"line":29}],
+             "files":["C:\\src\\Program.cs"],"unmapped":0,"truncated":false,"complete":true}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", Find("""[{"handle":"22","name":"","type":"Microsoft.UI.Xaml.Controls.Border","depth":3,"reactor":{"element":"Border","key":"v10"}}]"""))
+            .Answer("Reactor.describe", described);
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["key=v1"]);
+
+        Assert.AreNotEqual(0, exit, output);
+        Assert.Contains("No rendered Reactor element matches key=v1", output);
+        Assert.IsFalse(output.Contains("key=v10", StringComparison.Ordinal), output);
+    }
+
+    [TestMethod]
+    public void ReactorDescription_CompleteDefaultsToTrue_AndReadsFalse()
+    {
+        Assert.IsTrue(ReactorDescription.Parse("""{"state":"ok","nodes":[],"files":[]}""")!.Complete);
+        Assert.IsFalse(ReactorDescription.Parse(CounterInTwoWindows(complete: false))!.Complete);
+    }
 
     /// <summary>
     /// The default asks the TAP to project, rather than fetching a raw tree and filtering it here. That
@@ -114,9 +410,9 @@ public class DevToolsSelectorTests
         Assert.AreEqual(0, exit);
         Assert.IsTrue(agent.ReceivedRequests.Any(IsAuthoredRequest),
             "The default view must ask the tap for the authored projection, not filter a raw tree afterwards.");
-        StringAssert.Contains(output, "SubmitButton",
+        Assert.Contains("SubmitButton", output,
             "An app-authored Button must be visible at the DEFAULT depth, which is the bug this fixes.");
-        StringAssert.Contains(output, "your XAML", "The footer must say which view this is.");
+        Assert.Contains("your XAML", output, "The footer must say which view this is.");
     }
 
     /// <summary>
@@ -157,8 +453,8 @@ public class DevToolsSelectorTests
         Assert.AreEqual(0, exit);
         Assert.IsFalse(agent.ReceivedRequests.Any(IsAuthoredRequest),
             "--all must not ask for a projection; raw depth semantics are the whole point of the flag.");
-        StringAssert.Contains(output, "ContentPresenter", "--all exposes the control-template internals.");
-        StringAssert.Contains(output, "all elements");
+        Assert.Contains("ContentPresenter", output, "--all exposes the control-template internals.");
+        Assert.Contains("all elements", output);
     }
 
     /// <summary>
@@ -177,9 +473,9 @@ public class DevToolsSelectorTests
         var (exit, output) = await RunAsync(new DevToolsInspectCommand(), agent, []);
 
         Assert.AreEqual(0, exit, "A fallback is still a successful read of the tree.");
-        StringAssert.Contains(output, "no XAML source information");
-        StringAssert.Contains(output, "winapp run --devtools on", "The message must say how to enable the authored view.");
-        StringAssert.Contains(output, "ContentPresenter", "The raw tree is shown rather than nothing.");
+        Assert.Contains("no XAML source information", output);
+        Assert.Contains("winapp run --devtools on", output, "The message must say how to enable the authored view.");
+        Assert.Contains("ContentPresenter", output, "The raw tree is shown rather than nothing.");
     }
 
     /// <summary>The fallback has to be machine-readable too, or a --json caller silently believes it saw the app's XAML.</summary>
@@ -197,9 +493,9 @@ public class DevToolsSelectorTests
         Assert.IsFalse(doc.RootElement.GetProperty("appAuthored").GetBoolean(),
             "The payload must not claim an authored view it did not get.");
         Assert.IsTrue(doc.RootElement.GetProperty("fallback").GetBoolean());
-        StringAssert.Contains(
-            doc.RootElement.GetProperty("fallbackReason").GetString(),
-            "no XAML source information");
+        Assert.Contains(
+            "no XAML source information",
+            doc.RootElement.GetProperty("fallbackReason").GetString()!);
     }
 
     /// <summary>
@@ -215,7 +511,7 @@ public class DevToolsSelectorTests
         var (exit, output) = await RunAsync(new DevToolsInspectCommand(), agent, []);
 
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "Error:");
+        Assert.Contains("Error:", output);
         Assert.AreEqual(1, agent.ReceivedRequests.Count(r => r.Contains("VisualTree.enumerate", StringComparison.Ordinal)),
             "A real failure must not trigger a second, quieter attempt.");
     }
@@ -360,7 +656,8 @@ public class DevToolsSelectorTests
         Assert.AreEqual(expected, resolved.Handle, resolved.Error);
         if (expected is null)
         {
-            StringAssert.Contains(resolved.Error, "2 elements have AutomationId 'StartButton'");
+            Assert.IsNotNull(resolved.Error);
+            Assert.Contains("2 elements have AutomationId 'StartButton'", resolved.Error);
             Assert.HasCount(2, resolved.Candidates);
         }
     }
@@ -385,9 +682,11 @@ public class DevToolsSelectorTests
         if (expected is null)
         {
             Assert.HasCount(2, resolved.Candidates);
-            StringAssert.Contains(resolved.Error, "x:Name or AutomationId");
-            CollectionAssert.AreEquivalent(CollisionSelectors,
-                resolved.Candidates.Select(candidate => candidate.Selector).ToArray());
+            Assert.IsNotNull(resolved.Error);
+            Assert.Contains("x:Name or AutomationId", resolved.Error);
+            Assert.AreSequenceEqual(CollisionSelectors,
+                resolved.Candidates.Select(candidate => candidate.Selector).ToArray(),
+                SequenceOrder.InAnyOrder);
         }
         using var request = JsonDocument.Parse(agent.ReceivedRequests.Last());
         Assert.AreEqual(2, request.RootElement.GetProperty("params").GetProperty("handles").GetArrayLength());
@@ -409,7 +708,7 @@ public class DevToolsSelectorTests
         using var document = JsonDocument.Parse(output);
         Assert.AreEqual("selector", document.RootElement.GetProperty("error").GetProperty("token").GetString());
         Assert.AreEqual(2, document.RootElement.GetProperty("candidates").GetArrayLength());
-        CollectionAssert.AreEqual(IdentityRequests, agent.Received.ToArray());
+        Assert.AreSequenceEqual(IdentityRequests, agent.Received.ToArray());
     }
 
     private static readonly string[] CollisionSelectors = ["button-submitbutton-bbbbbbbbbb", "button-otherbutton-cccccccccc"];
@@ -447,7 +746,7 @@ public class DevToolsSelectorTests
         var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent, ["SubmitButton", "Content", "Updated", "--json"]);
 
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "Could not read identities");
+        Assert.Contains("Could not read identities", output);
         Assert.IsFalse(agent.Received.Contains("HotReload.setProperty"));
     }
 
@@ -465,8 +764,8 @@ public class DevToolsSelectorTests
         var (_, human) = await RunAsync(new DevToolsInspectCommand(), agent, []);
         var (_, json) = await RunAsync(new DevToolsInspectCommand(), agent, ["--json"]);
 
-        StringAssert.Contains(human, "[button-submitbutton-bbbbbbbbbb] Button x:Name=\"SubmitButton\" Views/MainWindow.xaml:24 aid=SubmitAid");
-        StringAssert.Contains(human, "[grid-root-aaaaaaaaaa] Grid x:Name=\"Root\" MainWindow.xaml" + Environment.NewLine,
+        Assert.Contains("[button-submitbutton-bbbbbbbbbb] Button x:Name=\"SubmitButton\" Views/MainWindow.xaml:24 aid=SubmitAid", human);
+        Assert.Contains("[grid-root-aaaaaaaaaa] Grid x:Name=\"Root\" MainWindow.xaml" + Environment.NewLine, human,
             "An unconfirmed element shows its file only.");
         using var document = JsonDocument.Parse(json);
         var button = document.RootElement.GetProperty("elements")[0].GetProperty("children")[0];
@@ -491,10 +790,62 @@ public class DevToolsSelectorTests
         var resolved = DevToolsSelector.Resolve(tap, "button-submitbutton-0000000000");
 
         Assert.IsFalse(resolved.Ok, "A tampered/stale identity must never resolve.");
-        StringAssert.Contains(resolved.Error, "stale");
-        StringAssert.Contains(resolved.Error, "inspect", "The refusal must say how to get a current selector.");
+        Assert.IsNotNull(resolved.Error);
+        Assert.Contains("stale", resolved.Error);
+        Assert.Contains("inspect", resolved.Error, "The refusal must say how to get a current selector.");
         Assert.AreEqual(1, resolved.Candidates.Length, "The near miss is offered as a candidate, not silently used.");
         Assert.AreEqual("button-submitbutton-bbbbbbbbbb", resolved.Candidates[0].Selector);
+    }
+
+    /// <summary>
+    /// After navigation a Reactor app renders &lt;OverlaysPage&gt; into the Border that held &lt;HomePage&gt;. The tap
+    /// folds the component into that Border's identity, so the selector printed for &lt;HomePage&gt; must not resolve
+    /// to the new component (set-state would write into it).
+    /// </summary>
+    [TestMethod]
+    public void Resolve_AReactorSlugAfterNavigation_IsStale_NotTheComponentNowInItsPlace()
+    {
+        const string afterNavigation = """
+            {"matches":[{"handle":"77","name":"","type":"Microsoft.UI.Xaml.Controls.Border","id":"5d10e2c4a7","depth":7,
+              "reactor":{"element":"Component","component":"OverlaysPage","file":"C:\\src\\MainShell.cs","line":31}}],
+             "query":"border","appAuthoredOnly":false,"searchedNodes":40,"censusNodes":40,"truncated":false}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent().Answer("VisualTree.find", afterNavigation);
+        var tap = new VisualTreeTap((uint)agent.Pid);
+
+        var homePage = DevToolsSelector.Resolve(tap, "border-2c606cd91b");
+        var overlaysPage = DevToolsSelector.Resolve(tap, "border-5d10e2c4a7");
+
+        Assert.IsFalse(homePage.Ok, "the <HomePage> selector must not resolve to <OverlaysPage>");
+        Assert.Contains("stale", homePage.Error!);
+        Assert.AreEqual("77", overlaysPage.Handle, "the new component's own selector resolves");
+    }
+
+    /// <summary>
+    /// In a Reactor app a stale selector usually names a component that is no longer rendered. Listing every live
+    /// Border (most of them template parts) as "the same type at a different place" sends the reader the wrong way.
+    /// </summary>
+    [TestMethod]
+    public void Resolve_AStaleSlugInAReactorApp_SaysItIsNoLongerRendered_AndListsNoUnrelatedElements()
+    {
+        const string borders = """
+            {"matches":[
+              {"handle":"77","name":"","type":"Microsoft.UI.Xaml.Controls.Border","id":"5d10e2c4a7","depth":7},
+              {"handle":"78","name":"","type":"Microsoft.UI.Xaml.Controls.Border","id":"6e21f3d5b8","depth":9,"file":"ms-appx:///themeresources.xaml"}],
+             "query":"border","appAuthoredOnly":false,"searchedNodes":40,"censusNodes":40,"truncated":false}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", borders)
+            .Answer("Reactor.describe", """{"state":"ok","nodes":[],"files":[],"unmapped":0,"truncated":false}""");
+        var tap = new VisualTreeTap((uint)agent.Pid);
+
+        var resolved = DevToolsSelector.Resolve(tap, "border-3fad591266");
+
+        Assert.IsFalse(resolved.Ok);
+        Assert.Contains("no longer rendered", resolved.Error!);
+        Assert.Contains("winapp devtools search", resolved.Error!);
+        Assert.AreEqual(0, resolved.Candidates.Length, "unrelated elements of the same type are not offered");
+        Assert.IsTrue(resolved.Absent, "the search saw the whole app, so `ui wait-for --gone` can say it is gone");
     }
 
     /// <summary>A slug for an element that is simply gone is refused with rerun guidance, not a near-miss claim.</summary>
@@ -508,7 +859,8 @@ public class DevToolsSelectorTests
         var resolved = DevToolsSelector.Resolve(tap, "checkbox-missing-9999999999");
 
         Assert.IsFalse(resolved.Ok);
-        StringAssert.Contains(resolved.Error, "re-run");
+        Assert.IsNotNull(resolved.Error);
+        Assert.Contains("re-run", resolved.Error);
         Assert.IsFalse(resolved.Error!.Contains("stale", StringComparison.OrdinalIgnoreCase),
             "Nothing of that type and name is live, so calling it stale would be a guess.");
     }
@@ -528,6 +880,61 @@ public class DevToolsSelectorTests
     private static readonly string[] DuplicateRowSelectors =
         ["button-deletebutton-1111111111", "button-deletebutton-2222222222"];
 
+    private const string ReactorNamedMatches =
+        """
+        {"matches":[
+          {"handle":"61","type":"Microsoft.UI.Xaml.Controls.Button","id":"6161616161","depth":4,
+           "reactor":{"element":"Button","owner":"Counter","name":"incrementButton","nameSource":"csharp-variable","file":"C:\\src\\App.cs","line":67}},
+          {"handle":"62","type":"Microsoft.UI.Xaml.Controls.Button","id":"6262626262","depth":4,
+           "reactor":{"element":"Button","owner":"Counter","file":"C:\\src\\App.cs","line":68}}],
+         "query":"incrementbutton","appAuthoredOnly":false,"searchedNodes":2,"censusNodes":2,"truncated":false}
+        """;
+
+    /// <summary>
+    /// A Reactor element assigned to a C# variable is selected by that name, bare or as <c>#name</c>, exactly like
+    /// an x:Name: the tree prints <c>Button #incrementButton</c>, so that is what a reader types back.
+    /// </summary>
+    [TestMethod]
+    public void Resolve_AReactorElementsCSharpNameSelectsIt()
+    {
+        using var agent = new FakeDevToolsProtocolAgent().Answer("VisualTree.find", ReactorNamedMatches)
+            .Answer("VisualTree.getPreviews", """{"previews":[],"truncated":false}""");
+        var tap = new VisualTreeTap((uint)agent.Pid);
+
+        Assert.AreEqual("61", DevToolsSelector.Resolve(tap, "incrementButton").Handle);
+        Assert.AreEqual("61", DevToolsSelector.Resolve(tap, "#incrementButton").Handle, "#name reads the way the tree prints it");
+        Assert.AreEqual("61", DevToolsSelector.Resolve(tap, "IncrementButton").Handle, "a unique name matches case-insensitively, like an x:Name");
+        var missing = DevToolsSelector.Resolve(tap, "#resetButton");
+        Assert.IsFalse(missing.Ok);
+        Assert.Contains("C# variable", missing.Error!);
+    }
+
+    /// <summary>One C# name reused by several elements (a list row built by one method) is ambiguous, as an x:Name is.</summary>
+    [TestMethod]
+    public void Resolve_ACSharpNameSharedByTwoElementsListsThem()
+    {
+        const string rows =
+            """
+            {"matches":[
+              {"handle":"71","type":"Microsoft.UI.Xaml.Controls.Grid","id":"7171717171","depth":5,
+               "reactor":{"element":"Grid","owner":"TaskList","key":"t1","name":"Row","nameSource":"csharp-source-text","file":"C:\\src\\App.cs","line":90}},
+              {"handle":"72","type":"Microsoft.UI.Xaml.Controls.Grid","id":"7272727272","depth":5,
+               "reactor":{"element":"Grid","owner":"TaskList","key":"t2","name":"Row","nameSource":"csharp-source-text","file":"C:\\src\\App.cs","line":90}}],
+             "query":"row","appAuthoredOnly":false,"searchedNodes":2,"censusNodes":2,"truncated":false}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent().Answer("VisualTree.find", rows)
+            .Answer("VisualTree.getPreviews", """{"previews":[],"truncated":false}""");
+        var tap = new VisualTreeTap((uint)agent.Pid);
+
+        var resolved = DevToolsSelector.Resolve(tap, "#Row");
+
+        Assert.IsFalse(resolved.Ok);
+        Assert.Contains("2 elements are named", resolved.Error!);
+        Assert.AreEqual(2, resolved.Candidates.Length);
+        Assert.Contains("#Row", resolved.Candidates[0].Detail!);
+        Assert.Contains("key=t1", resolved.Candidates[0].Detail!, "each candidate says which row it is");
+    }
+
     /// <summary>
     /// The bare NAME of a duplicated element is refused, and the refusal lists selectors that DO work, the
     /// `winapp ui` shape: never guess, always hand back something copy-pasteable.
@@ -542,10 +949,12 @@ public class DevToolsSelectorTests
         var resolved = DevToolsSelector.Resolve(tap, "DeleteButton");
 
         Assert.IsFalse(resolved.Ok);
-        StringAssert.Contains(resolved.Error, "2 elements are named");
-        CollectionAssert.AreEquivalent(
+        Assert.IsNotNull(resolved.Error);
+        Assert.Contains("2 elements are named", resolved.Error);
+        Assert.AreSequenceEqual(
             DuplicateRowSelectors,
             resolved.Candidates.Select(c => c.Selector).ToArray(),
+            SequenceOrder.InAnyOrder,
             "Candidates must be offered as SELECTORS, not as decimals the reader has to trust blindly.");
     }
 
@@ -577,7 +986,7 @@ public class DevToolsSelectorTests
 
         Assert.IsTrue(resolved.Ok, resolved.Error);
         Assert.AreEqual("70", resolved.Handle);
-        CollectionAssert.Contains(agent.Received, "VisualTree.enumerate",
+        Assert.Contains("VisualTree.enumerate", agent.Received,
             "A miss in the narrowed search must be re-checked against the whole tree, not reported as absent.");
     }
 
@@ -621,7 +1030,7 @@ public class DevToolsSelectorTests
 
         var (exit, output) = await RunAsync(new DevToolsInspectCommand(), agent, []);
         Assert.AreEqual(0, exit);
-        StringAssert.Contains(output, "not finished classifying");
+        Assert.Contains("not finished classifying", output);
 
         var (_, jsonOut) = await RunAsync(new DevToolsInspectCommand(), agent, ["--json"]);
         using var doc = JsonDocument.Parse(jsonOut);
@@ -654,9 +1063,9 @@ public class DevToolsSelectorTests
 
         var (_, output) = await RunAsync(new DevToolsInspectCommand(), agent, []);
 
-        CollectionAssert.DoesNotContain(agent.Received, "VisualTree.getAppAuthored",
+        Assert.DoesNotContain("VisualTree.getAppAuthored", agent.Received,
             "The tree's own reply carries its classification state; a second pass describes a different tree.");
-        StringAssert.Contains(output, "not finished classifying",
+        Assert.Contains("not finished classifying", output,
             "The warning must follow the pass that produced these nodes, not a later, luckier one.");
     }
 
@@ -681,7 +1090,8 @@ public class DevToolsSelectorTests
         using var doc = JsonDocument.Parse(output);
         Assert.IsTrue(doc.RootElement.GetProperty("fallback").GetBoolean());
         var reason = doc.RootElement.GetProperty("fallbackReason").GetString();
-        StringAssert.Contains(reason, "not finished classifying");
+        Assert.IsNotNull(reason);
+        Assert.Contains("not finished classifying", reason);
         Assert.IsFalse(reason!.Contains("classified no live element", StringComparison.Ordinal),
             "'Still working' must never be reported as 'your XAML contributed nothing'.");
     }
@@ -706,8 +1116,8 @@ public class DevToolsSelectorTests
         var (exit, output) = await RunAsync(new DevToolsInspectCommand(), agent, []);
 
         Assert.AreEqual(0, exit);
-        StringAssert.Contains(output, "no XAML source information");
-        StringAssert.Contains(output, "winapp run --devtools on", "The actionable next step is a relaunch.");
+        Assert.Contains("no XAML source information", output);
+        Assert.Contains("winapp run --devtools on", output, "The actionable next step is a relaunch.");
         Assert.IsFalse(output.Contains("cannot yet say which elements are yours", StringComparison.Ordinal),
             "Waiting is the wrong advice for an app that will never report source info.");
     }
@@ -723,7 +1133,7 @@ public class DevToolsSelectorTests
         var (_, output) = await RunAsync(new DevToolsInspectCommand(), agent, ["--json"]);
 
         using var doc = JsonDocument.Parse(output);
-        StringAssert.Contains(doc.RootElement.GetProperty("fallbackReason").GetString(), "classified no live element");
+        Assert.Contains("classified no live element", doc.RootElement.GetProperty("fallbackReason").GetString()!);
     }
 
     /// <summary>
@@ -744,13 +1154,13 @@ public class DevToolsSelectorTests
         var (exit, output) = await RunAsync(
             new DevToolsInspectCommand(), agent, ["--filter", "__definitely_missing__"]);
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "not finished classifying");
+        Assert.Contains("not finished classifying", output);
 
         var (_, jsonOut) = await RunAsync(
             new DevToolsInspectCommand(), agent, ["--filter", "__definitely_missing__", "--json"]);
         using var doc = JsonDocument.Parse(jsonOut);
-        StringAssert.Contains(doc.RootElement.GetProperty("error").GetProperty("message").GetString(),
-            "not finished classifying");
+        Assert.Contains("not finished classifying",
+            doc.RootElement.GetProperty("error").GetProperty("message").GetString()!);
     }
 
     /// <summary>The same hole in search: an empty match list is where the reason matters most.</summary>
@@ -766,12 +1176,12 @@ public class DevToolsSelectorTests
 
         var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["Submit"]);
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "not finished classifying");
+        Assert.Contains("not finished classifying", output);
 
         var (_, jsonOut) = await RunAsync(new DevToolsSearchCommand(), agent, ["Submit", "--json"]);
         using var doc = JsonDocument.Parse(jsonOut);
-        StringAssert.Contains(doc.RootElement.GetProperty("error").GetProperty("message").GetString(),
-            "not finished classifying");
+        Assert.Contains("not finished classifying",
+            doc.RootElement.GetProperty("error").GetProperty("message").GetString()!);
     }
 
     /// <summary>Items created from data have no XAML source; a search for their text must still find them.</summary>
@@ -787,8 +1197,8 @@ public class DevToolsSelectorTests
 
         var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["Phi 3 Medium"]);
         Assert.AreEqual(0, exit, output);
-        StringAssert.Contains(output, "NavigationViewItem");
-        StringAssert.Contains(output, "Nothing in your XAML matches");
+        Assert.Contains("NavigationViewItem", output);
+        Assert.Contains("Nothing in your XAML matches", output);
 
         var (_, jsonOut) = await RunAsync(new DevToolsSearchCommand(), agent, ["Phi 3 Medium", "--json"]);
         using var doc = JsonDocument.Parse(jsonOut);
@@ -803,7 +1213,7 @@ public class DevToolsSelectorTests
             """{"matches":[],"query":"x","appAuthoredOnly":false,"searchedNodes":2,"censusNodes":2,"truncated":false,"sourceInstrumented":true,"classificationTruncated":false}""");
         var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["__missing__"]);
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "displayed text");
+        Assert.Contains("displayed text", output);
         Assert.IsFalse(output.Contains("not an element's rendered text", StringComparison.Ordinal));
     }
 
@@ -829,9 +1239,10 @@ public class DevToolsSelectorTests
 
         var candidates = doc.RootElement.GetProperty("candidates").EnumerateArray().ToArray();
         Assert.AreEqual(2, candidates.Length, "Both live elements must be offered.");
-        CollectionAssert.AreEquivalent(
+        Assert.AreSequenceEqual(
             DuplicateRowSelectors,
             candidates.Select(c => c.GetProperty("selector").GetString()).ToArray(),
+            SequenceOrder.InAnyOrder,
             "A caller must be able to retry with a selector, not re-derive one from prose.");
         foreach (var candidate in candidates)
         {
@@ -890,8 +1301,8 @@ public class DevToolsSelectorTests
 
         var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["Submit"]);
         Assert.AreEqual(0, exit);
-        StringAssert.Contains(output, "Source detection is incomplete");
-        StringAssert.Contains(output, "--all");
+        Assert.Contains("Source detection is incomplete", output);
+        Assert.Contains("--all", output);
         Assert.IsFalse(output.Contains("node limit truncated the search", StringComparison.Ordinal),
             "The node cap was not hit; only the classification is incomplete.");
 
@@ -947,7 +1358,7 @@ public class DevToolsSelectorTests
 
         var (_, output) = await RunAsync(new DevToolsInspectCommand(), agent, []);
 
-        StringAssert.Contains(output, "[button-submitbutton-bbbbbbbbbb] Button x:Name=\"SubmitButton\"");
+        Assert.Contains("[button-submitbutton-bbbbbbbbbb] Button x:Name=\"SubmitButton\"", output);
     }
 
     /// <summary>Search speaks the same vocabulary, so a selector copied from a search result works verbatim.</summary>

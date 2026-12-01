@@ -41,7 +41,7 @@ public class LearnSearchClientTests
         Assert.AreEqual("", results[1].Excerpt);
         Assert.AreEqual("WinUI", results[2].Title);
         Assert.AreEqual("how do I add a jump list?", handler.Query);
-        CollectionAssert.AreEqual(ExpectedMethods, handler.Methods);
+        Assert.AreSequenceEqual(ExpectedMethods, handler.Methods);
         Assert.AreEqual("test-session", handler.CallSession);
         Assert.AreEqual("2025-03-26", handler.CallProtocol);
         Assert.IsTrue(handler.AcceptsJsonAndSse);
@@ -82,7 +82,7 @@ public class LearnSearchClientTests
         Assert.HasCount(1, results);
         Assert.AreEqual(LearnSearchClient.MaxTitleLength, results[0].Title.Length);
         Assert.AreEqual(LearnSearchClient.MaxExcerptLength, results[0].Excerpt.Length);
-        StringAssert.EndsWith(results[0].Excerpt, "...");
+        Assert.EndsWith("...", results[0].Excerpt);
     }
 
     [TestMethod]
