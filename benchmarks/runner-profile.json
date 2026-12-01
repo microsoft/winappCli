@@ -1,0 +1,10 @@
+{
+  "$comment": "The machine a release run must use. setup-runner.ps1 and run.ps1 compare each box with this file: release mode refuses a mismatch, dev mode warns. Values that are null are not pinned yet and are filled in from the first boxes during the smoke run.",
+  "arch": "x64",
+  "cores": 32,
+  "memoryGb": 128,
+  "region": "eastus2",
+  "devBox": { "project": "WinDevelopment", "devCenter": null, "endpoint": null },
+  "image": { "name": null, "allowedVersions": [] },
+  "pins": { "copilotCli": null, "dotnetSdk": null, "node": null, "pwsh": null, "git": null }
+}

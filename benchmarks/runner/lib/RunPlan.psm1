@@ -168,7 +168,8 @@ function ConvertTo-TrialV2 {
         [AllowNull()][Nullable[long]]$JudgeNanoAiu
     )
     $t = if ($Trial -is [string]) { $Trial | ConvertFrom-Json -AsHashtable } elseif ($Trial -is [System.Collections.IDictionary]) { $Trial } else { $Trial | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable }
-    foreach ($k in 'scenario', 'model', 'trial') {
+    # The plan assigns the trial number; a runner started for one trial may number it 1.
+    foreach ($k in 'scenario', 'model') {
         $want = $Row.$k
         if ("$($t[$k])" -ne "$want") { throw "The trial file's $k is '$($t[$k])' but plan row $($Row.row) expects '$want'." }
     }
@@ -271,11 +272,12 @@ function Test-RunCompleteness {
     <#
       Compares the plan with the trial files and returns the manifest verdict. A run is complete when no
       planned trial is missing, final harness errors are at most 2% of planned trials, every planned cell
-      has at least 2 valid trials, every trial has the same fingerprint and plan, there are no trials
+      has at least 2 measured trials (a result, pass or fail, not a harness error), every trial has the same fingerprint and plan, there are no trials
       outside the plan, and (for release) every trial is a release-mode trial of this release on a box
       that matches runner-profile.json.
     #>
-    param([Parameter(Mandatory)]$Plan, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Trials, [Parameter(Mandatory)]$Policy)
+    # -ShardOnly: one box's share. Cells span boxes, so their minimum is checked when collect.ps1 combines the shards.
+    param([Parameter(Mandatory)]$Plan, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Trials, [Parameter(Mandatory)]$Policy, [switch]$ShardOnly)
     $problems = [System.Collections.Generic.List[string]]::new()
     $keyOf = { param($t) Get-RowKey ([pscustomobject]@{ track = $t.track; scenario = $t.scenario; setup = $t.setup; model = $t.model; trial = $t.trial; copy = $t.copy }) }
     $byKey = @{}
@@ -301,7 +303,8 @@ function Test-RunCompleteness {
 
     $cells = @{}
     foreach ($r in ($planned | Where-Object { $_.copy -eq 1 })) { $cells['{0}|{1}|{2}|{3}' -f $r.track, $r.scenario, $r.setup, $r.model] = 0 }
-    foreach ($t in ($present | Where-Object { $_.copy -eq 1 -and $_.outcome -eq 'valid' })) { $cells['{0}|{1}|{2}|{3}' -f $t.track, $t.scenario, $t.setup, $t.model]++ }
+    # A failed build or crashed app is a real result for its setup; only harness errors leave a gap.
+    foreach ($t in ($present | Where-Object { $_.copy -eq 1 -and $_.outcome -ne 'harness-error' })) { $cells['{0}|{1}|{2}|{3}' -f $t.track, $t.scenario, $t.setup, $t.model]++ }
     $thinCells = @($cells.GetEnumerator() | Where-Object { $_.Value -lt $Policy.minValidTrialsPerCell } | ForEach-Object Key | Sort-Object)
 
     $fingerprints = @($present | ForEach-Object { $_.fingerprint.hash } | Select-Object -Unique)
@@ -313,7 +316,8 @@ function Test-RunCompleteness {
     if ($missing.Count) { $problems.Add("$($missing.Count) planned trial(s) have no trial file.") }
     $maxHarness = [Math]::Floor($Policy.maxFinalHarnessErrorShare * $planned.Count)
     if ($harness.Count -gt $maxHarness) { $problems.Add("$($harness.Count) trial(s) ended in a harness error after retries; at most $maxHarness ($([Math]::Round(100 * $Policy.maxFinalHarnessErrorShare))% of $($planned.Count) planned) are allowed.") }
-    if ($thinCells.Count) { $problems.Add("$($thinCells.Count) cell(s) have fewer than $($Policy.minValidTrialsPerCell) valid trials.") }
+    if ($ShardOnly) { $thinCells = @() }
+    if ($thinCells.Count) { $problems.Add("$($thinCells.Count) cell(s) have fewer than $($Policy.minValidTrialsPerCell) measured trials (harness errors don't count).") }
     if ($fingerprints.Count -gt 1) { $problems.Add("Trials ran with $($fingerprints.Count) different version fingerprints; one run must use one set of versions.") }
     if ($planHashes.Count -gt 1 -or ($planHashes.Count -eq 1 -and $planHashes[0] -ne $Plan.planHash)) { $problems.Add('Some trials come from a different plan than plan.json.') }
     if ($Plan.mode -eq 'release') {

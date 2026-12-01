@@ -1,0 +1,73 @@
+#Requires -Version 7.4
+<#
+  Runs exactly one planned trial with the track's own runner, in its own attempt folder, and returns the trial
+  file it wrote (schema 1) or $null. run.ps1 stamps the result into schema 2. A test can replace both runners
+  with -Runner on run.ps1.
+#>
+Set-StrictMode -Version Latest
+
+function Invoke-LoggedCommand {
+    param([string]$File, [string[]]$Arguments, [string]$WorkingDirectory, [hashtable]$Environment, [string]$LogPath, [int]$TimeoutMinutes)
+    $psi = [System.Diagnostics.ProcessStartInfo]::new($File)
+    foreach ($a in $Arguments) { $psi.ArgumentList.Add($a) }
+    $psi.WorkingDirectory = $WorkingDirectory
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    foreach ($k in $Environment.Keys) { $psi.Environment[$k] = $Environment[$k] }
+    $log = [System.IO.StreamWriter]::new($LogPath, $true, [System.Text.UTF8Encoding]::new($false))
+    $log.AutoFlush = $true
+    try {
+        $p = [System.Diagnostics.Process]::new(); $p.StartInfo = $psi
+        $handler = [System.Diagnostics.DataReceivedEventHandler] { param($s, $e) if ($null -ne $e.Data) { $log.WriteLine($e.Data) } }
+        $p.add_OutputDataReceived($handler); $p.add_ErrorDataReceived($handler)
+        [void]$p.Start(); $p.BeginOutputReadLine(); $p.BeginErrorReadLine()
+        if (-not $p.WaitForExit($TimeoutMinutes * 60000)) {
+            # A trial that outlives its limit has hung somewhere in our tooling.
+            $p.Kill($true); $p.WaitForExit()
+            return [pscustomobject]@{ ExitCode = -1; TimedOut = $true }
+        }
+        $p.WaitForExit()
+        return [pscustomobject]@{ ExitCode = $p.ExitCode; TimedOut = $false }
+    } finally { $log.Dispose() }
+}
+
+function Invoke-AppsTrial {
+    param(
+        [Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$Release, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][string]$JudgeModel,
+        [Parameter(Mandatory)][string]$WinappDir, [int]$MaxBuildMinutes = 60
+    )
+    $apps = Join-Path $RepoRoot 'benchmarks\apps'
+    $task = [ordered]@{ name = $Row.scenario; scenario = $Row.scenario; agent = $Row.setup; model = $Row.model; maxBuildMinutes = $MaxBuildMinutes; iteration = $Row.trial; totalIterations = 1 }
+    # The skills setup loads the plugins from this exact commit, never from a moving branch.
+    if ($Row.setup -eq 'cli-plus-skills') { $task.upstreamRef = $Commit }
+    $meta = Join-Path $AttemptDir 'run-meta.json'
+    [ordered]@{ version = 2; timestamp = (Get-Date).ToUniversalTime().ToString('o'); concurrency = 1; tasks = @($task) } | ConvertTo-Json -Depth 5 | Set-Content $meta -Encoding utf8NoBOM
+    $envs = @{
+        BENCH_RESULTS_DIR = $AttemptDir
+        BENCH_RELEASE     = $Release
+        BENCH_JUDGE_MODEL = $JudgeModel
+        PATH              = "$WinappDir;$env:PATH"
+    }
+    $node = (Get-Command node -ErrorAction Stop).Source
+    $r = Invoke-LoggedCommand -File $node -Arguments @('--expose-gc', '--import', 'tsx', 'src/headless.ts', '--run-meta', $meta) -WorkingDirectory $apps -Environment $envs -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes ($MaxBuildMinutes + 60)
+    $file = Get-ChildItem $AttemptDir -Recurse -Filter trial-result.json -File -ErrorAction SilentlyContinue | Where-Object FullName -notmatch '\\\.attempts\\' | Select-Object -First 1
+    return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
+}
+
+function Invoke-TasksTrial {
+    param(
+        [Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$CopilotVersion, [int]$TimeoutMinutes = 90
+    )
+    $pwsh = (Get-Process -Id $PID).Path
+    $script = Join-Path $RepoRoot 'benchmarks\tasks\run.ps1'
+    $out = Join-Path $AttemptDir 'tasks'
+    $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script, '-Task', $Row.scenario, '-Configuration', $Row.setup, '-Model', $Row.model,
+        '-Iterations', '1', '-OutDir', $out, '-CopilotVersion', $CopilotVersion)
+    $r = Invoke-LoggedCommand -File $pwsh -Arguments $argList -WorkingDirectory $RepoRoot -Environment @{} -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
+    $file = Get-ChildItem (Join-Path $out 'trials') -Filter *.json -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
+}
+
+Export-ModuleMember -Function Invoke-LoggedCommand, Invoke-AppsTrial, Invoke-TasksTrial

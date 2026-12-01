@@ -1,0 +1,107 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# Runs the real run.ps1 end to end with a fake runner (no agent, no credits), to prove retries, resume, stop rules,
+# packaging and the release refusals.
+
+BeforeAll {
+    $script:Run = (Resolve-Path (Join-Path $PSScriptRoot '..\..\run.ps1')).Path
+    $script:Fake = (Resolve-Path (Join-Path $PSScriptRoot 'fake-runner.ps1')).Path
+    $script:Validate = (Resolve-Path (Join-Path $PSScriptRoot '..\..\validate-results.ps1')).Path
+    $script:Pwsh = (Get-Process -Id $PID).Path
+
+    function Invoke-Run([string]$BenchHome, [hashtable]$Env = @{}, [string[]]$Extra = @()) {
+        $saved = @{}
+        foreach ($k in 'FAKE_RUNNER_SCRIPT', 'FAKE_RUNNER_CRASH_ROW') { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Env[$k]) }
+        try {
+            $args = @('-NoProfile', '-File', $Run) + $Extra + @('-BenchHome', $BenchHome)
+            $out = & $Pwsh @args 2>&1 | Out-String
+            return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $out }
+        } finally { foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
+    }
+    $script:DevArgs = @('-Dev', '-Label', 't', '-Scenario', 'calc,sign-with-pfx', '-Model', 'claude-sonnet-5.5', '-Trials', '2', '-SkipPreflight', '-Runner', $Fake)
+    function Get-Trials([string]$BenchHome) { @(Get-ChildItem (Join-Path $BenchHome 'runs\dev-t\shard-1\trials') -Recurse -Filter *.json -File | ForEach-Object { Get-Content -Raw $_.FullName | ConvertFrom-Json }) }
+}
+
+Describe 'run.ps1 (dev run, fake runner)' {
+    It 'retries named harness errors, keeps agent failures, and writes a valid, complete zip' {
+        $h = Join-Path $TestDrive 'a'
+        $r = Invoke-Run $h @{ FAKE_RUNNER_SCRIPT = '{"2":["harness:Desktop locked: UI could not be driven"],"3":["nofile"],"4":["build-failed"]}' } $DevArgs
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $t = Get-Trials $h
+        $t.Count | Should -Be 14
+        $row2 = $t | Where-Object planRow -eq 2
+        $row2.attempt | Should -Be 2
+        $row2.retryReasons | Should -Be @('locked-desktop')
+        ($t | Where-Object planRow -eq 3).retryReasons | Should -Be @('worker-exited')
+        ($t | Where-Object planRow -eq 4).outcome | Should -Be 'build-failed'
+        ($t | Where-Object planRow -eq 4).attempt | Should -Be 1
+        Test-Path (Join-Path $h 'out\dev-t-shard-1-of-1.zip') | Should -BeTrue
+        (Get-Content -Raw (Join-Path $h 'runs\dev-t\shard-1\shard-manifest.json') | ConvertFrom-Json).verdict | Should -Be 'complete'
+        & $Pwsh -NoProfile -File $Validate -Path (Join-Path $h 'runs\dev-t\shard-1\trials') | Out-Null
+        $LASTEXITCODE | Should -Be 0
+    }
+
+    It 'resumes after the process dies mid-trial, without rerunning finished trials' {
+        $h = Join-Path $TestDrive 'b'
+        $first = Invoke-Run $h @{ FAKE_RUNNER_CRASH_ROW = '5' } $DevArgs
+        $first.ExitCode | Should -Be 9
+        @(Get-Trials $h).Count | Should -Be 4
+        $second = Invoke-Run $h @{} @('-Resume')
+        $second.ExitCode | Should -Be 0 -Because $second.Output
+        $t = Get-Trials $h
+        $t.Count | Should -Be 14
+        ($t | Where-Object planRow -eq 5).retryReasons | Should -Be @('runner-killed')
+        @(Get-ChildItem (Join-Path $h 'runs\dev-t\shard-1\attempts') -Directory | Where-Object Name -like 'row-1-*').Count | Should -Be 1
+        Get-Content (Join-Path $h 'runs\dev-t\shard-1\interventions.log') -Raw | Should -Match 'interrupted'
+    }
+
+    It 'stops after three harness errors in a row and resumes from there' {
+        $h = Join-Path $TestDrive 'c'
+        $bad = '["harness:something unknown"]'
+        $r = Invoke-Run $h @{ FAKE_RUNNER_SCRIPT = "{`"1`":$bad,`"2`":$bad,`"3`":$bad}" } $DevArgs
+        $r.ExitCode | Should -Be 4
+        $r.Output | Should -Match 'harness errors in a row'
+        Test-Path (Join-Path $h 'runs\dev-t\shard-1\stopped.json') | Should -BeTrue
+        @(Get-Trials $h).Count | Should -Be 3
+        (Get-Content -Raw (Join-Path $h 'runs\dev-t\shard-1\status.json') | ConvertFrom-Json).phase | Should -Be 'stopped'
+    }
+
+    It 'refuses to reuse a run folder for a different plan' {
+        $h = Join-Path $TestDrive 'd'
+        (Invoke-Run $h @{} $DevArgs).ExitCode | Should -Be 0
+        $other = @('-Dev', '-Label', 't', '-Scenario', 'calc', '-Model', 'claude-sonnet-5.5', '-Trials', '1', '-SkipPreflight', '-Runner', $Fake)
+        $r = Invoke-Run $h @{} $other
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output | Should -Match 'different plan'
+    }
+
+    It 'splits a dev run across shards with no trial on two boxes' {
+        $h = Join-Path $TestDrive 'e'
+        $a = @('-Dev', '-Label', 't', '-Scenario', 'calc,sign-with-pfx', '-Model', 'claude-sonnet-5.5', '-Trials', '2', '-SkipPreflight', '-Runner', $Fake)
+        (Invoke-Run $h @{} ($a + @('-Shard', '1/2'))).ExitCode | Should -Be 0
+        (Invoke-Run $h @{} ($a + @('-Shard', '2/2'))).ExitCode | Should -Be 0
+        $one = @(Get-ChildItem (Join-Path $h 'runs\dev-t\shard-1\trials') -Recurse -File | ForEach-Object Name)
+        $two = @(Get-ChildItem (Join-Path $h 'runs\dev-t\shard-2\trials') -Recurse -File | ForEach-Object Name)
+        ($one.Count + $two.Count) | Should -Be 16   # 12 measured + 2 same-box + 2 cross-box noise copies
+        @($one | Where-Object { $_ -in $two }).Count | Should -Be 0
+    }
+}
+
+Describe 'run.ps1 (release refusals)' {
+    It 'refuses a release that is not a tag on this checkout, before building anything' {
+        $h = Join-Path $TestDrive 'r'
+        $r = Invoke-Run $h @{} @('-Release', 'v99.0.0', '-Shard', '1/4')
+        $r.ExitCode | Should -Be 3 -Because $r.Output
+        $r.Output | Should -Match "Tag v99.0.0 doesn't exist"
+        $r.Output | Should -Not -Match 'Building the winapp CLI'
+        Test-Path (Join-Path $h 'active-run.json') | Should -BeFalse
+    }
+    It 'refuses a release run on fewer boxes than planned' {
+        $r = Invoke-Run (Join-Path $TestDrive 's') @{} @('-Release', 'v99.0.0', '-Shard', '1/1')
+        $r.ExitCode | Should -Be 3
+        $r.Output | Should -Match 'uses 4 boxes'
+    }
+    It 'refuses a release subset' {
+        $r = Invoke-Run (Join-Path $TestDrive 'u') @{} @('-Release', 'v99.0.0', '-Shard', '1/4', '-Scenario', 'calc')
+        $r.ExitCode | Should -Not -Be 0
+    }
+}

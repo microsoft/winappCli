@@ -1,0 +1,376 @@
+#Requires -Version 7.4
+<#
+.SYNOPSIS
+    Runs one box's share of a benchmark run: writes the plan, checks the box, runs every planned trial in order,
+    retries only named harness errors, validates the result and writes a zip. See benchmarks\RUNBOOK.md.
+.DESCRIPTION
+    Release run (publishable): a clean checkout of the release tag, the full plan, every check:
+        pwsh benchmarks\run.ps1 -Release v0.9.0 -Shard 2/4
+    Development run (stays local, any subset, checks only warn):
+        pwsh benchmarks\run.ps1 -Dev -Label smoke -Scenario calc -Model claude-sonnet-5.5 -Trials 1
+    Resume after a crash, restart or stop (the box's sign-in task does this automatically):
+        pwsh benchmarks\run.ps1 -Resume
+    Show the plan without running anything:
+        pwsh benchmarks\run.ps1 -Release v0.9.0 -Shard 2/4 -PlanOnly
+#>
+[CmdletBinding(DefaultParameterSetName = 'Dev')]
+param(
+    [Parameter(Mandatory, ParameterSetName = 'Release')][string]$Release,
+    [Parameter(Mandatory, ParameterSetName = 'Dev')][switch]$Dev,
+    [Parameter(ParameterSetName = 'Dev')][string]$Label = 'local',
+    [Parameter(Mandatory, ParameterSetName = 'Resume')][switch]$Resume,
+    [Parameter(ParameterSetName = 'Release')][Parameter(ParameterSetName = 'Dev')][string]$Shard = '1/1',
+    [Parameter(ParameterSetName = 'Dev')][string[]]$Track,
+    [Parameter(ParameterSetName = 'Dev')][string[]]$Scenario,
+    [Parameter(ParameterSetName = 'Dev')][string[]]$Model,
+    [Parameter(ParameterSetName = 'Dev')][string[]]$Setup,
+    [Parameter(ParameterSetName = 'Dev')][int]$Trials,
+    [Parameter(ParameterSetName = 'Dev')][switch]$NoNoise,
+    [Parameter(ParameterSetName = 'Dev')][switch]$SkipPreflight,
+    # Test hook: a script that receives -Row and -AttemptDir and writes a schema 1 trial file; replaces the real runners.
+    [Parameter(ParameterSetName = 'Dev')][string]$Runner,
+    [switch]$PlanOnly,
+    [string]$BenchHome = ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench')
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Import-Module (Join-Path $PSScriptRoot 'runner\lib\RunPlan.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'runner\lib\BoxProbe.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'runner\lib\TrackRunners.psm1') -Force
+$devBoxModule = Join-Path $PSScriptRoot 'runner\lib\DevBox.psm1'
+$haveDevBox = Test-Path $devBoxModule
+if ($haveDevBox) { Import-Module $devBoxModule -Force }
+
+New-Item -ItemType Directory -Force $BenchHome | Out-Null
+$activePath = Join-Path $BenchHome 'active-run.json'
+
+# --- Resume: restart the run recorded in active-run.json with the same arguments ---------------------------
+if ($Resume) {
+    if (-not (Test-Path $activePath)) { Write-Host 'No run to resume.'; exit 0 }
+    $active = Get-Content -Raw $activePath | ConvertFrom-Json -AsHashtable
+    if (Test-Path (Join-Path $active.runDir 'finished.json')) { Write-Host "Run $($active.runId) shard $($active.shard) already finished."; exit 0 }
+    $again = $active.arguments
+    Write-Host "Resuming $($active.runId) shard $($active.shard)."
+    & $PSCommandPath @again
+    exit $LASTEXITCODE
+}
+
+function Write-Line([string]$Text, [string]$Color = 'Gray') { Write-Host "[$((Get-Date).ToString('HH:mm:ss'))] $Text" -ForegroundColor $Color }
+
+$mode = $PSCmdlet.ParameterSetName -eq 'Release' ? 'release' : 'dev'
+# `pwsh -File` passes "a,b" as one string; accept both forms.
+foreach ($n in 'Track', 'Scenario', 'Model', 'Setup') { if ($PSBoundParameters.ContainsKey($n)) { $PSBoundParameters[$n] = @($PSBoundParameters[$n] | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ }) } }
+$config = Get-Content -Raw (Join-Path $PSScriptRoot 'runner\run-config.json') | ConvertFrom-Json
+$categories = Get-Content -Raw (Join-Path $PSScriptRoot 'runner\check-categories.json') | ConvertFrom-Json
+$runnerProfile = Get-Content -Raw (Join-Path $PSScriptRoot 'runner-profile.json') | ConvertFrom-Json
+if ($Shard -notmatch '^(\d+)/(\d+)$') { throw "-Shard must look like 2/4 (this box's number / number of boxes), not '$Shard'." }
+$shardNo = [int]$Matches[1]; $shardCount = [int]$Matches[2]
+if ($shardNo -lt 1 -or $shardNo -gt $shardCount) { throw "-Shard ${Shard}: the box number must be between 1 and $shardCount." }
+$commit = (& git -C $repo rev-parse HEAD).Trim()
+$problems = [System.Collections.Generic.List[string]]::new()
+$warnings = [System.Collections.Generic.List[string]]::new()
+$allWarnings = [System.Collections.Generic.List[string]]::new()
+$refuse = { param($m) if ($mode -eq 'release') { $problems.Add($m) } else { $warnings.Add($m) } }
+function Exit-IfRefused {
+    foreach ($w in $warnings) { Write-Line "Warning: $w" Yellow }
+    $warnings.Clear()
+    if (-not $problems.Count) { return }
+    Write-Line 'This run cannot start as a release run:' Red
+    foreach ($p in $problems) { Write-Host "  - $p" -ForegroundColor Red }
+    Write-Host 'Fix these and start again, or run with -Dev for a development run that stays local.'
+    exit 3
+}
+
+
+# --- Release rules: the published commit, unchanged, at the tag ---------------------------------------------
+if ($mode -eq 'release') {
+    if ($Release -notmatch '^v\d+\.\d+\.\d+$') { throw "-Release must be a release tag like v0.9.0, not '$Release'." }
+    $tagCommit = (& git -C $repo rev-parse --verify --quiet "refs/tags/$Release^{commit}" 2>$null)
+    if (-not $tagCommit) { $problems.Add("Tag $Release doesn't exist in this checkout. Run: git fetch --tags, then git checkout $Release.") }
+    elseif ($tagCommit.Trim() -ne $commit) { $problems.Add("This checkout is at $($commit.Substring(0, 9)), not at $Release ($($tagCommit.Trim().Substring(0, 9))). Run: git checkout $Release.") }
+    if ($shardCount -ne $config.shards) { $problems.Add("A release run uses $($config.shards) boxes; -Shard must be N/$($config.shards).") }
+    $runId = $Release
+    $releaseName = $Release
+} else {
+    if ($Label -notmatch '^[a-z0-9][a-z0-9-]*$') { throw "-Label must be lowercase letters, digits and hyphens, like smoke-1." }
+    $runId = "dev-$Label"
+    $releaseName = 'dev'
+}
+$dirty = @(& git -C $repo status --porcelain --untracked-files=no)
+if ($dirty) { & $refuse "The checkout has uncommitted changes ($($dirty.Count) file(s)); a release run must use the tag exactly as published." }
+Exit-IfRefused
+
+# --- Plan ----------------------------------------------------------------------------------------------------
+$planArgs = @{ Config = $config; RunId = $runId; Release = $releaseName; Mode = $mode; Commit = $commit; Shards = $shardCount }
+if ($mode -eq 'dev') {
+    foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { if ($PSBoundParameters.ContainsKey($k)) { $planArgs[$k] = $PSBoundParameters[$k] } }
+    if ($Trials) { $planArgs.Trials = $Trials }
+    if ($NoNoise) { $planArgs.NoNoise = $true }
+}
+$plan = New-RunPlan @planArgs
+$mine = @($plan.rows | Where-Object { $_.shard -eq $shardNo } | Sort-Object order)
+$runDir = Join-Path $BenchHome "runs\$runId\shard-$shardNo"
+$planPath = Join-Path $runDir 'plan.json'
+if (Test-Path $planPath) {
+    $saved = Get-Content -Raw $planPath | ConvertFrom-Json
+    if ($saved.planHash -ne $plan.planHash) {
+        throw "This box already has a different plan for $runId shard $shardNo (the checkout, config or options changed since it started). Finish or move $runDir before starting another plan with the same name."
+    }
+}
+$hours = [Math]::Round((($mine | ForEach-Object { $_.expectedMinutes } | Measure-Object -Sum).Sum) / 60, 1)
+Write-Line "Run $runId ($mode), shard $shardNo of ${shardCount}: $($mine.Count) of $($plan.rows.Count) planned trials, about $hours agent-hours. Plan $($plan.planHash.Substring(7, 12))." White
+if ($PlanOnly) {
+    $mine | Group-Object { "$($_.track) / $($_.model)" } | ForEach-Object { Write-Host ("  {0,-45} {1,4} trials" -f $_.Name, $_.Count) }
+    exit 0
+}
+New-Item -ItemType Directory -Force $runDir, (Join-Path $runDir 'trials'), (Join-Path $runDir 'attempts'), (Join-Path $runDir 'logs') | Out-Null
+if (-not (Test-Path $planPath)) { $plan | ConvertTo-Json -Depth 8 | Set-Content $planPath -Encoding utf8NoBOM }
+$interventions = Join-Path $runDir 'interventions.log'
+function Add-Intervention([string]$Text) { Add-Content $interventions "$((Get-Date).ToUniversalTime().ToString('o'))  $Text"; Write-Line $Text Yellow }
+if (Test-Path (Join-Path $runDir 'stopped.json')) { Add-Intervention "Resumed after a stop: $((Get-Content -Raw (Join-Path $runDir 'stopped.json') | ConvertFrom-Json).reason)"; Remove-Item (Join-Path $runDir 'stopped.json') }
+
+
+# --- The box -------------------------------------------------------------------------------------------------
+$boxPath = Join-Path $BenchHome 'box.json'
+$box = (Test-Path $boxPath) ? (Get-Content -Raw $boxPath | ConvertFrom-Json) : $null
+if (-not $box) { & $refuse 'This box was never set up. Run benchmarks\setup-runner.ps1 once (see RUNBOOK.md).' }
+$details = if ($haveDevBox) { Get-MachineDetails } else {
+    $cs = Get-CimInstance Win32_ComputerSystem; $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    [pscustomobject]@{ cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name; cores = [int]$cs.NumberOfLogicalProcessors; memoryGb = [Math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
+        osBuild = "$($cv.CurrentBuild).$($cv.UBR)"; arch = $env:PROCESSOR_ARCHITECTURE.ToLower() -replace 'amd64', 'x64'; region = $null; image = $null; imageVersion = $null }
+}
+$profileCheck = if ($haveDevBox) { Compare-RunnerProfile -Profile $runnerProfile -Machine $details } else { [pscustomobject]@{ matches = $false; mismatches = @('DevBox.psm1 is missing, so the box could not be compared with runner-profile.json.') } }
+foreach ($m in @($profileCheck.mismatches)) { & $refuse $m }
+$machine = [ordered]@{
+    box = $box ? $box.box : 'unconfigured'; shard = $shardNo; cpu = $details.cpu; cores = $details.cores; memoryGb = $details.memoryGb; osBuild = $details.osBuild
+    region = $details.region; image = $details.image; imageVersion = $details.imageVersion; setupHash = $box ? $box.setupHash : $null
+    profile = [ordered]@{ matches = [bool]$profileCheck.matches; mismatches = @($profileCheck.mismatches) }
+}
+
+# Refuse before the slow steps (building the CLI, installing packages) when the rules already fail.
+Exit-IfRefused
+
+# --- Tools from this checkout: the winapp CLI under test and the pinned Copilot CLI -------------------------
+$arch = 'x64'
+$winappDir = Join-Path $repo "artifacts\cli\win-$arch"
+$winappExe = Join-Path $winappDir 'winapp.exe'
+$builtFor = Join-Path $winappDir 'built-from.txt'
+if (-not $Runner -and (-not (Test-Path $winappExe) -or -not (Test-Path $builtFor) -or (Get-Content $builtFor) -ne $commit)) {
+    Write-Line "Building the winapp CLI from $($commit.Substring(0, 9))..."
+    & dotnet publish (Join-Path $repo 'src\winapp-CLI\WinApp.Cli') -c Release -r "win-$arch" --self-contained -o $winappDir -v quiet -nologo | Out-File (Join-Path $runDir 'logs\cli-build.log')
+    if ($LASTEXITCODE) { throw "Building the winapp CLI failed; see $runDir\logs\cli-build.log." }
+    Set-Content $builtFor $commit
+}
+$apps = Join-Path $repo 'benchmarks\apps'
+if (-not $Runner -and -not (Test-Path (Join-Path $apps 'node_modules\.package-lock.json'))) {
+    Write-Line 'Installing the apps harness packages (npm ci)...'
+    Push-Location $apps; try { & npm ci --allow-remote=all --no-audit --no-fund | Out-File (Join-Path $runDir 'logs\npm-ci.log') } finally { Pop-Location }
+    if ($LASTEXITCODE) { throw "npm ci failed; see $runDir\logs\npm-ci.log." }
+}
+$copilotVersion = Get-PinnedCopilotVersion -RepoRoot $repo
+$copilotExe = Join-Path $apps "node_modules\@github\copilot-win32-$arch\copilot.exe"
+$fingerprint = if ($Runner) {
+    $fp = [ordered]@{ hash = $null; winappCommit = $commit; winappVersion = 'test'; plugins = [ordered]@{ winapp = $commit; winui = $commit }; skillsHash = (Get-SkillsHash -RepoRoot $repo)
+        copilotCli = $copilotVersion; harness = $commit; os = $details.osBuild; dotnetSdk = $null; msbuild = $null; windowsAppSdk = $null }
+    $fp.hash = Get-Sha256Text (($fp.GetEnumerator() | Where-Object Key -ne 'hash' | ForEach-Object { "$($_.Key)=$($_.Value | ConvertTo-Json -Compress)" }) -join "`n"); $fp
+} else { Get-Fingerprint -RepoRoot $repo -WinappExe $winappExe }
+if ($mode -eq 'release' -and $fingerprint.winappVersion -notmatch "^$([regex]::Escape($Release.TrimStart('v')))(\+|$)") {
+    $problems.Add("winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be built from the release tag.")
+}
+foreach ($pin in 'copilotCli', 'dotnetSdk') {
+    $want = $runnerProfile.pins.$pin
+    if ($want -and $fingerprint.$pin -ne $want) { & $refuse "$pin is $($fingerprint.$pin); runner-profile.json pins $want." }
+}
+
+# --- Preflight -----------------------------------------------------------------------------------------------
+$expectedFinish = (Get-Date).AddMinutes(1.3 * (($mine | ForEach-Object { $_.expectedMinutes } | Measure-Object -Sum).Sum))
+if (-not $SkipPreflight) {
+    Write-Line 'Preflight...'
+    $desk = Test-DesktopRenders
+    if (-not $desk.Renders) { & $refuse "The desktop isn't usable: $($desk.Reason)" }
+    $free = Get-FreeDiskGb -Path $BenchHome
+    if ($free -lt 50) { & $refuse "Only $free GB free on the run drive; a shard needs at least 50 GB." }
+    $left = @(Get-LeftoverBenchmarkProcesses)
+    if ($left) { & $refuse "Benchmark processes from an earlier run are still running: $($left -join ', ')." }
+    $setupCheck = Join-Path $PSScriptRoot 'setup-runner.ps1'
+    if ($box -and (Test-Path $setupCheck)) {
+        & (Get-Process -Id $PID).Path -NoProfile -File $setupCheck -Box $box.box -Check *> (Join-Path $runDir 'logs\setup-check.log')
+        if ($LASTEXITCODE) { & $refuse "The box drifted from its setup (sleep, lock or scheduled tasks); see $runDir\logs\setup-check.log, then rerun setup-runner.ps1." }
+    }
+    if ($haveDevBox -and $box) {
+        $identity = Get-DevBoxIdentity
+        if ($identity) {
+            [void](Invoke-DevBoxKeep -Identity $identity -Until $expectedFinish.AddHours(2))
+            $fit = Test-RunFitsSchedule -Identity $identity -ExpectedFinish $expectedFinish
+            if (-not $fit.fits) { & $refuse $fit.message }
+        } else { & $refuse "Can't read this Dev Box's stop schedule, so a scheduled stop could cut the run off. Run: az login, then setup-runner.ps1 -Check." }
+    }
+    if (-not (Test-Path $copilotExe)) { & $refuse "The pinned Copilot CLI ($copilotVersion) isn't installed under benchmarks\apps\node_modules. Run npm ci in benchmarks\apps." }
+    else {
+        $judges = @($mine | ForEach-Object { $config.judge.byAgentModel.PSObject.Properties[$_.model]?.Value ?? $config.judge.default } | Select-Object -Unique)
+        $needed = @(@($mine | ForEach-Object model) + $judges | Select-Object -Unique)
+        foreach ($a in Test-ModelAnswers -CopilotExe $copilotExe -Model $needed) { if (-not $a.Ok) { & $refuse "Model $($a.Model) didn't answer a one-word request ($($a.Detail)). Check sign-in (copilot /login) and model access." } }
+    }
+}
+Exit-IfRefused
+$preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); mode = $mode; skipped = [bool]$SkipPreflight; warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
+$preflightRecord | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'preflight.json') -Encoding utf8NoBOM
+
+# Record how to resume now that the run has passed its checks, so a crash or restart picks it up again.
+$resumeArgs = @{}; foreach ($k in $PSBoundParameters.Keys) { if ($k -notin 'PlanOnly') { $resumeArgs[$k] = $PSBoundParameters[$k] } }
+foreach ($k in @($resumeArgs.Keys)) { if ($resumeArgs[$k] -is [switch]) { $resumeArgs[$k] = [bool]$resumeArgs[$k] } }
+[ordered]@{ runId = $runId; shard = $shardNo; runDir = $runDir; pid = $PID; startedAt = (Get-Date).ToUniversalTime().ToString('o'); arguments = $resumeArgs } |
+    ConvertTo-Json -Depth 5 | Set-Content $activePath -Encoding utf8NoBOM
+
+
+# --- Status for remote checks --------------------------------------------------------------------------------
+$statePath = Join-Path $runDir 'state.json'
+$state = (Test-Path $statePath) ? (Get-Content -Raw $statePath | ConvertFrom-Json -AsHashtable) : @{ rows = @{} }
+function Save-State { $state | ConvertTo-Json -Depth 6 | Set-Content $statePath -Encoding utf8NoBOM }
+function Write-Status([string]$Phase, [string]$Message, $Row) {
+    $done = @($state.rows.Values | Where-Object { $_.final }).Count
+    $s = [ordered]@{
+        runId = $runId; shard = $shardNo; box = $machine.box; mode = $mode; phase = $Phase; message = $Message
+        done = $done; planned = $mine.Count; harnessErrors = @($state.rows.Values | Where-Object { $_.final -and $_.outcome -eq 'harness-error' }).Count
+        retried = @($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count
+        current = $Row ? "$($Row.track) $($Row.scenario) $($Row.setup) $($Row.model) #$($Row.trial)" : $null
+        updatedAt = (Get-Date).ToUniversalTime().ToString('o')
+    }
+    $json = $s | ConvertTo-Json -Depth 4
+    Set-Content (Join-Path $runDir 'status.json') $json -Encoding utf8NoBOM
+    if ($box -and $box.PSObject.Properties['controlDir'] -and $box.controlDir -and (Test-Path $box.controlDir)) {
+        $dir = Join-Path $box.controlDir "boxes\$($machine.box)"; New-Item -ItemType Directory -Force $dir | Out-Null
+        Set-Content (Join-Path $dir 'status.json') $json -Encoding utf8NoBOM
+    }
+}
+
+function Wait-ForDesktop {
+    # Trials need a desktop that draws. Pause, don't fail, while it doesn't: a minimized or connected Remote
+    # Desktop window in a release run, a locked screen, a disconnected session that hasn't moved to the console.
+    param($Row)
+    $pausedAt = $null
+    while ($true) {
+        if ($Runner -or $SkipPreflight) { return }
+        $d = Test-DesktopRenders
+        $remoteInRelease = $mode -eq 'release' -and $d.Session -eq 'remote'
+        if ($d.Renders -and -not $remoteInRelease) {
+            if ($pausedAt) { Add-Intervention "Resumed after $([int]((Get-Date) - $pausedAt).TotalMinutes) min paused." }
+            return
+        }
+        $why = $remoteInRelease ? 'A Remote Desktop window is connected. Close it (don''t sign out) so the session moves to the console; the run continues by itself.' : $d.Reason
+        if (-not $pausedAt) { $pausedAt = Get-Date; Add-Intervention "Paused before row $($Row.row): $why" }
+        Write-Status 'paused' $why $Row
+        Start-Sleep -Seconds 30
+    }
+}
+
+function Stop-Run([string]$Reason, [int]$Code) {
+    [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); reason = $Reason } | ConvertTo-Json | Set-Content (Join-Path $runDir 'stopped.json') -Encoding utf8NoBOM
+    Write-Status 'stopped' $Reason $null
+    Write-Line "Stopped: $Reason" Red
+    exit $Code
+}
+
+# --- Trials --------------------------------------------------------------------------------------------------
+$retryPolicy = $config.retry
+$consecutive = 0
+$unhealthyWarned = $false
+Write-Status 'running' 'Starting.' $null
+foreach ($row in $mine) {
+    $key = "$($row.row)"
+    if (-not $state.rows.ContainsKey($key)) { $state.rows[$key] = @{ attempts = 0; reasons = @(); final = $false; outcome = $null } }
+    $rs = $state.rows[$key]
+    if ($rs.final) { continue }
+    if ($rs.attempts -gt @($rs.reasons).Count) {
+        # The last attempt never finished: the runner, the box or this script stopped in the middle of it.
+        $rs.reasons = @($rs.reasons) + 'runner-killed'
+        Add-Intervention "Row $($row.row) attempt $($rs.attempts) was interrupted; running it again."
+    }
+    if (Test-Path (Join-Path $runDir 'stop-request.json')) { Remove-Item (Join-Path $runDir 'stop-request.json'); Stop-Run 'Stopped on request. Start run.ps1 -Resume to continue.' 5 }
+
+    while (-not $rs.final) {
+        Wait-ForDesktop $row
+        if (-not $Runner) {
+            $now = Get-Fingerprint -RepoRoot $repo -WinappExe $winappExe
+            if ($now.hash -ne $fingerprint.hash) {
+                $changed = @($fingerprint.Keys | Where-Object { $_ -ne 'hash' -and (($fingerprint[$_] | ConvertTo-Json -Compress) -ne ($now[$_] | ConvertTo-Json -Compress)) })
+                Stop-Run "Versions changed during the run ($($changed -join ', ')). One run must use one set of versions; start a new run." 6
+            }
+        }
+        $rs.attempts++
+        $attemptDir = Join-Path $runDir "attempts\row-$($row.row)-$($rs.attempts)"
+        if (Test-Path $attemptDir) { Remove-Item $attemptDir -Recurse -Force }
+        New-Item -ItemType Directory -Force $attemptDir | Out-Null
+        Save-State
+        Write-Status 'running' "Row $($row.row), attempt $($rs.attempts)." $row
+        Write-Line "Row $($row.row) [$($row.order)/$($mine.Count)] $($row.track) $($row.scenario) $($row.setup) $($row.model) #$($row.trial)$($row.copy -gt 1 ? " (noise copy $($row.copy))" : '') attempt $($rs.attempts)"
+        $judge = $config.judge.byAgentModel.PSObject.Properties[$row.model]?.Value ?? $config.judge.default
+        $result = if ($Runner) {
+            & $Runner -Row ([pscustomobject]$row) -AttemptDir $attemptDir -Attempt $rs.attempts
+        } elseif ($config.tracks.($row.track).runner -eq 'apps') {
+            Invoke-AppsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -Release $releaseName -Commit $commit -JudgeModel $judge -WinappDir $winappDir
+        } else {
+            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion
+        }
+        $v1 = if ($result -and $result.TrialPath -and (Test-Path $result.TrialPath)) { Get-Content -Raw $result.TrialPath | ConvertFrom-Json -AsHashtable } else { $null }
+        if (-not $v1) {
+            # The runner exited without a trial file (crash, worker exit, kill): a harness error, never a result.
+            $why = ${result}?.TimedOut ? 'runner killed after its time limit' : "no trial file (runner exited $(${result}?.ExitCode))"
+            $v1 = @{ scenario = $row.scenario; model = $row.model; trial = $row.trial; arm = $row.setup; set = 'tuning'; startedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+                outcome = 'harness-error'; passed = $false; error = $why; improvements = @{ met = 0; total = 0 }; checks = @()
+                usage = @{ tokens = @{ input = 0; output = 0; cacheRead = 0 }; nanoAiu = $null; wallClockMs = 0 } }
+        }
+        $judgeHash = $row.track -eq 'app-builds' ? (Get-FileTreeHash -Path (Join-Path $apps 'common\validate-winui.prompt.md') -Root $repo) : $null
+        $v2 = ConvertTo-TrialV2 -Trial $v1 -Plan $plan -Row $row -Attempt $rs.attempts -RetryReasons @($rs.reasons) -Fingerprint $fingerprint -Machine $machine -Categories $categories `
+            -ScenarioVersion (Get-ScenarioVersion -RepoRoot $repo -Track $row.track -Scenario $row.scenario) -ModelReported $null -JudgePromptHash $judgeHash -JudgeNanoAiu $null
+        $v2 | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $attemptDir 'trial.v2.json') -Encoding utf8NoBOM
+
+        $decision = Get-RetryDecision -Outcome $v2.outcome -ErrorText ($v2.Contains('error') ? $v2.error : $null) -Attempt $rs.attempts -MaxRetries $retryPolicy.maxRetriesPerTrial
+        if ($v2.outcome -eq 'harness-error') { $consecutive++ } else { $consecutive = 0 }
+        if ($decision.Retry) {
+            $rs.reasons = @($rs.reasons) + $decision.Reason
+            Write-Line "  harness error ($($decision.Reason)); retrying." Yellow
+        } else {
+            $dest = Join-Path $runDir "trials\$(Get-TrialFileName $row)"
+            New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+            Copy-Item (Join-Path $attemptDir 'trial.v2.json') $dest -Force
+            $rs.final = $true; $rs.outcome = $v2.outcome
+            Write-Line "  $($v2.outcome)$($v2.passed ? ', passed' : '')" ($v2.outcome -eq 'valid' ? 'Green' : 'Yellow')
+        }
+        Save-State
+        $health = Test-RunHealth -Planned $mine.Count -RetriedTrials @($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count -ConsecutiveHarnessErrors $consecutive -Policy $retryPolicy
+        if ($health.Stop -and ($mode -eq 'release' -or $consecutive -ge $retryPolicy.stopAfterConsecutiveHarnessErrors)) { Stop-Run $health.Reason 4 }
+        if ($health.Stop -and -not $unhealthyWarned) { $unhealthyWarned = $true; Add-Intervention "Dev run would stop in release mode: $($health.Reason)" }
+    }
+}
+
+# --- Validate this shard and package it ----------------------------------------------------------------------
+$trialFiles = @(Get-ChildItem (Join-Path $runDir 'trials') -Recurse -Filter *.json -File)
+$trialsRead = @($trialFiles | ForEach-Object { Get-Content -Raw $_.FullName | ConvertFrom-Json })
+$shardPlan = [ordered]@{}; foreach ($k in $plan.Keys) { $shardPlan[$k] = $plan[$k] }; $shardPlan.rows = $mine
+$verdict = Test-RunCompleteness -Plan $shardPlan -Trials $trialsRead -Policy $config.completeness -ShardOnly:($shardCount -gt 1)
+$manifest = [ordered]@{ runId = $runId; release = $releaseName; mode = $mode; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
+$manifest | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'shard-manifest.json') -Encoding utf8NoBOM
+& (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'validate-results.ps1') -Path (Join-Path $runDir 'trials') *> (Join-Path $runDir 'logs\validate.log')
+$schemaOk = $LASTEXITCODE -eq 0
+$outDir = Join-Path $BenchHome 'out'; New-Item -ItemType Directory -Force $outDir | Out-Null
+$zip = Join-Path $outDir "$runId-shard-$shardNo-of-$shardCount.zip"
+$stage = Join-Path $runDir 'package'
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+New-Item -ItemType Directory -Force $stage | Out-Null
+Copy-Item (Join-Path $runDir 'trials') $stage -Recurse
+foreach ($f in 'plan.json', 'shard-manifest.json', 'preflight.json', 'interventions.log') { if (Test-Path (Join-Path $runDir $f)) { Copy-Item (Join-Path $runDir $f) $stage } }
+Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+if ($box -and $box.PSObject.Properties['controlDir'] -and $box.controlDir -and (Test-Path $box.controlDir)) {
+    $outbox = Join-Path $box.controlDir 'outbox'; New-Item -ItemType Directory -Force $outbox | Out-Null
+    Copy-Item $zip $outbox -Force
+}
+[ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); zip = $zip; verdict = $verdict.verdict } | ConvertTo-Json | Set-Content (Join-Path $runDir 'finished.json') -Encoding utf8NoBOM
+Write-Status 'done' "Finished: $($verdict.verdict). Zip: $zip" $null
+Write-Line "Shard $shardNo of $shardCount finished: $($verdict.planned) planned, $($verdict.valid) valid, $($verdict.agentFailures) agent failures, $($verdict.harnessErrors) harness errors, $($verdict.missing) missing." White
+if (-not $schemaOk) { Write-Line "Some trial files failed schema checks; see $runDir\logs\validate.log." Red }
+foreach ($p in $verdict.problems) { Write-Host "  - $p" -ForegroundColor Yellow }
+Write-Line "Zip: $zip" White
+exit (($verdict.verdict -eq 'complete' -and $schemaOk) ? 0 : 1)

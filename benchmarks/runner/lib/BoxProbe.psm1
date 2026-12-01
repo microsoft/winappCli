@@ -1,0 +1,204 @@
+#Requires -Version 7.4
+<#
+  Read-only probes of the box a run uses: version fingerprint, scenario versions, the interactive desktop,
+  disk and leftover processes. run.ps1 uses them for preflight and before every trial. Each probe that runs a
+  program takes an -Invoker scriptblock so tests can replace it.
+#>
+Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'RunPlan.psm1')
+
+$script:DefaultInvoker = { param([string]$File, [string[]]$Arguments) $out = & $File @Arguments 2>$null; [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = @($out) } }
+
+function Get-FileTreeHash {
+    # SHA-256 over every file's relative path and content, in a fixed order. Same files, same hash, on any box.
+    param([Parameter(Mandatory)][string[]]$Path, [Parameter(Mandatory)][string]$Root)
+    $lines = foreach ($p in $Path) {
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        Get-ChildItem -LiteralPath $p -Recurse -File -Force | Where-Object { $_.FullName -notmatch '[\\/](node_modules|bin|obj|\.vs)[\\/]' } | ForEach-Object {
+            $rel = [System.IO.Path]::GetRelativePath($Root, $_.FullName).Replace('\', '/')
+            $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
+            # Text files are hashed with LF line endings, so a checkout with CRLF gives the same hash.
+            if ($bytes -notcontains 0) { $bytes = [System.Text.Encoding]::UTF8.GetBytes((([System.Text.Encoding]::UTF8.GetString($bytes)) -replace "`r`n", "`n")) }
+            "$rel $([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)))"
+        }
+    }
+    return Get-Sha256Text (($lines | Sort-Object { $_ } -CaseSensitive) -join "`n")
+}
+
+function Get-ScenarioVersion {
+    param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][string]$Track, [Parameter(Mandatory)][string]$Scenario)
+    $bench = Join-Path $RepoRoot 'benchmarks'
+    $paths = @(switch ($Track) {
+        'app-builds' { @((Join-Path $bench "apps\scenarios\$Scenario"), (Join-Path $bench 'apps\common')) }
+        'skill-scenarios' { @((Join-Path $bench "tasks\tasks\$Scenario")) }
+        default { throw "Unknown track $Track" }
+    })
+    if (-not (Test-Path -LiteralPath $paths[0])) { throw "Scenario folder not found: $($paths[0])" }
+    return Get-FileTreeHash -Path $paths -Root $RepoRoot
+}
+
+function Get-SkillsHash {
+    # Hash of every skill name and description the agent can see, so a description change shows up even
+    # when the commit is the same.
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $lines = foreach ($dir in 'plugins\winapp\skills', 'plugins\winui\agent-plugin\skills') {
+        foreach ($f in Get-ChildItem (Join-Path $RepoRoot $dir) -Recurse -Filter SKILL.md -ErrorAction SilentlyContinue) {
+            $text = (Get-Content -Raw $f.FullName) -replace "`r`n", "`n"
+            if ($text -match '(?s)^---\n(.*?)\n---') {
+                $front = $Matches[1]
+                $name = if ($front -match '(?m)^name:\s*(.+)$') { $Matches[1].Trim() } else { $f.Directory.Name }
+                $desc = if ($front -match '(?m)^description:\s*(.+)$') { $Matches[1].Trim() } else { '' }
+                "$name`t$desc"
+            }
+        }
+    }
+    return Get-Sha256Text (($lines | Sort-Object -CaseSensitive) -join "`n")
+}
+
+function Get-PinnedCopilotVersion {
+    # The Copilot CLI version both tracks use: the one benchmarks\apps\package-lock.json pins.
+    param([Parameter(Mandatory)][string]$RepoRoot)
+    $lock = Get-Content -Raw (Join-Path $RepoRoot 'benchmarks\apps\package-lock.json') | ConvertFrom-Json -AsHashtable
+    return $lock['packages']['node_modules/@github/copilot']['version']
+}
+
+function Get-Fingerprint {
+    <#
+      Every version a trial depends on, and a hash over them. run.ps1 computes it at preflight and again before
+      each trial; if the hash changes, the run stops, because one run must use one set of versions.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$WinappExe,
+        [scriptblock]$Invoker = $script:DefaultInvoker
+    )
+    $first = { param($r) if ($r.ExitCode -eq 0 -and $r.Output) { "$(@($r.Output | Where-Object { "$_".Trim() })[-1])".Trim() } else { $null } }
+    $commit = & $first (& $Invoker 'git' @('-C', $RepoRoot, 'rev-parse', 'HEAD'))
+    $msbuild = $null
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (Test-Path $vswhere) { $msbuild = & $first (& $Invoker $vswhere @('-latest', '-products', '*', '-requires', 'Microsoft.Component.MSBuild', '-property', 'catalog_productDisplayVersion')) }
+    $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
+    $fp = [ordered]@{
+        hash          = $null
+        winappCommit  = $commit
+        winappVersion = & $first (& $Invoker $WinappExe @('--version'))
+        plugins       = [ordered]@{ winapp = $commit; winui = $commit }
+        skillsHash    = Get-SkillsHash -RepoRoot $RepoRoot
+        copilotCli    = Get-PinnedCopilotVersion -RepoRoot $RepoRoot
+        harness       = $commit
+        os            = $cv ? "10.0.$($cv.CurrentBuild).$($cv.UBR)" : $null
+        dotnetSdk     = & $first (& $Invoker 'dotnet' @('--version'))
+        msbuild       = $msbuild
+        # Apps choose their Windows App SDK version when the agent creates them, so it is recorded per app,
+        # not pinned per run.
+        windowsAppSdk = $null
+    }
+    $copy = [ordered]@{}; foreach ($k in $fp.Keys) { if ($k -ne 'hash') { $copy[$k] = $fp[$k] } }
+    $fp.hash = Get-Sha256Text ($copy | ConvertTo-Json -Depth 5 -Compress)
+    return $fp
+}
+
+$script:NativeLoaded = $false
+function Initialize-Native {
+    if ($script:NativeLoaded) { return }
+    Add-Type -ErrorAction Stop -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WinappBenchNative {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("kernel32.dll")] public static extern bool ProcessIdToSessionId(uint pid, out uint session);
+    [DllImport("wtsapi32.dll", SetLastError = true)] public static extern bool WTSQuerySessionInformation(IntPtr server, uint session, int infoClass, out IntPtr buffer, out uint bytes);
+    [DllImport("wtsapi32.dll")] public static extern void WTSFreeMemory(IntPtr memory);
+    [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
+    public static int ClientProtocol(uint session) {
+        IntPtr buf; uint bytes;
+        if (!WTSQuerySessionInformation(IntPtr.Zero, session, 16, out buf, out bytes)) return -1;
+        try { return Marshal.ReadInt16(buf); } finally { WTSFreeMemory(buf); }
+    }
+    public static int ConnectState(uint session) {
+        IntPtr buf; uint bytes;
+        if (!WTSQuerySessionInformation(IntPtr.Zero, session, 8, out buf, out bytes)) return -1;
+        try { return Marshal.ReadInt32(buf); } finally { WTSFreeMemory(buf); }
+    }
+}
+'@
+    $script:NativeLoaded = $true
+}
+
+function Get-SessionState {
+    # Where this process's desktop is shown: console (on the box itself), remote (a Remote Desktop window), or
+    # disconnected (nobody is attached, so nothing renders).
+    Initialize-Native
+    [uint32]$sid = 0
+    [void][WinappBenchNative]::ProcessIdToSessionId([uint32]$PID, [ref]$sid)
+    $console = [WinappBenchNative]::WTSGetActiveConsoleSessionId()
+    $state = [WinappBenchNative]::ConnectState($sid)   # 0 active, 1 connected, 4 disconnected
+    $kind = if ($state -eq 4) { 'disconnected' } elseif ($sid -eq $console) { 'console' } elseif ([WinappBenchNative]::ClientProtocol($sid) -eq 2) { 'remote' } else { 'unknown' }
+    return [pscustomobject]@{ SessionId = $sid; Kind = $kind; ConnectState = $state }
+}
+
+function Test-DesktopRenders {
+    <#
+      True only when the desktop really draws: shows a small window of a random color for a moment and reads
+      the color back from the screen. A locked desktop, a disconnected session or a minimized Remote Desktop
+      window fails this even though programs keep running.
+    #>
+    param([scriptblock]$Session = { Get-SessionState })
+    $s = & $Session
+    if ($s.Kind -eq 'disconnected') { return [pscustomobject]@{ Renders = $false; Session = $s.Kind; Reason = 'The session is disconnected, so nothing is drawn.' } }
+    Initialize-Native
+    if ([WinappBenchNative]::GetForegroundWindow() -eq [IntPtr]::Zero) { return [pscustomobject]@{ Renders = $false; Session = $s.Kind; Reason = 'No window has the foreground (locked desktop or secure desktop).' } }
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $rand = [System.Random]::new()
+    $want = [System.Drawing.Color]::FromArgb(255, $rand.Next(30, 225), $rand.Next(30, 225), $rand.Next(30, 225))
+    $form = [System.Windows.Forms.Form]::new()
+    try {
+        $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.TopMost = $true; $form.StartPosition = 'Manual'
+        $form.BackColor = $want; $form.Size = [System.Drawing.Size]::new(40, 40); $form.Location = [System.Drawing.Point]::new(10, 10)
+        $form.Show(); $form.Activate()
+        $deadline = [DateTime]::UtcNow.AddSeconds(3); $got = $null
+        while ([DateTime]::UtcNow -lt $deadline) {
+            [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100
+            $bmp = [System.Drawing.Bitmap]::new(1, 1)
+            try {
+                $g = [System.Drawing.Graphics]::FromImage($bmp)
+                try { $g.CopyFromScreen(30, 30, 0, 0, [System.Drawing.Size]::new(1, 1)); $got = $bmp.GetPixel(0, 0) } catch { $got = $null } finally { $g.Dispose() }
+            } finally { $bmp.Dispose() }
+            if ($got -and [Math]::Abs($got.R - $want.R) -le 8 -and [Math]::Abs($got.G - $want.G) -le 8 -and [Math]::Abs($got.B - $want.B) -le 8) {
+                return [pscustomobject]@{ Renders = $true; Session = $s.Kind; Reason = $null }
+            }
+        }
+        $seen = $got ? "($($got.R),$($got.G),$($got.B))" : 'nothing'
+        return [pscustomobject]@{ Renders = $false; Session = $s.Kind; Reason = "The screen showed $seen instead of a test window (minimized Remote Desktop window or locked desktop?)." }
+    } finally { $form.Close(); $form.Dispose() }
+}
+
+function Get-FreeDiskGb {
+    param([string]$Path = $env:SystemDrive)
+    $drive = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot((Resolve-Path $Path).Path))
+    return [Math]::Round($drive.AvailableFreeSpace / 1GB, 1)
+}
+
+function Get-LeftoverBenchmarkProcesses {
+    # Benchmark processes from an earlier run that would compete with this one: headless app runs and sandboxes.
+    param([int[]]$Except = @($PID))
+    @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+            $_.ProcessId -notin $Except -and (
+                ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'headless\.ts') -or
+                ($_.Name -match '^(WindowsSandbox|WindowsSandboxRemoteSession)\.exe$') -or
+                ($_.Name -eq 'pwsh.exe' -and $_.CommandLine -match 'benchmarks[\\/]+tasks[\\/]+run\.ps1'))
+        } | ForEach-Object { "$($_.Name) (pid $($_.ProcessId))" })
+}
+
+function Test-ModelAnswers {
+    # One tiny request per model, with the pinned Copilot CLI, to prove sign-in and model access before credits are spent.
+    param([Parameter(Mandatory)][string]$CopilotExe, [Parameter(Mandatory)][string[]]$Model, [scriptblock]$Invoker = $script:DefaultInvoker)
+    foreach ($m in $Model) {
+        $r = & $Invoker $CopilotExe @('-p', 'Reply with the single word OK.', '--model', $m, '--no-color')
+        $text = ($r.Output -join "`n")
+        [pscustomobject]@{ Model = $m; Ok = ($r.ExitCode -eq 0 -and $text -match '\bOK\b'); Detail = ($r.ExitCode -eq 0 ? $null : "exit $($r.ExitCode): $($text.Substring(0, [Math]::Min(200, $text.Length)))") }
+    }
+}
+
+Export-ModuleMember -Function Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
+Get-FreeDiskGb, Get-LeftoverBenchmarkProcesses, Test-ModelAnswers

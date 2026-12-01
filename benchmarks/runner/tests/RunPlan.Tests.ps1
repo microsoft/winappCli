@@ -173,7 +173,7 @@ Describe 'Test-RunCompleteness' {
         $m.problems -join ' ' | Should -Match 'harness error'
     }
 
-    It 'refuses a run where a cell has fewer than 2 valid trials' {
+    It 'refuses a run where a cell has fewer than 2 measured trials' {
         $cell = @($P.rows | Where-Object { $_.copy -eq 1 -and $_.scenario -eq 'ai-journal' -and $_.setup -eq 'barebones' -and $_.model -eq 'gpt-6.1-sol' })
         $rowsToBreak = @($cell[0].row, $cell[1].row)
         $bad = @($P.rows | ForEach-Object { New-V2Trial $P $_ -Outcome ($_.row -in $rowsToBreak ? 'harness-error' : 'valid') })
