@@ -54,7 +54,7 @@ Fix IL/CsWinRT warnings rather than suppressing them. See `winui-packaging`'s `r
 
 ### Run Unpackaged (Opt-In Only)
 
-**Packaged is the default.** Run unpackaged only when the user asks or for targeted debugging, never as a silent launch workaround.
+**Packaged is the default.** Run unpackaged only when the user explicitly asks, including for a debugging experiment, never as a silent launch workaround.
 
 Set `<WindowsPackageType>None</WindowsPackageType>` in the `.csproj`, keep `Package.appxmanifest`, then run attached as in **Diagnosing Crashes**:
 ```powershell
