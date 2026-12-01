@@ -1293,8 +1293,22 @@ struct ResourceTreeService : TextTreeService {
         const HRESULT hr=TextTreeService::GetPropertyValuesChain(handle,sc,sources,pc,values);
         if(SUCCEEDED(hr) && !local) (*values)[0].PropertyChainIndex=1;
         if(SUCCEEDED(hr) && bound) (*values)[0].MetadataBits=static_cast<MetadataBit>(static_cast<long long>((*values)[0].MetadataBits)|0x10);
+        // An animation shows its own value; the element's local value (the text) sits under it, overridden.
+        if(SUCCEEDED(hr) && animated){
+            auto* v=*values;
+            (*sources)[1].Source=static_cast<BaseValueSource>(12);
+            SysFreeString(v[0].Value); v[0].Value=SysAllocString(L"Animated");
+            SysFreeString(v[0].ValueType); v[0].ValueType=SysAllocString(L"Windows.Foundation.String");
+            v[0].MetadataBits=None; v[0].PropertyChainIndex=1;
+            if(local && !text.text.empty()){
+                SysFreeString(v[1].Value); v[1].Value=SysAllocString(text.text.c_str());
+                SysFreeString(v[1].ValueType); v[1].ValueType=SysAllocString(L"Windows.Foundation.String");
+                v[1].Index=0; v[1].Overridden=true; v[1].PropertyChainIndex=0; v[1].MetadataBits=None;
+            }
+        }
         return hr;
     }
+    bool animated = false;
     HRESULT STDMETHODCALLTYPE ResolveResource(InstanceHandle,LPCWSTR key,ResourceType,unsigned int) override {
         resolved.push_back(key);
         if(std::wstring(key)==L"Missing"){
@@ -1367,6 +1381,20 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
     check(again.Find(L"error") && tree.local && diagnostics.text.text==L"from Greeting" &&
         tree.resolved==std::vector<std::wstring>{L"Missing",L"Greeting"},
         "a failed key after an earlier assignment re-assigns that earlier key, not its resolved value");
+    {
+        // A missing key on a property an animation is showing puts back the element's own value under it.
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        const std::wstring saved=diagnostics.text.text;
+        diagnostics.text.text=L"Hello"; tree.local=true; tree.animated=true;
+        auto animated=assign(L"\"handle\":\""+handle+L"\"",L"Missing");
+        const DevToolsJson* data=animated.Find(L"error") ? animated.Find(L"error")->Find(L"data") : nullptr;
+        check(data && data->GetString(L"token")==L"resource-not-found" && data->GetBool(L"restored",false) &&
+            tree.local && diagnostics.text.text==L"Hello",
+            "a missing key on an animated property puts back the value under the animation instead of clearing it");
+        tree.animated=false; diagnostics.text.text=saved; tree.local=true;
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        assign(L"\"handle\":\""+handle+L"\"",L"Greeting");
+    }
     auto chained=assign(L"\"handle\":\""+handle+L"\"",L"Other");
     const DevToolsJson* chainedList=chained.Find(L"result") ? chained.Find(L"result")->Find(L"undo") : nullptr;
     const DevToolsJson* chainedUndo=chainedList && chainedList->type==DevToolsJsonType::Array && chainedList->arr.size()==1 ? &chainedList->arr[0] : nullptr;
@@ -1551,11 +1579,26 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
     check(token(refused)==L"binding-unavailable" && refused.Find(L"error")->GetInt(L"code",0)==DevToolsErr::CapabilityUnsupported &&
         refused.Find(L"error")->GetString(L"message").find(L"refused the binding")!=std::wstring::npos && diagnostics.text.text==L"Hello",
         "a binding the runtime would not install is reported as an error that says why");
-    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"old\",\"setFailed\":true}";
-    auto kept=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
-    check(token(kept)==L"binding-unavailable" && !kept.Find(L"result") &&
-        kept.Find(L"error")->GetString(L"message").find(L"kept the existing one")!=std::wstring::npos && diagnostics.text.text==L"Hello",
-        "a binding the runtime refused while the old binding stays is an error, not a reported success");
+    // The property may have changed without ending in the new binding: put back what was there.
+    g_bindingInstallFake=[&](InstanceHandle,const std::wstring& path){ diagnostics.text.text=L"bound "+path; };
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"x\",\"uncertain\":\"the XAML runtime reported an error while setting it\"}";
+    auto uncertain=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
+    check(token(uncertain)==L"binding-unavailable" && !uncertain.Find(L"result") &&
+        uncertain.Find(L"error")->Find(L"data")->GetBool(L"restored",false) && diagnostics.text.text==L"Hello" &&
+        uncertain.Find(L"error")->GetString(L"message").find(L"Nothing was changed")==std::wstring::npos,
+        "an install that errored but may have changed the property puts the previous value back and says so");
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"False\",\"after\":\"\",\"uncertain\":\"the property did not show a binding afterwards\"}";
+    auto vanished=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
+    check(token(vanished)==L"binding-unavailable" && vanished.Find(L"error")->Find(L"data")->GetBool(L"restored",false) &&
+        diagnostics.text.text==L"Hello",
+        "and so does a set that succeeded but left no binding to read back");
+    tree.bound=true;
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"x\",\"uncertain\":\"the XAML runtime reported an error while setting it\"}";
+    auto either=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
+    check(token(either)==L"binding-unavailable" && !either.Find(L"error")->Find(L"data")->GetBool(L"restored",true) &&
+        either.Find(L"error")->GetString(L"message").find(L"may show either binding")!=std::wstring::npos,
+        "without a saved copy of an app binding, it says the property may show either binding instead of claiming no change");
+    tree.bound=false; diagnostics.text.text=L"Hello"; tree.local=true; g_bindingInstallFake=nullptr;
 
     // A bound property with no saved copy of its binding (no agent): only a key the inspector can see is tried.
     tree.bound=true; tree.resolved.clear();
