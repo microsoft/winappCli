@@ -136,7 +136,9 @@ conversation context.
 
 **Never cut** in-scope security issues, data loss, crashes, wrong output, or
 broken installs — this removes polish and speculation, not
-defects. A defect behind the likelihood bar in `dimensions/_shared-contract.md`
+defects. Never cut a `Needs discussion:` finding either; ask it as a question in
+`Decision`, with the smaller version. A defect behind the likelihood bar in
+`dimensions/_shared-contract.md`
 (two or more unusual conditions) is at most medium: report it as a follow-up,
 not a fix. A security finding is in scope only if it names a realistic attacker
 and what they gain under the threat model in `dimensions/security.md`; cut the

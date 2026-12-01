@@ -89,11 +89,13 @@ Example:
 
 ### Building a change
 
-Fix the problem the issue describes with the smallest change that solves it.
+Fix the user-visible problem in the linked issue with the smallest change that
+solves it. Judge against that problem, not against how the task or kickoff asks
+you to build it.
 
-- Don't add a command, flag, option, enum value, config key, or `--json` field
-  unless the issue or the user asks for it. If you think the fix needs one,
-  ask first.
+- Don't add a command, flag, option, enum value, config key, `--json` field,
+  network lookup, or new service unless the problem needs it. If the task asks
+  for more, ask the human first and say what the smaller version would be.
 - When the issue lists alternatives, pick the smallest one that solves it.
 
 Example: "a second `winapp package --generate-cert` fails with Access is
