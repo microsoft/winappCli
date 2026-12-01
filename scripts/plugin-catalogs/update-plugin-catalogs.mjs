@@ -12,8 +12,8 @@
 //   --base-ref <target>=<ref>  Dry run only: edit the catalogs as of <ref> instead of main.
 //   --out <dir>                Where to write before/after files and PR bodies.
 //
-// Reads GH_TOKEN (or GITHUB_TOKEN). A real run needs a classic token with the public_repo scope
-// from the account that owns the forks the PRs come from.
+// Reads GH_TOKEN (or GITHUB_TOKEN). A real run needs a classic token with the public_repo and
+// workflow scopes from the account that owns the forks the PRs come from.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
@@ -148,7 +148,10 @@ async function prepareFork(gh, upstream, login) {
   try {
     await gh('POST', `repos/${fork}/merge-upstream`, { body: { branch: 'main' } });
   } catch (error) {
-    throw new Error(`Could not sync ${fork} main with ${upstream}. Reset the fork's main to upstream, then rerun. ${error.message}`);
+    const fix = /workflow` scope/.test(error.message)
+      ? "Upstream changed a workflow file, so PLUGIN_CATALOG_PR_TOKEN needs the workflow scope as well as public_repo. Replace the secret, then rerun."
+      : "Reset the fork's main to upstream, then rerun.";
+    throw new Error(`Could not sync ${fork} main with ${upstream}. ${fix} ${error.message}`);
   }
   return fork;
 }

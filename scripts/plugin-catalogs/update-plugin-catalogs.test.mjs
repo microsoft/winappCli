@@ -56,7 +56,7 @@ beforeEach(() => {
     const route = routes.find(([method, pattern]) => method === call.method && pattern.test(path));
     if (!route) throw new Error(`Unexpected request: ${call.method} ${path}`);
     const result = route[2](call);
-    const status = typeof result === 'number' ? result : 200;
+    const status = typeof result === 'number' ? result : result?.status ?? 200;
     const text = typeof result === 'string' ? result : JSON.stringify(typeof result === 'number' ? { message: 'error' } : result ?? {});
     return { ok: status < 400, status, text: async () => text, json: async () => JSON.parse(text) };
   };
@@ -139,4 +139,18 @@ test('waits for a new fork to have its main branch before syncing it', async () 
   const paths = calls.map(c => `${c.method} ${c.path}`);
   assert.ok(paths.indexOf('POST repos/catalog-bot/win-dev-skills/merge-upstream') > paths.lastIndexOf('GET repos/catalog-bot/win-dev-skills/git/ref/heads/main'));
   assert.equal(mainLookups, 3);
+});
+test('names the missing workflow scope when syncing the fork is refused', async () => {
+  serve([
+    ['POST', /^repos\/catalog-bot\/win-dev-skills\/merge-upstream$/, () => ({
+      status: 422,
+      message: 'refusing to allow a Personal Access Token to create or update workflow `.github/workflows/stale.yml` without `workflow` scope',
+    })],
+  ]);
+
+  const [result] = await run(args([]), env, quiet);
+
+  assert.equal(result.status, 'failed');
+  assert.match(result.reason, /needs the workflow scope as well as public_repo/);
+  assert.doesNotMatch(result.reason, /Reset the fork/);
 });

@@ -104,12 +104,14 @@ fixing a failed run, run the workflow with `-f dry_run=false`.
 We can't push branches to either catalog repo, so the PRs come from forks owned by the account
 behind a token:
 
-1. Pick a bot account, for example the one behind the release pipeline's `GITHUB_TOKEN_2`, which
-   already owns the WinGet and docs forks. It needs no access to either catalog repo, and it must
-   sign the Microsoft CLA on its first win-dev-skills PR.
-2. On that account, create a classic personal access token with only the `public_repo` scope. A
-   fine-grained token or a GitHub App can't open a PR in a repo owned by another organization. If
-   the account is a microsoft org member, authorize the token for SSO.
+1. Pick a bot account that owns nothing but these forks. It needs no access to either catalog
+   repo, and it must sign the Microsoft CLA on its first win-dev-skills PR.
+2. On that account, create a classic personal access token with the `public_repo` and `workflow`
+   scopes. Syncing a fork copies upstream changes to `.github/workflows`, which GitHub refuses
+   without `workflow`. That scope also lets the token change workflows in any repo the account can
+   push to, which is why the account should own nothing else. A fine-grained token or a GitHub App
+   can't open a PR in a repo owned by another organization. If the account is a microsoft org
+   member, authorize the token for SSO.
 3. A repo admin stores it as an Actions secret:
    `gh secret set PLUGIN_CATALOG_PR_TOKEN -R microsoft/winappCli`.
 
