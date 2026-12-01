@@ -261,5 +261,36 @@ function Stop-DesktopSampler {
     $idle = @($s | ForEach-Object { $_.idleSeconds } | Where-Object { $null -ne $_ })
     return [pscustomobject]@{ samples = $s.Count; maxIdleSeconds = ($idle ? ($idle | Measure-Object -Maximum).Maximum : $null); lockedSamples = @($s | Where-Object locked).Count }
 }
-Export-ModuleMember -Function Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
+function Reset-RunEnvironment {
+    <#
+      Starts a run from the environment a fresh sign-in gets (the machine and user variables in the registry), not
+      whatever the starting shell carried. An agent's shell carries its own git (GIT_EXEC_PATH, credential helpers),
+      GitHub tokens and Copilot feature flags; trials must never inherit those. Returns the names it removed.
+    #>
+    param([string[]]$Keep = @('WINAPP_BENCH_*', 'FAKE_RUNNER_*', 'SOAK_*', 'BENCH_*'))
+    $standard = @('ALLUSERSPROFILE', 'APPDATA', 'CommonProgramFiles', 'CommonProgramFiles(x86)', 'CommonProgramW6432', 'CommonProgramFiles(Arm)', 'ProgramFiles(Arm)', 'COMPUTERNAME', 'ComSpec',
+        'HOMEDRIVE', 'HOMEPATH', 'LOCALAPPDATA', 'LOGONSERVER', 'NUMBER_OF_PROCESSORS', 'OS', 'PATHEXT', 'PROCESSOR_ARCHITECTURE',
+        'PROCESSOR_IDENTIFIER', 'PROCESSOR_LEVEL', 'PROCESSOR_REVISION', 'ProgramData', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432',
+        'PSModulePath', 'PUBLIC', 'SESSIONNAME', 'SystemDrive', 'SystemRoot', 'TEMP', 'TMP', 'USERDNSDOMAIN', 'USERDOMAIN',
+        'USERDOMAIN_ROAMINGPROFILE', 'USERNAME', 'USERPROFILE', 'windir', 'OneDrive', 'OneDriveCommercial', 'OneDriveConsumer',
+        'DriverData', 'PSExecutionPolicyPreference', 'POWERSHELL_DISTRIBUTION_CHANNEL', 'POWERSHELL_TELEMETRY_OPTOUT', 'PATH')
+    $registry = @{}
+    foreach ($scope in 'Machine', 'User') {
+        foreach ($e in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) { $registry[[string]$e.Key] = [Environment]::ExpandEnvironmentVariables([string]$e.Value) }
+    }
+    $removed = [System.Collections.Generic.List[string]]::new()
+    foreach ($e in @([Environment]::GetEnvironmentVariables('Process').GetEnumerator())) {
+        $name = [string]$e.Key
+        if ($registry.ContainsKey($name) -or $name -in $standard) { continue }
+        if (@($Keep | Where-Object { $name -like $_ })) { continue }
+        [Environment]::SetEnvironmentVariable($name, $null); $removed.Add($name)
+    }
+    # Variables the registry defines go back to their registry values (an agent may have changed them).
+    foreach ($name in @($registry.Keys)) { if ($name -ne 'PATH' -and $name -ne 'Path') { [Environment]::SetEnvironmentVariable($name, $registry[$name]) } }
+    $machinePath = [Environment]::ExpandEnvironmentVariables([string][Environment]::GetEnvironmentVariable('Path', 'Machine'))
+    $userPath = [Environment]::ExpandEnvironmentVariables([string][Environment]::GetEnvironmentVariable('Path', 'User'))
+    $env:PATH = (@($machinePath -split ';') + @($userPath -split ';') + @($PSHOME) | Where-Object { $_ } | Select-Object -Unique) -join ';'
+    return @($removed | Sort-Object)
+}
+Export-ModuleMember -Function Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
 Get-FreeDiskGb, Get-LeftoverBenchmarkProcesses, Test-ModelAnswers

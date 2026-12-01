@@ -2880,15 +2880,23 @@ export function extractRequirementResults(
 ): StructuredReqResult[] {
   const results: StructuredReqResult[] = [];
 
-  // New format: requirements object keyed by number
-  if (validation.requirements && typeof validation.requirements === "object" && !Array.isArray(validation.requirements)) {
-    for (const [key, val] of Object.entries(validation.requirements)) {
-      const id = parseInt(key, 10);
+  // New format: requirements keyed by number. Judges also write the keys as "R1" or "req-1", or a list of
+  // { id, status } entries; read those the same way instead of dropping every ruling.
+  const reqs = validation.requirements;
+  const entries: Array<[string, unknown]> | null = Array.isArray(reqs)
+    ? (reqs.some((r) => r && typeof r === "object" && ("id" in r || "requirement" in r || "number" in r))
+      ? reqs.map((r: any, i: number) => [String(r?.id ?? r?.requirement ?? r?.number ?? i + 1), r])
+      : null)
+    : reqs && typeof reqs === "object" ? Object.entries(reqs) : null;
+  if (entries) {
+    for (const [key, val] of entries) {
+      const m = /(\d+)\s*$/.exec(String(key).trim());
+      const id = m ? parseInt(m[1], 10) : NaN;
       if (isNaN(id)) continue;
       const v = val as Record<string, any>;
       // The judge is asked for exactly pass or fail; anything else it wrote is not a pass.
-      const status = v.status === "pass" ? "pass" : v.status === "not-run" ? "not-run" : "fail";
-      const reason = v.reason || "";
+      const status = v?.status === "pass" ? "pass" : v?.status === "not-run" ? "not-run" : "fail";
+      const reason = v?.reason || "";
       const text = (id >= 1 && id <= scenarioRequirements.length)
         ? scenarioRequirements[id - 1]
         : `Requirement ${id}`;

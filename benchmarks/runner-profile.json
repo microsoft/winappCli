@@ -1,5 +1,5 @@
 {
-  "$comment": "The machine a release run must use. setup-runner.ps1 and run.ps1 compare each box with this file: release mode refuses a mismatch, dev mode warns. Values come from the boxes' Azure Instance Metadata (Dec 1, 2026). The CPU model is recorded in every trial but not compared: Azure places one VM size on different CPU generations (boxes 1 and 3 have a Xeon Platinum 8370C and an 8573C). A new image version needs a pull request that adds it to allowedVersions. pins.dotnetSdks is the exact SDK set in the benchmark's own .NET install (C:\\winapp-bench\\dotnet), used for every trial whatever the image ships: 10.0.404, as in run 3 (10.0.403 and 10.0.404, every app net10.0, no 11.x).",
+  "$comment": "The machine a release run must use. setup-runner.ps1 and run.ps1 compare each box with this file: release mode refuses a mismatch, dev mode warns. Values come from the boxes' Azure Instance Metadata (Dec 1, 2026). The CPU model is recorded in every trial but not compared: Azure places one VM size on different CPU generations (boxes 1 and 3 have a Xeon Platinum 8370C and an 8573C). A new image version needs a pull request that adds it to allowedVersions. pins.dotnetSdks is the exact SDK set in the benchmark's own .NET install (C:\\winapp-bench\\dotnet), used for every trial whatever the image ships: 10.0.404, as in run 3 (10.0.403 and 10.0.404, every app net10.0, no 11.x). pins.copilotCli is the Copilot CLI every trial runs: the harness's own copy (benchmarks\\apps\\package.json must match), with auto-update off so a newer CLI on the box never takes over.",
   "arch": "x64",
   "cores": 32,
   "memoryGb": 128,
@@ -7,5 +7,5 @@
   "vmSize": "Standard_D32s_v5",
   "devBox": { "project": "WinDevelopment", "devCenter": null, "endpoint": null },
   "image": { "name": "windows-baseimage-prod", "allowedVersions": ["2026.1129.0"] },
-  "pins": { "copilotCli": null, "dotnetSdks": ["10.0.404"], "node": null, "pwsh": null, "git": null }
+  "pins": { "copilotCli": "1.0.96", "dotnetSdks": ["10.0.404"], "node": null, "pwsh": null, "git": null }
 }

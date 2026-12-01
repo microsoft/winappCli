@@ -160,7 +160,16 @@ async function resolveRepoInner(spec: RepoRef, opts: { force?: boolean }, cacheD
     safeRm(cacheDir);
   }
 
+  // A clone that failed partway leaves a .git with no usable HEAD (or the wrong commit), which would
+  // fail every later trial. Start that cache over.
+  if (existsSync(join(cacheDir, ".git"))) {
+    const h = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], cacheDir);
+    const sha = h.stdout.trim().toLowerCase();
+    if (h.code !== 0 || !sha || (looksLikeSha(spec.ref) && !sha.startsWith(spec.ref.toLowerCase()))) safeRm(cacheDir);
+  }
+
   if (!existsSync(cacheDir) || !existsSync(join(cacheDir, ".git"))) {
+    try {
     mkdirSync(getCacheRoot(), { recursive: true });
     // For SHAs we need full history (or at least the commit) — partial clone + fetch by SHA.
     if (looksLikeSha(spec.ref)) {
@@ -193,6 +202,10 @@ async function resolveRepoInner(spec: RepoRef, opts: { force?: boolean }, cacheD
         const co = await git(["checkout", "--quiet", `refs/bench/${sanitizeRef(spec.ref)}`], cacheDir);
         if (co.code !== 0) throw new Error(`git checkout ${spec.ref} failed: ${co.stderr}`);
       }
+    }
+    } catch (e) {
+      if (existsSync(cacheDir)) safeRm(cacheDir);
+      throw e;
     }
     refreshed = true;
   } else if (!(await isImmutableRef(cacheDir, spec.ref))) {

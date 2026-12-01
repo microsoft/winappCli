@@ -44,6 +44,9 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Import-Module (Join-Path $PSScriptRoot 'runner\lib\RunPlan.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'runner\lib\BoxProbe.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'runner\lib\TrackRunners.psm1') -Force
+# Trials start from a fresh sign-in's environment, never the starting shell's (an agent shell carries its own git,
+# GitHub tokens and Copilot feature flags).
+$inheritedRemoved = @(Reset-RunEnvironment)
 $devBoxModule = Join-Path $PSScriptRoot 'runner\lib\DevBox.psm1'
 $haveDevBox = Test-Path $devBoxModule
 if ($haveDevBox) { Import-Module $devBoxModule -Force }
@@ -87,6 +90,7 @@ $commit = $harnessCommit
 $problems = [System.Collections.Generic.List[string]]::new()
 $warnings = [System.Collections.Generic.List[string]]::new()
 $allWarnings = [System.Collections.Generic.List[string]]::new()
+if ($inheritedRemoved) { $warnings.Add("Ignored $($inheritedRemoved.Count) variable(s) the starting shell carried ($(($inheritedRemoved | Select-Object -First 8) -join ', ')$($inheritedRemoved.Count -gt 8 ? ', ...' : '')); trials use a fresh sign-in's environment.") }
 $refuse = { param($m) if ($mode -eq 'release') { $problems.Add($m) } else { $warnings.Add($m) } }
 function Exit-IfRefused {
     foreach ($w in $warnings) { Write-Line "Warning: $w" Yellow }

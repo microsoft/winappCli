@@ -657,7 +657,6 @@ function Get-DotnetSdkVersion {
 }
 
 $script:ToolCatalog = [ordered]@{
-    copilotCli = @{ Label = 'GitHub Copilot CLI'; WingetId = 'GitHub.Copilot'; Get = { Get-CommandVersion -Command 'copilot' } }
     node       = @{ Label = 'Node.js'; WingetId = 'OpenJS.NodeJS'; Get = { Get-CommandVersion -Command 'node' } }
     pwsh       = @{ Label = 'PowerShell 7'; WingetId = 'Microsoft.PowerShell'; Get = { Get-CommandVersion -Command $script:Pwsh } }
     git        = @{ Label = 'Git'; WingetId = 'Git.Git'; Get = { Get-CommandVersion -Command 'git' } }
@@ -730,8 +729,24 @@ function Invoke-DotnetStep {
     if ($machine) { Write-Host "    The machine-wide .NET has $($machine -join ', '); runs don't use it." }
 }
 
+function Invoke-CopilotPinStep {
+    # Trials run the harness's own Copilot CLI (benchmarks\apps\package.json), never the box's global one, so the pin is
+    # checked there. The global CLI (which box agents may use) is only reported, never replaced.
+    param($RunnerProfile)
+    $want = Get-Prop (Get-Prop $RunnerProfile 'pins') 'copilotCli'
+    $pkg = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'apps\package.json') -Raw | ConvertFrom-Json
+    $have = $null
+    foreach ($section in 'dependencies', 'devDependencies', 'overrides') { $deps = $pkg.PSObject.Properties[$section]; if ($deps -and $deps.Value.PSObject.Properties['@github/copilot']) { $have = $deps.Value.'@github/copilot' } }
+    Invoke-Step -What "Benchmark Copilot CLI pinned at $want (benchmarks\apps\package.json has $have)" `
+        -Test { $want -and $have -eq $want } -Apply { } `
+        -Next 'runner-profile.json pins.copilotCli and benchmarks\apps\package.json must name the same version; fix them in a pull request.'
+    $global = Get-CommandVersion -Command 'copilot'
+    if ($global -and $global -ne $want) { Write-Host "    The box's own Copilot CLI is $global; trials don't use it (they run $want with auto-update off)." }
+}
+
 function Invoke-PinSteps {
     param($RunnerProfile)
+    Invoke-CopilotPinStep -RunnerProfile $RunnerProfile
     $pins = Get-Prop $RunnerProfile 'pins'
     foreach ($key in $script:ToolCatalog.Keys) {
         $tool = $script:ToolCatalog[$key]

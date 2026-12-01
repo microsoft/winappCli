@@ -390,3 +390,13 @@ Describe 'Lock settings an earlier setup turned off' {
         Should -Invoke Set-RegValue -Times 0 -ParameterFilter { $Name -match 'ScreenSaver|InactivityTimeout|EnableGoodbye' }
     }
 }
+
+Describe 'Copilot CLI pin' {
+    It 'runner-profile.json pins the same Copilot CLI the harness installs, so trials and the fingerprint agree' {
+        $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+        $profilePin = (Get-Content (Join-Path $root 'runner-profile.json') -Raw | ConvertFrom-Json).pins.copilotCli
+        $pkg = (Get-Content (Join-Path $root 'apps\package.json') -Raw | ConvertFrom-Json).overrides.'@github/copilot'
+        $profilePin | Should -Not -BeNullOrEmpty
+        $profilePin | Should -Be $pkg
+    }
+}
