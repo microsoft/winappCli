@@ -217,18 +217,18 @@ function Get-DevBoxIdentity {
 
     $pick = $null; $matchedBy = $null
     if ($Name) {
-        $pick = @($records | Where-Object { $_.name -eq $Name }) | Select-Object -First 1
+        $pick = @($records | Where-Object { $null -ne $_ -and (Get-Prop $_ 'name') -eq $Name }) | Select-Object -First 1
         if (-not $pick) { & $fail "No Dev Box named $Name. Found: $(($records.name) -join ', ')."; return $null }
         $matchedBy = 'name'
     }
     if (-not $pick -and $ComputerName) {
-        $pick = @($records | Where-Object { $_.name -eq $ComputerName }) | Select-Object -First 1
+        $pick = @($records | Where-Object { $null -ne $_ -and (Get-Prop $_ 'name') -eq $ComputerName }) | Select-Object -First 1
         if ($pick) { $matchedBy = 'computer name' }
     }
     if (-not $pick) {
         $saved = Read-SavedDevBoxName -StateDir $StateDir
         if ($saved) {
-            $pick = @($records | Where-Object { $_.name -eq $saved }) | Select-Object -First 1
+            $pick = @($records | Where-Object { $null -ne $_ -and (Get-Prop $_ 'name') -eq $saved }) | Select-Object -First 1
             if ($pick) { $matchedBy = 'box.json' }
         }
     }
@@ -256,10 +256,10 @@ function ConvertTo-DevBoxAction {
     $sourceId = [string](Get-Prop $Item 'sourceId')
     $sourceType = Get-Prop $Item 'sourceType'
     if (-not $sourceType) {
-        $sourceType = if ($sourceId -match '/schedules/') { 'Schedule' } elseif ($Item.name -like 'idle-*') { 'Idle' } else { 'Unknown' }
+        $sourceType = if ($sourceId -match '/schedules/') { 'Schedule' } elseif ([string](Get-Prop $Item 'name') -like 'idle-*') { 'Idle' } else { 'Unknown' }
     }
     return [pscustomobject][ordered]@{
-        name           = $Item.name
+        name           = Get-Prop $Item 'name'
         actionType     = Get-Prop $Item 'actionType'
         sourceType     = $sourceType
         sourceId       = $sourceId
@@ -313,9 +313,11 @@ function Invoke-DevBoxKeep {
             return [pscustomobject]@{ results = @(); failures = @($failures) }
         }
     }
+    # A box with nothing scheduled lists no actions; a function returning an empty list gives $null, never an item.
+    $Actions = @($Actions | Where-Object { $null -ne $_ -and $null -ne (Get-Prop $_ 'name') })
     $target = Get-DevCenterTarget $Identity
     $base = Get-DevBoxRestBase $Identity
-    foreach ($action in @($Actions)) {
+    foreach ($action in $Actions) {
         $entry = [ordered]@{ name = $action.name; scheduledTime = $action.effectiveTime; status = 'not-needed'; method = $null; newTime = $null; error = $null }
         if ($null -eq $action.effectiveTime -or $action.effectiveTime -ge $untilUtc) { $results.Add([pscustomobject]$entry); continue }
 
@@ -382,7 +384,8 @@ function Test-RunFitsSchedule {
                 message = "$($_.Exception.Message). Sign in with 'az login' and check devBox.endpoint or devBox.devCenter in runner-profile.json." }
         }
     }
-    $timed = @($Actions | Where-Object { $null -ne $_.effectiveTime } | Sort-Object effectiveTime)
+    $Actions = @($Actions | Where-Object { $null -ne $_ -and $null -ne (Get-Prop $_ 'name') })
+    $timed = @($Actions | Where-Object { $null -ne (Get-Prop $_ 'effectiveTime') } | Sort-Object effectiveTime)
     $next = $timed | Select-Object -First 1
     $blocking = @($timed | Where-Object { $_.effectiveTime -lt $finish })
     $notes = @()

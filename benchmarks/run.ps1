@@ -11,6 +11,8 @@
         pwsh benchmarks\run.ps1 -Dev -Label smoke -Scenario calc -Model claude-sonnet-5.5 -Trials 1
     Resume after a crash, restart or stop (the box's sign-in task does this automatically):
         pwsh benchmarks\run.ps1 -Resume
+    Check the box (including the Dev Box schedule and model access) without running a trial:
+        pwsh benchmarks\run.ps1 -Dev -Label smoke-1 -Scenario calc -Trials 1 -NoNoise -Shard 1/4 -PreflightOnly
     Show the plan without running anything:
         pwsh benchmarks\run.ps1 -Release v0.8.0 -Shard 2/4 -PlanOnly
 #>
@@ -31,6 +33,8 @@ param(
     # Test hook: a script that receives -Row and -AttemptDir and writes a schema 1 trial file; replaces the real runners.
     [Parameter(ParameterSetName = 'Dev')][string]$Runner,
     [switch]$PlanOnly,
+    # Run every box check (desktop, Dev Box schedule, models, versions, .NET) and stop before the first trial. No credits beyond one tiny request per model.
+    [switch]$PreflightOnly,
     [string]$BenchHome = ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench')
 )
 
@@ -127,7 +131,20 @@ $planPath = Join-Path $runDir 'plan.json'
 if (Test-Path $planPath) {
     $saved = Get-Content -Raw $planPath | ConvertFrom-Json
     if ($saved.planHash -ne $plan.planHash) {
-        throw "This box already has a different plan for $runId shard $shardNo (the checkout, config or options changed since it started). Finish or move $runDir before starting another plan with the same name."
+        $why = @(
+            ($saved.commit -ne $plan.commit) ? "tested commit $("$($saved.commit)".Substring(0, [Math]::Min(9, "$($saved.commit)".Length))) -> $($plan.commit.Substring(0, 9))" : $null
+            ($saved.PSObject.Properties['harnessCommit'] -and $saved.harnessCommit -ne $plan.harnessCommit) ? "benchmark scripts $("$($saved.harnessCommit)".Substring(0, 9)) -> $($plan.harnessCommit.Substring(0, 9))" : $null
+        ) | Where-Object { $_ }
+        $why = $why ? ($why -join ', ') : 'the trials or options'
+        $finished = @(Get-ChildItem (Join-Path $runDir 'trials') -Recurse -Filter *.json -File -ErrorAction SilentlyContinue)
+        if ($finished.Count -or $mode -eq 'release') {
+            # Trials from two plans (or two commits) can never be one run.
+            throw "This box already ran $($finished.Count) trial(s) of $runId shard $shardNo with a different plan ($why changed). Use a new -Label for a dev run, or move $runDir away first; one run never mixes plans or commits."
+        }
+        # Nothing was measured under the old plan (it stopped before its first trial), so start this plan fresh.
+        $old = "$runDir.superseded-$((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))"
+        Move-Item $runDir $old
+        Write-Host "The earlier plan for $runId shard $shardNo ran no trials and $why changed; starting a new plan. The old folder is $old." -ForegroundColor Yellow
     }
 }
 $hours = [Math]::Round((($mine | ForEach-Object { $_.expectedMinutes } | Measure-Object -Sum).Sum) / 60, 1)
@@ -270,6 +287,10 @@ if (-not $SkipPreflight) {
     }
 }
 Exit-IfRefused
+if ($PreflightOnly) {
+    Write-Line "Preflight passed for $runId shard $shardNo$($SkipPreflight ? ' (checks skipped)' : ''). Nothing ran; start the same command without -PreflightOnly to run it." Green
+    exit 0
+}
 $preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); managedPolicy = $managedPolicy; mode = $mode; skipped = [bool]$SkipPreflight; warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
 $firstPreflight = Join-Path $runDir 'preflight.json'
 if (Test-Path $firstPreflight) {
@@ -289,7 +310,7 @@ if (Test-Path $firstPreflight) {
 } else { $preflightRecord | ConvertTo-Json -Depth 8 | Set-Content $firstPreflight -Encoding utf8NoBOM }
 
 # Record how to resume now that the run has passed its checks, so a crash or restart picks it up again.
-$resumeArgs = @{}; foreach ($k in $PSBoundParameters.Keys) { if ($k -notin 'PlanOnly') { $resumeArgs[$k] = $PSBoundParameters[$k] } }
+$resumeArgs = @{}; foreach ($k in $PSBoundParameters.Keys) { if ($k -notin 'PlanOnly', 'PreflightOnly') { $resumeArgs[$k] = $PSBoundParameters[$k] } }
 foreach ($k in @($resumeArgs.Keys)) { if ($resumeArgs[$k] -is [switch]) { $resumeArgs[$k] = [bool]$resumeArgs[$k] } }
 [ordered]@{ runId = $runId; shard = $shardNo; runDir = $runDir; pid = $PID; startedAt = (Get-Date).ToUniversalTime().ToString('o'); arguments = $resumeArgs } |
     ConvertTo-Json -Depth 5 | Set-Content $activePath -Encoding utf8NoBOM

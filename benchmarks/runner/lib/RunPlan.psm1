@@ -136,7 +136,10 @@ function New-RunPlan {
     }
     $n = 0; foreach ($r in $planRows) { $n++; $r.row = $n }
 
-    $rowsJson = $planRows | ConvertTo-Json -Depth 5 -Compress
+    # The hash covers what the run measures and with what: the rows, the tested commit, the harness commit, the release,
+    # the mode and the method version. A run started on another commit is a different plan, never a resume.
+    $harness = $HarnessCommit ? $HarnessCommit : $Commit
+    $rowsJson = ([ordered]@{ commit = $Commit; harnessCommit = $harness; release = $Release; mode = $Mode; methodVersion = [int]$Config.methodVersion; rows = $planRows } | ConvertTo-Json -Depth 6 -Compress)
     $shardMinutes = foreach ($i in 0..($Shards - 1)) { [Math]::Round($load[$i], 1) }
     return [ordered]@{
         schemaVersion = 1
@@ -144,7 +147,7 @@ function New-RunPlan {
         release       = $Release
         mode          = $Mode
         commit        = $Commit
-        harnessCommit = $HarnessCommit ? $HarnessCommit : $Commit
+        harnessCommit = $harness
         methodVersion = [int]$Config.methodVersion
         shards        = $Shards
         shardMinutes  = @($shardMinutes)

@@ -422,3 +422,14 @@ Describe 'The benchmark .NET SDK' {
         @($profile.pins.dotnetSdks | Where-Object { Test-SdkSatisfiesGlobalJson -Sdk $_ -GlobalJsonSdk $gj }).Count | Should -BeGreaterThan 0
     }
 }
+
+Describe 'A Dev Box with nothing scheduled' {
+    It 'keeps and fits without error when az lists no actions (<out>)' -ForEach @(@{ out = '[]' }, @{ out = '' }, @{ out = 'null' }, @{ out = '{"value": []}' }) {
+        $az = New-AzFake ([ordered]@{ 'list-action' = $out })
+        Set-StrictMode -Version Latest
+        $k = Invoke-DevBoxKeep -Identity $Identity -Until $Now.AddHours(20) -Invoker $az.Invoker
+        @($k.failures).Count | Should -Be 0
+        @($k.results).Count | Should -Be 0
+        (Test-RunFitsSchedule -Identity $Identity -ExpectedFinish $Now.AddHours(20) -Invoker $az.Invoker).fits | Should -BeTrue
+    }
+}
