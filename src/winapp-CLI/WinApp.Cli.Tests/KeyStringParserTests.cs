@@ -139,6 +139,60 @@ public class KeyStringParserTests
     }
 
     [TestMethod]
+    [DataRow("ctrl+plus", (ushort)0xBB)]
+    [DataRow("ctrl+oem_plus", (ushort)0xBB)]
+    [DataRow("alt+shift+minus", (ushort)0xBD)]
+    [DataRow("ctrl+oem_comma", (ushort)0xBC)]
+    [DataRow("ctrl+Period", (ushort)0xBE)]
+    [DataRow("ctrl+slash", (ushort)0xBF)]
+    [DataRow("ctrl+backtick", (ushort)0xC0)]
+    [DataRow("ctrl+oem_3", (ushort)0xC0)]
+    [DataRow("ctrl+lbracket", (ushort)0xDB)]
+    [DataRow("ctrl+backslash", (ushort)0xDC)]
+    [DataRow("ctrl+rbracket", (ushort)0xDD)]
+    [DataRow("ctrl+semicolon", (ushort)0xBA)]
+    [DataRow("ctrl+quote", (ushort)0xDE)]
+    public void Parse_PunctuationKeyName_AsComboMainKey_MapsToOemVk(string token, ushort expectedVk)
+    {
+        var chord = (KeyChord)KeyStringParser.Parse(token).Single();
+        Assert.AreEqual(expectedVk, chord.Vk);
+        Assert.IsFalse(chord.Extended);
+    }
+
+    [TestMethod]
+    public void Parse_PunctuationWordsOutsideCombo_StayLiteralText()
+    {
+        // Ordinary words must keep typing as text; punctuation names only apply inside a combo.
+        var actions = KeyStringParser.Parse("2 plus 2 minus 1 period");
+        Assert.AreEqual("2 plus 2 minus 1 period", ((TextInput)actions.Single()).Text);
+    }
+
+    [TestMethod]
+    [DataRow("ctrl+equals", "ctrl+plus")]
+    [DataRow("alt+shift+dash", "alt+shift+minus")]
+    public void Parse_PunctuationGuess_SuggestsSupportedName(string token, string expectedSuggestion)
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse(token));
+        Assert.Contains($"Did you mean {expectedSuggestion}?", ex.Message);
+    }
+
+    [TestMethod]
+    public void Parse_UnknownOemName_ListsPunctuationNames()
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse("ctrl+oem_8"));
+        Assert.Contains("oem_plus", ex.Message);
+    }
+
+    [TestMethod]
+    [DataRow("alt+shift++", "alt+shift+plus")]
+    [DataRow("ctrl++", "ctrl+plus")]
+    public void Parse_TrailingDoublePlus_SuggestsPlusName(string token, string expectedSuggestion)
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse(token));
+        Assert.Contains(expectedSuggestion, ex.Message);
+    }
+
+    [TestMethod]
     [DataRow("ctrl+a+b")]
     [DataRow("ctrl+bogus+f12")]
     [DataRow("shift+numlock+a")]
