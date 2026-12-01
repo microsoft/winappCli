@@ -602,6 +602,50 @@ function Get-ManagedPolicyLimits {
         updatePauseSource  = $pauseSource
     }
 }
+function Test-SdkSatisfiesGlobalJson {
+    # Whether an SDK version satisfies a global.json sdk section (version + rollForward), per the .NET SDK rules for
+    # the common policies. latestFeature/latestPatch/feature/patch: same major.minor; feature band and patch as allowed.
+    param([Parameter(Mandatory)][string]$Sdk, [Parameter(Mandatory)]$GlobalJsonSdk)
+    $want = [string](Get-Prop $GlobalJsonSdk 'version'); $roll = [string](Get-Prop $GlobalJsonSdk 'rollForward')
+    if (-not $roll) { $roll = 'latestPatch' }
+    if ($Sdk -notmatch '^(\d+)\.(\d+)\.(\d)(\d{2})(-.*)?$') { return $false }; $h = $Matches
+    if ($want -notmatch '^(\d+)\.(\d+)\.(\d)(\d{2})') { return $false }; $w = $Matches
+    if ($h[5]) { return $false }   # previews never satisfy a released version here
+    $hv = @([int]$h[1], [int]$h[2], [int]$h[3], [int]$h[4]); $wv = @([int]$w[1], [int]$w[2], [int]$w[3], [int]$w[4])
+    switch ($roll) {
+        'disable' { return ($hv -join '.') -eq ($wv -join '.') }
+        { $_ -in 'patch', 'latestPatch' } { return $hv[0] -eq $wv[0] -and $hv[1] -eq $wv[1] -and $hv[2] -eq $wv[2] -and $hv[3] -ge $wv[3] }
+        { $_ -in 'feature', 'latestFeature' } { return $hv[0] -eq $wv[0] -and $hv[1] -eq $wv[1] -and ($hv[2] -gt $wv[2] -or ($hv[2] -eq $wv[2] -and $hv[3] -ge $wv[3])) }
+        { $_ -in 'minor', 'latestMinor' } { return $hv[0] -eq $wv[0] -and ($hv[1] -gt $wv[1] -or ($hv[1] -eq $wv[1] -and ($hv[2] * 100 + $hv[3]) -ge ($wv[2] * 100 + $wv[3]))) }
+        default { return ($hv[0] * 1e6 + $hv[1] * 1e4 + $hv[2] * 100 + $hv[3]) -ge ($wv[0] * 1e6 + $wv[1] * 1e4 + $wv[2] * 100 + $wv[3]) }
+    }
+}
+
+function Get-BenchDotnet {
+    <#
+      The benchmark's own .NET install (default C:\winapp-bench\dotnet): only the SDKs runner-profile.json pins, so
+      agents' `dotnet new` and builds use the same SDK on every box no matter what the image ships (some boxes have
+      only 9.x and 11.x). Returns { root, exe, sdks[] }; sdks is empty when it isn't installed.
+    #>
+    param([string]$StateDir = $script:DefaultStateDir)
+    $root = Join-Path $StateDir 'dotnet'; $exe = Join-Path $root 'dotnet.exe'
+    $sdks = @()
+    if (Test-Path -LiteralPath $exe) {
+        $env:DOTNET_MULTILEVEL_LOOKUP = '0'
+        $sdks = @(& $exe --list-sdks 2>$null | ForEach-Object { if ($_ -match '^(\d+\.\d+\.\d+\S*)') { $Matches[1] } })
+    }
+    return [pscustomobject]@{ root = $root; exe = $exe; sdks = $sdks }
+}
+
+function Use-BenchDotnet {
+    # Puts the benchmark's .NET first for this process and every child: the CLI build, trial agents, MSBuild's SDK resolver.
+    param([Parameter(Mandatory)][string]$Root)
+    $env:DOTNET_ROOT = $Root
+    $env:DOTNET_MULTILEVEL_LOOKUP = '0'
+    $env:DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR = $Root
+    $env:WINAPP_BENCH_DOTNET = $Root
+    $env:PATH = "$Root;" + (($env:PATH -split ';' | Where-Object { $_ -and $_.TrimEnd('\') -notmatch '\\dotnet$' }) -join ';')
+}
 Export-ModuleMember -Function Get-RunnerProfile, Get-DevBoxIdentity, Get-DevBoxActions, Invoke-DevBoxKeep, Test-RunFitsSchedule,
     Test-AzSignedIn, Save-DevBoxIdentityCache, Get-CachedDevBoxIdentity, Get-MachineDetails, Compare-RunnerProfile, Get-ActiveRun,
-    ConvertTo-UtcDate, Format-Utc, Get-Prop, Get-ManagedPolicyLimits, Find-DevCenterEndpoint, Get-ImdsCompute
+    ConvertTo-UtcDate, Format-Utc, Get-Prop, Get-ManagedPolicyLimits, Find-DevCenterEndpoint, Get-ImdsCompute, Test-SdkSatisfiesGlobalJson, Get-BenchDotnet, Use-BenchDotnet

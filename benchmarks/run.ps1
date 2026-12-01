@@ -163,6 +163,18 @@ $machine = [ordered]@{
 # Refuse before the slow steps (building the CLI, installing packages) when the rules already fail.
 Exit-IfRefused
 
+# --- .NET: the benchmark's own install with exactly the pinned SDKs, for every build and trial -----------------------
+$sdkPins = @($runnerProfile.pins.PSObject.Properties['dotnetSdks']?.Value | Where-Object { $_ })
+$benchDotnet = $haveDevBox ? (Get-BenchDotnet -StateDir $BenchHome) : $null
+if ($benchDotnet -and $benchDotnet.sdks.Count) {
+    Use-BenchDotnet -Root $benchDotnet.root
+    if ((($benchDotnet.sdks | Sort-Object) -join ', ') -ne (($sdkPins | Sort-Object) -join ', ')) {
+        & $refuse "The benchmark's .NET has SDKs $($benchDotnet.sdks -join ', '); runner-profile.json pins $($sdkPins -join ', '). Rerun setup-runner.ps1."
+    }
+} elseif (-not $Runner) {
+    & $refuse "The benchmark's .NET install ($BenchHome\dotnet) is missing, so trials would use whatever SDKs the machine has. Rerun setup-runner.ps1 as administrator."
+}
+
 # --- The product under test: the winapp CLI and the plugins -----------------------------------------------------
 # Release: the CLI exactly as published on the release page, and the plugins from the tag. Dev: both from this checkout.
 $arch = 'x64'
@@ -219,7 +231,7 @@ $fingerprint = if ($Runner) {
 if ($mode -eq 'release' -and $fingerprint.winappVersion -notmatch "^$([regex]::Escape($Release.TrimStart('v')))(\+|$)") {
     $problems.Add("winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be the one published for that release.")
 }
-foreach ($pin in 'copilotCli', 'dotnetSdk') {
+foreach ($pin in @('copilotCli')) {
     $want = $runnerProfile.pins.$pin
     if ($want -and $fingerprint.$pin -ne $want) { & $refuse "$pin is $($fingerprint.$pin); runner-profile.json pins $want." }
 }

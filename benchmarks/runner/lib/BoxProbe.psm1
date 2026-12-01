@@ -95,6 +95,8 @@ function Get-Fingerprint {
         harness       = $commit
         os            = $cv ? "10.0.$($cv.CurrentBuild).$($cv.UBR)" : $null
         dotnetSdk     = & $first (& $Invoker 'dotnet' @('--version'))
+        # Every SDK the trial's dotnet could pick (agents' `dotnet new` takes the newest), not only the default.
+        dotnetSdks    = @((& $Invoker 'dotnet' @('--list-sdks')).Output | ForEach-Object { if ("$_" -match '^(\d+\.\d+\.\d+\S*)') { $Matches[1] } })
         msbuild       = $msbuild
         # Apps choose their Windows App SDK version when the agent creates them, so it is recorded per app,
         # not pinned per run.

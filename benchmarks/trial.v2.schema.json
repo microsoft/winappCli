@@ -125,6 +125,7 @@
         "harness": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
         "os": { "type": ["string", "null"] },
         "dotnetSdk": { "type": ["string", "null"] },
+        "dotnetSdks": { "description": "Every .NET SDK the trial could use (dotnet --list-sdks).", "type": "array", "items": { "type": "string" } },
         "msbuild": { "type": ["string", "null"] },
         "windowsAppSdk": { "type": ["string", "null"] },
         "managedPolicy": {

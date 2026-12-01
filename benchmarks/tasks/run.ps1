@@ -352,7 +352,8 @@ try {
                 @{ Host = (Join-Path $PSScriptRoot 'sandbox'); Sandbox = 'C:\bench\harness\sandbox'; ReadOnly = $true }
                 @{ Host = "$stage\plugins"; Sandbox = 'C:\bench\harness\plugins'; ReadOnly = $true }
                 @{ Host = $winappStage; Sandbox = 'C:\Program Files\WinAppCli'; ReadOnly = $true }
-                @{ Host = 'C:\Program Files\dotnet'; Sandbox = 'C:\Program Files\dotnet'; ReadOnly = $true }
+                # benchmarks\run.ps1 sets WINAPP_BENCH_DOTNET to the benchmark's own .NET (only the pinned SDKs).
+                @{ Host = ($env:WINAPP_BENCH_DOTNET ? $env:WINAPP_BENCH_DOTNET : 'C:\Program Files\dotnet'); Sandbox = 'C:\Program Files\dotnet'; ReadOnly = $true }
                 @{ Host = 'C:\Program Files\nodejs'; Sandbox = 'C:\Program Files\nodejs'; ReadOnly = $true }
                 @{ Host = 'C:\Program Files\Git'; Sandbox = 'C:\Program Files\Git'; ReadOnly = $true }
                 @{ Host = 'C:\Program Files\PowerShell\7'; Sandbox = 'C:\Program Files\PowerShell\7'; ReadOnly = $true }

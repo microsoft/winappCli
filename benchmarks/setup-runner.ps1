@@ -658,7 +658,6 @@ function Get-DotnetSdkVersion {
 
 $script:ToolCatalog = [ordered]@{
     copilotCli = @{ Label = 'GitHub Copilot CLI'; WingetId = 'GitHub.Copilot'; Get = { Get-CommandVersion -Command 'copilot' } }
-    dotnetSdk  = @{ Label = '.NET SDK'; WingetId = 'Microsoft.DotNet.SDK.10'; Get = { Get-DotnetSdkVersion } }
     node       = @{ Label = 'Node.js'; WingetId = 'OpenJS.NodeJS'; Get = { Get-CommandVersion -Command 'node' } }
     pwsh       = @{ Label = 'PowerShell 7'; WingetId = 'Microsoft.PowerShell'; Get = { Get-CommandVersion -Command $script:Pwsh } }
     git        = @{ Label = 'Git'; WingetId = 'Git.Git'; Get = { Get-CommandVersion -Command 'git' } }
@@ -696,6 +695,39 @@ function Get-ToolWingetId {
     if ($Pin -and $Pin.wingetId) { return $Pin.wingetId }
     if ($Key -eq 'dotnetSdk' -and $Pin) { return 'Microsoft.DotNet.SDK.' + $Pin.version.Split('.')[0] }
     return $script:ToolCatalog[$Key].WingetId
+}
+
+function Invoke-DotnetStep {
+    <#
+      The benchmark's own .NET install in <StateDir>\dotnet holds exactly the SDKs runner-profile.json pins (pins.dotnetSdks).
+      Agents' `dotnet new` uses the newest of them; at least one must satisfy the repo's global.json, to build the CLI. The machine-wide .NET (whatever the image ships) is left alone; runs
+      put this install first for every trial and build.
+    #>
+    param($RunnerProfile)
+    $pins = @(Get-Prop $RunnerProfile 'pins.dotnetSdks' | Where-Object { $_ })
+    if (-not $pins) { Write-Step FAILED '.NET SDK for the benchmark (runner-profile.json pins.dotnetSdks is empty)' -Next 'Update the repo checkout on this box.'; return }
+    $gj = (Get-Content -Raw (Join-Path $script:RepoRoot 'global.json') | ConvertFrom-Json).sdk
+    if (-not @($pins | Where-Object { Test-SdkSatisfiesGlobalJson -Sdk $_ -GlobalJsonSdk $gj })) { Write-Step FAILED "No .NET SDK pin ($($pins -join ', ')) satisfies global.json ($($gj.version), rollForward $($gj.rollForward))" -Next 'Fix pins.dotnetSdks in runner-profile.json.'; return }
+    $want = ($pins | Sort-Object) -join ', '
+    $what = ".NET SDK $want for the benchmark at $(Join-Path $StateDir 'dotnet') (exactly these; global.json needs $($gj.version), rollForward $($gj.rollForward))"
+    Invoke-Step -What $what `
+        -Test { (((Get-BenchDotnet -StateDir $StateDir).sdks | Sort-Object) -join ', ') -eq $want } `
+        -Apply {
+            $root = Join-Path $StateDir 'dotnet'
+            # Start clean so nothing but the pinned SDKs is in it.
+            if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+            $installer = Join-Path $env:TEMP 'dotnet-install.ps1'
+            Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $installer -UseBasicParsing
+            foreach ($v in $pins) {
+                & $script:Pwsh -NoProfile -ExecutionPolicy Bypass -File $installer -Version $v -InstallDir $root -Architecture x64 -NoPath
+                if ($LASTEXITCODE -ne 0) { throw "dotnet-install.ps1 -Version $v failed (exit $LASTEXITCODE)" }
+            }
+            $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $null = & icacls.exe $root /grant "*$($sid):(OI)(CI)RX" /T /C /Q
+        } `
+        -Next "Rerun setup-runner.ps1 -Box $Box as administrator; it downloads the SDK with dotnet-install.ps1 from https://dot.net."
+    $machine = @(Get-DotnetSdkVersion)
+    if ($machine) { Write-Host "    The machine-wide .NET has $($machine -join ', '); runs don't use it." }
 }
 
 function Invoke-PinSteps {
@@ -913,6 +945,7 @@ function Invoke-SetupRunner {
             -Description 'winapp benchmark: restart run.ps1 if its process exits; write heartbeat.json.')
 
     Invoke-WindowsUpdateSteps
+    Invoke-DotnetStep -RunnerProfile $runnerProfile
     Invoke-PinSteps -RunnerProfile $runnerProfile
     if (Test-Path -LiteralPath $StateDir) { Invoke-BoxJsonStep -Identity $identity -RunnerProfile $runnerProfile }
     else { Write-Step SKIPPED 'box.json (state folder does not exist yet)' }

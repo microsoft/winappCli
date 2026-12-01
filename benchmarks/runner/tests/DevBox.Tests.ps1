@@ -396,3 +396,29 @@ Describe 'Get-MachineDetails reads Azure Instance Metadata first' {
         (Compare-RunnerProfile -RunnerProfile $profile -Machine $m).mismatches | Should -Contain 'This box is a Standard_D16s_v5; release runs need Standard_D32s_v5.'
     }
 }
+
+Describe 'The benchmark .NET SDK' {
+    It 'judges SDKs against the repo global.json the way the .NET SDK does' {
+        $gj = (Get-Content -Raw (Join-Path $PSScriptRoot '..\..\..\global.json') | ConvertFrom-Json).sdk
+        Test-SdkSatisfiesGlobalJson -Sdk '10.0.404' -GlobalJsonSdk $gj | Should -BeTrue
+        Test-SdkSatisfiesGlobalJson -Sdk '11.0.100' -GlobalJsonSdk $gj | Should -BeFalse   # boxes ship 9.x and 11.x only
+        Test-SdkSatisfiesGlobalJson -Sdk '9.0.321' -GlobalJsonSdk $gj | Should -BeFalse
+        Test-SdkSatisfiesGlobalJson -Sdk '10.0.100-rc.2.25502.107' -GlobalJsonSdk $gj | Should -BeFalse
+    }
+    It 'puts the benchmark .NET first for this process and its children, and drops other dotnet folders from PATH' {
+        $saved = @{}; foreach ($k in 'PATH', 'DOTNET_ROOT', 'DOTNET_MULTILEVEL_LOOKUP', 'DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR', 'WINAPP_BENCH_DOTNET') { $saved[$k] = [Environment]::GetEnvironmentVariable($k) }
+        try {
+            $env:PATH = 'C:\Program Files\dotnet\;C:\Windows'
+            Use-BenchDotnet -Root 'C:\winapp-bench\dotnet'
+            ($env:PATH -split ';')[0] | Should -Be 'C:\winapp-bench\dotnet'
+            $env:PATH | Should -Not -Match 'Program Files\\dotnet'
+            $env:DOTNET_MULTILEVEL_LOOKUP | Should -Be '0'
+            $env:WINAPP_BENCH_DOTNET | Should -Be 'C:\winapp-bench\dotnet'
+        } finally { foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) } }
+    }
+    It 'pins at least one SDK that builds the repo' {
+        $profile = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\runner-profile.json') | ConvertFrom-Json
+        $gj = (Get-Content -Raw (Join-Path $PSScriptRoot '..\..\..\global.json') | ConvertFrom-Json).sdk
+        @($profile.pins.dotnetSdks | Where-Object { Test-SdkSatisfiesGlobalJson -Sdk $_ -GlobalJsonSdk $gj }).Count | Should -BeGreaterThan 0
+    }
+}
