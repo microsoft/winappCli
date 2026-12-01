@@ -1,0 +1,91 @@
+#Requires -Version 7.4
+<#
+  Runs every minute on each box, in the signed-in desktop session (scheduled task WinappBench-Control, registered
+  by setup-runner.ps1). Reads commands that remote.ps1 left in the shared control folder, starts or stops runs in
+  this desktop session (a remote shell has no desktop, so trials can't run from one), and copies status back.
+
+  Control folder layout (OneDrive by default):
+    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status, args }
+    boxes\<box>\ack.json       written here: { id, at, ok, message }
+    boxes\<box>\status.json    written by run.ps1 while a run is going
+    boxes\<box>\heartbeat.json written here every minute
+    outbox\*.zip               shard zips written by run.ps1
+#>
+[CmdletBinding()]
+param([string]$BenchHome = ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench'))
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$boxPath = Join-Path $BenchHome 'box.json'
+if (-not (Test-Path $boxPath)) { return }
+$box = Get-Content -Raw $boxPath | ConvertFrom-Json
+if (-not $box.controlDir -or -not (Test-Path $box.controlDir)) { return }
+$repo = $box.repo
+$dir = Join-Path $box.controlDir "boxes\$($box.box)"
+New-Item -ItemType Directory -Force $dir | Out-Null
+$logPath = Join-Path $BenchHome 'logs\control.log'
+New-Item -ItemType Directory -Force (Split-Path $logPath) | Out-Null
+function Write-Log([string]$t) { Add-Content $logPath "$((Get-Date).ToUniversalTime().ToString('o'))  $t" }
+
+function Get-ActiveRun {
+    $p = Join-Path $BenchHome 'active-run.json'
+    if (-not (Test-Path $p)) { return $null }
+    $a = Get-Content -Raw $p | ConvertFrom-Json
+    $running = [bool](Get-Process -Id $a.pid -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'pwsh' })
+    $finished = Test-Path (Join-Path $a.runDir 'finished.json')
+    $stopped = Test-Path (Join-Path $a.runDir 'stopped.json')
+    [pscustomobject]@{ Info = $a; Running = $running -and -not $finished -and -not $stopped; Finished = $finished }
+}
+
+function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
+    [ordered]@{ id = $Id; at = (Get-Date).ToUniversalTime().ToString('o'); ok = $Ok; message = $Message } | ConvertTo-Json | Set-Content (Join-Path $dir 'ack.json') -Encoding utf8NoBOM
+    Write-Log "ack $Id ok=$Ok $Message"
+}
+
+# --- Heartbeat: proves the box is up and this session is alive, even between runs --------------------------
+$active = Get-ActiveRun
+[ordered]@{
+    box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); commit = (& git -C $repo rev-parse --short HEAD 2>$null)
+    run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool]($active -and $active.Running)
+} | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
+if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
+
+# --- One new command at a time ---------------------------------------------------------------------------------
+$cmdPath = Join-Path $dir 'command.json'
+if (-not (Test-Path $cmdPath)) { return }
+$cmd = Get-Content -Raw $cmdPath | ConvertFrom-Json
+$ackPath = Join-Path $dir 'ack.json'
+if ((Test-Path $ackPath) -and (Get-Content -Raw $ackPath | ConvertFrom-Json).id -eq $cmd.id) { return }
+
+switch ($cmd.action) {
+    'status' { Send-Ack $cmd.id $true 'Status refreshed.' }
+    'stop' {
+        if (-not $active -or -not $active.Running) { Send-Ack $cmd.id $true 'No run is going.'; break }
+        [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); by = 'remote.ps1' } | ConvertTo-Json | Set-Content (Join-Path $active.Info.runDir 'stop-request.json') -Encoding utf8NoBOM
+        Send-Ack $cmd.id $true "Stop requested; $($active.Info.runId) shard $($active.Info.shard) stops after the current trial."
+    }
+    'start' {
+        if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        $a = $cmd.args
+        # Release runs use the tag exactly as published, so the box checks it out first; it refuses a changed checkout.
+        if ($a.PSObject.Properties['release'] -and $a.release) {
+            if (@(& git -C $repo status --porcelain --untracked-files=no).Count) { Send-Ack $cmd.id $false 'The box''s checkout has uncommitted changes; open the box and clean it.'; break }
+            & git -C $repo fetch --tags --quiet origin 2>&1 | Out-Null
+            & git -C $repo checkout --quiet --detach "refs/tags/$($a.release)" 2>&1 | Out-Null
+            if ($LASTEXITCODE) { Send-Ack $cmd.id $false "Couldn't check out $($a.release) on this box."; break }
+        } elseif ($a.PSObject.Properties['ref'] -and $a.ref) {
+            & git -C $repo fetch --quiet origin $a.ref 2>&1 | Out-Null
+            & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
+            if ($LASTEXITCODE) { Send-Ack $cmd.id $false "Couldn't check out $($a.ref) on this box."; break }
+        }
+        $runArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\run.ps1'))
+        if ($a.PSObject.Properties['release'] -and $a.release) { $runArgs += @('-Release', $a.release) } else { $runArgs += @('-Dev', '-Label', $a.label) }
+        $runArgs += @('-Shard', $a.shard)
+        foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $runArgs += @("-$k", ($v -join ',')) } }
+        if ($a.PSObject.Properties['trials'] -and $a.trials) { $runArgs += @('-Trials', "$($a.trials)") }
+        # A visible window in this desktop session: trials launch apps here, and a person on the box can watch.
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $runArgs -WorkingDirectory $repo -PassThru
+        Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
+    }
+    default { Send-Ack $cmd.id $false "Unknown action '$($cmd.action)'." }
+}
