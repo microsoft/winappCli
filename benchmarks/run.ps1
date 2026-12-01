@@ -259,7 +259,7 @@ function Wait-ForDesktop {
     param($Row)
     $pausedAt = $null
     while ($true) {
-        if ($Runner -or $SkipPreflight) { return }
+        if ($SkipPreflight) { return }
         $d = Test-DesktopRenders
         $remoteInRelease = $mode -eq 'release' -and $d.Session -eq 'remote'
         if ($d.Renders -and -not $remoteInRelease) {

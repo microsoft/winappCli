@@ -183,6 +183,15 @@ Describe 'Test-RunCompleteness' {
         $m.cellsBelowMinimum | Should -Contain 'app-builds|ai-journal|barebones|gpt-6.1-sol'
     }
 
+    It 'needs only the trials a dev plan asked for, but always the full minimum in a release plan' {
+        $dev = New-RunPlan -Config $Config -RunId 'dev-1' -Release 'dev' -Mode dev -Commit $Commit -Scenario calc -Model claude-sonnet-5.5 -Trials 1 -Shards 1 -NoNoise
+        $t = @($dev.rows | ForEach-Object { New-V2Trial $dev $_ })
+        (Test-RunCompleteness -Plan $dev -Trials $t -Policy $Policy).verdict | Should -Be 'complete'
+        $forged = $dev | ConvertTo-Json -Depth 8 | ConvertFrom-Json -AsHashtable; $forged.mode = 'release'; $forged.release = 'v0.9.0'
+        $t2 = @($dev.rows | ForEach-Object { New-V2Trial $forged $_ })
+        (Test-RunCompleteness -Plan $forged -Trials $t2 -Policy $Policy).cellsBelowMinimum.Count | Should -Be 3
+    }
+
     It 'counts an agent failure as a result, not a gap' {
         $mixed = @($P.rows | ForEach-Object { New-V2Trial $P $_ -Outcome ($_.row % 3 -eq 0 ? 'build-failed' : 'valid') })
         $p2 = $Policy | ConvertTo-Json | ConvertFrom-Json; $p2.minValidTrialsPerCell = 1
