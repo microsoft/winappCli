@@ -49,11 +49,11 @@ From your own machine, with this repository checked out:
 pwsh benchmarks\remote.ps1 start -Release v0.8.0        # every box runs its share: box-N runs shard N of 4
 ```
 
-Each box picks the command up within about a minute, checks out the tag, runs the box checks, and starts. To start a box by hand instead, open it and run `pwsh -File benchmarks\run.ps1 -Release v0.8.0 -Shard 2/4` (its own number).
+A release run tests the winapp CLI exactly as published for that release and the plugins from its tag, using the benchmark scripts from the commit your machine is on (it must be pushed, so every box runs the same one). Each box picks the command up within about a minute, checks out that commit, runs the box checks, and starts. To start a box by hand instead, open it and run `pwsh -File benchmarks\run.ps1 -Release v0.8.0 -Shard 2/4` (its own number).
 
 **Then close every Remote Desktop window. Don't sign out.** Trials need a desktop that draws. When you close the window, the box moves your session to its own screen and keeps going. While a Remote Desktop window is connected to a box, a release run pauses before its next trial and says so; it continues by itself once you close the window.
 
-A release run refuses to start, with a message saying why, when: the checkout isn't exactly the release tag, the box doesn't match `runner-profile.json`, the box's setup drifted, a model doesn't answer, there's less than 50 GB free, an earlier run is still running, or the box's next scheduled stop can't be skipped. Fix the cause and start again. Development runs only warn:
+A release run refuses to start, with a message saying why, when: the tag doesn't exist, the benchmark checkout has uncommitted changes, the box doesn't match `runner-profile.json`, the box's setup drifted, a model doesn't answer, there's less than 50 GB free, an earlier run is still running, or the box's next scheduled stop can't be skipped. Fix the cause and start again. Development runs only warn:
 
 ```powershell
 pwsh benchmarks\remote.ps1 start -Dev -Label smoke -Box box-1 -Scenario calc -Model claude-sonnet-5.5 -Trials 1

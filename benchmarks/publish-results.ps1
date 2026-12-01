@@ -9,7 +9,7 @@
   It recomputes completeness itself (runner\integrity.mjs) rather than trusting manifest.json.
 
   Without -OpenPr it never touches git or GitHub: it stages releases\<release>\ under -OutDir and prints a summary.
-  With -OpenPr it also requires a clean checkout of the release tag, then pushes `results/<release>` and opens a
+  With -OpenPr it also requires a clean checkout and the tag to point at the tested commit, then pushes `results/<release>` and opens a
   pull request into `benchmark-data` (never `main`). The merge is the publish. See benchmarks\RESULTS-FORMAT.md.
 .EXAMPLE
   pwsh benchmarks\publish-results.ps1 -Path C:\winapp-bench\collected\v0.8.0            # preview
@@ -38,18 +38,19 @@ $problems = [System.Collections.Generic.List[string]]::new()
 foreach ($p in @($check.problems)) { $problems.Add($p) }
 $plan = Get-Content -Raw (Join-Path $src 'plan.json') | ConvertFrom-Json
 if ($plan.methodVersion -notin $methodVersions) { $problems.Add("Method version $($plan.methodVersion) is not in dashboard\method-changes.json; record what changed before publishing.") }
-# plan.json must be exactly the plan the release commit's run-config.json gives, so no trial or cell can be dropped
-# from the plan (and its trial files) after the run.
-if ($PlanConfig -and $OpenPr) { throw '-PlanConfig is for previews only; the data pull request always checks the plan against the release commit.' }
-$configText = $PlanConfig ? (Get-Content -Raw $PlanConfig) : ((& git -C $repoRoot show "$($plan.commit):benchmarks/runner/run-config.json" 2>$null) -join "`n")
-if (-not $configText) { $problems.Add("Can't check plan.json against run-config.json at $($plan.commit.Substring(0, 9)): that commit isn't in this clone. Run git fetch --tags and try again.") }
+# plan.json must be exactly the plan the run's harness commit (its run-config.json) gives, so no trial or cell can be
+# dropped from the plan (and its trial files) after the run.
+if ($PlanConfig -and $OpenPr) { throw '-PlanConfig is for previews only; the data pull request always checks the plan against the harness commit.' }
+$harness = $plan.PSObject.Properties['harnessCommit'] ? $plan.harnessCommit : $plan.commit
+$configText = $PlanConfig ? (Get-Content -Raw $PlanConfig) : ((& git -C $repoRoot show "${harness}:benchmarks/runner/run-config.json" 2>$null) -join "`n")
+if (-not $configText) { $problems.Add("Can't check plan.json against run-config.json at harness commit $($harness.Substring(0, 9)): that commit isn't in this clone. Run git fetch and try again.") }
 else {
     Import-Module (Join-Path $PSScriptRoot 'runner\lib\RunPlan.psm1') -Force
-    $expected = New-RunPlan -Config ($configText | ConvertFrom-Json) -RunId $plan.runId -Release $plan.release -Mode $plan.mode -Commit $plan.commit
+    $expected = New-RunPlan -Config ($configText | ConvertFrom-Json) -RunId $plan.runId -Release $plan.release -Mode $plan.mode -Commit $plan.commit -HarnessCommit $harness
     $keyOf = { param($r) '{0}|{1}' -f (Get-RowKey $r), $r.shard }
     $want = @($expected.rows | ForEach-Object { & $keyOf $_ }) -join "`n"
     $have = @($plan.rows | ForEach-Object { & $keyOf $_ }) -join "`n"
-    if ($expected.planHash -ne $plan.planHash -or $want -ne $have) { $problems.Add("plan.json isn't the plan run-config.json gives for $($plan.release) at $($plan.commit.Substring(0, 9)); trials may have been added or removed after the run.") }
+    if ($expected.planHash -ne $plan.planHash -or $want -ne $have) { $problems.Add("plan.json isn't the plan run-config.json gives for $($plan.release) with harness $($harness.Substring(0, 9)); trials may have been added or removed after the run.") }
 }
 & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'validate-results.ps1') -Path (Join-Path $src 'trials') *> $null
 if ($LASTEXITCODE) { $problems.Add('Some trial files fail validate-results.ps1.') }
@@ -91,9 +92,7 @@ Write-Host "Folder: $stage"
 if (-not $OpenPr) { Write-Host 'Preview only. Nothing was pushed. Use -OpenPr to open the data pull request.'; return }
 
 # 4. Guards for the one run that becomes public.
-if (@(& git -C $repoRoot status --porcelain --untracked-files=no).Count) { throw 'The working tree has uncommitted changes. Publish from a clean checkout of the release tag.' }
-$head = (& git -C $repoRoot rev-parse HEAD).Trim()
-if ($head -ne $commit) { throw "Checked out commit is $($head.Substring(0, 9)) but the results were measured on $($commit.Substring(0, 9)). Check out $release first." }
+if (@(& git -C $repoRoot status --porcelain --untracked-files=no).Count) { throw 'The working tree has uncommitted changes. Publish from a clean checkout.' }
 $tagCommit = (& git -C $repoRoot rev-parse --verify --quiet "refs/tags/$release^{commit}" 2>$null)
 if (-not $tagCommit -or $tagCommit.Trim() -ne $commit) { throw "Tag $release does not point at $($commit.Substring(0, 9))." }
 

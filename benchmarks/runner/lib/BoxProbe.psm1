@@ -68,22 +68,27 @@ function Get-Fingerprint {
       each trial; if the hash changes, the run stops, because one run must use one set of versions.
     #>
     param(
+        # The harness checkout.
         [Parameter(Mandatory)][string]$RepoRoot,
+        # Where the plugins under test come from, and their commit (the release tag in a release run).
+        [string]$ProductRoot = $RepoRoot,
+        [string]$ProductCommit,
         [Parameter(Mandatory)][string]$WinappExe,
         [scriptblock]$Invoker = $script:DefaultInvoker
     )
     $first = { param($r) if ($r.ExitCode -eq 0 -and $r.Output) { "$(@($r.Output | Where-Object { "$_".Trim() })[-1])".Trim() } else { $null } }
     $commit = & $first (& $Invoker 'git' @('-C', $RepoRoot, 'rev-parse', 'HEAD'))
+    $product = $ProductCommit ? $ProductCommit : $commit
     $msbuild = $null
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (Test-Path $vswhere) { $msbuild = & $first (& $Invoker $vswhere @('-latest', '-products', '*', '-requires', 'Microsoft.Component.MSBuild', '-property', 'catalog_productDisplayVersion')) }
     $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
     $fp = [ordered]@{
         hash          = $null
-        winappCommit  = $commit
+        winappCommit  = $product
         winappVersion = & $first (& $Invoker $WinappExe @('--version'))
-        plugins       = [ordered]@{ winapp = $commit; winui = $commit }
-        skillsHash    = Get-SkillsHash -RepoRoot $RepoRoot
+        plugins       = [ordered]@{ winapp = $product; winui = $product }
+        skillsHash    = Get-SkillsHash -RepoRoot $ProductRoot
         copilotCli    = Get-PinnedCopilotVersion -RepoRoot $RepoRoot
         harness       = $commit
         os            = $cv ? "10.0.$($cv.CurrentBuild).$($cv.UBR)" : $null

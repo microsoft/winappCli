@@ -20,7 +20,7 @@ param(
     [string]$Label,
     # Which boxes; default every box that has checked in.
     [string[]]$Box,
-    # Dev runs only: a branch or commit to check out on the boxes first.
+    # The harness commit the boxes check out first. Default: this checkout's commit, which must be pushed.
     [string]$Ref,
     [string[]]$Scenario, [string[]]$Model, [string[]]$Setup, [string[]]$Track, [int]$Trials,
     [int]$Boxes = 4,
@@ -61,7 +61,10 @@ function Wait-Acks([hashtable]$Ids) {
 switch ($Action) {
     'start' {
         if (-not $Release -and -not $Dev) { throw 'Pass -Release <tag> for a release run or -Dev -Label <name> for a development run.' }
-        if ($Release -and $Ref) { throw 'A release run uses the release tag; -Ref is for dev runs.' }
+        if (-not $Ref) {
+            if (@(& git -C $PSScriptRoot status --porcelain --untracked-files=no).Count) { throw 'This checkout has uncommitted changes; the boxes can only run a pushed commit. Commit and push, or pass -Ref.' }
+            $Ref = (& git -C $PSScriptRoot rev-parse HEAD).Trim()
+        }
         if ($Release -and $targets.Count -ne $Boxes) { throw "A release run needs all $Boxes boxes; only $($targets.Count) checked in ($($targets -join ', '))." }
         $ids = @{}
         foreach ($b in $targets) {
@@ -69,7 +72,8 @@ switch ($Action) {
             $n = [int]$Matches[1]
             $a = [ordered]@{ shard = "$n/$($Release ? $Boxes : $targets.Count)" }
             if (-not $Release) { $a.shard = "$([array]::IndexOf($targets, $b) + 1)/$($targets.Count)" }
-            if ($Release) { $a.release = $Release } else { $a.label = $Label ? $Label : 'remote'; if ($Ref) { $a.ref = $Ref } }
+            $a.ref = $Ref
+            if ($Release) { $a.release = $Release } else { $a.label = $Label ? $Label : 'remote' }
             foreach ($k in 'Scenario', 'Model', 'Setup', 'Track') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = @($v) } }
             if ($Trials) { $a.trials = $Trials }
             $ids[$b] = Send-Command $b 'start' $a

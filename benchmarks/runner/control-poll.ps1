@@ -71,16 +71,14 @@ switch ($cmd.action) {
     'start' {
         if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
         $a = $cmd.args
-        # Release runs use the tag exactly as published, so the box checks it out first; it refuses a changed checkout.
-        if ($a.PSObject.Properties['release'] -and $a.release) {
+        # Every box runs the same harness commit, the one remote.ps1 was started from. A release run tests the tag's
+        # published CLI and plugins with that harness; run.ps1 fetches them itself.
+        $at = (& git -C $repo rev-parse HEAD 2>$null)
+        if ($a.PSObject.Properties['ref'] -and $a.ref -and $a.ref -ne $at) {
             if (@(& git -C $repo status --porcelain --untracked-files=no).Count) { Send-Ack $cmd.id $false 'The box''s checkout has uncommitted changes; open the box and clean it.'; break }
-            & git -C $repo fetch --tags --quiet origin 2>&1 | Out-Null
-            & git -C $repo checkout --quiet --detach "refs/tags/$($a.release)" 2>&1 | Out-Null
-            if ($LASTEXITCODE) { Send-Ack $cmd.id $false "Couldn't check out $($a.release) on this box."; break }
-        } elseif ($a.PSObject.Properties['ref'] -and $a.ref) {
-            & git -C $repo fetch --quiet origin $a.ref 2>&1 | Out-Null
+            & git -C $repo fetch --tags --quiet origin $a.ref 2>&1 | Out-Null
             & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
-            if ($LASTEXITCODE) { Send-Ack $cmd.id $false "Couldn't check out $($a.ref) on this box."; break }
+            if ($LASTEXITCODE) { Send-Ack $cmd.id $false "Couldn't check out $($a.ref) on this box. Is it pushed?"; break }
         }
         $runArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\run.ps1'))
         if ($a.PSObject.Properties['release'] -and $a.release) { $runArgs += @('-Release', $a.release) } else { $runArgs += @('-Dev', '-Label', $a.label) }

@@ -45,6 +45,8 @@ function New-RunPlan {
         [Parameter(Mandatory)][string]$Release,
         [Parameter(Mandatory)][ValidateSet('dev', 'release')][string]$Mode,
         [Parameter(Mandatory)][string]$Commit,
+        # The harness commit every box must run; recorded, not part of planHash (trial fingerprints check it).
+        [string]$HarnessCommit,
         [int]$Shards = $Config.shards,
         [string[]]$Track,
         [string[]]$Scenario,
@@ -129,6 +131,7 @@ function New-RunPlan {
         release       = $Release
         mode          = $Mode
         commit        = $Commit
+        harnessCommit = $HarnessCommit ? $HarnessCommit : $Commit
         methodVersion = [int]$Config.methodVersion
         shards        = $Shards
         shardMinutes  = @($shardMinutes)

@@ -69,13 +69,17 @@ function Invoke-AppsTrial {
 function Invoke-TasksTrial {
     param(
         [Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [Parameter(Mandatory)][string]$RepoRoot,
-        [Parameter(Mandatory)][string]$CopilotVersion, [int]$TimeoutMinutes = 90
+        [Parameter(Mandatory)][string]$CopilotVersion, [int]$TimeoutMinutes = 90,
+        # The CLI and plugins under test (a release run tests the published release, not this checkout).
+        [string]$WinappDir, [hashtable]$PluginDirs
     )
     $pwsh = (Get-Process -Id $PID).Path
     $script = Join-Path $RepoRoot 'benchmarks\tasks\run.ps1'
     $out = Join-Path $AttemptDir 'tasks'
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script, '-Task', $Row.scenario, '-Configuration', $Row.setup, '-Model', $Row.model,
         '-Iterations', '1', '-OutDir', $out, '-CopilotVersion', $CopilotVersion)
+    if ($WinappDir) { $argList += @('-Winapp', $WinappDir) }
+    if ($PluginDirs) { $argList += @('-WinAppPlugin', $PluginDirs.winapp, '-WinUIPlugin', $PluginDirs.winui) }
     $r = Invoke-LoggedCommand -File $pwsh -Arguments $argList -WorkingDirectory $RepoRoot -Environment @{} -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
     $file = Get-ChildItem (Join-Path $out 'trials') -Filter *.json -File -ErrorAction SilentlyContinue | Select-Object -First 1
     return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }

@@ -11,6 +11,8 @@ BeforeAll {
     New-Item -ItemType Directory -Force $Control, $BoxHome, (Join-Path $FakeRepo 'benchmarks') | Out-Null
     # Stub run.ps1: records the arguments it was started with.
     Set-Content (Join-Path $FakeRepo 'benchmarks\run.ps1') "Set-Content '$((Join-Path $TestDrive 'started.txt'))' (`$args -join ' ')"
+    & git -C $FakeRepo init -q; & git -C $FakeRepo -c user.email=t@t -c user.name=t commit -q --allow-empty -m stub
+    $script:FakeHead = (& git -C $FakeRepo rev-parse HEAD).Trim()
     [ordered]@{ box = 'box-1'; controlDir = $Control; repo = $FakeRepo } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'box.json')
     function Invoke-Remote([string[]]$A) { & $Pwsh -NoProfile -File (Join-Path $Bench 'remote.ps1') @A -ControlDir $Control -WaitSeconds 0 2>&1 | Out-String }
     function Invoke-Poll { & $Pwsh -NoProfile -File (Join-Path $Bench 'runner\control-poll.ps1') -BenchHome $BoxHome 2>&1 | Out-String }
@@ -24,7 +26,7 @@ Describe 'Remote control through the shared folder' {
     }
 
     It 'starts a dev run on the box, in its own desktop session, with the box''s shard' {
-        Invoke-Remote @('start', '-Dev', '-Label', 'smoke', '-Scenario', 'calc', '-Trials', '1') | Out-Null
+        Invoke-Remote @('start', '-Dev', '-Label', 'smoke', '-Scenario', 'calc', '-Trials', '1', '-Ref', $FakeHead) | Out-Null
         Join-Path $Control 'boxes\box-1\command.json' | Should -Exist
         Invoke-Poll | Out-Null
         $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
@@ -43,7 +45,7 @@ Describe 'Remote control through the shared folder' {
     }
 
     It 'refuses a release start unless every box has checked in' {
-        $out = Invoke-Remote @('start', '-Release', 'v0.9.0')
+        $out = Invoke-Remote @('start', '-Release', 'v0.8.0', '-Ref', $FakeHead)
         $out | Should -Match 'needs all 4 boxes'
     }
 

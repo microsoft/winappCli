@@ -4,7 +4,8 @@
     Runs one box's share of a benchmark run: writes the plan, checks the box, runs every planned trial in order,
     retries only named harness errors, validates the result and writes a zip. See benchmarks\RUNBOOK.md.
 .DESCRIPTION
-    Release run (publishable): a clean checkout of the release tag, the full plan, every check:
+    Release run (publishable): tests the CLI and plugins of a published release tag, with this clean checkout's harness,
+    the full plan and every check:
         pwsh benchmarks\run.ps1 -Release v0.8.0 -Shard 2/4
     Development run (stays local, any subset, checks only warn):
         pwsh benchmarks\run.ps1 -Dev -Label smoke -Scenario calc -Model claude-sonnet-5.5 -Trials 1
@@ -75,7 +76,10 @@ $runnerProfile = Get-Content -Raw (Join-Path $PSScriptRoot 'runner-profile.json'
 if ($Shard -notmatch '^(\d+)/(\d+)$') { throw "-Shard must look like 2/4 (this box's number / number of boxes), not '$Shard'." }
 $shardNo = [int]$Matches[1]; $shardCount = [int]$Matches[2]
 if ($shardNo -lt 1 -or $shardNo -gt $shardCount) { throw "-Shard ${Shard}: the box number must be between 1 and $shardCount." }
-$commit = (& git -C $repo rev-parse HEAD).Trim()
+# The harness is this checkout. The product under test (CLI and plugins) is the release tag in a release run, and this
+# checkout in a dev run.
+$harnessCommit = (& git -C $repo rev-parse HEAD).Trim()
+$commit = $harnessCommit
 $problems = [System.Collections.Generic.List[string]]::new()
 $warnings = [System.Collections.Generic.List[string]]::new()
 $allWarnings = [System.Collections.Generic.List[string]]::new()
@@ -91,12 +95,12 @@ function Exit-IfRefused {
 }
 
 
-# --- Release rules: the published commit, unchanged, at the tag ---------------------------------------------
+# --- Release rules: a published tag, tested with an unchanged harness ----------------------------------------
 if ($mode -eq 'release') {
     if ($Release -notmatch '^v\d+\.\d+\.\d+$') { throw "-Release must be a release tag like v0.8.0, not '$Release'." }
     $tagCommit = (& git -C $repo rev-parse --verify --quiet "refs/tags/$Release^{commit}" 2>$null)
-    if (-not $tagCommit) { $problems.Add("Tag $Release doesn't exist in this checkout. Run: git fetch --tags, then git checkout $Release.") }
-    elseif ($tagCommit.Trim() -ne $commit) { $problems.Add("This checkout is at $($commit.Substring(0, 9)), not at $Release ($($tagCommit.Trim().Substring(0, 9))). Run: git checkout $Release.") }
+    if (-not $tagCommit) { $problems.Add("Tag $Release doesn't exist in this checkout. Run: git fetch --tags.") }
+    else { $commit = $tagCommit.Trim() }
     if ($shardCount -ne $config.shards) { $problems.Add("A release run uses $($config.shards) boxes; -Shard must be N/$($config.shards).") }
     $runId = $Release
     $releaseName = $Release
@@ -106,11 +110,11 @@ if ($mode -eq 'release') {
     $releaseName = 'dev'
 }
 $dirty = @(& git -C $repo status --porcelain --untracked-files=no)
-if ($dirty) { & $refuse "The checkout has uncommitted changes ($($dirty.Count) file(s)); a release run must use the tag exactly as published." }
+if ($dirty) { & $refuse "The checkout has uncommitted changes ($($dirty.Count) file(s)); a release run must use a committed harness that every box shares." }
 Exit-IfRefused
 
 # --- Plan ----------------------------------------------------------------------------------------------------
-$planArgs = @{ Config = $config; RunId = $runId; Release = $releaseName; Mode = $mode; Commit = $commit; Shards = $shardCount }
+$planArgs = @{ Config = $config; RunId = $runId; Release = $releaseName; Mode = $mode; Commit = $commit; HarnessCommit = $harnessCommit; Shards = $shardCount }
 if ($mode -eq 'dev') {
     foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { if ($PSBoundParameters.ContainsKey($k)) { $planArgs[$k] = $PSBoundParameters[$k] } }
     if ($Trials) { $planArgs.Trials = $Trials }
@@ -159,17 +163,41 @@ $machine = [ordered]@{
 # Refuse before the slow steps (building the CLI, installing packages) when the rules already fail.
 Exit-IfRefused
 
-# --- Tools from this checkout: the winapp CLI under test and the pinned Copilot CLI -------------------------
+# --- The product under test: the winapp CLI and the plugins -----------------------------------------------------
+# Release: the CLI exactly as published on the release page, and the plugins from the tag. Dev: both from this checkout.
 $arch = 'x64'
-$winappDir = Join-Path $repo "artifacts\cli\win-$arch"
-$winappExe = Join-Path $winappDir 'winapp.exe'
-$builtFor = Join-Path $winappDir 'built-from.txt'
-if (-not $Runner -and (-not (Test-Path $winappExe) -or -not (Test-Path $builtFor) -or (Get-Content $builtFor) -ne $commit)) {
-    Write-Line "Building the winapp CLI from $($commit.Substring(0, 9))..."
-    & dotnet publish (Join-Path $repo 'src\winapp-CLI\WinApp.Cli') -c Release -r "win-$arch" --self-contained -o $winappDir -v quiet -nologo | Out-File (Join-Path $runDir 'logs\cli-build.log')
-    if ($LASTEXITCODE) { throw "Building the winapp CLI failed; see $runDir\logs\cli-build.log." }
-    Set-Content $builtFor $commit
+$productRoot = $repo
+if ($mode -eq 'release') {
+    $productRoot = Join-Path $BenchHome "product\$Release"
+    if (-not (Test-Path (Join-Path $productRoot '.git'))) {
+        Write-Line "Checking out the plugins of $Release..."
+        & git -C $repo worktree add --detach --force $productRoot $commit 2>&1 | Out-File (Join-Path $runDir 'logs\product-checkout.log')
+        if ($LASTEXITCODE) { throw "Could not check out $Release into $productRoot; see $runDir\logs\product-checkout.log." }
+    }
+    if ((& git -C $productRoot rev-parse HEAD).Trim() -ne $commit -or @(& git -C $productRoot status --porcelain).Count) {
+        $problems.Add("$productRoot is not an unchanged checkout of $Release. Delete it and start again.")
+    }
+    $winappDir = Join-Path $BenchHome "product\$Release-cli-$arch"
+    $winappExe = Join-Path $winappDir 'winapp.exe'
+    if (-not $Runner -and -not (Test-Path $winappExe)) {
+        Write-Line "Downloading the published winapp CLI $Release..."
+        $zip = Join-Path $BenchHome "product\winappcli-$Release-$arch.zip"
+        Invoke-WebRequest "https://github.com/microsoft/winappCli/releases/download/$Release/winappcli-$arch.zip" -OutFile $zip
+        Expand-Archive $zip $winappDir -Force
+        if (-not (Test-Path $winappExe)) { throw "The $Release release zip has no winapp.exe." }
+    }
+} else {
+    $winappDir = Join-Path $repo "artifacts\cli\win-$arch"
+    $winappExe = Join-Path $winappDir 'winapp.exe'
+    $builtFor = Join-Path $winappDir 'built-from.txt'
+    if (-not $Runner -and (-not (Test-Path $winappExe) -or -not (Test-Path $builtFor) -or (Get-Content $builtFor) -ne $commit)) {
+        Write-Line "Building the winapp CLI from $($commit.Substring(0, 9))..."
+        & dotnet publish (Join-Path $repo 'src\winapp-CLI\WinApp.Cli') -c Release -r "win-$arch" --self-contained -o $winappDir -v quiet -nologo | Out-File (Join-Path $runDir 'logs\cli-build.log')
+        if ($LASTEXITCODE) { throw "Building the winapp CLI failed; see $runDir\logs\cli-build.log." }
+        Set-Content $builtFor $commit
+    }
 }
+$pluginDirs = @{ winapp = (Join-Path $productRoot 'plugins\winapp'); winui = (Join-Path $productRoot 'plugins\winui\agent-plugin') }
 $apps = Join-Path $repo 'benchmarks\apps'
 if (-not $Runner -and -not (Test-Path (Join-Path $apps 'node_modules\.package-lock.json'))) {
     Write-Line 'Installing the apps harness packages (npm ci)...'
@@ -179,12 +207,12 @@ if (-not $Runner -and -not (Test-Path (Join-Path $apps 'node_modules\.package-lo
 $copilotVersion = Get-PinnedCopilotVersion -RepoRoot $repo
 $copilotExe = Join-Path $apps "node_modules\@github\copilot-win32-$arch\copilot.exe"
 $fingerprint = if ($Runner) {
-    $fp = [ordered]@{ hash = $null; winappCommit = $commit; winappVersion = 'test'; plugins = [ordered]@{ winapp = $commit; winui = $commit }; skillsHash = (Get-SkillsHash -RepoRoot $repo)
-        copilotCli = $copilotVersion; harness = $commit; os = $details.osBuild; dotnetSdk = $null; msbuild = $null; windowsAppSdk = $null }
+    $fp = [ordered]@{ hash = $null; winappCommit = $commit; winappVersion = 'test'; plugins = [ordered]@{ winapp = $commit; winui = $commit }; skillsHash = (Get-SkillsHash -RepoRoot $productRoot)
+        copilotCli = $copilotVersion; harness = $harnessCommit; os = $details.osBuild; dotnetSdk = $null; msbuild = $null; windowsAppSdk = $null }
     $fp.hash = Get-Sha256Text (($fp.GetEnumerator() | Where-Object Key -ne 'hash' | ForEach-Object { "$($_.Key)=$($_.Value | ConvertTo-Json -Compress)" }) -join "`n"); $fp
-} else { Get-Fingerprint -RepoRoot $repo -WinappExe $winappExe }
+} else { Get-Fingerprint -RepoRoot $repo -ProductRoot $productRoot -ProductCommit $commit -WinappExe $winappExe }
 if ($mode -eq 'release' -and $fingerprint.winappVersion -notmatch "^$([regex]::Escape($Release.TrimStart('v')))(\+|$)") {
-    $problems.Add("winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be built from the release tag.")
+    $problems.Add("winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be the one published for that release.")
 }
 foreach ($pin in 'copilotCli', 'dotnetSdk') {
     $want = $runnerProfile.pins.$pin
@@ -343,7 +371,7 @@ foreach ($row in $mine) {
         }
         Wait-ForDesktop $row
         if (-not $Runner) {
-            $now = Get-Fingerprint -RepoRoot $repo -WinappExe $winappExe
+            $now = Get-Fingerprint -RepoRoot $repo -ProductRoot $productRoot -ProductCommit $commit -WinappExe $winappExe
             if ($now.hash -ne $fingerprint.hash) {
                 $changed = @($fingerprint.Keys | Where-Object { $_ -ne 'hash' -and (($fingerprint[$_] | ConvertTo-Json -Compress) -ne ($now[$_] | ConvertTo-Json -Compress)) })
                 Stop-Run "Versions changed during the run ($($changed -join ', ')). One run must use one set of versions; start a new run." 6
@@ -362,7 +390,7 @@ foreach ($row in $mine) {
         } elseif ($config.tracks.($row.track).runner -eq 'apps') {
             Invoke-AppsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -Release $releaseName -Commit $commit -JudgeModel $judge -WinappDir $winappDir
         } else {
-            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion
+            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs
         }
         $v1 = if ($result -and $result.TrialPath -and (Test-Path $result.TrialPath)) { Get-Content -Raw $result.TrialPath | ConvertFrom-Json -AsHashtable } else { $null }
         if (-not $v1) {

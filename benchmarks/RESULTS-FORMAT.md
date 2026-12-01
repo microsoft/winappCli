@@ -41,7 +41,7 @@ Schema 2 keeps the schema 1 fields below, except that `arm` is now `setup` and `
 | Field | Meaning |
 |---|---|
 | `methodVersion` | Method version from `dashboard\method-changes.json`. Results with different versions are compared only where that file says they are comparable |
-| `mode` | `release` (clean checkout of the release tag, full plan, every check passed before the run) or `dev` |
+| `mode` | `release` (the published CLI and the tag's plugins, an unchanged benchmark checkout shared by every box, the full plan, every check passed before the run) or `dev` |
 | `runId`, `planHash`, `planRow` | The run, its plan, and the plan row this trial fills |
 | `track` | `app-builds`, `skill-scenarios`, `skill-loading` or `tooling` |
 | `scenarioVersion` | SHA-256 of the scenario's prompt, fixtures and checks |
@@ -52,7 +52,7 @@ Schema 2 keeps the schema 1 fields below, except that `arm` is now `setup` and `
 | `checks[].category` | `works`, `user-facing`, `technique` or `outcome-when-asked` (from `runner\check-categories.json`). Headlines use only `works` and `user-facing` |
 | `judge.promptHash` | SHA-256 of the judge prompt |
 | `usage.judgeNanoAiu` | Credits the judge used, kept apart from the agent's |
-| `fingerprint` | Every pinned version (winapp commit and version, plugin commits, skill names and descriptions, Copilot CLI, harness, Windows, .NET SDK, MSBuild) and a hash over them |
+| `fingerprint` | Every pinned version (the tested winapp commit and version, plugin commits, the harness commit that measured them, skill names and descriptions, Copilot CLI, harness, Windows, .NET SDK, MSBuild) and a hash over them |
 | `machine` | The box: id (`box-1`), shard, CPU, cores, memory, Windows build, region, image and version, setup script hash, and whether it matched `runner-profile.json`. No host or account names |
 
 ## Schema 1 (runs 2 and 3)
@@ -160,7 +160,7 @@ pwsh benchmarks\collect.ps1 -Release v0.8.0            # combine the shard zips 
 pwsh benchmarks\collect.ps1 -Release v0.8.0 -OpenPr    # also open the data pull request
 ```
 
-`collect.ps1` refuses a run with a box's zip missing or boxes that ran different plans. `publish-results.ps1` (which `collect.ps1` calls) recomputes completeness from the trial files rather than trusting `manifest.json`, and refuses a dev run, an incomplete run, a manifest that disagrees with its files, files that fail the schema, and a method version that isn't in `method-changes.json`. With `-OpenPr` it also requires a clean checkout of the release tag, then pushes `results/<release>` and opens a pull request into `benchmark-data` (never `main`). A second person who didn't run the benchmark reviews it; merging is the publish. A published release is never edited: a correction is a new folder such as `v0.8.0-r2`. The dashboard build refuses any `vX.Y.Z` folder that fails the same checks.
+`collect.ps1` refuses a run with a box's zip missing or boxes that ran different plans. `publish-results.ps1` (which `collect.ps1` calls) recomputes completeness from the trial files rather than trusting `manifest.json`, and refuses a dev run, an incomplete run, a manifest that disagrees with its files, files that fail the schema, and a method version that isn't in `method-changes.json`. With `-OpenPr` it also requires a clean checkout and the release tag pointing at the tested commit, then pushes `results/<release>` and opens a pull request into `benchmark-data` (never `main`). A second person who didn't run the benchmark reviews it; merging is the publish. A published release is never edited: a correction is a new folder such as `v0.8.0-r2`. The dashboard build refuses any `vX.Y.Z` folder that fails the same checks.
 ## Rules the validator enforces
 
 Besides the schema: `passed` and `improvements` must match `checks`, check ids are unique, and the file name matches its fields. Schema 1 files sit in a folder named after `release`; schema 2 files sit in a folder named after `track`, `noise` is set exactly on copies, and `attempt` is one more than the number of `retryReasons`.
