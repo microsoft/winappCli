@@ -601,10 +601,13 @@ static std::wstring RpcBindingInstall(DevToolsConn* conn, const std::wstring& id
     };
     // The install refuses, and removes in the same UI turn, a value whose text prints a password.
     if (parsed && answer.GetBool(L"secret", false)) return refuseSecret();
-    if (!parsed || answer.GetString(L"state") != L"bound" || answer.GetString(L"bound") != L"True") {
+    if (!parsed || answer.GetString(L"state") != L"bound" || answer.GetString(L"bound") != L"True" ||
+        answer.GetBool(L"setFailed", false)) {
         ReleaseHeldOriginal(wire, prop, prior);
         if (json.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, json);
         if (!parsed) return DevToolsRpcError(id, DevToolsErr::InternalError, L"The binding install returned no answer.", L"internal");
+        if (answer.GetBool(L"setFailed", false))
+            return BindingEditUnavailable(id, L"The binding was not installed: ", L"the XAML runtime refused the binding and kept the existing one");
         return BindingEditUnavailable(id, L"The binding was not installed: ", answer.GetString(L"reason", L"the binding did not install"));
     }
     const std::wstring undo = DevToolsEditUndoMembers(std::to_wstring(wire), prop, prior, /*editLeftBinding*/ true);

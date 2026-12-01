@@ -107,5 +107,7 @@ bool DevToolsBindingInstall_Apply(IXamlDiagnostics* diag, IVisualTreeService3* v
                                         (!after.isBinding && FAILED(hrSet))
                                             ? L"the XAML runtime refused the binding"
                                             : std::wstring());
+    // The runtime refused the new binding but an earlier one is still there; the protocol reports it as a failure.
+    if (after.isBinding && FAILED(hrSet) && !outJson->empty()) { outJson->pop_back(); *outJson += L",\"setFailed\":true}"; }
     return after.isBinding;
 }

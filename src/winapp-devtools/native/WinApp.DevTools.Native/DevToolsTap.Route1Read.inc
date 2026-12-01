@@ -359,6 +359,13 @@ static std::wstring TapSurfaceChange(TapSurfaceSeen& seen, const std::vector<uns
            L",\"activeSurface\":\"" + DevToolsJsonEscape(activeName) + L"\"}";
 }
 
+// The queue key is unique to this event, so a queued Surface.changed never replaces another domain's event.
+static void TapBroadcastSurfaceChanged(const std::wstring& params)
+{
+    DevToolsEvents_Broadcast(DevToolsDomain_Surface, DevToolsRpcEvent(L"Surface.changed", params, L"null"),
+                             DevToolsCoalesce_KeepNewest, L"Surface.changed");
+}
+
 // Reads the app's surfaces without touching overlay state and announces a change to Surface subscribers.
 // `seed` records the current state silently, so a new subscriber hears only later changes.
 static void TapSurfaceCheck_ui(bool seed)
@@ -382,9 +389,7 @@ static void TapSurfaceCheck_ui(bool seed)
     keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
     if (seed) g_surfaceSeen.valid = false;
     const std::wstring params = TapSurfaceChange(g_surfaceSeen, keys, active, activeName);
-    if (!seed && !params.empty())
-        DevToolsEvents_Broadcast(DevToolsDomain_Surface, DevToolsRpcEvent(L"Surface.changed", params, L"null"),
-                                 DevToolsCoalesce_KeepNewest, L"changed");
+    if (!seed && !params.empty()) TapBroadcastSurfaceChanged(params);
 }
 static void OnSurfaceTreeChanged() { TapSurfaceCheck_ui(); }
 

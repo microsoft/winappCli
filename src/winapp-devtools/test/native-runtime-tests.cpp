@@ -1551,6 +1551,11 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
     check(token(refused)==L"binding-unavailable" && refused.Find(L"error")->GetInt(L"code",0)==DevToolsErr::CapabilityUnsupported &&
         refused.Find(L"error")->GetString(L"message").find(L"refused the binding")!=std::wstring::npos && diagnostics.text.text==L"Hello",
         "a binding the runtime would not install is reported as an error that says why");
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"old\",\"setFailed\":true}";
+    auto kept=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
+    check(token(kept)==L"binding-unavailable" && !kept.Find(L"result") &&
+        kept.Find(L"error")->GetString(L"message").find(L"kept the existing one")!=std::wstring::npos && diagnostics.text.text==L"Hello",
+        "a binding the runtime refused while the old binding stays is an error, not a reported success");
 
     // A bound property with no saved copy of its binding (no agent): only a key the inspector can see is tried.
     tree.bound=true; tree.resolved.clear();
@@ -2043,6 +2048,18 @@ static void CheckCommentAndSurfaceEvents(const std::function<void(bool,const cha
           "a push that changes nothing sends no Comment.changed");
     check(changed.find("\"method\":\"Comment.changed\"") != std::string::npos && changed.find("\"total\":1") != std::string::npos,
           "a Comment subscriber hears a push that changed the comments");
+
+    // A response too big for the pipe holds the writer, so the next two events wait in the queue together.
+    DevToolsEvents_SetDomain(conn, DevToolsDomain_Surface, true);
+    DevToolsEvents_SetDomain(conn, DevToolsDomain_Focus, true);
+    DevToolsEvents_EnqueueResponse(conn, L"{\"filler\":\"" + std::wstring(200000, L'x') + L"\"}");
+    Sleep(100);
+    TapBroadcastSurfaceChanged(L"{\"reason\":\"active\",\"surfaceCount\":2,\"activeSurface\":\"Second\"}");
+    DevToolsEvents_Broadcast(DevToolsDomain_Focus, DevToolsRpcEvent(L"Focus.changed", L"{\"generation\":1}", L"null"),
+                             DevToolsCoalesce_KeepNewest, L"changed");
+    const auto both = readThrough("fourth");
+    check(both.find("\"method\":\"Surface.changed\"") != std::string::npos && both.find("\"method\":\"Focus.changed\"") != std::string::npos,
+          "a queued Surface.changed and Focus.changed are both delivered, neither replaces the other");
     DevToolsEvents_Unregister(conn);
     CloseHandle(client);
     CloseHandle(server);
