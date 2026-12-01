@@ -177,27 +177,89 @@ export function workingCost(trials) {
 }
 
 const MODEL_NAMES = { 'claude-sonnet-5.5': 'Sonnet 5.5', 'claude-opus-5.5': 'Opus 5.5', 'gpt-6.1-sol': 'GPT-6.1 Sol' };
-const pctPhrase = (w, o) => {
-  const d = Math.round((w / o - 1) * 100);
+const ratioPhrase = (r) => {
+  const d = Math.round((r - 1) * 100);
   return d === 0 ? 'the same' : `${Math.abs(d)}% ${d > 0 ? 'more' : 'less'}`;
 };
+const pctPhrase = (w, o) => ratioPhrase(w / o);
+
+// Cost per scenario x model cell (skills and barebones only, harness errors left out), the unit
+// for the typical-app ratio and the per-working-app interval.
+function costCells(trials, model) {
+  const cells = new Map();
+  for (const t of trials) {
+    if (t.outcome === 'harness-error' || (t.arm !== SKILLS_ARM && t.arm !== BASE_ARM) || (model && t.model !== model)) continue;
+    const k = `${t.scenario}\u0000${t.model}`;
+    const c = cells.get(k) ?? { [SKILLS_ARM]: [], [BASE_ARM]: [] };
+    c[t.arm].push(t);
+    cells.set(k, c);
+  }
+  return [...cells.values()].filter((c) => c[SKILLS_ARM].length && c[BASE_ARM].length);
+}
+
+// Typical-app credit ratio: geometric mean over cells of (skills mean credits / barebones mean credits),
+// so a few expensive apps don't dominate it the way they dominate total spend.
+export function typicalCostRatio(trials, model) {
+  const logs = [];
+  for (const c of costCells(trials, model)) {
+    const w = mean(c[SKILLS_ARM].map(credits)), o = mean(c[BASE_ARM].map(credits));
+    if (w > 0 && o > 0) logs.push(Math.log(w / o));
+  }
+  return logs.length ? Math.exp(logs.reduce((s, x) => s + x, 0) / logs.length) : null;
+}
+
+// Ratio of credits per working app (skills / barebones) with a 95% bootstrap interval over cells.
+// `significant` is true only when the interval excludes 1.
+export function workingCostInterval(trials, model, { resamples = 5000, seed = 1 } = {}) {
+  const cells = costCells(trials, model);
+  if (cells.length < 2) return null;
+  const cpw = (cs, arm) => {
+    const ts = cs.flatMap((c) => c[arm]);
+    const w = ts.filter(isWorking).length;
+    return w ? ts.reduce((s, t) => s + (credits(t) ?? 0), 0) / w : null;
+  };
+  const ratio = (cs) => {
+    const w = cpw(cs, SKILLS_ARM), o = cpw(cs, BASE_ARM);
+    return w == null || o == null ? null : w / o;
+  };
+  const obs = ratio(cells);
+  if (obs == null) return null;
+  const rand = mulberry32(seed), draws = [];
+  for (let i = 0; i < resamples; i++) {
+    const r = ratio(cells.map(() => cells[Math.floor(rand() * cells.length)]));
+    if (r != null) draws.push(r);
+  }
+  draws.sort((a, b) => a - b);
+  const lo = draws[Math.floor(0.025 * draws.length)], hi = draws[Math.floor(0.975 * draws.length)];
+  return { ratio: obs, lo, hi, significant: lo > 1 || hi < 1 };
+}
 
 // Template sentences for the Cost tab: no free text. A part is skipped when its data is missing.
-export function costSentence(skill, base, subject = 'Skills') {
+// extra: { typical: typical-app ratio, working: workingCostInterval result }.
+export function costSentence(skill, base, subject = 'Skills', extra = {}) {
   const parts = [];
-  if (skill?.creditsMean != null && base?.creditsMean) parts.push(`${pctPhrase(skill.creditsMean, base.creditsMean)} per attempt`);
+  const total = skill?.creditsMean != null && base?.creditsMean ? skill.creditsMean / base.creditsMean : null;
+  if (extra.typical != null) {
+    parts.push(`about ${ratioPhrase(extra.typical)} per attempt for a typical app${total != null ? ` (${ratioPhrase(total)} in total spend)` : ''}`);
+  } else if (total != null) {
+    parts.push(`${ratioPhrase(total)} per attempt`);
+  }
   const w = skill?.creditsPerWorking, o = base?.creditsPerWorking;
-  if (w != null && o != null) parts.push(`${pctPhrase(w, o)} per working app (${w.toFixed(1)} vs ${o.toFixed(1)} credits)`);
+  if (w != null && o != null) {
+    const sig = extra.working ? `; ${extra.working.significant ? 'significant' : 'not yet significant'}` : '';
+    parts.push(`${pctPhrase(w, o)} per working app (${w.toFixed(1)} vs ${o.toFixed(1)} credits${sig})`);
+  }
   return parts.length ? `${subject} cost ${parts.join(' and ')}.` : null;
 }
 
-export const COST_CAVEAT = 'About 26 trials per model and setup; differences under ~10% may be noise.';
+export const COST_CAVEAT = 'About 26 trials per model and setup; differences under ~10% may be noise. A typical app is the geometric mean over app × model cells, so the most expensive apps don\'t dominate it; "significant" means the 95% bootstrap interval over those cells excludes no difference.';
 
-export function costBottomLine(headline, models) {
+export function costBottomLine(headline, models, trials = []) {
   const skill = headline[SKILLS_ARM], base = headline[BASE_ARM];
   if (!skill || !base) return [];
-  const lines = [costSentence(skill.all, base.all)];
-  for (const m of models) lines.push(costSentence(skill.byModel[m], base.byModel[m], `${MODEL_NAMES[m] ?? m}: skills`));
+  const extra = (m) => (trials.length ? { typical: typicalCostRatio(trials, m), working: workingCostInterval(trials, m) } : {});
+  const lines = [costSentence(skill.all, base.all, 'Skills', extra())];
+  for (const m of models) lines.push(costSentence(skill.byModel[m], base.byModel[m], `${MODEL_NAMES[m] ?? m}: skills`, extra(m)));
   return lines.filter(Boolean);
 }
 
@@ -496,7 +558,7 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
     headlineExcludingSanity,
     effect: armDiff(headline),
     costRatio: costRatio(headline),
-    costBottomLine: costBottomLine(headline, models),
+    costBottomLine: costBottomLine(headline, models, trials),
     pairedQualityGap: pairedGap(perScenario, models, 'qualityRate'),
     effectExcludingSanity: armDiff(headlineExcludingSanity),
     sanityScenarios,

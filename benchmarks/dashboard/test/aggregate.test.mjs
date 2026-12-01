@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, isWorking, metrics, pairedGap, skillActivation, wilson,
+  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
 } from '../lib/aggregate.mjs';
 import { loadData } from '../lib/load.mjs';
 import { buildSiteData, loadTargetSkills, parseCli } from '../build.mjs';
@@ -42,6 +42,29 @@ test('credits per working app: crashed apps count toward spend, harness errors d
   assert.deepEqual([none.working, none.creditsPerWorking], [0, null]);
   assert.equal(isWorking(t({ checks: [{ id: 'builds', kind: 'required', passed: true }, { id: 'launches', kind: 'required', passed: true }] })), false, 'an app with no requirement checks is not counted as working');
   assert.equal(isWorking(t({ benchmark: 'tasks' })), true, 'a tasks run works when it passed');
+});
+
+test('cost bottom line: typical-app ratio, total spend and the per-working-app significance label', () => {
+  assert.equal(costSentence({ creditsMean: 104, creditsPerWorking: 229.7 }, { creditsMean: 100, creditsPerWorking: 252.9 }, 'Skills',
+    { typical: 1.21, working: { ratio: 0.9, lo: 0.78, hi: 1.05, significant: false } }),
+  'Skills cost about 21% more per attempt for a typical app (4% more in total spend) and 9% less per working app (229.7 vs 252.9 credits; not yet significant).');
+  assert.equal(costSentence({ creditsMean: 2, creditsPerWorking: 4 }, { creditsMean: 1, creditsPerWorking: 1 }, 'Skills',
+    { typical: 2, working: { significant: true } }),
+  'Skills cost about 100% more per attempt for a typical app (100% more in total spend) and 300% more per working app (4.0 vs 1.0 credits; significant).');
+  // Two apps: a cheap one doubles with skills, an expensive one is unchanged. Total spend barely moves; the typical-app ratio is sqrt(2).
+  const req = [{ id: 'builds', kind: 'required', passed: true }, { id: 'launches', kind: 'required', passed: true }, { id: 'requirement-1', kind: 'improvement', passed: true }];
+  const tr = [
+    t({ scenario: 'cheap', arm: 'barebones', nanoAiu: 1e9, checks: req }), t({ scenario: 'cheap', arm: 'cli-plus-skills', nanoAiu: 2e9, checks: req }),
+    t({ scenario: 'big', arm: 'barebones', nanoAiu: 100e9, checks: req }), t({ scenario: 'big', arm: 'cli-plus-skills', nanoAiu: 100e9, checks: req }),
+    t({ scenario: 'big', arm: 'barebones', nanoAiu: 1e9, outcome: 'harness-error' }),
+  ];
+  assert.equal(typicalCostRatio(tr).toFixed(4), Math.SQRT2.toFixed(4));
+  const iv = workingCostInterval(tr, undefined, { resamples: 200 });
+  assert.equal(iv.ratio.toFixed(4), (102 / 101).toFixed(4));
+  assert.ok(iv.lo <= iv.ratio && iv.ratio <= iv.hi);
+  assert.equal(workingCostInterval([tr[0], tr[1]]), null, 'one cell is not enough for an interval');
+  const lines = aggregateBenchmark(tr).costBottomLine;
+  assert.match(lines[0], /^Skills cost about 41% more per attempt for a typical app \(1% more in total spend\) and 1% more per working app \(51\.0 vs 50\.5 credits; (not yet )?significant\)\.$/);
 });
 
 test('cost bottom line: template sentences, parts skipped when data is missing', () => {
