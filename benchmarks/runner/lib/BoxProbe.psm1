@@ -292,5 +292,19 @@ function Reset-RunEnvironment {
     $env:PATH = (@($machinePath -split ';') + @($userPath -split ';') + @($PSHOME) | Where-Object { $_ } | Select-Object -Unique) -join ';'
     return @($removed | Sort-Object)
 }
-Export-ModuleMember -Function Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
+function Test-PinnedCopilot {
+    <#
+      Whether the harness's copilot.exe runs as the pinned version. node_modules is installed once and reused, so the
+      binary itself is checked; if it isn't the pinned build (something replaced it), Repair reinstalls and it is
+      checked again. Running is what it reports with auto-update off, which is what trials get.
+    #>
+    param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Version, [scriptblock]$Repair)
+    $pin = "\b$([regex]::Escape($Version))\b"
+    $read = { param($a) ((& $Exe $a 2>&1 | Out-String) -replace '\s+', ' ').Trim() }
+    $binary = & $read '--binary-version'; $before = $binary; $repaired = $false
+    if ($binary -notmatch $pin -and $Repair) { & $Repair; $repaired = $true; $binary = & $read '--binary-version' }
+    $running = & $read '--version'
+    return [pscustomobject]@{ Ok = ($binary -match $pin -and $running -match $pin); Binary = $binary; BinaryBefore = $before; Running = $running; Repaired = $repaired }
+}
+Export-ModuleMember -Function Test-PinnedCopilot, Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
 Get-FreeDiskGb, Get-LeftoverBenchmarkProcesses, Test-ModelAnswers

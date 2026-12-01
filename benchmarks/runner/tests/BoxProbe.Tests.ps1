@@ -50,3 +50,22 @@ Describe 'Reset-RunEnvironment' {
         } finally { foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) } }
     }
 }
+
+Describe 'Test-PinnedCopilot' {
+    BeforeAll {
+        $script:fake = Join-Path $TestDrive 'copilot.ps1'
+        Set-Content $script:fake 'param($a) $v = Get-Content (Join-Path $PSScriptRoot "v.txt"); if ($a -eq "--binary-version") { "Copilot binary version: $v" } else { "GitHub Copilot CLI $v." }'
+    }
+    It 'reinstalls when the binary is not the pinned build, then passes' {
+        Set-Content (Join-Path $TestDrive 'v.txt') '1.0.118-3'
+        $r = Test-PinnedCopilot -Exe $script:fake -Version '1.0.96' -Repair { Set-Content (Join-Path $TestDrive 'v.txt') '1.0.96' }
+        $r.Repaired | Should -BeTrue; $r.Ok | Should -BeTrue; $r.BinaryBefore | Should -Match '1.0.118-3'
+    }
+    It 'fails when a repair does not help, and does not repair a correct binary' {
+        Set-Content (Join-Path $TestDrive 'v.txt') '1.0.118-3'
+        (Test-PinnedCopilot -Exe $script:fake -Version '1.0.96' -Repair { }).Ok | Should -BeFalse
+        Set-Content (Join-Path $TestDrive 'v.txt') '1.0.96'
+        $r = Test-PinnedCopilot -Exe $script:fake -Version '1.0.96' -Repair { throw 'should not repair' }
+        $r.Ok | Should -BeTrue; $r.Repaired | Should -BeFalse
+    }
+}

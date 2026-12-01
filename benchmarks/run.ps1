@@ -246,14 +246,19 @@ $env:COPILOT_AUTO_UPDATE = 'false'
 # These pick another installed CLI even with auto-update off (agent windows set them), so they never reach a trial.
 foreach ($v in 'COPILOT_CLI_VERSION', 'COPILOT_CLI_DIST_DIR', 'COPILOT_PKG_CACHE_HOME', 'COPILOT_CACHE_HOME') { [Environment]::SetEnvironmentVariable($v, $null) }
 if (-not $Runner -and (Test-Path $copilotExe)) {
-    $running = ((& $copilotExe --version 2>&1 | Out-String) -replace '\s+', ' ').Trim()
-    if ($running -notmatch "\b$([regex]::Escape($copilotVersion))\b") {
+    $repair = {
+        Push-Location $apps; try { & npm ci --allow-remote=all --no-audit --no-fund | Out-File (Join-Path $runDir 'logs\npm-ci.log') } finally { Pop-Location }
+        if ($LASTEXITCODE) { throw "npm ci failed; see $runDir\logs\npm-ci.log." }
+    }
+    $cli = Test-PinnedCopilot -Exe $copilotExe -Version $copilotVersion -Repair $repair
+    if ($cli.Repaired) { $warnings.Add("Reinstalled the apps harness packages: copilot.exe reported '$($cli.BinaryBefore)', not $copilotVersion.") }
+    if (-not $cli.Ok) {
         # Every trial would be a harness error, so this stops dev runs too.
-        Write-Line "The pinned Copilot CLI is $copilotVersion, but it runs as: $running. Trials would fail; not starting." Red
+        Write-Line "The pinned Copilot CLI is $copilotVersion, but it runs as: $($cli.Running) (binary: $($cli.Binary)). Trials would fail; not starting." Red
+        Write-Line "Diagnose with: $copilotExe --binary-version; Get-ChildItem `$env:LOCALAPPDATA\copilot\pkg; Get-ItemProperty HKCU:\Environment" Red
         exit 3
     }
-}
-# Corporate policies that limit an unattended run (idle screen lock, update pause). Recorded in every trial; never changed.
+}# Corporate policies that limit an unattended run (idle screen lock, update pause). Recorded in every trial; never changed.
 $managedPolicy = $haveDevBox ? (Get-ManagedPolicyLimits) : $null
 foreach ($line in @($managedPolicy ? @(
             ($managedPolicy.idleLockMinutes ? "The screen locks after $($managedPolicy.idleLockMinutes) idle minutes (managed policy). A run pauses while it is locked and continues after someone signs in." : $null),
