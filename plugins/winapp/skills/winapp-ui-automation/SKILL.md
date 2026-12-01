@@ -277,7 +277,7 @@ winapp ui hover --at 1520,780 -a myapp
 ```
 
 ### Send keyboard input
-Synthesize keystrokes — the keyboard counterpart to `click`. Use for arrow/Tab/Enter navigation, shortcuts, and per-keystroke typing (vs `set-value`'s atomic write). Tokens are whitespace-separated: named keys (`enter`, `down`, `tab`, `esc`, `f5`), modifier combos (`ctrl+shift+t`), literal text (`hello`), and raw virtual keys (`vk=0xNN`).
+Synthesize keystrokes — the keyboard counterpart to `click`. Use for arrow/Tab/Enter navigation, shortcuts, and per-keystroke typing (vs `set-value`'s atomic write). Tokens are whitespace-separated: named keys (`enter`, `down`, `tab`, `esc`, `f5`), modifier combos (`ctrl+shift+t`), literal text (`hello`), and raw virtual keys (`vk=0xNN`). The last key of a combo can be a punctuation character (`ctrl+,`) or name: `plus`, `minus`, `comma`, `period`, `slash`, `backslash`, `semicolon`, `quote`, `backtick`, `lbracket`, `rbracket` (or `oem_plus`, `oem_minus`, `oem_comma`, `oem_period`, `oem_1`–`oem_7`), e.g. `ctrl+plus`, `alt+shift+minus`.
 ```powershell
 # Keyboard navigation then commit
 winapp ui send-keys "down down enter" -a myapp
