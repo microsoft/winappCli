@@ -49,8 +49,6 @@ The pack ships two styles of app. **XAML** templates (`winui`, `winui-navview`, 
 
 > A first run, template-pack update, or newly published Windows App SDK version may take longer while missing NuGet packages download and restore. If scaffolding continues beyond 10 seconds, `winapp new` updates its status message rather than silently waiting.
 
-> If the template's packages didn't restore, `winapp new` still exits 0 but prints ⚠️ instead of ✅, and `--json` output includes a `Restore` object. Run its `FixCommands` (for example `dotnet add <project> package Microsoft.WindowsAppSDK --version <version>`) before you build or add more packages.
-
 ```powershell
 # Interactive — pick a template, then name/output
 winapp new
@@ -325,7 +323,7 @@ For full debugging scenarios and IDE setup, see the [Debugging Guide](https://gi
 | SDK download fails with 401/403 | Private feed requires authentication | Store credentials in `nuget.config` (`<packageSourceCredentials>`) or configure a credential provider / feed environment credentials before running in CI |
 | SDK package not found on private feed | Feed doesn't mirror the SDK packages, or the wrong source is configured | Ensure the feed serves `Microsoft.WindowsAppSDK`, `Microsoft.Windows.SDK.CPP`, `Microsoft.Windows.CppWinRT`, etc.; keep `nuget.org` enabled if the feed only supplements it |
 | `init` prompts unexpectedly in CI | Missing `--use-defaults` flag | Add `--use-defaults` to skip all prompts (note: non-interactive shells are now auto-detected) |
-| `winapp new` prints ⚠️ "its NuGet packages didn't restore" | The NuGet feed is missing a package the template needs (often part of the newest Windows App SDK) | Run the printed fix command (`Restore.FixCommands` in `--json`), then build |
+| `winapp new` prints ⚠️ "its NuGet packages didn't restore" (`Restore` in `--json`) | The NuGet feed is missing a package or version the template needs | Fix the printed NuGet errors before building or adding packages. If a `Microsoft.WindowsAppSDK.*` part is missing (NU1102), pin `Microsoft.WindowsAppSDK` to an older version your feed has in full (`dotnet add package Microsoft.WindowsAppSDK --version <version>`), then `dotnet restore` |
 | `winapp new` fails during scaffolding | `dotnet new` itself failed | Re-run with `--verbose` to stream the live dotnet output and see the underlying error |
 
 ## CLI reference
