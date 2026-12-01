@@ -235,6 +235,18 @@ if (-not $Runner -and -not (Test-Path (Join-Path $apps 'node_modules\.package-lo
 }
 $copilotVersion = Get-PinnedCopilotVersion -RepoRoot $repo
 $copilotExe = Join-Path $apps "node_modules\@github\copilot-win32-$arch\copilot.exe"
+# The pinned copilot.exe hands off to the newest Copilot CLI downloaded under %LOCALAPPDATA%\copilot\pkg (for example a
+# winget-installed 1.0.115) unless auto-update is off. A newer CLI speaks a newer protocol than the pinned SDK, so every
+# trial would fail; and the trial would not run the version the fingerprint records. Off for this process and every child.
+$env:COPILOT_AUTO_UPDATE = 'false'
+if (-not $Runner -and (Test-Path $copilotExe)) {
+    $running = ((& $copilotExe --version 2>&1 | Out-String) -replace '\s+', ' ').Trim()
+    if ($running -notmatch "\b$([regex]::Escape($copilotVersion))\b") {
+        # Every trial would be a harness error, so this stops dev runs too.
+        Write-Line "The pinned Copilot CLI is $copilotVersion, but it runs as: $running. Trials would fail; not starting." Red
+        exit 3
+    }
+}
 # Corporate policies that limit an unattended run (idle screen lock, update pause). Recorded in every trial; never changed.
 $managedPolicy = $haveDevBox ? (Get-ManagedPolicyLimits) : $null
 foreach ($line in @($managedPolicy ? @(
@@ -367,6 +379,7 @@ function Wait-ForDesktop {
 }
 
 function Stop-Run([string]$Reason, [int]$Code) {
+    Add-Intervention "Stopped: $Reason"
     [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); reason = $Reason } | ConvertTo-Json | Set-Content (Join-Path $runDir 'stopped.json') -Encoding utf8NoBOM
     Write-Status 'stopped' $Reason $null
     Write-Line "Stopped: $Reason" Red
@@ -464,7 +477,7 @@ foreach ($row in $mine) {
         if ($v2.outcome -eq 'harness-error') { $consecutive++ } else { $consecutive = 0 }
         if ($decision.Retry) {
             $rs.reasons = @($rs.reasons) + $decision.Reason
-            Write-Line "  harness error ($($decision.Reason)); retrying." Yellow
+            Add-Intervention "Row $($row.row) attempt $($rs.attempts): harness error ($($decision.Reason)); retrying."
         } else {
             $dest = Join-Path $runDir "trials\$(Get-TrialFileName $row)"
             New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null

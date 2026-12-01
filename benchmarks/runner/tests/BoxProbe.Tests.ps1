@@ -16,3 +16,18 @@ Describe 'Get-Fingerprint' {
         $other.hash | Should -Not -Be $fp.hash
     }
 }
+
+Describe 'The pinned Copilot CLI' {
+    It 'runs as the version the harness pins once auto-update is off (no newer downloaded CLI takes over)' {
+        Import-Module (Join-Path $PSScriptRoot '..\lib\BoxProbe.psm1') -Force
+        $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+        $arch = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' ? 'arm64' : 'x64'
+        $exe = Join-Path $repo "benchmarks\apps\node_modules\@github\copilot-win32-$arch\copilot.exe"
+        if (-not (Test-Path $exe)) { Set-ItResult -Skipped -Because 'benchmarks\apps\node_modules is not installed'; return }
+        $saved = $env:COPILOT_AUTO_UPDATE
+        try {
+            $env:COPILOT_AUTO_UPDATE = 'false'
+            (& $exe --version 2>&1 | Out-String) | Should -Match ([regex]::Escape((Get-PinnedCopilotVersion -RepoRoot $repo)))
+        } finally { $env:COPILOT_AUTO_UPDATE = $saved }
+    }
+}
