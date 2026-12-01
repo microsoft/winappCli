@@ -80,10 +80,10 @@ Build output goes to the `artifacts` folder. See [AGENTS.md](AGENTS.md) for repo
 
 ### Review your changes before opening a PR
 
-Run the [`pr-review`](.github/skills/pr-review/SKILL.md) skill on your branch to catch common review findings before a maintainer looks at your PR. In GitHub Copilot CLI, or any agent that reads skill files, ask:
+Run the [`pr-review`](.github/skills/pr-review/SKILL.md) skill on your branch to catch common review findings before a maintainer looks at your PR. From your clone of the repo, start GitHub Copilot (CLI or VS Code agent mode) and ask:
 
 ```text
-review my PR
+Use the pr-review skill to review my changes
 ```
 
 The skill reviews your changes for security, correctness and tests, CLI usability, simpler alternatives, and missing docs or samples. It then builds and runs the CLI to confirm the most serious findings, and prints a short list of what to fix. It doesn't change your code unless you ask it to.
