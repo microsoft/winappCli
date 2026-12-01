@@ -98,19 +98,13 @@ async function resolvePin(gh, tag) {
   return { tag, version, sha, releaseUrl: `https://github.com/${SOURCE_REPO}/releases/tag/${tag}` };
 }
 
-// Any open PR that already moves these listings to this tag, whoever opened it. Our own PR is
-// found by its branch; a hand-made one (like microsoft/win-dev-skills#219) by its title.
-async function findOpenPr(gh, repo, pin, head) {
-  if (head) {
-    const [owner] = head.split(':');
-    const prs = await gh('GET', `repos/${repo}/pulls?state=open&head=${encodeURIComponent(head)}`);
-    const own = prs.find(pr => pr.head.repo?.owner?.login?.toLowerCase() === owner.toLowerCase());
-    if (own) return own.html_url;
-  }
-  const query = encodeURIComponent(`repo:${repo} is:pr is:open in:title "${pin.tag}"`);
-  const { items } = await gh('GET', `search/issues?q=${query}&per_page=50`);
-  const match = items.find(pr => /\bwinui\b/i.test(pr.title) && /\bwinappcli\b/i.test(pr.title) && pr.title.includes(pin.tag));
-  return match?.html_url;
+// The bot's own open PR for this tag, found by its fork branch. PRs opened by anyone else don't
+// count, so a stranger's PR with a matching title can't stop the update.
+async function findOpenPr(gh, repo, login, branch) {
+  const prs = await gh('GET', `repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${login}:${branch}`)}`);
+  const own = prs.find(pr => pr.user?.login?.toLowerCase() === login.toLowerCase()
+    && pr.head?.repo?.owner?.login?.toLowerCase() === login.toLowerCase());
+  return own?.html_url;
 }
 
 export const timing = { pollMs: 5000, attempts: 24 };
@@ -238,9 +232,10 @@ async function updateTarget(gh, name, pin, options) {
   writeOutputs(dir, files, pr);
   const result = { ...summary, files: files.map(f => f.path), title: pr.title, body: pr.body, diff: diff(dir), dir };
 
-  const existing = await findOpenPr(gh, target.repo, pin, login && `${login}:${branch}`);
-  if (existing) return { ...result, status: 'skipped', reason: `an open PR already does this: ${existing}` };
+  // A dry run uses the job token, so it can't know the bot account and its open PRs.
   if (options.dryRun) return { ...result, status: 'would-open' };
+  const existing = await findOpenPr(gh, target.repo, login, branch);
+  if (existing) return { ...result, status: 'skipped', reason: `the bot already has an open PR for this release: ${existing}` };
 
   const fork = await prepareFork(gh, target.repo, login);
   await pushBranch(gh, fork, branch, baseSha, files, pr.title);
@@ -256,7 +251,7 @@ function report(results, pin, dryRun) {
   for (const r of results) {
     const status = {
       opened: `opened ${r.url}`,
-      'would-open': 'would open a PR',
+      'would-open': 'would open a PR, unless the bot already has one open for this release',
       skipped: `skipped: ${r.reason}`,
       failed: `failed: ${r.reason}`,
     }[r.status];

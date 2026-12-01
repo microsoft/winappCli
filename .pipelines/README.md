@@ -83,9 +83,11 @@ each catalog. The PR sets each listing's `source.ref` to the tag, `source.sha` t
 tag points at, and `version` to the release version. The win-dev-skills PR also adds a
 `CHANGELOG.md` bullet. Catalog maintainers review and merge them as usual.
 
-The workflow skips a catalog that already pins this release or a newer one, or that already has
-an open PR whose title names the tag and both plugins. It never pins a prerelease or a tag like
-`v1.0.0-preview.1`.
+The workflow skips a catalog that already pins this release or a newer one, or where the bot
+account already has an open PR for this release. PRs opened by anyone else don't count. It never
+pins a prerelease or a tag like `v1.0.0-preview.1`. PRs are only ever opened by the copy of the
+workflow on `main`: the release event starts a run on `main`, and runs from other branches can
+only dry-run.
 
 To see what it would do, without opening PRs:
 
@@ -96,8 +98,13 @@ $env:GH_TOKEN = gh auth token
 node scripts/plugin-catalogs/update-plugin-catalogs.mjs --tag v0.8.0 --dry-run
 ```
 
-The run summary shows each catalog's diff and PR body. To open the PRs by hand, for example after
-fixing a failed run, run the workflow with `-f dry_run=false`.
+The run summary shows each catalog's diff and PR body. A dry run can't see the bot's open PRs, so
+it says it would open one even if the bot already has. To open the PRs by hand, for example after
+fixing a failed run:
+
+```powershell
+gh workflow run update-plugin-catalogs.yml --ref main -f tag=v0.8.0 -f dry_run=false
+```
 
 ### One-time setup
 
@@ -112,12 +119,22 @@ behind a token:
    push to, which is why the account should own nothing else. A fine-grained token or a GitHub App
    can't open a PR in a repo owned by another organization. If the account is a microsoft org
    member, authorize the token for SSO.
-3. A repo admin stores it as an Actions secret:
-   `gh secret set PLUGIN_CATALOG_PR_TOKEN -R microsoft/winappCli`.
+3. A repo admin creates a `plugin-catalogs` environment that only `main` can use, and stores the
+   token there, not as a repository secret. A repository secret could be read by a workflow on any
+   branch.
+
+   ```powershell
+   gh api -X PUT repos/microsoft/winappCli/environments/plugin-catalogs `
+     -F "deployment_branch_policy[protected_branches]=false" `
+     -F "deployment_branch_policy[custom_branch_policies]=true"
+   gh api -X POST repos/microsoft/winappCli/environments/plugin-catalogs/deployment-branch-policies `
+     -f name=main -f type=branch
+   gh secret set PLUGIN_CATALOG_PR_TOKEN -R microsoft/winappCli --env plugin-catalogs
+   ```
 
 On first use the workflow forks both catalog repos into that account, and it syncs each fork's
 `main` before every PR. When the token expires, the run fails with an authentication error in its
-summary. Replace the secret, then rerun the workflow.
+summary. Replace the secret in the `plugin-catalogs` environment, then rerun the workflow.
 
 ---
 

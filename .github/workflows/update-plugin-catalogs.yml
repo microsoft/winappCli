@@ -66,8 +66,24 @@ jobs:
           tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
           node scripts/plugin-catalogs/update-plugin-catalogs.mjs --tag "$tag" --dry-run
 
-  update:
-    if: github.event_name != 'pull_request' && github.repository == 'microsoft/winappCli'
+  # A release event runs this file from the release's tag, not from main. Start the real run on
+  # main instead, so the token is only ever used by code that is on main.
+  dispatch:
+    if: github.event_name == 'release' && github.repository == 'microsoft/winappCli'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Run this workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh workflow run update-plugin-catalogs.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$TAG" -f dry_run=false -f target=all
+
+  # Reads only, from any branch; the job token is enough.
+  dry-run:
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -82,24 +98,45 @@ jobs:
         with:
           node-version: 22
 
+      - name: Dry run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          TARGET: ${{ inputs.target }}
+        run: node scripts/plugin-catalogs/update-plugin-catalogs.mjs --tag "$TAG" --target "$TARGET" --dry-run
+
+  # Opens the PRs. The token lives in the plugin-catalogs environment, which only main can use.
+  update:
+    if: github.event_name == 'workflow_dispatch' && !inputs.dry_run && github.repository == 'microsoft/winappCli'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: plugin-catalogs
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Catalog PRs can only be opened from main. Run with dry_run=true on other branches."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/plugin-catalogs
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
       - name: Update catalogs
         env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-          TARGET: ${{ inputs.target || 'all' }}
-          CATALOG_TOKEN: ${{ secrets.PLUGIN_CATALOG_PR_TOKEN }}
-          READ_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.PLUGIN_CATALOG_PR_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          TARGET: ${{ inputs.target }}
         run: |
-          args=(--tag "$TAG" --target "$TARGET")
-          if [ "$DRY_RUN" = "true" ]; then
-            # Reads only; the job token is enough.
-            export GH_TOKEN="$READ_TOKEN"
-            args+=(--dry-run)
-          else
-            if [ -z "$CATALOG_TOKEN" ]; then
-              echo "::error::The PLUGIN_CATALOG_PR_TOKEN secret is not set. See 'Plugin catalog PRs' in .pipelines/README.md."
-              exit 1
-            fi
-            export GH_TOKEN="$CATALOG_TOKEN"
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The plugin-catalogs environment has no PLUGIN_CATALOG_PR_TOKEN secret. See 'Plugin catalog PRs' in .pipelines/README.md."
+            exit 1
           fi
-          node scripts/plugin-catalogs/update-plugin-catalogs.mjs "${args[@]}"
+          node scripts/plugin-catalogs/update-plugin-catalogs.mjs --tag "$TAG" --target "$TARGET"

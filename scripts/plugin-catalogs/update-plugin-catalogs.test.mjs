@@ -91,18 +91,26 @@ test('opens one PR from the fork with every catalog and the changelog in one com
   assert.equal(pr.title, 'Pin winui and winappcli to microsoft/winappCli v0.9.0');
 });
 
-test('does nothing when an open PR already moves the listings to this release', async () => {
-  serve([
-    ['GET', /^search\/issues\?/, () => ({
-      items: [{ title: 'Pin winui and winappcli to microsoft/winappCli v0.9.0', html_url: 'https://github.com/microsoft/win-dev-skills/pull/5' }],
-    })],
-  ]);
+const openPr = (login, number) => ({
+  user: { login }, head: { repo: { owner: { login } } }, html_url: `https://github.com/microsoft/win-dev-skills/pull/${number}`,
+});
+
+test("does nothing when the bot already has an open PR for this release", async () => {
+  serve([['GET', /^repos\/microsoft\/win-dev-skills\/pulls\?state=open&head=catalog-bot%3Awinappcli-catalog-v0\.9\.0$/, () => [openPr('catalog-bot', 5)]]]);
 
   const [result] = await run(args([]), env, quiet);
 
   assert.equal(result.status, 'skipped');
   assert.match(result.reason, /pull\/5/);
   assert.deepEqual(calls.filter(c => c.method !== 'GET'), []);
+});
+
+test("someone else's open PR for the same release doesn't stop the update", async () => {
+  serve([['GET', /^repos\/microsoft\/win-dev-skills\/pulls\?state=open/, () => [openPr('stranger', 6)]]]);
+
+  const [result] = await run(args([]), env, quiet);
+
+  assert.equal(result.status, 'opened', result.reason);
 });
 
 test('a dry run never writes to GitHub', async () => {
