@@ -63,6 +63,16 @@ Describe 'run.ps1 (dev run, fake runner)' {
         Test-Path (Join-Path $h 'runs\dev-t\shard-1\stopped.json') | Should -BeTrue
         @(Get-Trials $h).Count | Should -Be 3
         (Get-Content -Raw (Join-Path $h 'runs\dev-t\shard-1\status.json') | ConvertFrom-Json).phase | Should -Be 'stopped'
+        # The sign-in resume task must not restart a stopped run; the same command, started by a person, continues it.
+        $auto = Invoke-Run $h @{} @('-Resume')
+        $auto.Output | Should -Match 'Not resuming automatically'
+        @(Get-Trials $h).Count | Should -Be 3
+        $again = Invoke-Run $h @{} $DevArgs
+        @(Get-Trials $h).Count | Should -Be 14
+        # The 3 unexplained harness errors stay final (they weren't retryable), so the run is complete but not publishable.
+        $again.ExitCode | Should -Be 1
+        $again.Output | Should -Match '3 trial\(s\) ended in a harness error'
+        Get-Content -Raw (Join-Path $h 'runs\dev-t\shard-1\interventions.log') | Should -Match 'Resumed after a stop'
     }
 
     It 'refuses to reuse a run folder for a different plan' {

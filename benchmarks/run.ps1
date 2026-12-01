@@ -51,6 +51,13 @@ if ($Resume) {
     if (-not (Test-Path $activePath)) { Write-Host 'No run to resume.'; exit 0 }
     $active = Get-Content -Raw $activePath | ConvertFrom-Json -AsHashtable
     if (Test-Path (Join-Path $active.runDir 'finished.json')) { Write-Host "Run $($active.runId) shard $($active.shard) already finished."; exit 0 }
+    $stoppedPath = Join-Path $active.runDir 'stopped.json'
+    if (Test-Path $stoppedPath) {
+        # A stop is a decision (unhealthy run, a person's request); only a person starts it again, with the same command.
+        Write-Host "Run $($active.runId) shard $($active.shard) was stopped: $((Get-Content -Raw $stoppedPath | ConvertFrom-Json).reason)"
+        Write-Host 'Not resuming automatically. After fixing the cause, start the same run.ps1 command again (or remote.ps1 start).'
+        exit 0
+    }
     $again = $active.arguments
     Write-Host "Resuming $($active.runId) shard $($active.shard)."
     & $PSCommandPath @again
