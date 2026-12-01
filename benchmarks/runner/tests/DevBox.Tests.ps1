@@ -29,10 +29,13 @@ BeforeAll {
     # A fake az: the first pattern that matches the joined arguments wins. A scriptblock value can throw (az failed).
     function New-AzFake([System.Collections.Specialized.OrderedDictionary]$Map) {
         $calls = [System.Collections.Generic.List[string]]::new()
+        $ep = $script:Endpoint
         $invoker = {
             param([string[]]$AzArgs)
             $line = $AzArgs -join ' '
             $calls.Add($line)
+            # The dev center lookup (Resource Graph) answers with the test endpoint unless a test maps it.
+            if ($line -match '^graph query' -and -not @($Map.Keys | Where-Object { $line -match $_ })) { return (@{ count = 1; data = @(@{ uri = $ep }) } | ConvertTo-Json -Depth 4) }
             foreach ($k in $Map.Keys) {
                 if ($line -match $k) {
                     $v = $Map[$k]
@@ -68,7 +71,10 @@ Describe 'Get-DevBoxIdentity' {
         $id.image.version | Should -Be '1.0.0'
         $id.hardwareProfile.vCPUs | Should -Be 32
         $id.endpoint | Should -Be $Endpoint
-        $az.Calls[0] | Should -Match '--project WinDevelopment'
+        $list = @($az.Calls | Where-Object { $_ -match 'dev-box list' })[0]
+        $list | Should -Match '--project WinDevelopment'
+        $list | Should -Match '--user-id me'
+        $list | Should -Match ([regex]::Escape("--endpoint $Endpoint"))
     }
 
     It 'falls back to the name saved in box.json' {
@@ -294,7 +300,7 @@ Describe 'Get-MachineDetails' {
         $m.region | Should -Be 'eastus2'
         $m.imageVersion | Should -Be '1.0.0'
         $m.cores | Should -Be 32
-        @($m.PSObject.Properties.Name) | Should -Be @('cpu', 'cores', 'memoryGb', 'osBuild', 'arch', 'region', 'project', 'image', 'imageVersion')
+        @($m.PSObject.Properties.Name) | Should -Be @('cpu', 'cores', 'memoryGb', 'osBuild', 'arch', 'region', 'vmSize', 'project', 'image', 'imageVersion')
         ($m | ConvertTo-Json) | Should -Not -Match 'winappcli-benchmark-1'
     }
 
@@ -333,5 +339,60 @@ Describe 'Get-ActiveRun' {
         '{}' | Set-Content (Join-Path $runDir 'stopped.json')
         (Get-ActiveRun -StateDir $dir).stopped | Should -BeTrue
         Get-ActiveRun -StateDir (Join-Path $TestDrive 'none') | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Dev Box calls name the signed-in user' {
+    It 'passes --user-id me to list-action, skip-action and delay-action' {
+        $at = $Now.AddHours(3)
+        $az = New-AzFake ([ordered]@{ 'list-action' = (@(New-ActionJson 'schedule-default' $at $null) | ConvertTo-Json -Depth 5 -AsArray); 'skip-action' = '' })
+        $null = Invoke-DevBoxKeep -Identity $Identity -Until $Now.AddHours(26) -Invoker $az.Invoker
+        @($az.Calls | Where-Object { $_ -match 'list-action|skip-action' }) | ForEach-Object { $_ | Should -Match '--user-id me' }
+        @($az.Calls | Where-Object { $_ -match 'skip-action' }).Count | Should -Be 1
+    }
+}
+
+Describe 'Get-ManagedPolicyLimits' {
+    It 'reads the Intune idle lock and a blocked update pause, and changes nothing' {
+        $values = @{
+            'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\DeviceLock|MaxInactivityTimeDeviceLock' = 60
+            'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Update|SetDisablePauseUXAccess'          = 1
+        }
+        $limits = Get-ManagedPolicyLimits -Reader { param($Path, $Name) $values["$Path|$Name"] }.GetNewClosure()
+        $limits.idleLockMinutes | Should -Be 60
+        $limits.idleLockSource | Should -Match 'DeviceLock'
+        $limits.updatePauseBlocked | Should -BeTrue
+    }
+    It 'takes the shortest lock when several policies set one' {
+        $values = @{
+            'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\DeviceLock|MaxInactivityTimeDeviceLock' = 60
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System|InactivityTimeoutSecs'       = 900
+        }
+        (Get-ManagedPolicyLimits -Reader { param($Path, $Name) $values["$Path|$Name"] }.GetNewClosure()).idleLockMinutes | Should -Be 15
+    }
+    It 'reports no limits when no policy sets them' {
+        $l = Get-ManagedPolicyLimits -Reader { param($Path, $Name) $null }
+        $l.idleLockMinutes | Should -BeNullOrEmpty
+        $l.updatePauseBlocked | Should -BeFalse
+    }
+}
+
+Describe 'Get-MachineDetails reads Azure Instance Metadata first' {
+    It 'takes region, VM size and image from IMDS, with no sign-in' {
+        $imds = { '{"location":"eastus2","vmSize":"Standard_D32s_v5","storageProfile":{"imageReference":{"id":"/subscriptions/x/resourceGroups/project-26516-WinDevelopment/providers/Microsoft.Compute/galleries/g/images/windows-baseimage-prod/versions/2026.1129.0"}}}' | ConvertFrom-Json }
+        $m = Get-MachineDetails -Identity ([pscustomobject]@{ project = 'WinDevelopment'; location = 'westus2' }) -ImdsFetcher $imds -StateDir $TestDrive
+        $m.region | Should -Be 'eastus2'
+        $m.vmSize | Should -Be 'Standard_D32s_v5'
+        $m.image | Should -Be 'windows-baseimage-prod'
+        $m.imageVersion | Should -Be '2026.1129.0'
+        $m.project | Should -Be 'WinDevelopment'
+    }
+    It 'matches the pinned runner profile, and never compares the CPU model' {
+        $profile = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\runner-profile.json') | ConvertFrom-Json
+        $m = [pscustomobject]@{ arch = 'x64'; cores = 32; memoryGb = 127.9; region = 'eastus2'; vmSize = 'Standard_D32s_v5'; project = 'WinDevelopment'; image = 'windows-baseimage-prod'; imageVersion = '2026.1129.0'; cpu = 'INTEL(R) XEON(R) PLATINUM 8573C' }
+        $r = Compare-RunnerProfile -RunnerProfile $profile -Machine $m
+        $r.matches | Should -BeTrue -Because ($r.mismatches -join ' ')
+        $m.vmSize = 'Standard_D16s_v5'
+        (Compare-RunnerProfile -RunnerProfile $profile -Machine $m).mismatches | Should -Contain 'This box is a Standard_D16s_v5; release runs need Standard_D32s_v5.'
     }
 }

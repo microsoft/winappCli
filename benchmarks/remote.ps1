@@ -24,7 +24,8 @@ param(
     [string]$Ref,
     [string[]]$Scenario, [string[]]$Model, [string[]]$Setup, [string[]]$Track, [int]$Trials,
     [int]$Boxes = 4,
-    [string]$ControlDir = ($env:OneDrive ? (Join-Path $env:OneDrive 'winapp-benchmark') : $null),
+    # The work (OneDrive for Business) folder; $env:OneDrive can point to a personal OneDrive.
+    [string]$ControlDir = ($env:OneDriveCommercial ? (Join-Path $env:OneDriveCommercial 'winapp-benchmark') : $null),
     [int]$WaitSeconds = 150
 )
 $ErrorActionPreference = 'Stop'

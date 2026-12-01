@@ -52,8 +52,8 @@ Schema 2 keeps the schema 1 fields below, except that `arm` is now `setup` and `
 | `checks[].category` | `works`, `user-facing`, `technique` or `outcome-when-asked` (from `runner\check-categories.json`). Headlines use only `works` and `user-facing` |
 | `judge.promptHash` | SHA-256 of the judge prompt |
 | `usage.judgeNanoAiu` | Credits the judge used, kept apart from the agent's |
-| `fingerprint` | Every pinned version (the tested winapp commit and version, plugin commits, the harness commit that measured them, skill names and descriptions, Copilot CLI, harness, Windows, .NET SDK, MSBuild) and a hash over them |
-| `machine` | The box: id (`box-1`), shard, CPU, cores, memory, Windows build, region, image and version, setup script hash, and whether it matched `runner-profile.json`. No host or account names |
+| `fingerprint` | Every pinned version (the tested winapp commit and version, plugin commits, the harness commit that measured them, skill names and descriptions, Copilot CLI, harness, Windows, .NET SDK, MSBuild, and the box's managed policy limits: idle-lock minutes and whether update pausing is blocked) and a hash over them |
+| `machine` | The box: id (`box-1`), shard, CPU model, cores, memory, Windows build, region, VM size, image and version, setup script hash, and whether it matched `runner-profile.json`. No host or account names |
 
 ## Schema 1 (runs 2 and 3)
 

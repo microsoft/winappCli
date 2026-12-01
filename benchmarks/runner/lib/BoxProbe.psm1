@@ -74,6 +74,8 @@ function Get-Fingerprint {
         [string]$ProductRoot = $RepoRoot,
         [string]$ProductCommit,
         [Parameter(Mandatory)][string]$WinappExe,
+        # Corporate policies that limit an unattended run (idle lock, update pause); recorded, never changed.
+        $ManagedPolicy,
         [scriptblock]$Invoker = $script:DefaultInvoker
     )
     $first = { param($r) if ($r.ExitCode -eq 0 -and $r.Output) { "$(@($r.Output | Where-Object { "$_".Trim() })[-1])".Trim() } else { $null } }
@@ -98,6 +100,7 @@ function Get-Fingerprint {
         # not pinned per run.
         windowsAppSdk = $null
     }
+    if ($ManagedPolicy) { $fp.managedPolicy = [ordered]@{ idleLockMinutes = $ManagedPolicy.idleLockMinutes; updatePauseBlocked = [bool]$ManagedPolicy.updatePauseBlocked } }
     $copy = [ordered]@{}; foreach ($k in $fp.Keys) { if ($k -ne 'hash') { $copy[$k] = $fp[$k] } }
     $fp.hash = Get-Sha256Text ($copy | ConvertTo-Json -Depth 5 -Compress)
     return $fp
@@ -115,6 +118,9 @@ public static class WinappBenchNative {
     [DllImport("wtsapi32.dll", SetLastError = true)] public static extern bool WTSQuerySessionInformation(IntPtr server, uint session, int infoClass, out IntPtr buffer, out uint bytes);
     [DllImport("wtsapi32.dll")] public static extern void WTSFreeMemory(IntPtr memory);
     [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
+    [StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+    [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
+    public static long IdleMilliseconds() { var i = new LASTINPUTINFO(); i.cbSize = (uint)Marshal.SizeOf(i); if (!GetLastInputInfo(ref i)) return -1; return (long)(uint)(Environment.TickCount - (int)i.dwTime); }
     public static int ClientProtocol(uint session) {
         IntPtr buf; uint bytes;
         if (!WTSQuerySessionInformation(IntPtr.Zero, session, 16, out buf, out bytes)) return -1;
@@ -205,5 +211,53 @@ function Test-ModelAnswers {
     }
 }
 
-Export-ModuleMember -Function Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
+function Get-IdleSeconds {
+    # Seconds since the last keyboard or mouse input in this session, real or sent by a program (what the idle lock counts).
+    Initialize-Native
+    $ms = [WinappBenchNative]::IdleMilliseconds()
+    return ($ms -lt 0) ? $null : [int]($ms / 1000)
+}
+
+function Get-LastBoot {
+    # When Windows last started, and who asked for the restart before it (event 1074), for example Windows Update.
+    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime()
+    $why = $null
+    try {
+        $e = Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074; StartTime = $boot.ToLocalTime().AddHours(-2); EndTime = $boot.ToLocalTime() } -MaxEvents 1 -ErrorAction Stop
+        $why = ($e.Message -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 2) -join ' '
+    } catch { $why = $null }
+    return [pscustomobject]@{ At = $boot.ToString('o'); Reason = $why }
+}
+
+function Start-DesktopSampler {
+    # Samples, every 30 seconds while a trial runs: idle seconds, and whether the desktop is locked (no foreground
+    # window). Shows whether the harness's own UI automation keeps the idle lock away. Stop it with Stop-DesktopSampler.
+    param([Parameter(Mandatory)][string]$OutPath, [int]$IntervalSeconds = 30)
+    $module = Join-Path $PSScriptRoot 'BoxProbe.psm1'
+    $stop = "$OutPath.stop"
+    Remove-Item $stop -ErrorAction SilentlyContinue
+    Start-ThreadJob -ArgumentList $module, $OutPath, $stop, $IntervalSeconds -ScriptBlock {
+        param($module, $out, $stop, $interval)
+        Import-Module $module
+        $samples = [System.Collections.Generic.List[object]]::new()
+        while (-not (Test-Path $stop)) {
+            $s = Get-SessionState
+            $locked = $s.Kind -eq 'disconnected' -or ([WinappBenchNative]::GetForegroundWindow() -eq [IntPtr]::Zero)
+            $samples.Add([ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); idleSeconds = (Get-IdleSeconds); locked = $locked; session = $s.Kind })
+            $samples | ConvertTo-Json -Depth 3 -AsArray | Set-Content $out -Encoding utf8NoBOM
+            for ($i = 0; $i -lt $interval -and -not (Test-Path $stop); $i++) { Start-Sleep -Seconds 1 }
+        }
+    }
+}
+
+function Stop-DesktopSampler {
+    # Returns a summary: samples taken, the longest idle time, and how many samples saw a locked desktop.
+    param([Parameter(Mandatory)]$Job, [Parameter(Mandatory)][string]$OutPath)
+    Set-Content "$OutPath.stop" '' ; $null = Wait-Job $Job -Timeout 10; Remove-Job $Job -Force -ErrorAction SilentlyContinue
+    Remove-Item "$OutPath.stop" -ErrorAction SilentlyContinue
+    $s = (Test-Path $OutPath) ? @(Get-Content -Raw $OutPath | ConvertFrom-Json) : @()
+    $idle = @($s | ForEach-Object { $_.idleSeconds } | Where-Object { $null -ne $_ })
+    return [pscustomobject]@{ samples = $s.Count; maxIdleSeconds = ($idle ? ($idle | Measure-Object -Maximum).Maximum : $null); lockedSamples = @($s | Where-Object locked).Count }
+}
+Export-ModuleMember -Function Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
 Get-FreeDiskGb, Get-LeftoverBenchmarkProcesses, Test-ModelAnswers

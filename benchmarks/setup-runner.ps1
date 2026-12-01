@@ -8,6 +8,7 @@
     OK       already set
     CHANGED  set now
     FAILED   could not set; the summary says what a person must do
+    WARN     a managed policy (Intune or Group Policy) controls this; setup leaves it as it is and says what it means for runs
     SKIPPED  not run (for example with -SkipAutologon)
     DRIFT    (-Check only) not set yet; run again without -Check to fix it
   -Check changes nothing, needs no elevation and never prompts. It compares the box with what setup recorded in
@@ -21,9 +22,12 @@
 param(
     # Lane id recorded in every trial this box runs.
     [Parameter(Mandatory)][ValidateSet('box-1', 'box-2', 'box-3', 'box-4')][string]$Box,
-    # Shared folder the box polls for remote commands. Required when OneDrive is not set up.
-    [string]$ControlDir = $(if ($env:OneDrive) { Join-Path $env:OneDrive 'winapp-benchmark' } else { $null }),
+    # Shared folder the box polls for remote commands. Required when OneDrive for Business is not set up.
+    # Default: the work (OneDrive for Business) folder. $env:OneDrive can point to a personal OneDrive.
+    [string]$ControlDir = $(if ($env:OneDriveCommercial) { Join-Path $env:OneDriveCommercial 'winapp-benchmark' } else { $null }),
     [switch]$Check,
+    # Remove what setup added: scheduled tasks, automatic sign-in (the stored password), and restore lock settings.
+    [switch]$Undo,
     [switch]$SkipAutologon,
     # Ask for the sign-in password again even when automatic sign-in is already set up (after a password change).
     [switch]$UpdatePassword,
@@ -60,21 +64,22 @@ $script:ControlDirToUse = $ControlDir
 
 function Write-Step {
     param(
-        [Parameter(Mandatory)][ValidateSet('OK', 'CHANGED', 'FAILED', 'SKIPPED', 'DRIFT')][string]$Status,
+        [Parameter(Mandatory)][ValidateSet('OK', 'CHANGED', 'FAILED', 'SKIPPED', 'DRIFT', 'WARN')][string]$Status,
         [Parameter(Mandatory)][string]$What,
         [string]$Next,
         [string]$Note
     )
     $script:Steps.Add([pscustomobject]@{ Status = $Status; What = $What; Next = $Next })
-    $color = @{ OK = 'Green'; CHANGED = 'Cyan'; FAILED = 'Red'; SKIPPED = 'DarkGray'; DRIFT = 'Yellow' }[$Status]
+    $color = @{ OK = 'Green'; CHANGED = 'Cyan'; FAILED = 'Red'; SKIPPED = 'DarkGray'; DRIFT = 'Yellow'; WARN = 'DarkYellow' }[$Status]
     Write-Host "$($Status): $What" -ForegroundColor $color
     if ($Note) { Write-Host "    $Note" }
 }
 
 function Invoke-Step {
     <#
-      One idempotent step. Test says whether the setting is already right. Blocker returns a reason (such as a
-      policy path) when Apply can't fix it. With -Check, a wrong setting is reported as DRIFT and nothing changes.
+      One idempotent step. Test says whether the setting is already right. Blocker returns a reason when a managed policy
+      controls the setting: then it is reported as WARN and never changed. With -Check, a wrong setting is reported as DRIFT
+      and nothing changes.
     #>
     param(
         [Parameter(Mandatory)][string]$What,
@@ -87,7 +92,7 @@ function Invoke-Step {
     try {
         if (& $Test) { Write-Step OK $What; return }
         $why = if ($Blocker) { & $Blocker }
-        if ($why) { Write-Step FAILED "$What ($why)" -Next $Next; return }
+        if ($why) { Write-Step WARN "$What (managed by policy: $why)" -Next $Next; return }
         if ($Check -or -not $Apply) { Write-Step DRIFT $What -Next "Run setup-runner.ps1 -Box $Box without -Check. ($Next)"; return }
         $null = & $Apply
         if (& $Test) { Write-Step CHANGED $What -Note $Note; return }
@@ -103,6 +108,11 @@ function Write-Summary {
     Write-Host 'Summary'
     $script:Steps | Format-Table @{ l = 'Status'; e = { $_.Status } }, @{ l = 'Step'; e = { $_.What } } -AutoSize -Wrap | Out-Host
     $problems = @($script:Steps | Where-Object { $_.Status -in 'FAILED', 'DRIFT' })
+    $limits = @($script:Steps | Where-Object { $_.Status -eq 'WARN' })
+    if ($limits) {
+        Write-Host 'Managed policy limits (left as they are; runs work around them as described):' -ForegroundColor DarkYellow
+        foreach ($w in $limits) { Write-Host "  - $($w.What)`n    $($w.Next)" }
+    }
     if ($script:NeedsRestart) {
         Write-Host 'Restart the Dev Box once so the Remote Desktop GPU priority takes effect, then sign in again over Remote Desktop.' -ForegroundColor Yellow
     }
@@ -155,7 +165,7 @@ function Invoke-RegistrySetting {
             $e = Get-EffectiveRegValue -Path $Path -Name $Name -Policies $Policies
             if ($e.Source -ne "$Path\$Name") { "a policy sets it to $($e.Value) at $($e.Source)" }
         } `
-        -Next 'A policy (Group Policy or Intune) overrides this. Ask the Intune admin to exclude the benchmark Dev Boxes from it.'
+        -Next 'A managed policy sets this, so setup leaves it as it is. RUNBOOK.md has a request to send to your Dev Box admin.'
 }
 
 #endregion
@@ -205,23 +215,16 @@ function Invoke-PowerSteps {
 #region c. No lock
 
 function Invoke-NoLockSteps {
+    # Screen locks are corporate security controls: setup only reads them, never turns them off. A lock pauses a run
+    # until a person signs in again (run.ps1 checks before every trial); RUNBOOK.md has the request for the admin.
     $desktop = 'HKCU:\Control Panel\Desktop'
-    $desktopPolicies = { param($n) @(
-            @{ Path = 'HKCU:\Software\Policies\Microsoft\Windows\Control Panel\Desktop'; Name = $n }
-            @{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Control Panel\Desktop'; Name = $n }) }
-    Invoke-RegistrySetting -What 'Screen saver: off' -Path $desktop -Name 'ScreenSaveActive' -Value '0' -Type String -Policies (& $desktopPolicies 'ScreenSaveActive')
-    Invoke-RegistrySetting -What 'Screen saver lock: off' -Path $desktop -Name 'ScreenSaverIsSecure' -Value '0' -Type String -Policies (& $desktopPolicies 'ScreenSaverIsSecure')
     Invoke-RegistrySetting -What 'Foreground lock timeout: 0 (launched apps may take focus)' -Path $desktop -Name 'ForegroundLockTimeout' -Value 0 -Type DWord
-    Invoke-RegistrySetting -What 'Machine inactivity lock: off' -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name 'InactivityTimeoutSecs' -Value 0 -Type DWord
-    Invoke-RegistrySetting -What 'Dynamic lock: off' -Path 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name 'EnableGoodbye' -Value 0 -Type DWord `
-        -Policies @(@{ Path = 'HKLM:\SOFTWARE\Policies\Microsoft\PassportForWork\DynamicLock'; Name = 'DynamicLock' })
-    $mdm = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\DeviceLock'
-    Invoke-Step -What 'No Intune device lock timeout' `
-        -Test { $v = Get-RegValue -Path $mdm -Name 'MaxInactivityTimeDeviceLock'; $null -eq $v -or [int]$v -eq 0 } `
-        -Blocker { "Intune locks the screen after $(Get-RegValue -Path $mdm -Name 'MaxInactivityTimeDeviceLock') minutes ($mdm\MaxInactivityTimeDeviceLock)" } `
-        -Next 'Ask the Intune admin to exclude the benchmark Dev Boxes from the device lock policy.'
+    $limits = Get-ManagedPolicyLimits
+    if ($limits.idleLockMinutes) {
+        Write-Step WARN "The screen locks after $($limits.idleLockMinutes) idle minutes (managed by policy: $($limits.idleLockSource))" `
+            -Next 'Setup leaves this as it is. A run pauses while the screen is locked and continues after you sign in. To run unattended, send your Dev Box admin the request in RUNBOOK.md.'
+    } else { Write-Step OK 'No idle screen lock set by policy' }
 }
-
 #endregion
 
 #region Scheduled tasks
@@ -343,6 +346,13 @@ public static class Lsa {
         uint status = LsaOpenPolicy(IntPtr.Zero, ref attributes, access, out handle);
         if (status != 0) throw new Win32Exception(LsaNtStatusToWinError(status));
         return handle;
+    }
+    // Deletes the secret (LsaStorePrivateData with no data).
+    public static void Delete(string keyName) {
+        IntPtr handle = Open(POLICY_CREATE_SECRET), keyMemory;
+        var key = Key(keyName, out keyMemory);
+        try { uint status = LsaStorePrivateData(handle, ref key, IntPtr.Zero); if (status != 0 && status != STATUS_OBJECT_NAME_NOT_FOUND) throw new Win32Exception(LsaNtStatusToWinError(status)); }
+        finally { Marshal.FreeHGlobal(keyMemory); LsaClose(handle); }
     }
     private static UNICODE_STRING Key(string name, out IntPtr memory) {
         memory = Marshal.StringToHGlobalUni(name);
@@ -508,6 +518,10 @@ function Invoke-AzureCliSteps {
         -Test { & az extension show --name devcenter --output none 2>$null; $LASTEXITCODE -eq 0 } `
         -Apply { & az extension add --name devcenter --upgrade --only-show-errors; if ($LASTEXITCODE -ne 0) { throw "az extension add failed (exit $LASTEXITCODE)" } } `
         -Next 'Run: az extension add --name devcenter --upgrade'
+    Invoke-Step -What 'Azure CLI resource-graph extension is installed (finds the dev center from the project)' `
+        -Test { & az extension show --name resource-graph --output none 2>$null; $LASTEXITCODE -eq 0 } `
+        -Apply { & az extension add --name resource-graph --upgrade --only-show-errors; if ($LASTEXITCODE -ne 0) { throw "az extension add failed (exit $LASTEXITCODE)" } } `
+        -Next 'Run: az extension add --name resource-graph --upgrade'
     $signInWhat = 'Azure CLI is signed in (keeper.ps1 uses this sign-in to skip Dev Box stops)'
     if (Test-AzSignedIn) { Write-Step OK $signInWhat }
     elseif ($Check) { Write-Step FAILED 'not signed in to Azure CLI' -Next 'Sign in again: open Remote Desktop to this box and run az login.' }
@@ -520,13 +534,25 @@ function Invoke-AzureCliSteps {
             } `
             -Next 'Run: az login'
     }
+    # Setup runs elevated, so the Azure CLI files it creates (extensions, the sign-in cache) can end up readable only
+    # with elevation; keeper.ps1 and run.ps1 run as the same user without elevation. Give that user full control of
+    # their own .azure folder.
+    $azDir = Join-Path $env:USERPROFILE '.azure'
+    if ($script:IsElevated -and (Test-Path -LiteralPath $azDir)) {
+        $what = 'Azure CLI files are usable without elevation (extensions and sign-in cache)'
+        if ($Check) { Write-Step SKIPPED "$what (checked by the next non-elevated az call)" }
+        else {
+            $out = & icacls.exe $azDir /grant "*$($script:CurrentUserSid):(OI)(CI)F" /T /C /Q 2>&1
+            if ($LASTEXITCODE -eq 0) { Write-Step CHANGED $what } else { Write-Step FAILED "$what (icacls: $(($out | Out-String).Trim()))" -Next "Run as administrator: icacls `"$azDir`" /grant `"$env:USERNAME`":(OI)(CI)F /T" }
+        }
+    }
     if (-not (Test-AzSignedIn)) { Write-Step SKIPPED 'Dev Box record and schedule (Azure CLI is not signed in)'; return $null }
 
     $reason = $null
     $identity = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -StateDir $StateDir -AllowPrompt:(-not $Check) -FailureReason ([ref]$reason) -WarningAction SilentlyContinue
     if (-not $identity) {
         Write-Step FAILED "Find this machine's Dev Box record ($reason)" `
-            -Next 'Check that this box is one of your Dev Boxes in the project named in runner-profile.json. If listing fails, set devBox.devCenter or devBox.endpoint there.'
+            -Next 'Setup could not find this box''s Dev Box record, so runs can''t skip the nightly scheduled stop. Dev runs still work. Send this line to the benchmark owner; don''t edit runner-profile.json.'
         return $null
     }
     Write-Step OK ('This is Dev Box {0} (project {1}, pool {2}, {3}; found by {4})' -f $identity.name, $identity.project, $identity.pool, $identity.location, $identity.matchedBy) `
@@ -542,8 +568,8 @@ function Invoke-AzureCliSteps {
     if ($actions.Count -eq 0) { Write-Step OK 'Dev Box schedule: no stop or hibernate is scheduled' }
     foreach ($a in $actions) {
         if ($a.name -like 'idle-*' -or $a.sourceType -eq 'Idle') {
-            Write-Step FAILED "The pool hibernates this box after Remote Desktop disconnects ($($a.name))" `
-                -Next 'Ask the Dev Box pool admin to turn off hibernate on disconnect for this pool; until then keep a Remote Desktop window connected during runs.'
+            Write-Step WARN "The pool hibernates this box after Remote Desktop disconnects ($($a.name), set by the pool admin)" `
+                -Next 'keeper.ps1 tries to delay it while a run is going. If the box hibernates anyway, the run stops until you start the box and sign in; it then resumes by itself. RUNBOOK.md has the request for your Dev Box admin.'
             continue
         }
         $verb = switch ($a.actionType) { 'Stop' { 'stops' } 'Hibernate' { 'hibernates' } default { 'acts on' } }
@@ -602,24 +628,17 @@ function Invoke-WindowsUpdateSteps {
     Invoke-RegistrySetting -What 'Windows Update: active hours start at 06:00' -Path $script:WuUx -Name 'ActiveHoursStart' -Value 6 -Type DWord -Policies (& $policy 'ActiveHoursStart')
     Invoke-RegistrySetting -What 'Windows Update: active hours end at 00:00 (18 hours, the maximum)' -Path $script:WuUx -Name 'ActiveHoursEnd' -Value 0 -Type DWord -Policies (& $policy 'ActiveHoursEnd')
     $what = 'Windows Update: feature and quality updates paused for at least 7 more days'
-    $blocker = Get-UpdatePauseBlocker
-    if ($blocker) {
-        if ($Check) {
-            # Setup can't change this either, so it is not drift; the run may be interrupted by an update restart.
-            Write-Step SKIPPED "$what (a policy blocks pausing: $blocker; an update restart may interrupt the run)"
-            return
-        }
-        Write-Step FAILED "$what (a policy blocks pausing: $blocker)" `
-            -Next 'Intune manages updates on this box. Ask the admin to pause updates or block restarts for the benchmark boxes during runs.'
+    # Update policy is a corporate security control: when a policy manages updates, setup never pauses them.
+    $managed = Get-UpdatePauseBlocker
+    if (-not $managed -and (Test-Path -LiteralPath $script:WuMdm) -and @((Get-Item -LiteralPath $script:WuMdm).Property).Count -gt 0) { $managed = "$script:WuMdm (Intune)" }
+    if ($managed) {
+        Write-Step WARN "Windows Update is managed by policy ($managed); setup doesn't pause it" `
+            -Next 'An update may restart the box during a run. The run then waits for you to sign in and resumes by itself; the restart is recorded in interventions.log. RUNBOOK.md has the request for your Dev Box admin.'
         return
     }
     Invoke-Step -What $what -Test { $e = Get-UpdatePauseExpiry; [bool]$e -and $e -gt [datetime]::UtcNow.AddDays(7) } -Apply { Set-UpdatePause } `
         -Next 'Pause updates in Settings > Windows Update > Pause updates.' -Note 'Paused for 35 days; rerun setup to extend it.'
-    if ((Test-Path -LiteralPath $script:WuMdm) -and @((Get-Item -LiteralPath $script:WuMdm).Property).Count -gt 0) {
-        Write-Host "    Note: Intune sets update policies on this box ($script:WuMdm); check that Settings > Windows Update shows the pause."
-    }
 }
-
 #endregion
 
 #region k. Pinned tools
@@ -794,6 +813,46 @@ function Test-Prerequisites {
 
 #endregion
 
+function Invoke-LockRestoreSteps {
+    # Earlier versions of this script turned three lock settings off. They are security settings, so put each back
+    # (the Windows default) if it still holds the value that version wrote. Settings with any other value are left alone.
+    $items = @(
+        @{ What = 'Machine inactivity lock: back to its default (an earlier setup turned it off)'; Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'; Name = 'InactivityTimeoutSecs'; Old = '0'; Restore = $null }
+        @{ What = 'Screen saver lock: back on (an earlier setup turned it off)'; Path = 'HKCU:\Control Panel\Desktop'; Name = 'ScreenSaverIsSecure'; Old = '0'; Restore = '1' }
+        @{ What = 'Dynamic lock: back to its default (an earlier setup turned it off)'; Path = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'; Name = 'EnableGoodbye'; Old = '0'; Restore = $null }
+    )
+    foreach ($i in $items) {
+        if ("$(Get-RegValue -Path $i.Path -Name $i.Name)" -ne $i.Old) { continue }
+        if ($Check) { Write-Step DRIFT $i.What -Next "Run setup-runner.ps1 -Box $Box (as administrator) to restore it."; continue }
+        try {
+            if ($null -eq $i.Restore) { Remove-ItemProperty -LiteralPath $i.Path -Name $i.Name -ErrorAction Stop }
+            else { Set-RegValue -Path $i.Path -Name $i.Name -Value $i.Restore -Type String }
+            Write-Step CHANGED $i.What
+        } catch { Write-Step FAILED "$($i.What) ($($_.Exception.Message))" -Next 'Run setup-runner.ps1 as administrator.' }
+    }
+}
+
+function Invoke-SetupUndo {
+    # Removes what setup added that matters for security or keeps running: the scheduled tasks, automatic sign-in
+    # (AutoAdminLogon and the stored password), and restores lock settings an earlier version turned off.
+    # Power settings, the Remote Desktop GPU priority and C:\winapp-bench stay; they don't weaken anything.
+    $script:Steps.Clear()
+    $script:IsElevated = Test-IsElevated
+    if (-not $script:IsElevated) { Write-Step FAILED 'Running elevated' -Next 'Open PowerShell 7 with "Run as administrator" and run setup-runner.ps1 -Undo again.'; return [int](Write-Summary) }
+    foreach ($t in @(Get-ScheduledTask -TaskPath $script:TaskPath -ErrorAction SilentlyContinue)) {
+        try { Unregister-ScheduledTask -TaskPath $script:TaskPath -TaskName $t.TaskName -Confirm:$false -ErrorAction Stop; Write-Step CHANGED "Removed scheduled task $($t.TaskName)" }
+        catch { Write-Step FAILED "Remove scheduled task $($t.TaskName) ($($_.Exception.Message))" -Next 'Remove it in Task Scheduler under WinappBench.' }
+    }
+    try { Set-RegValue -Path $script:WinlogonPath -Name 'AutoAdminLogon' -Value '0' -Type String; Write-Step CHANGED 'Automatic sign-in: off (AutoAdminLogon = 0)' }
+    catch { Write-Step FAILED "Automatic sign-in: off ($($_.Exception.Message))" }
+    Remove-ItemProperty -LiteralPath $script:WinlogonPath -Name 'DefaultPassword' -ErrorAction SilentlyContinue
+    try { Initialize-LsaType; [WinappBench.Lsa]::Delete('DefaultPassword'); Write-Step CHANGED 'Stored sign-in password deleted (LSA secret DefaultPassword)' }
+    catch { Write-Step FAILED "Delete the stored sign-in password ($($_.Exception.Message))" -Next 'Run Sysinternals Autologon and choose Disable.' }
+    Invoke-LockRestoreSteps
+    $active = Join-Path $StateDir 'active-run.json'
+    if (Test-Path -LiteralPath $active) { Remove-Item -LiteralPath $active; Write-Step CHANGED 'Forgot the active run, so nothing resumes it' }
+    return [int](Write-Summary)
+}
 function Read-SavedBox {
     $path = Join-Path $StateDir 'box.json'
     if (-not (Test-Path -LiteralPath $path)) { return $null }
@@ -826,6 +885,7 @@ function Invoke-SetupRunner {
 
     Invoke-PowerSteps
     Invoke-NoLockSteps
+    Invoke-LockRestoreSteps
 
     Invoke-RegistrySetting -What 'Remote Desktop GPU real-time priority (SetGpuRealtimePriority = 2)' `
         -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations' -Name 'SetGpuRealtimePriority' -Value 2 -Type DWord `
@@ -860,7 +920,7 @@ function Invoke-SetupRunner {
 }
 
 if (-not $script:SetupDotSourced) {
-    try { $problems = Invoke-SetupRunner | Select-Object -Last 1 }
+    try { $problems = ($Undo ? (Invoke-SetupUndo) : (Invoke-SetupRunner)) | Select-Object -Last 1 }
     catch { Write-Host "FAILED: setup-runner.ps1 stopped: $($_.Exception.Message)" -ForegroundColor Red; exit 1 }
     exit $(if ($problems -gt 0) { 1 } else { 0 })
 }

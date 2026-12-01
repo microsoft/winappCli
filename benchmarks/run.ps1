@@ -156,7 +156,7 @@ $profileCheck = if ($haveDevBox) { Compare-RunnerProfile -Profile $runnerProfile
 foreach ($m in @($profileCheck.mismatches)) { & $refuse $m }
 $machine = [ordered]@{
     box = $box ? $box.box : 'unconfigured'; shard = $shardNo; cpu = $details.cpu; cores = $details.cores; memoryGb = $details.memoryGb; osBuild = $details.osBuild
-    region = $details.region; image = $details.image; imageVersion = $details.imageVersion; setupHash = $box ? $box.setupHash : $null
+    region = $details.region; vmSize = $details.PSObject.Properties['vmSize']?.Value; image = $details.image; imageVersion = $details.imageVersion; setupHash = $box ? $box.setupHash : $null
     profile = [ordered]@{ matches = [bool]$profileCheck.matches; mismatches = @($profileCheck.mismatches) }
 }
 
@@ -206,11 +206,16 @@ if (-not $Runner -and -not (Test-Path (Join-Path $apps 'node_modules\.package-lo
 }
 $copilotVersion = Get-PinnedCopilotVersion -RepoRoot $repo
 $copilotExe = Join-Path $apps "node_modules\@github\copilot-win32-$arch\copilot.exe"
+# Corporate policies that limit an unattended run (idle screen lock, update pause). Recorded in every trial; never changed.
+$managedPolicy = $haveDevBox ? (Get-ManagedPolicyLimits) : $null
+foreach ($line in @($managedPolicy ? @(
+            ($managedPolicy.idleLockMinutes ? "The screen locks after $($managedPolicy.idleLockMinutes) idle minutes (managed policy). A run pauses while it is locked and continues after someone signs in." : $null),
+            ($managedPolicy.updatePauseBlocked ? 'A policy blocks pausing Windows Update, so an update may restart the box mid-run; the run resumes after sign-in.' : $null)) : @()) | Where-Object { $_ }) { $warnings.Add($line) }
 $fingerprint = if ($Runner) {
     $fp = [ordered]@{ hash = $null; winappCommit = $commit; winappVersion = 'test'; plugins = [ordered]@{ winapp = $commit; winui = $commit }; skillsHash = (Get-SkillsHash -RepoRoot $productRoot)
         copilotCli = $copilotVersion; harness = $harnessCommit; os = $details.osBuild; dotnetSdk = $null; msbuild = $null; windowsAppSdk = $null }
     $fp.hash = Get-Sha256Text (($fp.GetEnumerator() | Where-Object Key -ne 'hash' | ForEach-Object { "$($_.Key)=$($_.Value | ConvertTo-Json -Compress)" }) -join "`n"); $fp
-} else { Get-Fingerprint -RepoRoot $repo -ProductRoot $productRoot -ProductCommit $commit -WinappExe $winappExe }
+} else { Get-Fingerprint -RepoRoot $repo -ProductRoot $productRoot -ProductCommit $commit -WinappExe $winappExe -ManagedPolicy $managedPolicy }
 if ($mode -eq 'release' -and $fingerprint.winappVersion -notmatch "^$([regex]::Escape($Release.TrimStart('v')))(\+|$)") {
     $problems.Add("winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be the one published for that release.")
 }
@@ -253,7 +258,7 @@ if (-not $SkipPreflight) {
     }
 }
 Exit-IfRefused
-$preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); mode = $mode; skipped = [bool]$SkipPreflight; warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
+$preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); managedPolicy = $managedPolicy; mode = $mode; skipped = [bool]$SkipPreflight; warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
 $firstPreflight = Join-Path $runDir 'preflight.json'
 if (Test-Path $firstPreflight) {
     # Resuming: the versions must be the ones the run started with. A restart is when an update most likely landed.
@@ -288,6 +293,7 @@ function Write-Status([string]$Phase, [string]$Message, $Row) {
         runId = $runId; shard = $shardNo; box = $machine.box; mode = $mode; phase = $Phase; message = $Message
         done = $done; planned = $mine.Count; harnessErrors = @($state.rows.Values | Where-Object { $_.final -and $_.outcome -eq 'harness-error' }).Count
         retried = @($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count
+        idleLockMinutes = $managedPolicy ? $managedPolicy.idleLockMinutes : $null
         current = $Row ? "$($Row.track) $($Row.scenario) $($Row.setup) $($Row.model) #$($Row.trial)" : $null
         updatedAt = (Get-Date).ToUniversalTime().ToString('o')
     }
@@ -299,6 +305,8 @@ function Write-Status([string]$Phase, [string]$Message, $Row) {
     }
 }
 
+$alertDir = Join-Path $BenchHome 'alerts'
+$alertPath = Join-Path $alertDir "paused-$runId-shard-$shardNo.txt"
 function Wait-ForDesktop {
     # Trials need a desktop that draws. Pause, don't fail, while it doesn't: a minimized or connected Remote
     # Desktop window in a release run, a locked screen, a disconnected session that hasn't moved to the console.
@@ -309,11 +317,17 @@ function Wait-ForDesktop {
         $d = Test-DesktopRenders
         $remoteInRelease = $mode -eq 'release' -and $d.Session -eq 'remote'
         if ($d.Renders -and -not $remoteInRelease) {
-            if ($pausedAt) { Add-Intervention "Resumed after $([int]((Get-Date) - $pausedAt).TotalMinutes) min paused." }
+            if ($pausedAt) { Add-Intervention "Resumed after $([int]((Get-Date) - $pausedAt).TotalMinutes) min paused."; Remove-Item $alertPath -ErrorAction SilentlyContinue }
             return
         }
-        $why = $remoteInRelease ? 'A Remote Desktop window is connected. Close it (don''t sign out) so the session moves to the console; the run continues by itself.' : $d.Reason
-        if (-not $pausedAt) { $pausedAt = Get-Date; Add-Intervention "Paused before row $($Row.row): $why" }
+        $why = if ($remoteInRelease) { 'A Remote Desktop window is connected. Close it (don''t sign out) so the session moves to the console; the run continues by itself.' }
+            elseif ($d.Reason -match 'locked') { "The screen is locked$($managedPolicy -and $managedPolicy.idleLockMinutes ? " (this box locks after $($managedPolicy.idleLockMinutes) idle minutes by policy)" : ''). Open the box and sign in; the run continues by itself." }
+            else { $d.Reason }
+        if (-not $pausedAt) {
+            $pausedAt = Get-Date; Add-Intervention "Paused before row $($Row.row): $why"
+            New-Item -ItemType Directory -Force $alertDir | Out-Null
+            Set-Content $alertPath "$((Get-Date).ToUniversalTime().ToString('o')) $runId shard $shardNo is paused: $why" -Encoding utf8NoBOM
+        }
         Write-Status 'paused' $why $Row
         Start-Sleep -Seconds 30
     }
@@ -332,6 +346,11 @@ $consecutive = 0
 $unhealthyWarned = $false
 # The 5% rule counts retries since this start, so a person can resume a run that stopped for being unhealthy.
 $retriedAtStart = @($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count
+# A restart (for example by Windows Update) between starts of this run is recorded with its reason.
+$boot = Get-LastBoot
+if ($state.ContainsKey('lastBoot') -and $state.lastBoot -ne $boot.At) { Add-Intervention "The box restarted at $($boot.At)$($boot.Reason ? ": $($boot.Reason)" : ' (no reason recorded)'). The run resumed after sign-in." }
+$state.lastBoot = $boot.At
+Save-State
 Write-Status 'running' 'Starting.' $null
 foreach ($row in $mine) {
     $key = "$($row.row)"
@@ -371,7 +390,7 @@ foreach ($row in $mine) {
         }
         Wait-ForDesktop $row
         if (-not $Runner) {
-            $now = Get-Fingerprint -RepoRoot $repo -ProductRoot $productRoot -ProductCommit $commit -WinappExe $winappExe
+            $now = Get-Fingerprint -RepoRoot $repo -ProductRoot $productRoot -ProductCommit $commit -WinappExe $winappExe -ManagedPolicy ($haveDevBox ? (Get-ManagedPolicyLimits) : $null)
             if ($now.hash -ne $fingerprint.hash) {
                 $changed = @($fingerprint.Keys | Where-Object { $_ -ne 'hash' -and (($fingerprint[$_] | ConvertTo-Json -Compress) -ne ($now[$_] | ConvertTo-Json -Compress)) })
                 Stop-Run "Versions changed during the run ($($changed -join ', ')). One run must use one set of versions; start a new run." 6
@@ -385,6 +404,7 @@ foreach ($row in $mine) {
         Write-Status 'running' "Row $($row.row), attempt $($rs.attempts)." $row
         Write-Line "Row $($row.row) [$($row.order)/$($mine.Count)] $($row.track) $($row.scenario) $($row.setup) $($row.model) #$($row.trial)$($row.copy -gt 1 ? " (noise copy $($row.copy))" : '') attempt $($rs.attempts)"
         $judge = $config.judge.byAgentModel.PSObject.Properties[$row.model]?.Value ?? $config.judge.default
+        $sampler = Start-DesktopSampler -OutPath (Join-Path $attemptDir 'desktop-samples.json')
         $result = if ($Runner) {
             & $Runner -Row ([pscustomobject]$row) -AttemptDir $attemptDir -Attempt $rs.attempts
         } elseif ($config.tracks.($row.track).runner -eq 'apps') {
@@ -392,6 +412,8 @@ foreach ($row in $mine) {
         } else {
             Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs
         }
+        $desk = Stop-DesktopSampler -Job $sampler -OutPath (Join-Path $attemptDir 'desktop-samples.json')
+        if ($desk.lockedSamples) { Add-Intervention "Row $($row.row): the desktop was locked in $($desk.lockedSamples) of $($desk.samples) samples during the trial (longest idle $($desk.maxIdleSeconds) s)." }
         $v1 = if ($result -and $result.TrialPath -and (Test-Path $result.TrialPath)) { Get-Content -Raw $result.TrialPath | ConvertFrom-Json -AsHashtable } else { $null }
         if (-not $v1) {
             # The runner exited without a trial file (crash, worker exit, kill): a harness error, never a result.
@@ -429,7 +451,11 @@ $trialFiles = @(Get-ChildItem (Join-Path $runDir 'trials') -Recurse -Filter *.js
 $trialsRead = @($trialFiles | ForEach-Object { Get-Content -Raw $_.FullName | ConvertFrom-Json })
 $shardPlan = [ordered]@{}; foreach ($k in $plan.Keys) { $shardPlan[$k] = $plan[$k] }; $shardPlan.rows = $mine
 $verdict = Test-RunCompleteness -Plan $shardPlan -Trials $trialsRead -Policy $config.completeness -ShardOnly:($shardCount -gt 1)
-$manifest = [ordered]@{ runId = $runId; release = $releaseName; mode = $mode; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
+# How often the desktop was locked during trials, and the longest idle stretch: shows whether the managed idle lock bites.
+$deskSamples = @(Get-ChildItem (Join-Path $runDir 'attempts') -Recurse -Filter desktop-samples.json -File -ErrorAction SilentlyContinue | ForEach-Object { @(Get-Content -Raw $_.FullName | ConvertFrom-Json) })
+$deskIdle = @($deskSamples | ForEach-Object { $_.idleSeconds } | Where-Object { $null -ne $_ })
+$desktop = [ordered]@{ samples = $deskSamples.Count; lockedSamples = @($deskSamples | Where-Object locked).Count; maxIdleSeconds = ($deskIdle ? ($deskIdle | Measure-Object -Maximum).Maximum : $null); idleLockMinutes = ($managedPolicy ? $managedPolicy.idleLockMinutes : $null); restarts = @(Get-Content $interventions -ErrorAction SilentlyContinue | Where-Object { $_ -match 'The box restarted' }).Count }
+$manifest = [ordered]@{ desktop = $desktop; runId = $runId; release = $releaseName; mode = $mode; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
 $manifest | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'shard-manifest.json') -Encoding utf8NoBOM
 & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'validate-results.ps1') -Path (Join-Path $runDir 'trials') *> (Join-Path $runDir 'logs\validate.log')
 $schemaOk = $LASTEXITCODE -eq 0

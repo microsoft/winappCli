@@ -4,13 +4,15 @@ How to run the winapp benchmark on the benchmark Dev Boxes, from creating a box 
 
 What you'll do: set up 4 identical boxes once, start a run with one command, check on it from your own machine, then collect the results.
 
+**Corporate policy may limit unattended runs.** On the current boxes, Intune locks the screen after 60 idle minutes, and Windows Update can't be paused. The benchmark never changes these. A locked screen pauses a run until you sign in, and an update restart waits for you to sign in. [Managed policy limits](#managed-policy-limits) explains what you'll see and has a request to send your Dev Box admin so runs can go unattended.
+
 ## What a run needs
 
 | | |
 |---|---|
-| Boxes | 4 Dev Boxes in the **WinDevelopment** project, region **East US 2**, x64, 32 vCPU, 128 GB. `benchmarks\runner-profile.json` lists the exact requirements; a release run refuses a box that doesn't match. Name them `winappcli-benchmark-1` to `-4`. |
-| Accounts | Your own corporate sign-in, on all 4 boxes and your machine. The boxes and your machine share a OneDrive folder, `OneDrive\winapp-benchmark`, which carries commands and results. |
-| Time | Setup: about 30 minutes per box, once. A full release run: about 3 days with 4 boxes (the plan prints its estimate). |
+| Boxes | 4 Dev Boxes in the **WinDevelopment** project, region **East US 2**, size **Standard_D32s_v5** (32 vCPU, 128 GB). `benchmarks\runner-profile.json` lists the exact requirements, including the allowed image versions; a release run refuses a box that doesn't match. Name them `winappcli-benchmark-1` to `-4`. Boxes of one size can have different CPU models; each trial records which. |
+| Accounts | Your own corporate sign-in, on all 4 boxes and your machine. The boxes and your machine share the folder `winapp-benchmark` in your **work OneDrive** (OneDrive for Business, the folder in `$env:OneDriveCommercial`, such as `C:\Users\<you>\OneDrive - Microsoft\winapp-benchmark`). Don't use `$env:OneDrive`: on some boxes it points to a personal OneDrive. |
+| Time | Setup: about 30 minutes per box, once. A full release run: about 2.5 days with 4 boxes (the plan prints its estimate). |
 | Credits | A full release run is about 105,000 credits. Ask before starting one. |
 
 ## 1. Create the boxes (once)
@@ -22,7 +24,7 @@ What you'll do: set up 4 identical boxes once, start a run with one command, che
 
 On each box, in its Remote Desktop session:
 
-1. Sign in to OneDrive with your corporate account and let `OneDrive\winapp-benchmark` sync (create the folder on one box if it doesn't exist).
+1. Sign in to OneDrive with your work account and let its `winapp-benchmark` folder sync (create the folder on one box if it doesn't exist).
 2. Open **PowerShell 7 as administrator** (install it with `winget install Microsoft.PowerShell` if it's missing) and run:
 
    ```powershell
@@ -31,12 +33,18 @@ On each box, in its Remote Desktop session:
    pwsh -File benchmarks\setup-runner.ps1 -Box box-1      # box-2 on the second box, and so on
    ```
 
-3. Answer the two prompts: the Azure sign-in (used only to keep the box from its nightly scheduled stop while a run is going) and your Windows password (used only for automatic sign-in after a restart; it is stored as a Windows LSA secret, never in a file).
-4. Read the summary. Every line should be `OK` or `CHANGED`. For each `FAILED` line, do what its next step says, then run the same command again. If it says a restart is needed, restart the box and sign in again.
-5. Check it, as a normal (not administrator) PowerShell:
+3. Watch that administrator window: setup asks for two things there. If an agent started setup for you, it can't see these prompts, so you answer them in the window.
+   - The Azure sign-in. It's used only to read this box's Dev Box record and skip its nightly scheduled stop while a run is going.
+   - Your Windows password, for automatic sign-in after a restart. It's stored as a Windows LSA secret (encrypted, readable only by administrators), never in a file or log. To remove it, see [Undo setup](#undo-setup).
+4. Read the summary. Each line is one of:
+   - `OK` or `CHANGED`: fine.
+   - `WARN`: a [managed policy limit](#managed-policy-limits). Setup leaves it as it is; runs still work, as the line explains.
+   - `FAILED`: do what its next step says, then run the same command again.
+5. If the summary asks for a restart (for the Remote Desktop GPU priority), restart the box from the developer portal now, before starting any run, and sign in again.
+6. Check it, as a normal (not administrator) PowerShell. Exit code 0 means ready; `WARN` lines don't change that:
 
    ```powershell
-   pwsh -File benchmarks\setup-runner.ps1 -Box box-1 -Check      # exit code 0 means the box is ready
+   pwsh -File benchmarks\setup-runner.ps1 -Box box-1 -Check
    ```
 
 Run setup again on a box whenever `setup-runner.ps1` has changed (the `-Check` says so) or your password changed (add `-UpdatePassword`).
@@ -49,17 +57,33 @@ From your own machine, with this repository checked out:
 pwsh benchmarks\remote.ps1 start -Release v0.8.0        # every box runs its share: box-N runs shard N of 4
 ```
 
-A release run tests the winapp CLI exactly as published for that release and the plugins from its tag, using the benchmark scripts from the commit your machine is on (it must be pushed, so every box runs the same one). Each box picks the command up within about a minute, checks out that commit, runs the box checks, and starts. To start a box by hand instead, open it and run `pwsh -File benchmarks\run.ps1 -Release v0.8.0 -Shard 2/4` (its own number).
+A release run tests the winapp CLI exactly as published for that release and the plugins from its tag, using the benchmark scripts from the commit your machine is on (it must be pushed, so every box runs the same one). Each box picks the command up within about a minute, checks out that commit, runs the box checks, and starts.
+
+To start a box by hand instead, open it and start the run in its own window, so it keeps going after you close anything else:
+
+```powershell
+Start-Process pwsh -ArgumentList '-NoProfile', '-File', 'C:\src\winappCli\benchmarks\run.ps1', '-Release', 'v0.8.0', '-Shard', '2/4'
+```
 
 **Then close every Remote Desktop window. Don't sign out.** Trials need a desktop that draws. When you close the window, the box moves your session to its own screen and keeps going. While a Remote Desktop window is connected to a box, a release run pauses before its next trial and says so; it continues by itself once you close the window.
 
-A release run refuses to start, with a message saying why, when: the tag doesn't exist, the benchmark checkout has uncommitted changes, the box doesn't match `runner-profile.json`, the box's setup drifted, a model doesn't answer, there's less than 50 GB free, an earlier run is still running, or the box's next scheduled stop can't be skipped. Fix the cause and start again. Development runs only warn:
+A release run refuses to start, with a message saying why, when: the tag doesn't exist, the benchmark checkout has uncommitted changes, the box doesn't match `runner-profile.json`, the box's setup drifted, a model doesn't answer, there's less than 50 GB free, an earlier run is still running, or the box's next scheduled stop can't be skipped. Fix the cause and start again.
+
+Development runs only warn, and can run any part of the plan. `-Scenario`, `-Model`, `-Setup` and `-Trials` pick a subset, `-NoNoise` leaves out the noise copies, and `-Shard N/M` splits it over boxes. For example, the 4-box smoke run (the calc app, 1 trial, no noise copies; box N runs one model's 3 trials):
 
 ```powershell
-pwsh benchmarks\remote.ps1 start -Dev -Label smoke -Box box-1 -Scenario calc -Model claude-sonnet-5.5 -Trials 1
-pwsh benchmarks\run.ps1 -Dev -Label smoke -Scenario calc -Trials 1 -PlanOnly    # on a box: show the plan, run nothing
+Start-Process pwsh -ArgumentList '-NoProfile', '-File', 'C:\src\winappCli\benchmarks\run.ps1', '-Dev', '-Label', 'smoke-1', '-Scenario', 'calc', '-Trials', '1', '-NoNoise', '-Shard', '1/4'
+pwsh benchmarks\run.ps1 -Dev -Label smoke-1 -Scenario calc -Trials 1 -NoNoise -Shard 1/4 -PlanOnly     # show this box's share, run nothing
 ```
 
+What to watch on the box while a run goes (`<run>` is `dev-smoke-1` or the release tag, `N` the shard):
+
+| File | What it shows |
+|---|---|
+| `C:\winapp-bench\runs\<run>\shard-N\status.json` | Where the run is: phase, trials done, the current trial |
+| `C:\winapp-bench\runs\<run>\shard-N\interventions.log` | Every pause, resume, restart and retry, with time and reason |
+| `C:\winapp-bench\runs\<run>\shard-N\attempts\row-<row>-<attempt>\runner.log` | The harness output of one trial |
+| `C:\winapp-bench\out\` | The shard's zip when it finishes |
 ## 4. Check on it
 
 ```powershell
@@ -75,9 +99,9 @@ box-3    no heartbeat for 42 min: the box may be stopped, asleep or signed out
 | Status | What it means | What to do |
 |---|---|---|
 | `running` | Working through its trials | Nothing |
-| `paused` | The desktop can't draw: a Remote Desktop window is connected or minimized, or the screen is locked | Close the Remote Desktop window, or open the box and unlock it |
+| `paused` | The desktop can't draw: a Remote Desktop window is connected or minimized, or the screen is locked (status says which, and shows an alert) | Close the Remote Desktop window, or open the box and sign in. The run continues by itself |
 | `stopped` | The run stopped itself: 3 harness errors in a row, retries on more than 5% of trials, versions changed, or you asked it to stop | Read the reason, fix the cause, then start the same command again. A stopped run never restarts by itself |
-| `done` | The shard finished and its zip is in `OneDrive\winapp-benchmark\outbox` | Collect when all 4 are done |
+| `done` | The shard finished and its zip is in `winapp-benchmark\outbox` in your work OneDrive | Collect when all 4 are done |
 | no heartbeat | The box is off, stopped by its schedule, restarting, or signed out | Open the box in the developer portal; start it and sign in. The run resumes on its own after sign-in |
 
 To stop every box after its current trial: `pwsh benchmarks\remote.ps1 stop`.
@@ -99,7 +123,7 @@ Dev Boxes in this pool stop (or hibernate) every night on a schedule, shown on t
 If the keeper can't skip it (for example your Azure sign-in expired), `remote.ps1 status` shows an alert. Then either sign in again on the box (`az login`) or skip it by hand:
 
 - In the developer portal, open the box's menu and choose to skip or delay the scheduled stop.
-- Or, on any machine signed in to Azure CLI: `az devcenter dev dev-box skip-action --dev-center <dev center> --project WinDevelopment --name winappcli-benchmark-1 --action-name schedule-default`
+- Or, on any machine signed in to Azure CLI: `az devcenter dev dev-box skip-action --dev-center <dev center> --project WinDevelopment --name winappcli-benchmark-1 --user-id me --action-name schedule-default`
 
 ## Prove a new box (24-hour soak test)
 
@@ -108,7 +132,7 @@ Before a box runs its first release, run a soak test on it: a full-length run wi
 Start it in the afternoon, so it runs through the night. On each box (its own number in `-Shard`):
 
 ```powershell
-pwsh benchmarks\run.ps1 -Dev -Label soak-1 -Shard 1/4 -Runner benchmarks\runner\soak-runner.ps1
+Start-Process pwsh -ArgumentList '-NoProfile', '-File', 'C:\src\winappCli\benchmarks\run.ps1', '-Dev', '-Label', 'soak-1', '-Shard', '1/4', '-Runner', 'C:\src\winappCli\benchmarks\runner\soak-runner.ps1'
 ```
 
 Then, while it runs:
@@ -117,8 +141,44 @@ Then, while it runs:
 2. Leave it overnight.
 3. Next morning, restart one box from the developer portal and don't sign in. Check whether it signs in and resumes by itself (`remote.ps1 status` shows it running again).
 
-The box passes when the run finishes on its own (about 23 hours), `collect` says `Complete`, and `interventions.log` shows only the pauses you caused.
+The box passes when the run finishes on its own (about 23 hours), `collect` says `Complete`, and `interventions.log` shows only the pauses you caused, plus any the managed idle lock caused. The shard's `shard-manifest.json` reports, under `desktop`, how many samples found the screen locked, the longest idle stretch, and how many restarts happened; compare it with the same numbers from real trials (the smoke run) to see whether a run's own activity keeps the idle lock away.
 
+## Managed policy limits
+
+Some settings on the boxes belong to corporate policy (Intune or Group Policy). Setup reads them, reports each as `WARN`, and never changes them. It doesn't work around them either, for example with fake keyboard or mouse input. What each means for a run:
+
+| Limit (current boxes) | What you see | Why |
+|---|---|---|
+| The screen locks after 60 idle minutes | The run pauses before its next trial, `remote.ps1 status` shows `paused` with an alert, and `interventions.log` records it. Open the box and sign in; the run continues by itself. A trial that was running when the screen locked is retried. | A locked desktop can't show or drive an app. Real trials may send enough input to keep the screen unlocked; the soak test and the smoke run measure how often it locks. |
+| Windows Update can't be paused | An update may restart the box. The run waits until someone signs in (automatic sign-in may be blocked by policy), then resumes by itself; `interventions.log` records the restart and its reason. | Restarts are scheduled by policy. |
+| The pool hibernates a box after Remote Desktop disconnects (if set) | The keeper delays it while a run is going; if the box hibernates anyway, start it in the developer portal and sign in. | A pool setting. |
+
+Every trial records the box's idle-lock minutes and whether update pausing is blocked (in `fingerprint.managedPolicy`), so results from boxes under different policies are never mixed in one run.
+
+To run unattended, send your Dev Box or Intune admin this request:
+
+> I run an automated benchmark of our Windows developer tools on 4 dedicated Dev Boxes (winappcli-benchmark-1 to -4, project WinDevelopment). Each run takes about 2.5 days and drives desktop apps through UI Automation, so it needs an unlocked desktop the whole time. Could you either move these boxes to a pool or Intune group, or give them an exception, with:
+> 1. No idle screen lock while a benchmark run is active (or a lock timeout of at least 4 hours). The boxes are used only for the benchmark and are reached only by me through Windows App.
+> 2. Windows Update restarts limited to a maintenance window I can schedule between runs (for example Saturday 02:00–06:00), instead of during a run.
+> 3. If the pool hibernates boxes after Remote Desktop disconnects, no hibernate on disconnect for this pool.
+> Nothing else about the boxes needs to change, and I can share the run schedule.
+
+Until the admin grants it, runs work but need a person: sign in when a box pauses on a locked screen or after an update restart.
+
+## Undo setup
+
+Setup changes these on a box. Power settings (no sleep), the Remote Desktop GPU priority and the `C:\winapp-bench` folder don't weaken security and stay.
+
+- **Automatic sign-in:** Winlogon `AutoAdminLogon = 1` and your user name, plus your password as the LSA secret `DefaultPassword` (encrypted by Windows, readable only by administrators).
+- **Scheduled tasks** under `\WinappBench\`: resume after sign-in, the control-folder poll, the keeper, the watchdog, and the console handoff on disconnect.
+
+To remove them, run as administrator on the box:
+
+```powershell
+pwsh -File C:\src\winappCli\benchmarks\setup-runner.ps1 -Box box-1 -Undo
+```
+
+This turns automatic sign-in off, deletes the stored password and the tasks, forgets the active run, and puts back any lock setting an earlier version of setup turned off.
 ## Troubleshooting
 
 | What you see | Why | What to do |

@@ -126,7 +126,12 @@
         "os": { "type": ["string", "null"] },
         "dotnetSdk": { "type": ["string", "null"] },
         "msbuild": { "type": ["string", "null"] },
-        "windowsAppSdk": { "type": ["string", "null"] }
+        "windowsAppSdk": { "type": ["string", "null"] },
+        "managedPolicy": {
+          "description": "Corporate policies on the box that limit an unattended run, recorded and never changed: the idle screen lock (minutes; null for none) and whether a policy blocks pausing Windows Update.",
+          "type": "object", "additionalProperties": false, "required": ["idleLockMinutes", "updatePauseBlocked"],
+          "properties": { "idleLockMinutes": { "type": ["integer", "null"], "minimum": 1 }, "updatePauseBlocked": { "type": "boolean" } }
+        }
       }
     },
     "machine": {
@@ -140,6 +145,7 @@
         "memoryGb": { "type": ["number", "null"], "minimum": 0 },
         "osBuild": { "type": ["string", "null"] },
         "region": { "type": ["string", "null"] },
+        "vmSize": { "description": "Azure VM size from Instance Metadata, such as Standard_D32s_v5. One size can run on different CPU models; cpu records which.", "type": ["string", "null"] },
         "image": { "type": ["string", "null"] },
         "imageVersion": { "type": ["string", "null"] },
         "setupHash": { "description": "SHA-256 of the setup-runner.ps1 that configured the box.", "type": ["string", "null"] },

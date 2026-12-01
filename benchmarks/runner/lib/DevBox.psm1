@@ -79,9 +79,11 @@ function Invoke-AzJson {
 }
 
 function Get-ItemList {
-    # REST list responses wrap items in { value: [...] }; az usually returns the bare array.
+    # REST list responses wrap items in { value: [...] } and az graph in { data: [...] }; az usually returns the bare array.
     param($Result)
     if ($null -eq $Result) { return @() }
+    $data = Get-Prop $Result 'data'
+    if ($null -ne $data -and $Result -isnot [array]) { return @($data) }
     $value = Get-Prop $Result 'value'
     if ($null -ne $value -and $Result -isnot [array]) { return @($value) }
     return @($Result)
@@ -153,6 +155,19 @@ $script:DefaultPicker = {
     return $null
 }
 
+function Find-DevCenterEndpoint {
+    # The dev center endpoint of a Dev Box project, read from the project resource (properties.devCenterUri) through
+    # Azure Resource Graph, so nobody has to look it up by hand. $null when it can't be read.
+    param([Parameter(Mandatory)][string]$Project, [scriptblock]$Invoker)
+    try {
+        $q = "resources | where type =~ 'microsoft.devcenter/projects' and name =~ '$($Project.Replace("'", "''"))' | project uri = tostring(properties.devCenterUri)"
+        $r = Invoke-AzJson -AzArgs @('graph', 'query', '-q', $q, '--first', '5') -Invoker $Invoker
+        $uris = @(Get-ItemList $r | ForEach-Object { Get-Prop $_ 'uri' } | Where-Object { $_ } | Select-Object -Unique)
+        if ($uris.Count -eq 1) { return $uris[0] }
+    } catch { Write-Verbose "Resource Graph lookup failed: $($_.Exception.Message)" }
+    return $null
+}
+
 function Get-DevBoxIdentity {
     <#
       Finds this machine's Dev Box record. Order: -Name, a record named like this computer, the name saved in
@@ -183,9 +198,16 @@ function Get-DevBoxIdentity {
     $canPrompt = $AllowPrompt -and ($PSBoundParameters.ContainsKey('Picker') -or
         ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected))
     $project = Get-Prop $RunnerProfile 'devBox.project'
-    $azArgs = @('devcenter', 'dev', 'dev-box', 'list') + (Get-DevCenterTarget ([pscustomobject]@{
-                endpoint = Get-Prop $RunnerProfile 'devBox.endpoint'; devCenter = Get-Prop $RunnerProfile 'devBox.devCenter' }))
+    $target = [pscustomobject]@{ endpoint = Get-Prop $RunnerProfile 'devBox.endpoint'; devCenter = Get-Prop $RunnerProfile 'devBox.devCenter' }
+    if (-not $target.endpoint -and -not $target.devCenter -and $project) { $target.endpoint = Find-DevCenterEndpoint -Project $project -Invoker $Invoker }
+    if (-not $target.endpoint -and -not $target.devCenter) {
+        & $fail "Don't know this project's dev center. Set devBox.devCenter (its name, shown in the Dev Box portal) or devBox.endpoint in runner-profile.json."
+        return $null
+    }
+    $azArgs = @('devcenter', 'dev', 'dev-box', 'list') + (Get-DevCenterTarget $target)
+    # 'me' is the signed-in user. Without --user-id, list tries to list every box the caller can see in the dev center.
     if ($project) { $azArgs += @('--project', $project) }
+    $azArgs += @('--user-id', 'me')
     try { $records = @(Get-ItemList (Invoke-AzJson -AzArgs $azArgs -Invoker $Invoker)) }
     catch { & $fail "Could not list your Dev Boxes: $($_.Exception.Message)"; return $null }
     if ($records.Count -eq 0) {
@@ -219,7 +241,10 @@ function Get-DevBoxIdentity {
         & $fail "Found $($records.Count) Dev Boxes ($(($records.name) -join ', ')) and none is named like this computer. Run setup-runner.ps1 on this box to pick one."
         return $null
     }
-    return ConvertTo-DevBoxIdentity -Record $pick -RunnerProfile $RunnerProfile -MatchedBy $matchedBy
+    $identity = ConvertTo-DevBoxIdentity -Record $pick -RunnerProfile $RunnerProfile -MatchedBy $matchedBy
+    if (-not $identity.endpoint -and $target.endpoint) { $identity.endpoint = $target.endpoint }
+    if (-not $identity.devCenter -and $target.devCenter) { $identity.devCenter = $target.devCenter }
+    return $identity
 }
 
 function ConvertTo-DevBoxAction {
@@ -251,7 +276,7 @@ function Get-DevBoxActions {
     $raw = $null; $ok = $false
     try {
         $azArgs = @('devcenter', 'dev', 'dev-box', 'list-action') + (Get-DevCenterTarget $Identity) +
-            @('--project', $Identity.project, '--name', $Identity.name)
+            @('--project', $Identity.project, '--name', $Identity.name, '--user-id', 'me')
         $raw = Invoke-AzJson -AzArgs $azArgs -Invoker $Invoker; $ok = $true
     } catch { $errors.Add($_.Exception.Message) }
     $base = Get-DevBoxRestBase $Identity
@@ -296,7 +321,7 @@ function Invoke-DevBoxKeep {
 
         $tried = [System.Collections.Generic.List[string]]::new()
         $attempts = [System.Collections.Generic.List[object]]::new()
-        $common = @('--project', $Identity.project, '--name', $Identity.name, '--action-name', $action.name)
+        $common = @('--project', $Identity.project, '--name', $Identity.name, '--user-id', 'me', '--action-name', $action.name)
         $attempts.Add(@{ status = 'skipped'; method = 'az skip-action'; args = @('devcenter', 'dev', 'dev-box', 'skip-action') + $target + $common })
         if ($base) {
             $attempts.Add(@{ status = 'skipped'; method = 'REST skip'; args = @('rest', '--method', 'post', '--url', "$base/actions/$($action.name):skip",
@@ -433,14 +458,38 @@ function Get-LocalHardware {
     }
 }
 
+function Get-ImdsCompute {
+    <#
+      This VM's region, size and image from the Azure Instance Metadata Service, which every Azure VM (Dev Boxes
+      included) answers locally with no sign-in. $null when it doesn't answer (not an Azure VM).
+    #>
+    param([scriptblock]$Fetcher = { Invoke-RestMethod -Headers @{ Metadata = 'true' } -NoProxy -TimeoutSec 3 -Uri 'http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01' })
+    try { $r = & $Fetcher } catch { return $null }
+    if (-not $r) { return $null }
+    $ref = Get-Prop $r 'storageProfile.imageReference'
+    $id = [string](Get-Prop $ref 'id')
+    $name = $null; $version = $null; $group = $null
+    if ($id -match '/images/([^/]+)(/versions/([^/]+))?') { $name = $Matches[1]; $version = $Matches[3] }
+    if ($id -match '/resourceGroups/([^/]+)/') { $group = $Matches[1] }
+    if (-not $name) { $name = @((Get-Prop $ref 'offer'), (Get-Prop $ref 'sku')) -join '/' -replace '^/|/$', '' }
+    if (-not $version) { $version = Get-Prop $ref 'version' }
+    return [pscustomobject][ordered]@{
+        location = Get-Prop $r 'location'; vmSize = Get-Prop $r 'vmSize'
+        image = ($name ? $name : $null); imageVersion = ($version ? $version : $null); imageResourceGroup = $group
+    }
+}
+
 function Get-MachineDetails {
     <#
-      What this machine is, for trial records and the profile check. Dev Box fields come from -Identity or the
-      cached identity (C:\winapp-bench\devbox.json); they are $null when Dev Box can't be reached.
+      What this machine is, for trial records and the profile check. Region, VM size and image come from the Azure
+      Instance Metadata Service (no sign-in needed); the Dev Box project from -Identity or the cached identity
+      (C:\winapp-bench\devbox.json), and $null when Dev Box can't be reached.
       Contains no host or user names.
     #>
-    param($Identity, [string]$StateDir = $script:DefaultStateDir, [Alias('Profile')]$RunnerProfile, [scriptblock]$Invoker, [datetime]$Now = [datetime]::UtcNow, [switch]$NoCacheWrite)
+    param($Identity, [string]$StateDir = $script:DefaultStateDir, [Alias('Profile')]$RunnerProfile, [scriptblock]$Invoker, [datetime]$Now = [datetime]::UtcNow, [switch]$NoCacheWrite,
+        [scriptblock]$ImdsFetcher)
     $hw = Get-LocalHardware
+    $imds = $ImdsFetcher ? (Get-ImdsCompute -Fetcher $ImdsFetcher) : (Get-ImdsCompute)
     if (-not $Identity) { $Identity = Get-CachedDevBoxIdentity -StateDir $StateDir -RunnerProfile $RunnerProfile -Invoker $Invoker -Now $Now -NoCacheWrite:$NoCacheWrite }
     return [pscustomobject][ordered]@{
         cpu          = $hw.cpu
@@ -448,10 +497,11 @@ function Get-MachineDetails {
         memoryGb     = $hw.memoryGb
         osBuild      = $hw.osBuild
         arch         = $hw.arch
-        region       = Get-Prop $Identity 'location'
+        region       = $imds ? $imds.location : (Get-Prop $Identity 'location')
+        vmSize       = $imds ? $imds.vmSize : $null
         project      = Get-Prop $Identity 'project'
-        image        = Get-Prop $Identity 'image.name'
-        imageVersion = Get-Prop $Identity 'image.version'
+        image        = ($imds -and $imds.image) ? $imds.image : (Get-Prop $Identity 'image.name')
+        imageVersion = ($imds -and $imds.imageVersion) ? $imds.imageVersion : (Get-Prop $Identity 'image.version')
     }
 }
 
@@ -477,6 +527,8 @@ function Compare-RunnerProfile {
             same = { param($a, $b) (& $normRegion $a) -eq (& $normRegion $b) }; say = { param($h, $w) "This box is in $h; release runs need $w." }; unknown = 'region' }
         @{ label = 'Dev Box project'; want = Get-Prop $RunnerProfile 'devBox.project'; have = Get-Prop $Machine 'project'
             same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box is in Dev Box project $h; release runs need $w." }; unknown = 'Dev Box project' }
+        @{ label = 'VM size'; want = Get-Prop $RunnerProfile 'vmSize'; have = Get-Prop $Machine 'vmSize'
+            same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box is a $h; release runs need $w." }; unknown = 'VM size' }
         @{ label = 'Image name'; want = Get-Prop $RunnerProfile 'image.name'; have = Get-Prop $Machine 'image'
             same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box uses image $h; release runs need $w." }; unknown = 'image name' }
     )
@@ -518,6 +570,38 @@ function Get-ActiveRun {
     }
 }
 
+function Get-ManagedPolicyLimits {
+    <#
+      Read-only: the corporate policies that limit an unattended run on this box. The benchmark never changes them.
+        idleLockMinutes     the screen locks after this many idle minutes (null: no idle lock found)
+        idleLockSource      the policy value that sets it
+        updatePauseBlocked  a policy stops anyone pausing Windows Update, so an update may restart the box mid-run
+    #>
+    param([scriptblock]$Reader = { param($Path, $Name) $i = Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction SilentlyContinue; if ($null -eq $i) { $null } else { $i.$Name } })
+    $locks = [System.Collections.Generic.List[object]]::new()
+    $deviceLock = 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\DeviceLock'
+    $v = & $Reader $deviceLock 'MaxInactivityTimeDeviceLock'
+    if ($v -and [int]$v -gt 0) { $locks.Add(@{ minutes = [int]$v; source = "$deviceLock\MaxInactivityTimeDeviceLock (Intune)" }) }
+    $system = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+    $v = & $Reader $system 'InactivityTimeoutSecs'
+    if ($v -and [int]$v -gt 0) { $locks.Add(@{ minutes = [int][math]::Ceiling([int]$v / 60); source = "$system\InactivityTimeoutSecs" }) }
+    foreach ($root in 'HKCU:\Software\Policies\Microsoft\Windows\Control Panel\Desktop', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Control Panel\Desktop') {
+        $secure = & $Reader $root 'ScreenSaverIsSecure'; $timeout = & $Reader $root 'ScreenSaveTimeOut'
+        if ("$secure" -eq '1' -and $timeout -and [int]$timeout -gt 0) { $locks.Add(@{ minutes = [int][math]::Ceiling([int]$timeout / 60); source = "$root\ScreenSaverIsSecure (Group Policy)" }) }
+    }
+    $first = $locks | Sort-Object { $_.minutes } | Select-Object -First 1
+    $pauseSource = $null
+    foreach ($path in 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate', 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Update') {
+        $v = & $Reader $path 'SetDisablePauseUXAccess'
+        if ($null -ne $v -and [int]$v -eq 1) { $pauseSource = "$path\SetDisablePauseUXAccess"; break }
+    }
+    return [pscustomobject][ordered]@{
+        idleLockMinutes    = $first ? $first.minutes : $null
+        idleLockSource     = $first ? $first.source : $null
+        updatePauseBlocked = [bool]$pauseSource
+        updatePauseSource  = $pauseSource
+    }
+}
 Export-ModuleMember -Function Get-RunnerProfile, Get-DevBoxIdentity, Get-DevBoxActions, Invoke-DevBoxKeep, Test-RunFitsSchedule,
     Test-AzSignedIn, Save-DevBoxIdentityCache, Get-CachedDevBoxIdentity, Get-MachineDetails, Compare-RunnerProfile, Get-ActiveRun,
-    ConvertTo-UtcDate, Format-Utc, Get-Prop
+    ConvertTo-UtcDate, Format-Utc, Get-Prop, Get-ManagedPolicyLimits, Find-DevCenterEndpoint, Get-ImdsCompute

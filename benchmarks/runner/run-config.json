@@ -29,10 +29,11 @@
     }
   },
   "noise": {
-    "$comment": "A/A copies. Every release adds a second CLI + skills copy of the canary apps on the same box (noise within one box), and a third copy for one model on a different box (how much the box itself moves results).",
+    "$comment": "A/A copies. Every release adds a second CLI + skills copy of the canary apps on the same box (noise within one box), and a third copy for one model on a different box (how much the box itself moves results). crossBoxShards picks the two boxes: 1 and 3 have different CPU models (Xeon Platinum 8370C and 8573C).",
     "setup": "cli-plus-skills",
     "canaryApps": ["calc", "photo-organizer", "settings-dashboard", "task-manager"],
-    "crossBoxModel": "claude-sonnet-5.5"
+    "crossBoxModel": "claude-sonnet-5.5",
+    "crossBoxShards": [1, 3]
   },
   "expectedMinutes": {
     "$comment": "Mean agent minutes per trial in run 3 (plan-cost.py in the benchmark build plan; Haiku estimated from one calc smoke trial). Used only to balance shards.",

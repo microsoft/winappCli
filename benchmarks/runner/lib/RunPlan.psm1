@@ -95,8 +95,21 @@ function New-RunPlan {
     # copies go last and never to the shard that ran the copy they repeat.
     $load = [double[]]::new($Shards)
     $shardOf = @{}
+    # noise.crossBoxShards = [a, b]: the noise model's canary trials run on box a and their cross-box copies on box b,
+    # so the box-effect pair compares two chosen boxes (for example two different CPU models).
+    $pair = @($Config.noise.PSObject.Properties['crossBoxShards']?.Value)
+    if ($pair.Count -eq 2 -and $Shards -ge ([int]($pair | Measure-Object -Maximum).Maximum) -and $pair[0] -ne $pair[1]) {
+        foreach ($b in $blocks) {
+            $isCross = $b.mustAvoid
+            $origin = $isCross ? $b.mustAvoid : $b.id
+            if (-not ($blocks | Where-Object { $_.mustAvoid -eq $origin })) { continue }
+            $target = $isCross ? [int]$pair[1] : [int]$pair[0]
+            $shardOf[$b.id] = $target; $load[$target - 1] += $b.minutes
+        }
+    }
     $ordered = @($blocks | Sort-Object @{ Expression = { $null -ne $_.mustAvoid } }, @{ Expression = 'minutes'; Descending = $true }, id)
     foreach ($b in $ordered) {
+        if ($shardOf.ContainsKey($b.id)) { continue }
         $best = -1
         for ($i = 0; $i -lt $Shards; $i++) {
             if ($b.mustAvoid -and $shardOf[$b.mustAvoid] -eq $i + 1) { continue }

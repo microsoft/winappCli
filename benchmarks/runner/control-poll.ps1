@@ -50,6 +50,10 @@ $active = Get-ActiveRun
 } | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
 if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
 # Alerts the keeper and watchdog write on the box (for example an expired Azure sign-in), so remote.ps1 status shows them.
+# An alert that cleared on the box (for example a pause that ended) is removed here too.
+foreach ($copy in Get-ChildItem $dir -Filter 'alert-*.txt' -File -ErrorAction SilentlyContinue) {
+    if (-not (Test-Path (Join-Path $BenchHome "alerts\$($copy.Name.Substring(6))"))) { Remove-Item $copy.FullName }
+}
 foreach ($a in Get-ChildItem (Join-Path $BenchHome 'alerts') -Filter *.txt -File -ErrorAction SilentlyContinue) {
     Copy-Item $a.FullName (Join-Path $dir "alert-$($a.Name)") -Force
 }

@@ -213,14 +213,14 @@ Describe 'setup-runner.ps1 steps' {
         $script:Steps[-1].Next | Should -Be 'Do it by hand.'
     }
 
-    It 'names the policy that overrides a setting' {
+    It 'reports a setting a policy controls as a managed limit (WARN), names the policy, and never changes it' {
         $Check = $false
         $policy = 'HKCU:\Software\Policies\Microsoft\Windows\Control Panel\Desktop'
         Mock Get-RegValue { if ($Path -eq $policy) { '1' } else { '0' } }
         Mock Set-RegValue { }
         Invoke-RegistrySetting -What 'Screen saver lock: off' -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaverIsSecure' -Value '0' -Type String `
             -Policies @(@{ Path = $policy; Name = 'ScreenSaverIsSecure' }) 6>$null
-        $script:Steps[-1].Status | Should -Be 'FAILED'
+        $script:Steps[-1].Status | Should -Be 'WARN'
         $script:Steps[-1].What | Should -Match ([regex]::Escape("a policy sets it to 1 at $policy\ScreenSaverIsSecure"))
         Should -Invoke Set-RegValue -Times 0
     }
@@ -353,5 +353,40 @@ Describe 'setup-runner.ps1 -Check from run.ps1 (not elevated, no prompts)' {
         $failed[0].What | Should -Be 'not signed in to Azure CLI'
         $script:azCalls | Should -Not -Contain 'login --only-show-errors --output none'
         @($script:azCalls | Where-Object { $_ -match 'login' }).Count | Should -Be 0
+    }
+}
+Describe 'Lock settings an earlier setup turned off' {
+    It 'puts back only the values that earlier setup wrote, and leaves any other value alone' {
+        $script:Steps.Clear(); $Check = $false
+        $values = @{
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System|InactivityTimeoutSecs' = 0
+            'HKCU:\Control Panel\Desktop|ScreenSaverIsSecure' = '0'
+            'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon|EnableGoodbye' = 1
+        }
+        Mock Get-RegValue { $values["$Path|$Name"] }
+        Mock Set-RegValue { }
+        Mock Remove-ItemProperty { }
+        Invoke-LockRestoreSteps 6>$null
+        Should -Invoke Remove-ItemProperty -Times 1 -ParameterFilter { $Name -eq 'InactivityTimeoutSecs' }
+        Should -Invoke Set-RegValue -Times 1 -ParameterFilter { $Name -eq 'ScreenSaverIsSecure' -and $Value -eq '1' }
+        Should -Invoke Remove-ItemProperty -Times 0 -ParameterFilter { $Name -eq 'EnableGoodbye' }
+        @($script:Steps | Where-Object Status -eq 'CHANGED').Count | Should -Be 2
+    }
+    It 'never writes a lock setting in -Check mode' {
+        $script:Steps.Clear(); $Check = $true
+        Mock Get-RegValue { if ($Name -eq 'ScreenSaverIsSecure') { '0' } }
+        Mock Set-RegValue { }
+        Invoke-LockRestoreSteps 6>$null
+        Should -Invoke Set-RegValue -Times 0
+        $script:Steps[-1].Status | Should -Be 'DRIFT'
+    }
+    It 'only reads the idle lock, and reports a managed one as WARN' {
+        $script:Steps.Clear(); $Check = $false
+        Mock Get-ManagedPolicyLimits { [pscustomobject]@{ idleLockMinutes = 60; idleLockSource = 'DeviceLock (Intune)'; updatePauseBlocked = $true; updatePauseSource = 'x' } }
+        Mock Set-RegValue { }
+        Mock Get-RegValue { 0 }
+        Invoke-NoLockSteps 6>$null
+        ($script:Steps | Where-Object What -match 'locks after 60').Status | Should -Be 'WARN'
+        Should -Invoke Set-RegValue -Times 0 -ParameterFilter { $Name -match 'ScreenSaver|InactivityTimeout|EnableGoodbye' }
     }
 }
