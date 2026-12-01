@@ -170,8 +170,8 @@ static void AppendProp(std::wstring& out, const DevToolsReadProp& source, int de
     if (!p.authoredKey.empty()) { out += L",\"authoredKey\":\""; out += DevToolsJsonEscape(p.authoredKey); out += L"\""; }
     if (!p.liveResourceKind.empty()) { out += L",\"liveResourceKind\":\""; out += DevToolsJsonEscape(p.liveResourceKind); out += L"\""; }
     if (!p.liveResourceKey.empty())  { out += L",\"liveResourceKey\":\"";  out += DevToolsJsonEscape(p.liveResourceKey);  out += L"\""; }
-    const std::wstring origin = DevToolsRead_OriginLabel(p.authoredKind, p.authored, p.authoredKey, p.binding, p.source, false,
-                                                        p.liveResourceKind, p.liveResourceKey);
+    const std::wstring origin = DevToolsRead_OriginLabel(p.authoredKind, p.authored, p.authoredKey, p.binding,
+        p.source, false, p.defaultMayBeInherited, p.liveResourceKind, p.liveResourceKey);
     if (!origin.empty())        { out += L",\"origin\":\"";      out += DevToolsJsonEscape(origin);        out += L"\""; }
     if (p.redacted) out += L",\"redacted\":true";
     if (!p.chain.empty())
@@ -572,7 +572,7 @@ std::wstring DevToolsRead_ShortTypeName(const std::wstring& type)
 
 std::wstring DevToolsRead_OriginLabel(const std::wstring& authoredKind, const std::wstring& authored,
                                       const std::wstring& authoredKey, const std::wstring& binding,
-                                      const std::wstring& valueSource, bool compact,
+                                      const std::wstring& valueSource, bool compact, bool defaultMayBeInherited,
                                       const std::wstring& liveResourceKind, const std::wstring& liveResourceKey)
 {
     if (valueSource == kDevToolsReadLiveEditSource) {
@@ -587,6 +587,7 @@ std::wstring DevToolsRead_OriginLabel(const std::wstring& authoredKind, const st
     if (authoredKind == L"binding")         return compact ? L"Binding" : or_(authored, binding.empty() ? L"Binding" : binding.c_str());
     if (authoredKind == L"templateBinding") return compact ? L"TemplateBinding" : or_(authored, L"TemplateBinding");
     if (authoredKind == L"customMarkup")    return compact ? L"Markup" : or_(authored, L"Markup");
+    if (defaultMayBeInherited && valueSource == L"Default" && binding.empty()) return L"Default or inherited";
     // A literal authored on this element IS a local value, and the precedence slot says so in the runtime's words.
     return compact || binding.empty() ? valueSource : binding;
 }

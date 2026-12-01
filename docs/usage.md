@@ -2052,8 +2052,8 @@ Running `winapp find-api` with no query at all prints a short usage summary and 
 
 **Scopes.** Every answer comes from exactly one scope, reported as `scope` in `--json` and as a note in text output:
 
-- **`project`** - the project in the current directory (or `--project` / `--project-dir`). Covers the Windows SDK, the Windows App SDK, *and* the project's own NuGet packages. The Windows App SDK metadata is the release the project **references**: if the machine has a newer Windows App Runtime installed, `find-api` warns and leaves it out rather than confirming types the project cannot compile against.
-- **`sdk`** - the machine-wide Windows SDK + Windows App SDK metadata, used automatically when the current directory contains **no project and no solution**. This makes `find-api` usable for exploring APIs before any project exists, and needs no network access. It deliberately does **not** include third-party NuGet packages, so a type from (say) the Community Toolkit will not be found in this scope.
+- **`project`** - the project in the current directory (or `--project` / `--project-dir`). Covers the Windows SDK, the Windows App SDK, *and* the project's own NuGet packages. The Windows App SDK metadata is the release the project **references**: if several Windows App Runtimes are installed, `find-api` uses the one from that release. If none matches, it notes which runtime it skipped and answers from the project's NuGet packages, rather than confirming types the project cannot compile against.
+- **`sdk`** - the machine-wide Windows SDK + Windows App SDK metadata, used automatically when the current directory contains **no project and no solution**. It uses the newest stable Windows App Runtime installed, and an experimental runtime only when no stable one is installed. This makes `find-api` usable for exploring APIs before any project exists, and needs no network access. It deliberately does **not** include third-party NuGet packages, so a type from (say) the Community Toolkit will not be found in this scope.
 
 A query from a directory with no project and no solution is *always* answered by the `sdk` scope - never by whichever project happens to be indexed in the shared cache - so results never depend on unrelated global state. Pass `--project sdk` to select the SDK scope explicitly from inside a project, and `winapp find-api refresh --project sdk` to rebuild it after installing a new Windows SDK.
 
@@ -2465,7 +2465,14 @@ winapp ui record -a Calculator --frames --duration-sec 10 --fps 10 -o evidence.m
 - `--no-click-highlight` - With `--cursor`, draw the pointer but no click rings.
 
 With `--json`, the final result includes the output path, dimensions, codec, capture mode, cadence,
-stop reason, optional `frameArtifacts`, and warnings.
+stop reason, optional `frameArtifacts`, warnings, and `desktopNotice` when other commands could use
+the desktop during the recording.
+
+Other `winapp ui` commands can drive the app while it records. With no `WINAPP_UI_WORKFLOW_ID`,
+the recording gives the desktop back after its first frame, so any workflow's activity may appear
+in the video. Set the same id on the recording and the commands it should capture, before starting
+them, to keep other workflows waiting until it ends. See
+[Coordinating concurrent UI workflows](ui-automation.md#coordinating-concurrent-ui-workflows).
 
 Recordings draw open menus, flyouts and tooltips in place; see
 [Menus and flyouts in recordings](ui-automation.md#menus-and-flyouts-in-recordings).
