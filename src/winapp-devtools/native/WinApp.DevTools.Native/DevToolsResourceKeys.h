@@ -30,6 +30,15 @@ inline std::wstring DevToolsResourceKeys_TypeFamily(const std::wstring& type)
     return s;
 }
 
+// A property of one of these types holds a value, not an object, so an object resource (a brush, a style) can't fit.
+inline bool DevToolsResourceKeys_TakesValueType(const std::wstring& family)
+{
+    static const wchar_t* const kinds[] = { L"Double", L"Single", L"Int32", L"Int64", L"UInt32", L"UInt64", L"Boolean",
+        L"Thickness", L"CornerRadius", L"Color", L"GridLength", L"Point", L"Size", L"Rect", L"TimeSpan", L"Duration" };
+    for (const wchar_t* kind : kinds) if (family == kind) return true;
+    return false;
+}
+
 // WinUI theme brushes offered even when the app's dictionaries cannot be read.
 inline const std::vector<std::wstring>& DevToolsResourceKeys_BrushNames()
 {

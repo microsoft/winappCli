@@ -228,10 +228,15 @@ static std::wstring ReadEditPrior(const std::wstring& id, unsigned long long wir
         L"'" + prop + L"' is not a property this element can set.", L"unknown-property");
     *row = std::move(r.row);
     *prior = std::move(r.prior);
-    // An animation can hide the property's own value; it is put back exactly on rollback, never cleared away.
+    // An animation can hide the property's own value. A binding there is saved and put back like any binding;
+    // another value is put back exactly on rollback, never cleared away.
     if (prior->kind == DevToolsPriorKind::Unset && r.local.had) {
-        prior->kind = DevToolsPriorKind::Unwritable;
-        prior->reason = L"an animation or another value is showing in place of the property's own value";
+        if (!r.local.restorable) {
+            prior->kind = DevToolsPriorKind::Binding;
+        } else {
+            prior->kind = DevToolsPriorKind::Unwritable;
+            prior->reason = L"an animation or another value is showing in place of the property's own value";
+        }
     }
     if (local) *local = r.local;
     return L"";
@@ -507,13 +512,22 @@ static std::wstring RpcResourceAssign(DevToolsConn* conn, const std::wstring& id
 
     // A key written over a binding that is left in place goes through it into the app's data, so clear it first.
     const bool clearFirst = prior.kind == DevToolsPriorKind::Binding || prior.kind == DevToolsPriorKind::InstalledBinding;
-    struct Outcome { bool applied = false, kept = false; DevToolsReadProp after; const wchar_t* error = nullptr; };
+    struct Outcome { bool applied = false, kept = false; DevToolsReadProp after; const wchar_t* error = nullptr; std::wstring misfit; };
     auto out = std::make_shared<Outcome>();
     bool completed = false;
-    const HRESULT hr = RunOnUiThread([wire, prop, key, theme, clearFirst, out]() -> HRESULT {
+    const std::wstring propType = before.type;
+    const HRESULT hr = RunOnUiThread([wire, prop, key, theme, clearFirst, propType, out]() -> HRESULT {
         InstanceHandle ih = 0;
         { CensusSharedLock lock; if (!ResolveWire_nolock(wire, &ih, &out->error)) return E_INVALIDARG; }
         if (FindPropIndex(ih, prop) == 0xFFFFFFFF || !WindowElementCurrent_ui(ih)) return E_INVALIDARG;
+        // The runtime stores an object such as a brush into a number property as garbage and reports success.
+        if (DevToolsResourceKeys_TakesValueType(DevToolsResourceKeys_TypeFamily(propType))) {
+            const auto value = KeyValueInScope_ui(ih, key);
+            if (value && !value.try_as<winrt::Windows::Foundation::IPropertyValue>()) {
+                out->misfit = winrt::get_class_name(value);
+                return S_OK;
+            }
+        }
         if (clearFirst && FAILED(ClearPropertyByPath(ih, prop))) { ClearOriginatedError(); out->kept = true; return S_OK; }
         const HRESULT applied = ApplyKeyChecked_ui(ih, prop, key, theme);
         ClearOriginatedError();
@@ -536,6 +550,13 @@ static std::wstring RpcResourceAssign(DevToolsConn* conn, const std::wstring& id
             L" before assigning resource '" + key + L"', so nothing was changed. A key written over a binding would reach "
             L"the app's data.", L"binding-unavailable", L"\"key\":\"" + DevToolsJsonEscape(key) + L"\",\"prop\":\"" +
             DevToolsJsonEscape(prop) + L"\"");
+    }
+    if (!out->misfit.empty()) {
+        ReleaseHeldOriginal(wire, prop, prior);
+        return DevToolsRpcError(id, DevToolsErr::NotFound, L"Resource '" + key + L"' is a " + out->misfit + L", which " + prop +
+            L" (" + DevToolsResourceKeys_TypeFamily(propType) + L") can't take, so nothing was changed. Resource.list shows "
+            L"the keys that fit.", L"resource-not-found",
+            L"\"key\":\"" + DevToolsJsonEscape(key) + L"\",\"prop\":\"" + DevToolsJsonEscape(prop) + L"\",\"restored\":true");
     }
     if (!out->applied) {
         // A failed lookup can clear the property: put back what it held, the same way a refused install does.

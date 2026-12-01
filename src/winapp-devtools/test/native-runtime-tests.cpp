@@ -1300,10 +1300,11 @@ struct ResourceTreeService : TextTreeService {
             SysFreeString(v[0].Value); v[0].Value=SysAllocString(L"Animated");
             SysFreeString(v[0].ValueType); v[0].ValueType=SysAllocString(L"Windows.Foundation.String");
             v[0].MetadataBits=None; v[0].PropertyChainIndex=1;
-            if(local && !text.text.empty()){
-                SysFreeString(v[1].Value); v[1].Value=SysAllocString(text.text.c_str());
+            if(local && (bound || !text.text.empty())){
+                SysFreeString(v[1].Value); v[1].Value=SysAllocString(bound ? L"{Binding}" : text.text.c_str());
                 SysFreeString(v[1].ValueType); v[1].ValueType=SysAllocString(L"Windows.Foundation.String");
-                v[1].Index=0; v[1].Overridden=true; v[1].PropertyChainIndex=0; v[1].MetadataBits=None;
+                v[1].Index=0; v[1].Overridden=true; v[1].PropertyChainIndex=0;
+                v[1].MetadataBits=bound ? static_cast<MetadataBit>(0x10) : None;
             }
         }
         return hr;
@@ -1391,7 +1392,13 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
         check(data && data->GetString(L"token")==L"resource-not-found" && data->GetBool(L"restored",false) &&
             tree.local && diagnostics.text.text==L"Hello",
             "a missing key on an animated property puts back the value under the animation instead of clearing it");
-        tree.animated=false; diagnostics.text.text=saved; tree.local=true;
+        // A binding under the animation is protected like any binding: with no saved copy, an unconfirmed key is refused.
+        tree.bound=true; tree.resolved.clear();
+        auto boundUnder=assign(L"\"handle\":\""+handle+L"\"",L"Missing");
+        check(boundUnder.Find(L"error") && boundUnder.Find(L"error")->Find(L"data") &&
+            boundUnder.Find(L"error")->Find(L"data")->GetString(L"token")==L"resource-unconfirmed" && tree.bound && tree.resolved.empty(),
+            "a missing key on an animated property whose own value is a binding leaves the binding in place");
+        tree.bound=false;        tree.animated=false; diagnostics.text.text=saved; tree.local=true;
         { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
         assign(L"\"handle\":\""+handle+L"\"",L"Greeting");
     }
