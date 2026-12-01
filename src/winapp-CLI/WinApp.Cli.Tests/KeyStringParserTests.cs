@@ -177,6 +177,14 @@ public class KeyStringParserTests
     }
 
     [TestMethod]
+    public void Parse_ShiftedPunctuationGuess_DoesNotSuggestUnshiftedKey()
+    {
+        // ctrl+minus is a different shortcut than ctrl+underscore, so don't suggest it.
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse("ctrl+underscore"));
+        Assert.DoesNotContain("Did you mean", ex.Message);
+    }
+
+    [TestMethod]
     public void Parse_UnknownOemName_ListsPunctuationNames()
     {
         var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse("ctrl+oem_8"));

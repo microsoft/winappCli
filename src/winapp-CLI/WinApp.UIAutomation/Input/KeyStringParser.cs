@@ -112,20 +112,18 @@ public static class KeyStringParser
         "plus, minus, comma, period, slash, backslash, semicolon, quote, backtick, lbracket, rbracket " +
         "(or oem_plus, oem_minus, oem_comma, oem_period, oem_1 to oem_7)";
 
-    // Common guesses for a punctuation key -> the supported name.
+    // Common guesses for a punctuation key -> the supported name. Only unshifted characters, so following
+    // the suggestion presses the same chord (a shifted guess like "underscore" would need shift added).
     private static readonly Dictionary<string, string> PunctuationGuesses = new(StringComparer.OrdinalIgnoreCase)
     {
         ["equal"] = "plus", ["equals"] = "plus",
-        ["dash"] = "minus", ["hyphen"] = "minus", ["underscore"] = "minus",
-        ["dot"] = "period", ["gt"] = "period",
-        ["lt"] = "comma",
-        ["colon"] = "semicolon",
-        ["apostrophe"] = "quote", ["doublequote"] = "quote",
-        ["grave"] = "backtick", ["tilde"] = "backtick",
-        ["question"] = "slash", ["forwardslash"] = "slash",
-        ["pipe"] = "backslash",
-        ["leftbracket"] = "lbracket", ["openbracket"] = "lbracket", ["bracketleft"] = "lbracket", ["lbrace"] = "lbracket",
-        ["rightbracket"] = "rbracket", ["closebracket"] = "rbracket", ["bracketright"] = "rbracket", ["rbrace"] = "rbracket",
+        ["dash"] = "minus", ["hyphen"] = "minus",
+        ["dot"] = "period",
+        ["apostrophe"] = "quote",
+        ["grave"] = "backtick",
+        ["forwardslash"] = "slash",
+        ["leftbracket"] = "lbracket", ["openbracket"] = "lbracket", ["bracketleft"] = "lbracket",
+        ["rightbracket"] = "rbracket", ["closebracket"] = "rbracket", ["bracketright"] = "rbracket",
     };
 
     /// <summary>
