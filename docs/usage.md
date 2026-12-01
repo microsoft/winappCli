@@ -2457,7 +2457,7 @@ winapp ui record -a Calculator --frames --duration-sec 10 --fps 10 -o evidence.m
 - `--duration-sec <n>` - Recording length in seconds. `0` records until Ctrl+C (default `0`).
 - `--fps <n>` - Frames per second to capture (default `15`).
 - `--max-edge <px>` - Downscale so the longest edge is at most this many pixels (`0` = no downscale).
-- `--capture-screen` - Capture from the screen so overlays/popups are included (may capture occluding windows).
+- `--capture-screen` - Capture from the screen so overlays from other processes are included (may capture occluding windows). The app's own menus and flyouts are recorded without it.
 - `-o, --output <path>` - Output `.mp4` path (defaults to `recording-<timestamp>-<guid>.mp4`).
 - `--overwrite` - Replace existing recording outputs after the new take finishes; existing outputs are rejected by default. Previous frame bundles are retained. See [Recording output recovery](ui-automation.md#record).
 - `--frames` - Write timestamped JPEGs, `frames.ndjson`, and `manifest.json` to `<output-name>.frames`. Supports 1-30 fps and `--max-edge` 64-4096 (default 1280), with a 1 GiB frame-data cap.

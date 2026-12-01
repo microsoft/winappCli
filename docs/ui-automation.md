@@ -619,7 +619,7 @@ winapp ui record -a myapp --frames --duration-sec 10 --fps 10 --output evidence.
 "" | winapp ui record -a myapp --json --output capture.mp4
 
 # Include overlays from other processes (foregrounds the window)
-winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-popups.mp4
+winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-overlays.mp4
 
 # Show the mouse pointer and a ring at each click
 winapp ui record -a myapp --cursor --duration-sec 10 --output demo.mp4
@@ -635,7 +635,7 @@ winapp ui record -a myapp --padding 40 --background "#00FF00" --output green-scr
 - `--duration-sec N` — Record for N seconds. Default 0 records until stopped.
 - `--fps N` — Target frames per second (default 15).
 - `--max-edge N` — Downscale so the longest edge is at most N pixels (0 = no downscale).
-- `--capture-screen` — Capture from the screen DC (includes overlays/popups; foregrounds the window).
+- `--capture-screen` — Capture from the screen DC (includes overlays from other processes; foregrounds the window). Not needed for the app's own menus and flyouts.
 - `--output <path>` — Output MP4 path. Defaults to `recording-<timestamp>-<guid>.mp4`.
 - `--overwrite` — Replace existing recording outputs after the new take finishes. Without it, existing outputs are rejected.
 - `--frames` — Write timestamped JPEG evidence to `<output-name>.frames`. Supports 1-30 fps and `--max-edge` 64-4096 (default 1280). Frame data is capped at 1 GiB; the MP4 continues if the cap is reached.
@@ -685,7 +685,7 @@ recordings and whole-desktop capture.
 **Capture modes** (reported in the JSON `mode` field):
 - `wgc` — Windows Graphics Capture (default; works while the window is occluded). See [Menus and flyouts in recordings](#menus-and-flyouts-in-recordings).
 - `printwindow` — GDI PrintWindow (fallback when WGC is unavailable on this system/session or rejects a directly selected menu or tooltip; re-run with `--capture-screen` to use screen DC instead).
-- `screen` — Screen DC via `--capture-screen` (includes overlays/popups; brings the window to the foreground).
+- `screen` — Screen DC via `--capture-screen` (includes overlays from other processes; brings the window to the foreground).
 
 The mode describes the selected window's capture backend. A WGC window recording remains
 `wgc` when an included menu or tooltip uses PrintWindow.
