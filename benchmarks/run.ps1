@@ -209,8 +209,11 @@ if (-not $SkipPreflight) {
     if ($haveDevBox -and $box) {
         $identity = Get-DevBoxIdentity
         if ($identity) {
-            [void](Invoke-DevBoxKeep -Identity $identity -Until $expectedFinish.AddHours(2))
-            $fit = Test-RunFitsSchedule -Identity $identity -ExpectedFinish $expectedFinish
+            # The keeper skips each night's stop as it comes within 26 hours, so preflight proves that works now: the
+            # next stop (within 20 hours) must be skipped. Later nights are handled while the run goes.
+            $horizon = @($expectedFinish, (Get-Date).AddHours(20)) | Sort-Object | Select-Object -First 1
+            [void](Invoke-DevBoxKeep -Identity $identity -Until $horizon.AddHours(2))
+            $fit = Test-RunFitsSchedule -Identity $identity -ExpectedFinish $horizon
             if (-not $fit.fits) { & $refuse $fit.message }
         } else { & $refuse "Can't read this Dev Box's stop schedule, so a scheduled stop could cut the run off. Run: az login, then setup-runner.ps1 -Check." }
     }

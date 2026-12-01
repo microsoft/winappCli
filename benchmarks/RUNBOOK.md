@@ -53,7 +53,7 @@ Each box picks the command up within about a minute, checks out the tag, runs th
 
 **Then close every Remote Desktop window. Don't sign out.** Trials need a desktop that draws. When you close the window, the box moves your session to its own screen and keeps going. While a Remote Desktop window is connected to a box, a release run pauses before its next trial and says so; it continues by itself once you close the window.
 
-A release run refuses to start, with a message saying why, when: the checkout isn't exactly the release tag, the box doesn't match `runner-profile.json`, the box's setup drifted, a model doesn't answer, there's less than 50 GB free, an earlier run is still running, or the box's scheduled stop can't be skipped before the run would finish. Fix the cause and start again. Development runs only warn:
+A release run refuses to start, with a message saying why, when: the checkout isn't exactly the release tag, the box doesn't match `runner-profile.json`, the box's setup drifted, a model doesn't answer, there's less than 50 GB free, an earlier run is still running, or the box's next scheduled stop can't be skipped. Fix the cause and start again. Development runs only warn:
 
 ```powershell
 pwsh benchmarks\remote.ps1 start -Dev -Label smoke -Box box-1 -Scenario calc -Model claude-sonnet-5.5 -Trials 1
@@ -94,7 +94,7 @@ This combines the 4 zips and checks the whole run. It prints `Complete` or a lis
 
 ## The nightly scheduled stop
 
-Dev Boxes in this pool stop (or hibernate) every night on a schedule, shown on the box's tile in the developer portal, for example "Hibernates at 1:00 AM tomorrow". Keeping Windows awake (for example with PowerToys Awake) does not prevent it, because the Dev Box service stops the whole machine. While a run is going, each box skips its own scheduled stop automatically (the `WinappBench-Keeper` task, every 15 minutes, using your Azure sign-in), and `run.ps1` refuses to start a run that a stop would cut off.
+Dev Boxes in this pool stop (or hibernate) every night on a schedule, shown on the box's tile in the developer portal, for example "Hibernates at 1:00 AM tomorrow". Keeping Windows awake (for example with PowerToys Awake) does not prevent it, because the Dev Box service stops the whole machine. While a run is going, each box skips its own scheduled stop automatically (the `WinappBench-Keeper` task, every 15 minutes, using your Azure sign-in), and `run.ps1` refuses to start a run when it can't skip the next one.
 
 If the keeper can't skip it (for example your Azure sign-in expired), `remote.ps1 status` shows an alert. Then either sign in again on the box (`az login`) or skip it by hand:
 
