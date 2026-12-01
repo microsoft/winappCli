@@ -55,6 +55,25 @@ test("a failed gate is a valid failing trial, not an unlaunched app", () => {
   assert.equal(t.checks.some((c: any) => c.id === "launches"), false);
 });
 
+test("only an error dialog is app-failed; a failed build gate is the agent's work failing and stays valid", () => {
+  const dialog = toTrialResult({
+    ...base,
+    runs: false,
+    checks: [...base.checks, { id: "L1", label: "Launch", kind: "gate", source: "harness", status: "fail", detail: "Only a dialog window: 'TaskManager'" }],
+  }) as any;
+  assert.equal(dialog.outcome, "app-failed");
+  assert.equal(dialog.passed, false);
+  assert.equal(dialog.launchLevel, 0);
+
+  const wrongFramework = toTrialResult({
+    ...base,
+    runs: false,
+    checks: [{ id: "G0-framework", label: "Framework", kind: "gate", source: "harness", status: "fail" }],
+  }) as any;
+  assert.equal(wrongFramework.outcome, "valid");
+  assert.equal(wrongFramework.passed, false);
+});
+
 test("a scenario can mark a requirement as required", () => {
   const t = toTrialResult({ ...base, requiredRequirements: [2] }) as any;
   assert.equal(t.passed, false);
@@ -89,6 +108,14 @@ test("winapp version is recorded when known", () => {
   assert.equal("winappVersion" in (toTrialResult(base) as any), false);
 });
 
+test("the plugins commit is recorded for arms that load plugins", () => {
+  const sha = "b".repeat(40);
+  assert.equal((toTrialResult({ ...base, pluginsCommit: sha }) as any).pluginsCommit, sha);
+  assert.equal("pluginsCommit" in (toTrialResult(base) as any), false);
+  assert.equal("pluginsCommit" in (toTrialResult({ ...base, condition: "barebones", pluginsCommit: sha }) as any), false);
+  assert.equal("pluginsCommit" in (toTrialResult({ ...base, pluginsCommit: "main" }) as any), false);
+});
+
 test("file name follows the benchmark-data layout", () => {
   const t = toTrialResult(base) as any;
   assert.equal(trialFileName(t), "calc__cli-plus-skills__claude-sonnet-5.5__1.json");
@@ -106,7 +133,7 @@ test("requirements the judge did not rule on are listed, not failed", () => {
   const t = toTrialResult({ ...base, requirements: [{ id: 1, status: "pass" }, { id: 2, status: "not-run" as any }] }) as any;
   assert.deepEqual(t.requirementsNotRun, [2]);
   assert.equal(t.checks.some((c: any) => c.id === "requirement-2"), false);
-  assert.equal(t.scoringVersion, 3);
+  assert.equal(t.scoringVersion, 4);
 });
 
 test("launch level counts how far the app got", () => {
@@ -127,4 +154,12 @@ test("launch level is left out when level 2 was not measured", () => {
   }) as any;
   assert.equal("launchLevel" in mk({ L2: "na" }), false);
   assert.equal("launchLevel" in mk({}), false);
+});
+
+test("targetSkill follows set when the scenario names one", () => {
+  const t = toTrialResult({ ...base, targetSkill: "winui-wpf-migration" }) as any;
+  assert.equal(t.targetSkill, "winui-wpf-migration");
+  const keys = Object.keys(t);
+  assert.equal(keys[keys.indexOf("set") + 1], "targetSkill");
+  assert.equal("targetSkill" in (toTrialResult(base) as any), false);
 });

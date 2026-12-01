@@ -64,6 +64,10 @@ export interface RunEntry {
   failReason?: string;
   /** Set when our tooling (judge, locked desktop) failed, so the trial has no real score and is rerun, not counted. */
   harnessError?: string;
+  /** How many times judging was automatically rerun after a harness error. */
+  harnessRetries?: number;
+  /** A build gate (G0 framework, G3 Native AOT) failed: the agent's work was judged and failed, so the trial is still valid. */
+  failedGate?: string;
   currentOutput: string;
   startedAt?: Date;
   finishedAt?: Date;
@@ -157,6 +161,8 @@ export interface ScenarioConfig {
   ready_element?: string;
   /** Scenario set for the benchmark-data format. Defaults to "tuning". */
   set?: "tuning" | "held-out";
+  /** The one plugin skill the scenario targets, for the skill activation report. Most scenarios name none. */
+  skill?: string;
   test_notes?: string;
   test_assets?: Array<{
     name: string;

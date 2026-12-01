@@ -122,10 +122,10 @@ Share a run without its app sources and build output (which can reach gigabytes)
    hits the wall-clock limit.
 3. **Harness build and gates.** `dotnet build` (Debug). If it fails and Visual Studio is
    installed, the harness retries once with Visual Studio MSBuild (`/restore`), because some
-   WinUI projects build only there; `build-output.txt` and the trial log say which builder was used. Then:
+   WinUI projects build only there; `build-output.txt` and the trial log say which builder was used. For this build only, the harness adds the WinUI analyzer (`Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer` 0.7.1) to projects that don't already reference it, through a temporary targets file it deletes afterwards, so Q4 counts the same warnings for every app. The app's project files are not changed. Then:
    - **G0**, the right framework;
    - **G3**, Native AOT, for scenarios with `gates: [native_aot]`: a harness-run
-     `winapp run --aot -c Release` must publish without trim/AOT warnings and show a window;
+     `winapp run --aot -c Release` must publish without trim/AOT warnings and show a window. The gate stops after 20 minutes (set `BENCH_AOT_GATE_TIMEOUT_MINUTES` to change it), kills its processes, and records the trial as `harness-error`;
    - launch with `winapp run`.
 4. **Quality checks.** Source and build checks, plus UI Automation checks on the running app:
    accessible names and keyboard traversal.
@@ -135,23 +135,27 @@ Share a run without its app sources and build output (which can reach gigabytes)
    PATH, unregisters development packages the trial registered, and records a `machine` block
    in `results.json`.
 
-## Scoring (v3)
+## Scoring (v4)
 
-A failed gate (build, launch, G0, G3) scores **0** and skips the judge. A trial where our tooling fails (the judge produced no result, ruled on none of the requirements or skipped a required one, or the desktop was locked during the UI checks) has outcome `harness-error`, no score, and is left out of averages. Otherwise:
+v4 changes from v3: the judge reports a requirement it could not verify as `not-run`, not `fail`, and Q4 runs the same WinUI analyzer on every app.
+
+A failed gate (build, launch, G0, G3) scores **0** and skips the judge. The launch gate also fails when the app's only window is a Win32 dialog, such as ".NET is not installed". A trial where our tooling fails (the judge produced no result, ruled on none of the requirements or skipped a required one, the desktop was locked during the UI checks, or the Native AOT gate timed out) is a harness error. When the app built, the harness waits for the desktop to unlock and re-judges the same app, without running the agent again, up to 2 times; earlier attempts are kept under `.attempts\<trial>\` and `results.json` records `harness_retries`. If it still fails, the trial has outcome `harness-error`, no score, and is left out of averages. Otherwise:
 
 **score = 60 × requirements + 30 × quality checks + 10 × design** (each part is its pass rate;
 parts that don't apply are dropped and the rest renormalized).
 
+Average scores use valid trials only, and each view says how many, for example "2 valid of 6 (1 app failed, 1 build failed, 1 timed out, 1 harness error)". A failed G0 or G3 gate is the agent's work failing, so it stays valid and scores 0. A build failure, an app that built but didn't open a real window, a timeout, and a harness error are counted, not scored; build and run rates show them.
+
 | Part | Checked by | Details |
 |---|---|---|
-| Requirements (60) | Judge | Each scenario requirement, tested with a UI script and screenshots. Requirements the judge didn't report are not counted as failures; each trial shows "judge scored n of x". |
+| Requirements (60) | Judge | Each scenario requirement, tested with a UI script and screenshots. A requirement the judge could not verify (for example real input failed and the source doesn't settle it) is reported `not-run`, as is one the judge didn't report. `not-run` requirements are not counted as failures; each trial shows "judge scored n of x". |
 | Quality checks (30) | Harness | P2 manifest · P3 packaged · P6 no WPF/WinForms/UWP leftovers · V1 custom title bar · V2 Mica/Acrylic · V3 typography via styles · V5 no hard-coded hex colors in pages · V9 no legacy Win32/WinForms UI · Q3 `x:Bind` over `{Binding}` · Q4 no build warnings (C#, XAML, WinUI analyzer, trim/AOT) · Q0 accessible names (UIA) · Q1 Tab moves focus (UIA) |
 | | Judge | Q5 usable empty/loading/error states |
 | Design (10) | Judge | 0–10 relative to an unmodified template |
 
 `results.json` has `metrics.score_breakdown`, `metrics.quality_checks`, `metrics.requirements`,
 `judge_model`, `models_used` (billed models; `model_mismatch` when they differ from the request),
-`agent_source` (setup, ref, SHA, plugin versions), and `toolchain.winapp`.
+`agent_source` (setup, ref, SHA, plugin versions), `toolchain.winapp`, and `winui_analyzer` (the analyzer version the scoring build ran, and whether the harness added it or the project already had it).
 
 **Comparing setups:** use the scorecard. It pairs trials on model + scenario + iteration and
 reports the mean difference with a 95% CI, wins/ties/losses, and credit and time deltas. In a
@@ -170,6 +174,7 @@ resolve roughly ±8 points and 90 pairs (3 models) about ±4.
 | `framework` | Expected UI framework (default `winui`); drives G0 |
 | `gates` | Extra gates, e.g. `[native_aot]` |
 | `requirements` | Checked by the judge. Write what the prompt states or implies, or what anyone would expect; no hidden specifics; don't restate the default quality checks |
+| `skill` | Optional. The one plugin skill the scenario targets; see [Target skills](#target-skills) |
 | `ready_element` | Optional. The visible label or AutomationId of one element the app shows once it has loaded (launch level 3). Leave it out if no label is guaranteed |
 | `test_notes` | Notes for the judge only |
 | `test_assets` | Files for testing; `include_in_build: true` also shares them with the builder. Paths may use `{scenario_dir}`, `{repo_root}` and `%ENV%` |
@@ -183,6 +188,20 @@ resolve roughly ±8 points and 90 pairs (3 models) about ±4.
 4. Preview with `npm run bench -- --scenario <name> --agent barebones --dry-run`, then run one trial and read the judge's evidence for each requirement.
 
 Where a requirement can be checked by a script instead of the judge, prefer the script.
+
+### Target skills
+
+Every scenario is a whole-app build, so `winui-dev-workflow` loads in almost every skills run and claiming it for every scenario says nothing. A scenario names a `skill` only when one skill's content is what the prompt depends on. The scorecard then reports "loaded in N of M runs" for that skill in each skills setup, and a skill that loads in fewer than half of its target runs is marked "activation failed: no value claim", because its score then measures the agent without the skill.
+
+| Scenario | `skill` | Why |
+|---|---|---|
+| `ai-journal` | `winapp-find-api` | Uses the on-device Windows AI APIs, which change between Windows App SDK versions |
+| `counter-winui` | `winui-dev-workflow` | Exists to check the create, build and run loop |
+| `imageresizer-wpf-to-winui` | `winui-wpf-migration` | A WPF to WinUI 3 port |
+| `native-aot-photo-library` | `winui-dev-workflow` | Its gate is `winapp run --aot`, which that skill covers |
+| `photo-organizer` | `winapp-find-ui` | Needs several Community Toolkit controls, which `find-ui` returns samples for |
+
+The other scenarios ask for a general app and name no skill.
 
 Some scenarios need extra setup:
 - `local-llm-chat` expects a Foundry Local model under `%USERPROFILE%\.foundry`.
@@ -220,8 +239,7 @@ A run must not change the machine outside the results folder:
 - Preflight refuses to start when the user PATH is over 4,000 characters, or user + machine over
   16,000. It also removes trial folders left in the PATH.
 - Every trial and revalidation undoes its own PATH entries and development package registrations.
-- The queue keeps the system awake while it runs. Trials that span a sleep or host suspend are set
-  aside (`results.suspended.json`) and retried.
+- The queue keeps Windows from sleeping while it runs. It does not stop the screen from locking, so keep the desktop unlocked (set the lock timeout to never). Trials that span a sleep or host suspend anyway are set aside (`results.suspended.json`) and retried.
 
 Any process that points `DOTNET_CLI_HOME` at a new folder must also set
 `DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false`. Otherwise the .NET SDK permanently adds that folder to

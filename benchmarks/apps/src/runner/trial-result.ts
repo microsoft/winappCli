@@ -24,6 +24,21 @@ function launchLevel(runs: boolean, checks: QualityCheck[]): number | undefined 
 
 export const ARMS = ["barebones", "cli-only", "cli-plus-skills"] as const;
 
+export type TrialOutcome = "valid" | "app-failed" | "build-failed" | "timed-out" | "harness-error";
+
+/**
+ * Why a trial ended (benchmarks/RESULTS-FORMAT.md). Only `valid` trials count toward scores.
+ * A failed build gate (G0 wrong framework, G3 Native AOT) is the agent's work failing, so it stays `valid`;
+ * `app-failed` is an app that built but did not open a real window (no window, crashed, or only an error dialog).
+ */
+export function trialOutcome(t: { harnessError?: string; timedOut?: boolean; builds?: boolean; runs?: boolean; failedGate?: string }): TrialOutcome {
+  if (t.harnessError) return "harness-error";
+  if (t.timedOut) return "timed-out";
+  if (!t.builds) return "build-failed";
+  if (!t.runs && !t.failedGate) return "app-failed";
+  return "valid";
+}
+
 export interface ExactUsage {
   tokens: { input: number; output: number; cacheRead: number };
   subAgentTokens: { input: number; output: number; cacheRead: number } | null;
@@ -37,8 +52,12 @@ export interface TrialResultInput {
   commit: string;
   /** `winapp --version` output of the CLI the trial used, e.g. `0.7.1+<sha>`. */
   winappVersion?: string;
+  /** Commit the plugins (skills) were loaded from: the pinned ref, or the local checkout. */
+  pluginsCommit?: string;
   scenario: string;
   set?: "tuning" | "held-out";
+  /** The one plugin skill the scenario targets (scenario.md `skill`). */
+  targetSkill?: string;
   /** Agent setup name; a " [1/2]" suffix is ignored. */
   condition: string;
   model: string;
@@ -61,6 +80,8 @@ export interface TrialResultInput {
   harnessError?: string;
   /** The agent hit its time limit. Written as outcome `timed-out`. */
   timedOut?: boolean;
+  /** Times judging was automatically rerun after a harness error. */
+  retries?: number;
 }
 
 interface TrialCheck {
@@ -116,20 +137,22 @@ export function toTrialResult(input: TrialResultInput): Record<string, unknown> 
   const unjudged = notRun.filter((id) => required.has(id));
   const harnessError = input.harnessError ?? (unjudged.length ? incompleteJudging(input.requirements, [...required]) : undefined);
   const improvements = checks.filter((c) => c.kind === "improvement");
-  const outcome = harnessError ? "harness-error"
-    : input.timedOut ? "timed-out"
-    : !input.builds ? "build-failed"
-    : !input.runs && !gateFailed ? "app-failed"
-    : "valid";
+  const outcome = trialOutcome({
+    ...input,
+    harnessError,
+    failedGate: input.checks.find((c) => c.kind === "gate" && c.status === "fail" && c.id !== "L1")?.id,
+  });
   const level = launchLevel(input.runs, input.checks);
   return {
     schemaVersion: 1,
     release: input.release,
     commit: input.commit,
     ...(input.winappVersion ? { winappVersion: input.winappVersion } : {}),
+    ...(arm !== "barebones" && /^[0-9a-f]{40}$/.test(input.pluginsCommit ?? "") ? { pluginsCommit: input.pluginsCommit } : {}),
     benchmark: "apps",
     scenario: slug(input.scenario),
     set: input.set ?? "tuning",
+    ...(input.targetSkill ? { targetSkill: input.targetSkill } : {}),
     arm,
     model: slug(input.model),
     trial: input.iteration ?? 1,
@@ -137,6 +160,7 @@ export function toTrialResult(input: TrialResultInput): Record<string, unknown> 
     outcome,
     passed: outcome === "valid" && checks.every((c) => c.kind !== "required" || c.passed),
     ...(harnessError ? { error: harnessError } : {}),
+    ...(input.retries ? { retries: input.retries } : {}),
     improvements: { met: improvements.filter((c) => c.passed).length, total: improvements.length },
     checks,
     scoringVersion: SCORING_VERSION,
