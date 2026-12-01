@@ -265,6 +265,11 @@ int main()
             "staging a different resource kind starts with an empty key rather than applying a suggestion");
         SessionAssignErase(L"Foreground");
         KindCtx resourceCtx{std::make_shared<const DevToolsCardRow>(resourceRow), L"Foreground", 0, nullptr, &pathBox};
+        const auto rowsBeforeResource = g_ctx.rowsFn;
+        g_ctx.rowsFn = [resourceRow](InstanceHandle, std::wstring&, std::wstring&, std::vector<DevToolsCardRow>& rows,
+                                    std::wstring&, std::wstring&) {
+            rows = {resourceRow}; return true;
+        };
         unsigned resolves = 0;
         g_ctx.resolveFn = [&](auto, const auto&, const auto& key, bool theme) {
             ++resolves;
@@ -312,6 +317,7 @@ int main()
         query.Invoke(nullptr, winrt::get_abi(choice.as<DevToolsXC::IAutoSuggestBoxQuerySubmittedEventArgs>()));
         check(resolves == 2, "stale resource callbacks cannot write after a pane replacement");
         g_ctx.resolveFn = nullptr;
+        g_ctx.rowsFn = rowsBeforeResource;
         resourceBox = nullptr;
         g_sessionAssign.clear();
         g_editRecords.clear();
@@ -613,6 +619,11 @@ int main()
     {
         row = {};
         row.name = L"Background"; row.type = L"SolidColorBrush"; row.value = L"#FF808080";
+        const auto rowsBeforeResource = g_ctx.rowsFn;
+        g_ctx.rowsFn = [row](InstanceHandle, std::wstring&, std::wstring&, std::vector<DevToolsCardRow>& rows,
+                            std::wstring&, std::wstring&) {
+            rows = {row}; return true;
+        };
         resourceBox = winrt::make<ResourceBox>();
         ctx = {std::make_shared<const DevToolsCardRow>(row), L"Background", 0, nullptr, &pathBox, g_selWire};
         resourceBox.Text(L"MissingBrush");
@@ -696,6 +707,7 @@ int main()
         PendingKindErase(L"Background");
         g_ctx.writeFn = nullptr;
         g_ctx.resolveFn = nullptr;
+        g_ctx.rowsFn = rowsBeforeResource;
         resourceBox = nullptr;
     }
     DevToolsWindowComment comment;

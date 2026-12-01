@@ -1931,6 +1931,43 @@ int main()
         check(DirtyFind(L"Text") && !DirtyFind(L"Text")->themeAssigned, "typing a literal over it stops following the theme");
         g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear(); live[500]=L"Hello";
 
+        const auto readRows = g_ctx.rowsFn;
+        const auto readValues = g_valuesFn;
+        static DevToolsCardRow resourceDraft;
+        resourceDraft = text;
+        resourceDraft.source = kDevToolsReadLiveEditSource;
+        resourceDraft.liveResourceKind = L"staticResource";
+        resourceDraft.liveResourceKey = L"A";
+        g_propRows = {resourceDraft};
+        static std::wstring currentKey;
+        currentKey = L"C";
+        g_ctx.rowsFn = [&](InstanceHandle, std::wstring&, std::wstring&, std::vector<DevToolsCardRow>& rows,
+                           std::wstring&, std::wstring&) {
+            auto fresh = resourceDraft; fresh.liveResourceKey = currentKey;
+            rows = {fresh}; return true;
+        };
+        g_valuesFn = [](InstanceHandle, const std::vector<std::wstring>&, std::vector<DevToolsCardRow>* rows) {
+            auto fresh = resourceDraft; fresh.liveResourceKey = currentKey;
+            *rows = {fresh}; return true;
+        };
+        g_ctx.resolveFn = [&](InstanceHandle, const std::wstring&, const std::wstring& key, bool) {
+            currentKey = key; return S_OK;
+        };
+        check(ApplyResourceKey(L"Text", L"B", false, L"Hello", resolveError) &&
+              DirtyFind(L"Text") && DirtyFind(L"Text")->key == L"C" &&
+              g_propRows[0].liveResourceKey == L"A",
+            "a first inspector draft captures the newer CLI resource without replacing the draft's row");
+        RestoreRowValue(500, L"Text", L"String");
+        check(currentKey == L"C" && !DirtyFind(L"Text"),
+            "Restore after applying an inspector draft puts back the latest CLI resource, not its stale seed");
+        g_ctx.rowsFn = [](InstanceHandle, std::wstring&, std::wstring&, std::vector<DevToolsCardRow>&,
+                          std::wstring&, std::wstring&) { return false; };
+        check(!ApplyResourceKey(L"Text", L"B", false, L"Hello", resolveError) &&
+              currentKey == L"C" && !DirtyFind(L"Text") && resolveError.find(L"was not changed") != std::wstring::npos,
+            "an unreadable original refuses the inspector assignment instead of recording stale Restore data");
+        g_ctx.rowsFn = readRows; g_valuesFn = readValues;
+        g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear();
+
         unsigned unconfirmedResolves = 0;
         g_propRows={text}; liveSource=L"Local";
         g_ctx.resolveFn=[&](InstanceHandle wire,const std::wstring&,const std::wstring&,bool) {

@@ -91,9 +91,11 @@ static bool SetHereIn(const std::vector<DevToolsCardRow>& rows, const std::wstri
 
 // What Restore should put back for the selection's first edit of `prop`, read before the edit lands.
 // False when there is nothing honest to restore (a binding cannot be recreated from its resolved value).
-static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, EditRecord& out)
+static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, EditRecord& out,
+                        const std::vector<DevToolsCardRow>* snapshot)
 {
-    const DevToolsCardRow* row = FindPropertyRowIn(g_propRows, prop);
+    const auto& rows = snapshot ? *snapshot : g_propRows;
+    const DevToolsCardRow* row = FindPropertyRowIn(rows, prop);
     const SessionAssign* assigned = SessionAssignFind(prop);
     if (assigned && assigned->kind == DevToolsKind::Binding && (!row || row->source != kDevToolsReadLiveEditSource)) return false;
     if (OriginalFromAppChange(g_selWire, prop, out)) return true;
@@ -125,7 +127,7 @@ static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, Ed
     // The XAML's resource is the original only while it is still set here; the app may have cleared it since.
     if (row && ResourceBacked(prop) && !row->authoredKey.empty() &&
         (row->authoredKind == L"themeResource" || row->authoredKind == L"staticResource") &&
-        SetHereIn(g_propRows, OwningRowName(g_propRows, prop))) {
+        SetHereIn(rows, OwningRowName(rows, prop))) {
         out.kind = DevToolsOriginal::Resource;
         out.key = row->authoredKey;
         out.theme = row->authoredKind == L"themeResource";
@@ -133,7 +135,7 @@ static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, Ed
         return true;
     }
     // Only a whole property can be cleared; a field such as Padding.Left can only be written back.
-    if (row && !SetHereIn(g_propRows, prop))
+    if (row && !SetHereIn(rows, prop))
         out.kind = DevToolsOriginal::Unset;
     return true;
 }
@@ -527,6 +529,9 @@ static bool ApplyLiteralValue(const std::wstring& path, const std::wstring& type
     return false;
 }
 
+static void ReadPaneRows(InstanceHandle wire, std::wstring& type, std::wstring& name,
+                         std::vector<DevToolsCardRow>& rows, std::wstring& authoredState, std::wstring& authoredXaml);
+
 static bool ApplyResourceKey(const std::wstring& path, const std::wstring& key,
                              bool asTheme, const std::wstring& preVal, std::wstring& error)
 {
@@ -534,6 +539,22 @@ static bool ApplyResourceKey(const std::wstring& path, const std::wstring& key,
     if (!g_ctx.resolveFn) { error = L"This build cannot assign resources."; SetStatusText(error); return false; }
     if (key.empty()) { error = L"Type a resource key first."; SetStatusText(error); return false; }
     CheckEditRecordsNow(g_selWire);
+    EditRecord first;
+    bool recordable = false;
+    if (!DirtyHas(path)) {
+        // A draft defers pane refreshes. Read its original without replacing the row or the editor's text.
+        std::wstring type, name, authoredState, authoredXaml;
+        std::vector<DevToolsCardRow> current;
+        if (g_ctx.rowsFn) ReadPaneRows(g_selWire, type, name, current, authoredState, authoredXaml);
+        const auto* row = FindPropertyRowIn(current, path);
+        if (!row) {
+            error = L"Couldn't read " + path + L" before assigning a resource. " + path + L" was not changed.";
+            SetStatusText(error);
+            return false;
+        }
+        ReconcileEditRecords(g_selWire, current);
+        recordable = OriginalFor(path, RowEditSeed(*row), first, &current);
+    }
     // CHECK THE RETURNED VALUE, not just that the call was made. The runtime's own return says nothing
     // -- IVisualTreeService3::ResolveResource answers S_OK for a key the app does not have -- so what is
     // being checked here is the tap's verdict, which is built from the diagnostics callback the failure
@@ -562,8 +583,7 @@ static bool ApplyResourceKey(const std::wstring& path, const std::wstring& key,
         SetStatusText(error);
         return false;
     }
-    // Record the original before the session witness changes, so a first edit that assigns a resource still
-    // remembers what the property was before it. Undo also clears the session assignment witness.
+    if (recordable && !DirtyHas(path)) g_editRecords.push_back(std::move(first));
     NoteChange(path, preVal, std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}");
     NoteSessionAssign(path, asTheme ? DevToolsKind::Theme : DevToolsKind::Static,
                       std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}");
