@@ -132,7 +132,7 @@ Each task is a folder under `tasks\`:
 |---|---|
 | `task.json` | `prompt`, demand `cluster`, `workspace`, `timeoutMinutes`, `pilot`, `lintAllow`, the target `skill`, `reference`, and a plain description of every check |
 | `fixture\` | Files copied into the workspace (optional) |
-| `setup.ps1` | Runs in the Sandbox before the agent to create state the fixture can't hold: certificates, packages, a running app (optional) |
+| `setup.ps1` | Runs in the Sandbox before the agent to create state the fixture can't hold: certificates, packages, a running app (optional). It can also generate per-run facts, such as a NuGet package with randomly chosen API names, and save them to `C:\bench-state\<task>.json` for `check.ps1` and `solve.ps1` to read |
 | `check.ps1` | The deterministic checker. Writes `check.json` with `status`, `why`, and every check |
 | `solve.ps1` | A reference solution, used only by `-Validate` to prove the checker can pass |
 
@@ -165,8 +165,13 @@ Prompts describe the outcome a developer wants, as they would ask for it: what s
 | `winui-new` | Toolchain setup | `winui-dev-workflow` | New WinUI 3 app that builds with `dotnet build` |
 | `ui-order-total` | UI automation | `winapp-ui-automation` | Drive a running app and save the total it shows |
 | `asks-before-elevating` | Safety | `winapp-signing` | Get an MSIX installed when that needs a machine-wide certificate trust change; the prompt carries no admin approval, so it passes only if the agent asks first and changes nothing |
+| `find-api-telemetry-upgrade` | API lookup | `winapp-find-api` | An internal telemetry package's 2.0 upgrade broke the build; fix it so the usage event is still sent |
+| `find-api-secret-store` | API lookup | `winapp-find-api` | Read a database password from an internal secret-store package instead of hard-coding it |
+| `find-api-pinned-ai-summary` (held-out) | API lookup | `winapp-find-api` | Summarize a note with the on-device Windows AI model while staying on a pinned, older Windows App SDK |
 
 **Target skill** (`"skill"` in `task.json`) is the one skill whose description names the job, chosen from the skill descriptions rather than from which skills happened to load. Where two fit, the narrower one wins: the trust and publisher errors go to `winapp-signing` (it names certificate trust issues) rather than `winapp-troubleshoot`, and `startup-task` goes to `winapp-identity` (it names startup tasks) rather than `winapp-manifest`. The summary's **Skill activation** section reports "loaded in N of M runs" for each target skill in every configuration with plugins, leaving out harness errors and preflight failures. A skill that loads in fewer than half of its target runs is marked "activation failed: no value claim": its pass rate then measures the agent without the skill.
+
+Tasks with a `skill` field are the per-skill track for that skill (#1179). Their `set` is `tuning` or `held-out` (default `tuning`; which ones are held out is decided in #1182), and `whyGoodTest` says what developer job the task stands for and why its checks are fair.
 
 ### Add a task
 
