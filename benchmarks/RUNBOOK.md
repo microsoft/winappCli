@@ -192,6 +192,7 @@ This turns automatic sign-in off, deletes the stored password and the tasks, for
 | The box restarted and the run didn't continue | Automatic sign-in didn't work for your account (it may be blocked by sign-in policy) | Open the box and sign in; the run resumes by itself |
 | `The pinned Copilot CLI is 1.0.96, but it runs as: ...` | A newer Copilot CLI on the box tried to take over the trials | Check that `run.ps1` is from the current commit (it turns Copilot auto-update off), then start again |
 | `Ignored N variable(s) the starting shell carried` (warning) | The run was started from a Copilot agent window or another shell with its own git and tokens | Nothing to do; trials always use a fresh sign-in's environment |
+| `The desktop is not usable` warning, or a run shows `paused`, while the Remote Desktop window is open | The window is minimized or on another Windows virtual desktop; both stop it drawing the box's screen | Close the Remote Desktop window (don't sign out). The box moves the session to its own screen and the run continues |
 | `collect` says a shard is missing | A box hasn't finished, or its zip hasn't synced | Check `remote.ps1 status`; the zip is also at `C:\winapp-bench\out` on the box |
 
 Every pause, resume, restart and stop is written, with time and reason, to `interventions.log` in the run and published with it.
