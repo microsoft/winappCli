@@ -47,7 +47,7 @@ jobs:
             // Under Commands/, only added or removed lines that declare a command,
             // option, or argument count. Handler logic and help text don't.
             const commandsPath = /^src\/winapp-CLI\/.*\/Commands\//;
-            const declaration = /\bnew (Option|Argument|Command)\b|\b(Option|Argument)<|:\s*Command\b|\b(Options|Arguments|Subcommands)\.Add\(|\bAddCommand\(|\bDefaultValueFactory\b|\bAliases\.Add\(|\bAcceptOnlyFromAmong\b|\bArity\b|\b(Hidden|Required)\s*=/;
+            const declaration = /\bbase\("|\bnew (Option|Argument|Command)\b|\b(Option|Argument)<|:\s*Command\b|\b(Options|Arguments|Subcommands)\.Add\(|\bAddCommand\(|\bDefaultValueFactory\b|\bAliases\.Add\(|\bAcceptOnlyFromAmong\b|\bArity\b|\b(Hidden|Required)\s*=/;
             const changesDeclaration = f =>
               f.patch === undefined || // too large for the API to return a patch
               f.patch.split('\n').some(line =>

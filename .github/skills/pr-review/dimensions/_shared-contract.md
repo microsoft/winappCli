@@ -56,8 +56,8 @@ Drop it if:
   Style, naming, and formatting are never findings.
 
 **Never drop** an in-scope security issue (see the threat model in
-`security.md`), data loss, or a crash, wrong output, or broken install on a path
-a user hits in normal use. This bar removes polish and speculation, not defects.
+`security.md`), data loss, a crash, wrong output, or a broken install. This bar
+removes polish and speculation, not defects.
 
 **Likelihood bar.** A defect that needs two or more unusual conditions is at
 most `medium`: a Windows API failing that normally succeeds, a device or
@@ -99,7 +99,7 @@ recommend speculative generality.
 | | |
 |---|---|
 | critical | Breaks users, corrupts data, leaks secrets, or blocks release |
-| high | Real bug on a normal user path, in-scope security issue, real UX defect, or a new public command with no tests |
+| high | Real bug, in-scope security issue, real UX defect, or a new public command with no tests |
 | medium | Worth fixing, not a blocker; includes defects behind the likelihood bar |
 | low | Only if the improvement is concrete and actionable |
 

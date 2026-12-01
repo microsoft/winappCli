@@ -134,8 +134,8 @@ Also delete or downgrade it if you cannot show the smallest concrete command,
 input, tree, or code path and explain it to a junior developer with no prior
 conversation context.
 
-**Never cut** in-scope security issues, data loss, or crashes, wrong output, or
-broken installs on a normal user path — this removes polish and speculation, not
+**Never cut** in-scope security issues, data loss, crashes, wrong output, or
+broken installs — this removes polish and speculation, not
 defects. A defect behind the likelihood bar in `dimensions/_shared-contract.md`
 (two or more unusual conditions) is at most medium: report it as a follow-up,
 not a fix. A security finding is in scope only if it names a realistic attacker

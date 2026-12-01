@@ -134,8 +134,7 @@ An issue is: the problem in simple words, the smallest repro
 
 Only these block a merge:
 
-- Data loss, or wrong output, a crash, or a broken build or install on a path
-  a user hits in normal use.
+- Wrong output, a crash, data loss, or a broken build or install.
 - A break of a published contract (see Compatibility boundary).
 - An in-scope security issue. winapp is a local dev tool that runs as the user.
   An attacker who can already write the user's files, environment, PATH, or
