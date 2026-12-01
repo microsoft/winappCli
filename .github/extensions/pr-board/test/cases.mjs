@@ -1022,18 +1022,51 @@ export function register(test) {
         await page.click('#wsScroll [data-act="triage"][data-id="f1"][data-decision="post"]');
         await page.waitFor(`document.querySelector('#wsScroll [data-act="triage"][data-id="f1"][data-decision="post"]')?.getAttribute('aria-pressed') === 'true'`, 3000, "f1 marked Post");
         await page.click('#wsScroll [data-act="rv-preview"]');
-        await page.waitFor(`/Two refreshes can race/.test(document.querySelector('#wsScroll .rv-preview, #wsScroll [class*=preview]')?.innerText || '')`, 4000, "the preview");
+        await page.waitFor(`/Take a lock around the refresh/.test(document.querySelector('#wsScroll .rv-preview, #wsScroll [class*=preview]')?.innerText || '')`, 4000, "the preview");
         assert.equal(ctx.host.sends.length, 0, "previewing doesn't post");
         assert.equal(ctx.world.mutations.length, 0);
+    });
+
+    test("posted reviews are short: each finding leads with the ask, the note is a casual line, and the full detail stays on the board", async (ctx) => {
+        const { page } = ctx;
+        const { composeGithubReview } = await import("../review.mjs");
+        const review = { headSha: HEAD[104], verdict: "approve", summary: "Refreshes tokens early. Long summary that used to be posted.", tryIt: [{ title: "Run it", command: "winapp x" }], findings: [
+            { id: "a", title: "Drop the 'load winapp-ask' line", category: "risk", severity: "low", files: [{ path: "src/auth.js", line: 42 }],
+                description: "**What is wrong:** the skill tells WinUI users to load winapp-ask.\n\n**Show me:** install only the WinUI plugin -> the skill can't be found.\n\n**Why it matters:** WinUI-only installs get an error.\n\n**Smallest fix:** remove the line.",
+                recommendation: "Please drop the 'load the winapp-ask skill' line here; that skill ships in the winapp plugin, so WinUI-only installs can't load it." },
+            { id: "b", title: "Rename `t` to `token`", category: "nit", severity: "low", files: [{ path: "src/auth.js", line: 40 }], description: "Short name.", recommendation: "Rename `t` to `token`." },
+        ] };
+        const tri = { a: { decision: "post" }, b: { decision: "post" } };
+        const ok = composeGithubReview(review, tri, "approve", HEAD[104]);
+        assert.equal(ok.body, "Tried it live, works great 🚀 Two small optional things inline.\n\n🤖 _Generated with AI assistance (GitHub Copilot PR board). Reviewed by a human._");
+        assert.equal(ok.comments[0].body.split("\n\n")[0], "Optional: Please drop the 'load the winapp-ask skill' line here; that skill ships in the winapp plugin, so WinUI-only installs can't load it.");
+        assert.equal(ok.comments[1].body.split("\n\n")[0], "Nit: Rename `t` to `token`.");
+        for (const c of ok.comments) assert.doesNotMatch(c.body, /What is wrong|Show me|Smallest fix|\[low\]/);
+        // Request changes on a blocking finding without a recommendation: the title is the ask, plus one why line.
+        const block = { ...review, findings: [{ id: "c", title: "Take a lock around the refresh", category: "risk", severity: "high", files: [{ path: "src/auth.js", line: 42 }], description: "Two tabs race.\n\nWhy it matters: users get logged out. Rarely, but it happens." }] };
+        const rc = composeGithubReview(block, { c: { decision: "post" } }, "request_changes", HEAD[104]);
+        assert.match(rc.body, /^Looks good overall, just one thing to fix before merge \(inline\)\./);
+        assert.equal(rc.comments[0].body.split("\n\n")[0], "Take a lock around the refresh. Users get logged out.");
+        // The user's own note wins.
+        assert.match(composeGithubReview(review, { ...tri, _note: { note: "Ship it!" } }, "approve", HEAD[104]).body, /^Ship it!\n/);
+        // On the board, the finding still shows its full detail, and the preview shows the short note.
+        await ctx.board.tool("pr_board_set_review", { repo: REPO, pr: 104, review });
+        for (const id of ["a", "b"]) await page.eval(`post("/api/triage", { pr: 104, findingId: "${id}", decision: "post" })`);
+        await openRow(page, 104);
+        await tabTo(page, "review");
+        assert.match(await text(page, "#wsScroll #finding-a"), /Show me: install only the WinUI plugin/);
+        await page.click('#wsScroll [data-act="rv-preview"]');
+        await page.waitFor(`/Tried it live, works great/.test(document.querySelector('#wsScroll .preview')?.innerText || '')`, 4000, "the short note in the preview");
+        assert.doesNotMatch(await text(page, "#wsScroll .preview"), /Long summary that used to be posted|What is wrong/);
     });
 
     test("regression (#1382, #1388): a comment on a line outside the diff goes in the summary, and the preview says why", async (ctx) => {
         const { page } = ctx;
         await ctx.board.tool("pr_board_set_review", { repo: REPO, pr: 104, review: { headSha: HEAD[104], verdict: "request-changes", risk: "medium", summary: "Two things.", findings: [
             { id: "f1", title: "Two refreshes can race", category: "risk", severity: "high", what: "x", fix: "y", files: [{ path: "src/auth.js", line: 40, endLine: 42 }] },
-            { id: "f2", title: "Rename `t` to `token`", category: "nit", severity: "low", what: "x", fix: "y", files: [{ path: "src/auth.js", line: 10 }] },
+            { id: "f2", title: "Rename `t` to `token`", category: "nit", severity: "low", what: "x", fix: "Rename `t` to `token`.", files: [{ path: "src/auth.js", line: 10 }] },
             { id: "f3", title: "Logo is too big", category: "nit", severity: "low", what: "x", fix: "y", files: [{ path: "assets/logo.png", line: 1 }] },
-            { id: "f4", title: "Old helper still used", category: "risk", severity: "medium", what: "x", fix: "y", files: [{ path: "src/legacy.js", line: 3 }] },
+            { id: "f4", title: "Old helper still used", category: "risk", severity: "medium", what: "x", fix: "Switch the old helper to the new one.", files: [{ path: "src/legacy.js", line: 3 }] },
         ] } });
         for (const id of ["f1", "f2", "f3", "f4"]) await page.eval(`post("/api/triage", { pr: 104, findingId: "${id}", decision: "post" })`);
         await openRow(page, 104);
@@ -1057,8 +1090,8 @@ export function register(test) {
         const req = JSON.parse(fs.readFileSync(file, "utf8"));
         assert.equal(req.commit_id, HEAD[104]);
         assert.deepEqual(req.comments.map((c) => [c.path, c.start_line, c.line, c.side]), [["src/auth.js", 40, 42, "RIGHT"]]);
-        assert.match(req.body, /Rename `t` to `token`.*\(`src\/auth\.js:10`\)/s);
-        assert.match(req.body, /Old helper still used.*\(`src\/legacy\.js:3`\)/s);
+        assert.match(req.body, /^- Nit: Rename `t` to `token`\. \(`src\/auth\.js:10`\)$/m);
+        assert.match(req.body, /Switch the old helper to the new one\. \(`src\/legacy\.js:3`\)/);
         assert.equal(ctx.world.mutations.length, 0, "the board posted it itself");
     });
     test("regression: after Get it ready, keep-ready doesn't ask for pr-review again on the same commit, or while its session is still pushing", async (ctx) => {

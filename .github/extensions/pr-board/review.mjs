@@ -71,9 +71,9 @@ const finding = {
         id: { type: "string", description: "Stable id; keep it when updating so triage survives." },
         category: { type: "string", enum: CATEGORIES },
         severity: { type: "string", enum: SEVERITIES },
-        title: { type: "string", description: "Plain words, <=80 chars." },
-        description: { type: "string", description: "Markdown: what's wrong and why it matters to users, in plain words first." },
-        recommendation: { type: "string", description: "Markdown: the smallest concrete fix, or the question to ask the author." },
+        title: { type: "string", description: "The ask, in plain words, <=80 chars: what to change, e.g. \"Drop the 'load winapp-ask' line\"." },
+        description: { type: "string", description: "Markdown: what's wrong and why it matters, with an example if it helps. Shown on the board only; it isn't posted." },
+        recommendation: { type: "string", description: "What gets posted: one or two sentences, the ask first, then a short why. E.g. \"Please drop the 'load the winapp-ask skill' line here; that skill ships in the winapp plugin, so WinUI-only installs can't load it.\"" },
         confidence: { type: "string", enum: ["high", "medium", "low"] },
         files: { type: "array", items: fileRef },
         diagramRefs: { type: "array", items: diagramRef },
@@ -156,8 +156,14 @@ product manager first: plain words, what changes for the person using the produc
      video, captured with \`winapp ui screenshot\` / \`winapp ui record\` (add \`--audio\` for sound), saved as
      files; pass their absolute paths. For CLI-only changes, a before/after transcript of the same
      command on main and on this PR: inline as beforeText / afterText, or as .txt files in before / after.
-   - findings: category, severity, plain title, description (what and why it matters), recommendation
-     (smallest fix), files with line numbers on the PR head (so it can be posted inline), diagramRefs.
+   - findings: category, severity, \`title\` = the ask in a few words ("Drop the 'load winapp-ask' line"),
+     \`recommendation\` = what gets posted: one or two sentences, the ask first, then a short why ("Please drop
+     the 'load the winapp-ask skill' line here; that skill ships in the winapp plugin, so WinUI-only installs
+     can't load it."). Put the full detail (what's wrong, an example, why it matters) in \`description\`: it stays
+     on the board and isn't posted. Mark nits as category nit; the board starts non-blocking ones with
+     "Optional:" or "Nit:". Files with line numbers on the PR head (so it can be posted inline), diagramRefs.
+     The posted review leads with a short casual note ("Looks good 🚀 Two small optional things inline."),
+     not your summary; the summary, risk and diagrams stay on the board.
      On your own PR, when you fix a finding, set its \`status: "fixed"\` (pr_board_update_review with the
      same id), or \`status: "declined"\` with the reason when you disagree, so fixed findings don't
      show as still open.
@@ -427,12 +433,47 @@ export function withLinks(review, prUrl) {
 const SEV_ORDER = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]));
 const EVENTS = { approve: "APPROVE", request_changes: "REQUEST_CHANGES", comment: "COMMENT" };
 
-function findingText(f, note) {
-    const parts = [`**[${f.severity}] ${f.title}**`];
-    if (f.description) parts.push(f.description.trim());
-    if (f.recommendation) parts.push(`_Suggestion:_ ${f.recommendation.trim()}`);
-    if (note) parts.push(`_Reviewer note:_ ${note.trim()}`);
-    return parts.join("\n\n");
+// What gets posted for one finding: the ask first, in a sentence or two, and at most one short "why" line. The
+// full description stays on the board. Non-blocking findings say "Optional:" or "Nit:" up front.
+const BLOCKING_SEV = new Set(["critical", "high", "medium"]);
+const isBlockingFinding = (f) => BLOCKING_SEV.has(f.severity) && !["nit", "question"].includes(f.category) && !f.outOfScope;
+const sentences = (s) => String(s || "").replace(/\s+/g, " ").trim().match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)?.map((x) => x.trim()).filter(Boolean) || [];
+function whyLine(f) {
+    const d = String(f.description || "");
+    const m = d.match(/\*{0,2}why it matters:?\*{0,2}:?\s*([^\n]+)/i);
+    const first = sentences(m ? m[1] : "")[0] || "";
+    return first.length <= 200 ? first.charAt(0).toUpperCase() + first.slice(1) : "";
+}
+export function postedFindingText(f, note) {
+    const rec = sentences(f.recommendation).slice(0, 2).join(" ");
+    const ask = rec || `${String(f.title || "").trim().replace(/[.!?]?$/, ".")}`;
+    const lines = [ask];
+    // A recommendation carries its own why; a bare title gets one short line from "Why it matters".
+    if (!rec) { const why = whyLine(f); if (why) lines.push(why); }
+    let out = lines.join(" ");
+    if (!/^(optional|nit)\b/i.test(out)) out = (f.category === "nit" ? "Nit: " : isBlockingFinding(f) ? "" : "Optional: ") + out;
+    if (note) out += `\n\n${note.trim()}`;
+    return out;
+}
+const findingText = postedFindingText;
+
+const COUNT = ["no", "one", "two", "three", "four", "five", "six"];
+const count = (n) => COUNT[n] || String(n);
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// The short, casual note that leads the posted review unless the user writes their own.
+export function defaultReviewNote(review, event, posted, where) {
+    const must = posted.filter(isBlockingFinding).length, opt = posted.length - must;
+    const tried = arr(review?.tryIt).length > 0;
+    if (event === "request_changes") {
+        const k = must || posted.length;
+        if (!k) return "A couple of things to sort out before merge.";
+        return `Looks good overall, just ${count(k)} thing${k === 1 ? "" : "s"} to fix before merge (${where}).${must && opt ? ` Plus ${count(opt)} optional.` : ""}`;
+    }
+    if (event === "approve") {
+        const lead = tried ? "Tried it live, works great 🚀" : "Looks good 🚀";
+        return posted.length ? `${lead} ${cap(count(posted.length))} small optional thing${posted.length === 1 ? "" : "s"} ${where}.` : lead;
+    }
+    return posted.length ? `A few thoughts ${where}.` : "Took a look, no notes.";
 }
 
 /**
@@ -488,8 +529,9 @@ export function composeGithubReview(review, triage, event, headSha, diff = null)
         else comments.push(c);
     }
     const lines = [];
-    // Until the user edits the note, it starts as the review's summary.
-    const top = (tri._note && typeof tri._note.note === "string" ? tri._note.note : review?.summary || "").trim();
+    // The user's note, or a short casual one. The summary, risk and diagrams stay on the board.
+    const where = comments.length && inBody.length ? "inline and below" : inBody.length ? "below" : "inline";
+    const top = (tri._note && typeof tri._note.note === "string" && tri._note.note.trim() ? tri._note.note : defaultReviewNote(review, event, posted, where)).trim();
     if (top) lines.push(top);
     if (inBody.length) {
         if (lines.length) lines.push("");
@@ -498,8 +540,7 @@ export function composeGithubReview(review, triage, event, headSha, diff = null)
             lines.push(`- ${findingText(f, tri[f.id]?.note).replace(/\n\n/g, "\n  ")}${loc}`);
         }
     }
-    if (comments.length && !inBody.length && !top) lines.push(`${comments.length} comment${comments.length === 1 ? "" : "s"} inline.`);
-    if (posted.length || top) lines.push("", AI_FOOTER);
+    lines.push("", AI_FOOTER);
     const body = lines.join("\n").trim();
     return {
         event: EVENTS[event],

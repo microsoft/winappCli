@@ -577,13 +577,21 @@ exactly what will be posted, before anything is sent:
 Preview: Comment  2 inline comments, 0 in the summary, 1 ignored, 1 undecided (not posted)
 
 Summary comment
-  Nice work on the undo answers. One question on rollback below.
+  A few thoughts inline.
 
 Inline on src/…/DevToolsTap.EditRpc.inc:182
-  [medium] A failed resource assign can leave a binding removed
-  …
-  Reviewer note: This is the one I would block on if the agent can be missing in practice.
+  Please put the binding back when the key lookup fails; today a typo leaves the property unbound.
+
+  This is the one I would block on if the agent can be missing in practice.
 ```
+
+Posted text stays short. Each finding posts its ask in a sentence or two (the
+finding's `recommendation`, or its title plus one "why" line), with "Optional:" or
+"Nit:" in front of non-blocking ones. The full description stays on the board.
+The review starts with a short casual note, such as "Looks good 🚀 Two small
+optional things inline." or "Looks good overall, just one thing to fix before
+merge (inline).", unless you write your own in **Your note**. The review's summary,
+risk and diagrams stay on the board.
 
 Only findings marked **Post** go out. A finding with a file and line becomes an
 inline comment; the rest go in the summary, under your note. GitHub only accepts
@@ -786,7 +794,7 @@ node test/ui.mjs --live         # read-only smoke test of your real board
   ✓ thread column: an anchor chip switches the tab on the left while the thread stays put (893ms)
   ✓ composer: a failed send puts the text back (921ms)
   ...
-107 passed, 0 failed, 107 total (460s)
+108 passed, 0 failed, 108 total (462s)
 ```
 
 The offline tests run the real extension and page in headless Edge (or Chrome; set

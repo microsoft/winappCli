@@ -1774,12 +1774,12 @@ function reviewTabHtml(c) {
       <div class="rv-bar"><button class="primary" data-act="rv-post" data-event="${pv.event}">Post this as ${EVENT_WORD[pv.event]}</button><button data-act="rv-cancel">Cancel</button><span class="hint">The agent posts exactly this with gh. Nothing else is posted.</span></div></div>`) : "";
   const postBtns = isOpen ? `<span class="split-btn"><button class="primary" data-act="rv-preview" data-event="${defEv}" title="Preview, then post it to GitHub">${evIcon[defEv]}${EVENT_WORD[defEv]}…</button><button class="primary" data-act="rv-menu" aria-haspopup="menu" aria-expanded="${openMenu === "rpost"}" aria-label="Post as something else">${icon("chevDown", "sm")}</button></span>
       ${openMenu === "rpost" ? `<div class="menu" role="menu" aria-label="Post review as" style="right:0;top:32px">${["approve", "request_changes", "comment"].filter((e) => e !== defEv).map((e) => `<button role="menuitem" data-act="rv-preview" data-event="${e}">${evIcon[e]}${EVENT_WORD[e]}…</button>`).join("")}</div>` : ""}` : "";
-  const noteVal = tri._note && typeof tri._note.note === "string" ? tri._note.note : r.summary || "";
+  const noteVal = tri._note && typeof tri._note.note === "string" ? tri._note.note : "";
   return `${reviewHeadHtml(c, { compact: true })}
     ${fs.length ? `<div class="rv-bar"><span class="count"><b>${cnt.post}</b> to post · ${cnt.ignore} ignored · ${cnt.undecided} undecided</span><span style="flex:1"></span>${postBtns}</div>`
       : `<div class="empty-rv rv-none"><div><b>No findings.</b> ${esc((VERDICT[r.verdict] || [, , "No verdict"])[2])}. Nothing needs to change before merge.</div><div class="rv-bar" style="width:100%">${postBtns}</div></div>`}
     ${preview}
-    <section class="sec"><h3>Your note <span class="note">goes at the top of the posted review; it starts as the review summary</span></h3><textarea class="rv-note" data-finding="_note" rows="4" placeholder="Optional overall comment">${esc(noteVal)}</textarea></section>
+    <section class="sec"><h3>Your note <span class="note">goes at the top of the posted review; leave it empty for a short casual one (the preview shows it)</span></h3><textarea class="rv-note" data-finding="_note" rows="3" placeholder="e.g. Looks good 🚀 Two small optional things inline.">${esc(noteVal)}</textarea></section>
     ${fs.map((f) => {
       const d = decisionOf(c, f.id);
       const ex = expl[f.id];
