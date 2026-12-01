@@ -29,3 +29,8 @@ test("a not-run verdict keeps the judge's reason and does not lower the requirem
   assert.equal(score.requirements.notRun, 1);
   assert.equal(score.requirements.pct, 0.5);
 });
+
+test("judge prompt says a crashing app fails its requirements instead of leaving them not-run", () => {
+  const prompt = loadValidationPrompt("winui");
+  assert.match(prompt, /If the app crashes, exits, or never shows a usable window[^\n]*every requirement that needs the running app is `fail`/);
+});

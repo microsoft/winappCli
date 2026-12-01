@@ -232,6 +232,8 @@ Some requirements can't be validated through UI automation — e.g., "uses Mica 
 
 `fail` means you saw the requirement not met: the app showed the wrong result, the feature is missing from the UI, or the source clearly lacks it. It does not mean "I could not check".
 
+If the app crashes, exits, or never shows a usable window, that is the app failing, not you: every requirement that needs the running app is `fail`, with the crash evidence in `reason`. A user who launches it sees a crash. `not-run` is only for problems with the test tools or this machine.
+
 If a requirement could not be exercised at runtime (for example real input failed with "No interactive desktop is available", a `winapp ui` command kept timing out, or the step needs hardware or a file you don't have) **and** the source code neither confirms nor clearly rules it out, set its `status` to `"not-run"` and say in `reason` what stopped you. Before choosing `not-run`, try the other evidence: UIA verbs that work without real input (`invoke`, `set-value`, `wait-for`), the UI tree, screenshots, and the source. If the source shows the feature implemented, that can support `pass`; if the source shows it missing, that is a `fail`. `not-run` requirements are left out of the score, not counted as failures.
 
 ### Key gotchas (don't relearn these)

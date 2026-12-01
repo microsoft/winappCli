@@ -41,6 +41,6 @@
       "tasks"
     ],
     "comparable": false,
-    "detail": "Requirements are judged by a model from another family than the agent (GPT-6.1 Sol judges Claude agents; Claude Sonnet 5.5 judges GPT agents); earlier runs used Claude Sonnet 5.5 for every agent, so requirement results are not compared across this change. Every run now starts from a written plan, retries only named harness errors (at most twice), records the versions and box of every trial (trial schema 2), and tags each check as works, user-facing, technique or outcome-when-asked. Claude Haiku 5.5 joins the models."
+    "detail": "Requirements are judged by a model from another family than the agent (GPT-6.1 Sol judges Claude agents; Claude Sonnet 5.5 judges GPT agents); earlier runs used Claude Sonnet 5.5 for every agent, so requirement results are not compared across this change. Every run now starts from a written plan, retries only named harness errors (at most twice), records the versions and box of every trial (trial schema 2), and tags each check as works, user-facing, technique or outcome-when-asked. An app that crashes or never shows a usable window fails the requirements that need it running, instead of leaving them not run. Claude Haiku 5.5 joins the models."
   }
 ]

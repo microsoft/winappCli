@@ -133,7 +133,9 @@ Describe 'Retry policy' {
         (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'Desktop locked: UI could not be driven' -Attempt 2).Retry | Should -BeTrue
         (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'Desktop locked: UI could not be driven' -Attempt 3).Retry | Should -BeFalse
         (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'SDK worker exited' -Attempt 1).Reason | Should -Be 'worker-exited'
-        (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'Validation ruled on no requirements' -Attempt 1).Reason | Should -Be 'judge-not-run'
+        (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'Validation timed out' -Attempt 1).Reason | Should -Be 'judge-not-run'
+        # Every requirement not-run usually means the app crashed; rerunning the agent would hide a real failure.
+        (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'Validation ruled on no requirements' -Attempt 1).Retry | Should -BeFalse
     }
     It 'does not retry a harness error it cannot name' {
         (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'something new' -Attempt 1).Retry | Should -BeFalse

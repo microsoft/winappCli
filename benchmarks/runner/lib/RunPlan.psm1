@@ -248,7 +248,7 @@ $script:RetryableHarnessErrors = [ordered]@{
     'locked-desktop'     = '(?i)desktop (locked|busy|not rendering)|could not be driven'
     'foreground-refused' = '(?i)foreground'
     'worker-exited'      = '(?i)(sdk )?worker exited|no trial file|runner (crashed|exited)'
-    'judge-not-run'      = '(?i)judge|judging|^validation (ruled|timed out|produced|infrastructure|failed)'
+    'judge-not-run'      = '(?i)judge|judging|^validation (timed out|produced|infrastructure)'
     'sign-in-expired'    = '(?i)(sign[- ]?in|log[- ]?in|auth\w*) (expired|required|failed)|\b401\b|unauthori[sz]ed'
     'runner-killed'      = '(?i)killed|terminated|interrupted|reboot'
 }
