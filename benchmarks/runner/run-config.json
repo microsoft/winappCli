@@ -15,8 +15,14 @@
       "runner": "apps",
       "scenarios": [
         "ai-journal", "calc", "file-explorer-shell", "inventory-manage-app", "media-gallery",
-        "native-aot-photo-library", "photo-organizer", "settings-dashboard", "task-manager"
-      ]
+        "native-aot-photo-library", "photo-organizer", "settings-dashboard", "task-manager",
+        "download-watcher", "markdown-editor", "text-editor"
+      ],
+      "heldOut": {
+        "$comment": "Held-out apps (scenario.md set: held-out) are never run with the setups below in a dev run, so calibration can't tune skills to them; release runs include every setup. The rules for held-out scenarios are decided Dec 4 (Q5); change them here.",
+        "scenarios": ["download-watcher", "markdown-editor", "text-editor"],
+        "devRunsSkipSetups": ["cli-plus-skills"]
+      }
     },
     "skill-scenarios": {
       "runner": "tasks",

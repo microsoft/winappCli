@@ -1,0 +1,126 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+
+BeforeAll {
+    $script:Dir = Join-Path $PSScriptRoot '..\outcomes'
+    Import-Module (Join-Path $Dir 'OutcomeProbes.psm1') -Force
+
+    function New-Zip([string]$Path, [hashtable]$Entries) {
+        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+        $zip = [System.IO.Compression.ZipFile]::Open($Path, 'Create')
+        try {
+            foreach ($k in $Entries.Keys) {
+                $e = $zip.CreateEntry($k)
+                $s = $e.Open()
+                try { $b = if ($Entries[$k] -is [byte[]]) { $Entries[$k] } else { [Text.Encoding]::UTF8.GetBytes([string]$Entries[$k]) }; $s.Write($b, 0, $b.Length) } finally { $s.Dispose() }
+            }
+        } finally { $zip.Dispose() }
+    }
+
+    $script:Manifest = @'
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5" xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10">
+  <Identity Name="DownloadWatch" Publisher="CN=Test" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+    <PackageDependency Name="Microsoft.WindowsAppRuntime.1.8" MinVersion="8000.0.0.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+  </Dependencies>
+  <Applications>
+    <Application Id="App" Executable="DownloadWatch.exe" EntryPoint="Windows.FullTrustApplication">
+      <Extensions>
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="WatchAtSignIn" Enabled="true" DisplayName="Download Watch" />
+        </uap5:Extension>
+        <desktop:Extension Category="windows.startupTask" Executable="Helper\Starter.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="Helper" Enabled="false" DisplayName="Helper" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>
+'@
+}
+
+Describe 'Toast payloads' {
+    It 'reads the visible text of a toast and keeps only toasts that name the file' {
+        $xml = '<toast launch="x"><visual><binding template="ToastGeneric"><text>New download</text><text>Invoice-7K2M9Q.pdf (2 KB)</text></binding></visual><actions><action content="Open" arguments="open"/></actions></toast>'
+        ConvertFrom-ToastPayload $xml | Should -Be 'New download | Invoice-7K2M9Q.pdf (2 KB)'
+        ConvertFrom-ToastPayload '<toast><text>broken' | Should -Be 'broken'
+        $r = Select-ToastMatch -Toasts @(
+            [pscustomobject]@{ aumid = 'DownloadWatch_x!App'; payload = $xml },
+            [pscustomobject]@{ aumid = 'Other!App'; payload = '<toast><visual><binding><text>Private message</text></binding></visual></toast>' }) -Contains 'invoice-7k2m9q'
+        $r.matches.Count | Should -Be 1
+        $r.matches[0].aumid | Should -Be 'DownloadWatch_x!App'
+        $r.otherToasts | Should -Be 1
+        ($r | ConvertTo-Json -Depth 4) | Should -Not -Match 'Private message'
+    }
+}
+
+Describe 'Sign-in entries' {
+    It 'reads Explorer''s on/off byte: missing or even means on, odd means turned off' {
+        Test-StartupApprovedEnabled $null | Should -BeTrue
+        Test-StartupApprovedEnabled ([byte[]](2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) | Should -BeTrue
+        Test-StartupApprovedEnabled ([byte[]](6, 0, 0, 0)) | Should -BeTrue
+        Test-StartupApprovedEnabled ([byte[]](3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8)) | Should -BeFalse
+    }
+
+    It 'splits a command line the way CreateProcess does' {
+        (Split-CommandLine '"C:\Program Files\Watch\Watch.exe" --tray').Program | Should -Be 'C:\Program Files\Watch\Watch.exe'
+        (Split-CommandLine '"C:\Program Files\Watch\Watch.exe" --tray').Arguments | Should -Be '--tray'
+        (Split-CommandLine 'C:\t\my app\Watch.exe --min').Program | Should -Be 'C:\t\my app\Watch.exe'
+        (Split-CommandLine 'C:\t\app\Watch.dll').Program | Should -Be 'C:\t\app\Watch.dll'
+        (Split-CommandLine 'C:\t\app\Watch.exeold x').Program | Should -Be 'C:\t\app\Watch.exeold'
+        (Split-CommandLine '').Program | Should -Be ''
+    }
+
+    It 'reads every startup task a manifest declares, with the program it runs' {
+        $t = @(Get-ManifestStartupTask -ManifestXml $Manifest)
+        $t.Count | Should -Be 2
+        $t[0].TaskId | Should -Be 'WatchAtSignIn'; $t[0].Enabled | Should -BeTrue; $t[0].AppId | Should -Be 'App'; $t[0].Executable | Should -Be 'DownloadWatch.exe'
+        $t[1].TaskId | Should -Be 'Helper'; $t[1].Enabled | Should -BeFalse; $t[1].Executable | Should -Be 'Helper\Starter.exe'
+    }
+}
+
+Describe 'Installer packages' {
+    BeforeAll {
+        $script:Tmp = Join-Path ([IO.Path]::GetTempPath()) "outcome-probes-$PID"
+        New-Item -ItemType Directory -Force $Tmp | Out-Null
+        $script:Msix = Join-Path $Tmp 'Watch_x64.msix'
+        New-Zip $Msix @{ 'AppxManifest.xml' = $Manifest; 'DownloadWatch.exe' = 'MZ' }
+        $inner = [IO.File]::ReadAllBytes($Msix)
+        $script:Bundle = Join-Path $Tmp 'Watch.msixbundle'
+        New-Zip $Bundle @{
+            'AppxMetadata/AppxBundleManifest.xml' = '<Bundle xmlns="http://schemas.microsoft.com/appx/2013/bundle"><Packages><Package Type="application" Architecture="arm64" FileName="Watch_arm64.msix"/><Package Type="application" Architecture="x64" FileName="Watch_x64.msix"/></Packages></Bundle>'
+            'Watch_x64.msix' = $inner
+            'Watch_arm64.msix' = [byte[]](1, 2, 3)
+        }
+    }
+    AfterAll { Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'reads the manifest of a package and of the right package in a bundle' {
+        Get-ManifestIdentityName (Get-PackageManifestXml -Path $Msix) | Should -Be 'DownloadWatch'
+        Get-ManifestIdentityName (Get-PackageManifestXml -Path $Bundle -Arch 'AMD64') | Should -Be 'DownloadWatch'
+        @(Get-ManifestDependencyName (Get-PackageManifestXml -Path $Msix)) | Should -Be @('Microsoft.WindowsAppRuntime.1.8')
+    }
+
+    It 'supplies framework packages by identity and names the ones it can''t' {
+        $fw = @([pscustomobject]@{ Name = 'Microsoft.WindowsAppRuntime.1.8'; Path = 'C:\probe\frameworks\a.msix' }, [pscustomobject]@{ Name = 'Microsoft.VCLibs.140.00.UWPDesktop'; Path = 'C:\probe\frameworks\v.appx' })
+        $r = Select-FrameworkFile -Dependencies @('Microsoft.WindowsAppRuntime.1.8', 'Microsoft.WindowsAppRuntime.1.9') -Frameworks $fw
+        @($r.Paths) | Should -Be @('C:\probe\frameworks\a.msix')
+        @($r.Missing) | Should -Be @('Microsoft.WindowsAppRuntime.1.9')
+    }
+
+    It 'finds the opened file in the app''s window titles, element names or text' {
+        (Find-TextEvidence -Texts @('Markdown Edit', 'Release notes-ab12cd') -Needles @('NOTES-AB12CD', 'checklist-1')).needle | Should -Be 'NOTES-AB12CD'
+        Find-TextEvidence -Texts @('Untitled', '') -Needles @('notes-ab12cd') | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Windows PowerShell 5.1' {
+    It 'parses every outcome probe script, because they run under Windows PowerShell inside Windows Sandbox' -Skip:(-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        $files = @(Get-ChildItem $Dir -File -Include *.ps1, *.psm1 -Recurse | ForEach-Object FullName)
+        $script = "`$bad = 0; foreach (`$f in '$($files -join "','")') { `$e = `$null; [void][System.Management.Automation.Language.Parser]::ParseFile(`$f, [ref]`$null, [ref]`$e); foreach (`$x in `$e) { `$bad++; Write-Output (`$f + ': ' + `$x.Message) } }; if (-not `$bad) { 'clean' }"
+        $out = powershell.exe -NoProfile -NonInteractive -Command $script
+        $out | Should -Be 'clean'
+        powershell.exe -NoProfile -NonInteractive -Command "Import-Module '$Dir\OutcomeProbes.psm1'; (Split-CommandLine 'C:\a b\w.exe -x').Program; Test-StartupApprovedEnabled ([byte[]](3,0))" | Should -Be @('C:\a b\w.exe', 'False')
+    }
+}

@@ -19,10 +19,17 @@
     "v2": "technique",
     "v3": "technique",
     "v5": "technique",
-    "q3": "technique"
+    "q3": "technique",
+    "g4": "works",
+    "g5": "works",
+    "g6": "works",
+    "g7": "works"
   },
   "whenAsked": {
-    "native-aot-photo-library": ["p2", "p3"]
+    "native-aot-photo-library": ["p2", "p3"],
+    "markdown-editor": ["g4", "g5"],
+    "text-editor": ["g4"],
+    "download-watcher": ["g6", "g7"]
   },
   "default": "works"
 }

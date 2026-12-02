@@ -1,3 +1,5 @@
+import type { AskedOutcomes } from "./runner/asked-outcomes.js";
+
 export type RunStatus =
   | "queued"
   | "setup"
@@ -151,6 +153,12 @@ export interface ScenarioConfig {
    * the published app must show a window. A failed gate scores 0.
    */
   gates?: Array<"native_aot">;
+  /**
+   * Outcomes the prompt asks for beyond the app itself, each checked by the harness as a gate
+   * (src/runner/asked-outcomes.ts): G4 installs_from_file, G5 opens_file_type, G6
+   * notifies_on_new_download, G7 starts_at_sign_in.
+   */
+  outcomes?: AskedOutcomes;
   requirements?: string[];
   /** 1-based requirement numbers that must pass for the trial to pass. Others are improvements. */
   required_requirements?: number[];
@@ -196,6 +204,11 @@ export interface GlobalConfig {
   judge?: { model?: string };
   /** Build command for non-Windows hosts only; Windows builds with `dotnet build -r win-<host arch>`. */
   build?: { command: string; fallback_command?: string };
+  /**
+   * The installer check (G4) installs on a clean Windows Sandbox with only what the Microsoft Store would add.
+   * `installer_check_provides_dotnet: true` also gives that PC a .NET runtime.
+   */
+  outcome_checks?: { installer_check_provides_dotnet?: boolean };
 }
 
 export type ScriptEntry = string | { name: string; timeout_minutes?: number };

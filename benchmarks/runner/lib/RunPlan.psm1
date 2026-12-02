@@ -53,7 +53,9 @@ function New-RunPlan {
         [string[]]$Model,
         [string[]]$Setup,
         [int]$Trials = $Config.trialsPerCell,
-        [switch]$NoNoise
+        [switch]$NoNoise,
+        # Dev runs leave out the setups a track's heldOut block names for its held-out scenarios; this keeps them.
+        [switch]$IncludeHeldOutSetups
     )
     if ($Mode -eq 'release' -and ($Track -or $Scenario -or $Model -or $Setup -or $Trials -ne $Config.trialsPerCell -or $NoNoise -or $Shards -ne $Config.shards)) {
         throw 'A release run must run the full plan; -Track, -Scenario, -Model, -Setup, -Trials, -Shards and -NoNoise are for dev runs.'
@@ -68,12 +70,16 @@ function New-RunPlan {
     foreach ($trackName in $Config.tracks.PSObject.Properties.Name) {
         if ($Track -and $trackName -notin $Track) { continue }
         $minutes = $Config.expectedMinutes.$trackName
+        $heldOut = $Config.tracks.$trackName.PSObject.Properties['heldOut']?.Value
         foreach ($sc in @($Config.tracks.$trackName.scenarios)) {
             if ($Scenario -and $sc -notin $Scenario) { continue }
+            # Calibration and other dev runs never run skills on a held-out scenario, so nobody tunes to it.
+            $skip = ($Mode -eq 'dev' -and -not $IncludeHeldOutSetups -and $heldOut -and $sc -in @($heldOut.scenarios)) ? @($heldOut.devRunsSkipSetups) : @()
             foreach ($m in $models) {
                 foreach ($t in 1..$Trials) {
                     $rows = [System.Collections.Generic.List[object]]::new()
-                    foreach ($s in $setups) { $rows.Add([ordered]@{ track = $trackName; scenario = $sc; setup = $s; model = $m; trial = $t; copy = 1 }) }
+                    foreach ($s in $setups) { if ($s -notin $skip) { $rows.Add([ordered]@{ track = $trackName; scenario = $sc; setup = $s; model = $m; trial = $t; copy = 1 }) } }
+                    if (-not $rows.Count) { continue }
                     $noise = $Config.noise
                     $canary = -not $NoNoise -and $trackName -eq 'app-builds' -and $sc -in @($noise.canaryApps) -and $noise.setup -in $setups
                     if ($canary) { $rows.Add([ordered]@{ track = $trackName; scenario = $sc; setup = $noise.setup; model = $m; trial = $t; copy = 2; noise = 'same-box' }) }

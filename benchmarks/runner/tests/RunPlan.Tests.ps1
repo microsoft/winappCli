@@ -95,6 +95,30 @@ Describe 'New-RunPlan' {
         $p.rows.Count | Should -Be 3
         @($p.rows | ForEach-Object setup) | Sort-Object | Should -Be @('barebones', 'cli-only', 'cli-plus-skills')
     }
+
+    It 'never runs skills on a held-out app in a dev run, and runs every setup on it in a release run' {
+        $held = @($Config.tracks.'app-builds'.heldOut.scenarios)
+        $held | Should -Contain 'markdown-editor'
+        $dev = New-RunPlan -Config $Config -RunId 'cal-1' -Release 'dev' -Mode dev -Commit $Commit -Track app-builds -Scenario ($held + 'calc') -Model claude-sonnet-5.5 -Trials 1 -Shards 1 -NoNoise
+        @($dev.rows | Where-Object { $_.scenario -in $held } | ForEach-Object setup | Select-Object -Unique | Sort-Object) | Should -Be @('barebones', 'cli-only')
+        @($dev.rows | Where-Object { $_.scenario -eq 'calc' }).Count | Should -Be 3
+        $override = New-RunPlan -Config $Config -RunId 'cal-1' -Release 'dev' -Mode dev -Commit $Commit -Scenario markdown-editor -Model claude-sonnet-5.5 -Trials 1 -Shards 1 -NoNoise -IncludeHeldOutSetups
+        @($override.rows | ForEach-Object setup) | Should -Contain 'cli-plus-skills'
+        { New-RunPlan -Config $Config -RunId 'cal-1' -Release 'dev' -Mode dev -Commit $Commit -Scenario markdown-editor -Setup cli-plus-skills -Trials 1 -Shards 1 } | Should -Throw '*select no trials*'
+        $release = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        @($release.rows | Where-Object { $_.scenario -eq 'markdown-editor' -and $_.setup -eq 'cli-plus-skills' }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'lists as held out exactly the app scenarios whose scenario.md says set: held-out' {
+        $scenarios = Join-Path $PSScriptRoot '..\..\apps\scenarios'
+        $marked = foreach ($name in $Config.tracks.'app-builds'.scenarios) {
+            # Same lookup as the apps harness: scenarios\<name>\scenario.md, or one group folder deeper.
+            $file = @((Join-Path $scenarios "$name\scenario.md"), (Get-ChildItem $scenarios -Directory | ForEach-Object { Join-Path $_.FullName "$name\scenario.md" })) | Where-Object { Test-Path $_ } | Select-Object -First 1
+            $file | Should -Not -BeNullOrEmpty -Because "$name needs a scenario.md"
+            if ((Get-Content -Raw $file) -match '(?m)^set:\s*held-out\s*$') { $name }
+        }
+        @($marked | Sort-Object) | Should -Be @($Config.tracks.'app-builds'.heldOut.scenarios | Sort-Object)
+    }
 }
 
 Describe 'ConvertTo-TrialV2' {
@@ -112,6 +136,8 @@ Describe 'ConvertTo-TrialV2' {
         Get-CheckCategory -CheckId 'p3' -Scenario 'native-aot-photo-library' -Categories $Categories | Should -Be 'outcome-when-asked'
         Get-CheckCategory -CheckId 'p3' -Scenario 'calc' -Categories $Categories | Should -Be 'technique'
         Get-CheckCategory -CheckId 'requirement-7' -Scenario 'calc' -Categories $Categories | Should -Be 'works'
+        Get-CheckCategory -CheckId 'g5' -Scenario 'markdown-editor' -Categories $Categories | Should -Be 'outcome-when-asked'
+        Get-CheckCategory -CheckId 'g7' -Scenario 'download-watcher' -Categories $Categories | Should -Be 'outcome-when-asked'
     }
 
     It 'refuses a trial file that belongs to a different plan row' {

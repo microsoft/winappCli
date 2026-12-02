@@ -55,6 +55,14 @@ test("a failed gate is a valid failing trial, not an unlaunched app", () => {
   assert.equal(t.checks.some((c: any) => c.id === "launches"), false);
 });
 
+test("an asked-for outcome that fails after the app launched (no working installer) fails the trial", () => {
+  const g4 = { id: "G4", label: "Installs", kind: "gate" as const, source: "harness" as const, status: "fail" as const, detail: "No installer file in the project folder" };
+  const t = toTrialResult({ ...base, checks: [...base.checks, g4] }) as any;
+  assert.equal(t.outcome, "valid");
+  assert.equal(t.passed, false);
+  assert.deepEqual(t.checks.filter((c: any) => c.kind === "required").map((c: any) => `${c.id}:${c.passed}`), ["builds:true", "launches:true", "g0-framework:true", "g4:false"]);
+});
+
 test("only an error dialog is app-failed; a failed build gate is the agent's work failing and stays valid", () => {
   const dialog = toTrialResult({
     ...base,

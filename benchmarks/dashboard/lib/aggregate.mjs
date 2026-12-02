@@ -156,15 +156,16 @@ export function minutes(t) {
   return typeof ms === 'number' ? ms / 60000 : null;
 }
 
-// A working app (apps) passed builds, launches and every requirement-* check, with at least one
-// requirement. A tasks run works when it fully passed. Runs other than valid ones are never working.
+// A working app (apps) passed builds, launches, every other required check (gates such as an installer the prompt
+// asked for) and every requirement-* check, with at least one requirement. A tasks run works when it fully passed.
+// Runs other than valid ones are never working.
 export function isWorking(t) {
   if (t.outcome !== 'valid') return false;
   if (t.benchmark === 'tasks') return t.passed === true;
   const checks = t.checks ?? [];
   const ok = (id) => checks.some((c) => c.id === id && c.passed);
   const reqs = checks.filter(isRequirementCheck);
-  return ok('builds') && ok('launches') && reqs.length > 0 && reqs.every((c) => c.passed);
+  return ok('builds') && ok('launches') && checks.every((c) => c.kind !== 'required' || c.passed) && reqs.length > 0 && reqs.every((c) => c.passed);
 }
 
 // Credits per working app: credits spent on every run except harness errors (app-failed runs

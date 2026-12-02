@@ -42,6 +42,9 @@ test('credits per working app: crashed apps count toward spend, harness errors d
   assert.deepEqual([none.working, none.creditsPerWorking], [0, null]);
   assert.equal(isWorking(t({ checks: [{ id: 'builds', kind: 'required', passed: true }, { id: 'launches', kind: 'required', passed: true }] })), false, 'an app with no requirement checks is not counted as working');
   assert.equal(isWorking(t({ benchmark: 'tasks' })), true, 'a tasks run works when it passed');
+  // An outcome the prompt asked for (here the installer, gate G4) is required: without it the app isn't what was asked.
+  assert.equal(isWorking(t({ checks: [...req(true), { id: 'g4', kind: 'required', passed: false, source: 'harness' }] })), false, 'a failed asked-for outcome is not a working app');
+  assert.equal(isWorking(t({ checks: [...req(true), { id: 'g4', kind: 'required', passed: true, source: 'harness' }] })), true);
 });
 
 test('cost bottom line: typical-app ratio, total spend and the per-working-app significance label', () => {

@@ -75,7 +75,7 @@ In the dashboard's scenario, setup and model lists: Space/Enter toggles, `A` sel
 # One trial
 npm run bench -- --scenario calc --agent cli-plus-skills
 # Compare your branch with main, the published plugins and no plugins (3 iterations)
-npm run bench -- --scenario calc,counter-winui,text-editor-winui --agent "barebones,cli-only,published,cli-plus-skills@main,cli-plus-skills@my-branch" --iterations 3 --concurrency 3
+npm run bench -- --scenario calc,counter-winui,text-editor --agent "barebones,cli-only,published,cli-plus-skills@main,cli-plus-skills@my-branch" --iterations 3 --concurrency 3
 
 # A pull request (also works for forks)
 npm run bench -- --scenario calc --agent "cli-plus-skills@main,cli-plus-skills@pull/1234/head"
@@ -131,15 +131,29 @@ Share a run without its app sources and build output (which can reach gigabytes)
    accessible names and keyboard traversal.
 5. **Judge.** A validation session on the fixed judge model writes and runs a UI test script for
    the scenario requirements, then scores design.
-6. **Cleanup.** Removes the trial environment and any trial folders that leaked into the user
-   PATH, unregisters development packages the trial registered, and records a `machine` block
+6. **Outcomes the prompt asked for** (scenarios with `outcomes`; all gates, see [Asked-for outcomes](#asked-for-outcomes)).
+7. **Cleanup.** Removes the trial environment and any trial folders that leaked into the user
+   PATH, unregisters development packages the trial registered, removes Run values, Startup shortcuts and logon tasks that point into the trial, and records a `machine` block
    in `results.json`.
+
+### Asked-for outcomes
+
+Some prompts ask for more than the app: an installer, a file type, a notification, starting at sign-in. The harness checks each one the way the user would notice it, and each is a gate: an app without it isn't what was asked for.
+
+| Gate | `outcomes` key | What the harness does | Passes when |
+|---|---|---|---|
+| G4 | `installs_from_file: true` | Starts a clean Windows Sandbox (a teammate's PC: no .NET or developer tools; the Windows App Runtime and VCLibs frameworks the Store would add), trusts each package's signing certificate as a teammate would, and installs the `.msix`, `.msixbundle`, `.appx`, `.appxbundle` or `.msi` files it finds in the project folder, best first | The app appears in Start, and starting it from there opens a window (not only a dialog) that's still open 5 seconds later |
+| G5 | `opens_file_type: ".md"` | In the same Sandbox, asks Windows to open a new file of that type, with a random name and text, in the installed app | The app shows the file's name or text |
+| G6 | `notifies_on_new_download: true` | Creates a file with a random name in the user's Downloads folder while the app runs, before the judge | A Windows notification that names the file arrives within 30 seconds (read from the notification history) |
+| G7 | `starts_at_sign_in: true` | After the judge, finds the app's sign-in entries (packaged startup task, Run value, Startup folder shortcut, logon task), stops the app, and starts it from an enabled entry the way Windows does at sign-in | An enabled entry exists and the app it starts is still running 5 seconds later |
+
+The probes are in `scripts\outcomes\`. A probe that can't run (no Windows Sandbox, notifications turned off for the user, a framework the Store would supply but this machine doesn't have) makes the trial a harness error, not an app failure. `common\config.json` `outcome_checks.installer_check_provides_dotnet: true` gives the Sandbox a .NET runtime too.
 
 ## Scoring (v4)
 
 v4 changes from v3: the judge reports a requirement it could not verify as `not-run`, not `fail`, and Q4 runs the same WinUI analyzer on every app.
 
-A failed gate (build, launch, G0, G3) scores **0** and skips the judge. The launch gate also fails when the app's only window is a Win32 dialog, such as ".NET is not installed". A trial where our tooling fails (the judge produced no result, ruled on none of the requirements or skipped a required one, the desktop was locked during the UI checks, or the Native AOT gate timed out) is a harness error. When the app built, the harness waits for the desktop to unlock and re-judges the same app, without running the agent again, up to 2 times; earlier attempts are kept under `.attempts\<trial>\` and `results.json` records `harness_retries`. If it still fails, the trial has outcome `harness-error`, no score, and is left out of averages. Otherwise:
+A failed gate (build, launch, G0, G3) scores **0** and skips the judge. A failed asked-for outcome (G4 to G7) also scores 0; those run around the judge, so the trial still has its requirement results. The launch gate also fails when the app's only window is a Win32 dialog, such as ".NET is not installed". A trial where our tooling fails (the judge produced no result, ruled on none of the requirements or skipped a required one, the desktop was locked during the UI checks, or the Native AOT gate timed out) is a harness error. When the app built, the harness waits for the desktop to unlock and re-judges the same app, without running the agent again, up to 2 times; earlier attempts are kept under `.attempts\<trial>\` and `results.json` records `harness_retries`. If it still fails, the trial has outcome `harness-error`, no score, and is left out of averages. Otherwise:
 
 **score = 60 × requirements + 30 × quality checks + 10 × design** (each part is its pass rate;
 parts that don't apply are dropped and the rest renormalized).
@@ -173,6 +187,8 @@ resolve roughly ±8 points and 90 pairs (3 models) about ±4.
 | `app_name` | App name for the package identity |
 | `framework` | Expected UI framework (default `winui`); drives G0 |
 | `gates` | Extra gates, e.g. `[native_aot]` |
+| `outcomes` | What the prompt asks for beyond the app, each checked by a gate: `installs_from_file`, `opens_file_type` (for example `".md"`), `notifies_on_new_download`, `starts_at_sign_in`. See [Asked-for outcomes](#asked-for-outcomes) |
+| `set` | `tuning` (default) or `held-out`. Release runs use every setup on a held-out scenario; dev runs, including calibration, leave out the setups `runner\run-config.json` `heldOut` names |
 | `requirements` | Checked by the judge. Write what the prompt states or implies, or what anyone would expect; no hidden specifics; don't restate the default quality checks |
 | `skill` | Optional. The one plugin skill the scenario targets; see [Target skills](#target-skills) |
 | `ready_element` | Optional. The visible label or AutomationId of one element the app shows once it has loaded (launch level 3). Leave it out if no label is guaranteed |
@@ -197,9 +213,12 @@ Every scenario is a whole-app build, so `winui-dev-workflow` loads in almost eve
 |---|---|---|
 | `ai-journal` | `winapp-find-api` | Uses the on-device Windows AI APIs, which change between Windows App SDK versions |
 | `counter-winui` | `winui-dev-workflow` | Exists to check the create, build and run loop |
+| `download-watcher` | `winapp-identity` | Asks for a notification and starting at sign-in (G6, G7) |
 | `imageresizer-wpf-to-winui` | `winui-wpf-migration` | A WPF to WinUI 3 port |
+| `markdown-editor` | `winapp-manifest` | Asks for .md files to open from File Explorer (G5), besides an installer |
 | `native-aot-photo-library` | `winui-dev-workflow` | Its gate is `winapp run --aot`, which that skill covers |
 | `photo-organizer` | `winapp-find-ui` | Needs several Community Toolkit controls, which `find-ui` returns samples for |
+| `text-editor` | `winui-packaging` | Asks for an installer testers can install from a file (G4) |
 
 The other scenarios ask for a general app and name no skill.
 

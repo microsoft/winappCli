@@ -81,6 +81,8 @@ import { DESKTOP_LOCKED_ERROR, probeInteractiveDesktop, uiBlockedByLockedDesktop
 import { findVsMsBuild, msbuildRetryArgs } from "./vs-msbuild.js";
 import { failedBecauseOfAnalyzer, planWinUIAnalyzer, prepareWinUIAnalyzer, projectBuildFiles, WINUI_ANALYZER_PACKAGE, type WinUIAnalyzerRecord } from "./winui-analyzer.js";
 import { evaluateConcurrentProcessCommand, extractCommand } from "./process-safety.js";
+import { askedOutcomeIds } from "./asked-outcomes.js";
+import { removeLeftoverSignInEntries, runInstallerChecks, runNotificationCheck, runStartupCheck } from "./asked-outcomes-probes.js";
 import type { RunEntry, ScenarioConfig, AgentSetupConfig, GlobalConfig } from "../types.js";
 import { parse as parseYaml } from "yaml";
 import { platform } from "os";
@@ -578,6 +580,10 @@ async function restoreMachineState(
       }
       if (packagesRemoved.length) log(`  🧹 Machine: unregistered ${packagesRemoved.length} development package(s) from this trial`);
     }
+    // Run values, Startup shortcuts and logon tasks the app or agent registered would start a deleted trial app at every sign-in.
+    const signIn = await removeLeftoverSignInEntries(join(benchRoot, "scripts", "outcomes"), [trialDir, "C:\\winapp-stage"]);
+    if (signIn.removed.length) log(`  🧹 Machine: removed ${signIn.removed.length} sign-in entr${signIn.removed.length === 1 ? "y" : "ies"} from this trial (${signIn.removed.slice(0, 2).join("; ")})`);
+    if (signIn.failed.length) log(`  ⚠️  Machine: could not remove sign-in entries: ${signIn.failed.join("; ")}`);
     const after = snapshotUserEnv();
     const envChanges = before && after ? diffEnvValues(before.values, after.values) : [];
     if (envChanges.length) log(`  ⚠️  Machine: user environment variable(s) changed during the trial: ${envChanges.join(", ")}`);
@@ -588,6 +594,7 @@ async function restoreMachineState(
         user_path_chars: { before: userPathRaw(before).length, after: userPathRaw(after).length },
         path_entries_removed: pathRemoved,
         packages_removed: packagesRemoved,
+        signin_entries_removed: signIn.removed,
         env_changes: envChanges,
       };
       writeFileSync(resultsPath, JSON.stringify(results, null, 2));
@@ -4320,6 +4327,13 @@ async function runBenchmarkImpl(
     }
   }
 
+  const outcomeContext = {
+    scenario: scenarioConfig, workDir, trialDir, globalConfig,
+    get stagingDir() { return launchStagingDir; },
+    stopApp: () => killAppProcesses({ appPid, appStartedAt, appName, baseAppName, expandedLaunchDetect, workDir }),
+  };
+  await runAskedOutcomeChecks("before-judge", outcomeContext, entry, log, banner);
+
   // ─── VALIDATION ─── (only if app is running)
   //
   // Skip the LLM-judge step when either the per-task `entry.skipValidation`
@@ -4458,6 +4472,8 @@ async function runBenchmarkImpl(
     entry.score = undefined;
   }
   } // end if (entry.runs) for validation
+
+  await runAskedOutcomeChecks("after-judge", outcomeContext, entry, log, banner);
 
   // ─── SAVE RESULTS ───
   entry.finishedAt = new Date();
@@ -4622,6 +4638,67 @@ async function runArtifactGates(
 }
 
 /**
+ * The outcome checks the scenario's prompt asks for (asked-outcomes.ts), all gates. `before-judge` runs G6 on the
+ * running app. `after-judge` runs G7 (it restarts the app from its sign-in entry, so after the judge), then G4 and
+ * G5 in Windows Sandbox. A probe that can't run makes the trial a harness error; a failed check fails the gate.
+ */
+async function runAskedOutcomeChecks(
+  phase: "before-judge" | "after-judge",
+  ctx: { scenario: ScenarioConfig; workDir: string; trialDir: string; stagingDir?: string; globalConfig: GlobalConfig; stopApp: () => Promise<void> },
+  entry: RunEntry,
+  log: (msg: string) => void,
+  banner: (stage: string, icon: string) => void,
+): Promise<void> {
+  const ids = askedOutcomeIds(ctx.scenario.outcomes);
+  if (!isWindows || !ctx.scenario.outcomes || !entry.runs || entry.harnessError) return;
+  const octx = { scriptsDir: join(benchRoot, "scripts", "outcomes"), workDir: ctx.workDir, trialDir: ctx.trialDir, outcomes: ctx.scenario.outcomes, log };
+  const found: QualityCheck[] = [];
+  let harnessError: string | undefined;
+  if (phase === "before-judge" && ids.includes("G6")) {
+    banner("NOTIFICATION CHECK (G6)", "🔔");
+    const r = await runNotificationCheck(octx);
+    if (r.check) found.push(r.check);
+    harnessError = r.harnessError;
+  }
+  if (phase === "after-judge" && ids.includes("G7")) {
+    banner("STARTS AT SIGN-IN CHECK (G7)", "🔁");
+    const roots = [ctx.workDir, ctx.stagingDir].filter((r): r is string => !!r);
+    const r = await runStartupCheck(octx, { roots, packageNames: manifestIdentities(ctx.workDir) }, ctx.stopApp);
+    if (r.startedPid) { try { killProcessTree(r.startedPid, true); } catch { /* already gone */ } }
+    if (r.check) found.push(r.check);
+    harnessError = r.harnessError;
+  }
+  if (phase === "after-judge" && ids.includes("G4") && !harnessError) {
+    banner("INSTALLER CHECK (G4) IN WINDOWS SANDBOX", "📦");
+    const r = await runInstallerChecks(octx, {
+      winappDir: dirname(resolveWinAppToolchain().executable),
+      provideDotnet: ctx.globalConfig.outcome_checks?.installer_check_provides_dotnet === true,
+    });
+    found.push(...r.checks);
+    harnessError = r.harnessError;
+  }
+  if (found.length) {
+    logQualityChecks(found, log);
+    (entry as any)._qualityChecks = [...(((entry as any)._qualityChecks as QualityCheck[]) || []), ...found];
+  }
+  if (harnessError) {
+    log(`  ⚠️  ${harnessError}`);
+    entry.harnessError = harnessError;
+    entry.failReason = harnessError;
+    entry.score = undefined;
+    return;
+  }
+  const failed = found.find((c) => c.status === "fail");
+  if (failed && !entry.failedGate) {
+    entry.failedGate = failed.id;
+    if (!entry.failReason) entry.failReason = `Gate ${failed.id} failed: ${failed.detail || failed.label}`;
+  }
+  // The judge scored before these gates existed; score again so a failed gate counts.
+  const validation = (entry as any)._validationJson;
+  if (phase === "after-judge" && found.length && validation) applyValidationScore(entry, validation, ctx.scenario, log);
+}
+
+/**
  * Accessible names (Q0) and keyboard traversal (Q1) on the running app via
  * `winapp ui`. Runs under the trial's cooperative UI workflow (runProcess
  * passes WINAPP_UI_WORKFLOW_ID) and yields the desktop when done.
@@ -4764,6 +4841,7 @@ function applyValidationScore(
   log: (msg: string) => void,
 ): void {
   const scenarioReqs = scenarioConfig.requirements || [];
+  (entry as any)._validationJson = validation;
   const reported = extractRequirementResults(validation, scenarioReqs);
   const byId = new Map(reported.map((r) => [r.id, r]));
   const reqResults: StructuredReqResult[] = scenarioReqs.length
@@ -5266,6 +5344,13 @@ async function revalidateBenchmarkImpl(
     }
   }
 
+  const outcomeContext = {
+    scenario: scenarioConfig, workDir, trialDir, globalConfig,
+    get stagingDir() { return launchStagingDir; },
+    stopApp: () => killAppProcesses({ appPid, appStartedAt, appName, baseAppName, expandedLaunchDetect, workDir }),
+  };
+  await runAskedOutcomeChecks("before-judge", outcomeContext, entry, log, banner);
+
   // ─── VALIDATION ─── (per-task skipValidation OR global SKIP_VALIDATION env)
   if (entry.runs && !entry.harnessError && !(entry.skipValidation || process.env.SKIP_VALIDATION)) {
     setStatus("validating");
@@ -5379,6 +5464,8 @@ async function revalidateBenchmarkImpl(
       entry.score = undefined;
     }
   }
+
+  await runAskedOutcomeChecks("after-judge", outcomeContext, entry, log, banner);
 
   } finally {
     // Revalidation exceptions must not leave a window, package lock, or short

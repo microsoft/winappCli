@@ -2,9 +2,12 @@
   "apps": {
     "ai-journal": "winapp-find-api",
     "counter-winui": "winui-dev-workflow",
+    "download-watcher": "winapp-identity",
     "imageresizer-wpf-to-winui": "winui-wpf-migration",
+    "markdown-editor": "winapp-manifest",
     "native-aot-photo-library": "winui-dev-workflow",
-    "photo-organizer": "winapp-find-ui"
+    "photo-organizer": "winapp-find-ui",
+    "text-editor": "winui-packaging"
   },
   "tasks": {
     "appinstaller-update": "winapp-package",
