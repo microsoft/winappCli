@@ -157,9 +157,11 @@ Publishing and scheduling the post are done by a human after the PR is approved.
 1. Confirm the checklist's sections 1 and 2 are done, or that the user accepts the gaps.
 2. Make sure the local clone is on `main`, clean, and up to date (`git pull --ff-only`).
    In a worktree session, run this from the main checkout only if the user asks.
-3. Run `.\scripts\start-release.ps1 -DryRun` and show the user the plan.
-4. Only after the user confirms, run `.\scripts\start-release.ps1` (add `-Version`
-   if they chose a different version). It prompts y/N; don't pass `-SkipConfirmation`.
+3. Run `.\scripts\start-release.ps1 -DryRun` and show the user the plan. If they chose
+   a version other than `version.json`, pass `-Version <VERSION>` here too, so the
+   preview matches the real run.
+4. Only after the user confirms, run `.\scripts\start-release.ps1` with the same
+   arguments minus `-DryRun`. It prompts y/N; don't pass `-SkipConfirmation`.
 5. Add the pipeline run and bump PR links to the issue table and check the items.
 
 If the script fails, follow the cleanup it prints and the Recovery section of the runbook.
