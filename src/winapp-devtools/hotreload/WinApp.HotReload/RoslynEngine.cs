@@ -316,14 +316,16 @@ internal sealed class RoslynEngine : ICSharpEngine
                 {
                     continue;
                 }
-                foreach (var field in symbol.GetMembers().OfType<IFieldSymbol>().Where(f => existing.GetMembers(f.Name).IsEmpty && !f.IsConst && !f.IsImplicitlyDeclared))
+                foreach (var field in symbol.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsConst && !f.IsImplicitlyDeclared))
                 {
-                    var hasInitializer = field.DeclaringSyntaxReferences.Any(r => r.GetSyntax(cancellationToken) is Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax { Initializer: not null });
-                    if (hasInitializer)
+                    // A new field, or an existing one whose initializer changed: objects that exist don't run it.
+                    var old = existing.GetMembers(field.Name).OfType<IFieldSymbol>().FirstOrDefault();
+                    if (Initializer(field) is { } initializer && (old is null || Initializer(old) != initializer))
                     {
+                        var value = old is null ? "starts at its default" : "keeps its old value";
                         notes.Add(field.IsStatic
-                            ? $"{symbol.Name}.{field.Name} starts at its default until the app restarts (its initializer runs when the class first loads)"
-                            : $"{symbol.Name}.{field.Name} starts at its default in objects created before this save");
+                            ? $"{symbol.Name}.{field.Name} {value} until the app restarts (its initializer runs when the class first loads)"
+                            : $"{symbol.Name}.{field.Name} {value} in objects created before this save");
                     }
                 }
                 var oldType = oldTree.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>()
@@ -339,6 +341,9 @@ internal sealed class RoslynEngine : ICSharpEngine
             }
         }
         return [.. notes.Distinct()];
+
+        string? Initializer(IFieldSymbol field) => field.DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellationToken))
+            .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax>().FirstOrDefault()?.Initializer?.Value.ToString();
     }
 
     public bool Has(string path, string text) =>
