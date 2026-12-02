@@ -23,7 +23,7 @@
         { "file": "App/ContactCard.xaml", "op": "replace", "find": "Text=\"card-v1\"", "text": "Text=\"card-main\"" }
       ],
       "expect": { "v1": "restart", "reason": "BurstHelper\\.cs was deleted; it takes effect when the app is rebuilt", "today": "restart", "stock": "restart" },
-      "printed": "^\\[watch\\] checking that the app still builds before restarting$",
+      "printed": "^\\[watch\\] checking that the app still builds$",
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "Main branch" }, { "assert": "text-equals", "target": "CardText", "value": "card-main" }, { "assert": "absent", "target": "Burst" } ],
       "note": "T2-004: the restart's check build touched a watched file, which counted as a new save, so the batch was handled again: a check build every ~30 s, forever, and nothing printed"
     },
