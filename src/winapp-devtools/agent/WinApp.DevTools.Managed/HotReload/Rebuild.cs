@@ -176,8 +176,10 @@ internal static class Rebuild
             .Select(m => $"{m.ClassName![(m.ClassName!.LastIndexOf('.') + 1)..]} isn't on screen; it has the change when the app shows it"));
         if (resources)
         {
-            notes.AddRange(LiveWindows().Where(w => w.Content is not (Frame or Page)).Select(w =>
-                $"{w.GetType().Name}'s own markup (outside its pages) keeps the resources it loaded with until the app restarts"));
+            // A window's own markup, or a page set as its content with no Frame around it (a shell page): not rebuilt.
+            notes.AddRange(LiveWindows().Where(w => w.Content is not (Frame or Page { Frame: not null })).Select(w =>
+                (w.Content is Page shell ? $"{shell.GetType().Name} (the window's content, outside a Frame)" : $"{w.GetType().Name}'s own markup (outside its pages)") +
+                " keeps the resources it loaded with until the app restarts"));
         }
         foreach (var window in LiveWindows())
         {

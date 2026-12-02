@@ -1,0 +1,30 @@
+{
+  "id": "shell-page",
+  "title": "A shell page set as the window's content, hosting the Frame (Template Studio)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "op": "create-file",
+      "text": "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<Page\n    x:Class=\"TodoBench.ShellPage\"\n    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">\n    <StackPanel>\n        <TextBlock x:Name=\"ShellTitle\" Text=\"shell\" Foreground=\"{StaticResource ShellBrush}\" />\n        <Frame x:Name=\"ShellFrame\" />\n    </StackPanel>\n</Page>",
+      "file": "App/ShellPage.xaml"
+    },
+    {
+      "op": "create-file",
+      "text": "using Microsoft.UI.Xaml.Controls;\n\nnamespace TodoBench;\n\npublic sealed partial class ShellPage : Page\n{\n    public ShellPage()\n    {\n        InitializeComponent();\n        ShellFrame.Navigate(typeof(ContactsPage));\n    }\n}",
+      "file": "App/ShellPage.xaml.cs"
+    },
+    { "op": "replace", "find": "        Nav.Navigate(typeof(ContactsPage));", "text": "        Content = new ShellPage();", "file": "App/MainWindow.xaml.cs" },
+    { "op": "insert-after", "find": "        <ResourceDictionary>", "text": "            <SolidColorBrush x:Key=\"ShellBrush\" Color=\"Red\" />", "file": "App/App.xaml" }
+  ],
+  "steps": [
+    {
+      "id": "shell-app-xaml-brush", "row": 24, "title": "App.xaml brush the shell page uses: the page in its Frame is rebuilt, the shell isn't, and the note says so",
+      "file": "App/App.xaml", "op": "replace", "find": "Color=\"Red\"", "text": "Color=\"Blue\"",
+      "expect": { "v1": "live+note", "reason": "ShellPage \\(the window's content, outside a Frame\\) keeps the resources it loaded with until the app restarts", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ],
+      "note": "RW-005: before the fix this applied with no note, and the shell kept its red title"
+    }
+  ]
+}
