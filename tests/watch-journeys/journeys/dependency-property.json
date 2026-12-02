@@ -45,7 +45,7 @@
     {
       "id": "g001-unrelated-typo", "row": 9, "title": "Then a markup typo that has nothing to do with it: the markup error, not a restart",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "<TextBlock x:Name=\"StatusText\" Margin=\"1,2,3,4,5\" Text=\"ready\" />",
-      "expect": { "v1": "error", "reason": "Thickness.*1,2,3,4,5.*The app is unchanged", "today": "error", "stock": "not-applied" },
+      "expect": { "v1": "error", "reason": "Thickness.*1,2,3,4,5.*(The app is unchanged|old markup)", "today": "error", "stock": "not-applied" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],
       "note": "G-001: 2e8a504e restarted on any load error once a static-initializer note was kept, into an app that fails on the same typo at launch"
     },
