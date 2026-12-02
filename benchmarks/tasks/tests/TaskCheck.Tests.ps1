@@ -282,3 +282,28 @@ Describe 'New-TaskApp' {
         @(Get-ChildItem $out -Recurse -Filter '*.cs') | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Grader state encryption' {
+    It 'hides the state from the agent and gives the checker back exactly what setup wrote' {
+        $dir = Join-Path $TestDrive 'bench-state'; New-Item -ItemType Directory -Force $dir | Out-Null
+        Set-Content (Join-Path $dir 'task.json') '{"secret":"rpt-abc123"}' -NoNewline
+        Set-Content (Join-Path $dir 'baseline.json') '{"packages":[]}' -NoNewline
+        $k = New-StateKeyPair
+        Protect-BenchState -PublicKeyXml $k.Public -Path $dir
+        @(Get-ChildItem $dir -File | Where-Object Extension -ne '.wbs').Count | Should -Be 0
+        (Get-ChildItem $dir -File | ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join '' | Should -Not -Match 'rpt-abc123'
+        { Unprotect-BenchState -PrivateKeyXml (New-StateKeyPair).Private -Path $dir } | Should -Not -Throw
+        $bad = Unprotect-BenchState -PrivateKeyXml $k.Private -Path $dir
+        @($bad).Count | Should -Be 0
+        Get-Content -Raw (Join-Path $dir 'task.json') | Should -Be '{"secret":"rpt-abc123"}'
+        Get-Content -Raw (Join-Path $dir 'baseline.json') | Should -Be '{"packages":[]}'
+    }
+    It 'reports a state file the agent edited instead of trusting it' {
+        $dir = Join-Path $TestDrive 'edited'; New-Item -ItemType Directory -Force $dir | Out-Null
+        Set-Content (Join-Path $dir 'task.json') '{"secret":"x"}'
+        $k = New-StateKeyPair; Protect-BenchState -PublicKeyXml $k.Public -Path $dir
+        $f = Join-Path $dir 'task.json.wbs'; $b = [System.IO.File]::ReadAllBytes($f); $b[-1] = $b[-1] -bxor 0xFF; [System.IO.File]::WriteAllBytes($f, $b)
+        Unprotect-BenchState -PrivateKeyXml $k.Private -Path $dir | Should -Be @('task.json')
+        Test-Path (Join-Path $dir 'task.json') | Should -BeFalse
+    }
+}

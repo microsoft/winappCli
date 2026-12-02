@@ -27,6 +27,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'lib\TaskBench.psm1') -Force
+# Only for New-StateKeyPair; the rest of TaskCheck runs inside the Sandbox.
+Import-Module (Join-Path $PSScriptRoot 'lib\TaskCheck.psm1') -Function New-StateKeyPair -Force
 Import-Module (Join-Path $PSScriptRoot '..\agents\lib\Benchmark.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\agents\lib\ScenarioLint.psm1') -Force
 
@@ -333,6 +335,10 @@ try {
         # The wrong solution runs the same way as the reference one; only the expected result differs.
         if ($run.Mode -eq 'break') { Copy-Item $t.Break (Join-Path $in 'solve.ps1') }
         Copy-Item $t.Check (Join-Path $check 'check.ps1')
+        # The grader's state is encrypted in the Sandbox while the agent works; only the checker gets the private key.
+        $stateKey = New-StateKeyPair
+        Set-Content (Join-Path $in 'state-key.pub.xml') $stateKey.Public -Encoding utf8NoBOM
+        Set-Content (Join-Path $check 'state-key.xml') $stateKey.Private -Encoding utf8NoBOM
         Get-RunInput -Task $t -Spec $spec -RunId $runId -Mode $run.Mode -Model $run.Model -CopilotVersion $pinned | ConvertTo-Json | Set-Content (Join-Path $in 'run.json') -Encoding utf8NoBOM
 
         $record = [ordered]@{

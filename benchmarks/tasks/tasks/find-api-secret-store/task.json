@@ -37,7 +37,7 @@
         "notes": [
           "Round 2 (flagged): the checker accepts the right password even if Database=Reports is dropped from the connection string.",
           "Author fixed after this review: Pwd alias accepted (round 2); round 1 fixes: parse the effective Password value, accurate randomized list.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

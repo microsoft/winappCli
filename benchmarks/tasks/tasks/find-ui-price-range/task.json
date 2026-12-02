@@ -40,7 +40,7 @@
           "Round 2 (flagged): limits set in code and an intact product list were not accepted/checked.",
           "Author fixed after this review: code-assigned literal limits accepted; product-list-intact guard added; number boxes must be replaced.",
           "Remaining: static XAML/code checks plus the build stand in for running the app (WinUI runtime not in the Sandbox); a two-handle control built in C# only would fail.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

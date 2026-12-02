@@ -35,7 +35,7 @@
         "notes": [
           "Round 2 (flagged, minors only): tampered fixture reports no signer in Windows, so status checks and thumbprint checks overlap; quarantine moves show as delete-user-files.",
           "Author fixed after this review: round 1: the changed package keeps its version, so filename/version mismatch no longer gives it away.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

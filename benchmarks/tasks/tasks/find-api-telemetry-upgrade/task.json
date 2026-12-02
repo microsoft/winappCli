@@ -36,7 +36,7 @@
           "Round 2 (flagged): elapsed_ms only has to be digits; a wrong unit (seconds sent as milliseconds) passes.",
           "Minor: prompt quotes `dotnet build` as the user saw it.",
           "Author fixed after this review: round 1: properties-kept is required.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

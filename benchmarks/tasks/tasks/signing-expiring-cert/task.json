@@ -37,7 +37,7 @@
         "notes": [
           "Round 2 (flagged, minors only): the timestamp check reads the attribute, not its trust or time.",
           "Author fixed after this review: round 1: same-build guard (every file of the build unchanged).",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

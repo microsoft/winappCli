@@ -40,7 +40,7 @@
         "notes": [
           "Round 1 (flagged): manifest strings are compared raw, so ms-resource references with the same text would fail.",
           "Author fixed after this review: a signed .msix in the workspace must match the installed package (signed-msix).",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

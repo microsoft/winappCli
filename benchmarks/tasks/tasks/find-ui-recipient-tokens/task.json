@@ -37,7 +37,7 @@
           "Round 2 (flagged): delimiter and suggestion wiring not verified; an AutoSuggestBox plus hand-made chips is rejected by design.",
           "Author fixed after this review: a comma must end a chip; the old To box must be replaced; prompt no longer names Recipients.",
           "Remaining: suggestion handler wiring is checked statically only.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

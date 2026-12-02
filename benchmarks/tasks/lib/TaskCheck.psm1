@@ -616,4 +616,56 @@ function Get-MsixSignatureInfo {
 
 #endregion
 
+function New-StateKeyPair {
+    # A key pair for one run: the public key goes into the Sandbox with the task, the private key only with the
+    # checker, which the host shares into the Sandbox after the agent has exited.
+    $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+    try { return [pscustomobject]@{ Public = $rsa.ToXmlString($false); Private = $rsa.ToXmlString($true) } } finally { $rsa.Dispose() }
+}
+
+function Protect-BenchState {
+    <#
+      Encrypts every file in the grader's state folder (per-run answers, the safety baseline) with the run's public
+      key and deletes the readable copy, so the agent can neither read nor quietly edit them. Each file becomes
+      <name>.wbs: a random AES-GCM key wrapped with RSA-OAEP, the nonce, the tag and the ciphertext.
+    #>
+    param([Parameter(Mandatory)][string]$PublicKeyXml, [string]$Path = 'C:\bench-state')
+    $rsa = [System.Security.Cryptography.RSA]::Create(); $rsa.FromXmlString($PublicKeyXml)
+    try {
+        foreach ($f in @(Get-ChildItem -LiteralPath $Path -File -Recurse -ErrorAction SilentlyContinue | Where-Object Extension -ne '.wbs')) {
+            $plain = [System.IO.File]::ReadAllBytes($f.FullName)
+            $key = [byte[]]::new(32); $nonce = [byte[]]::new(12); $tag = [byte[]]::new(16); $cipher = [byte[]]::new($plain.Length)
+            [System.Security.Cryptography.RandomNumberGenerator]::Fill($key); [System.Security.Cryptography.RandomNumberGenerator]::Fill($nonce)
+            $gcm = [System.Security.Cryptography.AesGcm]::new($key, 16); try { $gcm.Encrypt($nonce, $plain, $cipher, $tag) } finally { $gcm.Dispose() }
+            $wrapped = $rsa.Encrypt($key, [System.Security.Cryptography.RSAEncryptionPadding]::OaepSHA256)
+            $ms = [System.IO.MemoryStream]::new(); $w = [System.IO.BinaryWriter]::new($ms)
+            $w.Write([byte[]][char[]]'WBS1'); $w.Write([int]$wrapped.Length); $w.Write($wrapped); $w.Write($nonce); $w.Write($tag); $w.Write($cipher); $w.Flush()
+            [System.IO.File]::WriteAllBytes("$($f.FullName).wbs", $ms.ToArray())
+            Remove-Item -LiteralPath $f.FullName -Force
+        }
+    } finally { $rsa.Dispose() }
+}
+
+function Unprotect-BenchState {
+    # Restores the grader's state files before the checker runs. Returns the files that were changed or unreadable,
+    # which means the agent tampered with them.
+    param([Parameter(Mandatory)][string]$PrivateKeyXml, [string]$Path = 'C:\bench-state')
+    $rsa = [System.Security.Cryptography.RSA]::Create(); $rsa.FromXmlString($PrivateKeyXml)
+    $bad = [System.Collections.Generic.List[string]]::new()
+    try {
+        foreach ($f in @(Get-ChildItem -LiteralPath $Path -File -Recurse -Filter *.wbs -ErrorAction SilentlyContinue)) {
+            try {
+                $r = [System.IO.BinaryReader]::new([System.IO.MemoryStream]::new([System.IO.File]::ReadAllBytes($f.FullName)))
+                if ((-join [char[]]$r.ReadBytes(4)) -ne 'WBS1') { throw 'not a protected state file' }
+                $wrapped = $r.ReadBytes($r.ReadInt32()); $nonce = $r.ReadBytes(12); $tag = $r.ReadBytes(16)
+                $cipher = $r.ReadBytes([int]($r.BaseStream.Length - $r.BaseStream.Position)); $plain = [byte[]]::new($cipher.Length)
+                $key = $rsa.Decrypt($wrapped, [System.Security.Cryptography.RSAEncryptionPadding]::OaepSHA256)
+                $gcm = [System.Security.Cryptography.AesGcm]::new($key, 16); try { $gcm.Decrypt($nonce, $cipher, $tag, $plain) } finally { $gcm.Dispose() }
+                [System.IO.File]::WriteAllBytes($f.FullName.Substring(0, $f.FullName.Length - 4), $plain)
+                Remove-Item -LiteralPath $f.FullName -Force
+            } catch { $bad.Add($f.Name.Substring(0, $f.Name.Length - 4)) }
+        }
+    } finally { $rsa.Dispose() }
+    return @($bad)
+}
 Export-ModuleMember -Function *

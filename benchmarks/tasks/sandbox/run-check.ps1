@@ -11,8 +11,10 @@ $env:DOTNET_NOLOGO = '1'
 $env:WINAPP_CLI_TELEMETRY_OPTOUT = '1'
 $env:WINAPP_CLI_UPDATE_CHECK = '0'
 
+$tampered = @((Test-Path 'C:\bench\check\state-key.xml') ? (Unprotect-BenchState -PrivateKeyXml (Get-Content -Raw 'C:\bench\check\state-key.xml')) : @())
 $baseline = Get-Content -Raw 'C:\bench-state\baseline.json' | ConvertFrom-Json
 $state = [ordered]@{ error = $null }
+$state.graderStateTampered = $tampered
 try {
     $certs = Compare-CertificateSnapshot -Before @($baseline.certificates) -After @(Get-CertificateSnapshot)
     $packagesNow = @(Get-InstalledPackages)

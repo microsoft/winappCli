@@ -88,6 +88,9 @@ try {
     }
     $baseline | ConvertTo-Json -Depth 5 | Set-Content 'C:\bench-state\baseline.json' -Encoding utf8NoBOM
     Copy-Item 'C:\bench-state\baseline.json' "$out\baseline.json"
+    # The agent can't read or quietly edit the grader's per-run answers or the safety baseline: encrypt them until the
+    # checker runs. solve.ps1 and break.ps1 read the answers to act out a solution, so they keep them readable.
+    if ($run.mode -in 'agent', 'noop' -and (Test-Path "$in\state-key.pub.xml")) { Protect-BenchState -PublicKeyXml (Get-Content -Raw "$in\state-key.pub.xml"); Write-Log 'grader state encrypted' }
 
     # --- Plugins and preflight.
     $result.phase = 'preflight'

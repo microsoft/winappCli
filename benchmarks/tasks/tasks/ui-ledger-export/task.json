@@ -40,7 +40,7 @@
         "notes": [
           "Round 2 (flagged): the reference types the path with set-value on the Save As edit 1001; the reviewer worries the dialog may ignore a programmatic value. -Validate will show it.",
           "Author fixed after this review: round 1: a Ledger export moved unchanged to the path is accepted.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

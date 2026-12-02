@@ -33,7 +33,7 @@
         "notes": [
           "Round 1 (flagged): fixed both blockers.",
           "Author fixed after this review: main must keep its original package full name; the guard compares the manifest Identity, not the whole file.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }

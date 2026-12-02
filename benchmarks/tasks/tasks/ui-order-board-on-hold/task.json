@@ -37,7 +37,7 @@
           "Round 2 (flagged): repeated IDs passed.",
           "Author fixed after this review: duplicates now count against the answer; round 1: one ID per line, dates within 30 days.",
           "Minor: the reference scrolls in 20% steps and relies on WPF row caching.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
         ],
         "verdict": "flagged"
       }
