@@ -60,7 +60,8 @@
     {
       "id": "r19-deleted", "row": 19, "title": "(the delete itself)",
       "file": "App/Unused.cs", "op": "delete-file",
-      "expect": { "v1": "live", "today": "applied" }
+      "expect": { "v1": "live+note", "reason": "Unused\\.cs was deleted; it takes effect when the app is rebuilt", "today": "restart" },
+      "note": "T1-001 (reopened): a deleted .cs file now restarts through the build check; keeping it live as a ghost caused two regressions (T1-001, RW-011). Gap under Q1 (live deletes)."
     },
     {
       "id": "r17-delete-hidden-page", "row": 17, "title": "Delete a page that isn't shown",

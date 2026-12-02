@@ -83,14 +83,14 @@
     {
       "id": "r19-delete-type-in-use", "row": 19, "title": "Delete that file while the page still uses its class: a build would fail, so it's an error",
       "file": "App/Helper.cs", "op": "delete-file",
-      "expect": { "v1": "error", "reason": "^ContactsPage\\.xaml\\.cs\\(\\d+,\\d+\\): CS0246: The type or namespace name 'Helper' could not be found \\(Helper\\.cs was deleted\\)", "today": "error" },
+      "expect": { "v1": "error", "reason": "ContactsPage\\.xaml\\.cs\\(\\d+,\\d+\\): error CS0103: The name 'Helper'", "today": "error" },
       "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-contains", "target": "CountText", "value": "helper" } ],
-      "note": "T1-001: the deleted file was kept as a ghost and its class stayed usable, so this said applied and the next rebuild failed"
+      "note": "T1-001: the deleted file was kept as a ghost and its class stayed usable, so this said applied and the next rebuild failed. Now the restart's build check fails first, and its error is the save's"
     },
     {
-      "id": "r19-delete-type-unused", "row": 19, "title": "Then the page stops using it: the deletion applies, its code stays until the app restarts",
+      "id": "r19-delete-type-unused", "row": 19, "title": "Then the page stops using it: the deletion (retried with this save) restarts the app",
       "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "CountText.Text = $\"clicks {_clicks}{Helper.Tag}\";", "text": "CountText.Text = $\"clicks {_clicks}\";",
-      "expect": { "v1": "live+note", "reason": "Helper\\.cs was deleted; its code stays in the running app until it restarts", "today": "applied" },
+      "expect": { "v1": "live+note", "reason": "Helper\\.cs was deleted; it takes effect when the app is rebuilt", "today": "restart" },
       "checks": [ { "assert": "invoke", "target": "CountButton" } ]
     },
     {

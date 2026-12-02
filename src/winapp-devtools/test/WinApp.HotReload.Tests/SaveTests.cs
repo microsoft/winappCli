@@ -105,6 +105,17 @@ public sealed class SaveTests
     }
 
     [TestMethod]
+    public async Task ADeletedCodeFileRestartsWithAReasonWithoutReachingTheEngine()
+    {
+        var gone = Path.Combine(_root.FullName, @"App\Helper.cs");
+
+        var result = await _save.RunAsync([gone], CancellationToken.None);
+
+        Assert.AreEqual(new SaveResult(Outcome.Restart, "Helper.cs was deleted; it takes effect when the app is rebuilt"), result);
+        Assert.AreEqual(0, _engine.Files.Count);
+    }
+
+    [TestMethod]
     public async Task LibraryCodeRestartsAndNamesTheLibrary()
     {
         var greeter = Write(@"Core\Greeter.cs", "class Greeter {}");

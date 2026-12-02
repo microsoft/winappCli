@@ -1,0 +1,175 @@
+{
+  "id": "deleted-types",
+  "title": "Deleting a class the XAML used when the app was built (row 19)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/UpperConverter.cs",
+      "op": "create-file",
+      "text": "using System;\nusing Microsoft.UI.Xaml.Data;\n\nnamespace TodoBench;\n\npublic sealed class UpperConverter : IValueConverter\n{\n    public object Convert(object value, Type targetType, object parameter, string language) => value?.ToString()?.ToUpperInvariant() ?? \"\";\n    public object ConvertBack(object value, Type targetType, object parameter, string language) => value;\n}"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "    <Grid x:Name=\"Root\"",
+      "text": "    <Page.Resources>\n        <local:UpperConverter x:Key=\"Upper\" />\n    </Page.Resources>\n    <Grid x:Name=\"Root\""
+    },
+    {
+      "file": "App/Salute.cs",
+      "op": "create-file",
+      "text": "namespace TodoBench;\n\n// says hello\ninternal static class Salute\n{\n    public static string Text => \"greet-v1\";\n}"
+    },
+    {
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "        StatusText.Text = Greeting();",
+      "text": "        StatusText.Text = Greeting() + Salute.Text;"
+    }
+  ],
+  "steps": [
+    {
+      "id": "dt-remove-last-use",
+      "row": 19,
+      "title": "Remove the page's last use of a converter",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "    <Page.Resources>\n        <local:UpperConverter x:Key=\"Upper\" />\n    </Page.Resources>\n",
+      "text": "",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "dt-delete-unused-class",
+      "row": 19,
+      "title": "Then delete its file: the app restarts (not a stuck error in obj)",
+      "file": "App/UpperConverter.cs",
+      "op": "delete-file",
+      "expect": {
+        "v1": "live+note",
+        "reason": "UpperConverter\\.cs was deleted; it takes effect when the app is rebuilt",
+        "today": "restart",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "hello-v1"
+        }
+      ],
+      "note": "RW-011: the T1-001 check counted the build's XamlTypeInfo.g.cs as a use, so this was an error naming obj\\...\\XamlTypeInfo.g.cs on every later save until Ctrl+R. A deleted .cs file now restarts through the build check (gap under Q1)"
+    },
+    {
+      "id": "dt-csharp-after",
+      "row": 19,
+      "title": "Then a C# save applies",
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "return \"hello-v1\";",
+      "text": "return \"hello-v2\";",
+      "expect": {
+        "v1": "live",
+        "today": "applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "hello-v2greet-v1"
+        }
+      ]
+    },
+    {
+      "id": "dt-comment-only",
+      "row": 19,
+      "title": "T1-001 sequence: a comment-only edit to a class the page uses",
+      "file": "App/Salute.cs",
+      "op": "replace",
+      "find": "// says hello",
+      "text": "// says hi",
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged"
+      }
+    },
+    {
+      "id": "dt-delete-in-use",
+      "row": 19,
+      "title": "Then delete its file: the build would fail, so it's that error, and the app is untouched",
+      "file": "App/Salute.cs",
+      "op": "delete-file",
+      "expect": {
+        "v1": "error",
+        "reason": "ContactsPage\\.xaml\\.cs\\(\\d+,\\d+\\): error CS0103: The name 'Salute'",
+        "today": "error"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "hello-v2greet-v1"
+        }
+      ]
+    },
+    {
+      "id": "dt-restore",
+      "row": 19,
+      "title": "Then restore it (git checkout): the app already runs this code",
+      "file": "App/Salute.cs",
+      "op": "create-file",
+      "text": "namespace TodoBench;\n\n// says hello\ninternal static class Salute\n{\n    public static string Text => \"greet-v1\";\n}",
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged"
+      }
+    },
+    {
+      "id": "dt-real-edit-after-restore",
+      "row": 19,
+      "title": "Then a real C# edit in another file applies (not a stuck \"unchanged\")",
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "StatusText.Text = Greeting() + Salute.Text;",
+      "text": "StatusText.Text = Greeting() + Salute.Text + \"!\";",
+      "expect": {
+        "v1": "live",
+        "today": "applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "hello-v2greet-v1!"
+        }
+      ],
+      "note": "T1-001 (reopened, critical): after comment edit + delete + git checkout, every later C# save said unchanged and the app silently ran old code"
+    }
+  ]
+}

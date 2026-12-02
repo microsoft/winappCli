@@ -15,7 +15,7 @@ namespace WinApp.HotReload;
 /// <summary>
 /// Engine B: a Roslyn workspace of the app as it was built, and the SDK's hot reload service (<see cref="HotReloadApi"/>)
 /// to turn each save into one .NET update, which the agent in the app applies. It owns the baseline the running app was
-/// built from, keeps deleted files as ghosts, skips saves that change no code, and decides restarts by diagnostic ID.
+/// built from, skips saves that change no code, and decides restarts by diagnostic ID.
 /// </summary>
 internal sealed class RoslynEngine : ICSharpEngine
 {
@@ -28,7 +28,6 @@ internal sealed class RoslynEngine : ICSharpEngine
     private readonly string _baseDirectory;
     private readonly AdhocWorkspace _workspace;
     private readonly ProjectId _projectId;
-    private readonly HashSet<string> _ghosts = new(StringComparer.OrdinalIgnoreCase);
     private HotReloadApi _api = null!;
     private Solution _solution;
     private Solution _committed;
@@ -158,7 +157,7 @@ internal sealed class RoslynEngine : ICSharpEngine
             }
             referencesChanged = changed;
         }
-        var deleted = await UpdateDocumentsAsync(change.Files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)), cancellationToken).ConfigureAwait(false);
+        await UpdateDocumentsAsync(change.Files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)), cancellationToken).ConfigureAwait(false);
         foreach (var (path, text) in change.Generated)
         {
             var source = SourceText.From(text, Encoding.UTF8, SourceHashAlgorithm.Sha256);
@@ -168,20 +167,6 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
 
         var updates = await UpdatesAsync(cancellationToken).ConfigureAwait(false);
-        var ghosted = new List<string>();
-        if (updates is not null && updates.Errors.Count == 0 && (updates.RudeEdits.Count > 0 || updates.NeedsRestart) && deleted.Count > 0)
-        {
-            // A loaded type can't be removed. Once the rest compiles without a deleted file, its code stays for the session.
-            _api.Discard();
-            await KeepAsGhostsAsync(deleted, cancellationToken).ConfigureAwait(false);
-            ghosted.AddRange(deleted.Select(path => $"{Path.GetRelativePath(_graph.ProjectDirectory, path)} was deleted; its code stays in the running app until it restarts"));
-            updates = await UpdatesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        if (await GhostInUseAsync(cancellationToken).ConfigureAwait(false) is { } inUse)
-        {
-            _api.Discard();
-            return CSharpResult.Error(inUse);
-        }
         if (updates is { Errors.Count: > 0 } && updates.Errors.All(d => d.Id == "CS9346"))
         {
             _api.Discard();
@@ -213,9 +198,7 @@ internal sealed class RoslynEngine : ICSharpEngine
                 await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
             }
             _committed = _solution;
-            return referencesChanged || ghosted.Count > 0
-                ? new CSharpResult(CSharpOutcome.Applied, ghosted.Count > 0 ? string.Join(Environment.NewLine, ghosted) : null)
-                : new CSharpResult(CSharpOutcome.Unchanged);
+            return referencesChanged ? new CSharpResult(CSharpOutcome.Applied) : new CSharpResult(CSharpOutcome.Unchanged);
         }
         // Errors the runtime raises (ENC IDs) mean the code is valid but can't go into the running app.
         var restartErrors = updates.Errors.Where(d => d.Id.StartsWith("ENC", StringComparison.Ordinal)).ToList();
@@ -234,7 +217,7 @@ internal sealed class RoslynEngine : ICSharpEngine
             _api.Discard();
             return stale;
         }
-        var notes = (await NotesAsync(cancellationToken).ConfigureAwait(false)).Concat(ghosted).ToList();
+        var notes = await NotesAsync(cancellationToken).ConfigureAwait(false);
 
         HotReloadResponse response;
         try
@@ -426,91 +409,26 @@ internal sealed class RoslynEngine : ICSharpEngine
         return key.ToString();
     }
 
-    /// <summary>Brings the workspace's documents in line with the saved files; returns the files deleted.</summary>
-    private async Task<List<string>> UpdateDocumentsAsync(IEnumerable<string> paths, CancellationToken cancellationToken)
+    /// <summary>
+    /// Brings the workspace's documents in line with the saved files. A deleted file restarts the app (Save) before it
+    /// gets here, so each file keeps one document, and the update is always computed against what the app runs.
+    /// </summary>
+    private async Task UpdateDocumentsAsync(IEnumerable<string> paths, CancellationToken cancellationToken)
     {
-        var deleted = new List<string>();
-        foreach (var path in paths)
+        foreach (var path in paths.Where(File.Exists))
         {
             var existing = Project.Documents.FirstOrDefault(d => SamePath(d.FilePath, path));
-            if (File.Exists(path))
+            var text = SourceText.From(await ReadSharedAsync(path, cancellationToken).ConfigureAwait(false), Encoding.UTF8, SourceHashAlgorithm.Sha256);
+            if (existing is not null && (await existing.GetTextAsync(cancellationToken).ConfigureAwait(false)).ContentEquals(text))
             {
-                var text = SourceText.From(await ReadSharedAsync(path, cancellationToken).ConfigureAwait(false), Encoding.UTF8, SourceHashAlgorithm.Sha256);
-                _ghosts.Remove(path);
-                if (existing is not null && (await existing.GetTextAsync(cancellationToken).ConfigureAwait(false)).ContentEquals(text))
-                {
-                    continue;
-                }
-                var folders = Path.GetRelativePath(_graph.ProjectDirectory, Path.GetDirectoryName(path)!).Split(Path.DirectorySeparatorChar).Where(f => f != ".").ToList();
-                _solution = existing is null
-                    ? _solution.AddDocument(DocumentId.CreateNewId(_projectId), Path.GetFileName(path), text, folders, path)
-                    : _solution.WithDocumentText(existing.Id, text);
+                continue;
             }
-            else if (existing is not null && !_ghosts.Contains(path))
-            {
-                _solution = _solution.RemoveDocument(existing.Id);
-                deleted.Add(path);
-            }
-        }
-        // A deletion in an earlier save that didn't apply is still part of this update.
-        foreach (var document in _committed.GetProject(_projectId)!.Documents)
-        {
-            if (document.FilePath is { } path && Project.GetDocument(document.Id) is null && !_ghosts.Contains(path) && !deleted.Contains(path, StringComparer.OrdinalIgnoreCase))
-            {
-                deleted.Add(path);
-            }
-        }
-        return deleted;
-    }
-
-    private async Task KeepAsGhostsAsync(IEnumerable<string> deleted, CancellationToken cancellationToken)
-    {
-        foreach (var path in deleted)
-        {
-            foreach (var id in _committed.GetDocumentIdsWithFilePath(path).Where(id => Project.GetDocument(id) is null))
-            {
-                var old = _committed.GetDocument(id)!;
-                _solution = _solution.AddDocument(id, old.Name, await old.GetTextAsync(cancellationToken).ConfigureAwait(false), old.Folders, path);
-            }
-            _ghosts.Add(path);
+            var folders = Path.GetRelativePath(_graph.ProjectDirectory, Path.GetDirectoryName(path)!).Split(Path.DirectorySeparatorChar).Where(f => f != ".").ToList();
+            _solution = existing is null
+                ? _solution.AddDocument(DocumentId.CreateNewId(_projectId), Path.GetFileName(path), text, folders, path)
+                : _solution.WithDocumentText(existing.Id, text);
         }
     }
-
-    /// <summary>
-    /// A ghost is kept only while nothing uses a type that only it declares: a build wouldn't have that type, so code
-    /// (or markup's generated code) that uses it is the build's error. The ghost goes, and the deletion is checked again
-    /// with the next save.
-    /// </summary>
-    private async Task<string?> GhostInUseAsync(CancellationToken cancellationToken)
-    {
-        if (_ghosts.Count == 0)
-        {
-            return null;
-        }
-        var compilation = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        foreach (var ghost in Project.Documents.Where(d => d.FilePath is { } p && _ghosts.Contains(p)).ToList())
-        {
-            var tree = (await ghost.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
-            var model = compilation.GetSemanticModel(tree);
-            foreach (var type in tree.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BaseTypeDeclarationSyntax>()
-                .Select(t => model.GetDeclaredSymbol(t, cancellationToken)).OfType<INamedTypeSymbol>()
-                .Where(t => t.DeclaringSyntaxReferences.All(r => _ghosts.Contains(r.SyntaxTree.FilePath))))
-            {
-                var use = (await Microsoft.CodeAnalysis.FindSymbols.SymbolFinder.FindReferencesAsync(type, _solution, cancellationToken).ConfigureAwait(false))
-                    .SelectMany(r => r.Locations).FirstOrDefault(l => l.Document.FilePath is { } p && !_ghosts.Contains(p));
-                if (use.Document is not null)
-                {
-                    _solution = _solution.RemoveDocument(ghost.Id);
-                    _ghosts.Remove(ghost.FilePath!);
-                    var span = use.Location.GetLineSpan();
-                    return $"{Path.GetRelativePath(_graph.ProjectDirectory, span.Path)}({span.StartLinePosition.Line + 1},{span.StartLinePosition.Character + 1}): CS0246: " +
-                        $"The type or namespace name '{type.Name}' could not be found ({Path.GetRelativePath(_graph.ProjectDirectory, ghost.FilePath!)} was deleted)";
-                }
-            }
-        }
-        return null;
-    }
-
     /// <summary>
     /// The update for the current files, or null when nothing but comments or whitespace changed within existing
     /// lines. Such a save never reaches .NET's hot reload: a no-change update there sets up a crash in the next update

@@ -196,6 +196,11 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             {
                 return $"{name}: edits to {Path.GetFileNameWithoutExtension(library)}, a project the app references, take effect when the app restarts";
             }
+            if (Is(file, ".cs") && !File.Exists(file))
+            {
+                // The running app keeps the deleted code; only a rebuild (checked first) can drop it.
+                return $"{name} was deleted; it takes effect when the app is rebuilt";
+            }
             if (Is(file, ".xaml"))
             {
                 if (xaml is not null && !File.Exists(file))
