@@ -22,6 +22,8 @@ param(
     [string]$OutputRoot = (Join-Path ([IO.Path]::GetTempPath()) 'winapp-watch-journeys'),
     # A lock file shared by sessions that drive UI on this desktop; each journey runs while holding it.
     [string]$DesktopLock,
+    # The build-of-record run: goes ahead while desktop.priority (next to the lock file) exists; other runs wait for it.
+    [switch]$Priority,
     # A folder with a Microsoft.WindowsAppSDK.WinUI .nupkg built with XAML hot reload support (a WinUI fork build). The
     # app then uses it (self-contained), and steps are scored against expect.today; without it, against expect.stock.
     [string]$WinUI,
@@ -125,7 +127,12 @@ function Use-DesktopLock([string]$Owner, [scriptblock]$Script) {
         if ($since.TotalSeconds -lt 60) { Start-Sleep -Seconds ([int][Math]::Ceiling(60 - $since.TotalSeconds)) }
     }
     $said = $false
+    $priorityFile = Join-Path (Split-Path $DesktopLock) 'desktop.priority'
     while ($true) {
+        if (-not $Priority -and (Test-Path $priorityFile)) {
+            if (-not $said) { Write-Host "[lock] $priorityFile is set ($((Get-Content $priorityFile -Raw).Trim())); waiting"; $said = $true }
+            Start-Sleep -Seconds 10; continue
+        }
         if (Test-Path $DesktopLock) {
             $age = (Get-Date) - (Get-Item $DesktopLock).LastWriteTime
             if ($age.TotalMinutes -lt 45) {

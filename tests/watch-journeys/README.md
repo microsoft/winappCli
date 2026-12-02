@@ -20,7 +20,9 @@ The run prints one line per save and writes `scoreboard.md`, plus each journey's
 `-OutputRoot` (default `%TEMP%\winapp-watch-journeys`). The scoreboard names the SDK each journey's builds used and the
 `dotnet.exe` it came from; with `-DotnetRoot`, the run stops if `dotnet` on PATH comes from somewhere else. Journeys drive the app's UI, so don't use the desktop while they
 run. On a machine that other sessions share, pass `-DesktopLock <file>`: each journey waits for that lock file and holds
-it while it runs, and after a release the next journey waits 60 s so other sessions get a turn.
+it while it runs, and after a release the next journey waits 60 s so other sessions get a turn. While a
+`desktop.priority` file sits next to the lock file, journeys don't take the lock; the run that file is for (a build of
+record) passes `-Priority` to go ahead.
 
 With `-WinUI`, the app builds against that WinUI (self-contained) and restores into `-NuGetPackages` (default: a folder
 per WinUI build under `-OutputRoot`), so one build's package never stands in for another of the same version.
