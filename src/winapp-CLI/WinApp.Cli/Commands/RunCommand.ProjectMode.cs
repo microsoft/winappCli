@@ -601,6 +601,8 @@ internal partial class RunCommand
             using (launched)
             {
                 var processId = launched.ProcessId;
+                // Under --watch the app must not outlive winapp, even when Ctrl+C ends winapp before it can stop the app.
+                using var containment = watchIteration is not null ? ContainProcess(processId) : null;
 
                 if (devTools)
                 {

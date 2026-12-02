@@ -1229,6 +1229,27 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         Assert.IsTrue(process.Killed, "the app goes with the step, so dotnet watch can start the new build");
     }
 
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WatchLaunch_Unpackaged_TiesTheAppToWinapp()
+    {
+        // Ctrl+C can end winapp before it stops the app; the kill-on-close job closes the app anyway (T1-004).
+        var app = Prepare("project", false);
+        var contained = new List<uint>();
+        GetRequiredService<RunCommand.Handler>().ContainProcess = pid => { contained.Add(pid); return null; };
+        using var process = new RunningProcess(_target);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        _launcher.LaunchOverride = () => process;
+        _attach.OnConnect = () => stop.CancelAfter(TimeSpan.FromMilliseconds(50));
+        using var environment = new EnvironmentScope(
+            (RunCommand.Handler.WatchLaunchVariable, WindowsCommandLine.JoinArguments([app.Input, "--no-build", "--devtools", "on"])),
+            ("DOTNET_WATCH_ITERATION", "1"));
+
+        await ParseAndInvokeWithCaptureAsync(GetRequiredService<RunCommand>(), ["--devtools-watch-launch"], stop.Token);
+
+        Assert.AreEqual(12345u, contained.Single(), TestAnsiConsole.Output + ConsoleStdErr);
+    }
+
     // An app that runs until it is killed.
     private sealed class RunningProcess(ExecutionAliasResolver.AliasTarget target) : ILaunchedProcess
     {
