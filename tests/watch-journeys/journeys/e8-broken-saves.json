@@ -5,6 +5,9 @@
   "project": "App",
   "process": "TodoBench",
   "setup": [
+    { "op": "insert-after", "find": "        <ResourceDictionary>", "text": "            <Thickness x:Key=\"Pad\">4</Thickness>", "file": "App/App.xaml" },
+    { "op": "replace", "find": "<TextBlock x:Name=\"CountText\" Text=\"clicks 0\" />", "text": "<TextBlock x:Name=\"CountText\" Text=\"clicks 0\" Margin=\"{StaticResource Pad}\" />", "file": "App/ContactsPage.xaml" },
+    { "op": "replace", "find": "CountText.Text = $\"clicks {_clicks}\";", "text": "CountText.Text = $\"clicks {_clicks} pad {Application.Current.Resources[\"Pad\"]}\";", "file": "App/ContactsPage.xaml.cs" },
     {
       "op": "replace",
       "find": "<TextBlock x:Name=\"CardText\" Text=\"card-v1\" />",
@@ -1049,6 +1052,35 @@
           "value": "builds 21"
         }
       ]
+    },
+    {
+      "id": "rw7-markup-fails-code-live", "row": 9, "title": "Save All: markup only the runtime rejects, with a changed handler: the error says the code is live",
+      "edits": [
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "<TextBlock x:Name=\"StatusText\" Margin=\"1,2,3,4,5\" Text=\"ready\" />" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "return \"hello-v1\";", "text": "return \"hello-rw7\";" }
+      ],
+      "expect": { "v1": "error", "reason": "1,2,3,4,5.*The app now runs the code from this save with its old markup", "today": "error", "stock": "applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-rw7" } ],
+      "note": "RW-007 case 1: the C# update can't be taken back; before the fix the line said 'The app is unchanged.'"
+    },
+    {
+      "id": "rw7-markup-fixed", "row": 9, "title": "Then the markup is fixed: both apply",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"StatusText\" Margin=\"1,2,3,4,5\" Text=\"ready\" />", "text": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" />",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-rw7" } ]
+    },
+    {
+      "id": "rw7-app-resource-fails", "row": 24, "title": "App.xaml: a resource value only the runtime rejects, used by the page: an error, and the app's resources are as they were",
+      "file": "App/App.xaml", "op": "replace", "find": "<Thickness x:Key=\"Pad\">4</Thickness>", "text": "<Thickness x:Key=\"Pad\">1,2,3,4,5</Thickness>",
+      "expect": { "v1": "error", "reason": "The app is unchanged", "today": "error", "stock": "not-applied" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-contains", "target": "CountText", "value": "pad 4,4,4,4" } ],
+      "note": "RW-007 case 2: the rollback put back only the .xbf, so the app's live resources kept the broken value, and code (or a page) reading it failed. WinUI reports this one as COMException: Unspecified error (0x80004005), not the parse message, so the reason only checks the app is unchanged"
+    },
+    {
+      "id": "rw7-app-resource-fixed", "row": 24, "title": "Then the value is fixed: applied",
+      "file": "App/App.xaml", "op": "replace", "find": "<Thickness x:Key=\"Pad\">1,2,3,4,5</Thickness>", "text": "<Thickness x:Key=\"Pad\">6</Thickness>",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-contains", "target": "CountText", "value": "pad 6,6,6,6" } ]
     }
   ]
 }

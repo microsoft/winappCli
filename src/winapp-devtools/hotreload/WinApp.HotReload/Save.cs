@@ -160,7 +160,10 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
         if (response.Error is { } loadError)
         {
-            return new SaveResult(Outcome.Error, LoadError(response.ErrorUri, loadError));
+            // An update already in the app stays (it can't be taken back): the app runs this save's code with its old markup.
+            return new SaveResult(Outcome.Error, LoadError(response.ErrorUri, loadError) + (result.Outcome == CSharpOutcome.Applied
+                ? " The app now runs the code from this save with its old markup: fix the markup and save again, or press Ctrl+R."
+                : " The app is unchanged."));
         }
         xaml?.Applied(compiled.Markup);
         foreach (var payload in compiled.Markup)
@@ -350,7 +353,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         var file = uri is null ? null : FileOf(uri);
         var match = Regex.Match(message, @"\s*\[Line: (?<line>\d+) Position: (?<column>\d+)\]\s*$");
         var where = file is null ? "" : match.Success ? $"{Relative(file)}({match.Groups["line"].Value},{match.Groups["column"].Value}): " : $"{Relative(file)}: ";
-        return where + (match.Success ? message[..match.Index] : message) + " The app is unchanged.";
+        return where + (match.Success ? message[..match.Index] : message);
     }
 
     private string? FileOf(string uri) =>

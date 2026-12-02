@@ -131,12 +131,14 @@ internal static class Rebuild
         // Taken before anything changes: new resources re-template controls, and a page that fails to load is built
         // again from these.
         var states = pages.Select(p => UiState.Take(p.Page)).ToList();
+        // How to put back the resources this save replaced, if a page then fails to load.
+        var undo = new List<Action>();
         try
         {
             foreach (var payload in markup.Where(m => m.Kind is "application" or "dictionary"))
             {
                 loading = payload;
-                LoadResources(payload);
+                LoadResources(payload, undo);
             }
             for (var i = 0; i < pages.Count; i++)
             {
@@ -155,6 +157,8 @@ internal static class Rebuild
             {
                 _ = service.SetComponentXbf(payload.Uri, payload.Previous);
             }
+            undo.Reverse();
+            undo.ForEach(action => action());
             // A page that failed after it replaced the old one (markup that fails as the page lays out, in a template):
             // built again from that markup, with what the user had.
             for (var i = 0; i < pages.Count; i++)
@@ -359,7 +363,7 @@ internal static class Rebuild
     }
 
     /// <summary>App.xaml again into the application, or a merged dictionary again where it's merged; built before anything is replaced.</summary>
-    private static void LoadResources(MarkupPayload payload)
+    private static void LoadResources(MarkupPayload payload, List<Action> undo)
     {
         var app = Application.Current;
         var uri = new Uri(payload.Uri);
@@ -369,6 +373,7 @@ internal static class Rebuild
             Application.LoadComponent(app, uri, Microsoft.UI.Xaml.Controls.Primitives.ComponentResourceLocation.Application);
             if (!ReferenceEquals(old, app.Resources))
             {
+                undo.Add(() => app.Resources = old);
                 // Resources the app's code added (in OnLaunched, say) stay; keys the markup dropped go.
                 foreach (var (key, value) in old.Where(p => !app.Resources.ContainsKey(p.Key) && !(p.Key is string k && payload.DroppedKeys.Contains(k))).ToList())
                 {
@@ -384,6 +389,8 @@ internal static class Rebuild
             {
                 if (merged[i].Source is { } source && string.Equals(source.AbsolutePath.TrimStart('/'), uri.AbsolutePath.TrimStart('/'), StringComparison.OrdinalIgnoreCase))
                 {
+                    var (index, previous) = (i, merged[i]);
+                    undo.Add(() => merged[index] = previous);
                     merged[i] = new ResourceDictionary { Source = uri };
                 }
                 else
