@@ -141,10 +141,11 @@ internal sealed class WatchLoop : IDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // .NET's hot reload compiler can fail on a change it accepts; a rebuild applies it.
+            // .NET's hot reload compiler can fail on a change it accepts (for example, removing many named elements:
+            // dotnet/roslyn crashes on a moved field next to a partial method); a rebuild applies it.
             Console.Error.WriteLine(ex);
-            return new SaveResult(Outcome.Restart, $"{string.Join(", ", batch.Select(Path.GetFileName))}: .NET hot reload failed on this change " +
-                $"({ex.GetBaseException().GetType().Name}: {ex.GetBaseException().Message}); it takes effect when the app restarts");
+            return new SaveResult(Outcome.Restart, $"{string.Join(", ", batch.Select(Path.GetFileName))}: .NET hot reload hit an internal error on this change " +
+                "(details with --verbose); it takes effect when the app restarts");
         }
     }
 
