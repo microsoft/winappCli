@@ -50,7 +50,6 @@ Items marked **(major/minor)** are skipped for patch releases. Strike them throu
 - [ ] `Update plugin catalogs` workflow succeeded
 - [ ] Plugin catalog PR in `microsoft/win-dev-skills` merged (pins the `winappcli` and `winui` plugins to `v{{VERSION}}`)
 - [ ] Plugin catalog PR in `github/awesome-copilot` merged
-- [ ] Installed from each channel and ran `winapp --version` plus a quick smoke test
 
 ## 5. Announce
 
