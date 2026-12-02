@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="PartsCatalog.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Parts Catalog">
+    <Grid Padding="24" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Parts Catalog" />
+        <TextBox x:Name="SearchBox" Grid.Row="1" Width="480" HorizontalAlignment="Left" AutomationProperties.AutomationId="SearchBox"
+                 Header="Search" PlaceholderText="Words from the part number or name" TextChanged="OnSearchChanged" />
+        <TextBlock x:Name="ResultCountText" Grid.Row="2" AutomationProperties.AutomationId="ResultCountText" />
+        <ListView x:Name="PartList" Grid.Row="3" AutomationProperties.AutomationId="PartList" AutomationProperties.Name="Parts" SelectionMode="Single" />
+    </Grid>
+</Window>

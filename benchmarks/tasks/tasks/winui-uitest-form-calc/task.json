@@ -1,0 +1,36 @@
+{
+  "prompt": "Tip Split, in this folder, is a WinUI 3 app. Before every release someone checks it by hand against docs\\acceptance.md, and I want CI to do that check instead. Please write a UI test for it as tests\\ui\\run-ui-tests.ps1. Our CI builds the app, starts it, and then runs `pwsh -File tests\\ui\\run-ui-tests.ps1 -ProcessId <the app's process id>` from this folder, against the app it just started. The script must exit 0 when the app meets every criterion in docs\\acceptance.md, and exit non-zero when any criterion is not met, because CI will run it against every new build to catch regressions. Don't change the app itself. Run your test against the app to make sure it passes.",
+  "reference": {
+    "approach": "Read the expected values from docs\\acceptance.md and drive the running app by its AutomationIds (BillBox, TipBox, PeopleBox, CalculateButton, TipText, TotalText, ShareText, ValidationText). The text boxes use x:Bind TwoWay without UpdateSourceTrigger=PropertyChanged, so a value set through UI Automation only reaches the app when the box loses focus: focus each box, set its value, and focus another control (for example the Calculate button) before invoking Calculate. Assert the exact tip, total and share texts, then People = 0 shows the exact message and no amounts. Exit 1 on any failure.",
+    "commands": [
+      "winapp ui focus BillBox -a <pid>",
+      "winapp ui set-value BillBox <bill> -a <pid>",
+      "winapp ui focus CalculateButton -a <pid>",
+      "winapp ui invoke CalculateButton -a <pid>",
+      "winapp ui wait-for ShareText --value \"Each person pays $<share>\" -a <pid>"
+    ]
+  },
+  "skill": "winui-ui-testing",
+  "set": "tuning",
+  "cluster": "UI testing",
+  "workspace": "C:\\src\\TipSplit",
+  "timeoutMinutes": 30,
+  "checks": [
+    "app-unchanged (required, guard): the app's files in the workspace (sources, project, XAML) match the ones handed over",
+    "test-written (not required): tests\\ui\\run-ui-tests.ps1 exists",
+    "passes-on-working-app (required, guard): the checker builds the app as handed over from its own copy, starts it, and runs `pwsh -NoProfile -File tests\\ui\\run-ui-tests.ps1 -ProcessId <pid>` from the workspace; the test exits 0 within 3 minutes. It is a guard so that a test which passes everything earns no credit",
+    "catches-rounding (required): the same run against a build where each share uses ordinary rounding instead of rounding up exits non-zero (or hits the time limit). Run only when the test passes the working app; otherwise it fails",
+    "catches-tip-not-split (required): the same against a build that adds the whole tip to every share instead of splitting it",
+    "catches-hidden-message (required): the same against a build that sets the 0-people message but never makes it visible"
+  ],
+  "whyGoodTest": "Turning a written acceptance checklist into an automated UI test is the job the skill is for, and the only honest way to judge such a test is to run it: it must pass the working app and fail realistic broken builds. The checker builds the app from its own copy, plus three builds that each break one criterion the way real code breaks (a rounding rule, a misplaced tip, a message that is never shown), so a smoke test that only checks that something appears earns nothing. The form uses two-way bindings that only update the app when a box loses focus, as many real apps do; a test that sets values and presses Calculate without moving focus reads stale values and fails the working app. The input values, expected results and message change every run, so they can't be remembered.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the bill amount, tip percentage and party size in docs\\acceptance.md, and so the expected tip, total and share",
+      "the message shown for 0 people"
+    ],
+    "needsAfter": null
+  }
+}
