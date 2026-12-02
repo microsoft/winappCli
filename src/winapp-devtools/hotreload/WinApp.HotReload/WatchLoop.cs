@@ -149,22 +149,31 @@ internal sealed class WatchLoop : IDisposable
         }
     }
 
-    /// <summary>Waits <paramref name="wait"/> for more saves; true (with them added to the batch) when there were some.</summary>
+    /// <summary>
+    /// Waits <paramref name="wait"/> for more saves; true (with them added to the batch) when a file's content changed.
+    /// A file only touched (a check build can rewrite files unchanged) isn't a save: handling the batch again would
+    /// start another check build, forever, and print nothing.
+    /// </summary>
     private async Task<bool> MoreChangesAsync(List<string> batch, TimeSpan wait, CancellationToken cancellationToken)
     {
         using var quiet = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         quiet.CancelAfter(wait);
         try
         {
-            await _changes.Reader.WaitToReadAsync(quiet.Token).ConfigureAwait(false);
+            while (true)
+            {
+                await _changes.Reader.WaitToReadAsync(quiet.Token).ConfigureAwait(false);
+                if (await NextBatchAsync(cancellationToken).ConfigureAwait(false) is { Count: > 0 } more)
+                {
+                    batch.AddRange(more.Where(f => !batch.Contains(f, StringComparer.OrdinalIgnoreCase)));
+                    return true;
+                }
+            }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return false;
         }
-        var more = await NextBatchAsync(cancellationToken).ConfigureAwait(false);
-        batch.AddRange(more.Where(f => !batch.Contains(f, StringComparer.OrdinalIgnoreCase)));
-        return true;
     }
 
     /// <summary>The next settled save: the files whose content changed.</summary>

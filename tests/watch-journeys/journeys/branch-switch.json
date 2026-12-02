@@ -1,0 +1,36 @@
+{
+  "id": "branch-switch",
+  "title": "A branch switch: many files in one batch while the build touches a watched file (row 56)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    { "file": "App/TodoBench.csproj", "op": "insert-before", "find": "</Project>", "text": "  <!-- Like WinUI Gallery's UpdateAppxManifest (XmlPoke): every build rewrites a watched file without changing it. -->\n  <Target Name=\"JourneyTouchSource\" BeforeTargets=\"BeforeBuild\">\n    <Touch Files=\"$(MSBuildProjectDirectory)\\Models.cs\" />\n  </Target>" },
+    { "file": "App/BurstHelper.cs", "op": "create-file", "text": "namespace TodoBench;\n\ninternal static class BurstHelper\n{\n    public static string Label() => \"burst-c1\";\n}" },
+    { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "    private static string Greeting()", "text": "    public string BurstText => BurstHelper.Label();\n\n    private static string Greeting()" },
+    { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "            <TextBlock x:Name=\"Burst\" Foreground=\"{StaticResource BurstBrush}\" Text=\"{x:Bind BurstText}\" />" },
+    { "file": "App/App.xaml", "op": "insert-after", "find": "        <ResourceDictionary>", "text": "            <SolidColorBrush x:Key=\"BurstBrush\" Color=\"DarkRed\" />" }
+  ],
+  "steps": [
+    {
+      "id": "bs-switch", "row": 56, "title": "git checkout: remove an x:Bind'd property, its helper class (file deleted), its brush, and change text in other XAML, in one batch",
+      "edits": [
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "            <TextBlock x:Name=\"Burst\" Foreground=\"{StaticResource BurstBrush}\" Text=\"{x:Bind BurstText}\" />\n", "text": "" },
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\"", "text": "Text=\"Main branch\"" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "    public string BurstText => BurstHelper.Label();\n\n", "text": "" },
+        { "file": "App/BurstHelper.cs", "op": "delete-file" },
+        { "file": "App/App.xaml", "op": "replace", "find": "            <SolidColorBrush x:Key=\"BurstBrush\" Color=\"DarkRed\" />\n", "text": "" },
+        { "file": "App/ContactCard.xaml", "op": "replace", "find": "Text=\"card-v1\"", "text": "Text=\"card-main\"" }
+      ],
+      "expect": { "v1": "restart", "reason": "BurstHelper\\.cs was deleted; it takes effect when the app is rebuilt", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Main branch" }, { "assert": "text-equals", "target": "CardText", "value": "card-main" }, { "assert": "absent", "target": "Burst" } ],
+      "note": "T2-004: the restart's check build touched a watched file, which counted as a new save, so the batch was handled again: a check build every ~30 s, forever, and nothing printed"
+    },
+    {
+      "id": "bs-after", "row": 56, "title": "Then a XAML save applies",
+      "file": "App/ContactCard.xaml", "op": "replace", "find": "Text=\"card-main\"", "text": "Text=\"card-after\"",
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "CardText", "value": "card-after" } ]
+    }
+  ]
+}

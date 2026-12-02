@@ -69,7 +69,7 @@
         {
           "assert": "text-equals",
           "target": "StatusText",
-          "value": "hello-v1"
+          "value": "hello-v1greet-v1"
         }
       ],
       "note": "RW-011: the T1-001 check counted the build's XamlTypeInfo.g.cs as a use, so this was an error naming obj\\...\\XamlTypeInfo.g.cs on every later save until Ctrl+R. A deleted .cs file now restarts through the build check (gap under Q1)"
