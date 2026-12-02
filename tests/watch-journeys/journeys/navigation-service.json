@@ -1,0 +1,264 @@
+{
+  "id": "navigation-service",
+  "title": "Pages whose view models load their data from Frame.Navigated, as with Template Studio's NavigationService (RW-001)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/Navigation.cs",
+      "op": "create-file",
+      "text": [
+        "namespace TodoBench;",
+        "",
+        "/// <summary>A view model that loads its data when its page is navigated to (Template Studio's INavigationAware).</summary>",
+        "public interface INavigationAware",
+        "{",
+        "    void OnNavigatedTo(object? parameter);",
+        "}",
+        "",
+        "public sealed class ShopVm : INavigationAware",
+        "{",
+        "    public System.Collections.ObjectModel.ObservableCollection<string> Items { get; } = [];",
+        "",
+        "    public void OnNavigatedTo(object? parameter)",
+        "    {",
+        "        Items.Clear();",
+        "        foreach (var item in new[] { \"apple\", \"pear\", \"plum\", $\"shop {parameter}\" })",
+        "        {",
+        "            Items.Add(item);",
+        "        }",
+        "    }",
+        "}",
+        "",
+        "public sealed class FruitVm : INavigationAware",
+        "{",
+        "    public System.Collections.ObjectModel.ObservableCollection<string> Lines { get; } = [];",
+        "",
+        "    public void OnNavigatedTo(object? parameter)",
+        "    {",
+        "        Lines.Clear();",
+        "        Lines.Add($\"fruit {parameter}\");",
+        "    }",
+        "}"
+      ]
+    },
+    {
+      "file": "App/ShopPage.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<Page",
+        "    x:Class=\"TodoBench.ShopPage\"",
+        "    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"",
+        "    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"",
+        "    AutomationProperties.AutomationId=\"ShopPage\">",
+        "    <StackPanel Padding=\"12\" Spacing=\"8\">",
+        "        <TextBlock x:Name=\"ShopTitle\" Text=\"shop-v1\" />",
+        "        <Button x:Name=\"OpenPear\" Content=\"Open pear\" Click=\"OnOpenPear\" />",
+        "        <ListView x:Name=\"ShopList\" ItemsSource=\"{x:Bind ViewModel.Items}\" />",
+        "    </StackPanel>",
+        "</Page>"
+      ]
+    },
+    {
+      "file": "App/ShopPage.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml;",
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace TodoBench;",
+        "",
+        "public sealed partial class ShopPage : Page",
+        "{",
+        "    public ShopVm ViewModel { get; } = new();",
+        "",
+        "    public ShopPage()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "",
+        "    private void OnOpenPear(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(FruitPage), \"pear\");",
+        "}"
+      ]
+    },
+    {
+      "file": "App/FruitPage.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<Page",
+        "    x:Class=\"TodoBench.FruitPage\"",
+        "    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"",
+        "    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"",
+        "    AutomationProperties.AutomationId=\"FruitPage\">",
+        "    <StackPanel Padding=\"12\" Spacing=\"8\">",
+        "        <TextBlock x:Name=\"FruitTitle\" Text=\"fruit-v1\" />",
+        "        <Button x:Name=\"FruitBack\" Content=\"Back\" Click=\"OnBack\" />",
+        "        <ListView x:Name=\"FruitLines\" ItemsSource=\"{x:Bind ViewModel.Lines}\" />",
+        "    </StackPanel>",
+        "</Page>"
+      ]
+    },
+    {
+      "file": "App/FruitPage.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml;",
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace TodoBench;",
+        "",
+        "public sealed partial class FruitPage : Page",
+        "{",
+        "    public FruitVm ViewModel { get; } = new();",
+        "",
+        "    public FruitPage()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "",
+        "    private void OnBack(object sender, RoutedEventArgs e) => Frame.GoBack();",
+        "}"
+      ]
+    },
+    {
+      "file": "App/MainWindow.xaml.cs",
+      "op": "replace",
+      "find": "        Nav.Navigate(typeof(ContactsPage));",
+      "text": "        // A navigation service as Template Studio's: the page's view model loads its data from Frame.Navigated.\n        Nav.Navigated += (_, e) => (e.Content?.GetType().GetProperty(\"ViewModel\")?.GetValue(e.Content) as INavigationAware)?.OnNavigatedTo(e.Parameter);\n        Nav.Navigate(typeof(ShopPage), \"launch\");"
+    }
+  ],
+  "before": [
+    {
+      "target": "apple",
+      "assert": "exists"
+    },
+    {
+      "target": "shop launch",
+      "assert": "exists"
+    }
+  ],
+  "steps": [
+    {
+      "id": "n1-list-page-save",
+      "row": 13,
+      "title": "Save the list page opened at launch (with a parameter): its items load again",
+      "file": "App/ShopPage.xaml",
+      "op": "replace",
+      "find": "Text=\"shop-v1\"",
+      "text": "Text=\"shop-v2\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "ShopTitle",
+          "assert": "text-equals",
+          "value": "shop-v2"
+        },
+        {
+          "target": "apple",
+          "assert": "exists"
+        },
+        {
+          "target": "shop launch",
+          "assert": "exists"
+        }
+      ],
+      "note": "before the fix the page was reopened with Frame.SetNavigationState, which raises no Navigated: the list came back empty"
+    },
+    {
+      "id": "n2-open-details",
+      "row": 13,
+      "title": "Save it again, then open the details page with a parameter",
+      "file": "App/ShopPage.xaml",
+      "op": "replace",
+      "find": "Text=\"shop-v2\"",
+      "text": "Text=\"shop-v3\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "apple",
+          "assert": "exists"
+        },
+        {
+          "target": "shop launch",
+          "assert": "exists"
+        },
+        {
+          "target": "OpenPear",
+          "assert": "invoke"
+        },
+        {
+          "target": "fruit pear",
+          "assert": "exists"
+        }
+      ]
+    },
+    {
+      "id": "n3-details-page-save",
+      "row": 13,
+      "title": "Save the details page: it loads its data for the same parameter",
+      "file": "App/FruitPage.xaml",
+      "op": "replace",
+      "find": "Text=\"fruit-v1\"",
+      "text": "Text=\"fruit-v2\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "FruitTitle",
+          "assert": "text-equals",
+          "value": "fruit-v2"
+        },
+        {
+          "target": "fruit pear",
+          "assert": "exists"
+        }
+      ]
+    },
+    {
+      "id": "n4-app-xaml",
+      "row": 24,
+      "title": "An App.xaml save rebuilds the page on screen: data still there, and Back returns to the list",
+      "file": "App/App.xaml",
+      "op": "insert-after",
+      "find": "                <XamlControlsResources xmlns=\"using:Microsoft.UI.Xaml.Controls\" />",
+      "text": "                <ResourceDictionary><SolidColorBrush x:Key=\"NavBrush\" Color=\"Gray\" /></ResourceDictionary>",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "fruit pear",
+          "assert": "exists"
+        },
+        {
+          "target": "FruitBack",
+          "assert": "invoke"
+        },
+        {
+          "target": "apple",
+          "assert": "exists"
+        },
+        {
+          "target": "shop launch",
+          "assert": "exists"
+        }
+      ]
+    }
+  ]
+}

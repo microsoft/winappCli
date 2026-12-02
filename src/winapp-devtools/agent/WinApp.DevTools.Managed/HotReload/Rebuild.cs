@@ -247,7 +247,7 @@ internal static class Rebuild
         var pages = marked.Where(m => !InsideMarked(m.Page)).ToList();
         foreach (var (frame, page, _) in pages)
         {
-            if (NavigationState(frame) is null && !s_parameters.TryGetValue(page, out _))
+            if (!s_parameters.TryGetValue(page, out _) && NavigationState(frame) is null)
             {
                 restart ??= $"{page.GetType().Name} was opened with a navigation parameter winapp can't read back, so it can't be opened again " +
                     "while the app runs; it takes effect when the app restarts";
@@ -289,20 +289,11 @@ internal static class Rebuild
             page.NavigationCacheMode = NavigationCacheMode.Disabled;
             try
             {
-                if (NavigationState(frame) is { } navigation)
-                {
-                    frame.SetNavigationState(navigation);
-                }
-                else
-                {
-                    var forward = frame.ForwardStack.ToList();
-                    frame.Navigate(page.GetType(), s_parameters.TryGetValue(page, out var parameter) ? parameter.Value : null, new SuppressNavigationTransitionInfo());
-                    frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
-                    foreach (var entry in forward)
-                    {
-                        frame.ForwardStack.Add(entry);
-                    }
-                }
+                // A real navigation, as at launch: Frame.Navigated and NavigationMode.New (MVVM navigation services load
+                // a page's data there), with the parameter it was opened with.
+                var parameter = s_parameters.TryGetValue(page, out var seen) ? seen.Value
+                    : NavigationState(frame) is { } navigation ? CurrentEntry(navigation)?.Parameter : null;
+                Reopen(frame, page.GetType(), parameter);
             }
             finally
             {
@@ -322,7 +313,12 @@ internal static class Rebuild
             {
                 if (fresh.FindName(frameName) is Frame inner && NavigationState(inner) != navigation)
                 {
-                    inner.SetNavigationState(navigation);
+                    // Its stacks back without opening a page (the current entry lands last in the back stack), then
+                    // the page it showed, opened for real.
+                    inner.SetNavigationState(navigation, true);
+                    var current = inner.BackStack[inner.BackStack.Count - 1];
+                    inner.BackStack.RemoveAt(inner.BackStack.Count - 1);
+                    Reopen(inner, current.SourcePageType, current.Parameter);
                     await LoadedAsync(inner.Content as FrameworkElement);
                 }
             }
@@ -387,6 +383,33 @@ internal static class Rebuild
     private static string LoadError(Exception ex) =>
         ex.Message.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0 && !l.StartsWith("The text associated with this error code", StringComparison.Ordinal))
             ?? ex.GetType().Name;
+
+    /// <summary>
+    /// The page a Frame's saved navigation state shows, with its parameter: read by a Frame that isn't shown, which
+    /// restores the entries without opening any page.
+    /// </summary>
+    private static PageStackEntry? CurrentEntry(string navigation)
+    {
+        var reader = new Frame();
+        reader.SetNavigationState(navigation, true);
+        return reader.BackStack.LastOrDefault();
+    }
+
+    /// <summary>Opens <paramref name="type"/> again with Frame.Navigate, leaving the back and forward stacks as they were.</summary>
+    private static void Reopen(Frame frame, Type type, object? parameter)
+    {
+        var back = frame.BackStack.Count;
+        var forward = frame.ForwardStack.ToList();
+        frame.Navigate(type, parameter, new SuppressNavigationTransitionInfo());
+        if (frame.BackStack.Count > back)
+        {
+            frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
+        }
+        foreach (var entry in forward)
+        {
+            frame.ForwardStack.Add(entry);
+        }
+    }
 
     private static string? NavigationState(Frame frame)
     {
