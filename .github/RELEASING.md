@@ -117,9 +117,9 @@ cutting `0.3.0` while `main` says `0.2.2`.
 - The version must be `Major.Minor.Patch`, must not match an existing `rel/v*` branch,
   and must be higher than every released version (suffixes like `-rc1` are ignored when
   comparing).
-- Only `version.json` and `scripts/start-release.ps1` may be locally modified.
-  `version.json` is restored from `HEAD` first. The script discards edits to
-  `start-release.ps1`, so commit or stash them before running.
+- Only `version.json` may be locally modified; it's restored from `HEAD` first.
+  Commit or stash any edits to `start-release.ps1` before running. The script
+  tolerates them, but a staged edit would be committed to the release branch.
 - The release branch gets a `Set version to <X.Y.Z> for release` commit.
 - The bump branch is computed from the released version: releasing `0.3.0` gives
   `bump/v0.3.1`, not `bump/v0.2.3`.
