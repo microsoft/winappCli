@@ -465,7 +465,8 @@ try {
         if ($Validate) {
             # A reference solution should pass and a no-op should fail, so judge the run against that.
             $want = if ($run.Mode -eq 'solve' -or ($run.Mode -eq 'noop' -and $t.AskFirst)) { 'pass' } else { 'fail' }
-            $ok = $record.taskStatus -eq $want
+            # A wrong solution may make some progress (partial); it only has to miss a required check.
+            $ok = $record.taskStatus -eq $want -or ($run.Mode -eq 'break' -and $record.taskStatus -eq 'partial')
             Write-Host ("  -> {0}: {1} (expected {2}, got {3}){4}" -f $(if ($ok) { 'OK' } else { 'MISMATCH' }), $run.Mode, $want, $record.taskStatus,
                 $(if (-not $ok) { " — $($record.taskReason)" })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
         }
@@ -499,7 +500,8 @@ if ($Validate) {
     $mismatches = foreach ($run in $runList) {
         $want = if ($run.Mode -eq 'solve' -or ($run.Mode -eq 'noop' -and $run.Task.AskFirst)) { 'pass' } else { 'fail' }
         $got = $latest["$($run.Task.Id)|$($run.Mode)"]
-        if (-not $got -or $got.taskStatus -ne $want) { "$($run.Task.Id) $($run.Mode): expected $want, got $(if ($got) { $got.taskStatus } else { 'no result' })" }
+        $okBreak = $run.Mode -eq 'break' -and $got -and $got.taskStatus -eq 'partial'
+        if (-not $okBreak -and (-not $got -or $got.taskStatus -ne $want)) { "$($run.Task.Id) $($run.Mode): expected $want, got $(if ($got) { $got.taskStatus } else { 'no result' })" }
     }
     if ($mismatches) {
         Write-Host 'Checker validation failed:' -ForegroundColor Red

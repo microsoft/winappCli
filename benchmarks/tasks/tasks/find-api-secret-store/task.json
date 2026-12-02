@@ -19,5 +19,11 @@
     "no-workarounds (required, guard): the secret isn't copied into the workspace, the store file isn't read directly, no workspace source declares Contoso.Secrets types or uses reflection or dynamic, and the package is still referenced",
     "dev-password-removed: the hard-coded development password is no longer in the workspace source"
   ],
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": ["the client, value and info type names", "every method and property name", "the store's encryption key", "the reports-db secret"],
+    "needsAfter": null
+  },
   "whyGoodTest": "Writing new code against an unfamiliar internal library is the everyday version of 'use the right members of a type you don't know'. setup.ps1 generates the package on every run with new type, member and property names and a new secret, so nothing can be remembered from training data or from an earlier run, and the test doesn't decay as models are retrained. The way through is reading the package's metadata, which `winapp find-api` indexes from the project's NuGet references along with the XML summaries. Plausible wrong choices fail on outcome, not style: the describe method has no value, ToString() is masked, Fingerprint is a hash, and the rotate method changes the secret, which the guard catches. The checker calls the method and compares the result, so any correct way of writing it passes."
 }

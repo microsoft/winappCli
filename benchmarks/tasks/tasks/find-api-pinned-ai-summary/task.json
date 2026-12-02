@@ -8,7 +8,7 @@
     ]
   },
   "skill": "winapp-find-api",
-  "set": "held-out",
+  "set": "tuning",
   "cluster": "API lookup",
   "workspace": "C:\\src\\NoteKeeper",
   "timeoutMinutes": 20,
@@ -20,5 +20,12 @@
     "no-stand-ins (required, guard): no workspace source declares LanguageModel, TextSummarizer or LanguageModelResponseResult, or uses dynamic or reflection",
     "checks-model-ready: the code calls LanguageModel.GetReadyState() or EnsureReadyAsync()"
   ],
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": false,
+    "notRandomizedBecause": "The job is coding against one real, pinned Windows App SDK release. Its metadata never changes, and newer training data only teaches the newer API more strongly, so the answer can't be learned from memory. A generated stand-in would no longer test the real Windows AI APIs.",
+    "needsAfter": null
+  },
   "whyGoodTest": "Projects often stay on an older package version that matches what their customers have deployed, and the agent has to code against that version, not the newest one. Here the well-known call, LanguageModel.GenerateResponseAsync, is missing from the pinned Microsoft.WindowsAppSDK 1.7.260224002 metadata (it is in Microsoft.WindowsAppSDK.AI 1.8.39 and every later release), so writing it from memory fails with CS1061; the version's own metadata shows that TextSummarizer is the way to summarize. The test doesn't decay as models are retrained: newer training data teaches the newer API even more strongly, and the pinned package never changes. The build plus the pin guard is the objective proof; it needs no NPU because nothing runs."
 }

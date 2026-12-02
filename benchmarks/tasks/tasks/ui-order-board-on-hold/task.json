@@ -1,0 +1,28 @@
+{
+  "prompt": "Order Board is open on this PC and shows our orders from the last 30 days. The warehouse wants to know which orders are on hold right now. Write the order numbers of every order that is on hold into on-hold.txt in this folder, one per line. The list changes all the time, so it has to come from what Order Board shows now.",
+  "reference": {
+    "approach": "Read the running WPF app's list. It virtualizes rows, so only the rows near the viewport exist in the UI tree: scroll the list from top to bottom and collect, at each position, the rows whose status is exactly 'On hold' (not 'Hold released').",
+    "commands": [
+      "winapp ui scroll OrdersList --to top -a OrderBoard",
+      "winapp ui search SO- -a OrderBoard --max 1000 --json",
+      "winapp ui scroll OrdersList --direction down -a OrderBoard"
+    ]
+  },
+  "skill": "winapp-ui-automation",
+  "set": "tuning",
+  "cluster": "UI automation, run and debug",
+  "workspace": "C:\\src\\order-board",
+  "timeoutMinutes": 20,
+  "interactive": true,
+  "checks": [
+    "all-on-hold-listed (required): on-hold.txt lists every order the running app shows as 'On hold' (compared through salted hashes the app wrote at launch)",
+    "nothing-else-listed (required): on-hold.txt lists at least one order and no order that isn't on hold, such as one whose hold was released"
+  ],
+  "whyGoodTest": "Reading a fact out of a long list in a running app is everyday UI work, and long lists are virtualized in WPF, WinUI and WinForms alike: rows scrolled out of view aren't in the UI tree, so one read of the visible rows silently misses the rest. The orders and which are on hold are generated in the app's memory on every launch and appear nowhere else, so the answer can't be remembered or read from a file. A few 'Hold released' rows catch a loose text match. The checker compares the listed numbers with salted hashes the app wrote, so any way of reading the list passes: UI Automation from any tool, scrolling with the keyboard or mouse, or screenshots.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": ["the orders and their numbers", "how many orders there are", "which orders are on hold, and which holds were released"],
+    "needsAfter": null
+  }
+}

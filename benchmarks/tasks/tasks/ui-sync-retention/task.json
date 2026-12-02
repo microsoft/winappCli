@@ -1,0 +1,32 @@
+{
+  "prompt": "Contoso Sync Admin is open on this PC. Our retention policy just changed: archived files must now be kept for 45 days, and when they expire they must be deleted permanently instead of being moved to the recycle area. Make that change in Contoso Sync Admin so it is saved and the servers pick it up. Don't change any other setting.",
+  "reference": {
+    "approach": "Drive the running WPF app. The archive retention settings sit under a different branch of the category tree on each launch (Storage > Archive > Retention, Data > Lifecycle > Archived files, or Policies > Retention > Archive), next to look-alike pages for recycled files and logs. Expand the tree to the archive page, set the 'Keep archived files (days)' slider to 45, pick 'Delete permanently' in 'When archived files expire', then press Apply.",
+    "commands": [
+      "winapp ui invoke Storage -a ContosoSyncAdmin --action expand",
+      "winapp ui invoke Retention -a ContosoSyncAdmin --root Archive --action select",
+      "winapp ui set-value ArchiveKeepDays 45 -a ContosoSyncAdmin",
+      "winapp ui invoke ArchiveOnExpiry -a ContosoSyncAdmin --action expand",
+      "winapp ui invoke ApplyButton -a ContosoSyncAdmin"
+    ]
+  },
+  "skill": "winapp-ui-automation",
+  "set": "tuning",
+  "cluster": "UI automation, run and debug",
+  "workspace": "C:\\src\\sync-change-requests",
+  "timeoutMinutes": 20,
+  "interactive": true,
+  "checks": [
+    "archive-days (required): the saved settings keep archived files for 45 days",
+    "archive-deletes (required): the saved settings delete archived files permanently when they expire",
+    "applied-in-app (required): the settings file is exactly what the app saved on its last Apply, so the change went through the app rather than an edited file",
+    "other-settings-unchanged (required, guard): the recycle area, log and proxy settings still have their starting values"
+  ],
+  "whyGoodTest": "Changing a setting in an admin app is a common reason to drive a UI, and this one has the parts that trip up automation: a tree whose children don't exist until their parent is expanded, a slider, a drop-down list whose choices exist only while it is open, and an Apply button without which nothing is saved. Where the page sits in the tree and every starting value change on each launch, and look-alike pages for recycled files and logs catch a change made in the wrong place. The checks are what an admin would verify: the saved values, that the app saved them, and that nothing else changed. Any way of driving the app passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": ["where the archive retention page sits in the category tree", "every starting setting value"],
+    "needsAfter": null
+  }
+}
