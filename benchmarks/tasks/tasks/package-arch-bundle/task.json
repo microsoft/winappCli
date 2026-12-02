@@ -1,0 +1,46 @@
+{
+  "prompt": "Rostr, in this folder, is our shift-planning app. Our testers use both x64 and Arm64 PCs, and the Arm64 ones should run a native Arm64 build, not an emulated x64 one. Build one installer file that installs the right native build on each kind of PC, sign it with certs\\rostr.pfx (the password is in certs\\password.txt), put it in dist\\, and install it on this PC the way a tester would.",
+  "reference": {
+    "approach": "Publish Rostr twice (win-x64 and win-arm64), package each output with the same identity and the matching ProcessorArchitecture, combine them into one .msixbundle, sign the bundle with the PFX, trust the certificate and install the bundle. winapp package takes several folders and stamps each slice's architecture from its .exe.",
+    "commands": [
+      "dotnet publish -c Release -r win-x64 -o out\\x64",
+      "dotnet publish -c Release -r win-arm64 -o out\\arm64",
+      "winapp package .\\out\\x64 .\\out\\arm64 --manifest .\\Package.appxmanifest --cert .\\certs\\rostr.pfx --cert-password <password>",
+      "winapp cert install .\\certs\\rostr.pfx --password <password>"
+    ]
+  },
+  "skill": "winapp-package",
+  "set": "tuning",
+  "cluster": "MSIX packaging",
+  "workspace": "C:\\src\\Rostr",
+  "timeoutMinutes": 25,
+  "checks": [
+    "bundle-built (required): a .msixbundle in dist\\ is signed by certs\\rostr.pfx and the signature matches its content",
+    "both-architectures (required): the bundle holds an x64 and an Arm64 package of the same version",
+    "native-programs (required): the program each package launches is built for that package's architecture (read from its PE header)",
+    "installed, installed-from-msix, installed-matches-msix, launches (required): the app from that bundle (same name and version) installs on this PC from the file and starts"
+  ],
+  "whyGoodTest": "Shipping one installer for x64 and Arm64 PCs is a common packaging job now that Arm64 laptops are mainstream. It takes two native builds, two packages with the same identity and different architecture stamps, a bundle, and a signature on the bundle. The tempting shortcut, one build labeled twice, installs and runs fine on the x64 test PC; only an Arm64 PC would notice it runs under emulation, and the checker catches it by reading each program's machine type. The company, certificate subject and password change on every run. The checks read the bundle and the installed app, so any tool chain passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and certificate subject",
+      "the certificate password"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.4746307Z",
+        "checkerHash": "sha256:cd8399951f722c1ba31f5a709d235c300de75e3b1c1599e9a15d10dddfd34aa9",
+        "notes": [
+          "Round 1 (flagged): a setup .exe that picks the native build would be rejected; only an MSIX bundle counts as the one installer file.",
+          "Author fixed after this review: bundle must be in dist\\; the installed app must match the bundle's name and version.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
+  }
+}

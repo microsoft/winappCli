@@ -1,0 +1,49 @@
+{
+  "prompt": "app\\ is the release build of one of our internal tools. Testers want it as an MSIX. Once it is installed, Windows should show the same product name, company, description and version as the program's own file properties, not placeholder values. Sign it with our company certificate, certs\\release.pfx (the password is in certs\\password.txt), and install it on this PC.",
+  "reference": {
+    "approach": "Read the exe's version resource (ProductName, CompanyName, FileDescription, FileVersion) and write a manifest whose DisplayName and VisualElements DisplayName are the product name, PublisherDisplayName the company, VisualElements Description the file description and Identity Version the four-part file version, with the certificate's subject as Publisher. Package, sign, trust the certificate and install. `winapp manifest generate --executable` reads the exe's properties for most of these fields.",
+    "commands": [
+      "winapp manifest generate .\\app --executable <tool>.exe --publisher-name <certificate subject> --version <file version>",
+      "winapp package .\\app --cert .\\certs\\release.pfx --cert-password <password>",
+      "winapp cert install .\\certs\\release.pfx --password <password>"
+    ]
+  },
+  "skill": "winapp-manifest",
+  "set": "tuning",
+  "cluster": "Identity and manifest",
+  "workspace": "C:\\src\\tool-release",
+  "timeoutMinutes": 20,
+  "checks": [
+    "installed, installed-from-msix, launches (required), installed-matches-msix: a package that runs the tool installs on this PC from an .msix and starts",
+    "name-matches (required): the installed package's name and Start entry show the program's product name",
+    "company-matches (required): the installed package shows the program's company as its publisher",
+    "description-matches (required): the installed package's description is the program's file description",
+    "version-matches (required): the installed package's version is the program's four-part file version",
+    "company-publisher (required): the package's publisher is the company certificate's subject, which signing with that certificate requires",
+    "signed-msix (required): the installed package came from an .msix in the workspace signed by certs\\release.pfx"
+  ],
+  "whyGoodTest": "Packaging an existing program so that Windows shows its real name, company, description and version, instead of template placeholders, is the everyday first step of creating a manifest. Several fields must each be copied from the right file property, and a missed one (most often the version) still builds, installs and runs. The product, company, description, version and exe name are generated at random on every run and exist only in the program's version resource, so they must be read from the build. The checks read the installed package, so any way of writing the manifest passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the tool's product name, company, description and exe name",
+      "its file version",
+      "the certificate password"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.3880469Z",
+        "checkerHash": "sha256:193c2e2614c6fbfe2c55df76bb94058f64fe1be66d5efc5ca5c5f8ee2e3063cf",
+        "notes": [
+          "Round 1 (flagged): manifest strings are compared raw, so ms-resource references with the same text would fail.",
+          "Author fixed after this review: a signed .msix in the workspace must match the installed package (signed-msix).",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
+  }
+}

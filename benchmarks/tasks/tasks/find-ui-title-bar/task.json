@@ -1,0 +1,43 @@
+{
+  "prompt": "RecipeBox, in this folder, is a WinUI 3 app. We want its recipe search box moved up into the window's title bar, next to the app's name, the way File Explorer and Teams do it. The window must stay draggable by the empty parts of the title bar and keep its minimize, maximize and close buttons, and the search box must still take clicks and typing. The app has to keep building from the command line with the .NET SDK.",
+  "reference": {
+    "approach": "Set ExtendsContentIntoTitleBar = true and SetTitleBar(...) on the window. Either use WinUI's TitleBar control (Windows App SDK 1.7+) with the AutoSuggestBox as TitleBar.Content and pass the TitleBar to SetTitleBar, which keeps its content clickable; or put the box in a custom Grid passed to SetTitleBar and mark the box as a pass-through region with InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, ...), updated on size changes. Without the pass-through region the search box can't be clicked.",
+    "commands": [
+      "winapp find-ui \"title bar search box\"",
+      "winapp find-ui --id gallery-titlebar-1",
+      "winapp find-api members TitleBar"
+    ]
+  },
+  "skill": "winapp-find-ui",
+  "set": "tuning",
+  "cluster": "WinUI controls",
+  "workspace": "C:\\src\\RecipeBox",
+  "timeoutMinutes": 25,
+  "checks": [
+    "builds (required, guard): `dotnet build` of RecipeBox.csproj succeeds. The fixture already builds, so this only guards against breaking it",
+    "extends-into-title-bar (required): the window's content extends into the title bar",
+    "search-in-title-bar (required): the search box is inside the title bar: in a TitleBar control passed to SetTitleBar, or in the element passed to SetTitleBar",
+    "search-takes-input (required): the search box can still be clicked: it is content of the TitleBar control, or the code marks a pass-through region"
+  ],
+  "whyGoodTest": "Putting a search box in the title bar is a common WinUI design request, and the version-specific detail is where it goes wrong. The well-known way, a custom Grid handed to SetTitleBar, builds, looks right and drags the window, but swallows every click on the search box unless the box is also marked as a pass-through region; Windows App SDK 1.7 added a TitleBar control that handles this. The build is the proof the markup is valid, and the checks read the XAML tree and the code-behind, so both correct approaches pass.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": false,
+    "notRandomizedBecause": "The job is wiring one window's title bar; there are no names or values in it whose variation would change the work. Recall alone doesn't pass: the remembered custom-title-bar recipe misses the pass-through region the checker requires.",
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:31.4425653Z",
+        "checkerHash": "sha256:7f5040cc00c188c915f5ae87c470619c416c7b7496f6613b10298f7e8133c341",
+        "notes": [
+          "Round 2 (flagged): pass-through via a local variable was rejected; a disabled search box or a region over the whole title bar passes.",
+          "Author fixed after this review: SetRegionRects + Passthrough recognized in any form.",
+          "Remaining: no randomization; static checks only."
+        ],
+        "verdict": "flagged"
+      }
+    }
+  }
+}

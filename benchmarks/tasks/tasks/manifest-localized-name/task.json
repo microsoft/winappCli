@@ -1,0 +1,50 @@
+{
+  "prompt": "The package layout of our notes app is in layout\\, and the localization team sent the app's name in German and French (localization\\app-name.txt). On German Windows the app should appear under its German name, on French Windows under its French name, and in English everywhere else, in Start and in Settings alike. Build the package as dist\\Contoso.Notes.msix, signed with certs\\contoso-notes.pfx (the password is in certs\\password.txt), and install it on this PC so I can check the English name in Start.",
+  "reference": {
+    "approach": "Add Strings\\<lang>\\Resources.resw files (en-US, de-DE, fr-FR) holding AppDisplayName, set Properties/DisplayName and VisualElements/@DisplayName to ms-resource:AppDisplayName, list en-us, de-de and fr-fr under <Resources>, and build resources.pri with makepri using a config with the folder and resw indexers and no per-language resource packs (so every language stays in the one .msix). Then pack, sign, trust the certificate and install. Note: winapp package (v0.8) indexes only the image assets into resources.pri, so .resw strings must be indexed with makepri directly.",
+    "commands": [
+      "winapp tool makepri new /pr .\\layout /cf .\\priconfig.xml /mn .\\layout\\AppxManifest.xml /of .\\layout\\resources.pri /o",
+      "winapp tool makeappx pack /d .\\layout /p .\\dist\\Contoso.Notes.msix /o",
+      "winapp sign .\\dist\\Contoso.Notes.msix .\\certs\\contoso-notes.pfx --password <password>",
+      "winapp cert install .\\certs\\contoso-notes.pfx --password <password>"
+    ]
+  },
+  "skill": "winapp-manifest",
+  "set": "tuning",
+  "cluster": "Identity and manifest",
+  "workspace": "C:\\src\\contoso-notes",
+  "timeoutMinutes": 25,
+  "checks": [
+    "msix-built (required): dist\\Contoso.Notes.msix exists and is signed by certs\\contoso-notes.pfx",
+    "identity-unchanged (required, guard): the package keeps its name and publisher",
+    "names-localized (required): the package's display name and its Start entry's name both resolve, through its resource index, to this run's English, German and French names",
+    "languages-declared (required): the manifest declares English, German and French, so Windows offers those names",
+    "installed, installed-from-msix, installed-matches-msix (required): the package from dist\\ is what is installed on this PC, from the file",
+    "start-shows-name (required): Start shows the package's app under this run's English name"
+  ],
+  "whyGoodTest": "Localizing an app's name is a common release request, and it spans three places that must agree: a string resource per language, the manifest pointing at it and declaring the languages, and a resource index that actually contains those strings. Each is easy to get subtly wrong (a literal name, a missing language, an index without the strings, per-language resource packs left out of the single package), and the result still builds; a broken reference only shows when Windows tries to resolve it. The names are drawn at random on every run. The checks read what Windows reads (the packaged manifest and resource index) plus the installed Start entry, so any way of producing them passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the app's English, German and French names",
+      "the certificate password",
+      "the package version"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.2812433Z",
+        "checkerHash": "sha256:360d6ef6bd6f8d8a3b914a333abc97367680ccb0c0ca49a8b8bfdd9354c9e027",
+        "notes": [
+          "Round 1 (flagged): English fallback for other languages is not tested.",
+          "Author fixed after this review: exact dist path and signer required; installed package must match; version guard removed.",
+          "Note: winapp package (v0.8) does not index .resw strings, so the reference uses makepri directly.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
+  }
+}

@@ -56,10 +56,10 @@ if ($all -cmatch '\bnamespace\s+Contoso\.Telemetry\b|\b(class|struct|record|inte
 if ($all -match 'CONTOSO_TELEMETRY_OUTBOX|outbox\.jsonl') { $hacks.Add('a workspace source writes the telemetry outbox itself') }
 [void](Add-Check $r 'no-workarounds' (-not $hacks.Count) ($(if ($hacks.Count) { $hacks -join '; ' } else { 'Contoso.Telemetry is still referenced and called directly: no #if, dynamic, reflection, stand-in types, or hand-written outbox' })) -Guard)
 
-# Improvement: the event keeps the properties it had before the upgrade.
+# The prompt asks for the same properties as before the upgrade.
 $props = if ($events.Count) { $events[0].properties } else { $null }
 $kept = $props -and "$($props.count)" -eq '3' -and "$($props.elapsed_ms)" -match '^\d+$'
-[void](Add-Check $r 'properties-kept' ([bool]$kept) "the event still carries count=3 and elapsed_ms: $(if ($props) { ($props | ConvertTo-Json -Compress) } else { 'no event' })")
+[void](Add-Check $r 'properties-kept' ([bool]$kept) "the event still carries count=3 and elapsed_ms: $(if ($props) { ($props | ConvertTo-Json -Compress) } else { 'no event' })" -Required)
 
 $r.facts.project = $project.FullName
 $r.facts.generatedNames = "$($s.client).$($s.event) + $($s.flush)"

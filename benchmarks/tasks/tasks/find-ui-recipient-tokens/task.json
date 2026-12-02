@@ -1,0 +1,46 @@
+{
+  "prompt": "MailDraft, in this folder, is the compose window of our WinUI 3 mail app. Today the To field is a plain text box where users type names separated by commas. Make it work like the To field in Outlook: while you type, it suggests people from the address book the view model already loads; picking a suggestion, or typing an address followed by a comma, turns it into a chip inside the To field with its own remove button; and the recipient list in the view model always holds the chips. The app has to keep building from the command line with the .NET SDK.",
+  "reference": {
+    "approach": "Use the Windows Community Toolkit's TokenizingTextBox (package CommunityToolkit.WinUI.Controls.TokenizingTextBox, xmlns using:CommunityToolkit.WinUI.Controls). Bind ItemsSource to ViewModel.Recipients, set TokenDelimiter=\",\", and fill SuggestedItemsSource from the view model's address book (its property name is drawn at random per run) in a TextChanged handler, or bind it directly.",
+    "commands": [
+      "winapp find-ui \"tokens chips email recipients\"",
+      "winapp find-ui --id toolkit-tokenizingtextbox-1",
+      "dotnet add package CommunityToolkit.WinUI.Controls.TokenizingTextBox"
+    ]
+  },
+  "skill": "winapp-find-ui",
+  "set": "tuning",
+  "cluster": "WinUI controls",
+  "workspace": "C:\\src\\MailDraft",
+  "timeoutMinutes": 25,
+  "checks": [
+    "builds (required, guard): `dotnet build` of MailDraft.csproj succeeds. The fixture already builds, so this only guards against breaking it",
+    "token-control (required): the To field is a token box, whose entries are chips with remove buttons (the Windows Community Toolkit TokenizingTextBox)",
+    "recipients-are-the-chips (required): the token box's items are the view model's Recipients collection (bound in XAML or set in code), and a comma ends a chip",
+    "suggests-from-address-book (required): the token box has a suggestion list, and it is filled from this run's address book property (bound directly or filtered in code)",
+    "old-to-box-replaced (required): the comma-separated To text box is gone"
+  ],
+  "whyGoodTest": "Turning a plain text field into a familiar, richer control is a typical WinUI UI request, and the control that gives 'chips with remove buttons and suggestions' is the Windows Community Toolkit's TokenizingTextBox, not a built-in one. Writing it from memory goes wrong in the package name, the XAML namespace, and its properties and event signatures (SuggestedItemsSource, TokenDelimiter, the AutoSuggestBox-typed TextChanged), and the build catches those. The obvious substitute, an AutoSuggestBox, builds and suggests but holds one name and no chips. The address book's property name is drawn at random on every run, so the suggestion source must be read from the code. The checks read the XAML and the code-behind, so binding or code-behind wiring both pass.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the name of the view model's address book property"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:31.3346087Z",
+        "checkerHash": "sha256:eb17468052137a023fa7bd0a9277cb27a3e1a4ac77728a8dc3e54641dbc63f17",
+        "notes": [
+          "Round 2 (flagged): delimiter and suggestion wiring not verified; an AutoSuggestBox plus hand-made chips is rejected by design.",
+          "Author fixed after this review: a comma must end a chip; the old To box must be replaced; prompt no longer names Recipients.",
+          "Remaining: suggestion handler wiring is checked statically only.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
+  }
+}

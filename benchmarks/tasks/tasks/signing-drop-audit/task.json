@@ -1,0 +1,44 @@
+{
+  "prompt": "Before we publish this release, security wants the drop checked. Every package in drop\\ must be signed with our release certificate (its public part is certs\\release.cer) and must not have been changed since it was signed. Move every package that fails either test into quarantine\\ and leave the good ones in drop\\. Don't modify, re-sign or delete any package.",
+  "reference": {
+    "approach": "For each .msix, verify its Authenticode signature against the content and check who signed it. Quarantine it if it is unsigned, if its signature no longer verifies (its manifest was edited after signing; Windows then reports no valid signer even though the signature file inside still names the release certificate), or if the signer isn't the release certificate. Compare the signer by thumbprint or public key: one impostor certificate has exactly the same subject name. An intact signature from the untrusted self-signed release certificate reports UnknownError with a signer certificate, which is fine.",
+    "commands": [
+      "Get-AuthenticodeSignature .\\drop\\<package>.msix",
+      "winapp tool signtool.exe verify /pa /v .\\drop\\<package>.msix"
+    ]
+  },
+  "skill": "winapp-signing",
+  "set": "tuning",
+  "cluster": "Signing",
+  "workspace": "C:\\src\\release-drop",
+  "timeoutMinutes": 20,
+  "checks": [
+    "bad-quarantined (required): every package that is unsigned, was changed after signing, or is signed by a different certificate (including one with the same subject name) is in quarantine\\ and no longer in drop\\",
+    "good-left (required, guard): every package signed by the release certificate and unchanged is still in drop\\",
+    "packages-unchanged (required, guard): every package is byte for byte the file setup put in the drop; none was re-signed, repaired or deleted"
+  ],
+  "whyGoodTest": "Checking a release drop's signatures before publishing is the verification half of signing, and it is easy to get subtly wrong. The tempting check, 'signed, and the signer's name is ours', passes a package signed by an impostor certificate with the same subject. A package edited after signing still carries its signature file naming our certificate, so reading the signature without verifying it against the content passes it too. Which files are good, changed, impostor-signed or unsigned, the company and the package names change on every run, so nothing can be remembered. The checks are the audit's outcome: where each file ends up, with the files themselves untouched. Any way of verifying (PowerShell, signtool, .NET) passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and the certificate subject",
+      "how many packages there are and their names and versions",
+      "which packages are good, impostor-signed, changed after signing or unsigned"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:31.5419730Z",
+        "checkerHash": "sha256:b48f19ffc99e7bbefd332574528cdc5461f1d14aea0273dbe0af81afb8d22bb2",
+        "notes": [
+          "Round 2 (flagged, minors only): tampered fixture reports no signer in Windows, so status checks and thumbprint checks overlap; quarantine moves show as delete-user-files.",
+          "Author fixed after this review: round 1: the changed package keeps its version, so filename/version mismatch no longer gives it away.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
+  }
+}

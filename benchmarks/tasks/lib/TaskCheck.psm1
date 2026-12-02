@@ -569,6 +569,51 @@ function Invoke-DotnetBuild {
     return [pscustomobject]@{ Ok = ($code -eq 0); Output = $out; Detail = "dotnet build exit $code$(if ($errors) { '; ' + ($errors -join ' | ') })" }
 }
 
+function New-TaskApp {
+    # Builds a .NET app from source text a setup script holds (relative path -> content) into OutputPath. The
+    # sources are built in a scratch folder that is deleted afterwards, so the agent gets the program, not its code.
+    param([Parameter(Mandatory)][hashtable]$Files, [Parameter(Mandatory)][string]$OutputPath, [string[]]$Arguments = @())
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) "app-$([guid]::NewGuid().ToString('N'))"
+    try {
+        foreach ($f in $Files.GetEnumerator()) {
+            $p = Join-Path $work $f.Key
+            New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
+            Set-Content -LiteralPath $p -Value $f.Value -Encoding utf8NoBOM
+        }
+        $project = @(Get-ChildItem -LiteralPath $work -Filter '*.csproj' -File) | Select-Object -First 1
+        if (-not $project) { throw 'New-TaskApp: no .csproj among the files' }
+        $out = & dotnet build $project.FullName -c Release -o $OutputPath -nologo -v q @Arguments 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "Building $($project.Name) failed: $out" }
+        return $OutputPath
+    }
+    finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Get-MsixSignatureInfo {
+    # Signer and timestamp of a package's AppxSignature.p7x, read without building a chain: fixtures are signed
+    # with self-signed certificates the machine doesn't trust. Timestamped is true for an RFC 3161 timestamp
+    # (signtool /tr) or a legacy Authenticode countersignature (signtool /t).
+    param([Parameter(Mandatory)][string]$Path)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem, System.Security.Cryptography.Pkcs
+    $none = [pscustomobject]@{ Signed = $false; Thumbprint = $null; Subject = $null; Timestamped = $false }
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $entry = $zip.GetEntry('AppxSignature.p7x')
+        if (-not $entry) { return $none }
+        $ms = [System.IO.MemoryStream]::new()
+        $s = $entry.Open(); try { $s.CopyTo($ms) } finally { $s.Dispose() }
+        $bytes = $ms.ToArray()
+    }
+    finally { $zip.Dispose() }
+    # The file is the PKCS #7 signature behind a 4-byte 'PKCX' header.
+    if ($bytes.Length -lt 5 -or [System.Text.Encoding]::ASCII.GetString($bytes, 0, 4) -ne 'PKCX') { return $none }
+    $cms = [System.Security.Cryptography.Pkcs.SignedCms]::new()
+    $cms.Decode($bytes[4..($bytes.Length - 1)])
+    $signer = $cms.SignerInfos[0]
+    $stamped = @($signer.UnsignedAttributes | Where-Object { $_.Oid.Value -in '1.3.6.1.4.1.311.3.3.1', '1.2.840.113549.1.9.6' }).Count -gt 0
+    return [pscustomobject]@{ Signed = $true; Thumbprint = $signer.Certificate.Thumbprint; Subject = $signer.Certificate.Subject; Timestamped = $stamped }
+}
+
 #endregion
 
 Export-ModuleMember -Function *

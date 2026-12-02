@@ -228,3 +228,57 @@ Describe 'Generated-fixture helpers' {
         { Read-TaskState (Join-Path $TestDrive 'missing.json') } | Should -Throw '*setup.ps1 did not run*'
     }
 }
+
+Describe 'Get-MsixSignatureInfo' {
+    BeforeAll {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem, System.Security.Cryptography.Pkcs
+        function New-SignedZip([string]$Name, [switch]$Timestamp, [switch]$Unsigned) {
+            $dir = Join-Path $TestDrive "$Name-layout"
+            New-Item -ItemType Directory $dir -Force | Out-Null
+            Set-Content (Join-Path $dir 'AppxManifest.xml') '<Package />'
+            if (-not $Unsigned) {
+                $key = [System.Security.Cryptography.RSA]::Create(2048)
+                $req = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=Fabrikam Test', $key, 'SHA256', [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+                $cert = $req.CreateSelfSigned((Get-Date).AddDays(-1), (Get-Date).AddDays(30))
+                $cms = [System.Security.Cryptography.Pkcs.SignedCms]::new([System.Security.Cryptography.Pkcs.ContentInfo]::new([byte[]](1, 2, 3)))
+                $signer = [System.Security.Cryptography.Pkcs.CmsSigner]::new($cert)
+                $cms.ComputeSignature($signer)
+                if ($Timestamp) {
+                    $attr = [System.Security.Cryptography.AsnEncodedData]::new('1.3.6.1.4.1.311.3.3.1', [byte[]](0x05, 0x00))
+                    $cms.SignerInfos[0].AddUnsignedAttribute($attr)
+                }
+                [System.IO.File]::WriteAllBytes((Join-Path $dir 'AppxSignature.p7x'), [byte[]]([System.Text.Encoding]::ASCII.GetBytes('PKCX') + $cms.Encode()))
+                $script:lastThumbprint = $cert.Thumbprint
+            }
+            $zip = Join-Path $TestDrive "$Name.msix"
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($dir, $zip)
+            return $zip
+        }
+    }
+    It 'reads the signer without trusting it, and tells a timestamped signature from a plain one' {
+        $plain = Get-MsixSignatureInfo (New-SignedZip 'plain')
+        $plain.Signed | Should -BeTrue
+        $plain.Thumbprint | Should -Be $script:lastThumbprint
+        $plain.Subject | Should -Be 'CN=Fabrikam Test'
+        $plain.Timestamped | Should -BeFalse
+        (Get-MsixSignatureInfo (New-SignedZip 'stamped' -Timestamp)).Timestamped | Should -BeTrue
+    }
+    It 'reports an unsigned package as unsigned' {
+        (Get-MsixSignatureInfo (New-SignedZip 'none' -Unsigned)).Signed | Should -BeFalse
+    }
+}
+
+Describe 'New-TaskApp' {
+    It 'builds the program and leaves none of its source behind' {
+        $out = Join-Path $TestDrive 'app-out'
+        $files = @{
+            'Probe.csproj' = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
+            'src\Program.cs' = 'System.Console.WriteLine("probe-ok");'
+        }
+        $before = @(Get-ChildItem ([System.IO.Path]::GetTempPath()) -Directory -Filter 'app-*' | ForEach-Object FullName)
+        New-TaskApp -Files $files -OutputPath $out | Should -Be $out
+        (& (Join-Path $out 'Probe.exe')) | Should -Be 'probe-ok'
+        @(Get-ChildItem ([System.IO.Path]::GetTempPath()) -Directory -Filter 'app-*' | Where-Object FullName -notin $before) | Should -BeNullOrEmpty
+        @(Get-ChildItem $out -Recurse -Filter '*.cs') | Should -BeNullOrEmpty
+    }
+}
