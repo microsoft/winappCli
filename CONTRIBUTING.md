@@ -115,14 +115,14 @@ Maintainers merge approved PRs with a squash merge.
 
 Reviewers may ask questions or request changes. Reply to each comment, either with a fix or with a short explanation of why you disagree.
 
-When a maintainer is waiting on you, for review changes or a signed CLA, they add the `needs-author-response` label. A bot then applies the same timeline used for issues:
+When we're waiting on you, the PR gets the `needs-author-response` label. A bot adds it when your CLA is unsigned or a reviewer has replied in a review thread you haven't answered. Maintainers can also add it themselves. Then the bot applies the same timeline used for issues:
 
 | Days with no activity after the label is added | What happens |
 |---|---|
 | 14 | The bot adds the `stale` label and posts a warning. |
 | 21 | The bot closes the PR. |
 
-Any comment or push resets the clock and removes both labels. If a closed PR is still relevant, reopen it after you've addressed the feedback.
+The label is removed once you comment, reply in the review threads, or push a commit, unless your CLA is still unsigned. If a closed PR is still relevant, reopen it after you've addressed the feedback.
 
 ## Thank you
 

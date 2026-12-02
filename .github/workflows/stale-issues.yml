@@ -1,18 +1,28 @@
 name: Close stale issues and PRs
 
+# Event triggers run with the base repo's code and token; PR code is never checked out.
+# Review-thread replies from forks get a read-only token, so the daily run picks those up.
 on:
   schedule:
     - cron: '0 0 * * *'  # Run daily at midnight UTC
   workflow_dispatch:     # Allow manual trigger for testing
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [synchronize]
 
 permissions:
   contents: read
 
 jobs:
-  # Unsigned-CLA PRs from external contributors get needs-author-response,
-  # so the stale job below closes them on the same schedule as other PRs.
-  label-unsigned-cla:
+  # Adds or removes needs-author-response on PRs; the stale job below
+  # closes labeled PRs on the same schedule as issues.
+  label-needs-author:
+    if: ${{ github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.type != 'Bot') }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: label-needs-author-${{ github.event.pull_request.number || github.event.issue.number || 'all' }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: write
@@ -25,16 +35,17 @@ jobs:
           sparse-checkout: .github/scripts
           persist-credentials: false
 
-      - name: Label PRs with an unsigned CLA
+      - name: Sync needs-author-response labels
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const run = require('./.github/scripts/label-unsigned-cla.js');
-            await run({ github, context, core });
+            const run = require('./.github/scripts/label-needs-author.js');
+            const prNumber = context.payload.pull_request?.number ?? context.payload.issue?.number;
+            await run({ github, context, core, prNumber });
 
   stale:
-    needs: label-unsigned-cla
-    if: ${{ !cancelled() }}
+    needs: label-needs-author
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
