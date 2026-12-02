@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 const PR_FIELDS = [
     "number", "title", "url", "author", "isDraft", "additions", "deletions", "changedFiles",
     "reviewDecision", "mergeStateStatus", "mergeable", "statusCheckRollup", "latestReviews",
-    "reviewRequests", "labels", "updatedAt", "createdAt", "autoMergeRequest", "baseRefName", "body", "headRefOid",
+    "reviewRequests", "labels", "updatedAt", "createdAt", "autoMergeRequest", "baseRefName", "body", "headRefOid", "headRefName",
 ].join(",");
 
 export class GhError extends Error {

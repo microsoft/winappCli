@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "PR board on GitHub",
+  "version": "0.1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4GZuha5OHT14p6txmpwoaVGYYh73wjVjhIX2JHITMOuPUzLEZrgxMB2YMUU0m+mGIXqoimtfqwQl4eE+kMrRdp78YKa7XVwYsNMP84+K5tlACR1QwExo7fuEKVJDSIt/7hyg/cNXlitPuRAk/1g1RT0lQH7L6scO3vcbqWLSY9gorpXJqBn9JFUbdlpVf9lSWOGS1jX7n+ZF7tSXeSYAmIjhmQNTSLAwChgw9llMEzmY/n7T1izkU0ikPdaEMW76ulvr2iLudLe0kLEJu5crZMpxShZQDSNj/FlUpU6DkWLfU33Rw1NLszrpjdr5oa0zIYWSj83QyR/cnJVH1xjdowIDAQAB",
+  "description": "Shows your local PR board next to GitHub pull requests and issues.",
+  "permissions": [
+    "nativeMessaging",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "matches": [
+        "https://github.com/*"
+      ]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "panel.html"
+      ],
+      "matches": [
+        "https://github.com/*"
+      ]
+    }
+  ]
+}

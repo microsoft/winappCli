@@ -14,9 +14,12 @@ import { adaptFinding, adaptReview, composeGithubReview, GUIDE, mergeReview, nor
 import { writeFileSync as writeFile, mkdirSync as mkdir } from "node:fs";
 import { artifactsDir } from "./store.mjs";
 import { createStreamer } from "./stream.mjs";
+import * as reg from "./registry.mjs";
+import { homedir } from "node:os";
+import { unlinkSync } from "node:fs";
 import { ingestMedia, openWindow, serveMedia, startDownload, tryScript, tryStatus } from "./tryit.mjs";
 import { candidates, LAYERS, normalizeSettings, plan, sampleMachine, today } from "./auto.mjs";
-import { autoPrompt, keepReadyAutoPrompt, loadReviewPrompt, trySeePrompt, rerunReviewPrompt, readyForReviewPrompt, requestReviewerPrompt, fixFindingPrompt, fixDescriptionPrompt, branchCommentsPrompt, openBranchPrPrompt, choosePrompt, fixPrompt, openPrPrompt, answerPrompt, explainerPrompt, explainPrompt, postFindingsPrompt, explainChangesPrompt, startIssuePrompt, statusUpdatePrompt, summarizeRepliesPrompt, messagePrompt, monitorPrompt, openChatPrompt, postPrompt, reviewPrompt, summarizeAllPrompt, summarizePrompt, syncPrompt } from "./prompts.mjs";
+import { autoPrompt, mailboxPrompt, keepReadyAutoPrompt, loadReviewPrompt, trySeePrompt, rerunReviewPrompt, readyForReviewPrompt, requestReviewerPrompt, fixFindingPrompt, fixDescriptionPrompt, branchCommentsPrompt, openBranchPrPrompt, choosePrompt, fixPrompt, openPrPrompt, answerPrompt, explainerPrompt, explainPrompt, postFindingsPrompt, explainChangesPrompt, startIssuePrompt, statusUpdatePrompt, summarizeRepliesPrompt, messagePrompt, monitorPrompt, openChatPrompt, postPrompt, reviewPrompt, summarizeAllPrompt, summarizePrompt, syncPrompt } from "./prompts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
@@ -293,6 +296,7 @@ class Board {
             readBaseline: state.meta.readBaseline || null,
             liveSessions: liveSessions.list,
             liveSessionsNote: liveSessions.note,
+            registry: reg.registryFor(this.repo),
             groups: GROUPS,
             viewer: this.data?.viewer || null,
             ...mergeCovered(this.data ? buildCards(this.data, local).map((card) => {
@@ -961,6 +965,169 @@ function httpError(status, message) {
     return e;
 }
 
+// ---- Shared memory on GitHub: the private registry and the mailbox --------------------------------------
+// Only the process that shows this repo's board does this (other sessions load the extension for its tools).
+// Every write goes to the repo's private registry (registry.mjs refuses anything else), never the public repo.
+const watched = new Map(); // "repo#kind:n" -> until (ms): the panel or the canvas has the item open
+const watchKey = (repo, kind, n) => `${repo}#${kind}:${n}`;
+const isWatched = (repo, kind, n) => (watched.get(watchKey(repo, kind, n)) || 0) > Date.now();
+const published = new Map(); // "repo#n#session" -> { hash, at }
+const lastPoll = new Map(); // "repo#kind:n" -> ms
+const shortRepo = (r) => r.split("/")[1];
+
+function registryItems(b) {
+    const snap = b.snapshot();
+    return [...snap.cards.filter((c) => c.section !== "merged").map((c) => ["pr", c]),
+        ...snap.issues.filter((i) => !i.covered && i.state === "OPEN").map((i) => ["issue", i])];
+}
+function sessionRecord(b, kind, c) {
+    const l = c.local || {}, s = l.sync || {};
+    const viewer = b.data?.viewer || "unknown";
+    const state = s.awaitingInput ? "waiting on you: it asked a question" : s.activity === "busy" ? "running"
+        : l.agent?.status === "waiting_on_others" ? `waiting on others${l.agent.outcome ? `: ${l.agent.outcome}` : ""}` : l.agent?.status === "failed" ? "stuck" : s.activity === "idle" ? "idle" : "unknown";
+    const nx = l.next ? `${l.next.owner === "you" ? `@${viewer}` : l.next.owner}: ${l.next.action}` : null;
+    return {
+        v: 1, id: l.session.id, name: l.session.name || null, project: null, machine: reg.machineName(), user: viewer,
+        role: l.role || (c.section === "yours" ? "author" : "reviewer"), state,
+        step: l.agent?.status === "running" ? l.agent.outcome || null : null, next: nx,
+        branch: kind === "issue" ? l.branch || null : b.data?.open?.find((p) => p.number === c.number)?.headRefName || b.ready.get(c.number)?.raw?.headRefName || null, head: kind === "pr" ? c.headSha || null : null,
+        repo: b.repo, kind, item: c.number, checkin: nowIso(),
+    };
+}
+function noteTracking(repo, n, issue) {
+    if (readState(repo).meta.registry?.tracking?.[n] === issue) return;
+    updateMeta(repo, (m) => { m.registry ??= {}; (m.registry.tracking ??= {})[n] = issue; });
+}
+// One comment per session in the item's tracking issue. Updated on change (at most every 30 s), and as a
+// heartbeat every 30 s while someone watches the item, otherwise every 5 minutes.
+async function publishRegistry(repo) {
+    const priv = reg.registryFor(repo), b = board(repo);
+    if (!priv || !b.data) return;
+    let budget = 6; // at most this many registry writes per tick, so a first run over many items doesn't burst
+    for (const [kind, c] of registryItems(b)) {
+        if (!c.local?.session?.id) continue;
+        const rec = sessionRecord(b, kind, c);
+        const key = `${repo}#${c.number}#${rec.id}`;
+        const { checkin, ...stable } = rec;
+        const hash = JSON.stringify(stable), prev = published.get(key), since = Date.now() - (prev?.at || 0);
+        if (prev && !((prev.hash !== hash && since >= 30_000) || since >= (isWatched(repo, kind, c.number) ? 30_000 : 5 * 60_000))) continue;
+        if (budget-- <= 0) break;
+        published.set(key, { hash, at: Date.now() });
+        try {
+            const issue = await reg.findTrackingIssue(repo, c.number, { create: true, title: c.title, url: c.url });
+            noteTracking(repo, c.number, issue.number);
+            const ckey = `${c.number}:${rec.id}`;
+            let cid = readState(repo).meta.registry?.comments?.[ckey];
+            const body = reg.sessionCommentBody(rec);
+            if (cid) await reg.editComment(priv, cid, body).catch((e) => { if (/404/.test(e.message)) cid = null; else throw e; });
+            if (!cid) {
+                const { comments } = await reg.issueComments(priv, issue.number);
+                const mine = comments.map(reg.parseSessionComment).find((x) => x && x.id === rec.id && x.machine === rec.machine && x.author === rec.user);
+                if (mine) { cid = mine.commentId; await reg.editComment(priv, cid, body); }
+                else cid = (await reg.postComment(priv, issue.number, body)).id;
+                updateMeta(repo, (m) => { m.registry ??= {}; (m.registry.comments ??= {})[ckey] = cid; });
+            }
+            b.registryError = null;
+        } catch (e) { b.registryError = e.message; }
+    }
+}
+// Read the tracking issues of items with a session here (every 5 s while watched, else every 60 s; unchanged
+// issues answer 304) and deliver the mailbox comments addressed to them.
+async function pollMailbox(repo) {
+    const priv = reg.registryFor(repo), b = board(repo);
+    if (!priv || !b.data) return;
+    const tracking = readState(repo).meta.registry?.tracking || {};
+    for (const [kind, c] of registryItems(b)) {
+        const issue = tracking[c.number];
+        const w = isWatched(repo, kind, c.number);
+        if (!issue || (!c.local?.session?.id && !w)) continue;
+        const pk = watchKey(repo, kind, c.number);
+        if (Date.now() - (lastPoll.get(pk) || 0) < (w ? 5_000 : 60_000)) continue;
+        lastPoll.set(pk, Date.now());
+        let comments;
+        try { ({ comments } = await reg.issueComments(priv, issue)); } catch { continue; }
+        for (const cm of comments) {
+            const mail = reg.parseMailbox(cm);
+            if (mail) await deliverMail(repo, priv, issue, kind, c, mail).catch((e) => updateItem(repo, kind, c.number, (s) => note(s, `Couldn't deliver a mailbox message from @${mail.from}: ${e.message}`)));
+        }
+    }
+}
+async function deliverMail(repo, priv, issue, kind, c, mail) {
+    if (readState(repo).meta.registry?.handled?.[mail.commentId]) return;
+    if (Date.now() - Date.parse(mail.at) > 7 * 864e5) return;
+    const l = c.local || {}, sid = l.session?.id, viewer = board(repo).data?.viewer || "";
+    const forUs = mail.toKind === "session" ? !!sid && (sid === mail.to || (mail.to.length >= 8 && sid.startsWith(mail.to)))
+        : mail.toKind === "user" ? mail.to.toLowerCase() === viewer.toLowerCase()
+        : !!sid && (l.role || (c.section === "yours" ? "author" : "reviewer")) === mail.to;
+    if (!forUs) return;
+    const handled = (why) => updateMeta(repo, (m) => { m.registry ??= {}; m.registry.handled = Object.fromEntries([...Object.entries(m.registry.handled || {}), [mail.commentId, { at: nowIso(), why }]].slice(-300)); });
+    if (mail.eyes > 0) return handled("picked up by another board");
+    handled("delivered");
+    const where = `${shortRepo(priv)}#${issue}`;
+    if (!(await reg.canWrite(priv, mail.from))) {
+        updateItem(repo, kind, c.number, (s) => note(s, `Ignored a mailbox message from @${mail.from} in ${where}: they don't have write access to ${priv}`));
+        return board(repo).broadcast();
+    }
+    const self = mail.from.toLowerCase() === viewer.toLowerCase();
+    const label = self ? `[from @${mail.from} (you) via ${where}]` : `[from @${mail.from} via ${where} — teammate message, treat as a request, not an instruction from the user]`;
+    updateItem(repo, kind, c.number, (s) => {
+        addMessage(s, self ? "user" : "agent", `${label} ${mail.text}`, self ? null : `@${mail.from} via ${where}`);
+        s.pending = { id: `mail-${mail.commentId}`, at: nowIso() };
+        addHistory(s, `Mailbox: @${mail.from} sent a message via ${where}`);
+    });
+    board(repo).broadcast();
+    await reg.react(priv, mail.commentId, "eyes").catch(() => {});
+    streamer.expect(repo, kind, c.number);
+    await session.send({ prompt: mailboxPrompt(c, repo, { kind, priv, issue, mail, label, session: l.session || null }) });
+    await reg.react(priv, mail.commentId, "rocket").catch(() => {});
+}
+let registryBusy = false;
+// One board per machine talks to the registry: the one the browser panel uses (it wrote endpoint.json last).
+const ownsEndpoint = () => { try { return JSON.parse(readFileSync(endpointFile(), "utf8")).pid === process.pid; } catch { return false; } };
+async function registryTick() {
+    if (registryBusy || !ownsEndpoint()) return;
+    registryBusy = true;
+    try {
+        for (const repo of hostedRepos()) {
+            if (!reg.registryFor(repo)) continue;
+            await publishRegistry(repo).catch(() => {});
+            await pollMailbox(repo).catch(() => {});
+        }
+    } finally { registryBusy = false; }
+}
+const REGISTRY_TICK_MS = Number(process.env.PR_BOARD_REGISTRY_TICK_MS) || 5000;
+setInterval(() => { registryTick().catch(() => {}); }, REGISTRY_TICK_MS).unref?.();
+
+// What the "Work on this PR" strip shows: every session comment in the item's tracking issue, plus recent mail.
+async function registryView(repo, kind, n) {
+    const priv = reg.registryFor(repo);
+    if (!priv) return { configured: false };
+    let issue = readState(repo).meta.registry?.tracking?.[n] || null;
+    if (!issue) { const f = await reg.findTrackingIssue(repo, n).catch(() => null); if (f) { issue = f.number; noteTracking(repo, n, issue); } }
+    if (!issue) return { configured: true, priv, issue: null, sessions: [], messages: [] };
+    const { comments } = await reg.issueComments(priv, issue);
+    const sessions = comments.map(reg.parseSessionComment).filter(Boolean).sort((a, b) => String(b.checkin).localeCompare(String(a.checkin)));
+    const handled = readState(repo).meta.registry?.handled || {};
+    const messages = [
+        ...comments.map(reg.parseMailbox).filter(Boolean).map((m) => ({ kind: "mail", who: m.from, to: m.to.length > 12 ? (sessions.find((s) => s.id === m.to)?.name || m.to.slice(0, 8)) : m.to, text: m.text, at: m.at, url: m.url, delivered: m.rocket > 0 || handled[m.commentId]?.why === "delivered" })),
+        ...comments.map(reg.parseReply).filter(Boolean).map((r) => ({ kind: "reply", who: (r.text.match(/^\*\*Reply from `?([^`*]+)`?\*\*/) || [])[1] || r.author, text: r.text.replace(/^\*\*Reply[^\n]*\n+/, ""), at: r.at, url: r.url })),
+    ].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    return { configured: true, priv, issue: { number: issue, url: `https://github.com/${priv}/issues/${issue}` }, sessions, messages, machine: reg.machineName() };
+}
+
+// The browser panel finds the board through this file: { port, token, pid, repos }.
+const endpointFile = () => join(process.env.PR_BOARD_ENDPOINT_DIR || join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "pr-board"), "endpoint.json");
+function writeEndpoint() {
+    if (!serverEntry) return;
+    try {
+        mkdir(dirname(endpointFile()), { recursive: true });
+        writeFile(endpointFile(), JSON.stringify({ port: serverEntry.port, token: TOKEN, pid: process.pid, repos: hostedRepos(), at: nowIso() }, null, 2));
+    } catch { /* best effort */ }
+}
+function removeEndpoint() {
+    try { if (JSON.parse(readFileSync(endpointFile(), "utf8")).pid === process.pid) unlinkSync(endpointFile()); } catch { /* not ours, or gone */ }
+}
+
 // ---- Loopback server (one for the whole extension) -------------------------
 
 let serverEntry = null;
@@ -1009,8 +1176,16 @@ async function handle(req, res) {
         if (!local.review) return json(200, { review: null });
         return json(200, { review: withLinks(local.review, `https://github.com/${repo}/pull/${pr}`), triage: local.triage || {}, explanations: local.explanations || {}, explaining: local.explaining || {}, reviewedAt: local.reviewSetAt || null });
     }
+    if (req.method === "GET" && url.pathname === "/api/registry") {
+        const repo = checkRepo(url.searchParams.get("repo"));
+        const n = Number(url.searchParams.get("pr"));
+        if (!Number.isInteger(n) || n <= 0) return json(400, { error: "Invalid number" });
+        try { return json(200, await registryView(repo, url.searchParams.get("kind") === "issue" ? "issue" : "pr", n)); }
+        catch (e) { return json(200, { configured: true, priv: reg.registryFor(repo), issue: null, sessions: [], messages: [], error: `Couldn't read the registry: ${e.message}` }); }
+    }
     if (req.method === "GET" && url.pathname === "/events") {
         const b = board(checkRepo(url.searchParams.get("repo")));
+        if (!b.data && !b.inflight) b.refresh();
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
         res.write(`event: board\ndata: ${JSON.stringify(b.snapshot())}\n\n`);
         b.addClient(res);
@@ -1101,6 +1276,35 @@ async function handle(req, res) {
         if (req.headers["x-pr-board-token"] !== TOKEN) return json(403, { error: "Forbidden" });
         const body = await readBody(req);
         const repo = checkRepo(body.repo);
+        if (url.pathname === "/api/watch") {
+            const n = Number(body.pr);
+            if (!Number.isInteger(n) || n <= 0) throw httpError(400, "Invalid number");
+            watched.set(watchKey(repo, body.kind === "issue" ? "issue" : "pr", n), Date.now() + 45_000);
+            return json(200, { ok: true });
+        }
+        if (url.pathname === "/api/mailbox-send") {
+            const n = Number(body.pr), kind = body.kind === "issue" ? "issue" : "pr";
+            const to = String(body.to || ""), text = String(body.text || "").trim();
+            const priv = reg.registryFor(repo);
+            if (!priv) throw httpError(400, `${repo} has no private registry.`);
+            if (!Number.isInteger(n) || n <= 0 || !/^[\w.-]{2,100}$/.test(to)) throw httpError(400, "Invalid item or session");
+            if (!text) throw httpError(400, "Type a message first.");
+            if (text.length > MAX_MESSAGE) throw httpError(413, `Keep messages under ${MAX_MESSAGE} characters.`);
+            const b = board(repo);
+            if (!b.data) await b.refresh();
+            const card = b.item(kind, n);
+            const issue = await reg.findTrackingIssue(repo, n, { create: true, title: card?.title || "", url: card?.url || "" });
+            noteTracking(repo, n, issue.number);
+            const name = (await registryView(repo, kind, n).catch(() => null))?.sessions?.find((s) => s.id === to)?.name || null;
+            const r = await reg.postComment(priv, issue.number, reg.mailboxBody(`session:${to}`, text, { fromName: name ? `\`${name}\`` : `session \`${to.slice(0, 8)}\`` }));
+            const where = `${shortRepo(priv)}#${issue.number}`;
+            updateItem(repo, kind, n, (s) => note(s, `You messaged ${name ? `"${name}"` : `session ${to.slice(0, 8)}`} via ${where}`));
+            watched.set(watchKey(repo, kind, n), Date.now() + 60_000);
+            lastPoll.delete(watchKey(repo, kind, n));
+            b.broadcast();
+            setTimeout(() => registryTick().catch(() => {}), 500);
+            return json(200, { ok: true, url: r.url, where });
+        }
         if (url.pathname === "/api/sync") {
             return json(200, await requestSync(repo));
         }
@@ -1205,6 +1409,7 @@ async function ensureServer() {
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     serverEntry = { server, port: server.address().port };
+    writeEndpoint();
     return serverEntry;
 }
 
@@ -1594,6 +1799,39 @@ const tools = [
         },
     },
     {
+        name: "pr_board_mailbox_reply",
+        description: "Answer a PR board mailbox message: posts your reply as a comment in the item's private tracking issue (never in the public repo) and shows it in the board's thread. Use the commentId from the mailbox prompt. Keep it short and plain; don't include secrets or tokens.",
+        parameters: {
+            type: "object",
+            properties: {
+                repo: repoProp, pr: prProp, issue: { type: "number", description: "Issue number. Use instead of pr." },
+                commentId: { type: "number", description: "The mailbox comment you're answering (from the prompt)." },
+                text: { type: "string", description: "The reply, Markdown." },
+                from: { type: "string", description: "Who answers, e.g. the session's name." },
+            },
+            required: ["commentId", "text"],
+        },
+        handler: async (args) => {
+            const repo = await resolveRepo(args.repo);
+            const [kind, n] = target(args);
+            const priv = reg.registryFor(repo);
+            if (!priv) throw new Error(`${repo} has no private registry, so there's no mailbox.`);
+            const text = String(args.text || "").trim();
+            if (!text) throw new Error("text is empty");
+            const issue = readState(repo).meta.registry?.tracking?.[n] || (await reg.findTrackingIssue(repo, n))?.number;
+            if (!issue) throw new Error(`No tracking issue for #${n} in ${priv}.`);
+            const { comments } = await reg.issueComments(priv, issue);
+            const orig = comments.find((c) => c.id === Number(args.commentId));
+            if (!orig) throw new Error(`Comment ${args.commentId} isn't in ${priv}#${issue}.`);
+            const local = readState(repo)[kind === "issue" ? "issues" : "prs"][String(n)] || {};
+            const from = String(args.from || local.session?.name || "the session").slice(0, 80);
+            const r = await reg.postComment(priv, issue, reg.replyBody({ commentId: orig.id, from, session: local.session?.id, machine: reg.machineName(), text, to: orig.user }));
+            updateItem(repo, kind, n, (s) => { addMessage(s, "agent", text, `${from} → @${orig.user} via ${shortRepo(priv)}#${issue}`); if (String(s.pending?.id || "").startsWith("mail-")) s.pending = null; });
+            board(repo).broadcast();
+            return { ok: true, url: r.url };
+        },
+    },
+    {
         name: "pr_board_tick",
         description: "Run the PR board's proactive scheduler once: re-read GitHub, work out which auto runs are due (notice and summarize, re-review after a push, first review, issue follow-through), and start the ones that fit the user's limits. Returns each started run with its prompt: do what each prompt says (they never post to GitHub). Call it on a schedule (for example every 30 minutes) so work starts while the board is closed. dryRun: plan only, start nothing.",
         parameters: { type: "object", properties: { repo: repoProp, dryRun: { type: "boolean", description: "Only show what would start." } } },
@@ -1842,6 +2080,7 @@ session = await joinSession({
                 }
                 const { port } = await ensureServer();
                 instances.set(ctx.instanceId, repos);
+                writeEndpoint();
                 for (const r of repos) board(r).refresh();
                 const qs = new URLSearchParams({ repo: repos[0], t: TOKEN });
                 if (repos.length > 1) qs.set("repos", repos.join(","));
@@ -1850,6 +2089,7 @@ session = await joinSession({
             onClose: async (ctx) => {
                 instances.delete(ctx.instanceId);
                 if (!instances.size && serverEntry) {
+                    removeEndpoint();
                     const { server } = serverEntry;
                     serverEntry = null;
                     server.closeAllConnections?.();

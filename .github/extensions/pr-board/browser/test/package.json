@@ -1,0 +1,9 @@
+{
+  "name": "pr-board-browser-test",
+  "private": true,
+  "description": "Drives the installed Edge with the PR board extension against a real GitHub page and the real local board.",
+  "type": "commonjs",
+  "dependencies": {
+    "playwright-core": "1.57.0"
+  }
+}

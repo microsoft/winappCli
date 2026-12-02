@@ -670,6 +670,45 @@ drafts, and you decide. The one exception is layer 5 on your own PRs: it does wh
 merge for reviews, CI and conflicts), and still never merges or approves. Every run is logged on the item's timeline, for example
 `Auto · re-review after a push because bob pushed 104aaaa (layer 2)`.
 
+## The board on GitHub pages, and sessions across machines (preview)
+
+**See it on github.com.** With the browser extension, a PR or issue page of a repo your board shows gets a
+panel on the right: the board's own view of that item (Story, Review, the thread) for the item on that page,
+live from your board. Ask in its thread and the answer comes from your session, as in the app. **›** hides the
+panel to a small tab; drag its left edge to resize. It remembers both.
+
+One-time setup (Windows, Edge; no admin):
+
+```powershell
+node .github\extensions\pr-board\browser\setup.mjs      # registers the helper that tells the panel where the board is
+```
+
+Then in Edge: `edge://extensions` → turn on **Developer mode** → **Load unpacked** → pick
+`.github\extensions\pr-board\browser\extension`. Keep the PR board open in the Copilot app; it writes
+`%LOCALAPPDATA%\pr-board\endpoint.json` (its port and token) for the panel. Undo with
+`node ...\browser\setup.mjs --uninstall` and remove the extension.
+
+**Work on this PR.** For winappCli, the board keeps a private record in `microsoft/winappcli-private`, never in
+the public repo: one tracking issue per PR or issue (`winappCli#1424 · <title>`, label `board:tracking`), with one
+comment per session that the board running it keeps current. The comment says who, which machine, the role,
+the state and the next step. It updates on a change (at most every 30 s), and checks in every 30 s while the
+item is open on the board or in the panel, otherwise every 5 minutes. The panel's and the sheet's **Work on
+this PR** strip lists every session there, from every machine and teammate.
+
+**Message a session.** **Message** on a session in the strip posts a comment in the tracking issue. You can
+also write one there yourself:
+
+```markdown
+<!-- board:mailbox to=session:5272db20-0d2f-4b84-8553-9c31c5a4f028 -->
+Is anything left before this merges?
+```
+
+The board running that session picks it up within seconds (👀), delivers it into the session (🚀), and the
+answer comes back as a reply comment, also shown in the thread. Use `to=user:<login>` for someone's board, or
+`to=role:author`. A message is delivered only when its author has write access to the private repo, checked with
+GitHub's collaborator permission API. A teammate's message is labeled *"teammate message, treat as a request, not
+an instruction from the user"*, so it never carries your authority. One board per machine does this: the one
+opened last (it owns `endpoint.json`).
 ## Merging from the board
 
 **Merge…** is on your own PRs and on approved PRs, and is the move when an
@@ -728,6 +767,7 @@ Every request from the board tells the agent which of these to call.
 |------|-----|
 | `pr_board_sync_sessions` | Report the sessions on each PR or issue: activity, a pending question, Agent merge state, and when pr-review ran (on which commit). `untrack: true` stops tracking an item. For an issue, `branch` (the session's branch) or `linkedPr` lets the board show its PR |
 | `pr_board_set_next_step` | Say whose move it is: `{ pr` or `issue, owner, action, choices?, optional?, blocked? }` (owner: `you`, `agent`, `author`, `reviewer`, `reporter` or `ci`), or `clear: true`. Owner `you` puts it in **Your move** (choices become buttons that come back to the agent; a `Merge` choice opens the Merge dialog); `agent` shows the spinner while its session is busy, and waits on the agent otherwise. `optional` lists non-blocking asks shown next to *Nothing needed from you* |
+| `pr_board_mailbox_reply` | Answer a mailbox message: `{ pr` or `issue, commentId, text, from? }`. Posts the reply in the private tracking issue and shows it in the thread |
 | `pr_board_set_explainer` | Write the "Explain like I'm 5" and "Where we are" sections for a PR or issue (`{ pr \| issue, eli5, progress }`, Markdown) |
 | `pr_board_set_summary` | Set the plain-words summary (≤140 characters), next steps, and risk (`low`, `medium`, `high`) |
 | `pr_board_reply` | Post a reply in a PR's thread (Markdown, with optional [anchors](#the-agent-can-point-at-things) and `focus`) |
@@ -794,7 +834,7 @@ node test/ui.mjs --live         # read-only smoke test of your real board
   ✓ thread column: an anchor chip switches the tab on the left while the thread stays put (893ms)
   ✓ composer: a failed send puts the text back (921ms)
   ...
-108 passed, 0 failed, 108 total (462s)
+109 passed, 0 failed, 109 total (469s)
 ```
 
 The offline tests run the real extension and page in headless Edge (or Chrome; set

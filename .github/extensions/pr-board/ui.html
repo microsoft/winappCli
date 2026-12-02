@@ -754,6 +754,29 @@ tr.anchor-hi td { background: color-mix(in srgb, var(--blue) 22%, transparent) !
   .pager span { display: none; }
 }
 
+/* ---- Embedded in a GitHub page (the browser panel): one item, no list ---- */
+body.embed header.top, body.embed #overview, body.embed #sheetScrim, body.embed .sheet-bar .back, body.embed .sheet-bar .close, body.embed .pager { display: none !important; }
+body.embed.sheet .layout { inset: 0 !important; border: 0; border-radius: 0; box-shadow: none; }
+body.embed .banner { position: relative; z-index: 40; }
+/* A narrow panel can't spare a fixed header: the header and the tab's content scroll together. */
+body.embed .ws-main { overflow-y: auto; }
+body.embed .ws-main > .scroll { flex: none; overflow: visible; }
+body.embed .ws-head .quick-cmds { display: none; }
+
+/* ---- Work on this PR: sessions from the private registry ---- */
+.work-strip { border: 1px solid var(--border); border-radius: 8px; padding: var(--s2) var(--s3); display: flex; flex-direction: column; gap: 6px; font-size: var(--t-small); background: color-mix(in srgb, var(--blue) 4%, var(--bg)); }
+.work-strip .wk-h { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; }
+.work-strip .wk-h .sp { flex: 1; }
+.work-strip ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.work-strip li.wk-s { display: flex; align-items: flex-start; gap: var(--s2); }
+.work-strip .wk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; background: var(--muted); }
+.work-strip .wk-dot.running { background: var(--green); } .work-strip .wk-dot.waiting { background: var(--orange); } .work-strip .wk-dot.stale { background: transparent; border: 1px solid var(--muted); }
+.work-strip .wk-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.work-strip .wk-b .hint { overflow-wrap: anywhere; }
+.work-strip .wk-mail { display: flex; flex-direction: column; gap: 4px; }
+.work-strip .wk-mail textarea { width: 100%; box-sizing: border-box; min-height: 52px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
+.work-strip .wk-msgs { border-top: 1px solid var(--hairline); padding-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+
 /* ---- Code tab ---- */
 .ov-cell.inline { flex-direction: row; align-items: center; gap: var(--s2); }
 .ov-cell.inline .k { display: none; }
@@ -887,6 +910,18 @@ const REPO = params.get("repo");
 // Several repos in one board (?repos=a,b); REPO is the first, which owns settings and sync.
 const REPOS = (params.get("repos") || REPO || "").split(",").filter(Boolean);
 const MULTI = REPOS.length > 1;
+// Embedded in a GitHub page by the browser panel: one item (?embed=1&item=<n>&kind=pr|issue), no list.
+const EMBED = params.get("embed") === "1";
+const EMBED_ITEM = Number(params.get("item")) || null;
+const EMBED_KIND = params.get("kind") === "issue" ? "issue" : "pr";
+let embedOpened = false;
+if (EMBED) document.body.classList.add("embed");
+// The app injects theme tokens into the canvas; a page outside the app (the browser panel) passes ?theme=dark.
+if (params.get("theme") === "dark") {
+  const st = document.createElement("style");
+  st.textContent = ":root{--background-color-default:#0d1117;--text-color-default:#e6edf3;--text-color-muted:#9198a1;--border-color-default:#3d444d;--true-color-red:#f85149;--true-color-red-muted:rgba(248,81,73,.15);--true-color-green:#3fb950;--true-color-green-muted:rgba(63,185,80,.15);--true-color-blue:#4493f8;--true-color-blue-muted:rgba(68,147,248,.18);--true-color-yellow:#d29922;--true-color-yellow-muted:rgba(210,153,34,.15);--true-color-purple:#ab7df8;--true-color-purple-muted:rgba(171,125,248,.15);--true-color-orange:#f0883e;--true-color-orange-muted:rgba(240,136,62,.15);color-scheme:dark}";
+  document.head.appendChild(st);
+}
 const TOKEN = params.get("t");
 const $ = (id) => document.getElementById(id);
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -1227,7 +1262,7 @@ function renderHead(c) {
       ${c.review ? mkChip(c.review.state === "done" ? "ok" : c.review.state === "stale" ? "you" : "neutral", c.review.state === "done" ? "checkCircle" : c.review.state === "stale" ? "reset" : "dash", "pr-review: " + c.review.label, c.review.text) : ""}
       ${watchBadge(c)}${readyMeter(c)}${issueChips(c)}
     </div>
-    ${ballLine(c, ball(c), { buttons: false })}${nothingNeeded(c)}
+    ${workStrip(c)}${ballLine(c, ball(c), { buttons: false })}${nothingNeeded(c)}
     <div class="actions">${buttons.join("")}
       <span class="quick-cmds" role="group" aria-label="Quick commands">${cmdButtons(c, "pr", ["review", "summarize"])}</span>
       ${openMenu === "post" ? `<div class="menu" role="menu" aria-label="Post review as">
@@ -2203,7 +2238,7 @@ function renderIssueHead(c) {
       ${issuePrChip(c)}
       ${agentCell(c).replace('class="ov-cell"', 'class="ov-cell inline"')}
     </div>
-    ${ballLine(c, ball(c), { buttons: false })}${nothingNeeded(c)}
+    ${workStrip(c)}${ballLine(c, ball(c), { buttons: false })}${nothingNeeded(c)}
     <div class="actions"><span class="quick-cmds" role="group" aria-label="Quick commands">${cmdButtons(c, "issue")}</span>
       <button data-act="more-menu" class="quiet" aria-haspopup="menu" aria-expanded="${openMenu === "more"}" aria-label="More actions">${icon("more")}More</button>
       ${openMenu === "more" ? moreMenu(c) : ""}</div>
@@ -2709,6 +2744,53 @@ let repoFilter = MULTI ? store.get("prb-repo-filter") || "" : "";
 if (repoFilter && !REPOS.includes(repoFilter)) repoFilter = "";
 function inRepoFilter(c) { return !repoFilter || c.repo === repoFilter; }
 const repoTag = (c) => MULTI ? `<span class="repo-tag" title="${esc(repoOf(c))}">${esc(repoOf(c).split("/")[1])}</span>` : "";
+
+// ---- Work on this PR: every session on this item, from the private registry (all machines, all teammates) ----
+const regStates = new Map(); // "kind:n" -> { loading, at, data, error }
+let mailTo = null, mailDraft = "", mailSending = false;
+const regKey = (c) => `${c.kind === "issue" ? "issue" : "pr"}:${c.number}`;
+async function loadRegistry(c) {
+  const k = regKey(c), cur = regStates.get(k) || {};
+  if (cur.loading) return;
+  regStates.set(k, { ...cur, loading: true, at: Date.now() });
+  try {
+    const res = await fetch(`/api/registry?repo=${encodeURIComponent(repoOf(c))}&kind=${c.kind === "issue" ? "issue" : "pr"}&pr=${c.number}`);
+    const data = await res.json();
+    regStates.set(k, res.ok ? { data, at: Date.now() } : { error: data.error || "HTTP " + res.status, at: Date.now() });
+  } catch (e) { regStates.set(k, { error: e.message, at: Date.now() }); }
+  if (current() && regKey(current()) === k && view === "detail") render();
+}
+const stateClass = (s) => /stale/.test(s.when || "") ? "stale" : /running|busy/.test(s.state || "") ? "running" : /waiting/.test(s.state || "") ? "waiting" : "";
+function workStrip(c) {
+  const st = regStates.get(regKey(c));
+  if (!st || Date.now() - (st.at || 0) > 10000) setTimeout(() => loadRegistry(c));
+  const d = st?.data;
+  if (!d || d.configured === false) return "";
+  const title = `<div class="wk-h"><b>Work on this ${c.kind === "issue" ? "issue" : "PR"}</b>${d.issue ? `<a href="${esc(d.issue.url)}" target="_blank" rel="noopener">${esc(d.priv.split("/")[1])}#${d.issue.number}</a>` : ""}<span class="sp"></span>${d.error ? `<span class="hint">${esc(d.error)}</span>` : ""}</div>`;
+  const ss = d.sessions || [];
+  const rows = ss.map((s) => {
+    const stale = Date.now() - tms(s.checkin) > 15 * 60_000;
+    const who = `<b>@${esc(s.user || s.author || "?")}</b> · ${esc(s.machine || "?")} · <code>${esc(s.name || String(s.id).slice(0, 8))}</code>${s.role ? ` · ${esc(s.role)}` : ""}`;
+    const compose = mailTo === s.id ? `<div class="wk-mail"><textarea id="mailText" placeholder="Message for ${esc(s.name || "this session")}; it goes through ${esc(d.priv)} and arrives in the session">${esc(mailDraft)}</textarea><span class="btns"><button class="primary" data-act="mail-send" data-sid="${esc(s.id)}" ${mailSending ? "disabled" : ""}>${mailSending ? "Sending…" : "Send"}</button><button class="quiet" data-act="mail-cancel">Cancel</button></span></div>` : "";
+    return `<li class="wk-s"><span class="wk-dot ${stale ? "stale" : stateClass(s)}" aria-hidden="true"></span><div class="wk-b"><div>${who}</div>
+      <div class="hint">${esc(s.state || "unknown")}${s.step ? ` · ${esc(s.step)}` : ""}</div>
+      ${s.next ? `<div class="hint">Next: ${esc(s.next)}</div>` : ""}
+      <div class="hint">Checked in ${esc(ago(s.checkin))}${ago(s.checkin) === "just now" ? "" : " ago"}${stale ? " (stale)" : ""}</div>${compose}</div>
+      ${mailTo === s.id ? "" : `<button class="quiet" data-act="mail-open" data-sid="${esc(s.id)}" title="Send this session a message through ${esc(d.priv)}">${icon("comment", "sm")}Message</button>`}</li>`;
+  }).join("");
+  const msgs = (d.messages || []).slice(-3).map((m) => `<div class="hint">${m.kind === "reply" ? `↩ ${esc(m.who)}` : `✉ @${esc(m.who)} → ${esc(m.to)}`}${m.delivered ? " ✓" : ""}: ${esc(String(m.text).slice(0, 140))} <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(ago(m.at))}</a></div>`).join("");
+  return `<section class="work-strip" aria-label="Sessions working on this">${title}
+    ${ss.length ? `<ul>${rows}</ul>` : `<div class="hint">No session has checked in for this one yet.</div>`}
+    ${msgs ? `<div class="wk-msgs">${msgs}</div>` : ""}</section>`;
+}
+// Tell the board someone is looking at this item, so it updates the registry and reads the mailbox more often.
+let watchPing = { key: null, at: 0 };
+function pingWatch(c) {
+  const k = regKey(c);
+  if (watchPing.key === k && Date.now() - watchPing.at < 20000) return;
+  watchPing = { key: k, at: Date.now() };
+  post("/api/watch", { pr: c.number, kind: c.kind === "issue" ? "issue" : "pr" }).catch(() => {});
+}
 const itemOf = (kind, n) => (kind === "issue" ? issuesOf() : cardsOf()).find((c) => c.number === n) || null;
 
 // The PR state of an issue: No PR, Draft PR #n, PR #n open, Merged #n. Opens the PR when it's on the board.
@@ -3128,6 +3210,11 @@ async function requestSync() {
 
 function render(force = false) {
   if (!snap) return;
+  if (EMBED && !embedOpened && EMBED_ITEM) {
+    if (itemOf(EMBED_KIND, EMBED_ITEM)) { embedOpened = true; selected = EMBED_ITEM; return expandItem(EMBED_KIND, EMBED_ITEM); }
+    if (!snap.loading && snap.fetchedAt) { $("banner").hidden = false; $("banner").innerHTML = `${icon("alert")}<span>${EMBED_KIND === "issue" ? "Issue" : "PR"} #${EMBED_ITEM} isn't on your board: it's closed, or nobody here is working on it.</span>`; }
+    return;
+  }
   $("repo").textContent = snap.repo;
   $("banner").hidden = !snap.error && !collisions.length;
   if (snap.error) $("banner").innerHTML = `${icon("alert")}<span>${esc(snap.error.message)}</span>`;
@@ -3151,8 +3238,11 @@ function render(force = false) {
   if (!c) return;
   $("input").placeholder = `Ask a question or give direction on #${c.number}…`;
   const focusAct = document.activeElement?.closest?.("#wsHead [data-act]")?.dataset.act;
+  const mailFocus = document.activeElement?.id === "mailText" ? document.activeElement.selectionStart : null;
   if (c.kind === "issue") renderIssueHead(c); else renderHead(c);
   if (focusAct) $("wsHead").querySelector(`[data-act="${focusAct}"]`)?.focus();
+  if (mailFocus !== null && $("mailText")) { $("mailText").focus(); $("mailText").setSelectionRange(mailFocus, mailFocus); }
+  pingWatch(c);
   if (threadVisible()) noteViewing(c);
   if (c.kind === "issue") renderIssueScroll(c, force);
   else { renderScroll(c, force); scheduleDetail(c); }
@@ -3376,6 +3466,17 @@ document.addEventListener("click", (e) => {
   if (a === "mark-read") { openMenu = null; const it = itemOf(el.dataset.kind || "pr", rowPr); if (!it) return; return post("/api/seen", { pr: rowPr, kind: el.dataset.kind || "pr" }).then(() => toast("Marked as read")).catch((err) => toast("Couldn't do that: " + err.message)); }
   if (a === "jump") { const s = document.getElementById("sec-" + el.dataset.sec); if (s) { s.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); s.querySelector(".ov-title")?.focus({ preventScroll: true }); } return; }
   if (a === "open-item") return openItem(el.dataset.kind || "pr", rowPr, el);
+  if (a === "mail-open") { mailTo = el.dataset.sid; mailDraft = ""; render(true); return $("mailText")?.focus(); }
+  if (a === "mail-cancel") { mailTo = null; mailDraft = ""; return render(true); }
+  if (a === "mail-send") {
+    const c = current(), text = ($("mailText")?.value || mailDraft).trim();
+    if (!c || !text) return toast("Type a message first.");
+    mailSending = true; render(true);
+    return post("/api/mailbox-send", { pr: c.number, kind: c.kind === "issue" ? "issue" : "pr", to: el.dataset.sid, text })
+      .then((r) => { mailTo = null; mailDraft = ""; toast(`Sent through ${r.where}. It arrives in the session in a few seconds.`); regStates.delete(regKey(c)); })
+      .catch((err) => toast("Couldn't send: " + err.message))
+      .finally(() => { mailSending = false; render(true); });
+  }
   if (a === "sheet-close") { if (el.id === "sheetScrim" && !realBackdropClick(el)) return; return dismissSheet(); }
   if (a === "nav") return navigate(Number(el.dataset.dir));
   if (a === "tcol-toggle") {
@@ -3517,7 +3618,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.target.matches?.(".ov-ask input, .ov-ask-inline input") && e.key === "Enter") { e.preventDefault(); e.target.closest(".ov-ask, .ov-ask-inline").querySelector('[data-act="answer-text"]')?.click(); return; }
   if (e.key === "Escape" && snoozeOpen) { snoozeOpen = null; render(); return; }
-  if (e.key === "Escape" && view === "detail" && !openMenu && !armed && e.target.id !== "input") { $("toOverview").click(); return; }
+  if (e.key === "Escape" && view === "detail" && !EMBED && !openMenu && !armed && e.target.id !== "input") { $("toOverview").click(); return; }
   // Rail: arrow keys move between rows and section headers; Enter opens.
   const rr = e.target.closest?.("#list .rrow, #list summary");
   if (rr && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
@@ -3561,7 +3662,7 @@ $("split").addEventListener("pointerdown", (e) => {
 });
 
 // The before/after slider: dragging moves the line between the two images.
-document.addEventListener("input", (e) => { if (e.target.matches?.(".see-slider input")) e.target.parentElement.style.setProperty("--pos", e.target.value + "%"); });
+document.addEventListener("input", (e) => { if (e.target.matches?.(".see-slider input")) e.target.parentElement.style.setProperty("--pos", e.target.value + "%"); if (e.target.id === "mailText") mailDraft = e.target.value; });
 document.addEventListener("change", (e) => {
   const set = e.target.closest?.("#autoHost") ? e.target.dataset.set : null;
   if (set) {

@@ -7,7 +7,7 @@
 // can't stream word by word. If the runtime starts forwarding tool_call_delta, the bubble shows the
 // pr_board_reply text as it's written, with no other change.
 
-const REPLY_TOOL = /(^|[-_.])pr_board_reply$/;
+const REPLY_TOOL = /(^|[-_.])pr_board_(mailbox_)?reply$/;
 const TARGET_RE = /^(?:The PR board canvas|\[PR board\])[^\n]*?([\w.-]+\/[\w.-]+)#(\d+)/;
 const THROTTLE_MS = 80;
 
