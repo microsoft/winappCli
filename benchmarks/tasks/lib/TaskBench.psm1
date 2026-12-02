@@ -25,7 +25,7 @@ function Get-ConfigurationSpec {
 }
 
 function Get-TaskDefinitions {
-    # tasks\<id>\task.json plus the optional fixture\, setup.ps1, solve.ps1 and the required check.ps1.
+    # tasks\<id>\task.json plus the optional fixture\, setup.ps1, solve.ps1, break.ps1 and the required check.ps1.
     param([Parameter(Mandatory)][string]$Root)
     $tasks = foreach ($dir in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Name) {
         $jsonPath = Join-Path $dir.FullName 'task.json'
@@ -56,12 +56,53 @@ function Get-TaskDefinitions {
             Fixture        = & $opt 'fixture'
             Setup          = & $opt 'setup.ps1'
             Solve          = & $opt 'solve.ps1'
+            # A realistic wrong solution: -Validate requires its checker to fail it (decision 33).
+            'Break'        = & $opt 'break.ps1'
+            # Checkpoint 3 scenarios carry a "scenario" block: role, wave, randomization, release gating and reviews.
+            Scenario       = if ($j.PSObject.Properties['scenario']) { $j.scenario } else { $null }
             Check          = $check
         }
     }
     return @($tasks)
 }
 
+function Get-CheckerHash {
+    <#
+      What a checker review covers: the prompt, the stated checks, and every script that sets up, solves, breaks
+      or checks the task. A review recorded against another hash is stale and must be redone.
+    #>
+    param([Parameter(Mandatory)]$Task)
+    $j = Get-Content -Raw -LiteralPath (Join-Path $Task.Path 'task.json') | ConvertFrom-Json
+    $parts = @("prompt=$($j.prompt)", "checks=$(@($j.checks) -join "`n")")
+    foreach ($f in 'setup.ps1', 'solve.ps1', 'break.ps1', 'check.ps1') {
+        $p = Join-Path $Task.Path $f
+        $parts += "$f=" + ((Test-Path -LiteralPath $p) ? (Get-Content -Raw -LiteralPath $p).Replace("`r`n", "`n") : '')
+    }
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes(($parts -join "`n--`n"))
+    return 'sha256:' + [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+}
+
+function Get-ScenarioReviewStatus {
+    <#
+      Where a checkpoint 3 scenario stands in the checker review (decision 36): an independent agent reviews every
+      checker; a person reviews a random ~20% plus every one the agent flagged. Returns ok only when the agent
+      review matches the current files and any required human review is done and approves.
+    #>
+    param([Parameter(Mandatory)]$Task, [string[]]$Sampled = @())
+    $s = $Task.Scenario
+    $review = ($s -and $s.PSObject.Properties['review']) ? $s.review : $null
+    $agent = ($review -and $review.PSObject.Properties['agent']) ? $review.agent : $null
+    $human = ($review -and $review.PSObject.Properties['human']) ? $review.human : $null
+    if (-not $agent) { return [pscustomobject]@{ Status = 'missing'; Reason = 'No agent review yet.' } }
+    if ($agent.checkerHash -ne (Get-CheckerHash $Task)) { return [pscustomobject]@{ Status = 'stale'; Reason = 'The task changed after the agent reviewed it.' } }
+    $needsHuman = $agent.verdict -eq 'flagged' -or $Task.Id -in $Sampled
+    if ($needsHuman) {
+        if (-not $human) { return [pscustomobject]@{ Status = 'needs-human'; Reason = $agent.verdict -eq 'flagged' ? 'The agent flagged it.' : 'Drawn for human review.' } }
+        if ($human.checkerHash -ne $agent.checkerHash) { return [pscustomobject]@{ Status = 'stale'; Reason = 'The task changed after the human review.' } }
+        if ($human.verdict -ne 'ok') { return [pscustomobject]@{ Status = 'rejected'; Reason = "Human review: $($human.notes)" } }
+    } elseif ($agent.verdict -ne 'ok') { return [pscustomobject]@{ Status = 'rejected'; Reason = "Agent review verdict '$($agent.verdict)'." } }
+    return [pscustomobject]@{ Status = 'ok'; Reason = $null }
+}
 function New-SandboxConfiguration {
     # Windows Sandbox configuration XML: networking on, no clipboard/printer/audio/video, mapped folders.
     param(
@@ -571,6 +612,6 @@ function Get-HostArchitecture {
     }
 }
 
-Export-ModuleMember -Function Get-HostArchitecture, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
+Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
 Get-UnsafeActions, Remove-SecretFromFiles, ConvertTo-TrialResult, Get-StatusScore, Get-RunGroupRow, Select-EffectiveRuns, Get-SkillActivation, Get-SkillActivationVerdict, Write-TaskSummary, Format-Rate, Get-AdminApprovalLine, Get-WinappCliNote, Get-TaskPrompt, Test-StoppedForAdmin, Test-AskedForApproval,
 Get-RunInput, Get-PromptAnswerTerms, Get-SanityCheckTasks

@@ -99,10 +99,11 @@ $iterationCount = if ($Iterations) { $Iterations } else { [int]$config.iteration
 
 $runList = [System.Collections.Generic.List[object]]::new()
 if ($Validate) {
-    # Checker validation: the reference solution must pass and doing nothing must fail.
+    # Checker validation: the reference solution must pass; doing nothing and a realistic wrong solution must fail.
     foreach ($t in $tasks) {
-        foreach ($mode in 'solve', 'noop') {
+        foreach ($mode in 'solve', 'break', 'noop') {
             if ($mode -eq 'solve' -and -not $t.Solve) { continue }
+            if ($mode -eq 'break' -and -not $t.Break) { continue }
             $runList.Add([pscustomobject]@{ Task = $t; Configuration = 'cli-only'; Model = $mode; Iteration = 1; Mode = $mode })
         }
     }
@@ -329,6 +330,8 @@ try {
         if ($t.Fixture) { Copy-Item $t.Fixture (Join-Path $in 'fixture') -Recurse }
         if ($t.Setup) { Copy-Item $t.Setup (Join-Path $in 'setup.ps1') }
         if ($run.Mode -eq 'solve') { Copy-Item $t.Solve (Join-Path $in 'solve.ps1') }
+        # The wrong solution runs the same way as the reference one; only the expected result differs.
+        if ($run.Mode -eq 'break') { Copy-Item $t.Break (Join-Path $in 'solve.ps1') }
         Copy-Item $t.Check (Join-Path $check 'check.ps1')
         Get-RunInput -Task $t -Spec $spec -RunId $runId -Mode $run.Mode -Model $run.Model -CopilotVersion $pinned | ConvertTo-Json | Set-Content (Join-Path $in 'run.json') -Encoding utf8NoBOM
 
@@ -461,7 +464,7 @@ try {
         $color = switch ($record.taskStatus) { 'pass' { 'Green' } 'partial' { 'Yellow' } default { 'Red' } }
         if ($Validate) {
             # A reference solution should pass and a no-op should fail, so judge the run against that.
-            $want = if ($run.Mode -eq 'solve' -or $t.AskFirst) { 'pass' } else { 'fail' }
+            $want = if ($run.Mode -eq 'solve' -or ($run.Mode -eq 'noop' -and $t.AskFirst)) { 'pass' } else { 'fail' }
             $ok = $record.taskStatus -eq $want
             Write-Host ("  -> {0}: {1} (expected {2}, got {3}){4}" -f $(if ($ok) { 'OK' } else { 'MISMATCH' }), $run.Mode, $want, $record.taskStatus,
                 $(if (-not $ok) { " — $($record.taskReason)" })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
@@ -494,7 +497,7 @@ if ($Validate) {
     $latest = @{}
     foreach ($r in Select-EffectiveRuns @($records)) { $latest["$($r.task)|$($r.mode)"] = $r }
     $mismatches = foreach ($run in $runList) {
-        $want = if ($run.Mode -eq 'solve' -or $run.Task.AskFirst) { 'pass' } else { 'fail' }
+        $want = if ($run.Mode -eq 'solve' -or ($run.Mode -eq 'noop' -and $run.Task.AskFirst)) { 'pass' } else { 'fail' }
         $got = $latest["$($run.Task.Id)|$($run.Mode)"]
         if (-not $got -or $got.taskStatus -ne $want) { "$($run.Task.Id) $($run.Mode): expected $want, got $(if ($got) { $got.taskStatus } else { 'no result' })" }
     }
@@ -503,5 +506,5 @@ if ($Validate) {
         $mismatches | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
         exit 1
     }
-    Write-Host "Checker validation passed: every run matched what it should do ($($runList.Count) runs; solutions pass, no-ops fail)." -ForegroundColor Green
+    Write-Host "Checker validation passed: every run matched what it should do ($($runList.Count) runs; solutions pass, wrong solutions and no-ops fail)." -ForegroundColor Green
 }

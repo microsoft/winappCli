@@ -119,7 +119,7 @@ try {
             if ($run.reasoningEffort) { $agentArgs += @('--reasoning-effort', $run.reasoningEffort) }
             $r = Invoke-Timed -File $copilot -Arguments ($prefix + $agentArgs) -WorkingDirectory $ws -Name 'agent' -TimeoutSeconds ($run.timeoutMinutes * 60)
         }
-        'solve' {
+        { $_ -in 'solve', 'break' } {
             $pw = "C:\Program Files\PowerShell\7\pwsh.exe"
             $r = Invoke-Timed -File $pw -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$in\solve.ps1", '-Workspace', $ws) -WorkingDirectory $ws -Name 'agent' -TimeoutSeconds ($run.timeoutMinutes * 60)
         }

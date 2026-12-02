@@ -193,6 +193,17 @@ Describe 'Task definitions' {
             Test-Path $t.Check | Should -BeTrue
         }
     }
+    It 'gives every checkpoint 3 scenario a wrong solution, a role, and a randomization decision' {
+        foreach ($t in @($tasks | Where-Object Scenario)) {
+            $s = $t.Scenario
+            $t.Break | Should -Not -BeNullOrEmpty -Because "$($t.Id) needs break.ps1, a realistic wrong solution its checker must fail"
+            $s.role | Should -BeIn @('claim', 'guard') -Because $t.Id
+            $s.PSObject.Properties['wave'] | Should -Not -BeNullOrEmpty -Because $t.Id
+            $s.PSObject.Properties['randomized'] | Should -Not -BeNullOrEmpty -Because "$($t.Id) must say what it randomizes per run, or randomized: false with a reason"
+            if ($s.randomized -eq $false) { $s.notRandomizedBecause | Should -Not -BeNullOrEmpty -Because $t.Id }
+            if ($s.PSObject.Properties['needsAfter'] -and $s.needsAfter) { $s.needsAfter | Should -Match '^v\d+\.\d+\.\d+$' -Because $t.Id }
+        }
+    }
     It 'has a reference solution for every task so checkers can be validated' {
         @($tasks | Where-Object { -not $_.Solve }).Id | Should -BeNullOrEmpty
     }
@@ -549,5 +560,38 @@ Describe 'Get-SanityCheckTasks' {
         $text = Get-Content -Raw $path
         $text | Should -Match '## By configuration, without sanity checks'
         $text | Should -Match 'or more of its runs[^\n]*`easy`'
+    }
+}
+
+Describe 'Checker review status' {
+    BeforeAll {
+        $script:root = Join-Path $TestDrive 'tasks'
+        $dir = Join-Path $root 'demo'; New-Item -ItemType Directory -Force $dir | Out-Null
+        Set-Content (Join-Path $dir 'check.ps1') 'return @{}'; Set-Content (Join-Path $dir 'solve.ps1') '# good'; Set-Content (Join-Path $dir 'break.ps1') '# wrong'
+        function Write-Demo($Review) {
+            $j = [ordered]@{ prompt = 'Do the thing.'; cluster = 'c'; workspace = 'C:\src\Demo'; checks = @('it works'); scenario = [ordered]@{ role = 'claim'; wave = 0; randomized = @('names') } }
+            if ($Review) { $j.scenario.review = $Review }
+            $j | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $dir 'task.json')
+            return (Get-TaskDefinitions -Root $root)[0]
+        }
+    }
+    It 'is missing until an agent reviews it, then ok for the files it reviewed' {
+        (Get-ScenarioReviewStatus (Write-Demo $null)).Status | Should -Be 'missing'
+        $hash = Get-CheckerHash (Write-Demo $null)
+        (Get-ScenarioReviewStatus (Write-Demo @{ agent = @{ verdict = 'ok'; checkerHash = $hash } })).Status | Should -Be 'ok'
+    }
+    It 'goes stale when the checker or a solution changes after the review' {
+        $hash = Get-CheckerHash (Write-Demo $null)
+        Set-Content (Join-Path $root 'demo\break.ps1') '# a different wrong solution'
+        (Get-ScenarioReviewStatus (Write-Demo @{ agent = @{ verdict = 'ok'; checkerHash = $hash } })).Status | Should -Be 'stale'
+    }
+    It 'needs a person when the agent flags it or it was drawn, and only a person''s ok clears it' {
+        $hash = Get-CheckerHash (Write-Demo $null)
+        (Get-ScenarioReviewStatus (Write-Demo @{ agent = @{ verdict = 'flagged'; checkerHash = $hash } })).Status | Should -Be 'needs-human'
+        (Get-ScenarioReviewStatus (Write-Demo @{ agent = @{ verdict = 'ok'; checkerHash = $hash } }) -Sampled 'demo').Status | Should -Be 'needs-human'
+        $both = @{ agent = @{ verdict = 'flagged'; checkerHash = $hash }; human = @{ verdict = 'ok'; checkerHash = $hash; by = 'j' } }
+        (Get-ScenarioReviewStatus (Write-Demo $both)).Status | Should -Be 'ok'
+        $both.human.verdict = 'reject'; $both.human.notes = 'passes an app that never shows the toast'
+        (Get-ScenarioReviewStatus (Write-Demo $both)).Status | Should -Be 'rejected'
     }
 }

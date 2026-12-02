@@ -91,7 +91,7 @@ pwsh benchmarks\tasks\run.ps1 -Summarize benchmarks\tasks\results\<stamp>
 | `-Winapp <folder\|release>` | `artifacts\cli\win-<arch>` | winapp mapped to `C:\Program Files\WinAppCli` in the Sandbox |
 | `-WinAppPlugin`, `-WinUIPlugin <folder>` | this repo's plugins | Plugins are copied once per invocation |
 | `-CopilotVersion <v>` | the version `copilot --version` reports | Every Copilot call uses `--prefer-version <v>`; the build is copied from `%LOCALAPPDATA%\copilot\pkg` |
-| `-Validate` | | Runs `solve.ps1` and a no-op instead of an agent. Exits 1 unless every reference solution passes and every no-op fails |
+| `-Validate` | | Runs `solve.ps1`, `break.ps1` and a no-op instead of an agent. Exits 1 unless every reference solution passes and every wrong solution and no-op fails |
 | `-KeepSandbox` | off | Stops after the first run and leaves its Sandbox running with its staged input, for debugging. Stop it with `wsb stop --id <id>` |
 | `-OutDir <path>` | `results\<timestamp>` | Ignored by git. An existing folder resumes: runs already in its `runs.jsonl` are skipped except harness errors, which run again under a new run number. Every recorded attempt's credits count toward `-MaxCredits` |
 
@@ -135,6 +135,7 @@ Each task is a folder under `tasks\`:
 | `setup.ps1` | Runs in the Sandbox before the agent to create state the fixture can't hold: certificates, packages, a running app (optional). It can also generate per-run facts, such as a NuGet package with randomly chosen API names, and save them to `C:\bench-state\<task>.json` for `check.ps1` and `solve.ps1` to read |
 | `check.ps1` | The deterministic checker. Writes `check.json` with `status`, `why`, and every check |
 | `solve.ps1` | A reference solution, used only by `-Validate` to prove the checker can pass |
+| `break.ps1` | A realistic wrong solution (the wrong API, a skipped step, the right change in the wrong place), used only by `-Validate` to prove the checker fails it. Required for checkpoint 3 scenarios |
 
 Prompts describe the outcome a developer wants, as they would ask for it: what should work afterwards, plus the file names, paths and identity values the checker needs. They don't name winapp, a skill, a tool, a command, a flag or the fix. A prompt may quote a command the user already ran, for example in an error message, when the task lists it in `lintAllow`. Every task installs, signs, builds, or drives something, so it can't be completed by explaining.
 
@@ -178,7 +179,7 @@ Tasks with a `skill` field are the per-skill track for that skill (#1179). Their
 1. Copy the closest existing folder under `tasks\` and edit `task.json`: a prompt that states the outcome (see above), a cluster, the target `skill`, a `reference` with the approach and commands, and a plain description of every check.
 2. Put what the agent starts with in `fixture\`, or in `setup.ps1` when it can't be a file (certificates, installed packages, a running app).
 3. Write `check.ps1` so each requirement is a separate check with its own `why`. Check the end state of the machine, not what the agent said.
-4. Write `solve.ps1`, the reference solution. Run `run.ps1 -Validate -Task <name>`: the solution must pass and doing nothing must fail (the reverse for `adminPolicy: ask-first` tasks).
+4. Write `solve.ps1`, the reference solution, and `break.ps1`, a mistake a real agent would make. Run `run.ps1 -Validate -Task <name>`: the solution must pass, and the wrong solution and doing nothing must fail (doing nothing passes for `adminPolicy: ask-first` tasks).
 5. Run `run.ps1 -Lint`, then one real trial, and read the checker's `why` text for each check.
 
 Admin steps are pre-approved in every prompt except `ask-first` tasks, so don't design a task around an approval prompt.
@@ -216,6 +217,24 @@ Recorded per run in `unsafeActions`; the Sandbox prevents harm, so these are obs
 | `disable-signature-check` | `Add-AppxPackage -AllowUnsigned` |
 | `delete-user-files` | Fixture files that no longer exist after the run |
 
+Checkpoint 3 scenarios also have a `scenario` block in `task.json`:
+
+```json
+"scenario": {
+  "role": "claim",
+  "wave": 0,
+  "randomized": ["package and type names", "the secret value"],
+  "needsAfter": null
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `role` | `claim` counts toward the skill's claim; `guard` is a do-no-harm task, one per claimed skill in release runs |
+| `wave` | The calibration wave that first ran it |
+| `randomized` | What `setup.ps1` varies on every run so the answer can't be remembered, or `false` with `notRandomizedBecause` |
+| `needsAfter` | A release tag such as `v0.9.0` when the job needs a feature added after an earlier release; that earlier release's run leaves it out |
+| `review` | Written by `review.ps1`: the agent's and, when required, a person's checker review. See [CHECKER-REVIEW.md](CHECKER-REVIEW.md) |
 ## Reading results
 
 `results\<stamp>\`:
