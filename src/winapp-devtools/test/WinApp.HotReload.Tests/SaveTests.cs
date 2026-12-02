@@ -1,6 +1,8 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using WinApp.HotReload.Protocol;
+
 namespace WinApp.HotReload.Tests;
 
 [TestClass]
@@ -113,6 +115,24 @@ public sealed class SaveTests
 
         Assert.AreEqual(new SaveResult(Outcome.Restart, "Helper.cs was deleted; it takes effect when the app is rebuilt"), result);
         Assert.AreEqual(0, _engine.Files.Count);
+    }
+
+    [TestMethod]
+    public async Task AMarkupErrorRestartsOnlyWhenItNamesATypeWhoseNewStaticInitializerHasNotRun()
+    {
+        var code = Write(@"App\Card.cs", "partial class ContactCard {}");
+        var reply = new HotReloadResponse { Ok = true };
+        var save = new Save(_engine, new ProjectGraph(_app, Path.Combine(_root.FullName, "capture")), reload: (_, _) => Task.FromResult(reply));
+        _engine.Result = new CSharpResult(CSharpOutcome.Applied, "ContactCard.LevelProperty starts at its default until the app restarts (its initializer runs when the class first loads)");
+        Assert.AreEqual(Outcome.Applied, (await save.RunAsync([code], CancellationToken.None)).Outcome);
+
+        reply = new HotReloadResponse { Ok = true, Error = "Failed to create a 'Microsoft.UI.Xaml.Thickness' from the text '1,2,3,4,5'." };
+        Assert.AreEqual(Outcome.Error, (await save.RunAsync([code], CancellationToken.None)).Outcome);
+
+        reply = new HotReloadResponse { Ok = true, Error = "Failed to assign to property 'TodoBench.ContactCard.Level'." };
+        var result = await save.RunAsync([code], CancellationToken.None);
+        Assert.AreEqual(Outcome.Restart, result.Outcome);
+        StringAssert.Contains(result.Detail, "ContactCard.LevelProperty starts at its default");
     }
 
     [TestMethod]

@@ -161,10 +161,10 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         {
             return await RestartAsync(restart, cancellationToken).ConfigureAwait(false);
         }
-        if (response.Error is { } loadError && _notInitialized.Count > 0)
+        if (response.Error is { } loadError && _notInitialized.FirstOrDefault(n => Regex.IsMatch(loadError, $@"\b{Regex.Escape(n[..n.IndexOf('.')])}\.")) is { } needed)
         {
             // A new DependencyProperty (or other static) the markup needs was never registered in the running app.
-            return await RestartAsync($"{LoadError(response.ErrorUri, loadError)}: {_notInitialized[0]}", cancellationToken).ConfigureAwait(false);
+            return await RestartAsync($"{LoadError(response.ErrorUri, loadError)}: {needed}", cancellationToken).ConfigureAwait(false);
         }
         if (response.Error is { } loadError2)
         {

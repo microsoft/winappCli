@@ -37,6 +37,25 @@
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ]
     },
     {
+      "id": "g001-add-another-property", "row": 20, "title": "Add a third DependencyProperty (not set in XAML yet)",
+      "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public ContactCard()",
+      "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty ToneProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Tone), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Tone { get => (int)GetValue(ToneProperty); set => SetValue(ToneProperty, value); }\n\n    public ContactCard()",
+      "expect": { "v1": "live+note", "reason": "ContactCard\\.ToneProperty starts at its default until the app restarts", "today": "applied", "stock": "applied" }
+    },
+    {
+      "id": "g001-unrelated-typo", "row": 9, "title": "Then a markup typo that has nothing to do with it: the markup error, not a restart",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "<TextBlock x:Name=\"StatusText\" Margin=\"1,2,3,4,5\" Text=\"ready\" />",
+      "expect": { "v1": "error", "reason": "Thickness.*1,2,3,4,5.*The app is unchanged", "today": "error", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],
+      "note": "G-001: 2e8a504e restarted on any load error once a static-initializer note was kept, into an app that fails on the same typo at launch"
+    },
+    {
+      "id": "g001-typo-fixed", "row": 9, "title": "Then the typo is fixed: applied",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": " Margin=\"1,2,3,4,5\"", "text": "",
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ]
+    },
+    {
       "id": "rf004-remove-plain-property", "row": 20, "title": "Remove a plain property (no field) and its XAML use in one save: applied, as a clean build agrees",
       "edits": [
         { "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public string Hint { get => \"\"; set => Tag = value; }\n", "text": "" },
