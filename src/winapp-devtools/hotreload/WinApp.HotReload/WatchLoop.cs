@@ -118,7 +118,10 @@ internal sealed class WatchLoop : IDisposable
                         break;
                     }
                 }
-                if (result.Outcome == Outcome.Error && result.Detail == lastError && checkedErrors.Add(result.Detail) &&
+                // Only a compile error (C# or the XAML compiler's) can come from hot reload's own state; a markup error the running app found
+                // (a missing StaticResource) builds fine and would restart into an app that fails to load it.
+                if (result.Outcome == Outcome.Error && result.Detail == lastError && System.Text.RegularExpressions.Regex.IsMatch(result.Detail, @": (CS|WMC)\d+:") &&
+                    checkedErrors.Add(result.Detail) &&
                     await save.RestartAsync($"the same error came back on the next save, but the app builds; rebuilding so it matches your files ({result.Detail})",
                         cancellationToken).ConfigureAwait(false) is { Outcome: Outcome.Restart } rebuilt)
                 {

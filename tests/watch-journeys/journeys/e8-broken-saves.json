@@ -1081,6 +1081,44 @@
       "file": "App/App.xaml", "op": "replace", "find": "<Thickness x:Key=\"Pad\">1,2,3,4,5</Thickness>", "text": "<Thickness x:Key=\"Pad\">6</Thickness>",
       "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-contains", "target": "CountText", "value": "pad 6,6,6,6" } ]
+    },
+    {
+      "id": "rw13-missing-key", "row": 9, "title": "A StaticResource key that doesn't exist (the build doesn't check it): an error, the app keeps running",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Margin=\"{StaticResource Pad}\"", "text": "Margin=\"{StaticResource PadMissing}\"",
+      "expect": { "v1": "error", "reason": "PadMissing", "today": "error", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "DetailName", "value": "Grace" } ]
+    },
+    {
+      "id": "rw13-missing-key-again", "row": 9, "title": "Then an unrelated save on the same page: the same error again, still no restart",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\"", "text": "Text=\"Contacts again\"",
+      "expect": { "v1": "error", "reason": "PadMissing", "today": "error", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "DetailName", "value": "Grace" } ],
+      "note": "RW-013: 46b64eff's backstop restarted on the same error twice when the app built, into an app that fails to load this markup (a crash on launch on the first page)"
+    },
+    {
+      "id": "rw13-key-fixed", "row": 9, "title": "Then the key is fixed: both edits apply",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Margin=\"{StaticResource PadMissing}\"", "text": "Margin=\"{StaticResource Pad}\"",
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts again" } ]
+    },
+    {
+      "id": "t1007-spacing-abc", "row": 9, "title": "Spacing=\"abc\" (the build doesn't check it): an error, the app keeps running",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Orientation=\"Horizontal\" Spacing=\"12\"", "text": "Orientation=\"Horizontal\" Spacing=\"abc\"",
+      "expect": { "v1": "error", "reason": "Double.*abc", "today": "error", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts again" } ]
+    },
+    {
+      "id": "t1007-spacing-abc-again", "row": 9, "title": "Saved again with the typo: still the error, no restart into a crash",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts again\"", "text": "Text=\"Contacts third\"",
+      "expect": { "v1": "error", "reason": "Double.*abc", "today": "error", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts again" } ],
+      "note": "T1-007: 46b64eff's backstop restarted here, and the app crashed on launch (0xC000027B) after every later save until the typo was fixed"
+    },
+    {
+      "id": "t1007-spacing-fixed", "row": 9, "title": "Then the typo is fixed: both edits apply",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Orientation=\"Horizontal\" Spacing=\"abc\"", "text": "Orientation=\"Horizontal\" Spacing=\"12\"",
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts third" } ]
     }
   ]
 }

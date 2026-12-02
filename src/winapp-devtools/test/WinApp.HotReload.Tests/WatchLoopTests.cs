@@ -36,7 +36,10 @@ public sealed class WatchLoopTests
     }
 
     [TestMethod]
-    public async Task TheSameErrorTwiceInARowRestartsWhenTheAppBuilds()
+    [DataRow("Page.cs(34,32): CS0103: The name 'Humanizer' does not exist in the current context", WatchLoop.RestartExitCode, DisplayName = "A C# error from stale state restarts")]
+    [DataRow("Page.xaml(26,22): WMC1110: Invalid binding path 'Vm.Name' : Property 'Name' not found on type 'OldVm'.", WatchLoop.RestartExitCode, DisplayName = "A XAML compiler error from stale state restarts")]
+    [DataRow("Page.xaml(5,3): Cannot find a Resource with the Name/Key Missing", 0, DisplayName = "A markup error the app found stays an error")]
+    public async Task TheSameErrorTwiceInARowRestartsWhenTheAppBuilds(string error, int exitCode)
     {
         var root = Directory.CreateTempSubdirectory("winapp-watch-");
         try
@@ -47,7 +50,7 @@ public sealed class WatchLoopTests
             File.WriteAllText(other, "class Other {}");
             var capture = Directory.CreateDirectory(Path.Combine(root.FullName, "capture")).FullName;
             // An error the files don't have (hot reload's own state); with no recorded build, the build check passes.
-            var engine = new StuckEngine();
+            var engine = new StuckEngine(error);
             var save = new Save(engine, new ProjectGraph(Path.Combine(root.FullName, "App.csproj"), capture));
             using var loop = new WatchLoop([root.FullName], _ => null);
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
@@ -58,7 +61,7 @@ public sealed class WatchLoopTests
             await Task.Delay(1000);
             File.WriteAllText(other, "class Other { int Y; }");
 
-            Assert.AreEqual(WatchLoop.RestartExitCode, await run);
+            Assert.AreEqual(exitCode, await run);
             Assert.AreEqual(2, engine.Calls);
         }
         finally
@@ -67,14 +70,14 @@ public sealed class WatchLoopTests
         }
     }
 
-    private sealed class StuckEngine : ICSharpEngine
+    private sealed class StuckEngine(string error) : ICSharpEngine
     {
         public int Calls { get; private set; }
 
         public Task<CSharpResult> ApplyAsync(CSharpChange change, CancellationToken cancellationToken)
         {
             Calls++;
-            return Task.FromResult(CSharpResult.Error("Page.cs(34,32): CS0103: The name 'Humanizer' does not exist in the current context"));
+            return Task.FromResult(CSharpResult.Error(error));
         }
 
         public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) => Task.FromResult<byte[]?>(null);
