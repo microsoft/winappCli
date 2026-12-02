@@ -115,8 +115,8 @@ cutting `0.3.0` while `main` says `0.2.2`.
   and must be higher than every released version (suffixes like `-rc1` are ignored when
   comparing).
 - Only `version.json` and `scripts/start-release.ps1` may be locally modified.
-  `version.json` is restored from `HEAD` first. Edits to `start-release.ps1` stay on your
-  `main` working tree but are reverted on the release and bump branches.
+  `version.json` is restored from `HEAD` first. The script discards edits to
+  `start-release.ps1`, so commit or stash them before running.
 - The release branch gets a `Set version to <X.Y.Z> for release` commit.
 - The bump branch is computed from the released version: releasing `0.3.0` gives
   `bump/v0.3.1`, not `bump/v0.2.3`.
@@ -152,9 +152,9 @@ Queue-time parameters:
 ## After the release
 
 - **Validate.** Confirm every channel is live: GitHub release and assets, npm, NuGet,
-  WinGet, MS Learn. Install from each and run `winapp --version`. If a channel failed,
-  fix it and re-run the pipeline with only the missing pieces (for example
-  `GitHubReleaseAlreadyExists=true`), or publish manually (WinGet).
+  WinGet, MS Learn. If a stage failed, fix the cause and use **Rerun failed stages** on
+  the original pipeline run, so stages that already published don't run again. If
+  WinGet still fails, publish it manually.
 - **GitHub release.** Replace the raw notes with the curated ones, then change the
   release from prerelease to latest (the pipeline always creates it as a prerelease).
 - **Plugin catalogs.** Marking the release as latest runs the
@@ -177,12 +177,14 @@ Queue-time parameters:
 If the script fails partway, it prints the cleanup commands. Common cases:
 
 ```powershell
-# Abort a release branch
+# Abort a release. If rel/v0.3.0 was pushed, first cancel its run in the
+# release pipeline; deleting the branch doesn't stop a run already queued.
 git checkout main
 git branch -D rel/v0.3.0
 git push origin --delete rel/v0.3.0   # only if it was pushed
 
 # Redo the bump branch
+git checkout main
 git branch -D bump/v0.3.1
 git push origin --delete bump/v0.3.1
 git checkout -- version.json
@@ -197,9 +199,8 @@ git checkout -- version.json
 - **Release branch already exists:** that version was already cut. Pick a higher one.
 - **Bump PR never merged:** the next release sees an old `version.json`. `-Version`
   works around it, but merge the bump PR.
-- **Script edits vanished:** they're reverted only on the release and bump branches.
-  Check `git stash list` and `git fsck --lost-found` (unstaged changes aren't recoverable
-  with `fsck`).
+- **Script edits vanished:** the script discards uncommitted edits to
+  `start-release.ps1`. Check `git stash list`; unstaged changes can't be recovered.
 
 ## File reference
 

@@ -95,15 +95,21 @@ reviewed release notes:
 1. Create a branch `blog/v<VERSION>` from `main`. Put the post in
    `blog/v<VERSION>/post.md` and its images in `blog/v<VERSION>/images/`. Don't put it
    under `docs\`: every Markdown file there is published to MS Learn.
-2. Write the post (guidance below), capture the images, and create the header image.
+2. Write the post (guidance below), capture the images and demo videos, and create the
+   header image. Capture with the `winapp ui` commands against the running app:
+
+   ```powershell
+   winapp ui screenshot -a <app> -o blog/v<VERSION>/images/<feature>.png
+   winapp ui record -a <app> --cursor --duration-sec 10 -o blog/v<VERSION>/images/<feature>.mp4
+   ```
 3. Open a draft PR titled `Blog: WinApp CLI v<VERSION>` and ask before pushing. The PR
    is for review only: close it without merging once the post is published.
 4. Link the PR from the release issue and check the blog draft item.
 
 For consistent visuals and video, the team's
 [gim-home/wpd-devrel](https://github.com/gim-home/wpd-devrel) tool (needs a Microsoft
-GitHub account) has a `winapp-blog-post` skill with the house voice and a
-`capture-assets` skill for recordings. Use them when `gh` can reach that repo.
+GitHub account) has a `winapp-blog-post` skill with the house voice. Use it when `gh`
+can reach that repo.
 
 ### What every release post needs
 
@@ -175,5 +181,5 @@ gh pr list --repo github/awesome-copilot --search "winappcli v<VERSION>" --state
 The plugin catalog PRs open only after the GitHub release is marked latest. If the
 workflow failed, suggest the manual re-run from the runbook's After the release section.
 For NuGet, check the package pages on nuget.org. For the pipeline, use the run link on
-the issue. When a channel failed, suggest the re-run options from the runbook's Pipeline
-section and ask before queuing anything.
+the issue. When a channel failed, suggest **Rerun failed stages** on that run (see the
+runbook's After the release section) and ask before re-running anything.
