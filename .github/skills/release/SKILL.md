@@ -157,6 +157,8 @@ Publishing and scheduling the post are done by a human after the PR is approved.
 
 1. Confirm the checklist's sections 1 and 2 are done, or that the user accepts the gaps.
 2. Make sure the local clone is on `main`, clean, and up to date (`git pull --ff-only`).
+   Then confirm `git rev-list origin/main..HEAD` prints nothing; if it lists commits,
+   stop and ask, because the release would include them unreviewed.
    In a worktree session, run this from the main checkout only if the user asks.
 3. Run `.\scripts\start-release.ps1 -DryRun` and show the user the plan. If they chose
    a version other than `version.json`, pass `-Version <VERSION>` here too, so the

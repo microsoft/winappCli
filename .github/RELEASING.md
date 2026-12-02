@@ -10,7 +10,7 @@ End-to-end runbook for shipping a new WinApp release. Every release is tracked b
 ```powershell
 git checkout main
 git pull --ff-only
-
+git rev-list origin/main..HEAD   # must print nothing: no local-only commits
 # Check the setup first. Prints every git/gh command, changes nothing.
 .\scripts\start-release.ps1 -DryRun
 
@@ -87,7 +87,9 @@ The checklist issue lists each step. The rest of this page explains the tooling.
 - `git`, `gh` (authenticated), PowerShell 7+.
 - .NET SDK 10.x and Node 24+ (the script runs `scripts/build-cli.ps1` to regenerate
   version-stamped files).
-- On `main`, up to date, with a clean working tree.
+- On `main`, up to date, with a clean working tree and no local-only commits
+  (`git rev-list origin/main..HEAD` prints nothing). The script cuts the release from
+  your local `main`, so an unpushed commit would ship without review.
 
 ## Standard flow
 
