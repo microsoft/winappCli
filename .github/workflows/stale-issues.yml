@@ -1,4 +1,4 @@
-name: Close stale issues
+name: Close stale issues and PRs
 
 on:
   schedule:
@@ -6,49 +6,85 @@ on:
   workflow_dispatch:     # Allow manual trigger for testing
 
 permissions:
-  issues: write
+  contents: read
 
 jobs:
-  stale:
+  # Unsigned-CLA PRs from external contributors get needs-author-response,
+  # so the stale job below closes them on the same schedule as other PRs.
+  label-unsigned-cla:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      checks: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Label PRs with an unsigned CLA
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const run = require('./.github/scripts/label-unsigned-cla.js');
+            await run({ github, context, core });
+
+  stale:
+    needs: label-unsigned-cla
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
-          # Only process issues with this label
+          # Only process issues and PRs with this label
           only-issue-labels: 'needs-author-response'
+          only-pr-labels: 'needs-author-response'
           
           # Mark stale after 14 days of no activity
           days-before-issue-stale: 14
+          days-before-pr-stale: 14
           
           # Close 7 days after being marked stale
           days-before-issue-close: 7
+          days-before-pr-close: 7
           
           # Label to add when marking stale
           stale-issue-label: 'stale'
+          stale-pr-label: 'stale'
           
           # Warning message when marking as stale
           stale-issue-message: >
             This issue has been automatically marked as stale because it has not had
             recent activity after requesting information from the author. It will be
             closed in 7 days if no further activity occurs.
+          stale-pr-message: >
+            This pull request has been automatically marked as stale because it has not had
+            recent activity after requesting changes or a signed CLA from the author. It will be
+            closed in 7 days if no further activity occurs.
           
           # Message when closing
           close-issue-message: >
             This issue was closed because it has been stale for 7 days with no activity.
             Feel free to reopen if you have the requested information.
+          close-pr-message: >
+            This pull request was closed because it has been stale for 7 days with no activity.
+            Feel free to reopen it once you have addressed the feedback or signed the CLA.
           
-          # Remove these labels when issue becomes unstale (any comment/activity)
+          # Remove these labels when issue or PR becomes unstale (any comment/activity)
           labels-to-remove-when-unstale: 'needs-author-response,stale'
           
-          # Add this label when issue becomes unstale (author responded)
+          # Add this label when issue or PR becomes unstale (author responded)
           labels-to-add-when-unstale: 'needs-maintainer-response'
           
-          # Exempt issues with these labels from stale processing
+          # Exempt issues and PRs with these labels from stale processing
           exempt-issue-labels: 'exempt-from-stale'
-          
-          # Don't process PRs
-          days-before-pr-stale: -1
-          days-before-pr-close: -1
+          exempt-pr-labels: 'exempt-from-stale'
           
           # Enable for testing - remove this line after verifying behavior
           # debug-only: true

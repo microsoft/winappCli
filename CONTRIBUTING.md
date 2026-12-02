@@ -37,7 +37,7 @@ Upvoting and commenting on existing feature requests also helps us prioritize.
 
 When you open a PR, the CLA bot checks whether you have already signed. If you haven't, it comments on the PR with instructions. Reply to the bot's comment to accept the agreement. You only need to sign once for all Microsoft repositories that use this CLA.
 
-**You must sign the CLA within 7 days of opening your PR. If it is not signed by then, we will close the PR.** You can reopen it or open a new PR after you sign.
+**If you don't sign the CLA, we will close the PR.** A bot adds the `needs-author-response` label to PRs with an unsigned CLA, and the PR is closed on the schedule in [Responding to review feedback](#responding-to-review-feedback). You can reopen it or open a new PR after you sign.
 
 ## Making a change
 
@@ -78,15 +78,15 @@ Build with `-c Release` before you push. Code style warnings are errors in Relea
 
 Build output goes to the `artifacts` folder. See [AGENTS.md](AGENTS.md) for repository layout, sample tests, and CI details.
 
-### Review your changes before opening a PR
+### Optional: review your changes before opening a PR
 
-Run the [`pr-review`](.github/skills/pr-review/SKILL.md) skill on your branch to catch common review findings before a maintainer looks at your PR. From your clone of the repo, start GitHub Copilot (CLI or VS Code agent mode) and ask:
+Maintainers use the [`pr-review`](.github/skills/pr-review/SKILL.md) skill for the first review of each PR. If you want to speed up that review, you can run the same skill on your branch first and fix its findings before you open the PR. This step is optional. From your clone of the repo, start GitHub Copilot (CLI or VS Code agent mode) and ask:
 
 ```text
 Use the pr-review skill to review my changes
 ```
 
-The skill reviews your changes for security, correctness and tests, CLI usability, simpler alternatives, and missing docs or samples. It then builds and runs the CLI to confirm the most serious findings, and prints a short list of what to fix. It doesn't change your code unless you ask it to.
+The skill checks for security, correctness and tests, CLI usability, simpler alternatives, and missing docs or samples. It prints a short list of findings and doesn't change your code unless you ask it to.
 
 ### What to include
 
@@ -115,7 +115,14 @@ Maintainers merge approved PRs with a squash merge.
 
 Reviewers may ask questions or request changes. Reply to each comment, either with a fix or with a short explanation of why you disagree.
 
-To keep the PR queue moving, PRs with outstanding review comments that are not addressed within 7 days will be moved to draft. PRs with comments not addressed within 30 days will be closed. You can reopen a PR or mark a draft PR as ready for review again once you've addressed the comments.
+When a maintainer is waiting on you, for review changes or a signed CLA, they add the `needs-author-response` label. A bot then applies the same timeline used for issues:
+
+| Days with no activity after the label is added | What happens |
+|---|---|
+| 14 | The bot adds the `stale` label and posts a warning. |
+| 21 | The bot closes the PR. |
+
+Any comment or push resets the clock and removes both labels. If a closed PR is still relevant, reopen it after you've addressed the feedback.
 
 ## Thank you
 
