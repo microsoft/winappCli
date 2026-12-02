@@ -31,6 +31,20 @@
       "the certificate password",
       "the package version"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.2812433Z",
+        "checkerHash": "sha256:360d6ef6bd6f8d8a3b914a333abc97367680ccb0c0ca49a8b8bfdd9354c9e027",
+        "notes": [
+          "Round 1 (flagged): English fallback for other languages is not tested.",
+          "Author fixed after this review: exact dist path and signer required; installed package must match; version guard removed.",
+          "Note: winapp package (v0.8) does not index .resw strings, so the reference uses makepri directly.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

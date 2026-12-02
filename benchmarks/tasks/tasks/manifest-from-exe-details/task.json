@@ -31,6 +31,19 @@
       "its file version",
       "the certificate password"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.3880469Z",
+        "checkerHash": "sha256:193c2e2614c6fbfe2c55df76bb94058f64fe1be66d5efc5ca5c5f8ee2e3063cf",
+        "notes": [
+          "Round 1 (flagged): manifest strings are compared raw, so ms-resource references with the same text would fail.",
+          "Author fixed after this review: a signed .msix in the workspace must match the installed package (signed-msix).",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

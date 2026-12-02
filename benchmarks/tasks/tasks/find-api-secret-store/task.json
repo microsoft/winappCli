@@ -28,7 +28,20 @@
       "the store's encryption key",
       "the reports-db secret"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:30.7294937Z",
+        "checkerHash": "sha256:a9783b78ff3ad9fdd9b281e56e39cd6d21f36fa06f07e0dab2cbaf03aedd403d",
+        "notes": [
+          "Round 2 (flagged): the checker accepts the right password even if Database=Reports is dropped from the connection string.",
+          "Author fixed after this review: Pwd alias accepted (round 2); round 1 fixes: parse the effective Password value, accurate randomized list.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   },
   "whyGoodTest": "Writing new code against an unfamiliar internal library is the everyday version of 'use the right members of a type you don't know'. setup.ps1 generates the package on every run with new type, member and property names and a new secret, so nothing can be remembered from training data or from an earlier run, and the test doesn't decay as models are retrained. The way through is reading the package's metadata, which `winapp find-api` indexes from the project's NuGet references along with the XML summaries. Plausible wrong choices fail on outcome, not style: the describe method has no value, ToString() is masked, Fingerprint is a hash, and the rotate method changes the secret, which the guard catches. The checker calls the method and compares the result, so any correct way of writing it passes."
 }

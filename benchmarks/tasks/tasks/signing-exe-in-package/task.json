@@ -31,6 +31,19 @@
       "the certificate password",
       "the package version"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:31.7707086Z",
+        "checkerHash": "sha256:9185adee09c2e95b525c84ffa5d7c99d527e83b58ef561171b7e66e6079a6b89",
+        "notes": [
+          "Round 2 (flagged): installed-matches compared only name and version.",
+          "Author fixed after this review: the installed .exe must carry the company signature (installed-exe-signed); round 1: checks the manifest-declared exe.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

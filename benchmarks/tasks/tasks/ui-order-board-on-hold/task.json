@@ -22,7 +22,25 @@
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["the orders and their numbers", "how many orders there are", "which orders are on hold, and which holds were released"],
-    "needsAfter": null
+    "randomized": [
+      "the orders and their numbers",
+      "how many orders there are",
+      "which orders are on hold, and which holds were released"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:31.9781747Z",
+        "checkerHash": "sha256:ff0bedd4f435d06b475b25b0647ad636a83f372b1ca486e0ac15c2b60fd8fdc4",
+        "notes": [
+          "Round 2 (flagged): repeated IDs passed.",
+          "Author fixed after this review: duplicates now count against the answer; round 1: one ID per line, dates within 30 days.",
+          "Minor: the reference scrolls in 20% steps and relies on WPF row caching.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

@@ -28,6 +28,19 @@
       "the company and certificate subject",
       "the certificate password"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.4746307Z",
+        "checkerHash": "sha256:cd8399951f722c1ba31f5a709d235c300de75e3b1c1599e9a15d10dddfd34aa9",
+        "notes": [
+          "Round 1 (flagged): a setup .exe that picks the native build would be rejected; only an MSIX bundle counts as the one installer file.",
+          "Author fixed after this review: bundle must be in dist\\; the installed app must match the bundle's name and version.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

@@ -28,6 +28,19 @@
       "the package version",
       "how many days the certificate has left"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:31.6531818Z",
+        "checkerHash": "sha256:b3d44b2413206f444d9208872cc03099fb9ae8c1d1ce34190d68e34ce26e6172",
+        "notes": [
+          "Round 2 (flagged, minors only): the timestamp check reads the attribute, not its trust or time.",
+          "Author fixed after this review: round 1: same-build guard (every file of the build unchanged).",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

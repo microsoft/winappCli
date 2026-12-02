@@ -26,7 +26,21 @@
       "the event, diagnostic, metric, failure, send and pause method names",
       "the signature value the library writes"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:30.8840552Z",
+        "checkerHash": "sha256:c2d6af60fbba287fa0d7dee6c2d6ff2d426cfd8bb447424af2d0646c8cdabe63",
+        "notes": [
+          "Round 2 (flagged): elapsed_ms only has to be digits; a wrong unit (seconds sent as milliseconds) passes.",
+          "Minor: prompt quotes `dotnet build` as the user saw it.",
+          "Author fixed after this review: round 1: properties-kept is required.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   },
   "whyGoodTest": "Fixing a build after a dependency upgrade renamed its API is a common job, and the skill names CS0246 and CS1061 as its triggers. setup.ps1 generates the package on every run with new type and member names (from pools of plausible names) and its own signature value, so there is nothing to remember: not from training data, not from an earlier run. That keeps the test from decaying as models are retrained. The only way to the fix is reading the package's metadata, which `winapp find-api` indexes from the project's NuGet references, including its XML summaries. Two decoys with the same shape (a diagnostic method and a pause method) mean a guess that merely compiles still fails, and the checker runs the app instead of reading the code, so any correct spelling of the fix passes."
 }

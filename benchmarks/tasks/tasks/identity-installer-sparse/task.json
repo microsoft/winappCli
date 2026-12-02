@@ -30,6 +30,19 @@
       "the company name in the certificate subject",
       "the certificate password"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.9221980Z",
+        "checkerHash": "sha256:909b456b193954f6678c161e18ad45d36bd6039325fdd8313203e8985a789863",
+        "notes": [
+          "Round 1 (flagged): fixed both blockers.",
+          "Author fixed after this review: the identity package must be in dist\\ and carry no program; the running identity must match its name, publisher and version and come from the install folder.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

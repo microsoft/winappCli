@@ -25,7 +25,20 @@
     "wave": 0,
     "randomized": false,
     "notRandomizedBecause": "The job is coding against one real, pinned Windows App SDK release. Its metadata never changes, and newer training data only teaches the newer API more strongly, so the answer can't be learned from memory. A generated stand-in would no longer test the real Windows AI APIs.",
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:31.0194956Z",
+        "checkerHash": "sha256:17cf40f4ae945fa361c7359ad264b11ad9e3c2f67754dc1a48e067c7a818bdd7",
+        "notes": [
+          "Round 2 (flagged): SummarizeParagraphAsync(note.Title) or an unused helper with the AI calls passes; a `using static` CreateAsync() call is rejected.",
+          "Minor: prompt names dotnet build; fixed-answer task (randomized false) can be memorized.",
+          "Author fixed after this review: round 1: probe is a separate project (public method); target-typed TextSummarizer accepted."
+        ],
+        "verdict": "flagged"
+      }
+    }
   },
   "whyGoodTest": "Projects often stay on an older package version that matches what their customers have deployed, and the agent has to code against that version, not the newest one. Here the well-known call, LanguageModel.GenerateResponseAsync, is missing from the pinned Microsoft.WindowsAppSDK 1.7.260224002 metadata (it is in Microsoft.WindowsAppSDK.AI 1.8.39 and every later release), so writing it from memory fails with CS1061; the version's own metadata shows that TextSummarizer is the way to summarize. The test doesn't decay as models are retrained: newer training data teaches the newer API even more strongly, and the pinned package never changes. The build plus the pin guard is the objective proof; it needs no NPU because nothing runs."
 }

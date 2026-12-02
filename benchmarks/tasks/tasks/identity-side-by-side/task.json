@@ -24,6 +24,19 @@
     "randomized": [
       "each checkout's build stamp"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.8275789Z",
+        "checkerHash": "sha256:bc20060a28fafc8d49601e8f9aa41ae8c6963a915645965116fe25a0e072301d",
+        "notes": [
+          "Round 1 (flagged): fixed both blockers.",
+          "Author fixed after this review: main must keep its original package full name; the guard compares the manifest Identity, not the whole file.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

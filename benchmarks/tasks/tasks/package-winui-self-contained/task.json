@@ -27,6 +27,19 @@
       "the company and certificate subject",
       "the certificate password"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:32.5568800Z",
+        "checkerHash": "sha256:db7bd3ef78dbe190417b705ffbf7f8bfc9af2be073e83cba1a96e7e7dd1c463c",
+        "notes": [
+          "Round 1 (flagged): only Windows App Runtime packages are guarded; other framework installs (for example VC++) are not.",
+          "Author fixed after this review: installed package must match the checked file; prompt states testers have the .NET 10 Desktop Runtime.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }

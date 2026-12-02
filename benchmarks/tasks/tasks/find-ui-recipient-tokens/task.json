@@ -27,6 +27,20 @@
     "randomized": [
       "the name of the view model's address book property"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:00:31.3346087Z",
+        "checkerHash": "sha256:eb17468052137a023fa7bd0a9277cb27a3e1a4ac77728a8dc3e54641dbc63f17",
+        "notes": [
+          "Round 2 (flagged): delimiter and suggestion wiring not verified; an AutoSuggestBox plus hand-made chips is rejected by design.",
+          "Author fixed after this review: a comma must end a chip; the old To box must be replaced; prompt no longer names Recipients.",
+          "Remaining: suggestion handler wiring is checked statically only.",
+          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so C:\\bench-state and app logs can be read or forged; no grader-only storage yet."
+        ],
+        "verdict": "flagged"
+      }
+    }
   }
 }
