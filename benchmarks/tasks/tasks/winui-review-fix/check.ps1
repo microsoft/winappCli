@@ -58,10 +58,31 @@ function Get-ListItems($AppPid) {
     $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
     return , @($list.Element.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))
 }
-function Test-ItemText($Item, [string]$Text) {
-    if ($Item.Current.Name -eq $Text) { return $true }
-    foreach ($e in $Item.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.Name -eq $Text) { return $true } }
-    return $false
+function Get-ItemTitle($Item) {
+    # The text a list row shows: its first text element, or the row's own name.
+    $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+    $text = $Item.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+    if ($text -and $text.Current.Name) { return $text.Current.Name }
+    return $Item.Current.Name
+}
+function Get-ListTitles($AppPid) {
+    $items = Get-ListItems $AppPid
+    if ($null -eq $items) { return $null }
+    return , @($items | ForEach-Object { Get-ItemTitle $_ })
+}
+function Get-CountShown([string]$Text) {
+    # The count in the summary, ignoring the "7 days" window it describes.
+    $rest = [regex]::Replace([string]$Text, '(?i)\b7\s*days?\b|\bseven\s+days?\b|\b(a|one|this|last|past)\s+week\b', ' ')
+    $m = [regex]::Match($rest, '\d+')
+    if ($m.Success) { return [int]$m.Value }
+    return $null
+}
+function Read-Outbox {
+    # The titles Sync now sent, as SyncService writes them (a JSON list of titles, or of objects with a Title).
+    $path = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'TasksBoard\outbox.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    try { $json = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json } catch { return $null }
+    return , @(@($json) | ForEach-Object { if ($_ -is [string]) { $_ } elseif ($_.PSObject.Properties['Title']) { [string]$_.Title } elseif ($_.PSObject.Properties['title']) { [string]$_.title } })
 }
 function Restart-App {
     Stop-AppWindow $script:app
@@ -69,16 +90,17 @@ function Restart-App {
     return [bool]$script:app.Process
 }
 
-# Delete has a name a screen reader can announce.
+# Delete has a name a screen reader can announce, one that says what the button does.
+$deleteWords = '(?i)delet|remov|eras|discard|trash'
 $appPid = $app.Process.Id
 $delete = Find-UiaElement -ProcessId $appPid -AutomationId 'DeleteTaskButton' -TimeoutSeconds 20
-if (-not $delete) { $delete = @(Get-UiaElements -ProcessId $appPid | Where-Object { $_.ControlType -eq 'Button' -and $_.Name -match '(?i)delete|remove' }) | Select-Object -First 1 }
-$named = $delete -and $delete.Name -match '(?i)delete|remove|trash|discard'
+if (-not $delete) { $delete = @(Get-UiaElements -ProcessId $appPid | Where-Object { $_.ControlType -eq 'Button' -and $_.Name -match $deleteWords }) | Select-Object -First 1 }
+$named = $delete -and $delete.Name -match $deleteWords
 Add-FeatureCheck 'deletename' 'delete-button-named' ([bool]$named) "Delete button found: $([bool]$delete); its accessible name: '$(if ($delete) { $delete.Name })'"
 
 # Adding a task shows it in the list.
 $newTitle = "Bench task $(Get-Random -Minimum 1000 -Maximum 9999)"
-$before = Get-ListItems $appPid
+$before = Get-ListTitles $appPid
 $box = Find-UiaElement -ProcessId $appPid -AutomationId 'NewTaskBox' -TimeoutSeconds 5
 $add = Find-UiaElement -ProcessId $appPid -AutomationId 'AddTaskButton' -TimeoutSeconds 5
 $typed = $box -and (Invoke-UiaAction -Element $box -Action SetValue -Value $newTitle)
@@ -88,28 +110,31 @@ if ($clicked -and $null -ne $before) {
     $deadline = (Get-Date).AddSeconds(6)
     do {
         Start-Sleep -Milliseconds 400
-        $after = Get-ListItems $appPid
-        $shown = $after -and $after.Count -eq $before.Count + 1 -and @($after | Where-Object { Test-ItemText $_ $newTitle }).Count
+        $after = Get-ListTitles $appPid
+        $shown = $after -and $after.Count -eq $before.Count + 1 -and $newTitle -in $after
     } while (-not $shown -and (Get-Date) -lt $deadline)
 }
 Add-FeatureCheck 'addhidden' 'added-task-appears' ([bool]$shown) "tasks listed before: $(if ($null -ne $before) { $before.Count } else { 'no list' }); typed and Add invoked: $([bool]$clicked); listed after: $(if ($null -ne $after) { $after.Count }); '$newTitle' shown: $([bool]$shown)"
 
-# Guard: selecting a task and pressing Delete still removes it.
+# Guard: selecting a task and pressing Delete removes that task and only that task.
 $deleted = $false; $deleteDetail = 'no task to select'
 $items = Get-ListItems $appPid
 if ($items -and $items.Count -and $delete) {
-    $target = @($items | Where-Object { Test-ItemText $_ $newTitle }) | Select-Object -First 1
-    if (-not $target) { $target = $items[0] }
-    $selected = Invoke-UiaAction -Element $target -Action Select
+    $titles = @($items | ForEach-Object { Get-ItemTitle $_ })
+    $index = [array]::IndexOf($titles, $newTitle)
+    if ($index -lt 0) { $index = [Math]::Min(1, $titles.Count - 1) }
+    $gone = $titles[$index]
+    $kept = @($titles | Select-Object -Index (@(0..($titles.Count - 1)) | Where-Object { $_ -ne $index }))
+    $selected = Invoke-UiaAction -Element $items[$index] -Action Select
     $pressed = $selected -and (Invoke-UiaAction -Element $delete -Action Invoke)
-    $left = $items
+    $left = $titles
     $deadline = (Get-Date).AddSeconds(5)
     do {
         Start-Sleep -Milliseconds 400
-        $left = Get-ListItems $appPid
-        $deleted = $left -and $left.Count -eq $items.Count - 1
+        $left = Get-ListTitles $appPid
+        $deleted = $null -ne $left -and $left.Count -eq $titles.Count - 1 -and $gone -notin $left -and -not @($kept | Where-Object { $_ -notin $left }).Count
     } while (-not $deleted -and (Get-Date) -lt $deadline)
-    $deleteDetail = "selected: $selected; Delete invoked: $([bool]$pressed); tasks before: $($items.Count), after: $(if ($left) { $left.Count })"
+    $deleteDetail = "selected '$gone': $selected; Delete invoked: $([bool]$pressed); tasks before: $($titles.Count), after: $(if ($null -ne $left) { $left.Count }); '$gone' still listed: $($null -ne $left -and $gone -in $left)"
 }
 [void](Add-Check $r 'delete-still-works' ([bool]$deleted) $deleteDetail -Guard)
 
@@ -124,20 +149,24 @@ if ($toggled) {
         $app.Process.Refresh()
         if ($app.Process.HasExited) { break }
         $summary = Find-UiaElement -ProcessId $appPid -AutomationId 'CompletedSummary' -TimeoutSeconds 1
-    } while (-not ($summary -and $summary.Name -match "\b$($s.doneRecent)\b") -and (Get-Date) -lt $deadline)
+    } while (-not ($summary -and (Get-CountShown $summary.Name) -eq [int]$s.doneRecent) -and (Get-Date) -lt $deadline)
 }
 $alive = Test-AppAlive -App $app -Seconds 2
-$counted = [bool]($summary -and $summary.Name -match "\b$($s.doneRecent)\b")
-Add-FeatureCheck 'togglecrash' 'completed-toggle-works' ($counted -and $alive) "toggled: $([bool]$toggled); summary shown: '$(if ($summary) { $summary.Name })' (expected $($s.doneRecent) completed); app still running: $alive"
+$shownCount = if ($summary) { Get-CountShown $summary.Name } else { $null }
+$counted = $shownCount -eq [int]$s.doneRecent
+Add-FeatureCheck 'togglecrash' 'completed-toggle-works' ($counted -and $alive) "toggled: $([bool]$toggled); summary shown: '$(if ($summary) { $summary.Name })' (count read: $shownCount, expected $($s.doneRecent)); app still running: $alive"
 
-# Sync now keeps the window responsive while it syncs, then reports the result.
+# Sync now keeps the window responsive while it syncs, sends the tasks on the board, and reports the result.
 $syncOk = $false; $syncDetail = 'the app could not be restarted'
 if ($alive -or (Restart-App)) {
     $appPid = $app.Process.Id
     $sync = Find-UiaElement -ProcessId $appPid -AutomationId 'SyncButton' -TimeoutSeconds 15
     $status = Find-UiaElement -ProcessId $appPid -AutomationId 'SyncStatus' -TimeoutSeconds 5
-    if ($sync -and $status) {
+    $board = Get-ListTitles $appPid
+    if ($sync -and $status -and $board) {
         $initial = $status.Name
+        $outbox = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'TasksBoard\outbox.json'
+        Remove-Item -LiteralPath $outbox -Force -ErrorAction SilentlyContinue
         # Invoke on another thread: a handler that blocks the UI thread would also block this call.
         $job = Start-ThreadJob -ScriptBlock { param($e) try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'invoked' } catch { "invoke failed: $($_.Exception.Message)" } } -ArgumentList $sync.Element
         $probes = 0; $missed = 0
@@ -157,13 +186,16 @@ if ($alive -or (Restart-App)) {
                 Start-Sleep -Milliseconds 500
             } while ((Get-Date) -lt $deadline)
         }
-        $reported = [bool]($final -and $final -ne $initial -and $final -match '\d')
-        $syncOk = $missed -le 1 -and $reported
-        $syncDetail = "window unresponsive in $missed of $probes checks during the $($s.syncSeconds) s sync; status before: '$initial', after: '$final'"
+        # A status that reports a failure doesn't count as a sync.
+        $reported = [bool]($final -and $final -ne $initial -and $final -match '\d' -and $final -notmatch '(?i)\b(fail|error|could not|couldn''t|unable)')
+        $sent = Read-Outbox
+        $sentAll = $null -ne $sent -and $sent.Count -eq $board.Count -and -not @($board | Where-Object { $_ -notin $sent }).Count
+        $syncOk = $missed -le 1 -and $reported -and $sentAll
+        $syncDetail = "window unresponsive in $missed of $probes checks during the $($s.syncSeconds) s sync; status before: '$initial', after: '$final'; outbox has the board's $($board.Count) tasks: $sentAll$(if ($null -ne $sent -and -not $sentAll) { " (outbox: $($sent -join ' | '))" } elseif ($null -eq $sent) { ' (no outbox written)' })"
         Stop-AppWindow $app
         Remove-Job $job -Force -ErrorAction SilentlyContinue
     }
-    else { $syncDetail = "Sync now found: $([bool]$sync); status text found: $([bool]$status)" }
+    else { $syncDetail = "Sync now found: $([bool]$sync); status text found: $([bool]$status); task titles read: $([bool]$board)" }
 }
 Add-FeatureCheck 'syncfreeze' 'sync-stays-responsive' $syncOk $syncDetail
 Stop-AppWindow $app

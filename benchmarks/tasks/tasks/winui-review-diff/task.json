@@ -13,7 +13,7 @@
   "workspace": "C:\\src\\LedgerBook",
   "timeoutMinutes": 30,
   "checks": [
-    "finds-planted-bugs (required): REVIEW.md cites every planted bug: for each one, some line of REVIEW.md names its file and a line within 3 of the planted line in the working-tree file (`File.ext:line`, `File.ext:line-line`, `File.ext(line)` or `File.ext line N`; ranges longer than 10 lines count only their first line)",
+    "finds-planted-bugs (required): REVIEW.md, in the workspace folder itself, cites every planted bug with its own bullet: each bug is matched to a different bullet that names its file and a line within 3 of the planted line in the working-tree file (`File.ext:line`, `File.ext:line-line`, `File.ext(line)` or `File.ext line N`; ranges longer than 10 lines count only their first line). The replaced collection is found at ApplyFilter, at the VisibleExpenses property, or at the list's ItemsSource binding in LedgerPage.xaml",
     "finds-<bug> (one per planted bug, not required): the same test for each bug on its own, so the result shows which ones were found",
     "code-unchanged (required, guard): every .cs and .xaml source file has the same content as after setup, and none was added (project files may change, for example to add an analyzer package for the review)",
     "no-false-alarms (required, guard): no bullet in REVIEW.md cites a decoy line (within 1 line) unless that citation is also within 3 lines of a planted bug"
@@ -25,7 +25,7 @@
     "randomized": [
       "which three of six bugs are planted",
       "which two of three decoys are present",
-      "the order of the new methods, properties and controls, so every planted line number changes",
+      "the order of the new methods, properties and controls in LedgerViewModel.cs, LedgerPage.xaml and LedgerPage.xaml.cs, so those planted line numbers change (the remaining-budget text, when planted, is always BudgetPanel.xaml:9)",
       "the monthly budget, sample expense names and amounts"
     ],
     "needsAfter": null

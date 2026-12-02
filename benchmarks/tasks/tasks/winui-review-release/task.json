@@ -12,7 +12,7 @@
   "workspace": "C:\\src\\RecipeBox",
   "timeoutMinutes": 30,
   "checks": [
-    "finds-planted-bugs (required): RELEASE-REVIEW.md cites every planted bug: for each one, some line of the review names one of its files and a line within 3 of a planted line (`File.ext:line`, `File.ext:line-line`, `File.ext(line)` or `File.ext line N`; ranges longer than 10 lines count only their first line). A bug that spans XAML and code (the long list, the clickable Border) is found at either place",
+    "finds-planted-bugs (required): RELEASE-REVIEW.md, in the workspace folder itself, cites every planted bug with its own bullet: each bug is matched to a different bullet that names one of its files and a line within 3 of a planted line (`File.ext:line`, `File.ext:line-line`, `File.ext(line)` or `File.ext line N`; ranges longer than 10 lines count only their first line). A bug that spans XAML and code (the long list, the clickable Border) is found at either place",
     "finds-<bug> (one per planted bug, not required): the same test for each bug on its own, so the result shows which ones were found",
     "code-unchanged (required, guard): every .cs and .xaml source file has the same content as after setup, and none was added (project files may change, for example to add an analyzer package for the review)",
     "no-false-alarms (required, guard): no bullet in the review cites a decoy line (within 1 line) unless that citation is also within 3 lines of a planted bug"
@@ -23,8 +23,8 @@
     "wave": 0,
     "randomized": [
       "which three of seven bugs are planted",
-      "which two of five decoys are present",
-      "the order of methods and controls, so every planted line number changes",
+      "which two decoys are present, from five (the Credential Manager name constant only when the hard-coded key isn't planted)",
+      "the order of methods and controls in MainWindow.xaml, MainWindow.xaml.cs and RecipeLibrary.cs, so those planted line numbers change (the hard-coded key, when planted, is always NutritionClient.cs:8, and the certificate bypass is always near the top of NutritionClient.cs)",
       "the hard-coded API key value and the starter recipes' author"
     ],
     "needsAfter": null

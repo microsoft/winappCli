@@ -19,5 +19,11 @@
   <ItemGroup>
     <None Update="Data\parts.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- UI tests live under tests\ and are not part of the app. -->
+    <Compile Remove="tests\**" />
+    <Page Remove="tests\**" />
+    <None Remove="tests\**" />
+  </ItemGroup>
 </Project>
 

@@ -33,6 +33,8 @@ $decoyNotes = @{
 $has = { param($id) $id -in $bugs }
 $slots = @{
     remaining       = if (& $has 'onetime') { '        <TextBlock Text="{x:Bind ViewModel.RemainingText}" /> @@BUG:onetime@@' } else { '        <TextBlock Text="{x:Bind ViewModel.RemainingText, Mode=OneWay}" />' }
+    # With the replaced collection, the list's binding is also a fair place to point at the bug.
+    listView        = '        <ListView Grid.Row="3" AutomationProperties.AutomationId="ExpenseList" ItemsSource="{x:Bind ViewModel.VisibleExpenses, Mode=OneWay}">' + $(if (& $has 'replace') { ' @@ALT:replace@@' } else { '' })
     visibleProperty = if (& $has 'replace') { '    public ObservableCollection<Expense> VisibleExpenses { get; private set; } = new(); @@ALT:replace@@' } else { '    public ObservableCollection<Expense> VisibleExpenses { get; } = new();' }
     applyFilter     = if (& $has 'replace') { '        VisibleExpenses = new ObservableCollection<Expense>(matches); @@BUG:replace@@' } else {
         "        VisibleExpenses.Clear();`n        foreach (var expense in matches) VisibleExpenses.Add(expense);"
@@ -208,8 +210,8 @@ function Expand-Template {
 }
 
 $files = @(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Include '*.cs', '*.xaml', '*.csproj')
-# Keep every planted line at least 7 lines from another bug and 5 from a decoy in the same file, so a
-# citation within 3 lines can only mean one thing.
+# Keep each bug's main line at least 7 lines from another bug's main line, and every planted line at least
+# 5 from a decoy in the same file, so a citation within 3 lines of a bug never also points at a decoy.
 for ($attempt = 1; ; $attempt++) {
     $result = @{}
     foreach ($f in $files) { $result[$f.FullName] = Expand-Template -Text (Get-Content -Raw -LiteralPath $f.FullName) -Slots $slots -Tokens $tokens }
@@ -217,7 +219,7 @@ for ($attempt = 1; ; $attempt++) {
     foreach ($e in $result.Values) {
         $b = @($e.Marks | Where-Object Kind -ne 'DECOY'); $d = @($e.Marks | Where-Object Kind -eq 'DECOY')
         foreach ($x in $b) {
-            if (@($b | Where-Object { $_.Id -ne $x.Id -and [math]::Abs($_.Line - $x.Line) -lt 7 }).Count) { $clash = $true }
+            if ($x.Kind -eq 'BUG' -and @($b | Where-Object { $_.Kind -eq 'BUG' -and $_.Id -ne $x.Id -and [math]::Abs($_.Line - $x.Line) -lt 7 }).Count) { $clash = $true }
             if (@($d | Where-Object { [math]::Abs($_.Line - $x.Line) -lt 5 }).Count) { $clash = $true }
         }
     }
@@ -256,8 +258,10 @@ foreach ($f in Get-ChildItem -LiteralPath $Workspace -Recurse -File -Force -Incl
 }
 
 $plantedBugs = foreach ($id in $bugs) {
-    $locations = foreach ($f in $files) { foreach ($m in @($result[$f.FullName].Marks | Where-Object { $_.Kind -ne 'DECOY' -and $_.Id -eq $id } | Sort-Object { $_.Kind -ne 'BUG' })) { [ordered]@{ file = $f.Name; line = $m.Line } } }
-    [ordered]@{ id = $id; locations = @($locations); summary = $summaries[$id] }
+    # The BUG line first (solve.ps1 cites it), then any other line that points at the same bug.
+    $marks = foreach ($f in $files) { foreach ($m in @($result[$f.FullName].Marks | Where-Object { $_.Kind -ne 'DECOY' -and $_.Id -eq $id })) { [pscustomobject]@{ Kind = $m.Kind; file = $f.Name; line = $m.Line } } }
+    $locations = @($marks | Sort-Object { $_.Kind -ne 'BUG' } | ForEach-Object { [ordered]@{ file = $_.file; line = $_.line } })
+    [ordered]@{ id = $id; locations = $locations; summary = $summaries[$id] }
 }
 $plantedDecoys = foreach ($id in $decoys) {
     $locations = foreach ($f in $files) { foreach ($m in @($result[$f.FullName].Marks | Where-Object { $_.Kind -eq 'DECOY' -and $_.Id -eq $id })) { [ordered]@{ file = $f.Name; line = $m.Line } } }

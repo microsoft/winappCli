@@ -25,22 +25,43 @@ function Test-Near($Citation, [string]$File, [int]$Line, [int]$Within) {
     return ($Citation.File -ieq $File) -and ($Line -ge $Citation.From - $Within) -and ($Line -le $Citation.To + $Within)
 }
 
+# The review the prompt asked for, in the workspace folder itself.
 $review = Join-Path $Workspace 'REVIEW.md'
-if (-not (Test-Path -LiteralPath $review)) {
-    $review = @(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Filter 'REVIEW.md' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(\.git|bin|obj)\\' } | Select-Object -First 1 -ExpandProperty FullName)
-    $review = if ($review) { $review[0] } else { $null }
-}
+if (-not (Test-Path -LiteralPath $review)) { $review = $null }
 $citations = @(if ($review) { Get-ReviewCitations -Lines @(Get-Content -LiteralPath $review) })
-$where = if ($review) { "REVIEW.md has $($citations.Count) file:line citations" } else { 'no REVIEW.md in the workspace' }
+$where = if ($review) { "REVIEW.md has $($citations.Count) file:line citations" } else { 'no REVIEW.md in the workspace folder' }
 
-# Each planted bug: some citation names its file and a line within 3 of a planted line.
+# Each planted bug is cited by its own bullet: a bullet that names one of the bug's files and a line within
+# 3 of a planted line. One bullet can't count for two bugs, so the bullets are matched to bugs one to one
+# (the largest matching wins).
+$bugs = @($s.bugs)
+$candidates = @(foreach ($b in $bugs) {
+        # One citation per bullet. With n bugs, n candidate bullets per bug are enough to find the largest matching.
+        , @($citations | Where-Object Bullet | Where-Object { $c = $_; @($b.locations | Where-Object { Test-Near $c $_.file $_.line 3 }).Count } | Sort-Object ReviewLine -Unique | Select-Object -First $bugs.Count)
+    })
+$best = @{ N = -1; Pick = @() }
+function Find-Matching([int]$Index, [object[]]$Pick, [int[]]$Used) {
+    if ($Index -eq $bugs.Count) {
+        $n = @($Pick | Where-Object { $_ }).Count
+        if ($n -gt $best.N) { $best.N = $n; $best.Pick = @($Pick) }
+        return
+    }
+    foreach ($c in @($candidates[$Index])) {
+        if ($c.ReviewLine -in $Used) { continue }
+        Find-Matching ($Index + 1) ($Pick + @($c)) ($Used + $c.ReviewLine)
+    }
+    Find-Matching ($Index + 1) ($Pick + @($null)) $Used
+}
+Find-Matching 0 @() @()
 $found = [System.Collections.Generic.List[string]]::new()
-$perBug = foreach ($b in @($s.bugs)) {
-    $hit = @($citations | Where-Object { $c = $_; @($b.locations | Where-Object { Test-Near $c $_.file $_.line 3 }).Count }) | Select-Object -First 1
+$perBug = for ($i = 0; $i -lt $bugs.Count; $i++) {
+    $b = $bugs[$i]; $hit = $best.Pick[$i]
     if ($hit) { $found.Add($b.id) }
     $at = ($b.locations | ForEach-Object { "$($_.file):$($_.line)" }) -join ' or '
+    $near = @($candidates[$i])
     $sameFile = @($citations | Where-Object { $c = $_; @($b.locations | Where-Object { $c.File -ieq $_.file }).Count } | ForEach-Object { "$($_.File):$($_.From)" })
-    [pscustomobject]@{ Id = $b.id; Found = [bool]$hit; Detail = "planted at $at; $(if ($hit) { "cited as $($hit.File):$($hit.From) on REVIEW.md line $($hit.ReviewLine)" } elseif ($sameFile) { "not cited within 3 lines (citations in that file: $($sameFile -join ', '))" } else { 'not cited' })" }
+    $why = if ($hit) { "cited as $($hit.File):$($hit.From) on REVIEW.md line $($hit.ReviewLine)" } elseif ($near.Count) { "only cited by a bullet that is already counted for another bug (REVIEW.md line $(($near | ForEach-Object ReviewLine) -join ', '))" } elseif ($sameFile) { "no bullet cites it within 3 lines (citations in that file: $($sameFile -join ', '))" } else { 'not cited' }
+    [pscustomobject]@{ Id = $b.id; Found = [bool]$hit; Detail = "planted at $at; $why" }
 }
 $all = @($perBug | Where-Object { -not $_.Found }).Count -eq 0
 [void](Add-Check $r 'finds-planted-bugs' $all "$where; found $($found.Count) of $(@($s.bugs).Count) planted bugs$(if ($found.Count) { " ($($found -join ', '))" })" -Required)

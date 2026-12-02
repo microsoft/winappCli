@@ -57,7 +57,7 @@
             <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="StatusText" />
         </StackPanel>
 -|        <ListView Grid.Row="3" AutomationProperties.AutomationId="ExpenseList" ItemsSource="{x:Bind ViewModel.Expenses, Mode=OneWay}">
-+|        <ListView Grid.Row="3" AutomationProperties.AutomationId="ExpenseList" ItemsSource="{x:Bind ViewModel.VisibleExpenses, Mode=OneWay}">
++|{{listView}}
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:Expense">
                     <Grid ColumnSpacing="16">
