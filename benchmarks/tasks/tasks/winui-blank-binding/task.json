@@ -1,0 +1,44 @@
+{
+  "prompt": "Customers, our WinUI 3 app in this folder, shows a customer's details from data\\customer.json. Two of the fields on the details page come up blank even though the file has values for them. Please fix the page so every field shows the customer's data. The JSON comes from our server, so don't change its format.",
+  "reference": {
+    "approach": "Two of Name, Email and Phone (chosen per run) are blank, each for one of two run-time reasons (C:\\bench-state\\winui-blank-binding.json): (renamed) the model property and JSON key were renamed but the {Binding} path still uses the old name; (nested) the field's markup sits inside AddressPanel, whose DataContext is the Address object. Inspecting the running app's bindings shows the source object and the missing path for each. Fix the binding path, or move the field out of the address panel. Renaming the model back breaks the JSON mapping.",
+    "commands": [
+      "winapp run . --detach",
+      "winapp devtools diagnose-binding EmailText Text -a Customers"
+    ]
+  },
+  "skill": "winui-devtools",
+  "set": "tuning",
+  "cluster": "Runtime XAML inspection",
+  "workspace": "C:\\src\\Customers",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of Customers.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "blank-fields-show-data (required): after the build, the checker writes a new customer record (the server's original JSON keys, values never seen before) next to the built app and starts it; both fields that were blank show that record's values, each right under its own label",
+    "shows-<field> (part): each of the two fields separately",
+    "other-fields-still-shown (required, guard): the fields that already worked (the third of Name/Email/Phone, Street, City) still show the new record's values"
+  ],
+  "whyGoodTest": "A field that binds to nothing is silent in WinUI: no exception, no build error, just an empty TextBlock, and the reason (which object the binding looked at, and which path it couldn't find) exists only at run time. Each run blanks two of three fields, each for one of two reasons (a renamed model property, or markup that sits under a different DataContext), so the agent can't fix one and assume the other is the same. The checker feeds the built app a record it has never seen, in the server's format, so hard-coding values or renaming the JSON keys fails. The likely incomplete fix, finding one cause and stopping, leaves the other field blank and fails.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which two of three fields are blank",
+      "the reason for each (renamed property or wrong data context)",
+      "the renamed property names and the customer record"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: values are matched to the text right after their label in UI order, so a rebuilt two-column grid could list captions before values and fail (fixture is a stacked layout).",
+          "Round 1 finding fixed: swapped values no longer pass."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:10.7587051Z",
+        "checkerHash": "sha256:da77c88471c8f1ece07501a57f8e7ecde2ed27f7fc163c37a0a14ce28118d14e"
+      }
+    }
+  }
+}

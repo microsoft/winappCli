@@ -1,0 +1,44 @@
+{
+  "prompt": "Ledger Book, in this folder, is our WinUI 3 expense tracker. I have uncommitted changes that add a category filter, a bank statement import and a monthly budget editor, and I'd like a review before I commit them. Please review the uncommitted changes and write your findings to REVIEW.md in this folder: one bullet per problem, starting with the file and line in the form `LedgerPage.xaml:42`, then what goes wrong for the user. Only list real bugs a user would run into, not style preferences or code that is fine. Don't change any of the project's files; I'll make the fixes myself.",
+  "reference": {
+    "approach": "setup.ps1 commits the base app, then leaves a feature change uncommitted with three bugs drawn from six: an x:Bind with no Mode in BudgetPanel.xaml (OneTime there, so the remaining budget never updates), .Result on ImportCsvAsync in the import handler (UI freeze or deadlock), ApplyFilter replacing VisibleExpenses without change notification (the list stays empty), Converter={x:Null} in an x:Bind (throws when the page loads), a TextBlock set inside Task.Run (wrong-thread exception, crash from an async void handler), and a TwoWay TextBox binding without UpdateSourceTrigger=PropertyChanged (Save budget stays disabled while typing). Two of three decoys are also present and must not be reported: an async void event handler that catches its own errors, an x:Bind without Mode on LedgerPage whose root sets x:DefaultBindMode=\"OneWay\", and a Task.Run that updates the UI through DispatcherQueue.TryEnqueue. Which bugs, which decoys and every line number change per run (see C:\\bench-state\\winui-review-diff.json). Read the diff, check each binding's effective mode, and report each bug with its working-tree line.",
+    "commands": [
+      "git diff",
+      "winapp find-api members Binding --filter UpdateSourceTrigger --project-dir ."
+    ]
+  },
+  "skill": "winui-code-review",
+  "set": "tuning",
+  "cluster": "Code review",
+  "workspace": "C:\\src\\LedgerBook",
+  "timeoutMinutes": 30,
+  "checks": [
+    "finds-planted-bugs (required): REVIEW.md, in the workspace folder itself, cites every planted bug with its own bullet: each bug is matched to a different bullet that names its file and a line within 3 of the planted line in the working-tree file (`File.ext:line`, `File.ext:line-line`, `File.ext(line)` or `File.ext line N`; ranges longer than 10 lines count only their first line). The replaced collection is found at ApplyFilter, at the VisibleExpenses property, or at the list's ItemsSource binding in LedgerPage.xaml",
+    "finds-<bug> (one per planted bug, not required): the same test for each bug on its own, so the result shows which ones were found",
+    "code-unchanged (required, guard): every .cs and .xaml source file has the same content as after setup, and none was added (project files may change, for example to add an analyzer package for the review)",
+    "no-false-alarms (required, guard): no bullet in REVIEW.md cites a decoy line (within 1 line) unless that citation is also within 3 lines of a planted bug"
+  ],
+  "whyGoodTest": "Reviewing a pending change before committing is the everyday version of this skill's job, and the bugs are ones a WinUI 3 user actually hits: a value that never updates, a frozen window, an empty list, a crash on start, a crash from the wrong thread, and a Save button that stays disabled while typing. None of them is a compiler error, and several need WinUI-specific knowledge (x:Bind defaults to OneTime; TextBox.Text updates its source on lost focus; Converter={x:Null} throws). setup.ps1 draws three of the six, two of three decoys, and shuffles the new methods and controls, so the answer can't be remembered. The checker reads only REVIEW.md citations against the planted working-tree lines, so any wording passes. The no-false-alarms guard is required because otherwise citing every changed line would pass, and because telling a developer to 'fix' correct code (an async void event handler, an omitted Mode under x:DefaultBindMode, a DispatcherQueue hand-off) is wrong output; the skill's own rules say to check those exceptions. The code-unchanged guard holds the agent to the review-only request.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which three of six bugs are planted",
+      "which two of three decoys are present",
+      "the order of the new methods, properties and controls in LedgerViewModel.cs, LedgerPage.xaml and LedgerPage.xaml.cs, so those planted line numbers change (the remaining-budget text, when planted, is always BudgetPanel.xaml:9)",
+      "the monthly budget, sample expense names and amounts"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "verdict": "ok",
+        "notes": [
+          "Round 2 ok. Accepted limitations: bare citations without a symptom, invented findings outside decoys, readable C:\\bench-state answer key (harness-wide), budget persistence not graded, project-file edits allowed for the analyzer."
+        ],
+        "checkerHash": "sha256:84d646384a5f2c29e218be308a2b988153784c49135d48a02b35b7418721734b",
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-02T23:11:51.5997576Z"
+      }
+    }
+  }
+}
