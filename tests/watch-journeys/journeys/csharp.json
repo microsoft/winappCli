@@ -88,6 +88,27 @@
       "checks": [ { "assert": "invoke", "target": "CountButton" } ]
     },
     {
+      "id": "t1003-rename-vm-and-bound-property", "row": 31, "title": "Replace All renames a ViewModel class and a property the page x:Binds to, XAML first: a restart, not a false x:Bind error",
+      "delayMs": 15,
+      "edits": [
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "Vm.Selected.Name", "text": "Vm.Current.Name" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "public ContactsVm Vm", "text": "public PeopleVm Vm" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "Vm.Selected = ", "text": "Vm.Current = " },
+        { "file": "App/Models.cs", "op": "replace", "find": "partial class ContactsVm", "text": "partial class PeopleVm" },
+        { "file": "App/Models.cs", "op": "replace", "find": "public ContactsVm()", "text": "public PeopleVm()" },
+        { "file": "App/Models.cs", "op": "replace", "find": "public Contact? Selected {", "text": "public Contact? Current {" }
+      ],
+      "expect": { "v1": "restart", "reason": "ENC0020", "today": "restart", "stock": "not-applied" },
+      "checks": [ { "assert": "invoke", "target": "Grace" }, { "assert": "text-equals", "target": "DetailName", "value": "Grace" } ],
+      "note": "T1-003: the app image the XAML compiler checks x:Bind against failed to build (the old generated code used the old names), so it fell back to the build's types: a false WMC1110 naming the old class, on every later save"
+    },
+    {
+      "id": "t1003-xaml-after-rename", "row": 31, "title": "Then a XAML save applies",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\" FontSize=\"24\"", "text": "Text=\"People\" FontSize=\"24\"",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ]
+    },
+    {
       "id": "r37-non-english", "row": 37, "title": "Rude-edit reason on a non-English Windows",
       "pending": "needs a non-English Windows display language",
       "expect": { "v1": "restart", "today": "untested" }

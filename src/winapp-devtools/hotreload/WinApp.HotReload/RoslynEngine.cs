@@ -378,6 +378,15 @@ internal sealed class RoslynEngine : ICSharpEngine
         using var stream = new MemoryStream();
         // Private members too: x:Bind reaches the page's private fields and methods.
         var emit = compilation.Emit(stream, options: new EmitOptions(metadataOnly: true, includePrivateMembers: true), cancellationToken: cancellationToken);
+        var failing = emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location.SourceTree).Distinct().ToList();
+        if (!emit.Success && failing.All(t => t is not null && !IsUserFile(t.FilePath)))
+        {
+            // Only the XAML compiler's code from before this save fails (it binds to a class or property the save
+            // renamed). The compiler makes it again from the markup, so the image is the app's code without it;
+            // the build's old types would give the markup false errors, save after save.
+            stream.SetLength(0);
+            emit = compilation.RemoveSyntaxTrees(failing.OfType<SyntaxTree>()).Emit(stream, options: new EmitOptions(metadataOnly: true, includePrivateMembers: true), cancellationToken: cancellationToken);
+        }
         if (!emit.Success)
         {
             return null;
