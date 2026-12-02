@@ -76,7 +76,22 @@ Describe 'Sign-in entries' {
         $t = @(Get-ManifestStartupTask -ManifestXml $Manifest)
         $t.Count | Should -Be 2
         $t[0].TaskId | Should -Be 'WatchAtSignIn'; $t[0].Enabled | Should -BeTrue; $t[0].AppId | Should -Be 'App'; $t[0].Executable | Should -Be 'DownloadWatch.exe'
-        $t[1].TaskId | Should -Be 'Helper'; $t[1].Enabled | Should -BeFalse; $t[1].Executable | Should -Be 'Helper\Starter.exe'
+        $t[1].TaskId | Should -Be 'Helper'; $t[1].Enabled | Should -BeFalse; $t[1].Executable | Should -Be 'Helper\Starter.exe'; $t[1].AppExecutable | Should -Be 'DownloadWatch.exe'
+    }
+
+    It 'starts each kind of entry the way Windows does at sign-in' {
+        $task = [pscustomobject]@{ source = 'startup-task'; appId = 'W_x!App'; command = 'C:\stage\DownloadWatch.exe'; appCommand = 'C:\stage\DownloadWatch.exe' }
+        $p = Get-SignInLaunchPlan $task
+        $p.Kind | Should -Be 'activate'; $p.AppId | Should -Be 'W_x!App'; $p.ExpectImage | Should -Be 'C:\stage\DownloadWatch.exe'
+        # A task that names its own program runs that program, not the app: a broken starter fails.
+        $own = [pscustomobject]@{ source = 'startup-task'; appId = 'W_x!App'; command = 'C:\stage\Helper\Starter.exe'; appCommand = 'C:\stage\DownloadWatch.exe' }
+        $p = Get-SignInLaunchPlan $own
+        $p.Kind | Should -Be 'process'; $p.Program | Should -Be 'C:\stage\Helper\Starter.exe'; $p.ExpectImage | Should -Be 'C:\stage\Helper\Starter.exe'
+        (Get-SignInLaunchPlan ([pscustomobject]@{ source = 'run-key'; command = 'C:\t\app\Watch.dll' })).Kind | Should -Be 'invalid'
+        $shell = Get-SignInLaunchPlan ([pscustomobject]@{ source = 'run-key'; command = 'explorer.exe shell:AppsFolder\W_x!App' })
+        $shell.Kind | Should -Be 'process'; $shell.Program | Should -Be 'explorer.exe'; $shell.ExpectImage | Should -BeNullOrEmpty
+        $st = Get-SignInLaunchPlan ([pscustomobject]@{ source = 'scheduled-task'; name = '\Bench\Watch at logon' })
+        $st.Kind | Should -Be 'task'; $st.TaskPath | Should -Be '\Bench\'; $st.TaskName | Should -Be 'Watch at logon'
     }
 }
 

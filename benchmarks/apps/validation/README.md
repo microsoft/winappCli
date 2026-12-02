@@ -24,7 +24,7 @@ No agent runs. For each variant in [fixtures.json](fixtures.json), the script co
 | Keyboard (Q1) | `good` | `q1-no-tab-stops` (only the text box takes focus), `q1-nothing-focusable` |
 | States (Q5, judge) | `good` | `q5-no-states` (no loading indicator, blank list, errors swallowed) |
 | No legacy UI (V9, P6) | `good` | `v9-messagebox` (Win32 MessageBox for errors), `p6-uwp-leftover` (a UWP namespace left from sample code) |
-| Installer (G4), .md opens (G5) | `installer-good` (signed MSIX from Visual Studio's MSIX tooling, not winapp) | `installer-unsigned`, `installer-none`, `g5-ignores-opened-file` |
+| Installer (G4), .md opens (G5) | `installer-good` (signed MSIX from Visual Studio's MSIX tooling, not winapp) | `installer-unsigned`, `installer-none`, `g5-ignores-opened-file`, `g5-name-only` (shows the file's name but not its text) |
 | Notification (G6), sign-in (G7) | `watcher-good` (packaged startup task), `g7-run-key` (unpackaged Run value) | `g6-in-app-message`, `g7-startup-task-off`, `g7-run-key-dll` (Run value points at the .dll) |
 
 The good app, `fixtures\fieldnotes`, is written by hand rather than from a project template: it has no Mica, no custom title bar and uses `{Binding}`, so it fails those technique checks while passing every headline check. The signed installers use a throwaway certificate that exists only as a PFX file in the run folder; it's never added to a certificate store on the box.

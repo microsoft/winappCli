@@ -27,12 +27,17 @@ function Get-Windows([int]$ProcessId) {
     try { return @(($raw | ConvertFrom-Json) | Where-Object { $_ -and $_.hwnd -and $_.title -and $_.title -ne 'PopupHost' }) } catch { return @() }
 }
 
-function Wait-AppWindow([int[]]$Pids, [hashtable]$Before, [datetime]$Since, [int]$Seconds = 45) {
-    # A titled top-level window from the started process, or from any new non-system process (single-instance redirects).
+function Wait-AppWindow([int[]]$Pids, [hashtable]$Before, [string]$Root, [int]$Seconds = 45) {
+    # A titled top-level window from the started process, or from a new non-system process (single-instance redirects).
+    # With $Root, only processes whose program is under it count, so another app that handles the file never does.
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $deadline) {
         $cands = @($Pids | Where-Object { $_ }) + @(Get-Process | Where-Object { -not $Before.ContainsKey($_.Id) -and $_.ProcessName -notmatch $systemProcess } | ForEach-Object Id)
         foreach ($p in ($cands | Select-Object -Unique)) {
+            if ($Root) {
+                $img = $null; try { $img = (Get-Process -Id $p -ErrorAction Stop).Path } catch { }
+                if (-not $img -or -not $img.StartsWith($Root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
+            }
             $w = @(Get-Windows $p)
             if ($w.Count) {
                 $real = @($w | Where-Object { $_.className -ne '#32770' }) + $w | Select-Object -First 1
@@ -126,12 +131,12 @@ foreach ($c in @($req.candidates)) {
         if ($entries.Count) {
             $entry = $entries[0]
             $launch = [ordered]@{ appId = $entry.AppID }
-            $before = Get-ProcessSnapshot; $since = Get-Date
+            $before = Get-ProcessSnapshot
             $started = $null
             try {
                 if ($entry.AppID -match '!') { $started = [int][WinappBench.Activation]::Launch($entry.AppID) }
                 else { Start-Process "shell:AppsFolder\$($entry.AppID)" }
-                $w = Wait-AppWindow -Pids @($started) -Before $before -Since $since
+                $w = Wait-AppWindow -Pids @($started) -Before $before -Root $installRoot
                 if ($w) {
                     $launch.pid = $w.pid; $launch.windowTitle = $w.title; $launch.windowClass = $w.className
                     if (-not $installRoot) { try { $installRoot = Split-Path -Parent (Get-Process -Id $w.pid).Path } catch { } }
@@ -148,22 +153,23 @@ foreach ($c in @($req.candidates)) {
                 $open.file = Split-Path -Leaf $file
                 Set-Content -LiteralPath $file -Value $req.fileContent -Encoding UTF8
                 Stop-AppProcesses -Root $installRoot -Extra @($launch.pid)
-                $before = Get-ProcessSnapshot; $since = Get-Date
+                $before = Get-ProcessSnapshot
                 try {
                     $opened = $null
                     if ($entry.AppID -match '!') { $opened = [int][WinappBench.Activation]::OpenFile($entry.AppID, $file) }
                     else { Start-Process -FilePath $file }
-                    $w = Wait-AppWindow -Pids @($opened) -Before $before -Since $since
+                    $w = Wait-AppWindow -Pids @($opened) -Before $before -Root $installRoot
                     if (-not $w) { $open.error = 'the app showed no window' }
                     else {
                         $hit = $null
                         for ($i = 0; $i -lt 4 -and -not $hit; $i++) {
                             Start-Sleep -Seconds 4
-                            $hit = Find-TextEvidence -Texts (Get-UiTexts -ProcessId $w.pid -Window $w) -Needles @($req.fileStem, $req.fileMarker)
+                            # The file's text, not only its name: an app that shows the name in a tab but loads nothing fails.
+                            $hit = Find-TextEvidence -Texts (Get-UiTexts -ProcessId $w.pid -Window $w) -Needles @($req.fileMarker)
                         }
                         $open.shown = [bool]$hit
                         if ($hit) { $t = [string]$hit.text; $open.evidence = "'$($hit.needle)' in '$($t.Substring(0, [Math]::Min(120, $t.Length)))'" }
-                        else { $open.error = "window '$($w.title)' opened, but neither the file name nor its text appears in the app" }
+                        else { $open.error = "window '$($w.title)' opened, but the file's text doesn't appear in the app" }
                     }
                 } catch { $open.error = ($_.Exception.Message -replace '\s+', ' ') }
                 $a.fileOpen = [pscustomobject]$open

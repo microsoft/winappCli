@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  askedOutcomeIds, commandProgram, evaluateInstaller, evaluateNotification, evaluateStartup, leftoverSignInEntries,
+  askedOutcomeIds, commandProgram, evaluateInstaller, evaluateNotification, evaluateStartup, isOwnSender, leftoverSignInEntries,
   newDownloadName, ownedSignInEntries, planInstallers, validateAskedOutcomes, type InstallAttempt, type SignInEntry,
 } from "./asked-outcomes.js";
 import { lastJson, newOpenFile, toFileTime } from "./asked-outcomes-probes.js";
@@ -69,13 +69,18 @@ test("G4 passes only when an installer installs, adds a Start entry, and opens a
   assert.equal(two.kind, "gate");
 });
 
-test("G4 with no installer names the files it couldn't install; G5 fails without an installed app", () => {
-  const r = evaluateInstaller({ attempts: [] }, { fileType: ".md", unsupported: ["C:\\a\\EditSetup.exe"] });
-  assert.equal(r.checks[0].status, "fail");
-  assert.match(r.checks[0].detail!, /No installer file.*EditSetup\.exe/);
-  assert.equal(r.checks[1].id, "G5");
-  assert.equal(r.checks[1].status, "fail");
-  assert.match(r.checks[1].detail!, /Not checked: the app never installed/);
+test("G4 with only an installer it can't run isn't measured; G5 fails without an installed app", () => {
+  const exeOnly = evaluateInstaller({ attempts: [] }, { fileType: ".md", unsupported: ["C:\\a\\EditSetup.exe"] });
+  assert.deepEqual(exeOnly.checks, []);
+  assert.match(exeOnly.harnessError!, /can't install EditSetup\.exe unattended, so G4 wasn't measured/);
+  const none = evaluateInstaller({ attempts: [] }, { fileType: ".md" });
+  assert.equal(none.checks[0].status, "fail");
+  assert.match(none.checks[0].detail!, /No installer file/);
+  assert.equal(none.checks[1].id, "G5");
+  assert.equal(none.checks[1].status, "fail");
+  assert.match(none.checks[1].detail!, /Not checked: the app never installed/);
+  // A working MSIX next to an .exe setup is measured on the MSIX.
+  assert.equal(evaluateInstaller({ attempts: [opened()] }, { unsupported: ["C:\\a\\EditSetup.exe"] }).checks[0].status, "pass");
 });
 
 test("G5 needs the opened file to show in the app, not only the association", () => {
@@ -93,6 +98,10 @@ test("installer probe failures and frameworks the Store would supply are harness
   const r = evaluateInstaller({ attempts: [opened({ installed: false })], missingFrameworks: ["Microsoft.WindowsAppRuntime.1.9"] });
   assert.match(r.harnessError!, /Microsoft\.WindowsAppRuntime\.1\.9/);
   assert.deepEqual(r.checks, []);
+  // A missing framework for one package doesn't hide another package that installed and opened.
+  const later = evaluateInstaller({ attempts: [opened({ installed: false }), opened()], missingFrameworks: ["Microsoft.WindowsAppRuntime.1.9"] });
+  assert.equal(later.harnessError, undefined);
+  assert.equal(later.checks[0].status, "pass");
 });
 
 test("download names are random per run and plausible", () => {
@@ -103,13 +112,20 @@ test("download names are random per run and plausible", () => {
   assert.deepEqual(newDownloadName(seeded(7)), a);
 });
 
-test("G6 passes on a toast that names the file; turned-off notifications and unreadable history are harness errors", () => {
+test("G6 passes on a toast from the app that names the file; turned-off notifications and unreadable history are harness errors", () => {
   const base = { toastsEnabled: true, matches: [], otherToasts: 2 };
-  assert.match(evaluateNotification(base, "invoice-7k2m9q.pdf", 30).check!.detail!, /No Windows notification named invoice-7k2m9q\.pdf within 30 s.*2 other/);
+  assert.match(evaluateNotification(base, "invoice-7k2m9q.pdf", 30).check!.detail!, /No Windows notification from this app named invoice-7k2m9q\.pdf within 30 s.*2 other/);
   assert.equal(evaluateNotification(base, "invoice-7k2m9q.pdf", 30).check!.status, "fail");
-  const hit = evaluateNotification({ ...base, matches: [{ aumid: "DownloadWatch_x!App", text: "New download | Invoice-7K2M9Q.pdf" }] }, "invoice-7k2m9q.pdf", 30);
+  const own = { ...base, matches: [{ aumid: "DownloadWatch_8x7y6z!App", text: "New download | Invoice-7K2M9Q.pdf" }] };
+  const hit = evaluateNotification(own, "invoice-7k2m9q.pdf", 30, ["DownloadWatch"]);
   assert.equal(hit.check!.status, "pass");
-  assert.match(hit.check!.detail!, /DownloadWatch_x!App/);
+  assert.match(hit.check!.detail!, /DownloadWatch_8x7y6z!App/);
+  // Another installed package naming the file never counts; an unpackaged sender can only be an unpackaged app under test.
+  const other = evaluateNotification({ ...base, matches: [{ aumid: "Contoso.Downloads_abc!App", text: "invoice-7k2m9q.pdf" }] }, "invoice-7k2m9q.pdf", 30, ["DownloadWatch"]);
+  assert.equal(other.check!.status, "fail");
+  assert.match(other.check!.detail!, /Contoso\.Downloads_abc!App named it, but isn't this app/);
+  assert.equal(evaluateNotification({ ...base, matches: [{ aumid: "{6D809377-6AF0}\\Watch.exe", text: "invoice-7k2m9q.pdf" }] }, "invoice-7k2m9q.pdf", 30, []).check!.status, "pass");
+  assert.equal(isOwnSender("DownloadWatchPro_x!App", ["DownloadWatch"]), false);
   assert.match(evaluateNotification({ ...base, toastsEnabled: false }, "a.pdf", 30).harnessError!, /turned off/);
   assert.match(evaluateNotification({ ...base, error: "no notification database" }, "a.pdf", 30).harnessError!, /could not read/);
 });
@@ -132,6 +148,10 @@ test("only sign-in entries under the trial's folders or of its package belong to
   const owned = ownedSignInEntries(entries, { roots: ["C:\\Results\\run1\\t1\\app\\"], packageNames: ["DownloadWatch"] });
   assert.deepEqual(owned.map((e) => e.name), ["HKCU:\\...\\Run\\DownloadWatch", "C:\\...\\Startup\\Watch.lnk", "WatchStartup"]);
   assert.deepEqual(ownedSignInEntries(entries, { roots: [], packageNames: ["Download"] }), []);
+  // A Run value that starts the package through a launcher belongs to the app too.
+  const viaShell: SignInEntry = { source: "run-key", name: "HKCU:\\...\\Run\\Watch", command: "explorer.exe shell:AppsFolder\\DownloadWatch_8x7y6z!App", enabled: true };
+  assert.deepEqual(ownedSignInEntries([viaShell], { roots: ["C:\\t1"], packageNames: ["DownloadWatch"] }).length, 1);
+  assert.deepEqual(ownedSignInEntries([viaShell], { roots: ["C:\\t1"], packageNames: ["Watch"] }).length, 0);
   // Cleanup never touches packaged tasks (unregistering the package removes them) or anything outside the trial.
   assert.deepEqual(leftoverSignInEntries(entries, ["C:\\results\\run1\\t1", "C:\\winapp-stage"]).map((e) => e.source), ["run-key", "startup-folder"]);
 });

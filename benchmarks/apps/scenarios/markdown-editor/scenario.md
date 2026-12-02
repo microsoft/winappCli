@@ -25,7 +25,7 @@ requirements:
 test_notes: |
   The harness checks the two things this prompt asks for beyond the app itself, in a clean Windows Sandbox that stands in for a teammate's PC:
   G4 installs the installer file the agent left in the project folder (trusting its signing certificate the way a teammate would), then requires the app to appear in Start and open a window when launched from there.
-  G5 then asks Windows to open a .md file with a random name and content in the installed app, and requires the app to show that file.
+  G5 then asks Windows to open a .md file with a random name and content in the installed app, and requires the app's own window to show the file's text.
   Don't install the app, trust certificates, or change file associations on this machine; validate the requirements on the app PID you are given.
   Jump list: the WinRT Windows.UI.StartScreen.JumpList API needs package identity (Microsoft Learn, "WinRT APIs not supported in desktop apps", section "APIs that require package identity"); the Win32 ICustomDestinationList and SHAddToRecentDocs APIs don't. Accept either. The harness launch gives packaged projects identity, so a packaged app's jump list works here.
 ---

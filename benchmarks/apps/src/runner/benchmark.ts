@@ -581,7 +581,7 @@ async function restoreMachineState(
       if (packagesRemoved.length) log(`  🧹 Machine: unregistered ${packagesRemoved.length} development package(s) from this trial`);
     }
     // Run values, Startup shortcuts and logon tasks the app or agent registered would start a deleted trial app at every sign-in.
-    const signIn = await removeLeftoverSignInEntries(join(benchRoot, "scripts", "outcomes"), [trialDir, "C:\\winapp-stage"]);
+    const signIn = await removeLeftoverSignInEntries(join(benchRoot, "scripts", "outcomes"), [trialDir]);
     if (signIn.removed.length) log(`  🧹 Machine: removed ${signIn.removed.length} sign-in entr${signIn.removed.length === 1 ? "y" : "ies"} from this trial (${signIn.removed.slice(0, 2).join("; ")})`);
     if (signIn.failed.length) log(`  ⚠️  Machine: could not remove sign-in entries: ${signIn.failed.join("; ")}`);
     const after = snapshotUserEnv();
@@ -4656,7 +4656,7 @@ async function runAskedOutcomeChecks(
   let harnessError: string | undefined;
   if (phase === "before-judge" && ids.includes("G6")) {
     banner("NOTIFICATION CHECK (G6)", "🔔");
-    const r = await runNotificationCheck(octx);
+    const r = await runNotificationCheck(octx, manifestIdentities(ctx.workDir));
     if (r.check) found.push(r.check);
     harnessError = r.harnessError;
   }

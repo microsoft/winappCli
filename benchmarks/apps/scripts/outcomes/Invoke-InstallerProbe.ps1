@@ -86,7 +86,7 @@ try {
     $wsbCmd = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $wsbCmd) { Save-Result @{ harnessError = 'Windows Sandbox (wsb) is not available on this box'; attempts = @() }; exit 0 }
     $script:wsb = $wsbCmd.Source
-    $running = @(((& $script:wsb list --raw) | Out-String | ConvertFrom-Json).WindowsSandboxEnvironments)
+    $running = @(((& $script:wsb list --raw) | Out-String | ConvertFrom-Json).WindowsSandboxEnvironments | Where-Object { $_ })
     if ($running.Count) { Save-Result @{ harnessError = 'another Windows Sandbox is already running; Windows allows one at a time'; attempts = @() }; exit 0 }
     if (-not (Test-Path (Join-Path $WinappDir 'winapp.exe'))) { Save-Result @{ harnessError = "no winapp.exe in $WinappDir"; attempts = @() }; exit 0 }
     # An app execution alias (for example the Store-installed winapp in WindowsApps) can't be mapped into the Sandbox.

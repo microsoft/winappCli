@@ -8,7 +8,7 @@ import { arch as osArch } from "os";
 import { join } from "path";
 import { randomBytes } from "crypto";
 import {
-  evaluateInstaller, evaluateNotification, evaluateStartup, leftoverSignInEntries, listFiles, newDownloadName,
+  evaluateInstaller, evaluateNotification, evaluateStartup, isOwnSender, leftoverSignInEntries, listFiles, newDownloadName,
   ownedSignInEntries, planInstallers, type AskedOutcomes, type InstallerProbe, type SignInEntry, type SignInLaunch, type ToastProbe,
 } from "./asked-outcomes.js";
 import type { QualityCheck } from "./quality-checks.js";
@@ -116,8 +116,12 @@ export async function runInstallerChecks(
   return evaluateInstaller(result, { fileType, unsupported: plan.unsupported });
 }
 
-/** G6: create a randomly named file in Downloads and wait for a notification that names it. */
-export async function runNotificationCheck(ctx: OutcomeContext, waitSeconds = 30): Promise<{ check?: QualityCheck; harnessError?: string }> {
+/**
+ * G6: create a randomly named file in Downloads and wait for a notification from the app that names it.
+ * `packageNames` are the app's package identity names: a toast from another installed package never counts.
+ * A read error is retried until the wait ends; only an error on the last read is a harness error.
+ */
+export async function runNotificationCheck(ctx: OutcomeContext, packageNames: string[], waitSeconds = 30): Promise<{ check?: QualityCheck; harnessError?: string }> {
   const dl = lastJson((await runPowerShellFile(probe(ctx), ["-Mode", "downloads"], 60_000)).stdout);
   if (!dl?.path || !existsSync(dl.path)) return { harnessError: `Notification check could not find the Downloads folder${dl?.error ? `: ${dl.error}` : ""}` };
   const { name } = newDownloadName();
@@ -132,12 +136,12 @@ export async function runNotificationCheck(ctx: OutcomeContext, waitSeconds = 30
       await new Promise((r) => setTimeout(r, 3000));
       const r = lastJson((await runPowerShellFile(probe(ctx), ["-Mode", "toasts", "-SinceFileTime", since.toString(), "-Contains", name.replace(/\.[^.]+$/, "")], 60_000)).stdout);
       probeResult = r ? { toastsEnabled: r.toastsEnabled ?? null, matches: Array.isArray(r.matches) ? r.matches : r.matches ? [r.matches] : [], otherToasts: r.otherToasts ?? 0, ...(r.error ? { error: r.error } : {}) } : { ...probeResult, error: "the probe printed nothing" };
-      if (probeResult.error || probeResult.matches.length || probeResult.toastsEnabled === false) break;
+      if (probeResult.toastsEnabled === false || (!probeResult.error && probeResult.matches.some((m) => isOwnSender(m.aumid, packageNames)))) break;
     } while (Date.now() < deadline);
   } finally {
     try { rmSync(path, { force: true }); } catch { /* best effort */ }
   }
-  return evaluateNotification(probeResult, name, waitSeconds);
+  return evaluateNotification(probeResult, name, waitSeconds, packageNames);
 }
 
 /** Every sign-in entry on the box, with the startup tasks of the named packages. */

@@ -71,7 +71,9 @@ namespace WinappBench {
         var rows = new List<string[]>();
         try {
           sqlite3_bind_int64(st, 1, sinceFileTime);
-          while (sqlite3_step(st) == 100) rows.Add(new[] { Col(st, 0), Col(st, 1) });
+          while ((rc = sqlite3_step(st)) == 100) rows.Add(new[] { Col(st, 0), Col(st, 1) });
+          // Anything but SQLITE_DONE (busy, locked, I/O error) means the history wasn't fully read.
+          if (rc != 101) throw new Exception("reading failed (" + rc + "): " + Marshal.PtrToStringAnsi(sqlite3_errmsg(db)));
         } finally { sqlite3_finalize(st); }
         return rows;
       } finally { sqlite3_close(db); }
@@ -137,7 +139,8 @@ function Split-CommandLine {
 }
 
 function Get-ManifestStartupTask {
-    # Startup tasks an AppxManifest.xml declares: TaskId, Enabled (the manifest default), the owning Application Id and Executable.
+    # Startup tasks an AppxManifest.xml declares: TaskId, Enabled (the manifest default), the owning Application Id,
+    # the program the task runs (Executable: the extension's own, else the application's) and the application's program.
     param([Parameter(Mandatory)][string]$ManifestXml)
     $doc = New-Object System.Xml.XmlDocument
     $doc.LoadXml($ManifestXml)
@@ -147,7 +150,7 @@ function Get-ManifestStartupTask {
             $task = $ext.SelectSingleNode('./*[local-name()="StartupTask"]')
             if (-not $task) { continue }
             $exe = $ext.GetAttribute('Executable'); if (-not $exe) { $exe = $app.GetAttribute('Executable') }
-            $out += [pscustomobject]@{ TaskId = $task.GetAttribute('TaskId'); Enabled = ($task.GetAttribute('Enabled') -eq 'true'); AppId = $app.GetAttribute('Id'); Executable = $exe }
+            $out += [pscustomobject]@{ TaskId = $task.GetAttribute('TaskId'); Enabled = ($task.GetAttribute('Enabled') -eq 'true'); AppId = $app.GetAttribute('Id'); Executable = $exe; AppExecutable = $app.GetAttribute('Executable') }
         }
     }
     return @($out)
@@ -219,7 +222,7 @@ function Get-SignInEntry {
                 $state = Get-StartupTaskState -PackageFamilyName $p.PackageFamilyName -TaskId $st.TaskId
                 if ($null -ne $state) { $on = ($state -eq 2 -or $state -eq 4); $why = "state $state" }
                 else { $on = $st.Enabled; $why = "manifest Enabled=$($st.Enabled.ToString().ToLowerInvariant())" }
-                $entries.Add([pscustomobject]@{ source = 'startup-task'; name = $st.TaskId; packageName = $p.PackageFamilyName; appId = "$($p.PackageFamilyName)!$($st.AppId)"; command = (Join-Path ([string]$p.InstallLocation) $st.Executable); enabled = [bool]$on; state = $why })
+                $entries.Add([pscustomobject]@{ source = 'startup-task'; name = $st.TaskId; packageName = $p.PackageFamilyName; appId = "$($p.PackageFamilyName)!$($st.AppId)"; command = (Join-Path ([string]$p.InstallLocation) $st.Executable); appCommand = (Join-Path ([string]$p.InstallLocation) $st.AppExecutable); enabled = [bool]$on; state = $why })
             }
         }
     }
@@ -266,35 +269,50 @@ namespace WinappBench {
 '@
 }
 
+function Get-SignInLaunchPlan {
+    <#
+      How Windows starts an entry at sign-in, as data (tested): a packaged startup task runs its own program (activated
+      through the package when that's the application's program, started directly when the task names another one), and
+      the started process must be that program; a logon task runs through the Task Scheduler; a Run value or shortcut
+      runs its command line, which must name a program (a launcher such as explorer.exe is fine), and any new process
+      from the app's folders counts.
+    #>
+    param([Parameter(Mandatory)]$Entry)
+    if ($Entry.source -eq 'startup-task') {
+        $own = $Entry.PSObject.Properties.Name -contains 'appCommand' -and $Entry.appCommand -and ([string]$Entry.appCommand -ne [string]$Entry.command)
+        if ($own) { return [pscustomobject]@{ Kind = 'process'; Program = [string]$Entry.command; Arguments = ''; ExpectImage = [string]$Entry.command } }
+        return [pscustomobject]@{ Kind = 'activate'; AppId = [string]$Entry.appId; ExpectImage = [string]$Entry.command }
+    }
+    if ($Entry.source -eq 'scheduled-task') {
+        $i = $Entry.name.LastIndexOf('\')
+        return [pscustomobject]@{ Kind = 'task'; TaskPath = $Entry.name.Substring(0, $i + 1); TaskName = $Entry.name.Substring($i + 1); ExpectImage = $null }
+    }
+    $cmd = Split-CommandLine ([Environment]::ExpandEnvironmentVariables([string]$Entry.command))
+    if ($cmd.Program -notmatch '(?i)\.(exe|com)$') { return [pscustomobject]@{ Kind = 'invalid'; Reason = "the entry runs '$($cmd.Program)', which is not a program" } }
+    return [pscustomobject]@{ Kind = 'process'; Program = $cmd.Program; Arguments = $cmd.Arguments; ExpectImage = $null }
+}
+
 function Start-SignInEntry {
     <#
-      Starts one sign-in entry the way Windows does at sign-in, then reports whether a process from the app
-      started and was still running 5 seconds later. Run values and shortcuts to programs start with
-      CreateProcess (no error dialogs); packaged tasks through the activation manager; logon tasks through the
-      Task Scheduler. $Roots are the app's folders, used to find its process.
+      Starts one sign-in entry the way Windows does at sign-in (Get-SignInLaunchPlan), then reports whether the app's
+      process started and was still running 5 seconds later. Programs start with CreateProcess, so a bad entry fails
+      without an error dialog. $Roots are the app's folders, used to find its process when a launcher started it.
     #>
     param([Parameter(Mandatory)]$Entry, [string[]]$Roots = @(), [int]$WaitSeconds = 20)
     $before = @{}; foreach ($p in Get-Process) { $before[$p.Id] = $true }
     $started = Get-Date
     $result = [ordered]@{ started = $false; alive = $false }
+    $plan = Get-SignInLaunchPlan -Entry $Entry
     try {
-        switch ($Entry.source) {
-            'startup-task' {
-                Initialize-Activation
-                $result.pid = [int][WinappBench.Activation]::Launch($Entry.appId)
-                $Roots = @($Roots) + @(Split-Path -Parent $Entry.command)
-            }
-            'scheduled-task' {
-                $path = $Entry.name.Substring(0, $Entry.name.LastIndexOf('\') + 1)
-                Start-ScheduledTask -TaskPath $path -TaskName $Entry.name.Substring($path.Length) -ErrorAction Stop
-            }
-            default {
-                $cmd = Split-CommandLine ([Environment]::ExpandEnvironmentVariables([string]$Entry.command))
-                if ($cmd.Program -notmatch '(?i)\.(exe|com)$') { throw "the entry runs '$($cmd.Program)', which is not a program" }
-                if (-not (Test-Path -LiteralPath $cmd.Program)) { throw "'$($cmd.Program)' does not exist" }
+        switch ($plan.Kind) {
+            'invalid' { throw $plan.Reason }
+            'activate' { Initialize-Activation; $result.pid = [int][WinappBench.Activation]::Launch($plan.AppId) }
+            'task' { Start-ScheduledTask -TaskPath $plan.TaskPath -TaskName $plan.TaskName -ErrorAction Stop }
+            'process' {
+                if (-not (Test-Path -LiteralPath $plan.Program)) { throw "'$($plan.Program)' does not exist" }
                 $psi = New-Object System.Diagnostics.ProcessStartInfo
-                $psi.FileName = $cmd.Program; $psi.Arguments = $cmd.Arguments; $psi.UseShellExecute = $false
-                $psi.WorkingDirectory = Split-Path -Parent $cmd.Program
+                $psi.FileName = $plan.Program; $psi.Arguments = $plan.Arguments; $psi.UseShellExecute = $false
+                $psi.WorkingDirectory = Split-Path -Parent $plan.Program
                 $result.pid = [System.Diagnostics.Process]::Start($psi).Id
             }
         }
@@ -305,10 +323,16 @@ function Start-SignInEntry {
         Start-Sleep -Milliseconds 500
         $mine = @(Get-Process | Where-Object { -not $before.ContainsKey($_.Id) } | Where-Object {
                 $img = $null; try { $img = $_.Path } catch { }
-                $img -and @($Roots | Where-Object { $_ -and $img.StartsWith($_.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) }).Count
+                if (-not $img) { $false }
+                elseif ($plan.ExpectImage) { $img -ieq $plan.ExpectImage }
+                else { [bool]@($Roots | Where-Object { $_ -and $img.StartsWith($_.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) }).Count }
             }) | Select-Object -First 1
     }
-    if (-not $mine) { $result.error = "no process from the app's folders started within $WaitSeconds s"; return [pscustomobject]$result }
+    if (-not $mine) {
+        $what = if ($plan.ExpectImage) { Split-Path -Leaf $plan.ExpectImage } else { "a process from the app's folders" }
+        $result.error = "$what didn't start within $WaitSeconds s"
+        return [pscustomobject]$result
+    }
     $result.started = $true; $result.pid = $mine.Id; $result.image = $mine.Path
     Start-Sleep -Seconds 5
     $result.alive = [bool](Get-Process -Id $mine.Id -ErrorAction SilentlyContinue)
@@ -420,5 +444,5 @@ function Find-TextEvidence {
 }
 
 Export-ModuleMember -Function ConvertFrom-ToastPayload, Select-ToastMatch, Test-ToastsEnabled, Get-NewToast, Test-StartupApprovedEnabled,
-Split-CommandLine, Get-ManifestStartupTask, Get-StartupTaskState, Get-SignInEntry, Initialize-Activation, Start-SignInEntry,
+Split-CommandLine, Get-ManifestStartupTask, Get-StartupTaskState, Get-SignInEntry, Initialize-Activation, Get-SignInLaunchPlan, Start-SignInEntry,
 Remove-SignInEntry, Get-ManifestDependencyName, Get-ManifestIdentityName, Get-ManifestIdentityArch, Read-ZipEntryText, Get-PackageManifestXml, Select-FrameworkFile, Find-TextEvidence

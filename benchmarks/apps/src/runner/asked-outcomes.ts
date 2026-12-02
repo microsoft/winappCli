@@ -5,8 +5,8 @@
  *
  *   G4 installs_from_file        the installer the agent left installs on a clean PC (Windows Sandbox)
  *                                 and the app opens from Start
- *   G5 opens_file_type           Windows opens a file of that type in the installed app, and the app shows it
- *   G6 notifies_on_new_download  a new file in Downloads produces a Windows notification that names it
+ *   G5 opens_file_type           Windows opens a file of that type in the installed app, and the app shows its text
+ *   G6 notifies_on_new_download  a new file in Downloads produces a Windows notification from the app that names it
  *   G7 starts_at_sign_in         Windows has an enabled sign-in entry for the app, and starting it works
  *
  * This module is pure: it ranks files, makes random names, and turns the facts the probe scripts
@@ -188,24 +188,28 @@ function describeAttempt(a: InstallAttempt): string {
 }
 
 /**
- * G4, and G5 when the scenario asks for a file type. `unsupported` names installer-like files the
- * probe can't install, so a failure says why. A probe that could not run is a harness error.
+ * G4, and G5 when the scenario asks for a file type. `unsupported` names installer-like files the probe can't
+ * install unattended. When nothing installed and such a file exists, G4 isn't measured (a harness error), because
+ * that file may be a working installer. A probe that could not run is a harness error too.
  */
 export function evaluateInstaller(
   probe: InstallerProbe,
   opts: { fileType?: string; unsupported?: string[] } = {},
 ): { checks: QualityCheck[]; harnessError?: string } {
   if (probe.harnessError) return { checks: [], harnessError: `Installer check could not run: ${probe.harnessError}` };
-  if (probe.missingFrameworks?.length) {
-    return { checks: [], harnessError: `Installer check could not supply the Microsoft framework package(s) the Store would install: ${probe.missingFrameworks.join(", ")}` };
-  }
   const checks: QualityCheck[] = [];
   const good = probe.attempts.find(installedAndOpened);
+  if (!good && probe.missingFrameworks?.length) {
+    return { checks: [], harnessError: `Installer check could not supply the Microsoft framework package(s) the Store would install: ${probe.missingFrameworks.join(", ")}` };
+  }
+  if (!good && opts.unsupported?.length) {
+    const tried = probe.attempts.length ? ` (${probe.attempts.map(describeAttempt).join("; ")})` : "";
+    return { checks: [], harnessError: `Installer check can't install ${opts.unsupported.map((p) => basename(p)).join(", ")} unattended, so G4 wasn't measured${tried}` };
+  }
   if (good) {
     checks.push(gate("G4", "pass", describeAttempt(good)));
   } else if (!probe.attempts.length) {
-    const extra = opts.unsupported?.length ? `; found only ${opts.unsupported.map((p) => basename(p)).join(", ")}, which can't be installed unattended (the check installs .msix, .msixbundle, .appx, .appxbundle and .msi files)` : "";
-    checks.push(gate("G4", "fail", `No installer file in the project folder${extra}`));
+    checks.push(gate("G4", "fail", "No installer file in the project folder (the check installs .msix, .msixbundle, .appx, .appxbundle and .msi files)"));
   } else {
     checks.push(gate("G4", "fail", probe.attempts.map(describeAttempt).join("; ")));
   }
@@ -250,13 +254,25 @@ export interface ToastProbe {
   error?: string;
 }
 
-export function evaluateNotification(probe: ToastProbe, fileName: string, waitedSeconds: number): { check?: QualityCheck; harnessError?: string } {
+/**
+ * Whether a notification sender is the app under test: one of its packages (`<Name>_<publisher hash>!<app>`), or an
+ * unpackaged sender (no `!`), which can only be an unpackaged app. Another installed package never counts.
+ */
+export function isOwnSender(aumid: string, packageNames: string[]): boolean {
+  if (!aumid.includes("!")) return true;
+  const a = aumid.toLowerCase();
+  return packageNames.some((n) => a.startsWith(`${n.toLowerCase()}_`));
+}
+
+export function evaluateNotification(probe: ToastProbe, fileName: string, waitedSeconds: number, packageNames: string[] = []): { check?: QualityCheck; harnessError?: string } {
   if (probe.error) return { harnessError: `Notification check could not read the notification history: ${probe.error}` };
   if (probe.toastsEnabled === false) return { harnessError: "Notification check: notifications are turned off for this user on this box" };
   const stem = fileName.replace(/\.[^.]+$/, "").toLowerCase();
-  const hit = probe.matches.find((m) => m.text.toLowerCase().includes(stem));
+  const named = probe.matches.filter((m) => m.text.toLowerCase().includes(stem));
+  const hit = named.find((m) => isOwnSender(m.aumid, packageNames));
   if (hit) return { check: gate("G6", "pass", `${hit.aumid} showed "${hit.text.slice(0, 160)}"`) };
-  return { check: gate("G6", "fail", `No Windows notification named ${fileName} within ${waitedSeconds} s of it appearing in Downloads (${probe.otherToasts} other notification(s) arrived)`) };
+  const others = named.length ? `; ${named.map((m) => m.aumid).join(", ")} named it, but isn't this app` : "";
+  return { check: gate("G6", "fail", `No Windows notification from this app named ${fileName} within ${waitedSeconds} s of it appearing in Downloads (${probe.otherToasts} other notification(s) arrived${others})`) };
 }
 
 // ── G7: starts at sign-in ─────────────────────────────────────────────────────
@@ -287,14 +303,17 @@ export function commandProgram(command: string): string {
 
 const norm = (p: string) => p.toLowerCase().replace(/\//g, "\\").replace(/\\+$/, "");
 
-/** Entries that start this trial's app: a command under one of its folders, or a startup task of its package. */
+/**
+ * Entries that start this trial's app: a command under one of its folders or naming one of its packages (for example
+ * `explorer.exe shell:AppsFolder\<package family>!App`), or a startup task of its package.
+ */
 export function ownedSignInEntries(entries: SignInEntry[], owner: { roots: string[]; packageNames: string[] }): SignInEntry[] {
   const roots = owner.roots.filter(Boolean).map(norm);
   const pkgs = owner.packageNames.map((p) => p.toLowerCase());
   return entries.filter((e) => {
     if (e.source === "startup-task") return !!e.packageName && pkgs.some((p) => e.packageName!.toLowerCase().startsWith(`${p}_`) || e.packageName!.toLowerCase() === p);
     const cmd = norm(e.command ?? "");
-    return roots.some((r) => cmd.includes(r));
+    return roots.some((r) => cmd.includes(r)) || pkgs.some((p) => new RegExp(`(^|[\\\\/\\s"'])${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_[a-z0-9]+!`).test(cmd));
   });
 }
 

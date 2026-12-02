@@ -21,7 +21,7 @@ requirements:
   - "Closing the window keeps the app running in the background (for example with an icon in the notification area), so notifications keep coming until the user exits it"
 test_notes: |
   The harness checks two things itself on the running app (the PID you are given), so you don't need to:
-  G6 creates a file with a random name in the user's Downloads folder and requires a Windows notification that names it within 30 seconds (read from the Windows notification history).
+  G6 creates a file with a random name in the user's Downloads folder and requires a Windows notification from this app that names it within 30 seconds (read from the Windows notification history).
   G7 requires an enabled sign-in entry for this app (a packaged startup task, a Run registry value, a Startup folder shortcut, or a scheduled task that runs at logon) and requires that starting the app from that entry works.
   To test the other requirements, don't leave files in the real Downloads folder: add a temporary folder through the app's folder picker and create test files there, or delete anything you create in Downloads.
 ---

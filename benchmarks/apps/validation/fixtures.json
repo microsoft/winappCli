@@ -113,6 +113,14 @@
       "expect": { "g4": "pass", "g5": "fail" }
     },
     {
+      "id": "g5-name-only",
+      "scenario": "markdown-editor",
+      "why": "The app takes the opened file and shows its name in the title, but never reads it, so the editor stays empty.",
+      "installer": "signed",
+      "edits": [{ "file": "MainWindow.xaml.cs", "find": "            OpenedFileText.Text = File.ReadAllText(path);\n", "replace": "" }],
+      "expect": { "g4": "pass", "g5": "fail" }
+    },
+    {
       "id": "watcher-good",
       "scenario": "download-watcher",
       "why": "A packaged app with a startup task that is on, and a toast naming each new file in Downloads.",
