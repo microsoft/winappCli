@@ -1,0 +1,49 @@
+{
+  "id": "dependency-property",
+  "title": "Adding a DependencyProperty to your own control and setting it in XAML (row 20)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    { "file": "App/ContactCard.xaml.cs", "op": "insert-after", "find": "public sealed partial class ContactCard : UserControl\n{", "text": "    public string Hint { get => \"\"; set => Tag = value; }" },
+    { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <local:ContactCard x:Name=\"HintCard\" Hint=\"h\" />" }
+  ],  "steps": [
+    {
+      "id": "dp-add-property", "row": 20, "title": "Two saves: first add a DependencyProperty to the UserControl",
+      "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public ContactCard()",
+      "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty LevelProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Level), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Level { get => (int)GetValue(LevelProperty); set => SetValue(LevelProperty, value); }\n\n    public ContactCard()",
+      "expect": { "v1": "live+note", "reason": "ContactCard\\.LevelProperty starts at its default until the app restarts", "today": "applied", "stock": "applied" }
+    },
+    {
+      "id": "dp-set-in-xaml", "row": 20, "title": "Then set it on the page: the property was never registered in the running app, so it restarts, with that reason",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "<local:ContactCard x:Name=\"Card\" />", "text": "<local:ContactCard x:Name=\"Card\" Level=\"2\" />",
+      "expect": { "v1": "restart", "reason": "ContactCard\\.LevelProperty starts at its default until the app restarts", "today": "restart", "stock": "not-applied" },
+      "checks": [ { "assert": "exists", "target": "CardText" } ],
+      "note": "T1-005: before, an error blamed correct markup (Failed to assign to property ... Level) and every later save on the page repeated it"
+    },
+    {
+      "id": "dp-one-save", "row": 20, "title": "One save: add a second DependencyProperty and set it on the page",
+      "edits": [
+        { "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public ContactCard()", "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty RankProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Rank), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Rank { get => (int)GetValue(RankProperty); set => SetValue(RankProperty, value); }\n\n    public ContactCard()" },
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "Level=\"2\" />", "text": "Level=\"2\" Rank=\"1\" />" }
+      ],
+      "expect": { "v1": "restart", "reason": "ContactCard\\.RankProperty starts at its default until the app restarts", "today": "restart", "stock": "applied" },
+      "checks": [ { "assert": "exists", "target": "CardText" } ]
+    },
+    {
+      "id": "dp-later-save", "row": 20, "title": "Then a XAML save on the page applies",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\"", "text": "Text=\"People\"",
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ]
+    },
+    {
+      "id": "rf004-remove-plain-property", "row": 20, "title": "Remove a plain property (no field) and its XAML use in one save: applied, as a clean build agrees",
+      "edits": [
+        { "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public string Hint { get => \"\"; set => Tag = value; }\n", "text": "" },
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<local:ContactCard x:Name=\"HintCard\" Hint=\"h\" />", "text": "<local:ContactCard x:Name=\"HintCard\" />" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],
+      "note": "RF-004: not reproducible through winapp on B003 (a plain property's removal applies; a field, DependencyProperty or class removal restarts with ENC0033). The app's type information keeps the removed member, so the next save that adds a new type or member to the markup restarts with WMC1015 naming it; last on purpose"
+    }  ]
+}
