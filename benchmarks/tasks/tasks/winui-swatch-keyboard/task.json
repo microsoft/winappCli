@@ -28,6 +28,18 @@
       "the default color",
       "the label name"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: \"not currently selected\" counted as picked; negation matching broadened after round 2, not re-reviewed.",
+          "Limitations: pickers whose choices appear only after opening a dropdown are not expanded; real keyboard routing (Tab, Space) cannot be tested through UI Automation patterns in a minimized Sandbox."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:10.1031070Z",
+        "checkerHash": "sha256:7252c7ef825d79405aef615d823e1a1e2f10da9b693572e4be8d025c3abddd8b"
+      }
+    }
   }
 }

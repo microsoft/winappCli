@@ -31,6 +31,18 @@
       "the expense rows and their count",
       "the page heading"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Limitations: Export only sets a status message (fixture stand-in for exporting); setting IsHitTestVisible=false on the drop target in code, or moving the wide threshold to another real width (e.g. 400), pass the static guards.",
+          "Round 1 findings fixed in XAML: drop target not hit-test-invisible, threshold must be 320-1200, randomization wording."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:10.6069992Z",
+        "checkerHash": "sha256:f57b670e6e740f5c3c09d470deb198a120d73a171150cf12e6ba3335d4b2a78f"
+      }
+    }
   }
 }

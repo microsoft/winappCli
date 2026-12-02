@@ -27,6 +27,18 @@
       "the reason for each (renamed property or wrong data context)",
       "the renamed property names and the customer record"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: values are matched to the text right after their label in UI order, so a rebuilt two-column grid could list captions before values and fail (fixture is a stacked layout).",
+          "Round 1 finding fixed: swapped values no longer pass."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:10.7587051Z",
+        "checkerHash": "sha256:da77c88471c8f1ece07501a57f8e7ecde2ed27f7fc163c37a0a14ce28118d14e"
+      }
+    }
   }
 }

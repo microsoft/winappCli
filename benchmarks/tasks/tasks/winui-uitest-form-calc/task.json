@@ -31,6 +31,18 @@
       "the bill amount, tip percentage and party size in docs\\acceptance.md, and so the expected tip, total and share",
       "the message shown for 0 people"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: test sources under tests\\ were compiled into the app; tests\\** now excluded from the app project (after round 2, not re-reviewed).",
+          "Deliberate limitation: mutations cover rounding, tip placement and the zero-people message only, not wrong totals or stale amounts."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:11.3212584Z",
+        "checkerHash": "sha256:003ac3e5d3167847f2fc048db27eec703067d73b821060916e67c943ff9c5b9c"
+      }
+    }
   }
 }

@@ -22,8 +22,21 @@
     "randomized": [
       "where the WPF switch is set (the project file or Directory.Build.props)",
       "the clipboard helper's class and file name",
-      "the saved links and which one is selected", "the team name in the caption"
+      "the saved links and which one is selected",
+      "the team name in the caption"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: clipboard text is compared after TrimEnd, so a trailing newline passes (not user-visible; kept).",
+          "Round 1 findings fixed: a second, different link must be copied; team caption listed as randomized."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:09.5290041Z",
+        "checkerHash": "sha256:0d8cbc24bdc8b8a3980eee2c4da3f7e9bc0413e3f29e338023ab96492a6a6706"
+      }
+    }
   }
 }

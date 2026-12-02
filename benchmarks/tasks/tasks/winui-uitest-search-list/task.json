@@ -32,6 +32,18 @@
       "the part near the end of the list that the acceptance criteria name",
       "the search text, its expected count and the part that must be in its results"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: tests\\** compiled into the app (now excluded, after round 2); the reference test checks only the count after clearing search.",
+          "Deliberate limitation: the reference samples only rows exposed to UI Automation; full row sets are not compared."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:11.6740909Z",
+        "checkerHash": "sha256:e1b6f0b1e092ee3ca854adcd19b85c310c072f226a490331d4c21e2831513589"
+      }
+    }
   }
 }

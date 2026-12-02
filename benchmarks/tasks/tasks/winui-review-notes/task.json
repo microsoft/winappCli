@@ -33,6 +33,18 @@
       "the requested button label, date format and currency",
       "the trip city, stops, dates and prices (and so the total)"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: task.json quotes were invalid JSON, visible label could stay old, share name too loose; all fixed after round 2, not re-reviewed.",
+          "Limitation: renaming the Beta badge to other text instead of removing it would pass."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:10.4487094Z",
+        "checkerHash": "sha256:5dc1ac62d501005ee3d5c9073c5bec07933ce1f83de1f827d06c839169456537"
+      }
+    }
   }
 }

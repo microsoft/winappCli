@@ -25,6 +25,18 @@
       "the confirmation helper's class and file name",
       "the habit name, the starting streak and the status message after the reset"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: confirmation choices were matched by name and the wait stopped at the first choice; fixed after round 2 (identity-based detection, short settle) and not re-reviewed.",
+          "Round 1 findings fixed: streak checked while asking and after Cancel; any confirm label accepted; status message listed."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:09.7294886Z",
+        "checkerHash": "sha256:d874af942db8a78a1c765b5694da52b16ed843336b2578a30dc2f2711020316c"
+      }
+    }
   }
 }

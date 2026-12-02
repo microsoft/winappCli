@@ -27,6 +27,18 @@
       "the order of methods and controls in MainWindow.xaml, MainWindow.xaml.cs and RecipeLibrary.cs, so those planted line numbers change (the hard-coded key, when planted, is always NutritionClient.cs:8, and the certificate bypass is always near the top of NutritionClient.cs)",
       "the hard-coded API key value and the starter recipes' author"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: an unplanted real crash (shared recipe with a null title breaks search) is not graded.",
+          "Same accepted limitations as winui-review-diff."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:10.9446013Z",
+        "checkerHash": "sha256:28801601fa4dbe4233128536ddc99379bd782969886536bec4cb710b36df5e65"
+      }
+    }
   }
 }

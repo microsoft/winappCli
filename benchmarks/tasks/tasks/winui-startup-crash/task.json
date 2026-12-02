@@ -26,6 +26,18 @@
       "the style key names",
       "the page text"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: the design guard requires the original style keys, so restoring the same look with inline properties would fail (kept on purpose: it catches deleting the style references).",
+          "Round 1 findings fixed: both notes must show, comments do not count as style use."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:09.3064006Z",
+        "checkerHash": "sha256:ef7eb9206ce76ce6c0221a07eee05f0fee22d8506f00a0b3ae4445dac6e2f556"
+      }
+    }
   }
 }

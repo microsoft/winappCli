@@ -31,6 +31,18 @@
       "the song the acceptance criteria remove",
       "the confirmation's title and confirm button text"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: tests\\** compiled into the app (now excluded, after round 2); the reference test does not assert the initial playlist name or order.",
+          "Deliberate limitation: mutations do not isolate count, dialog closing after Confirm, or other songs surviving."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:11.4997993Z",
+        "checkerHash": "sha256:e452988261e988ac8b62861974721ebb4a35deac9faf5596de68f90c0ddd21fd"
+      }
+    }
   }
 }

@@ -31,6 +31,18 @@
       "the number of recently completed tasks",
       "how long a sync takes (3 to 5 seconds)"
     ],
-    "needsAfter": null
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Round 2: a sync that reports failure but writes the outbox could pass; failure wording is now rejected (fixed after round 2, not re-reviewed).",
+          "Round 1 findings fixed: completed count, real outbox, selected title deleted, descriptive delete labels. UI checks need the box -Validate run."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "at": "2026-12-02T23:12:11.1465539Z",
+        "checkerHash": "sha256:10e6b7464769d57db0b26d28ba7c2daad7123ef694692c9ca6db04df886c8898"
+      }
+    }
   }
 }
