@@ -118,12 +118,44 @@
   ],
   "steps": [
     {
+      "id": "rf003-rename-used-control",
+      "row": 16,
+      "title": "Rename a code-only control class the page uses, C# and XAML in one save: a restart with the compiler's reason, not \"save again to retry\"",
+      "edits": [
+        {
+          "file": "App/Badges.cs",
+          "op": "replace",
+          "find": "public sealed partial class OldBadge : UserControl",
+          "text": "public sealed partial class RenamedBadge : UserControl"
+        },
+        {
+          "file": "App/BadgePage.xaml",
+          "op": "replace",
+          "find": "<local:OldBadge Label=\"a\" />",
+          "text": "<local:RenamedBadge Label=\"a\" />"
+        }
+      ],
+      "expect": {
+        "v1": "restart",
+        "reason": "BadgePage\\.xaml: The running app uses 'TodoBench\\.OldBadge', which this change renamed or removed",
+        "today": "restart",
+        "stock": "error|restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "old a"
+        }
+      ],
+      "note": "RF-003: the fork compiler reports this as WMC1015; before, winapp said \"the XAML compiler failed (WMC9999 ...); save again to retry\" on every save. Before the RW-009 step on purpose: that one fails and is retried with every later save"
+    },
+    {
       "id": "r16-code-only-control-first-use",
       "row": 16,
       "title": "Add a code-only UserControl that no page used at launch, with a property set",
       "file": "App/BadgePage.xaml",
       "op": "insert-after",
-      "find": "<local:OldBadge Label=\"a\" />",
+      "find": "<local:RenamedBadge Label=\"a\" />",
       "text": "        <local:NewBadge Label=\"x\" />",
       "expect": {
         "v1": "live",

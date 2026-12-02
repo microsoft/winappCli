@@ -108,7 +108,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             compiled = await xaml.CompileAsync([.. documents.Keys], image, engine.Has, cancellationToken).ConfigureAwait(false);
             if (compiled.Error is { } xamlError)
             {
-                return new SaveResult(Outcome.Error, xamlError);
+                return compiled.Restart ? await RestartAsync(xamlError, cancellationToken).ConfigureAwait(false) : new SaveResult(Outcome.Error, xamlError);
             }
             if (await RemovedNameInUseAsync(documents, compiled, files, cancellationToken).ConfigureAwait(false) is { } nameError)
             {

@@ -12,7 +12,7 @@ using WinApp.HotReload.Protocol;
 namespace WinApp.HotReload;
 
 /// <summary>What compiling a save's XAML gave: the generated C# (by path in obj) and the markup for the app, or the error.</summary>
-internal sealed record XamlResult(string? Error, IReadOnlyDictionary<string, string> Generated, IReadOnlyList<MarkupPayload> Markup)
+internal sealed record XamlResult(string? Error, IReadOnlyDictionary<string, string> Generated, IReadOnlyList<MarkupPayload> Markup, bool Restart = false)
 {
     public static XamlResult Failed(string error) => new(error, new Dictionary<string, string>(), []);
 }
@@ -435,6 +435,11 @@ internal sealed class XamlCompiler : IDisposable
     private XamlResult CompilerFailed(ServeResponse response, IReadOnlyList<string> files, string error)
     {
         var diagnostics = (response.Diagnostics ?? []).Where(IsError).ToList();
+        if (diagnostics.FirstOrDefault(d => d.ErrorCode == "WMC1015") is { } renamed)
+        {
+            // A type or member the running app uses was renamed or removed: only a restart applies it. The service is fine.
+            return XamlResult.Failed($"{string.Join(", ", files.Select(Relative))}: {renamed.Message}") with { Restart = true };
+        }
         if (diagnostics.Count > 0 && !diagnostics.Any(d => d.ErrorCode == "WMC9999"))
         {
             return XamlResult.Failed(error);
