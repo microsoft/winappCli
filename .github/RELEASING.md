@@ -1,6 +1,6 @@
-# Releasing winapp
+# Releasing WinApp
 
-End-to-end runbook for shipping a new winapp release. Every release is tracked by a
+End-to-end runbook for shipping a new WinApp release. Every release is tracked by a
 **release checklist issue**. Ask Copilot to "start a release" (the `release` skill in
 `.github/skills/release/`) to create it, or file it by hand from
 [`skills/release/references/release-checklist.md`](skills/release/references/release-checklist.md).
@@ -31,12 +31,11 @@ release and tag; you never push a tag yourself.
 
 | Phase | What happens |
 |-------|--------------|
-| 1. Plan and readiness | Features merged, CI green, bug bash (major releases), docs current. |
-| 2. Communications prep | Release notes drafted; blog post drafted, reviewed, and scheduled (major releases). |
-| 3. Cut the release | `start-release.ps1`, pipeline run, ESRP approvals, bump PR merged. |
-| 4. Publish and validate | Every channel live and installable: GitHub, npm, NuGet, WinGet, MS Learn. |
-| 5. Announce | Blog post published, social, internal email, PMM amplification. |
-| 6. Monitor | Watch issues and feedback; triage, patch, or roll back. |
+| 1. Plan and readiness | Features merged, CI green, bug bash (major and minor releases), docs and plugin skills current. |
+| 2. Communications prep | Release notes drafted; blog post drafted, reviewed, and scheduled (major and minor releases). |
+| 3. Cut the release | `start-release.ps1`, pipeline run, bump PR merged. |
+| 4. Publish and validate | Every channel live and installable: GitHub, npm, NuGet, WinGet, MS Learn, plugin catalogs. |
+| 5. Announce | Blog post published and shared on social channels. |
 
 The checklist issue lists each step. The rest of this page explains the tooling.
 
@@ -45,9 +44,12 @@ The checklist issue lists each step. The rest of this page explains the tooling.
 - **Feature readiness.** All planned features are merged and CI on `main` is green.
   The weekly release rehearsal (Mondays, from `main`) should also be green; a red
   rehearsal usually means an expired credential that will block the real release.
-- **Bug bash.** For releases with major new features, run a team bug bash early enough
-  to fix what it finds.
-- **Docs.** Docs, guides, samples, plugin skills, and `README.md` match the release.
+- **Bug bash (major and minor releases).** Run a team bug bash early enough to fix
+  what it finds.
+- **Docs.** Docs, guides, samples, and `README.md` match the release.
+- **Plugin skills.** The WinApp and WinUI plugin skills (`plugins/winapp/`,
+  `plugins/winui/`) cover any new or changed commands. Their version fields follow
+  `version.json` automatically; never set them by hand.
 - **Release notes.** The pipeline's AI summary no longer works (GitHub Models was
   retired), so it publishes raw GitHub-generated notes. Draft curated notes before the
   release and paste them into the GitHub release afterward. A raw starting point:
@@ -57,7 +59,7 @@ The checklist issue lists each step. The rest of this page explains the tooling.
   .\scripts\generate-release-notes.ps1 -SkipAI -OutputPath "$env:TEMP\notes.md"
   ```
 
-- **Blog post (major releases).** Draft it, circulate it for review (team, PMM, and
+- **Blog post (major and minor releases).** Draft it, circulate it for review (team, PMM, and
   CELA/PR if needed), then finalize and schedule it to match the release date.
 
 ## Versioning model
@@ -135,8 +137,6 @@ Queue-time parameters:
   GitHub release was already created.
 - `PublishSymbols` (default `true`): publish PDBs to symweb and MSDL.
 
-ESRP approvers get a request for the npm and NuGet publish jobs.
-
 ## After the release
 
 - **Validate.** Confirm every channel is live: GitHub release and assets, npm, NuGet,
@@ -145,11 +145,20 @@ ESRP approvers get a request for the npm and NuGet publish jobs.
   `GitHubReleaseAlreadyExists=true`), or publish manually (WinGet).
 - **GitHub release.** Replace the raw notes with the curated ones, then change the
   release from prerelease to latest (the pipeline always creates it as a prerelease).
-- **Announce.** Publish the blog post; share it on social channels (X, LinkedIn,
-  Discord, GitHub Discussions); send an internal email with highlights and links; work
-  with PMM on amplification.
-- **Monitor.** Watch issues and community feedback. Triage, patch, or roll back if a
-  critical issue appears.
+- **Plugin catalogs.** Marking the release as latest runs the
+  [`Update plugin catalogs`](workflows/update-plugin-catalogs.yml) workflow. It opens a
+  PR in [`microsoft/win-dev-skills`](https://github.com/microsoft/win-dev-skills) and in
+  [`github/awesome-copilot`](https://github.com/github/awesome-copilot) that pins the
+  `winappcli` and `winui` plugins to the new tag. Catalog maintainers merge them. If the
+  workflow failed, re-run it by hand (details in
+  [`.pipelines/README.md`](../.pipelines/README.md#plugin-catalog-prs)):
+
+  ```powershell
+  gh workflow run update-plugin-catalogs.yml --ref main -f tag=v0.3.0 -f dry_run=false
+  ```
+
+- **Announce.** Publish the blog post and share it on social channels (X, LinkedIn,
+  Discord, GitHub Discussions).
 
 ## Recovery
 
@@ -177,7 +186,8 @@ git checkout -- version.json
 - **Bump PR never merged:** the next release sees an old `version.json`. `-Version`
   works around it, but merge the bump PR.
 - **Script edits vanished:** they're reverted only on the release and bump branches.
-  Check `git stash list`.
+  Check `git stash list` and `git fsck --lost-found` (unstaged changes aren't recoverable
+  with `fsck`).
 
 ## File reference
 
@@ -194,3 +204,4 @@ git checkout -- version.json
 | `.pipelines/templates/build.yaml` | Build template shared by ADO CI and release. |
 | `.pipelines/Unstub.ps1` | Replaces stubbed values (such as the telemetry key) at build time. |
 | `.github/workflows/build-package.yml` | GitHub Actions CI for `main` and PRs. Does not publish releases. |
+| `.github/workflows/update-plugin-catalogs.yml` | Opens the plugin catalog PRs when a release is marked latest. |

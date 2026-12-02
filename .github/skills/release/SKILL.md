@@ -1,12 +1,12 @@
 ---
 name: release
-description: Plan, track, and ship a winapp release in microsoft/winappcli. Activate for "start a release", "cut a release", "create the release issue", "release checklist", "draft release notes", "draft the release blog post", "check release status", or "what's left for the release". Creates the release checklist issue, drafts release notes and blog posts, runs start-release.ps1 only with explicit confirmation, and validates published channels. Never merges PRs, approves ESRP, or publishes blog posts.
+description: Plan, track, and ship a WinApp release in microsoft/winappcli. Activate for "start a release", "cut a release", "create the release issue", "release checklist", "draft release notes", "draft the release blog post", "check release status", or "what's left for the release". Creates the release checklist issue, drafts release notes and blog posts, runs start-release.ps1 only with explicit confirmation, and validates published channels. Never merges PRs or publishes blog posts.
 infer: true
 ---
 
 # Release
 
-Use this for releasing this repository, not as a shipped `winapp` plugin skill.
+Use this for releasing this repository, not as a shipped WinApp plugin skill.
 [`.github/RELEASING.md`](../../RELEASING.md) is the canonical runbook: read it before
 acting and don't restate it to the user. This skill adds how an agent drives it.
 
@@ -17,7 +17,7 @@ acting and don't restate it to the user. This skill adds how an agent drives it.
 - **Ask first** before anything that ships or is visible outside the repo:
   `start-release.ps1` without `-DryRun`, editing or promoting the GitHub release,
   re-queuing the pipeline, or posting announcements.
-- **Never** merge the bump PR, approve ESRP requests, merge WinGet or MS Learn PRs,
+- **Never** merge the bump PR, merge WinGet, MS Learn, or plugin catalog PRs,
   publish a blog post, or delete `rel/v*` branches. Hand those to a human.
 
 ## 1. Create the release checklist issue
@@ -33,12 +33,11 @@ Every release has exactly one checklist issue, titled `Release v<VERSION>`.
    ```
 
 3. Ask the user (one `ask_user` form) for anything missing: release owner GitHub login,
-   target date, and release type (`Major` if it has major new features, otherwise
-   `Minor` or `Patch`). Major releases keep the **(major)** items: bug bash, blog post,
-   PMM amplification.
+   target date, and release type (`Major`, `Minor`, or `Patch`). Major and minor
+   releases keep the **(major/minor)** items: bug bash and blog post.
 4. Fill [`references/release-checklist.md`](references/release-checklist.md): replace
    `{{VERSION}}`, `{{NEXT_VERSION}}`, `{{OWNER}}`, `{{TARGET_DATE}}`, `{{RELEASE_TYPE}}`.
-   For non-major releases, strike through (`~~...~~`) the text of **(major)** items.
+   For patch releases, strike through (`~~...~~`) the text of **(major/minor)** items.
    Write the result to a temp file, create the issue, then delete the file:
 
    ```powershell
@@ -72,7 +71,7 @@ curated notes are written before the release.
 4. Post the draft as a comment on the release issue and check its checklist item.
    Delete temp files.
 
-## 3. Draft the blog post (major releases)
+## 3. Draft the blog post (major and minor releases)
 
 Base it on the reviewed release notes. Structure: a one-paragraph summary of what's
 new and why it matters, a section per highlight with a short runnable example, breaking
@@ -101,8 +100,13 @@ gh release view v<VERSION> --repo microsoft/winappCli --json isPrerelease,assets
 npm view @microsoft/winappcli@<VERSION> version
 gh pr list --repo microsoft/winget-pkgs --search "Microsoft.WinAppCli <VERSION>" --state all
 winget show Microsoft.WinAppCli
+gh run list --repo microsoft/winappCli --workflow update-plugin-catalogs.yml --limit 3
+gh pr list --repo microsoft/win-dev-skills --search "v<VERSION>" --state all
+gh pr list --repo github/awesome-copilot --search "winappcli v<VERSION>" --state all
 ```
 
+The plugin catalog PRs open only after the GitHub release is marked latest. If the
+workflow failed, suggest the manual re-run from the runbook's After the release section.
 For NuGet, check the package pages on nuget.org. For the pipeline, use the run link on
 the issue. When a channel failed, suggest the re-run options from the runbook's Pipeline
 section and ask before queuing anything.
