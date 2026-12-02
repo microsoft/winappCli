@@ -18,6 +18,9 @@ BeforeAll {
     function Invoke-Poll { & $Pwsh -NoProfile -File (Join-Path $Bench 'runner\control-poll.ps1') -BenchHome $BoxHome 2>&1 | Out-String }
 }
 
+# git writes its object files read-only, and Pester can't delete TestDrive with them in it.
+AfterAll { Get-ChildItem $TestDrive -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.IsReadOnly = $false } }
+
 Describe 'Remote control through the shared folder' {
     It 'writes a heartbeat the remote status can read' {
         Invoke-Poll | Out-Null

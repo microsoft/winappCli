@@ -78,6 +78,17 @@ Describe 'run.ps1 (dev run, fake runner)' {
         Test-Path (Join-Path $h 'active-run.json') | Should -BeFalse -Because 'a finished shard must not be resumed again'
     }
 
+    It 'keeps going when the desktop stops drawing mid-trial several times in a row, and still caps each trial' {
+        $h = Join-Path $TestDrive 'lock'
+        $lock = 'harness:Desktop not rendering during the trial: No window has the foreground (locked desktop or secure desktop).'
+        $r = Invoke-Run $h @{ FAKE_RUNNER_SCRIPT = (@{ '1' = @($lock, $lock, $lock); '2' = @($lock) } | ConvertTo-Json -Compress) } $DevArgs
+        $r.Output | Should -Not -Match 'harness errors in a row'
+        $t = Get-Trials $h
+        $t.Count | Should -Be 14
+        ($t | Where-Object planRow -eq 1).outcome | Should -Be 'harness-error'
+        ($t | Where-Object planRow -eq 1).attempt | Should -Be 3
+        ($t | Where-Object planRow -eq 2).outcome | Should -Be 'valid'
+    }
     It 'stops after three harness errors in a row and resumes from there' {        $h = Join-Path $TestDrive 'c'
         $bad = '["harness:something unknown"]'
         $r = Invoke-Run $h @{ FAKE_RUNNER_SCRIPT = "{`"1`":$bad,`"2`":$bad,`"3`":$bad}" } $DevArgs

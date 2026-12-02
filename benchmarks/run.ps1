@@ -487,7 +487,10 @@ foreach ($row in $mine) {
         $v2 | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $attemptDir 'trial.v2.json') -Encoding utf8NoBOM
 
         $decision = Get-RetryDecision -Outcome $v2.outcome -ErrorText ($v2.Contains('error') ? $v2.error : $null) -Attempt $rs.attempts -MaxRetries $retryPolicy.maxRetriesPerTrial
-        if ($v2.outcome -eq 'harness-error') { $consecutive++ } else { $consecutive = 0 }
+        # A desktop that stopped drawing mid-trial (the idle lock, a Remote Desktop window closing) is the box, not a broken
+        # harness: the next attempt waits for the desktop, so it doesn't count toward the 'in a row' stop. It still uses up retries.
+        $lockedDesktop = $v2.outcome -eq 'harness-error' -and (Get-HarnessErrorReason -Outcome $v2.outcome -ErrorText ($v2.Contains('error') ? $v2.error : $null)) -eq 'locked-desktop'
+        if ($lockedDesktop) { } elseif ($v2.outcome -eq 'harness-error') { $consecutive++ } else { $consecutive = 0 }
         if ($decision.Retry) {
             $rs.reasons = @($rs.reasons) + $decision.Reason
             Add-Intervention "Row $($row.row) attempt $($rs.attempts): harness error ($($decision.Reason)); retrying."
