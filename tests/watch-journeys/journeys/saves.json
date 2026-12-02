@@ -30,6 +30,14 @@
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "burst-5" } ]
     },
     {
+      "id": "r54-xaml-saved-while-rebuilding", "row": 54, "title": "A XAML save while Ctrl+R rebuilds (after the XAML compiler read it) applies once the app is back",
+      "op": "key", "key": "ctrl+r",
+      "edits": [ { "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\"", "text": "Text=\"Saved while rebuilding\"" } ],
+      "expect": { "v1": "restart", "reason": "^requested \\(Ctrl\\+R\\)", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Saved while rebuilding" } ],
+      "note": "RW-003: the helper compared XAML with the file as it was when the helper started, so this save was never applied and nothing was printed. On stock WinUI the save prints not applied, so the check fails (gap)."
+    },
+    {
       "id": "r54-save-while-starting", "row": 54, "title": "A save while the app is starting",
       "pending": "needs a save timed into the launch; the runner saves only once the app is up",
       "expect": { "v1": "live", "today": "untested" }

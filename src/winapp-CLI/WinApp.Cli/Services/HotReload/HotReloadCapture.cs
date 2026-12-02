@@ -42,6 +42,13 @@ internal sealed class HotReloadCapture : IDisposable
             <Delete Files="$(WinAppHotReloadOut)\xaml-build.txt" />
             <Copy SourceFiles="$(XamlGeneratedOutputPath)XamlHotReload\build.txt" DestinationFiles="$(WinAppHotReloadOut)\xaml-build.txt" Condition="Exists('$(XamlGeneratedOutputPath)XamlHotReload\build.txt')" />
           </Target>
+          <!-- The XAML as compiled, like the sources: a XAML save made after the compiler read it is handled once the app starts. -->
+          <Target Name="WinAppHotReloadXamlSources" AfterTargets="MarkupCompilePass2" Condition="'$(WinAppHotReloadProject)' == '$(MSBuildProjectFullPath)'">
+            <ItemGroup>
+              <_WinAppHotReloadXaml Include="@(Page);@(ApplicationDefinition)" Condition="!$([System.IO.Path]::IsPathRooted('%(Identity)')) and !$([System.String]::Copy('%(Identity)').StartsWith('..'))" />
+            </ItemGroup>
+            <Copy SourceFiles="@(_WinAppHotReloadXaml)" DestinationFiles="@(_WinAppHotReloadXaml->'$(WinAppHotReloadOut)\src\%(Identity)')" SkipUnchangedFiles="true" />
+          </Target>
           <Target Name="WinAppHotReloadReferences" DependsOnTargets="ResolveReferences;FindReferenceAssembliesForReferences;WinAppHotReloadSettings">
             <WriteLinesToFile File="$(WinAppHotReloadOut)\references.txt" Overwrite="true" Lines="@(ReferencePathWithRefAssemblies->'/reference:%(FullPath)');@(Analyzer->'/analyzer:%(FullPath)');@(ReferenceCopyLocalPaths->'/copylocal:%(FullPath)|%(DestinationSubDirectory)')" />
           </Target>

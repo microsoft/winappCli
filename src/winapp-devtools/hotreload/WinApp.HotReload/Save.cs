@@ -32,14 +32,14 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
     /// <summary>The attributes of each App.xaml's &lt;Application&gt; as the app started with them.</summary>
     private readonly Dictionary<string, string> _settings = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Reads the resource keys the app starts with (before any save changes the files).</summary>
+    /// <summary>Reads the resource keys the app starts with, from the XAML as the build compiled it.</summary>
     public void Start()
     {
         foreach (var file in xaml?.Files.Keys ?? [])
         {
             try
             {
-                if (XDocument.Load(file) is { Root.Name.LocalName: "Application" or "ResourceDictionary" } document)
+                if (XDocument.Load(graph.AsBuiltCopy(file) is { } copy && File.Exists(copy) ? copy : file) is { Root.Name.LocalName: "Application" or "ResourceDictionary" } document)
                 {
                     _keys[file] = Keys(document);
                     _settings[file] = Settings(document);
