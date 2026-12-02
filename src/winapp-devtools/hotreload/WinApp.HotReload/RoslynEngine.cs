@@ -22,6 +22,7 @@ internal sealed class RoslynEngine : ICSharpEngine
     // CoreCLR can't add an explicit interface implementation to a loaded type, so it doesn't advertise this. A type
     // that is new in the update (an iterator's state machine) takes one fine, so it is offered on a retry.
     private const string ExplicitInterfaceCapability = "AddExplicitInterfaceImplementation";
+    private const string NewDependencyProperty = " is a new DependencyProperty; it takes effect when the app restarts";
 
     private readonly ProjectGraph _graph;
     private readonly AgentClient _agent;
@@ -218,6 +219,13 @@ internal sealed class RoslynEngine : ICSharpEngine
             return stale;
         }
         var notes = await NotesAsync(cancellationToken).ConfigureAwait(false);
+        if (notes.FirstOrDefault(n => n.EndsWith(NewDependencyProperty, StringComparison.Ordinal)) is { } dependencyProperty)
+        {
+            // Registered only when the class first loads, which a running app can't do again: whatever uses it (a value,
+            // x:Bind, Binding) would find it missing.
+            _api.Discard();
+            return CSharpResult.Restart(dependencyProperty);
+        }
 
         HotReloadResponse response;
         try
@@ -298,6 +306,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         var oldProject = _committed.GetProject(_projectId)!;
         var before = (await oldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
         var after = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        var dependencyProperty = after.GetTypeByMetadataName("Microsoft.UI.Xaml.DependencyProperty");
         foreach (var id in Project.GetChanges(oldProject).GetChangedDocuments())
         {
             var oldTree = (await oldProject.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
@@ -317,7 +326,10 @@ internal sealed class RoslynEngine : ICSharpEngine
                     if (Initializer(member) is { } initializer && (old is null || Initializer(old) != initializer))
                     {
                         var value = old is null ? "starts at its default" : "keeps its old value";
-                        notes.Add(member.IsStatic
+                        // A new DependencyProperty on a type that exists is registered only when the class first loads.
+                        notes.Add(member is IFieldSymbol { IsStatic: true } field && old is null && SymbolEqualityComparer.Default.Equals(field.Type, dependencyProperty)
+                            ? $"{symbol.Name}.{member.Name}{NewDependencyProperty}"
+                            : member.IsStatic
                             ? $"{symbol.Name}.{member.Name} {value} until the app restarts (its initializer runs when the class first loads)"
                             : $"{symbol.Name}.{member.Name} {value} in objects created before this save");
                     }

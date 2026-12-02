@@ -29,8 +29,6 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
     private readonly Dictionary<string, HashSet<string>> _keys = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>C# was saved since the build: the XAML compiler checks x:Bind against the app's types as they are now.</summary>
     private bool _codeChanged;
-    /// <summary>Notes of applied saves whose new static initializer hasn't run: markup that needs it only loads after a restart.</summary>
-    private readonly List<string> _notInitialized = [];
     /// <summary>The attributes of each App.xaml's &lt;Application&gt; as the app started with them.</summary>
     private readonly Dictionary<string, string> _settings = new(StringComparer.OrdinalIgnoreCase);
 
@@ -133,7 +131,6 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
         var names = string.Join(", ", files.Select(Relative));
         var notes = result.Detail?.Split(Environment.NewLine).ToList() ?? [];
-        _notInitialized.AddRange(notes.Where(n => n.EndsWith("(its initializer runs when the class first loads)", StringComparison.Ordinal)));
         if (xaml is not null && files.Contains(graph.ProjectFile, StringComparer.OrdinalIgnoreCase))
         {
             // New packages or projects: markup can use their types from the next save on.
@@ -161,15 +158,10 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         {
             return await RestartAsync(restart, cancellationToken).ConfigureAwait(false);
         }
-        if (response.Error is { } loadError && _notInitialized.FirstOrDefault(n => Regex.IsMatch(loadError, $@"\b{Regex.Escape(n[..n.IndexOf('.')])}\.")) is { } needed)
-        {
-            // A new DependencyProperty (or other static) the markup needs was never registered in the running app.
-            return await RestartAsync($"{LoadError(response.ErrorUri, loadError)}: {needed}", cancellationToken).ConfigureAwait(false);
-        }
-        if (response.Error is { } loadError2)
+        if (response.Error is { } loadError)
         {
             // An update already in the app stays (it can't be taken back): the app runs this save's code with its old markup.
-            return new SaveResult(Outcome.Error, LoadError(response.ErrorUri, loadError2) + (result.Outcome == CSharpOutcome.Applied
+            return new SaveResult(Outcome.Error, LoadError(response.ErrorUri, loadError) + (result.Outcome == CSharpOutcome.Applied
                 ? " The app now runs the code from this save with its old markup: fix the markup and save again, or press Ctrl+R."
                 : " The app is unchanged."));
         }

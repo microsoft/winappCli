@@ -9,17 +9,18 @@
     { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <local:ContactCard x:Name=\"HintCard\" Hint=\"h\" />" }
   ],  "steps": [
     {
-      "id": "dp-add-property", "row": 20, "title": "Two saves: first add a DependencyProperty to the UserControl",
+      "id": "dp-add-property", "row": 20, "title": "Two saves: first add a DependencyProperty to the UserControl: it restarts, because a DependencyProperty is registered only when its class first loads",
       "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public ContactCard()",
       "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty LevelProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Level), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Level { get => (int)GetValue(LevelProperty); set => SetValue(LevelProperty, value); }\n\n    public ContactCard()",
-      "expect": { "v1": "live+note", "reason": "ContactCard\\.LevelProperty starts at its default until the app restarts", "today": "applied", "stock": "applied" }
+      "expect": { "v1": "restart", "reason": "ContactCard\\.LevelProperty is a new DependencyProperty; it takes effect when the app restarts", "today": "restart", "stock": "restart" },
+      "note": "RW-012: v1 changed from live+note to restart (guard): a running app can't register it, so any use (a value, x:Bind, Binding) would find it missing"
     },
     {
-      "id": "dp-set-in-xaml", "row": 20, "title": "Then set it on the page: the property was never registered in the running app, so it restarts, with that reason",
+      "id": "dp-set-in-xaml", "row": 20, "title": "Then set it on the page: the restarted app has it, so this applies",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "<local:ContactCard x:Name=\"Card\" />", "text": "<local:ContactCard x:Name=\"Card\" Level=\"2\" />",
-      "expect": { "v1": "restart", "reason": "ContactCard\\.LevelProperty starts at its default until the app restarts", "today": "restart", "stock": "not-applied" },
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "exists", "target": "CardText" } ],
-      "note": "T1-005: before, an error blamed correct markup (Failed to assign to property ... Level) and every later save on the page repeated it"
+      "note": "T1-005: before, an error blamed correct markup (Failed to assign to property ... Level) and every later save on the page repeated it; since RW-012 the restart happens at the C# save"
     },
     {
       "id": "dp-one-save", "row": 20, "title": "One save: add a second DependencyProperty and set it on the page",
@@ -27,7 +28,7 @@
         { "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public ContactCard()", "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty RankProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Rank), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Rank { get => (int)GetValue(RankProperty); set => SetValue(RankProperty, value); }\n\n    public ContactCard()" },
         { "file": "App/ContactsPage.xaml", "op": "replace", "find": "Level=\"2\" />", "text": "Level=\"2\" Rank=\"1\" />" }
       ],
-      "expect": { "v1": "restart", "reason": "ContactCard\\.RankProperty starts at its default until the app restarts", "today": "restart", "stock": "applied" },
+      "expect": { "v1": "restart", "reason": "ContactCard\\.RankProperty is a new DependencyProperty; it takes effect when the app restarts", "today": "restart", "stock": "restart" },
       "checks": [ { "assert": "exists", "target": "CardText" } ]
     },
     {
@@ -37,10 +38,10 @@
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ]
     },
     {
-      "id": "g001-add-another-property", "row": 20, "title": "Add a third DependencyProperty (not set in XAML yet)",
+      "id": "g001-add-another-property", "row": 20, "title": "Add a third DependencyProperty (not set in XAML yet): a restart",
       "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public ContactCard()",
       "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty ToneProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Tone), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Tone { get => (int)GetValue(ToneProperty); set => SetValue(ToneProperty, value); }\n\n    public ContactCard()",
-      "expect": { "v1": "live+note", "reason": "ContactCard\\.ToneProperty starts at its default until the app restarts", "today": "applied", "stock": "applied" }
+      "expect": { "v1": "restart", "reason": "ContactCard\\.ToneProperty is a new DependencyProperty; it takes effect when the app restarts", "today": "restart", "stock": "restart" }
     },
     {
       "id": "g001-unrelated-typo", "row": 9, "title": "Then a markup typo that has nothing to do with it: the markup error, not a restart",
@@ -56,10 +57,20 @@
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ]
     },
     {
+      "id": "dp-xbind", "row": 20, "title": "One save: add a DependencyProperty and x:Bind it on the page: a restart, not a crash in the rebuilt page",
+      "edits": [
+        { "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public ContactCard()", "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty CaptionProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Caption), typeof(string), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(\"\"));\n\n    public string Caption { get => (string)GetValue(CaptionProperty); set => SetValue(CaptionProperty, value); }\n\n    public ContactCard()" },
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<local:ContactCard x:Name=\"HintCard\" Hint=\"h\" />", "text": "<local:ContactCard x:Name=\"HintCard\" Hint=\"h\" Caption=\"{x:Bind Vm.Title, Mode=OneWay}\" />" }
+      ],
+      "expect": { "v1": "restart", "reason": "ContactCard\\.CaptionProperty is a new DependencyProperty; it takes effect when the app restarts", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "exists", "target": "CardText" }, { "assert": "text-equals", "target": "Header", "value": "People" } ],
+      "note": "RW-012: x:Bind calls the C# setter, SetValue(CaptionProperty, ...) with a null property in the running app; T1-005/G-001 matched only WinUI's load error for a literal value"
+    },
+    {
       "id": "rf004-remove-plain-property", "row": 20, "title": "Remove a plain property (no field) and its XAML use in one save: applied, as a clean build agrees",
       "edits": [
         { "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public string Hint { get => \"\"; set => Tag = value; }\n", "text": "" },
-        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<local:ContactCard x:Name=\"HintCard\" Hint=\"h\" />", "text": "<local:ContactCard x:Name=\"HintCard\" />" }
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<local:ContactCard x:Name=\"HintCard\" Hint=\"h\" Caption=", "text": "<local:ContactCard x:Name=\"HintCard\" Caption=" }
       ],
       "expect": { "v1": "live", "today": "applied", "stock": "applied" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],

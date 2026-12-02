@@ -12,6 +12,7 @@ internal interface ICSharpEngine
     /// <summary>
     /// Brings the running app up to date with the saved files (C# and the project file) plus the XAML compiler's
     /// generated C#. Returns applied, unchanged, error or restart (always with a reason), and the types that changed.
+    /// A save that adds a static DependencyProperty field to a loaded type must restart: its Register never runs.
     /// </summary>
     Task<CSharpResult> ApplyAsync(CSharpChange change, CancellationToken cancellationToken);
 
