@@ -144,4 +144,22 @@ function Get-StepStatus {
     return 'fail'
 }
 
-Export-ModuleMember -Function Remove-Ansi, ConvertTo-JourneyText, Invoke-JourneyEdit, Get-WatchOutcome, Get-StepStatus
+<#
+.SYNOPSIS
+  Whether an error names something that isn't in the file it points at ("Page.cs(34,32): CS0103: The name 'Humanizer'
+  ..." while Page.cs no longer says Humanizer): what it says when the error is stale, else $null. Only for an error
+  located in a .cs or .xaml file that exists, and that quotes names ('Humanizer', 'Microsoft.UI.Xaml.Thickness').
+#>
+function Test-StaleError {
+    param([string]$Reason, [string]$ProjectDir)
+    if ($Reason -notmatch '^(?<file>[^()]+\.(cs|xaml))\(\d+') { return $null }
+    $path = Join-Path $ProjectDir $Matches.file
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    $names = @([regex]::Matches($Reason, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+    if (-not $names) { return $null }
+    $text = [System.IO.File]::ReadAllText($path)
+    if (@($names | Where-Object { $text.Contains($_) -or $text.Contains(($_ -split '\.')[-1]) }).Count) { return $null }
+    return "$($Matches.file) contains none of $($names -join ', ')"
+}
+
+Export-ModuleMember -Function Remove-Ansi, ConvertTo-JourneyText, Invoke-JourneyEdit, Get-WatchOutcome, Get-StepStatus, Test-StaleError

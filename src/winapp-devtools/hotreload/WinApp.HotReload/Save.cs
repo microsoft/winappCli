@@ -230,7 +230,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
     }
 
     /// <summary>A restart, once the rebuild works: the app is stopped only when its rebuild would start it again.</summary>
-    private async Task<SaveResult> RestartAsync(string reason, CancellationToken cancellationToken)
+    internal async Task<SaveResult> RestartAsync(string reason, CancellationToken cancellationToken)
     {
         // The compiler service keeps its state in obj, where the build writes too.
         xaml?.Stop();

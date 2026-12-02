@@ -93,6 +93,10 @@ internal sealed class WatchLoop : IDisposable
     {
         // The files of a save that failed are handled again with the next save, so a fix doesn't drop the rest of it.
         var retry = new List<string>();
+        // A failed save never sticks: the same error twice in a row gets one build check; if the app builds, the error
+        // came from hot reload's own state, and a restart clears it.
+        string? lastError = null;
+        var checkedErrors = new HashSet<string>(StringComparer.Ordinal);
         try
         {
             while (true)
@@ -114,6 +118,13 @@ internal sealed class WatchLoop : IDisposable
                         break;
                     }
                 }
+                if (result.Outcome == Outcome.Error && result.Detail == lastError && checkedErrors.Add(result.Detail) &&
+                    await save.RestartAsync($"the same error came back on the next save, but the app builds; rebuilding so it matches your files ({result.Detail})",
+                        cancellationToken).ConfigureAwait(false) is { Outcome: Outcome.Restart } rebuilt)
+                {
+                    result = rebuilt;
+                }
+                lastError = result.Outcome == Outcome.Error ? result.Detail : null;
                 var word = result.Outcome == Outcome.NotApplied ? "not applied" : result.Outcome.ToString().ToLowerInvariant();
                 Console.WriteLine($"[watch] {word} {result.Detail} ({clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s)");
                 foreach (var note in result.Notes ?? [])

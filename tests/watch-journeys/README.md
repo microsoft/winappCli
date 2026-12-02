@@ -58,7 +58,9 @@ WinUI differs (a XAML save can't apply there), `stock` records that one, and a r
 | `pending` | Not run; `pending` says what the step still needs |
 
 When a change makes a step reach v1, its status turns to `pass`; update `today` in the same change. Never delete a step
-to make the scoreboard green: change its expectation instead, and say why.
+to make the scoreboard green: change its expectation instead, and say why. An `error` whose reason quotes names
+(`'Humanizer'`) that the file it points at no longer contains is a `fail` ("stale error"), whatever the step expects:
+an error must be about the files as saved.
 
 ## Writing a step
 

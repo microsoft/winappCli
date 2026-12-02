@@ -35,6 +35,53 @@ public sealed class WatchLoopTests
         }
     }
 
+    [TestMethod]
+    public async Task TheSameErrorTwiceInARowRestartsWhenTheAppBuilds()
+    {
+        var root = Directory.CreateTempSubdirectory("winapp-watch-");
+        try
+        {
+            var page = Path.Combine(root.FullName, "Page.cs");
+            var other = Path.Combine(root.FullName, "Other.cs");
+            File.WriteAllText(page, "class Page {}");
+            File.WriteAllText(other, "class Other {}");
+            var capture = Directory.CreateDirectory(Path.Combine(root.FullName, "capture")).FullName;
+            // An error the files don't have (hot reload's own state); with no recorded build, the build check passes.
+            var engine = new StuckEngine();
+            var save = new Save(engine, new ProjectGraph(Path.Combine(root.FullName, "App.csproj"), capture));
+            using var loop = new WatchLoop([root.FullName], _ => null);
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var run = loop.RunAsync(save, stop.Token);
+
+            await Task.Delay(300);
+            File.WriteAllText(page, "class Page { int X; }");
+            await Task.Delay(1000);
+            File.WriteAllText(other, "class Other { int Y; }");
+
+            Assert.AreEqual(WatchLoop.RestartExitCode, await run);
+            Assert.AreEqual(2, engine.Calls);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    private sealed class StuckEngine : ICSharpEngine
+    {
+        public int Calls { get; private set; }
+
+        public Task<CSharpResult> ApplyAsync(CSharpChange change, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return Task.FromResult(CSharpResult.Error("Page.cs(34,32): CS0103: The name 'Humanizer' does not exist in the current context"));
+        }
+
+        public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) => Task.FromResult<byte[]?>(null);
+
+        public bool Has(string path, string text) => false;
+    }
+
     private sealed class TouchingEngine(string file) : ICSharpEngine
     {
         public int Calls { get; private set; }
