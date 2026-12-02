@@ -93,6 +93,15 @@
       "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "text-equals", "target": "FilterByFirstName", "value": "Ka" } ],
       "note": "a new compiler service continues the session from obj\\...\\XamlHotReload\\session (from 19017d95d); before that it numbered the x:Bind classes of templates added during the session differently (ENC0020, restart). The check also covers typed text after the outer page (ItemPage) was rebuilt by g08"
+    },
+    {
+      "id": "g30-generator-and-project", "row": 56, "title": "One save changes the source generator and the app project (a branch switch): a restart with a reason, not a stuck \"file is locked\" error",
+      "edits": [
+        { "file": "WinUIGallery.SourceGenerator/ControlInfoData.cs", "op": "insert-before", "find": "namespace WinUIGallery.SourceGenerator;", "text": "// generator touched by the journey" },
+        { "file": "WinUIGallery/WinUIGallery.csproj", "op": "insert-before", "find": "</Project>", "text": "  <!-- project touched by the journey -->" }
+      ],
+      "expect": { "v1": "restart", "reason": "WinUIGallery\\.csproj: the change rebuilds a source generator or analyzer that hot reload has loaded", "today": "restart", "stock": "restart" },
+      "note": "T2-003: the helper has the generator DLL loaded, so re-reading the project failed with MSB3027 naming winapp's own .NET Host, and every later save repeated it until a restart. Last on purpose: it restarts the app"
     }
   ]
 }

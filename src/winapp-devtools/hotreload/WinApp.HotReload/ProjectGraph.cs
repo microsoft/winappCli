@@ -91,10 +91,15 @@ internal sealed class ProjectGraph
     {
         var before = ReadLines(SettingsFile);
         File.Delete(Path.Combine(_capture, SettingsFile));
-        if (await MSBuildAsync([.. ReadLines("build.args"), "-t:WinAppHotReloadReferences"], cancellationToken).ConfigureAwait(false) is { } error)
+        var (exitCode, output) = await DotnetAsync([.. ReadLines("build.args"), "-t:WinAppHotReloadReferences"], cancellationToken).ConfigureAwait(false);
+        if (exitCode != 0)
         {
             File.WriteAllLines(Path.Combine(_capture, SettingsFile), before);
-            return (null, [], null, error);
+            // MSB3027 names who holds a file ("locked by: ".NET Host (5548)""): this helper, when the change rebuilds a
+            // source generator or analyzer it loaded. A restart stops the helper, and the rebuild can copy it.
+            return output.Contains($" ({Environment.ProcessId})\"", StringComparison.Ordinal)
+                ? (null, [], $"{Path.GetFileName(ProjectFile)}: the change rebuilds a source generator or analyzer that hot reload has loaded; it takes effect when the app is rebuilt", null)
+                : (null, [], null, MSBuildError(output));
         }
         var after = ReadLines(SettingsFile);
         if (after.Except(before).FirstOrDefault() is { } setting)
@@ -140,13 +145,8 @@ internal sealed class ProjectGraph
         return errors.Count > 0 ? string.Join(Environment.NewLine + "  ", errors) : $"{Path.GetFileName(ProjectFile)}: the build failed (exit code {exitCode})";
     }
 
-    private async Task<string?> MSBuildAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
+    private string MSBuildError(string output)
     {
-        var (exitCode, output) = await DotnetAsync(arguments, cancellationToken).ConfigureAwait(false);
-        if (exitCode == 0)
-        {
-            return null;
-        }
         var log = output.Split('\n').Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)).Select(l => l.Trim()).Distinct().Take(3);
         return $"{Path.GetFileName(ProjectFile)}: restoring and reading the project failed: {string.Join(" ", log)}";
     }
