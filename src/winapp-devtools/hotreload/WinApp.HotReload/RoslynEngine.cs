@@ -177,6 +177,11 @@ internal sealed class RoslynEngine : ICSharpEngine
             ghosted.AddRange(deleted.Select(path => $"{Path.GetRelativePath(_graph.ProjectDirectory, path)} was deleted; its code stays in the running app until it restarts"));
             updates = await UpdatesAsync(cancellationToken).ConfigureAwait(false);
         }
+        if (await GhostInUseAsync(cancellationToken).ConfigureAwait(false) is { } inUse)
+        {
+            _api.Discard();
+            return CSharpResult.Error(inUse);
+        }
         if (updates is { Errors.Count: > 0 } && updates.Errors.All(d => d.Id == "CS9346"))
         {
             _api.Discard();
@@ -450,6 +455,41 @@ internal sealed class RoslynEngine : ICSharpEngine
             }
             _ghosts.Add(path);
         }
+    }
+
+    /// <summary>
+    /// A ghost is kept only while nothing uses a type that only it declares: a build wouldn't have that type, so code
+    /// (or markup's generated code) that uses it is the build's error. The ghost goes, and the deletion is checked again
+    /// with the next save.
+    /// </summary>
+    private async Task<string?> GhostInUseAsync(CancellationToken cancellationToken)
+    {
+        if (_ghosts.Count == 0)
+        {
+            return null;
+        }
+        var compilation = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        foreach (var ghost in Project.Documents.Where(d => d.FilePath is { } p && _ghosts.Contains(p)).ToList())
+        {
+            var tree = (await ghost.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var type in tree.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BaseTypeDeclarationSyntax>()
+                .Select(t => model.GetDeclaredSymbol(t, cancellationToken)).OfType<INamedTypeSymbol>()
+                .Where(t => t.DeclaringSyntaxReferences.All(r => _ghosts.Contains(r.SyntaxTree.FilePath))))
+            {
+                var use = (await Microsoft.CodeAnalysis.FindSymbols.SymbolFinder.FindReferencesAsync(type, _solution, cancellationToken).ConfigureAwait(false))
+                    .SelectMany(r => r.Locations).FirstOrDefault(l => l.Document.FilePath is { } p && !_ghosts.Contains(p));
+                if (use.Document is not null)
+                {
+                    _solution = _solution.RemoveDocument(ghost.Id);
+                    _ghosts.Remove(ghost.FilePath!);
+                    var span = use.Location.GetLineSpan();
+                    return $"{Path.GetRelativePath(_graph.ProjectDirectory, span.Path)}({span.StartLinePosition.Line + 1},{span.StartLinePosition.Character + 1}): CS0246: " +
+                        $"The type or namespace name '{type.Name}' could not be found ({Path.GetRelativePath(_graph.ProjectDirectory, ghost.FilePath!)} was deleted)";
+                }
+            }
+        }
+        return null;
     }
 
     /// <summary>

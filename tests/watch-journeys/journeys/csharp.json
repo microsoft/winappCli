@@ -66,6 +66,28 @@
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "pre:HELLO-V2! 1" } ]
     },
     {
+      "id": "r19-new-type-in-use", "row": 19, "title": "A new class in a new file, used by the page",
+      "edits": [
+        { "file": "App/Helper.cs", "op": "create-file", "text": [ "namespace TodoBench;", "", "internal static class Helper", "{", "    public static string Tag => \" helper\";", "}" ] },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "CountText.Text = $\"clicks {_clicks}\";", "text": "CountText.Text = $\"clicks {_clicks}{Helper.Tag}\";" }
+      ],
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-contains", "target": "CountText", "value": "helper" } ]
+    },
+    {
+      "id": "r19-delete-type-in-use", "row": 19, "title": "Delete that file while the page still uses its class: a build would fail, so it's an error",
+      "file": "App/Helper.cs", "op": "delete-file",
+      "expect": { "v1": "error", "reason": "^ContactsPage\\.xaml\\.cs\\(\\d+,\\d+\\): CS0246: The type or namespace name 'Helper' could not be found \\(Helper\\.cs was deleted\\)", "today": "error" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-contains", "target": "CountText", "value": "helper" } ],
+      "note": "T1-001: the deleted file was kept as a ghost and its class stayed usable, so this said applied and the next rebuild failed"
+    },
+    {
+      "id": "r19-delete-type-unused", "row": 19, "title": "Then the page stops using it: the deletion applies, its code stays until the app restarts",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "CountText.Text = $\"clicks {_clicks}{Helper.Tag}\";", "text": "CountText.Text = $\"clicks {_clicks}\";",
+      "expect": { "v1": "live+note", "reason": "Helper\\.cs was deleted; its code stays in the running app until it restarts", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" } ]
+    },
+    {
       "id": "r37-non-english", "row": 37, "title": "Rude-edit reason on a non-English Windows",
       "pending": "needs a non-English Windows display language",
       "expect": { "v1": "restart", "today": "untested" }
