@@ -31,7 +31,27 @@
         "publisher-mismatch", "exec-alias", "file-association", "startup-task", "appinstaller-update",
         "manifest-pack-error", "winui-new", "ui-order-total", "asks-before-elevating",
         "find-api-telemetry-upgrade", "find-api-secret-store", "find-api-pinned-ai-summary"
-      ]
+      ],
+    "candidates": [
+      "find-ui-price-range",
+      "find-ui-recipient-tokens",
+      "find-ui-title-bar",
+      "identity-debug-in-place",
+      "identity-installer-sparse",
+      "identity-side-by-side",
+      "manifest-from-exe-details",
+      "manifest-localized-name",
+      "manifest-new-logo",
+      "package-arch-bundle",
+      "package-in-place-update",
+      "package-winui-self-contained",
+      "signing-drop-audit",
+      "signing-exe-in-package",
+      "signing-expiring-cert",
+      "ui-ledger-export",
+      "ui-order-board-on-hold",
+      "ui-sync-retention"
+    ]
     }
   },
   "noise": {

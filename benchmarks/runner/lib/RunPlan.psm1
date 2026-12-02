@@ -71,7 +71,11 @@ function New-RunPlan {
         if ($Track -and $trackName -notin $Track) { continue }
         $minutes = $Config.expectedMinutes.$trackName
         $heldOut = $Config.tracks.$trackName.PSObject.Properties['heldOut']?.Value
-        foreach ($sc in @($Config.tracks.$trackName.scenarios)) {
+        # Draft scenarios still being calibrated are listed under candidates: a dev run can name them with -Scenario,
+        # but they are never in the default plan or a release run until they move to scenarios (the frozen list).
+        $pool = @($Config.tracks.$trackName.scenarios)
+        if ($Mode -eq 'dev' -and $Scenario -and $Config.tracks.$trackName.PSObject.Properties['candidates']) { $pool = @($pool) + @($Config.tracks.$trackName.candidates | Where-Object { $_ -notin $pool }) }
+        foreach ($sc in $pool) {
             if ($Scenario -and $sc -notin $Scenario) { continue }
             # Calibration and other dev runs never run skills on a held-out scenario, so nobody tunes to it.
             $skip = ($Mode -eq 'dev' -and -not $IncludeHeldOutSetups -and $heldOut -and $sc -in @($heldOut.scenarios)) ? @($heldOut.devRunsSkipSetups) : @()

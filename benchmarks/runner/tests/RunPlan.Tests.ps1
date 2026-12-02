@@ -268,3 +268,22 @@ Describe 'Get-PhaseSummary' {
         $s.wallMinutes | Should -Be 180
     }
 }
+
+Describe 'Candidate scenarios' {
+    It 'lets a dev run name a draft scenario but keeps it out of the default plan and release runs' {
+        $cfg = Get-Content -Raw (Join-Path $PSScriptRoot '..\run-config.json') | ConvertFrom-Json
+        $draft = @($cfg.tracks.'skill-scenarios'.candidates)[0]
+        $draft | Should -Not -BeNullOrEmpty
+        $base = @{ Config = $cfg; RunId = 'x'; Release = 'dev'; Commit = ('a' * 40); HarnessCommit = ('a' * 40); Shards = 1 }
+        $named = New-RunPlan @base -Mode dev -Scenario $draft -Model claude-haiku-5.5 -Trials 1
+        @($named.rows | Where-Object scenario -eq $draft).Count | Should -BeGreaterThan 0
+        $default = New-RunPlan @base -Mode dev -Track skill-scenarios -Model claude-haiku-5.5 -Trials 1
+        @($default.rows | Where-Object scenario -eq $draft).Count | Should -Be 0
+        $release = New-RunPlan @base -Mode release -Release v0.8.0 -Shards $cfg.shards
+        @($release.rows | Where-Object scenario -eq $draft).Count | Should -Be 0
+    }
+    It 'lists only tasks that exist' {
+        $cfg = Get-Content -Raw (Join-Path $PSScriptRoot '..\run-config.json') | ConvertFrom-Json
+        foreach ($id in @($cfg.tracks.'skill-scenarios'.candidates)) { Test-Path (Join-Path $PSScriptRoot "..\..\tasks\tasks\$id\task.json") | Should -BeTrue -Because $id }
+    }
+}
