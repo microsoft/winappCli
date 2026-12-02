@@ -798,12 +798,14 @@ winapp ui click btn-column1-a3f2 -a myapp              # single click by slug
 winapp ui click "Column1" -a myapp                      # single click by text search
 winapp ui click btn-column1-a3f2 -a myapp --double      # double-click
 winapp ui click btn-column1-a3f2 -a myapp --right       # right-click
+winapp ui click itm-row7-c1d2 -a myapp --modifiers ctrl # ctrl+click to add a row to the selection
 winapp ui click --at 1520,780 -a myapp                  # click a screen point instead of an element
 ```
 
 **Options:**
 - `--at <x,y>` — Click this screen point (same space `winapp ui inspect` reports) instead of an element's center. Use it inside a WebView2 page, or to press one part of a control, such as the header line of an expanded tree row. It can't be combined with a selector or with `--root`/`--type`/`--class-name`. A point outside the target window still gets clicked, with a warning (`warnings[]` in `--json`).
 - `--double` / `--right` — Double-click or right-click. Both work with `--at`.
+- `--modifiers <keys>` — Hold `ctrl`, `shift`, and/or `alt` during the click, for example `--modifiers ctrl` to add to a selection or `--modifiers shift` to select a range. Combine keys with `,` or `+` (`ctrl+shift`). The keys are released when the click finishes. Works with `--double`, `--right`, and `--at`.
 
 > Like the other input-injecting verbs, `click` brings the target to the foreground and **fails fast** (`no_interactive_desktop` on a locked/secure desktop, `foreground_not_target` if focus couldn't be transferred) rather than clicking the wrong window. It also **re-resolves the element just before the button-down**: after positioning the cursor it does one final position check, so a continuously moving/animating target fails with **`target_moved`** instead of reporting success after the click landed on empty space — a reported success means the target was still in place when the button went down. With `--at` there is no element to re-check, so the point is used as-is.
 
@@ -907,6 +909,7 @@ winapp ui send-keys "Hello world" --target txt-name-a1b2 -a myapp  # focus a fie
 winapp ui send-keys "text=down text=down text=enter" -a myapp  # type the words, don't press the keys
 winapp ui send-keys "down down enter" -a myapp --verbatim      # same, but type the whole argument literally
 winapp ui send-keys "alt+f4" -a myapp                          # close window via accelerator
+winapp ui send-keys "ctrl+plus ctrl+minus" -a myapp --via send-input  # zoom in, then out (punctuation key names)
 winapp ui send-keys "vk=0x5D" -a myapp                         # a key with no friendly name (Apps/Menu key)
 winapp ui send-keys "ctrl+shift+t" -a myapp --via send-input   # use OS-wide injection instead of PostMessage
 winapp ui send-keys "win+shift+v" -a myapp --via send-input --allow-system-keys  # opt in to drive a global hotkey
@@ -917,6 +920,7 @@ winapp ui send-keys "ctrl+capslock+f12" -a myapp --via send-input  # Narrator co
 - **Named keys** — `enter`/`return`, `tab`, `esc`/`escape`, `space`, `backspace`, `delete`/`del`, `insert`, `home`, `end`, `pageup`/`pgup`, `pagedown`/`pgdn`, `up`/`down`/`left`/`right`, `f1`–`f16`, `apps`, `printscreen`, `capslock`.
 - **Sequences** — multiple tokens are pressed in order: `down down enter`.
 - **Modifier combos** — `ctrl`, `shift`, `alt`, `win` joined with `+`: `ctrl+shift+t`, `alt+f4`. A token that starts with a modifier but has an unknown segment before the last one (`ctrl+a+b`) is an error; use `text=` or `--verbatim` to type it.
+- **Punctuation in combos** — the last key of a combo can be a single character (`ctrl+,`, `ctrl+/`) or a punctuation key name: `plus`, `minus`, `comma`, `period`, `slash`, `backslash`, `semicolon`, `quote`, `backtick`, `lbracket`, `rbracket`. The VK names `oem_plus`, `oem_minus`, `oem_comma`, `oem_period`, and `oem_1`–`oem_7` also work. Use a name for `+`, which can't follow another `+`: `alt+shift+plus`, not `alt+shift++`. Names refer to the key's position on a US keyboard (`plus` is the `=`/`+` key). Outside a combo these words are typed as text.
 - **Screen-reader commands** — hold `capslock` or `insert` (alias `ins`), the Narrator, NVDA, and JAWS key: `ctrl+capslock+f12` toggles Narrator developer mode. Requires `--via send-input`, because screen readers don't receive posted keys. If no screen reader is running, holding `capslock` turns Caps Lock on or off and the command warns; hold `insert` to avoid this.
 - **Literal text** — any token that isn't a known key is typed character by character: `hello`. Adjacent literal words keep the space between them, so a quoted phrase like `"Hello world"` is typed verbatim (the space is preserved); a literal that merely contains `+` such as `C++` or `a+b` is typed as text, not parsed as a combo.
 - **Explicit literal escape** — prefix a token with `text=` to type it verbatim even when it collides with a key or modifier name: `text=enter` types the word "enter" instead of pressing Enter, and `text=ctrl+a` types the literal string. Mirrors the `vk=` escape; the escaped value still coalesces with adjacent literal words (`text=down low` → "down low"). Because tokens are whitespace-split (and adjacent literals re-join with a single space), use **backslash escapes inside a `text=` value** to type whitespace that wouldn't otherwise survive: `\s` → space, `\t` → tab, `\n` → newline, `\r` → newline, `\\` → literal backslash. `\n`, `\r`, and `\r\n` each insert a single line break (an Enter / `VK_RETURN`), so `text=line1\nline2` and `text=line1\r\nline2` both type one newline. So `text=a\s\sb` types "a  b" (double space), and `text=\shi` keeps a leading space. An unrecognised escape (e.g. `\x`) is left verbatim.
