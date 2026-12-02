@@ -102,10 +102,14 @@ Describe 'Installer packages' {
         @(Get-ManifestDependencyName (Get-PackageManifestXml -Path $Msix)) | Should -Be @('Microsoft.WindowsAppRuntime.1.8')
     }
 
-    It 'supplies framework packages by identity and names the ones it can''t' {
-        $fw = @([pscustomobject]@{ Name = 'Microsoft.WindowsAppRuntime.1.8'; Path = 'C:\probe\frameworks\a.msix' }, [pscustomobject]@{ Name = 'Microsoft.VCLibs.140.00.UWPDesktop'; Path = 'C:\probe\frameworks\v.appx' })
-        $r = Select-FrameworkFile -Dependencies @('Microsoft.WindowsAppRuntime.1.8', 'Microsoft.WindowsAppRuntime.1.9') -Frameworks $fw
-        @($r.Paths) | Should -Be @('C:\probe\frameworks\a.msix')
+    It 'supplies framework packages by identity and this machine''s architecture, and names the ones it can''t' {
+        $fw = @(
+            [pscustomobject]@{ Name = 'Microsoft.WindowsAppRuntime.1.8'; Path = 'C:\deps\x86.msix'; Arch = 'x86' },
+            [pscustomobject]@{ Name = 'Microsoft.WindowsAppRuntime.1.8'; Path = 'C:\deps\x64.msix'; Arch = 'x64' },
+            [pscustomobject]@{ Name = 'Microsoft.VCLibs.140.00.UWPDesktop'; Path = 'C:\probe\frameworks\v.appx' },
+            [pscustomobject]@{ Name = 'Microsoft.WindowsAppRuntime.1.9'; Path = 'C:\deps\arm64.msix'; Arch = 'arm64' })
+        $r = Select-FrameworkFile -Dependencies @('Microsoft.WindowsAppRuntime.1.8', 'Microsoft.VCLibs.140.00.UWPDesktop', 'Microsoft.WindowsAppRuntime.1.9') -Frameworks $fw -Arch x64
+        @($r.Paths) | Should -Be @('C:\deps\x64.msix', 'C:\probe\frameworks\v.appx')
         @($r.Missing) | Should -Be @('Microsoft.WindowsAppRuntime.1.9')
     }
 

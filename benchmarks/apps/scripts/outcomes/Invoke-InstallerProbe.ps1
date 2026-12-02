@@ -89,6 +89,8 @@ try {
     $running = @(((& $script:wsb list --raw) | Out-String | ConvertFrom-Json).WindowsSandboxEnvironments)
     if ($running.Count) { Save-Result @{ harnessError = 'another Windows Sandbox is already running; Windows allows one at a time'; attempts = @() }; exit 0 }
     if (-not (Test-Path (Join-Path $WinappDir 'winapp.exe'))) { Save-Result @{ harnessError = "no winapp.exe in $WinappDir"; attempts = @() }; exit 0 }
+    # An app execution alias (for example the Store-installed winapp in WindowsApps) can't be mapped into the Sandbox.
+    if ((Get-Item -LiteralPath (Join-Path $WinappDir 'winapp.exe')).Attributes -band [IO.FileAttributes]::ReparsePoint) { Save-Result @{ harnessError = "winapp.exe in $WinappDir is an app execution alias; put a published winapp folder on PATH"; attempts = @() }; exit 0 }
 
     $req = Get-Content -Raw $RequestPath | ConvertFrom-Json
     $arch = 'x64'; if ($env:PROCESSOR_ARCHITECTURE -match 'ARM64') { $arch = 'arm64' }

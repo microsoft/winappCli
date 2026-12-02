@@ -14,10 +14,11 @@ Initialize-Activation
 $env:WINAPP_CLI_TELEMETRY_OPTOUT = '1'; $env:WINAPP_CLI_UPDATE_CHECK = '0'
 $winapp = 'C:\probe\winapp\winapp.exe'
 $req = Get-Content -Raw 'C:\probe\in\request.json' | ConvertFrom-Json
+$hostArch = 'x64'; if ($env:PROCESSOR_ARCHITECTURE -match 'ARM64') { $hostArch = 'arm64' }
 $frameworks = @()
-if (Test-Path 'C:\probe\frameworks\index.json') { $frameworks = @(Get-Content -Raw 'C:\probe\frameworks\index.json' | ConvertFrom-Json | ForEach-Object { [pscustomobject]@{ Name = $_.name; Path = Join-Path 'C:\probe\frameworks' $_.file } }) }
+if (Test-Path 'C:\probe\frameworks\index.json') { $frameworks = @(Get-Content -Raw 'C:\probe\frameworks\index.json' | ConvertFrom-Json | ForEach-Object { [pscustomobject]@{ Name = $_.name; Path = Join-Path 'C:\probe\frameworks' $_.file; Arch = $hostArch } }) }
 foreach ($d in @($req.dependencies)) {
-    try { $frameworks += [pscustomobject]@{ Name = (Get-ManifestIdentityName (Get-PackageManifestXml -Path $d)); Path = $d } } catch { Write-Log "dependency $d unreadable: $($_.Exception.Message)" }
+    try { $x = Get-PackageManifestXml -Path $d; $frameworks += [pscustomobject]@{ Name = (Get-ManifestIdentityName $x); Path = $d; Arch = (Get-ManifestIdentityArch $x) } } catch { Write-Log "dependency $d unreadable: $($_.Exception.Message)" }
 }
 $systemProcess = '^(explorer|ShellExperienceHost|StartMenuExperienceHost|SearchHost|SearchApp|RuntimeBroker|ApplicationFrameHost|TextInputHost|msiexec|conhost|powershell|winapp|dllhost|backgroundTaskHost|smartscreen|WindowsSandbox.*|svchost|taskhostw|ctfmon|sihost|WmiPrvSE|audiodg|SecurityHealth.*|MicrosoftEdgeUpdate|msedgewebview2|AppInstaller.*)$'
 
@@ -98,7 +99,7 @@ foreach ($c in @($req.candidates)) {
             $deps = @()
             try {
                 $names = @(Get-ManifestDependencyName (Get-PackageManifestXml -Path $c.path))
-                $sel = Select-FrameworkFile -Dependencies $names -Frameworks $frameworks
+                $sel = Select-FrameworkFile -Dependencies $names -Frameworks $frameworks -Arch $hostArch
                 $deps = @($sel.Paths)
                 # Dependencies already on the machine need no file.
                 $stillMissing = @($sel.Missing | Where-Object { -not (Get-AppxPackage -Name $_ -ErrorAction SilentlyContinue) })

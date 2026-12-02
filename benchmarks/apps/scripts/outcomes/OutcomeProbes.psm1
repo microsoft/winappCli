@@ -351,6 +351,15 @@ function Get-ManifestIdentityName {
     return $null
 }
 
+function Get-ManifestIdentityArch {
+    param([Parameter(Mandatory)][string]$ManifestXml)
+    $doc = New-Object System.Xml.XmlDocument
+    $doc.LoadXml($ManifestXml)
+    $id = $doc.SelectSingleNode('//*[local-name()="Identity"]')
+    if ($id) { return $id.GetAttribute('ProcessorArchitecture') }
+    return $null
+}
+
 function Read-ZipEntryText {
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Entry)
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -387,13 +396,15 @@ function Get-PackageManifestXml {
 }
 
 function Select-FrameworkFile {
-    # For each dependency name, the framework file whose identity matches it ($Frameworks: objects with Name and Path).
-    # Returns Paths, and Missing: dependency names no file provides.
-    param([string[]]$Dependencies = @(), [object[]]$Frameworks = @())
+    # For each dependency name, the framework file whose identity matches it ($Frameworks: objects with Name, Path and
+    # optional Arch), preferring this machine's architecture, then neutral. Returns Paths, and Missing: names no file provides.
+    param([string[]]$Dependencies = @(), [object[]]$Frameworks = @(), [string]$Arch = 'x64')
     $paths = @(); $missing = @()
     foreach ($d in $Dependencies) {
-        $f = @($Frameworks | Where-Object { $_ -and $_.Name -eq $d }) | Select-Object -First 1
-        if ($f) { $paths += $f.Path } else { $missing += $d }
+        $same = @($Frameworks | Where-Object { $_ -and $_.Name -eq $d })
+        $rank = { param($f) $a = ''; if ($f.PSObject.Properties.Name -contains 'Arch' -and $f.Arch) { $a = [string]$f.Arch }; if ($a -eq $Arch) { 0 } elseif ($a -eq '' -or $a -eq 'neutral') { 1 } else { 2 } }
+        $f = $same | Sort-Object { & $rank $_ } | Select-Object -First 1
+        if ($f -and (& $rank $f) -lt 2) { $paths += $f.Path } else { $missing += $d }
     }
     return [pscustomobject]@{ Paths = @($paths); Missing = @($missing) }
 }
@@ -410,4 +421,4 @@ function Find-TextEvidence {
 
 Export-ModuleMember -Function ConvertFrom-ToastPayload, Select-ToastMatch, Test-ToastsEnabled, Get-NewToast, Test-StartupApprovedEnabled,
 Split-CommandLine, Get-ManifestStartupTask, Get-StartupTaskState, Get-SignInEntry, Initialize-Activation, Start-SignInEntry,
-Remove-SignInEntry, Get-ManifestDependencyName, Get-ManifestIdentityName, Read-ZipEntryText, Get-PackageManifestXml, Select-FrameworkFile, Find-TextEvidence
+Remove-SignInEntry, Get-ManifestDependencyName, Get-ManifestIdentityName, Get-ManifestIdentityArch, Read-ZipEntryText, Get-PackageManifestXml, Select-FrameworkFile, Find-TextEvidence
