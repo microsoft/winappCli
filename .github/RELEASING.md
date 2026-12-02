@@ -133,14 +133,18 @@ pipeline internals and the weekly rehearsal.
 | Stage | What it does |
 |-------|--------------|
 | `Build` | Builds stable, ESRP-signed binaries, MSIX, npm, and NuGet packages from `version.json`. Generates release notes, checks the release asset names, and runs the test lanes on an unsigned copy. |
-| `Release_GitHub` | Creates GitHub release `v<version>` and its tag (marked prerelease) with unversioned asset names such as `winappcli_x64.msix` and `microsoft-winappcli.tgz`. Also publishes symbols, npm (ESRP), and NuGet (ESRP). |
+| `Release_GitHub` | Creates GitHub release `v<version>` and its tag (marked prerelease) with unversioned asset names such as `winappcli_x64.msix` and `microsoft-winappcli.tgz`. |
+| `Publish_Symbols` | Publishes PDBs to symweb and MSDL. |
+| `Release_Npm` | Publishes the npm package through ESRP. |
+| `Release_NuGet` | Publishes the NuGet packages through ESRP. |
 | `Release_WinGet` | Opens a PR to `microsoft/winget-pkgs` with `wingetcreate update Microsoft.WinAppCli`. Needs human review upstream. |
 | `Release_MSLearn` | Opens a PR to `MicrosoftDocs/windows-dev-docs-pr` with the ported `docs/`. Needs human review. |
 
 Queue-time parameters:
 
-- `DoEsrp` (default `true`): signing plus npm and NuGet publish. `false` still creates
-  the GitHub release and WinGet PR, but signs and publishes nothing else.
+- `DoEsrp` (default `true`): signing plus npm and NuGet publish. `false` skips those,
+  but the GitHub release, symbols (unless `PublishSymbols` is `false`), WinGet PR, and
+  MS Learn PR still run.
 - `GitHubReleaseAlreadyExists` (default `false`): set `true` when re-running after the
   GitHub release was already created.
 - `PublishSymbols` (default `true`): publish PDBs to symweb and MSDL.
