@@ -1,0 +1,34 @@
+{
+  "id": "package-undo",
+  "title": "Undo a package and its use in one save, as a revert does (rows 38-39)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "steps": [
+    {
+      "id": "pu-add", "row": 38, "title": "One save: add a NuGet package and a C# line that uses it",
+      "edits": [
+        { "file": "App/TodoBench.csproj", "op": "replace", "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />", "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.3.260402-preview2\" />" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        CountText.Text = $\"clicks {_clicks}\";", "text": "        CountText.Text = $\"clicks {_clicks} \" + typeof(CommunityToolkit.WinUI.Controls.Segmented).Name;" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "applied" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "clicks 1 Segmented" } ]
+    },
+    {
+      "id": "pu-undo", "row": 39, "title": "One save: remove the package and the line that used it",
+      "edits": [
+        { "file": "App/TodoBench.csproj", "op": "replace", "find": "\n    <PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.3.260402-preview2\" />", "text": "" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        CountText.Text = $\"clicks {_clicks} \" + typeof(CommunityToolkit.WinUI.Controls.Segmented).Name;", "text": "        CountText.Text = $\"clicks {_clicks}\";" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "applied" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "clicks 1" } ],
+      "note": "T2-005: the removed-reference check compiled the C# from before the save, so it was CS0103 at a line that was gone, and every later save repeated it"
+    },
+    {
+      "id": "pu-later-save", "row": 39, "title": "Then an unrelated XAML save applies",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\"", "text": "Text=\"After undo\"",
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "After undo" } ]
+    }
+  ]
+}

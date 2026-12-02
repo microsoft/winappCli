@@ -149,6 +149,8 @@ internal sealed class RoslynEngine : ICSharpEngine
         // A warm-up already computing its update finishes (and discards it) before this one starts.
         await _editWarmUp.ConfigureAwait(false);
         var referencesChanged = false;
+        // The saved code first: every check below (a removed reference still in use) is about the files as saved.
+        await UpdateDocumentsAsync(change.Files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)), cancellationToken).ConfigureAwait(false);
         if (change.Files.Any(f => string.Equals(f, _graph.ProjectFile, StringComparison.OrdinalIgnoreCase)))
         {
             var (problem, changed) = await RefreshReferencesAsync(cancellationToken).ConfigureAwait(false);
@@ -158,7 +160,6 @@ internal sealed class RoslynEngine : ICSharpEngine
             }
             referencesChanged = changed;
         }
-        await UpdateDocumentsAsync(change.Files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)), cancellationToken).ConfigureAwait(false);
         foreach (var (path, text) in change.Generated)
         {
             var source = SourceText.From(text, Encoding.UTF8, SourceHashAlgorithm.Sha256);
