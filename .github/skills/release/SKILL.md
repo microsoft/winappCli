@@ -17,7 +17,7 @@ acting and don't restate it to the user. This skill adds how an agent drives it.
 - **Ask first** before anything that ships or is visible outside the repo:
   `start-release.ps1` without `-DryRun`, editing or promoting the GitHub release,
   re-queuing the pipeline, or posting announcements.
-- **Never** merge the bump PR, merge WinGet, MS Learn, or plugin catalog PRs,
+- **Never** merge the bump PR, merge WinGet, MS Learn, plugin catalog, or blog PRs,
   publish a blog post, or delete `rel/v*` branches. Hand those to a human.
 
 ## 1. Create the release checklist issue
@@ -73,11 +73,84 @@ curated notes are written before the release.
 
 ## 3. Draft the blog post (major and minor releases)
 
-Base it on the reviewed release notes. Structure: a one-paragraph summary of what's
-new and why it matters, a section per highlight with a short runnable example, breaking
-changes and upgrade steps, and how to install or update (`winget`, `npm`, NuGet). Keep
-it in plain language with no marketing filler. Post it as a comment on the release
-issue for team and PMM review. Publishing and scheduling are done by a human.
+The blog post is written and reviewed as a **draft PR in
+[gim-home/wpd-devrel](https://github.com/gim-home/wpd-devrel)**, the team's tool for
+consistent blog posts and videos, so reviewers can comment line by line. wpd-devrel is
+an internal repo that needs a Microsoft GitHub account. Past posts to match:
+[#ifdef Windows](https://devblogs.microsoft.com/ifdef-windows/), especially
+[WinApp CLI v0.8](https://devblogs.microsoft.com/ifdef-windows/windows-app-development-cli-v0-8/),
+[v0.7.0](https://devblogs.microsoft.com/ifdef-windows/winappcli-v0-7-0-release-announcement/), and
+[v0.6](https://devblogs.microsoft.com/ifdef-windows/windows-app-development-cli-v0-6-create-new-winui-applications-sign-packages-with-azure-and-more/).
+
+### Ask what to highlight
+
+Before writing, ask the developer (one `ask_user` form), proposing answers from the
+reviewed release notes:
+
+- The 3 to 6 headline features, and which one leads (it becomes the title).
+- Who the author is: name and job title, as they write it.
+- Which features get a demo video or GIF, and who records them.
+- Anything to leave out, such as experimental features not ready to promote.
+
+### Write it with wpd-devrel
+
+1. Check access. `gh` must be signed in to the Microsoft account (`<alias>_microsoft`).
+   A `GH_TOKEN` environment variable overrides `gh auth switch`, so clear it first:
+
+   ```powershell
+   Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
+   gh auth switch -u <alias>_microsoft
+   gh repo view gim-home/wpd-devrel --json name
+   ```
+
+   If that fails, stop and ask the developer for access. Don't draft the post elsewhere.
+2. Clone wpd-devrel outside this repo, run `npm ci`, and follow its `new-blog` and
+   `produce-blog` skills (`.agents/skills/`). Its `winapp-blog-post` skill sets the
+   structure, voice, names, and checks for WinApp CLI posts. It files a blog issue and
+   opens the draft PR.
+3. Link the wpd-devrel PR from the release issue and check the blog draft item.
+4. Switch `gh` back to the account you started with.
+
+### What every release post needs
+
+- **Structure:** what WinApp CLI is in one sentence, a highlights list, how to update,
+  one section per headline feature, other changes, fixes, breaking changes (with what to
+  change), and install commands. Release posts run 600 to 1,400 words.
+- **Each feature:** the problem, the command, what the reader sees, limits or preview
+  status, and one link to the guide. Check every command and flag with
+  `winapp <command> --help` on the released version.
+- **Demo videos and images for key features:** each headline feature gets a short GIF or
+  video of the real app, or a real screenshot, with alt text that says what happens.
+- **Rounded corners on every image,** including the header, screenshots, and GIFs. Round
+  PNG screenshots with a transparent 16 px corner radius, for example:
+
+  ```powershell
+  python -c "import sys;from PIL import Image,ImageDraw;i=Image.open(sys.argv[1]).convert('RGBA');m=Image.new('L',i.size,0);ImageDraw.Draw(m).rounded_rectangle((0,0,*i.size),radius=16,fill=255);i.putalpha(m);i.save(sys.argv[1])" <image.png>
+  ```
+
+- **Voice:** plain, present tense, "we" for the team and "you" for the reader. No emoji
+  headings, hype words, or "Let's dive in!". Say "public preview" once.
+
+### Header image
+
+The header follows the v0.8 hero: the pixel "> winapp cli" wordmark, a version pill,
+and a list of headline features on a dark card with rounded corners. Fill in
+[`assets/blog-header.html`](assets/blog-header.html) with URL parameters (`|` separates
+features; keep it to about 7 short labels) and screenshot it with headless Edge:
+
+```powershell
+$html = (Resolve-Path .github\skills\release\assets\blog-header.html).Path -replace '\\', '/'
+$q = 'version=v<VERSION>&features=' + [uri]::EscapeDataString('First feature|Second feature') -replace '%7C', '|'
+& "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" --headless=new --disable-gpu `
+  --hide-scrollbars --default-background-color=00000000 --force-device-scale-factor=2 `
+  --window-size=950,514 --screenshot="$PWD\cover.png" "file:///${html}?$q"
+```
+
+This writes a 1900x1028 PNG with transparent corners. View it to check that the
+features fit on three lines or fewer, then use it as `assets/cover.png` in the
+wpd-devrel post.
+
+Publishing and scheduling the post are done by a human after the PR is approved.
 
 ## 4. Cut the release
 
