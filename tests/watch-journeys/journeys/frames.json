@@ -20,6 +20,8 @@
       "text": "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<Page\n    x:Class=\"TodoBench.DetailsPage\"\n    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\n    NavigationCacheMode=\"Required\">\n    <StackPanel Padding=\"12\" Spacing=\"8\">\n        <TextBlock x:Name=\"DetailsText\" Text=\"details-v1\" />\n        <TextBlock x:Name=\"DetailsParam\" />\n        <Button x:Name=\"BackButton\" Content=\"Back\" Click=\"OnBack\" />\n    </StackPanel>\n</Page>",
       "file": "App/DetailsPage.xaml"
     },
+    { "op": "replace", "find": "<TextBlock x:Name=\"DetailsText\" Text=\"details-v1\" />", "text": "<TextBlock x:Name=\"DetailsText\" Text=\"details-v1\" Foreground=\"{StaticResource DetailsBrush}\" />", "file": "App/DetailsPage.xaml" },
+    { "op": "insert-after", "find": "        <ResourceDictionary>", "text": "            <SolidColorBrush x:Key=\"DetailsBrush\" Color=\"DarkRed\" />", "file": "App/App.xaml" },
     {
       "op": "create-file",
       "text": "using Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Navigation;\n\nnamespace TodoBench;\n\npublic sealed partial class DetailsPage : Page\n{\n    public DetailsPage()\n    {\n        InitializeComponent();\n    }\n\n    protected override void OnNavigatedTo(NavigationEventArgs e)\n    {\n        DetailsParam.Text = $\"param {e.Parameter}\";\n    }\n\n    private void OnBack(object sender, RoutedEventArgs e)\n    {\n        Frame.GoBack();\n    }\n}",
@@ -192,6 +194,14 @@
           "value": "People"
         }
       ]
+    },
+    {
+      "id": "r14-frame-cache-resources", "row": 14,
+      "title": "App.xaml changes a brush a page in the Frame cache uses: shown again, it has the new brush",
+      "file": "App/App.xaml", "op": "replace", "find": "Color=\"DarkRed\"", "text": "Color=\"DarkBlue\"",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "invoke", "target": "GoDetails" }, { "assert": "property-equals", "target": "DetailsText", "value": "Foreground=#FF00008B" }, { "assert": "invoke", "target": "BackButton" } ],
+      "note": "RW-004: a cached page was only checked for changed types, so after a resource save it came back with the old brush"
     }
   ]
 }

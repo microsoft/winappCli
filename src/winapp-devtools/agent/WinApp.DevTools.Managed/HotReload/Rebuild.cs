@@ -28,6 +28,8 @@ internal static class Rebuild
     /// <summary>When each component type last changed, and when each live page or UserControl was built (save counts).</summary>
     private static readonly Dictionary<Type, int> s_changedAt = [];
     private static readonly ConditionalWeakTable<object, StrongBox<int>> s_builtAt = new();
+    /// <summary>When App.xaml or a dictionary last reloaded (a save count): a page built before it has the old resources.</summary>
+    private static int s_resourcesAt;
     private static readonly ConditionalWeakTable<Frame, object> s_watched = new();
     private static readonly List<WeakReference<Window>> s_windows = [];
     private static int s_generation;
@@ -109,7 +111,13 @@ internal static class Rebuild
             }
         }
         var resources = markup.Any(m => m.Kind != "component");
-        var (pages, restart) = Owners(changed, resources);
+        var (pages, restart, found) = Owners(changed, resources);
+        if (!resources && markup.Any(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !typeof(Page).IsAssignableFrom(type) && !found.Contains(type)))
+        {
+            // A changed UserControl that isn't on screen may still be in a page that made it (a closed flyout, another
+            // tab): every page on screen is built again, as for a resource change.
+            (pages, restart, _) = Owners(changed, resources: true);
+        }
         if (restart is not null)
         {
             return new HotReloadResponse { Ok = true, Restart = restart };
@@ -171,6 +179,10 @@ internal static class Rebuild
         {
             s_changedAt[type] = s_generation;
         }
+        if (resources)
+        {
+            s_resourcesAt = s_generation;
+        }
         // A changed page or UserControl that nothing on screen shows: built with the change when the app opens it.
         notes.AddRange(markup.Where(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !pages.Any(p => p.Page.GetType() == type || p.Shows == type.Name))
             .Select(m => $"{m.ClassName![(m.ClassName!.LastIndexOf('.') + 1)..]} isn't on screen; it has the change when the app shows it"));
@@ -193,10 +205,11 @@ internal static class Rebuild
     /// one after a resource change; only the outermost when pages are nested in each other's frames. A changed
     /// component outside a page in a Frame (directly in a window) can't be rebuilt: that's the restart reason.
     /// </summary>
-    private static (List<(Frame Frame, Page Page, string? Shows)> Pages, string? Restart) Owners(HashSet<Type> changed, bool resources)
+    private static (List<(Frame Frame, Page Page, string? Shows)> Pages, string? Restart, HashSet<Type> Found) Owners(HashSet<Type> changed, bool resources)
     {
         var marked = new List<(Frame Frame, Page Page, string? Shows)>();
         var parents = new Dictionary<Page, Page?>(ReferenceEqualityComparer.Instance);
+        var found = new HashSet<Type>();
         string? restart = null;
         void Visit(DependencyObject? node, Page? owner)
         {
@@ -215,6 +228,7 @@ internal static class Rebuild
             }
             else if (changed.Contains(node.GetType()))
             {
+                found.Add(node.GetType());
                 if (owner is null)
                 {
                     restart ??= $"{node.GetType().Name} is shown outside a page in a Frame, so winapp can't rebuild it while the app runs; " +
@@ -255,7 +269,7 @@ internal static class Rebuild
                     "while the app runs; it takes effect when the app restarts";
             }
         }
-        return (pages, restart);
+        return (pages, restart, found);
     }
 
     /// <summary>
@@ -473,8 +487,9 @@ internal static class Rebuild
         }
     }
 
-    /// <summary>Whether the page, or a component in it, was built before its type last changed.</summary>
+    /// <summary>Whether the page, or a component in it, was built before its type last changed, or before the last resource reload.</summary>
     private static bool IsStale(Page page) =>
+        (s_builtAt.TryGetValue(page, out var pageBuilt) ? pageBuilt.Value : 0) < s_resourcesAt ||
         Descendants(page).Prepend(page).Any(node => s_changedAt.TryGetValue(node.GetType(), out var changed) &&
             (s_builtAt.TryGetValue(node, out var built) ? built.Value : 0) < changed);
 

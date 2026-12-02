@@ -10,7 +10,10 @@
     { "file": "App/App.xaml", "op": "insert-after", "find": "                <XamlControlsResources xmlns=\"using:Microsoft.UI.Xaml.Controls\" />", "text": "                <ResourceDictionary Source=\"ms-appx:///Styles.xaml\" />" },
     { "file": "App/Badge.cs", "op": "create-file", "text": "using Microsoft.UI.Xaml.Controls;\n\nnamespace TodoBench;\n\npublic sealed class Badge : Control\n{\n    public Badge()\n    {\n        DefaultStyleKey = typeof(Badge);\n    }\n}" },
     { "file": "App/Themes/Generic.xaml", "op": "create-file", "text": "<ResourceDictionary\n    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\n    xmlns:local=\"using:TodoBench\">\n    <Style TargetType=\"local:Badge\">\n        <Setter Property=\"Template\">\n            <Setter.Value>\n                <ControlTemplate TargetType=\"local:Badge\">\n                    <TextBlock Text=\"badge-v1\" />\n                </ControlTemplate>\n            </Setter.Value>\n        </Setter>\n    </Style>\n</ResourceDictionary>" },
-    { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" Foreground=\"{StaticResource StatusBrush}\" />\n            <local:Badge x:Name=\"StatusBadge\" />" }
+    { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" Foreground=\"{StaticResource StatusBrush}\" />\n            <local:Badge x:Name=\"StatusBadge\" />" },
+    { "file": "App/FlyoutCard.xaml", "op": "create-file", "text": "<UserControl\n    x:Class=\"TodoBench.FlyoutCard\"\n    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">\n    <TextBlock Text=\"flyout-v1\" />\n</UserControl>" },
+    { "file": "App/FlyoutCard.xaml.cs", "op": "create-file", "text": "using Microsoft.UI.Xaml.Controls;\n\nnamespace TodoBench;\n\npublic sealed partial class FlyoutCard : UserControl\n{\n    public FlyoutCard()\n    {\n        InitializeComponent();\n    }\n}" },
+    { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <Button x:Name=\"MoreButton\" Content=\"More\"><Button.Flyout><Flyout><local:FlyoutCard /></Flyout></Button.Flyout></Button>" }
   ],
   "steps": [
     {
@@ -69,6 +72,13 @@
       "id": "r26-requested-theme", "row": 26, "title": "<Application RequestedTheme>",
       "file": "App/App.xaml", "op": "replace", "find": "    xmlns:local=\"using:TodoBench\">", "text": "    xmlns:local=\"using:TodoBench\"\n    RequestedTheme=\"Dark\">",
       "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied", "reason": "RequestedTheme" }
+    },
+    {
+      "id": "r20-usercontrol-in-closed-flyout", "row": 20, "title": "Edit a UserControl that a page made but isn't on screen (in a closed Flyout): opened, it has the change",
+      "file": "App/FlyoutCard.xaml", "op": "replace", "find": "Text=\"flyout-v1\"", "text": "Text=\"flyout-v2\"",
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "invoke", "target": "MoreButton" }, { "assert": "exists", "target": "flyout-v2" } ],
+      "note": "RW-004: only the visual tree was searched, so the page wasn't rebuilt and the flyout kept the old card; last, because the flyout stays open"
     },
     {
       "id": "r26-resw", "row": 26, "title": "x:Uid and a .resw string",
