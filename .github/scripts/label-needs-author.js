@@ -60,6 +60,7 @@ async function activity(github, owner, repo, number, author) {
   const lastAuthorActivity = latest([
     ...byAuthor(pr.comments.nodes, 'createdAt'),
     ...byAuthor(pr.reviews.nodes, 'submittedAt'),
+    ...pr.reviewThreads.nodes.flatMap((t) => byAuthor(t.comments.nodes, 'createdAt')),
     pr.commits.nodes[0]?.commit.committedDate,
   ]);
   // A thread waits on the author while it's unresolved and a human reviewer spoke after the author last acted.
