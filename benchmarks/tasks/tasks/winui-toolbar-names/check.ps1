@@ -13,7 +13,7 @@ if (-not $project) {
 $run = Start-ProjectApp -Project $project.FullName
 [void](Add-Check $r 'builds' $run.Build.Ok $run.Build.Detail -Guard)
 
-$found = @{}   # command id -> the button's accessible name
+$found = @{}   # command id -> the accessible names of every button that runs it
 $detail = if ($run.App) { $run.App.Detail } else { 'not run: the build failed' }
 if ($run.App -and $run.App.Process) {
     $appPid = $run.App.Process.Id
@@ -30,7 +30,7 @@ if ($run.App -and $run.App.Process) {
         $after = (Find-UiaElement -ProcessId $appPid -AutomationId 'StatusText' -TimeoutSeconds 2).Name
         if ($after -eq $before) { continue }
         $cmd = @($s.commands | Where-Object status -eq $after) | Select-Object -First 1
-        if ($cmd -and -not $found.ContainsKey($cmd.id)) { $found[$cmd.id] = [string]$b.Element.Current.Name }
+        if ($cmd) { $found[$cmd.id] = @(@($found[$cmd.id]) + [string]$b.Element.Current.Name | Where-Object { $null -ne $_ }) }
     }
     $detail = "$detail; $($buttons.Count) candidate buttons"
 }
@@ -40,14 +40,18 @@ Stop-AppWindow $run.App
 $missing = @($s.commands | Where-Object { -not $found.ContainsKey($_.id) } | ForEach-Object id)
 [void](Add-Check $r 'commands-work' (-not $missing -and $run.App -and $run.App.Process) ($(if ($missing) { "no button runs: $($missing -join ', ') ($detail)" } else { "all $(@($s.commands).Count) commands still run ($detail)" })) -Guard)
 
-# Each button's accessible name says what it does, and no two buttons share a name.
+# Each button's accessible name says what it does, and no two commands share a name. Every button that runs a
+# command must say so (a named copy elsewhere doesn't fix the toolbar). Hyphens and underscores count as
+# spaces, so 'Zoom-in' reads as 'zoom in'.
 $rows = foreach ($c in $s.commands) {
-    $name = $found[$c.id]
-    [pscustomobject]@{ Id = $c.id; Name = $name; Ok = [bool]($name -and $name -match "(?i)\b($($c.words))") }
+    $all = @($found[$c.id] | Where-Object { $null -ne $_ })
+    $ok = $all.Count -gt 0 -and @($all | Where-Object { ($_ -replace '[-_]', ' ') -notmatch "(?i)\b($($c.words))" }).Count -eq 0
+    [pscustomobject]@{ Id = $c.id; Name = ($all -join ' / '); Ok = $ok }
 }
-$names = @($rows | Where-Object Name | ForEach-Object Name)
+$names = @($s.commands | ForEach-Object { @($found[$_.id] | Where-Object { $_ }) | Select-Object -First 1 } | Where-Object { $_ })
 $distinct = @($names | Select-Object -Unique).Count -eq $names.Count
-$named = @($rows | Where-Object Ok).Count -eq @($s.commands).Count -and $distinct
+# The toolbar always has five commands; fewer in the state file means it was tampered with.
+$named = @($s.commands).Count -eq 5 -and @($rows | Where-Object Ok).Count -eq 5 -and $distinct
 $list = ($rows | ForEach-Object { "$($_.Id) -> '$($_.Name)'$(if (-not $_.Ok) { ' (wrong or empty)' })" }) -join '; '
 [void](Add-Check $r 'buttons-named' $named "$list$(if (-not $distinct) { '; two buttons share a name' })" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile

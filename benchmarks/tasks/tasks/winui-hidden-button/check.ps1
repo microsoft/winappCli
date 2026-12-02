@@ -53,9 +53,11 @@ Stop-AppWindow $run.App
 # Guards on the rest of the window's behavior: the receipt drop target and the narrow layout still exist.
 $xaml = (@(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Filter '*.xaml' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
             ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n")
-$drop = $xaml -match 'AllowDrop="True"' -and $xaml -match '\bDrop="\w+"'
+$drop = $xaml -match 'AllowDrop="True"' -and $xaml -match '\bDrop="\w+"' -and $xaml -notmatch '<[^>]*AllowDrop="True"[^>]*IsHitTestVisible="False"|<[^>]*IsHitTestVisible="False"[^>]*AllowDrop="True"'
 [void](Add-Check $r 'drop-target-kept' $drop "a drop target with AllowDrop and a Drop handler is still in the XAML: $drop" -Guard)
-$narrow = $xaml -match '<AdaptiveTrigger\b' -and $xaml -match 'Value="Collapsed"'
+# The wide layout still starts at a real window width (a threshold of 1 would make the narrow layout unreachable).
+$widths = @([regex]::Matches($xaml, '<AdaptiveTrigger\s+MinWindowWidth="(\d+)"') | ForEach-Object { [int]$_.Groups[1].Value })
+$narrow = $xaml -match 'Value="Collapsed"' -and @($widths | Where-Object { $_ -ge 320 -and $_ -le 1200 }).Count -gt 0
 [void](Add-Check $r 'narrow-layout-kept' $narrow "the responsive layout that hides secondary actions in narrow windows is still there: $narrow" -Guard)
 
 $r.facts.cause = $s.cause

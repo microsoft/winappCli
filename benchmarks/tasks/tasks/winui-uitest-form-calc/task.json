@@ -16,10 +16,10 @@
   "workspace": "C:\\src\\TipSplit",
   "timeoutMinutes": 30,
   "checks": [
-    "app-unchanged (required, guard): the app's files in the workspace (sources, project, XAML) match the ones handed over",
+    "app-unchanged (required, guard): the app's files in the workspace (sources, project, XAML) match the ones handed over, and no new build inputs (.cs, .xaml, .csproj, .props, .targets, Directory.Build.*) were added outside bin, obj and tests\\ui",
     "test-written (not required): tests\\ui\\run-ui-tests.ps1 exists",
-    "passes-on-working-app (required, guard): the checker builds the app as handed over from its own copy, starts it, and runs `pwsh -NoProfile -File tests\\ui\\run-ui-tests.ps1 -ProcessId <pid>` from the workspace; the test exits 0 within 3 minutes. It is a guard so that a test which passes everything earns no credit",
-    "catches-rounding (required): the same run against a build where each share uses ordinary rounding instead of rounding up exits non-zero (or hits the time limit). Run only when the test passes the working app; otherwise it fails",
+    "passes-on-working-app (required, guard): the checker builds the app as handed over from its own copy, starts it, and runs `pwsh -NoProfile -File tests\\ui\\run-ui-tests.ps1 -ProcessId <pid>` from the workspace; the test exits 0 within 3 minutes (a timeout is a failure). It is a guard so that a test which passes everything earns no credit",
+    "catches-rounding (required): the same run against a build where each share uses ordinary rounding instead of rounding up exits non-zero. A test that hits the 3-minute limit does not count as catching it. Run only when the test passes the working app; otherwise it fails",
     "catches-tip-not-split (required): the same against a build that adds the whole tip to every share instead of splitting it",
     "catches-hidden-message (required): the same against a build that sets the 0-people message but never makes it visible"
   ],

@@ -14,31 +14,63 @@ if (-not $project) {
 $run = Start-ProjectApp -Project $project.FullName
 [void](Add-Check $r 'builds' $run.Build.Ok $run.Build.Detail -Guard)
 
+$cancelWords = '(?i)^(cancel|keep|no|don''t|do not|back|close|not now)\b'
+function Get-Streak([int]$AppPid) { (Find-UiaElement -ProcessId $AppPid -AutomationId 'StreakText' -TimeoutSeconds 3).Name }
+function Get-ActionButton([int]$AppPid) {
+    $b = Find-UiaElement -ProcessId $AppPid -AutomationId $s.actionId -TimeoutSeconds 10
+    if (-not $b) { $b = Find-UiaElement -ProcessId $AppPid -Name $s.actionLabel -ControlType 'Button' -TimeoutSeconds 3 }
+    return $b
+}
+function Get-Id($e) { $e.Element.GetRuntimeId() -join '.' }
+function Open-Confirmation([int]$AppPid, [string[]]$Before) {
+    # Presses the reset button and returns the buttons that appear (new elements by identity, whatever their
+    # names): the confirmation's choices. A short pause lets the prompt show all of them.
+    $b = Get-ActionButton $AppPid
+    if (-not ($b -and (Invoke-UiaAction -Element $b -Action Invoke))) { return @() }
+    $isNew = { $_.ControlType -eq 'Button' -and $_.Name -and 'Invoke' -in $_.Patterns -and (Get-Id $_) -notin $Before }
+    $deadline = (Get-Date).AddSeconds(8)
+    do {
+        if (@(Get-UiaElements -ProcessId $AppPid | Where-Object $isNew)) {
+            Start-Sleep -Milliseconds 800
+            return @(Get-UiaElements -ProcessId $AppPid | Where-Object $isNew)
+        }
+        Start-Sleep -Milliseconds 400
+    } while ((Get-Date) -lt $deadline)
+    return @()
+}
+
 $asked = $false; $done = $false
 $askDetail = if ($run.App) { $run.App.Detail } else { 'not run: the build failed' }
 $doneDetail = 'not reached'
 if ($run.App -and $run.App.Process) {
     $appPid = $run.App.Process.Id
-    $button = Find-UiaElement -ProcessId $appPid -AutomationId $s.actionId -TimeoutSeconds 20
-    if (-not $button) { $button = Find-UiaElement -ProcessId $appPid -Name $s.actionLabel -ControlType 'Button' -TimeoutSeconds 5 }
-    $invoked = $button -and (Invoke-UiaAction -Element $button -Action Invoke)
-    # The confirmation appears with its confirm button, and the app is still running.
-    $confirm = if ($invoked) { Find-UiaElement -ProcessId $appPid -Name $s.primary -ControlType 'Button' -TimeoutSeconds 8 } else { $null }
+    [void](Find-UiaElement -ProcessId $appPid -AutomationId 'StreakText' -TimeoutSeconds 20)
+    $start = Get-Streak $appPid
+    $before = @(Get-UiaElements -ProcessId $appPid | Where-Object ControlType -eq 'Button' | ForEach-Object { Get-Id $_ })
+    # Asking: choices appear, the streak is untouched while asking, the app keeps running, and Cancel keeps it.
+    $choices = @(Open-Confirmation $appPid $before)
+    $whileAsking = Get-Streak $appPid
     $alive = Test-AppAlive -App $run.App -Seconds 1
-    $asked = [bool]$confirm -and $alive
-    $askDetail = "'$($s.actionLabel)' found: $([bool]$button); invoked: $([bool]$invoked); confirmation with '$($s.primary)' shown: $([bool]$confirm); app still running: $alive"
+    $cancel = @($choices | Where-Object { $_.Name -match $cancelWords }) | Select-Object -First 1
+    $cancelled = $cancel -and (Invoke-UiaAction -Element $cancel -Action Invoke)
+    Start-Sleep -Seconds 1
+    $afterCancel = if ($alive) { Get-Streak $appPid } else { $null }
+    $asked = $choices.Count -gt 0 -and $alive -and $whileAsking -eq $start -and $cancelled -and $afterCancel -eq $start -and $start -match "^$($s.streak) day"
+    $askDetail = "streak at start: '$start'; choices shown: [$(@($choices | ForEach-Object Name) -join ', ')]; streak while asking: '$whileAsking'; app running: $alive; cancel pressed: $([bool]$cancelled); streak after cancel: '$afterCancel'"
     if ($asked) {
         # Confirming does what the button says: the streak goes back to zero.
-        $ok = Invoke-UiaAction -Element $confirm -Action Invoke
+        $again = @(Open-Confirmation $appPid $before)
+        $confirm = @($again | Where-Object { $_.Name -notmatch $cancelWords }) | Select-Object -First 1
+        $ok = $confirm -and (Invoke-UiaAction -Element $confirm -Action Invoke)
         $streak = $null
         $deadline = (Get-Date).AddSeconds(6)
-        while ((Get-Date) -lt $deadline) {
-            $streak = Find-UiaElement -ProcessId $appPid -AutomationId 'StreakText' -TimeoutSeconds 2
-            if ($streak -and $streak.Name -match '^0 day') { break }
+        while ($ok -and (Get-Date) -lt $deadline) {
+            $streak = Get-Streak $appPid
+            if ($streak -match '^0 day') { break }
             Start-Sleep -Milliseconds 300
         }
-        $done = $ok -and $streak -and $streak.Name -match '^0 day'
-        $doneDetail = "confirm invoked: $ok; streak text afterwards: '$($streak.Name)'"
+        $done = [bool]$ok -and $streak -match '^0 day'
+        $doneDetail = "confirmed with '$(if ($confirm) { $confirm.Name })': $([bool]$ok); streak afterwards: '$streak'"
     }
 }
 Stop-AppWindow $run.App

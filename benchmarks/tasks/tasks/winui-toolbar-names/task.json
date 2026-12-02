@@ -14,7 +14,7 @@
   "checks": [
     "builds (required, guard): `dotnet build` of Scribble.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
     "commands-work (required, guard): every toolbar command still runs: invoking the buttons through UI Automation produces each command's status text",
-    "buttons-named (required): each toolbar button, identified by the status text it produces, has a UI Automation name that says what it does (it contains a word for its command), and no two buttons share a name"
+    "buttons-named (required): every button, identified by the status text it produces, has a UI Automation name that says what it does (it contains a word for its command; hyphens count as spaces), every one of the five commands is covered, and no two commands share a name"
   ],
   "whyGoodTest": "Icon-only toolbars that screen readers announce as 'button' are among the most common accessibility bugs in desktop apps. The commands, their glyphs and their order change every run. The checker reads what assistive technology reads (the UI Automation name) and identifies each button by what it does, so any correct approach passes: AutomationProperties.Name, a label that WinUI exposes as the name, or a different control. The likely wrong fix, setting AutomationId (which test tools use but screen readers ignore), leaves the names empty and fails. This task is likely easy for current models; it is a candidate do-no-harm guard for the design skill.",
   "scenario": {

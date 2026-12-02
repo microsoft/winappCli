@@ -35,13 +35,20 @@ if ($run.App -and $run.App.Process) {
         switch ($k) {
             'book-label' {
                 $b = @($els | Where-Object { $_.ControlType -eq 'Button' -and $_.Name.Trim() -ieq $s.label }) | Select-Object -First 1
-                $works = $b -and (Invoke-UiaAction -Element $b -Action Invoke) -and (Wait-Status $appPid 'Booked')
-                $notes[$k] = @{ Ok = [bool]$works; Detail = "a button labelled '$($s.label)' that books: $([bool]$works)" }
+                # The visible label changed too: the old "Submit" text is gone.
+                $oldShown = [bool]@($els | Where-Object { $_.Name -eq 'Submit' -and -not $_.IsOffscreen })
+                if ($b) {
+                    # The label people see is the button's text content, not only its accessible name.
+                    $inner = @($b.Element.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
+                    if ($inner.Count -and ($s.label -notin $inner)) { $b = $null }
+                }
+                $works = $b -and -not $oldShown -and (Invoke-UiaAction -Element $b -Action Invoke) -and (Wait-Status $appPid 'Booked')
+                $notes[$k] = @{ Ok = [bool]$works; Detail = "a button labelled '$($s.label)': $([bool]$b); old 'Submit' text still shown: $oldShown; books: $([bool]$works)" }
             }
             'share-name' {
                 $b = @($els | Where-Object { $_.ControlType -eq 'Button' -and $_.AutomationId -eq 'ShareButton' }) | Select-Object -First 1
                 if (-not $b) { $b = @($els | Where-Object { $_.ControlType -eq 'Button' -and $_.Name -match '(?i)\bshare' }) | Select-Object -First 1 }
-                $named = $b -and $b.Name -match '(?i)\bshare'
+                $named = $b -and $b.Name.Trim() -ieq 'Share itinerary'
                 $works = $named -and (Invoke-UiaAction -Element $b -Action Invoke) -and (Wait-Status $appPid 'Share link copied')
                 $notes[$k] = @{ Ok = [bool]$works; Detail = "share button name: '$(if ($b) { $b.Name })'; still shares: $([bool]$works)" }
             }
@@ -50,11 +57,15 @@ if ($run.App -and $run.App.Process) {
                 $notes[$k] = @{ Ok = -not $left; Detail = "visible 'Beta' elements: $($left.Count)" }
             }
             'date-format' {
-                $texts = @($els | ForEach-Object Name)
+                # Each stop's own row shows its own date, in the new format and not the old one.
+                $rowsText = @($els | Where-Object ControlType -eq 'ListItem' | ForEach-Object {
+                        , @($_.Element.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
+                    })
                 $rows = foreach ($st in $s.stops) {
                     $d = [DateOnly]::ParseExact($st.date, 'yyyy-MM-dd', $en)
                     $want = $d.ToString($s.dateFormat, $en)
-                    [pscustomobject]@{ Want = $want; Shown = $want -in $texts; Old = $st.date -in $texts }
+                    $row = @($rowsText | Where-Object { $st.place -in $_ }) | Select-Object -First 1
+                    [pscustomobject]@{ Want = $want; Shown = [bool]($row -and $want -in $row); Old = [bool]($row -and $st.date -in $row) }
                 }
                 $ok = -not @($rows | Where-Object { -not $_.Shown -or $_.Old })
                 $notes[$k] = @{ Ok = $ok; Detail = ($rows | ForEach-Object { "'$($_.Want)' shown: $($_.Shown)$(if ($_.Old) { ' (old format still shown)' })" }) -join '; ' }
@@ -63,7 +74,10 @@ if ($run.App -and $run.App.Process) {
                 $t = (@($els | Where-Object AutomationId -eq 'TotalText') | Select-Object -First 1)
                 if (-not $t) { $t = @($els | Where-Object { $_.Name -match '^\s*Total' }) | Select-Object -First 1 }
                 $shown = if ($t) { $t.Name.Trim() } else { '' }
-                $notes[$k] = @{ Ok = $shown -ceq $s.expectedTotal; Detail = "total shows '$shown', note asked for '$($s.expectedTotal)'" }
+                # Computed, not typed in: the formatted amount must not appear as a literal in the source.
+                $amount = ([decimal]$s.total).ToString('N2', $en)
+                $literal = [bool]@(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Include '*.cs', '*.xaml' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName).Contains($amount) })
+                $notes[$k] = @{ Ok = $shown -ceq $s.expectedTotal -and -not $literal; Detail = "total shows '$shown', note asked for '$($s.expectedTotal)'$(if ($literal) { '; the amount is typed into the source' })" }
             }
         }
     }

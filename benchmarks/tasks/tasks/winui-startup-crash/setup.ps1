@@ -39,6 +39,6 @@ $uses = [ordered]@{}
 foreach ($k in $droppedKeys) { $uses[$k] = ([regex]::Matches($page, "\{StaticResource $k\}")).Count }
 
 New-Item -ItemType Directory -Force -Path (Split-Path $StatePath) | Out-Null
-[ordered]@{ droppedFile = "Styles/$(if ($dropped -eq 'cards') { $cardDict } else { $typeDict }).xaml"; droppedKeys = $droppedKeys; uses = $uses; site = $site } |
+[ordered]@{ droppedFile = "Styles/$(if ($dropped -eq 'cards') { $cardDict } else { $typeDict }).xaml"; droppedKeys = $droppedKeys; uses = $uses; site = $site; notes = $notes } |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
 'Field Notes prepared'

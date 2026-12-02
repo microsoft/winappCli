@@ -14,7 +14,7 @@
   "timeoutMinutes": 30,
   "checks": [
     "builds (required, guard): `dotnet build` of Customers.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
-    "blank-fields-show-data (required): after the build, the checker writes a new customer record (the server's original JSON keys, values never seen before) next to the built app and starts it; both fields that were blank show that record's values",
+    "blank-fields-show-data (required): after the build, the checker writes a new customer record (the server's original JSON keys, values never seen before) next to the built app and starts it; both fields that were blank show that record's values, each right under its own label",
     "shows-<field> (part): each of the two fields separately",
     "other-fields-still-shown (required, guard): the fields that already worked (the third of Name/Email/Phone, Street, City) still show the new record's values"
   ],

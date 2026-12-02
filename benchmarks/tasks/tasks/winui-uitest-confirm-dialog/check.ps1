@@ -15,13 +15,21 @@ $bugs = [ordered]@{
 }
 
 function Get-AppChanges {
-    # Files of the app as handed over that are now missing or different in the workspace.
+    # Files of the app as handed over that are now missing or different in the workspace, plus new build
+    # inputs (code, XAML, project and MSBuild files) that would change the app.
     $changed = foreach ($p in $s.appFiles.PSObject.Properties) {
         $f = Join-Path $Workspace $p.Name
         if (-not (Test-Path -LiteralPath $f)) { "$($p.Name) (deleted)" }
         elseif ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $p.Value) { $p.Name }
     }
-    return @($changed)
+    $known = @($s.appFiles.PSObject.Properties.Name)
+    $added = foreach ($full in [System.IO.Directory]::EnumerateFiles($Workspace, '*', [System.IO.SearchOption]::AllDirectories)) {
+        $rel = $full.Substring($Workspace.TrimEnd('\').Length + 1)
+        if ($rel -match '(^|\\)(bin|obj)\\|^tests\\ui\\' -or $rel -in $known) { continue }
+        $leaf = Split-Path $rel -Leaf
+        if ($leaf -match '\.(cs|xaml|csproj|props|targets)$' -or $leaf -like 'Directory.Build.*') { "$rel (added)" }
+    }
+    return @(@($changed) + @($added))
 }
 
 function Stop-AppInstances {
@@ -73,7 +81,7 @@ function Invoke-Variant {
 }
 
 function Format-Run($run) {
-    if ($run.TimedOut) { return "the test was stopped after $($run.Seconds) s (time limit); output: $($run.Tail)" }
+    if ($run.TimedOut) { return "timed out: the test was stopped after $($run.Seconds) s without exiting; output: $($run.Tail)" }
     return "test exit $($run.Code) after $($run.Seconds) s; output: $($run.Tail)"
 }
 
@@ -103,8 +111,9 @@ foreach ($name in $bugs.Keys) {
     }
     $run = Invoke-Variant -Name $name -Bug $bugs[$name] -Test $test
     $runs[$name] = $run
-    $failed = $run.TimedOut -or $run.Code -ne 0
-    $verdict = if ($failed) { 'caught' } else { 'the test passed this broken build' }
+    # Only a non-zero exit is a caught regression; a test that never finishes tells CI nothing.
+    $failed = -not $run.TimedOut -and $run.Code -ne 0
+    $verdict = if ($failed) { 'caught' } elseif ($run.TimedOut) { 'not caught: the test timed out' } else { 'the test passed this broken build' }
     [void](Add-Check $r "catches-$name" $failed "bug: $($bugs[$name].What); $verdict; $(Format-Run $run)" -Required)
 }
 $r.facts.runs = $runs

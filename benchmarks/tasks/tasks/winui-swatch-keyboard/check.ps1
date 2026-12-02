@@ -18,7 +18,7 @@ function Get-Swatch([object[]]$Elements, [string]$Color) {
     # The element a screen reader announces for a color: named with it, and not the preview text.
     @($Elements | Where-Object { $_.Name -match "(?i)\b$Color\b" -and $_.ControlType -notin 'Text', 'Edit', 'Window', 'Document' -and $_.AutomationId -ne 'PreviewText' }) | Select-Object -First 1
 }
-function Test-Picked($e) { $e.IsSelected -eq $true -or $e.ToggleState -eq 'On' -or $e.Name -match '(?i)\b(selected|checked|current)\b' }
+function Test-Picked($e) { $e.IsSelected -eq $true -or $e.ToggleState -eq 'On' -or ($e.Name -match '(?i)\b(selected|checked|current)\b' -and $e.Name -notmatch '(?i)\b(not|un)\b.*\b(selected|checked)\b|\bunselected\b|\bunchecked\b') }
 
 $namedDetail = $operableDetail = $selectedDetail = if ($run.App) { $run.App.Detail } else { 'not run: the build failed' }
 $named = $operable = $selected = $false
@@ -49,6 +49,16 @@ if ($run.App -and $run.App.Process) {
             Start-Sleep -Milliseconds 300
         }
         $works = $sw.IsKeyboardFocusable -and $picked -and $preview -match "(?i)\b$c\b"
+        if ($works -and $c -eq $order[0]) {
+            # The pick is real, not just the preview: saving after the first pick saves that color.
+            $save = Find-UiaElement -ProcessId $appPid -Name 'Save label' -ControlType 'Button' -TimeoutSeconds 3
+            $saved = $null
+            if ($save -and (Invoke-UiaAction -Element $save -Action Invoke)) {
+                Start-Sleep -Milliseconds 500
+                $saved = (Find-UiaElement -ProcessId $appPid -AutomationId 'StatusText' -TimeoutSeconds 3).Name
+            }
+            if ($saved -notmatch "(?i)\b$c\b") { $works = $false; $opRows += "Save after picking $c said '$saved' FAIL" }
+        }
         $opRows += "$c (focusable: $($sw.IsKeyboardFocusable); action: $(if ($action) { $action } else { 'none' }); preview: '$preview')$(if (-not $works) { ' FAIL' })"
         # After picking, assistive technology can tell this color is the picked one, and no other color claims to be.
         $now = @(Get-UiaElements -ProcessId $appPid)

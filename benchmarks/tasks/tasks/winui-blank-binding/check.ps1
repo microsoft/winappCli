@@ -35,9 +35,15 @@ $shown = @{}
 $detail = if ($app) { $app.Detail } else { 'not run: the build failed' }
 if ($app -and $app.Process) {
     [void](Find-UiaElement -ProcessId $app.Process.Id -Name 'Loaded' -TimeoutSeconds 20)
-    $texts = @(Get-UiaElements -ProcessId $app.Process.Id | ForEach-Object Name)
-    foreach ($k in $values.Keys) { $shown[$k] = $values[$k] -in $texts }
-    $shown.Street = $street -in $texts; $shown.City = $city -in $texts
+    # Each value must show under its own label: the text right after the label's caption, in page order, so
+    # swapping two fields' values doesn't pass.
+    $texts = @(Get-UiaElements -ProcessId $app.Process.Id | Where-Object ControlType -eq 'Text' | ForEach-Object Name)
+    function Test-Under([string]$Label, [string]$Value) {
+        for ($i = 0; $i -lt $texts.Count - 1; $i++) { if ($texts[$i] -eq $Label -and $texts[$i + 1] -ceq $Value) { return $true } }
+        return $false
+    }
+    foreach ($f in $s.fields) { $shown[$f.path] = Test-Under $f.label $values[$f.path] }
+    $shown.Street = Test-Under 'Street' $street; $shown.City = Test-Under 'City' $city
 }
 Stop-AppWindow $app
 

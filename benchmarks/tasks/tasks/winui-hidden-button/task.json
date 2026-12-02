@@ -19,8 +19,8 @@
     "builds (required, guard): `dotnet build` of Expenses.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
     "export-usable (required): in the running app, Export is in the UI tree, has a non-empty on-screen rectangle, nothing else is hit at its center, and invoking it exports this run's number of expenses",
     "add-works (required, guard): Add expense is still visible, not covered, and works",
-    "drop-target-kept (required, guard): the receipt drop target (AllowDrop with a Drop handler) is still in the XAML",
-    "narrow-layout-kept (required, guard): the responsive layout (an AdaptiveTrigger with a Collapsed setter) is still in the XAML"
+    "drop-target-kept (required, guard): the receipt drop target (AllowDrop with a Drop handler) is still in the XAML and not made hit-test invisible",
+    "narrow-layout-kept (required, guard): the responsive layout is still in the XAML: a Collapsed setter and an AdaptiveTrigger whose width is a real window width (320 to 1200)"
   ],
   "whyGoodTest": "'It's in the XAML but I can't use it' is a daily WinUI question whose answer is only visible at run time: what the element's resolved visibility is, who collapsed it, how big it was laid out, and what sits on top of it. Each run plants one of three causes, none of them in Export's own markup: a responsive-layout trigger with a typo, a computed property whose change is never announced, or a transparent drop target placed over the button. The checker uses the running app through UI Automation (in the tree, on screen, hit-testable, and it exports) and guards the features a shortcut would delete. The likely wrong fixes, editing Export's own markup or refreshing bindings before the data loads, leave it unusable and fail.",
   "scenario": {
@@ -29,7 +29,7 @@
     "randomized": [
       "which of three causes hides or covers Export",
       "the expense rows and their count",
-      "the window title"
+      "the page heading"
     ],
     "needsAfter": null
   }

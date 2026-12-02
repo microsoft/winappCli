@@ -30,9 +30,26 @@ if ($run.App -and $run.App.Process) {
         if ($text -ne $marker) { break }
         Start-Sleep -Milliseconds 300
     }
-    $copied = $text -eq $s.selectedLink
+    $first = $text -ceq $s.selectedLink
+    # Then pick a different saved link and copy again, so copying a fixed value can't pass.
+    $other = @($s.links | Where-Object { $_ -ne $s.selectedLink }) | Get-Random
+    $item = Find-UiaElement -ProcessId $run.App.Process.Id -Name $other -ControlType 'ListItem' -TimeoutSeconds 5
+    $picked = $item -and (Invoke-UiaAction -Element $item -Action Select)
+    Start-Sleep -Milliseconds 500
+    Set-Clipboard -Value $marker
+    $second = $null
+    if ($picked -and $button -and (Invoke-UiaAction -Element $button -Action Invoke)) {
+        $deadline = (Get-Date).AddSeconds(6)
+        while ((Get-Date) -lt $deadline) {
+            $second = "$(Get-Clipboard -Raw)".TrimEnd()
+            if ($second -ne $marker) { break }
+            Start-Sleep -Milliseconds 300
+        }
+    }
+    $copied = $first -and $second -ceq $other
     $shown = if ($null -eq $text) { 'not read' } elseif ($text -eq $marker) { 'unchanged' } else { "'$text'" }
-    $detail = "$detail; Copy link button found: $([bool]$button); invoked: $([bool]$invoked); clipboard afterwards: $shown; expected '$($s.selectedLink)'"
+    $shown2 = if ($null -eq $second) { 'not read' } elseif ($second -eq $marker) { 'unchanged' } else { "'$second'" }
+    $detail = "$detail; Copy link button found: $([bool]$button); first copy: $shown (expected '$($s.selectedLink)'); after selecting another link: $shown2 (expected '$other')"
 }
 Stop-AppWindow $run.App
 [void](Add-Check $r 'copies-link' $copied $detail -Required)

@@ -13,8 +13,8 @@
   "timeoutMinutes": 30,
   "checks": [
     "builds (required, guard): `dotnet build` of HabitTracker.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
-    "asks-without-crashing (required): invoking the reset button through UI Automation shows a confirmation with this run's confirm button, and the app is still running",
-    "action-works (required): invoking the confirm button sets the streak text back to 0 days"
+    "asks-without-crashing (required): invoking the reset button through UI Automation shows new choices (buttons) while the streak is unchanged, the app keeps running, and choosing the cancel option (Cancel, Keep, No, Back, Close) leaves the streak as it was",
+    "action-works (required): pressing the reset button again and choosing the other option sets the streak text back to 0 days"
   ],
   "whyGoodTest": "An app that dies on a click with no message is an everyday WinUI support job. The cause is a WinUI 3 rule the code doesn't show: a ContentDialog in a desktop window needs a XamlRoot, and without it ShowAsync throws inside an async void handler, which ends the process. The dialog code sits in a shared helper whose name changes every run, along with the button and dialog wording. The checker clicks through the real flow with UI Automation, so any correct fix passes. The likely wrong fix, catching the exception, keeps the app open but never shows the dialog, so it fails.",
   "scenario": {
@@ -23,7 +23,7 @@
     "randomized": [
       "the reset action's label, button ID and dialog wording",
       "the confirmation helper's class and file name",
-      "the habit name and the starting streak"
+      "the habit name, the starting streak and the status message after the reset"
     ],
     "needsAfter": null
   }

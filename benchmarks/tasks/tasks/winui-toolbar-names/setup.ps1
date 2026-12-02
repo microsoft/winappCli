@@ -15,8 +15,8 @@ $pool = @(
     @{ Id = 'Print'; Glyph = 'E749'; Status = 'Sent to printer'; Words = 'print' }
     @{ Id = 'Share'; Glyph = 'E72D'; Status = 'Share sheet opened'; Words = 'share' }
     @{ Id = 'Find'; Glyph = 'E721'; Status = 'Find bar opened'; Words = 'find|search' }
-    @{ Id = 'ZoomIn'; Glyph = 'E8A3'; Status = 'Zoomed to 125%'; Words = 'zoom in|enlarge|larger|increase' }
-    @{ Id = 'ZoomOut'; Glyph = 'E71F'; Status = 'Zoomed to 75%'; Words = 'zoom out|smaller|decrease|reduce' }
+    @{ Id = 'ZoomIn'; Glyph = 'E8A3'; Status = 'Zoomed to 125%'; Words = 'zoom in|enlarge|larger|increase|magnif' }
+    @{ Id = 'ZoomOut'; Glyph = 'E71F'; Status = 'Zoomed to 75%'; Words = 'zoom out|smaller|decrease|reduce|shrink' }
     @{ Id = 'Pin'; Glyph = 'E718'; Status = 'Note pinned'; Words = 'pin' }
     @{ Id = 'Attach'; Glyph = 'E723'; Status = 'Attachment picker opened'; Words = 'attach' }
     @{ Id = 'Image'; Glyph = 'E8B9'; Status = 'Image picker opened'; Words = 'image|picture|photo' }
