@@ -1,6 +1,6 @@
 # winapp benchmarks
 
-Measures whether the winapp CLI, the winapp and winui agent skills, and the VS Code extension help AI agents build working WinUI apps, release by release.
+Measures whether the winapp CLI and the winapp and winui agent skills (the plugins in `plugins\`) help AI agents build working WinUI apps, release by release.
 
 | You want to | Read |
 |---|---|

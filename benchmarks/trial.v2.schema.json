@@ -23,7 +23,7 @@
     "runId": { "description": "Identifies the run; every shard of one run shares it.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
     "planHash": { "description": "SHA-256 of the run's plan.json rows. Every trial of one run has the same value.", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
     "planRow": { "description": "The row in plan.json this trial fills.", "type": "integer", "minimum": 1 },
-    "track": { "enum": ["app-builds", "skill-scenarios", "skill-loading", "tooling"] },
+    "track": { "enum": ["app-builds", "skill-scenarios", "skill-loading"] },
     "scenario": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
     "scenarioVersion": { "description": "SHA-256 of the scenario's prompt, fixtures and checks.", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
     "set": { "enum": ["tuning", "held-out"] },
