@@ -327,16 +327,16 @@ internal sealed class RoslynEngine : ICSharpEngine
                 {
                     continue;
                 }
-                foreach (var field in symbol.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsConst && !f.IsImplicitlyDeclared))
+                foreach (var member in symbol.GetMembers().Where(m => m is IFieldSymbol { IsConst: false, IsImplicitlyDeclared: false } or IPropertySymbol))
                 {
-                    // A new field, or an existing one whose initializer changed: objects that exist don't run it.
-                    var old = existing.GetMembers(field.Name).OfType<IFieldSymbol>().FirstOrDefault();
-                    if (Initializer(field) is { } initializer && (old is null || Initializer(old) != initializer))
+                    // A new field or auto-property, or an existing one whose initializer changed: objects that exist don't run it.
+                    var old = existing.GetMembers(member.Name).FirstOrDefault(m => m.Kind == member.Kind);
+                    if (Initializer(member) is { } initializer && (old is null || Initializer(old) != initializer))
                     {
                         var value = old is null ? "starts at its default" : "keeps its old value";
-                        notes.Add(field.IsStatic
-                            ? $"{symbol.Name}.{field.Name} {value} until the app restarts (its initializer runs when the class first loads)"
-                            : $"{symbol.Name}.{field.Name} {value} in objects created before this save");
+                        notes.Add(member.IsStatic
+                            ? $"{symbol.Name}.{member.Name} {value} until the app restarts (its initializer runs when the class first loads)"
+                            : $"{symbol.Name}.{member.Name} {value} in objects created before this save");
                     }
                 }
                 var oldType = oldTree.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>()
@@ -353,8 +353,12 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
         return [.. notes.Distinct()];
 
-        string? Initializer(IFieldSymbol field) => field.DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellationToken))
-            .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax>().FirstOrDefault()?.Initializer?.Value.ToString();
+        string? Initializer(ISymbol member) => member.DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellationToken)).Select(s => s switch
+        {
+            Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax v => v.Initializer?.Value.ToString(),
+            Microsoft.CodeAnalysis.CSharp.Syntax.PropertyDeclarationSyntax p => p.Initializer?.Value.ToString(),
+            _ => null,
+        }).FirstOrDefault(i => i is not null);
     }
 
     public bool Has(string path, string text) =>

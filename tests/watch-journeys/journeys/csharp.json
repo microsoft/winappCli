@@ -52,6 +52,12 @@
       "note": "RW-008, D4: the ViewModel the page holds keeps \"Team\"; before the fix this applied with no note"
     },
     {
+      "id": "r30-changed-auto-property-initializer", "row": 30, "title": "An existing auto-property's initializer changes",
+      "file": "App/Models.cs", "op": "replace", "find": "public string Email { get; set; } = \"\";", "text": "public string Email { get; set; } = \"none\";",
+      "expect": { "v1": "live+note", "reason": "Contact\\.Email keeps its old value in objects created before this save", "today": "applied" },
+      "note": "RW-008 (reopened): an auto-property's backing field is compiler-made, so only field initializers got the note"
+    },
+    {
       "id": "r32-optional-parameter", "row": 32, "title": "Signature change: add an optional parameter",
       "edits": [
         { "file": "App/Models.cs", "op": "replace", "find": "Shout(string s) => s.ToUpperInvariant();", "text": "Shout(string s, string end = \"!\") => s.ToUpperInvariant() + end;" }
