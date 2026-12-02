@@ -23,6 +23,8 @@ param(
     [Parameter(ParameterSetName = 'Dev')][string]$Label = 'local',
     [Parameter(Mandatory, ParameterSetName = 'Resume')][switch]$Resume,
     [Parameter(ParameterSetName = 'Release')][Parameter(ParameterSetName = 'Dev')][string]$Shard = '1/1',
+    # Dev runs only: test a published release (its CLI zip and its plugins) instead of this checkout, for calibration.
+    [Parameter(ParameterSetName = 'Dev')][string]$Product,
     [Parameter(ParameterSetName = 'Dev')][string[]]$Track,
     [Parameter(ParameterSetName = 'Dev')][string[]]$Scenario,
     [Parameter(ParameterSetName = 'Dev')][string[]]$Model,
@@ -119,6 +121,12 @@ if ($mode -eq 'release') {
     if ($Label -notmatch '^[a-z0-9][a-z0-9-]*$') { throw "-Label must be lowercase letters, digits and hyphens, like smoke-1." }
     $runId = "dev-$Label"
     $releaseName = 'dev'
+    if ($Product) {
+        if ($Product -notmatch '^v\d+\.\d+\.\d+$') { throw "-Product must be a release tag like v0.8.0, not '$Product'." }
+        $tagCommit = (& git -C $repo rev-parse --verify --quiet "refs/tags/$Product^{commit}" 2>$null)
+        if (-not $tagCommit) { throw "Tag $Product doesn't exist in this checkout. Run: git fetch --tags." }
+        $commit = $tagCommit.Trim()
+    }
 }
 $dirty = @(& git -C $repo status --porcelain --untracked-files=no)
 if ($dirty) { & $refuse "The checkout has uncommitted changes ($($dirty.Count) file(s)); a release run must use a committed harness that every box shares." }
@@ -211,7 +219,9 @@ if ($benchDotnet -and $benchDotnet.sdks.Count) {
 # Release: the CLI exactly as published on the release page, and the plugins from the tag. Dev: both from this checkout.
 $arch = 'x64'
 $productRoot = $repo
-if ($mode -eq 'release') {
+$productTag = ($mode -eq 'release') ? $Release : $Product
+if ($productTag) {
+    $Release = $productTag
     $productRoot = Join-Path $BenchHome "product\$Release"
     if (-not (Test-Path (Join-Path $productRoot '.git'))) {
         Write-Line "Checking out the plugins of $Release..."
@@ -279,8 +289,8 @@ $fingerprint = if ($Runner) {
         copilotCli = $copilotVersion; harness = $harnessCommit; os = $details.osBuild; dotnetSdk = $null; msbuild = $null; windowsAppSdk = $null }
     $fp.hash = Get-Sha256Text (($fp.GetEnumerator() | Where-Object Key -ne 'hash' | ForEach-Object { "$($_.Key)=$($_.Value | ConvertTo-Json -Compress)" }) -join "`n"); $fp
 } else { Get-Fingerprint -RepoRoot $repo -ProductRoot $productRoot -ProductCommit $commit -WinappExe $winappExe -ManagedPolicy $managedPolicy }
-if ($mode -eq 'release' -and $fingerprint.winappVersion -notmatch "^$([regex]::Escape($Release.TrimStart('v')))(\+|$)") {
-    $problems.Add("winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be the one published for that release.")
+if ($productTag -and $fingerprint.winappVersion -notmatch "^$([regex]::Escape($Release.TrimStart('v')))(\+|$)") {
+    & $refuse "winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be the one published for that release."
 }
 foreach ($pin in @('copilotCli')) {
     $want = $runnerProfile.pins.$pin

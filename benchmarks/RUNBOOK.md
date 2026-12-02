@@ -69,7 +69,7 @@ Start-Process pwsh -ArgumentList '-NoProfile', '-File', 'C:\src\winappCli\benchm
 
 A release run refuses to start, with a message saying why, when: the tag doesn't exist, the benchmark checkout has uncommitted changes, the box doesn't match `runner-profile.json`, the box's setup drifted, a model doesn't answer, there's less than 50 GB free, an earlier run is still running, or the box's next scheduled stop can't be skipped. Fix the cause and start again.
 
-Development runs only warn, and can run any part of the plan. `-Scenario`, `-Model`, `-Setup` and `-Trials` pick a subset, `-NoNoise` leaves out the noise copies, and `-Shard N/M` splits it over boxes. For example, the 4-box smoke run (the calc app, 1 trial, no noise copies; box N runs one model's 3 trials):
+Development runs only warn, and can run any part of the plan. `-Scenario`, `-Model`, `-Setup` and `-Trials` pick a subset, `-NoNoise` leaves out the noise copies, and `-Shard N/M` splits it over boxes. `-Product v0.8.0` tests a published release (its CLI download and the tag's plugins) instead of this checkout, which is what calibration uses. `-Scenario` can also name draft scenarios listed under `candidates` in `runner\run-config.json`; they never run in a release. For example, the 4-box smoke run (the calc app, 1 trial, no noise copies; box N runs one model's 3 trials):
 
 ```powershell
 Start-Process pwsh -ArgumentList '-NoProfile', '-File', 'C:\src\winappCli\benchmarks\run.ps1', '-Dev', '-Label', 'smoke-1', '-Scenario', 'calc', '-Trials', '1', '-NoNoise', '-Shard', '1/4'

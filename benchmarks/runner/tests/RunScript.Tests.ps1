@@ -153,3 +153,22 @@ Describe 'run.ps1 (release refusals)' {
         $r.ExitCode | Should -Not -Be 0
     }
 }
+
+Describe 'run.ps1 -Product (dev runs of a published release)' {
+    It 'refuses a tag this checkout does not have' {
+        $r = Invoke-Run (Join-Path $TestDrive 'p1') @{} @('-Dev', '-Label', 'p', '-Product', 'v99.0.0', '-Scenario', 'calc', '-Trials', '1', '-SkipPreflight', '-Runner', $Fake)
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output | Should -Match "Tag v99.0.0 doesn't exist"
+    }
+    It 'plans against the tag and tests its plugins, not this checkout' -Skip:(-not (& git -C (Join-Path $PSScriptRoot '..\..\..') rev-parse --verify --quiet 'refs/tags/v0.8.0^{commit}' 2>$null)) {
+        $h = Join-Path $TestDrive 'p2'
+        $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+        $tag = (& git -C $repo rev-parse 'refs/tags/v0.8.0^{commit}').Trim()
+        try {
+            $r = Invoke-Run $h @{} @('-Dev', '-Label', 'p', '-Product', 'v0.8.0', '-Scenario', 'calc', '-Model', 'claude-sonnet-5.5', '-Trials', '1', '-NoNoise', '-SkipPreflight', '-Runner', $Fake)
+            $r.ExitCode | Should -Be 0 -Because $r.Output
+            (Get-Content -Raw (Join-Path $h 'runs\dev-p\shard-1\plan.json') | ConvertFrom-Json).commit | Should -Be $tag
+            (& git -C (Join-Path $h 'product\v0.8.0') rev-parse HEAD).Trim() | Should -Be $tag
+        } finally { & git -C $repo worktree remove --force (Join-Path $h 'product\v0.8.0') 2>$null; & git -C $repo worktree prune }
+    }
+}
