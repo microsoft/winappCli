@@ -4,6 +4,7 @@
 
 const LABEL = 'needs-author-response';
 const MAINTAINER_LABEL = 'needs-maintainer-response';
+const STALE_LABEL = 'stale';
 const EXEMPT_LABEL = 'exempt-from-stale';
 const CLA_MARKER = '<!-- cla-needs-author-response -->';
 const INTERNAL_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
@@ -110,6 +111,10 @@ async function sync(github, owner, repo, pr, core) {
   } else if (!waiting && hasLabel && responded) {
     core.info(`#${pr.number} (@${author}): author responded, removing ${LABEL}.`);
     await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name: LABEL });
+    // The stale job skips PRs without LABEL, so it can't clear its own label here.
+    if (labels.includes(STALE_LABEL)) {
+      await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name: STALE_LABEL });
+    }
     if (!labels.includes(MAINTAINER_LABEL)) {
       await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: [MAINTAINER_LABEL] });
     }
