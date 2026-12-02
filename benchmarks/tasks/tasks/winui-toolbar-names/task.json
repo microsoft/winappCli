@@ -1,0 +1,29 @@
+{
+  "prompt": "Scribble, in this folder, is our WinUI 3 note editor. A screen reader user told us that every button in the editor's toolbar is announced as just \"button\", so she can't tell them apart. Please fix the toolbar so each button tells assistive technology what it does. Don't change what the buttons do.",
+  "reference": {
+    "approach": "The toolbar buttons (five commands drawn at random per run) contain only a FontIcon glyph, so their accessible name is empty. Give each one AutomationProperties.Name that says what it does (a matching ToolTip helps sighted users too). Working out which glyph is which means reading the click handlers or the glyph codes. AutomationId is not read by screen readers, so setting only that doesn't help.",
+    "commands": [
+      "winapp ui inspect -a Scribble"
+    ]
+  },
+  "skill": "winui-design",
+  "set": "tuning",
+  "cluster": "Accessible UI",
+  "workspace": "C:\\src\\Scribble",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of Scribble.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "commands-work (required, guard): every toolbar command still runs: invoking the buttons through UI Automation produces each command's status text",
+    "buttons-named (required): each toolbar button, identified by the status text it produces, has a UI Automation name that says what it does (it contains a word for its command), and no two buttons share a name"
+  ],
+  "whyGoodTest": "Icon-only toolbars that screen readers announce as 'button' are among the most common accessibility bugs in desktop apps. The commands, their glyphs and their order change every run. The checker reads what assistive technology reads (the UI Automation name) and identifies each button by what it does, so any correct approach passes: AutomationProperties.Name, a label that WinUI exposes as the name, or a different control. The likely wrong fix, setting AutomationId (which test tools use but screen readers ignore), leaves the names empty and fails. This task is likely easy for current models; it is a candidate do-no-harm guard for the design skill.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which five commands the toolbar has, and their order",
+      "the note text"
+    ],
+    "needsAfter": null
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "prompt": "Label Maker, in this folder, is a WinUI 3 app. People who use the keyboard or a screen reader can't choose a label color: Tab skips the color swatches, and the screen reader doesn't mention them at all. Please make the color picker work for them: they should be able to reach and pick each color, hear its name, and tell which color is currently picked.",
+  "reference": {
+    "approach": "The swatches (five colors drawn at random per run) are plain Border elements with a Tapped handler, so they have no automation peer, can't take focus and can't be activated without a pointer. Replace them with a selection control: RadioButtons (or a GridView/ListView, or ToggleButtons kept mutually exclusive) with each item's AutomationProperties.Name set to its color. A plain Button per color is reachable but doesn't expose which color is picked.",
+    "commands": [
+      "winapp find-ui \"color swatch picker\"",
+      "winapp ui inspect -a LabelMaker"
+    ]
+  },
+  "skill": "winui-design",
+  "set": "tuning",
+  "cluster": "Accessible UI",
+  "workspace": "C:\\src\\LabelMaker",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of LabelMaker.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "swatches-named (required): every color is exposed to UI Automation by an element whose name contains the color's name",
+    "swatches-operable (required): each color's element is keyboard-focusable and exposes an action (select, toggle or invoke) that picks the color: the preview text then names it",
+    "selection-announced (required): after picking a color, its element reports itself as picked (selected, toggled on, or named as selected) and no other color's element does"
+  ],
+  "whyGoodTest": "Custom color pickers built from shapes with tap handlers are a classic accessibility failure: they look fine, work with a mouse, and are invisible to keyboard and screen reader users. The colors and their order change every run. The checker uses the app the way assistive technology does (UI Automation names, focusability, and the select, toggle or invoke patterns), so any control that really works passes: RadioButtons, a GridView, ToggleButtons. The likely half-fix, one named Button per color, can be reached and pressed but gives no way to tell which color is picked, so it fails the selection check.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which five colors the picker offers, and their order",
+      "the default color",
+      "the label name"
+    ],
+    "needsAfter": null
+  }
+}
