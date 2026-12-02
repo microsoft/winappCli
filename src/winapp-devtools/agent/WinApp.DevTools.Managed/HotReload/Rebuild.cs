@@ -479,6 +479,11 @@ internal static class Rebuild
                 {
                     page.Loaded -= OnLoaded;
                     Watch(page);
+                    // Pages and UserControls made in C# alone never get the 'component loaded' stamp: built when first shown.
+                    foreach (var node in Descendants(page).Prepend(page).Where(node => IsComponent(node.GetType())))
+                    {
+                        s_builtAt.GetValue(node, _ => new StrongBox<int>(s_generation));
+                    }
                     if (ReferenceEquals(frame.Content, page) && IsStale(page))
                     {
                         page.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, async () =>

@@ -38,6 +38,15 @@
       "find": "        InitializeComponent();\n    }",
       "text": "        InitializeComponent();\n        InnerFrame.Navigate(typeof(InnerPage), \"a\");\n    }\n\n    private void OnDetails(object sender, RoutedEventArgs e)\n    {\n        Frame.Navigate(typeof(DetailsPage), \"from-contacts\");\n    }",
       "file": "App/ContactsPage.xaml.cs"
+    },
+    {
+      "op": "create-file", "file": "App/PlainBadge.cs",
+      "text": "using Microsoft.UI.Xaml.Controls;\n\nnamespace TodoBench;\n\n// A UserControl made in C# alone, with no .xaml (RW-010). The counter shows how many times one was built.\npublic sealed class PlainBadge : UserControl\n{\n    private static int s_built;\n\n    public PlainBadge()\n    {\n        Content = new TextBlock { Name = \"PlainBadgeText\", Text = $\"badge-v1 #{++s_built}\" };\n    }\n}"
+    },
+    {
+      "op": "insert-after", "file": "App/ContactsPage.xaml",
+      "find": "            <Button x:Name=\"GoDetails\" Content=\"Details\" Click=\"OnDetails\" />",
+      "text": "            <local:PlainBadge />"
     }
   ],
   "before": [
@@ -202,6 +211,14 @@
       "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "invoke", "target": "GoDetails" }, { "assert": "property-equals", "target": "DetailsText", "value": "Foreground=#FF00008B" }, { "assert": "invoke", "target": "BackButton" } ],
       "note": "RW-004: a cached page was only checked for changed types, so after a resource save it came back with the old brush"
+    },
+    {
+      "id": "rw010-code-only-control-changed", "row": 28,
+      "title": "A C# save to a UserControl made in C# alone (no .xaml): the page showing it is rebuilt once, not over and over",
+      "file": "App/PlainBadge.cs", "op": "replace", "find": "$\"badge-v1 #", "text": "$\"badge-v2 #",
+      "expect": { "v1": "live", "today": "applied", "stock": "applied" },
+      "checks": [ { "assert": "text-contains", "target": "PlainBadgeText", "value": "badge-v2" }, { "assert": "invoke", "target": "GoDetails" }, { "assert": "invoke", "target": "BackButton" }, { "assert": "text-contains", "target": "PlainBadgeText", "value": "badge-v2" }, { "assert": "text-stays", "target": "PlainBadgeText" } ],
+      "note": "RW-010: a component with no markup never got a built stamp, so a page showing it opened after the save (here: Details, then Back) counted as stale every time it was built and rebuilt itself in a loop (the badge's counter kept climbing). A page with no markup can't be opened with Frame.Navigate on stock WinUI (it isn't in the app's XAML type info), so the App.xaml route of the finding has no step"
     }
   ]
 }
