@@ -50,7 +50,22 @@
       "signing-expiring-cert",
       "ui-ledger-export",
       "ui-order-board-on-hold",
-      "ui-sync-retention"
+      "ui-sync-retention",
+      "winui-blank-binding",
+      "winui-delete-confirm",
+      "winui-dialog-crash",
+      "winui-hidden-button",
+      "winui-review-diff",
+      "winui-review-fix",
+      "winui-review-notes",
+      "winui-review-release",
+      "winui-startup-crash",
+      "winui-swatch-keyboard",
+      "winui-toolbar-names",
+      "winui-uitest-confirm-dialog",
+      "winui-uitest-form-calc",
+      "winui-uitest-search-list",
+      "winui-wpf-build-break"
     ]
     }
   },
