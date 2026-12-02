@@ -128,6 +128,8 @@ internal sealed class ProjectGraph
         {
             return null;
         }
+        // The check is a full build, which takes a while on a big app: say what the wait is for.
+        Console.WriteLine("[watch] checking that the app still builds before restarting");
         var scratch = Path.Combine(_capture, "check") + Path.DirectorySeparatorChar;
         var arguments = build.Where(a => !a.Contains("WinAppHotReloadProject=", StringComparison.Ordinal))
             // The XAML compiler copies .xbf files to OutputPath, the rest of the build to OutDir.

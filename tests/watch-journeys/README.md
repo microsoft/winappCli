@@ -90,6 +90,7 @@ an error must be about the files as saved.
   (`"Property=Value"`, read through DevTools), and `xaml-text` (text anywhere in the XAML tree, through DevTools, for
   template content UI Automation may not expose). Checks run after every outcome but a crash: after a save that reached the
   app they show the change is on screen; after an `error` or `waiting`, that the app is as it was.
+- `printed`, a regular expression, is a check on what winapp says: one line it printed for the save must match it.
 - `parity: true` compares the app with a clean build after the step. The journey's `parity` object sets the `root` to
   read, `navigate` steps for the clean build, `probes` run on both apps, and `ignore` patterns.
 - `setup` edits are made before the first build; `before` checks run after each launch and restart.

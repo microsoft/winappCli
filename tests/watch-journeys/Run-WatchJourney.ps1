@@ -349,6 +349,12 @@ function Invoke-Journey([string]$Name) {
                     if (-not $parity.Ok) { $checksOk = $false }
                 }
             }
+            # A step about what winapp says: one line it printed for the save matches this regular expression.
+            if ($step.printed) {
+                $printed = [bool]@($lines | Where-Object { (Remove-Ansi $_).Trim() -match $step.printed }).Count
+                $row.Checks += [pscustomobject]@{ Check = "printed $($step.printed)"; Ok = $printed; Output = '' }
+                if (-not $printed) { $checksOk = $false }
+            }
             $row.Status = Get-StepStatus -Step $step -Stock:(-not $WinUI) -Observed $row.Observed -Note ([bool]$result.Note) -ChecksOk $checksOk -Reason $row.Reason
             # A failed save never sticks: an error must be about the files as saved, so a name it quotes is in the file it names.
             if ($row.Observed -eq 'error' -and ($stale = Test-StaleError -Reason $row.Reason -ProjectDir $projectDir)) { $row.Status = 'fail'; $row.Reason += " [stale error: $stale]" }
