@@ -387,7 +387,7 @@ internal static class Rebuild
             var merged = dictionary.MergedDictionaries;
             for (var i = 0; i < merged.Count; i++)
             {
-                if (merged[i].Source is { } source && string.Equals(source.AbsolutePath.TrimStart('/'), uri.AbsolutePath.TrimStart('/'), StringComparison.OrdinalIgnoreCase))
+                if (merged[i].Source is { } source && string.Equals(AppPath(source), AppPath(uri), StringComparison.OrdinalIgnoreCase))
                 {
                     var (index, previous) = (i, merged[i]);
                     undo.Add(() => merged[index] = previous);
@@ -400,6 +400,11 @@ internal static class Rebuild
             }
         }
         Replace(app.Resources);
+
+        // The file's path in the app: a packaged app reads a relative Source back as ms-resource:///Files/<path>, the
+        // same file as ms-appx:///<path>.
+        static string AppPath(Uri source) => source.Scheme.Equals("ms-resource", StringComparison.OrdinalIgnoreCase) &&
+            source.AbsolutePath.StartsWith("/Files/", StringComparison.OrdinalIgnoreCase) ? source.AbsolutePath["/Files/".Length..] : source.AbsolutePath.TrimStart('/');
     }
 
     /// <summary>WinUI's message for markup that doesn't load: the part that names the value and its line.</summary>

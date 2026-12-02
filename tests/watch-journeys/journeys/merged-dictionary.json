@@ -1,0 +1,41 @@
+{
+  "id": "merged-dictionary",
+  "title": "A dictionary merged from App.xaml by a relative Source, in a subfolder, in a packaged app (row 24)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "packaged": true,
+  "setup": [
+    { "file": "App/Styles/Cards.xaml", "op": "create-file", "text": "<ResourceDictionary\n    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">\n    <ResourceDictionary.ThemeDictionaries>\n        <ResourceDictionary x:Key=\"Dark\">\n            <SolidColorBrush x:Key=\"CardBrush\" Color=\"#FF5A1F7A\" />\n        </ResourceDictionary>\n        <ResourceDictionary x:Key=\"Light\">\n            <SolidColorBrush x:Key=\"CardBrush\" Color=\"#FF5A1F7A\" />\n        </ResourceDictionary>\n    </ResourceDictionary.ThemeDictionaries>\n    <Style x:Key=\"CardStyle\" TargetType=\"Border\">\n        <Setter Property=\"Background\" Value=\"{ThemeResource CardBrush}\" />\n        <Setter Property=\"Padding\" Value=\"2\" />\n    </Style>\n</ResourceDictionary>" },
+    { "file": "App/App.xaml", "op": "insert-after", "find": "                <XamlControlsResources xmlns=\"using:Microsoft.UI.Xaml.Controls\" />", "text": "                <ResourceDictionary Source=\"Styles/Cards.xaml\" />" },
+    { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <Border x:Name=\"CardBox\" Style=\"{StaticResource CardStyle}\"><TextBlock x:Name=\"CardBoxText\" Text=\"card box\" /></Border>" }
+  ],
+  "steps": [
+    {
+      "id": "md-theme-brush", "row": 24, "title": "Change a theme brush in the merged dictionary: the rebuilt page shows it",
+      "edits": [
+        { "file": "App/Styles/Cards.xaml", "op": "replace", "find": "<ResourceDictionary x:Key=\"Dark\">\n            <SolidColorBrush x:Key=\"CardBrush\" Color=\"#FF5A1F7A\" />", "text": "<ResourceDictionary x:Key=\"Dark\">\n            <SolidColorBrush x:Key=\"CardBrush\" Color=\"#FF1F7A2A\" />" },
+        { "file": "App/Styles/Cards.xaml", "op": "replace", "find": "<ResourceDictionary x:Key=\"Light\">\n            <SolidColorBrush x:Key=\"CardBrush\" Color=\"#FF5A1F7A\" />", "text": "<ResourceDictionary x:Key=\"Light\">\n            <SolidColorBrush x:Key=\"CardBrush\" Color=\"#FF1F7A2A\" />" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "property-equals", "target": "CardBox", "value": "Background=#FF1F7A2A" } ],
+      "note": "T1-002: in a packaged app the merged dictionary's Source reads back as ms-resource:///Files/Styles/Cards.xaml, so winapp didn't find it to replace; the save said applied and nothing changed"
+    },
+    {
+      "id": "md-style-setter", "row": 24, "title": "Change a Style setter in the merged dictionary",
+      "file": "App/Styles/Cards.xaml", "op": "replace", "find": "<Setter Property=\"Padding\" Value=\"2\" />", "text": "<Setter Property=\"Padding\" Value=\"6\" />",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "property-equals", "target": "CardBox", "value": "Padding=6,6,6,6" } ]
+    },
+    {
+      "id": "md-new-key-used", "row": 24, "title": "Add a key to the merged dictionary and use it from the page in the same save",
+      "edits": [
+        { "file": "App/Styles/Cards.xaml", "op": "insert-before", "find": "    <Style x:Key=\"CardStyle\" TargetType=\"Border\">", "text": "    <SolidColorBrush x:Key=\"TitleAccent\" Color=\"#FFFF1493\" />" },
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"CardBoxText\" Text=\"card box\" />", "text": "<TextBlock x:Name=\"CardBoxText\" Text=\"card box\" Foreground=\"{StaticResource TitleAccent}\" />" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "property-equals", "target": "CardBoxText", "value": "Foreground=#FFFF1493" } ],
+      "note": "T1-002: before the fix this was a false error, Cannot find a Resource with the Name/Key TitleAccent"
+    }
+  ]
+}
