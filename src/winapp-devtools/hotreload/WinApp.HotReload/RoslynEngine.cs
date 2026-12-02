@@ -34,7 +34,7 @@ internal sealed class RoslynEngine : ICSharpEngine
     private Solution _committed;
     private bool _offerExplicitInterfaces;
 
-    private RoslynEngine(ProjectGraph graph, AgentClient agent, string baseDirectory, AdhocWorkspace workspace, ProjectId projectId, Solution solution)
+    internal RoslynEngine(ProjectGraph graph, AgentClient agent, string baseDirectory, AdhocWorkspace workspace, ProjectId projectId, Solution solution)
     {
         _graph = graph;
         _agent = agent;
@@ -205,6 +205,12 @@ internal sealed class RoslynEngine : ICSharpEngine
             if (updates is not null)
             {
                 _api.Discard();
+            }
+            else
+            {
+                // Roslyn keeps every edit since the solution's last compilation (each old text and tree) until one is
+                // built: without this, saves that only change generated code's checksum line would keep them all.
+                await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
             }
             _committed = _solution;
             return referencesChanged || ghosted.Count > 0

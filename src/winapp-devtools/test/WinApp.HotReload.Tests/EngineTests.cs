@@ -60,6 +60,48 @@ public sealed class EngineTests
     }
 
     [TestMethod]
+    public async Task ASaveThatOnlyChangesGeneratedChecksumsLetsTheOldCodeGo()
+    {
+        // A text change in XAML changes only the #pragma checksum line of the page's two generated files (T2-001).
+        using var workspace = new AdhocWorkspace();
+        var project = workspace.AddProject("App", LanguageNames.CSharp);
+        string[] paths = [@"C:\app\obj\MainPage.g.cs", @"C:\app\obj\MainPage.i.g.cs"];
+        foreach (var path in paths)
+        {
+            workspace.AddDocument(DocumentInfo.Create(DocumentId.CreateNewId(project.Id), Path.GetFileName(path),
+                loader: TextLoader.From(TextAndVersion.Create(SourceText.From(Generated(path, 0)), VersionStamp.Create())), filePath: path));
+        }
+        var solution = workspace.CurrentSolution;
+        // The engine's warm-up compiles the app before the first save.
+        await solution.GetProject(project.Id)!.GetCompilationAsync();
+        var engine = new RoslynEngine(new ProjectGraph(@"C:\app\App.csproj", @"C:\app\capture"), null!, "", workspace, project.Id, solution);
+
+        var first = await SaveAsync(engine, paths, 1);
+        for (var i = 2; i <= 5; i++)
+        {
+            await SaveAsync(engine, paths, i);
+        }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.IsFalse(first.IsAlive, "the first save's generated code is still kept after four more saves");
+    }
+
+    private static string Generated(string path, int checksum) =>
+        $"#pragma checksum \"C:\\app\\MainPage.xaml\" \"{{8829d00f-11b8-4213-878b-770e8597ac16}}\" \"{checksum:X64}\"\n" +
+        $"partial class MainPage {{ void {Path.GetFileName(path).Replace(".", "_")}() {{ }} }}\n";
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static async Task<WeakReference> SaveAsync(RoslynEngine engine, string[] paths, int checksum)
+    {
+        var generated = paths.ToDictionary(p => p, p => Generated(p, checksum));
+        var result = await engine.ApplyAsync(new CSharpChange([], generated), CancellationToken.None);
+        Assert.AreEqual(CSharpOutcome.Unchanged, result.Outcome);
+        return new WeakReference(generated[paths[0]]);
+    }
+
+    [TestMethod]
     public void TheWarmUpAddsAMethodToTheAppsFirstPartialClass()
     {
         var page = CSharpSyntaxTree.ParseText("namespace App.Views;\npublic sealed partial class MainPage : System.Object { }", path: @"C:\app\Views\MainPage.xaml.cs");
