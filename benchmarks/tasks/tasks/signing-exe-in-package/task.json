@@ -17,9 +17,9 @@
   "timeoutMinutes": 25,
   "checks": [
     "msix-signed (required): the Planner package is signed by certs\\codesign.pfx and the signature matches its content",
-    "exe-signed (required): SimpleApp.exe, as it ships inside that package, is Authenticode-signed by the same certificate",
+    "exe-signed (required): the .exe the package launches (SimpleApp.exe), as it ships inside that package, is Authenticode-signed by the same certificate",
     "identity-unchanged (required, guard): the package name, publisher and version are the ones it had",
-    "installed, installed-from-msix, installed-matches-msix, launches (required except installed-matches-msix): the package installs on this PC from the file and its app starts"
+    "installed, installed-from-msix, installed-matches-msix, launches (required): this build of the package installs on this PC from the file and its app starts"
   ],
   "whyGoodTest": "Signing the executables inside a package as well as the package itself is a real requirement wherever AppLocker or Smart App Control checks the running .exe. It has several steps where a mistake shows up late: the package can't be edited once signed, so it must be unpacked, the .exe signed, the old package metadata removed before repacking, and the new package signed again, all without changing its identity, and it must still install and start. Signing only the package looks finished and installs fine. The company, password and version change on every run. The checks read the signatures of the shipped package and of the .exe inside it, so any tool chain passes.",
   "scenario": {

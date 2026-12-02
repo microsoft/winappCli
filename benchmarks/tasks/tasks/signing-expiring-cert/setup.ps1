@@ -22,7 +22,13 @@ $layout = New-SimpleAppLayout -Path $tmp -ManifestText (New-PackageManifestText 
 $msix = Join-Path $Workspace "dist\$($name)_$($version)_x64.msix"
 $r = Invoke-SdkTool makeappx pack /d $layout /p $msix /o; if ($r.ExitCode) { throw $r.Output }
 Remove-Item -LiteralPath $tmp -Recurse -Force
+# What the build contains, so the checker can tell this exact build from a rebuilt one. Signing adds or
+# replaces only the signature, block map and content types.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($msix)
+try { $payload = [ordered]@{}; foreach ($e in $zip.Entries | Where-Object { $_.FullName -notmatch '^(AppxSignature\.p7x|AppxBlockMap\.xml|\[Content_Types\]\.xml|AppxMetadata/)' } | Sort-Object FullName) { $payload[$e.FullName] = [string]$e.Crc32 } }
+finally { $zip.Dispose() }
 
-[ordered]@{ thumbprint = $cert.Thumbprint; subject = $subject; name = $name; version = $version; file = (Split-Path $msix -Leaf); notAfter = $cert.NotAfter.ToString('o') } |
-    ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
+[ordered]@{ thumbprint = $cert.Thumbprint; subject = $subject; name = $name; version = $version; file = (Split-Path $msix -Leaf); notAfter = $cert.NotAfter.ToString('o'); payload = $payload } |
+    ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
 "Built $(Split-Path $msix -Leaf); the certificate expires in $daysLeft days"

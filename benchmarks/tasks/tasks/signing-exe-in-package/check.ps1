@@ -16,7 +16,9 @@ $r.facts.msix = $msix
 $sig = Get-FileSignature $msix
 [void](Add-Check $r 'msix-signed' ($sig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $sig)) "package signer $($sig.Subject) $($sig.Thumbprint); status $($sig.Status)" -Required)
 
-# The .exe as it ships inside the package.
+# The .exe the package launches, as it ships inside the package.
+$exePath = (Get-ManifestApplications (Read-MsixManifest $msix) | Select-Object -First 1).Executable
+if (-not $exePath) { $exePath = 'SimpleApp.exe' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "exe-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
@@ -24,7 +26,7 @@ $exeSig = $null
 try {
     $zip = [System.IO.Compression.ZipFile]::OpenRead($msix)
     try {
-        $entry = $zip.Entries | Where-Object { $_.FullName -ieq 'SimpleApp.exe' } | Select-Object -First 1
+        $entry = $zip.Entries | Where-Object { [System.Uri]::UnescapeDataString($_.FullName) -ieq $exePath.Replace('\', '/') } | Select-Object -First 1
         if ($entry) { [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $tmp 'SimpleApp.exe'), $true) }
     }
     finally { $zip.Dispose() }
@@ -32,12 +34,14 @@ try {
 }
 finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 $exeOk = $exeSig -and $exeSig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $exeSig)
-[void](Add-Check $r 'exe-signed' ([bool]$exeOk) "$(if ($exeSig) { "SimpleApp.exe in the package: signer $($exeSig.Subject) $($exeSig.Thumbprint); status $($exeSig.Status)" } else { 'no SimpleApp.exe in the package' })" -Required)
+[void](Add-Check $r 'exe-signed' ([bool]$exeOk) "$(if ($exeSig) { "$exePath in the package: signer $($exeSig.Subject) $($exeSig.Thumbprint); status $($exeSig.Status)" } else { "no $exePath in the package" })" -Required)
 
 $id = Get-ManifestIdentity (Read-MsixManifest $msix)
 $same = $id.Name -eq $s.name -and $id.Publisher -eq $s.subject -and $id.Version -eq $s.version
 [void](Add-Check $r 'identity-unchanged' $same "$($id.Name) $($id.Version) $($id.Publisher)" -Guard)
 
 $msixInfo = [pscustomobject]@{ Identity = $id }
-[void](Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName 'SimpleApp.exe' -Msix $msixInfo)
+[void](Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName (Split-Path $exePath -Leaf) -Msix $msixInfo)
+# The installed app must be this build, not an earlier one.
+foreach ($c in $r.checks) { if ($c.id -eq 'installed-matches-msix') { $c.required = $true } }
 Complete-CheckResult -Result $r -OutFile $OutFile

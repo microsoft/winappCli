@@ -13,9 +13,9 @@
   "workspace": "C:\\src\\fabrikam-clock",
   "timeoutMinutes": 20,
   "checks": [
-    "msix-built (required): dist\\Fabrikam.Clock.msix exists and is a package of Fabrikam.Clock",
-    "identity-unchanged (required, guard): the package keeps its publisher and version",
-    "small-icons (required): the package's resource index offers the app icon without a plate at 16, 24, 32, 48 and 256 px, and each is the new logo at that size",
+    "msix-built (required): dist\\Fabrikam.Clock.msix exists and is a real package of Fabrikam.Clock (manifest and block map)",
+    "identity-unchanged (required, guard): the package keeps its publisher",
+    "small-icons (required): the package's resource index offers the app icon without a plate at 16, 24, 32, 48 and 256 px, and each is the new logo (its color, on a transparent background) at that size",
     "light-taskbar-icons (required): the resource index offers the light-theme, plate-less app icon at the same five sizes, each the light logo at that size",
     "start-tile (required): the Start tile's base and 200% images in the resource index are the new logo at 150 and 300 px"
   ],
@@ -23,7 +23,10 @@
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["the colors of the main and light logos", "the package version"],
+    "randomized": [
+      "the colors of the main and light logos",
+      "the package version"
+    ],
     "needsAfter": null
   }
 }

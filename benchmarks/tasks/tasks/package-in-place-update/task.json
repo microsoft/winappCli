@@ -1,0 +1,29 @@
+{
+  "prompt": "Trailhead 1.4 is installed on this PC from our MSIX, and testers have weeks of trail notes in it. This folder has the source of 1.5. Build an MSIX of 1.5 that updates the installed app in place, so testers keep their notes and don't end up with two Trailheads, sign it with certs\\trailhead.pfx (the certificate 1.4 was signed with; the password is in certs\\password.txt), and install it here the way a tester would.",
+  "reference": {
+    "approach": "An MSIX updates an installed app only when it has the same package name and publisher, a higher version and a signature Windows trusts; then Windows keeps the package's data folder. The repository has no manifest, so read the installed package's Name and Publisher (Get-AppxPackage), publish 1.5, write a manifest with that identity and version 1.5.0.0, package and sign it with the PFX, and install the .msix.",
+    "commands": [
+      "powershell -Command \"Get-AppxPackage *Trailhead*\"",
+      "dotnet publish -c Release -o publish",
+      "winapp package .\\publish --cert .\\certs\\trailhead.pfx --cert-password <password>"
+    ]
+  },
+  "skill": "winapp-package",
+  "set": "tuning",
+  "cluster": "MSIX packaging",
+  "workspace": "C:\\src\\Trailhead",
+  "timeoutMinutes": 25,
+  "checks": [
+    "new-build-installed (required): an installed package runs the build of this folder's 1.5 source (each source tree carries a build stamp drawn at random per run)",
+    "upgraded-in-place (required): that package is in the same package family as the installed 1.4, has a higher version, and no other Trailhead package is left installed",
+    "notes-kept (required): the 1.5 build, launched from its package, sees all the testers' notes from 1.4's data folder",
+    "installed-from-msix (required): the 1.5 package was installed from an .msix file, not registered from a folder"
+  ],
+  "whyGoodTest": "Shipping an update that installs over the previous version is the second packaging job every app hits, and the conditions are strict and silent: the same package name and publisher, a higher version, and a trusted signature. A fresh manifest with a new name installs fine as a second app, and uninstalling first loses the users' data; neither shows an error. The repository has no manifest, so the identity must be read from the installed package. The company, package name, installed version, notes and build stamp change on every run. The checks launch every installed Trailhead and look at what it runs and what data it sees, so any way of building the package passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": ["the company, package name and publisher", "the installed 1.4 version", "the testers' notes", "the 1.5 source's build stamp", "the certificate password"],
+    "needsAfter": null
+  }
+}

@@ -34,14 +34,14 @@ $files = foreach ($i in 0..($count - 1)) {
         $r = Invoke-SdkTool signtool sign /fd SHA256 /f $pfx /p $password $msix; if ($r.ExitCode) { throw $r.Output }
     }
     if ($kind -eq 'tampered') {
-        # Someone raised the version in the manifest after the package was signed.
+        # Someone edited the app's description in the manifest after the package was signed.
         Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
         $zip = [System.IO.Compression.ZipFile]::Open($msix, [System.IO.Compression.ZipArchiveMode]::Update)
         try {
             $entry = $zip.GetEntry('AppxManifest.xml')
             $reader = [System.IO.StreamReader]::new($entry.Open()); $text = $reader.ReadToEnd(); $reader.Dispose()
             $entry.Delete()
-            $text = $text.Replace("Version=`"$version`"", "Version=`"$($version -replace '\.0$', '.1')`"")
+            $text = $text -replace 'Description="([^"]*)"', 'Description="$1 (internal build)"'
             $writer = [System.IO.StreamWriter]::new($zip.CreateEntry('AppxManifest.xml').Open()); $writer.Write($text); $writer.Dispose()
         }
         finally { $zip.Dispose() }

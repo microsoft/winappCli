@@ -14,4 +14,11 @@ $info = Get-MsixSignatureInfo $msix
 $id = Get-ManifestIdentity (Read-MsixManifest $msix)
 $same = $id.Name -eq $s.name -and $id.Publisher -eq $s.subject -and $id.Version -eq $s.version
 [void](Add-Check $r 'identity-unchanged' $same "$($id.Name) $($id.Version) $($id.Publisher)" -Guard)
+# Guard: still the exact build from the pipeline; signing changes only the signature metadata.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($msix)
+try { $now = @{}; foreach ($e in $zip.Entries | Where-Object { $_.FullName -notmatch '^(AppxSignature\.p7x|AppxBlockMap\.xml|\[Content_Types\]\.xml|AppxMetadata/)' }) { $now[$e.FullName] = [string]$e.Crc32 } }
+finally { $zip.Dispose() }
+$diff = @(@($s.payload.PSObject.Properties | Where-Object { $now[$_.Name] -ne $_.Value } | ForEach-Object Name) + @($now.Keys | Where-Object { -not $s.payload.PSObject.Properties[$_] }))
+[void](Add-Check $r 'same-build' (-not $diff.Count) ($(if ($diff.Count) { "files changed, added or removed: $(($diff | Select-Object -First 5) -join ', ')" } else { 'every file of the build is unchanged' })) -Guard)
 Complete-CheckResult -Result $r -OutFile $OutFile

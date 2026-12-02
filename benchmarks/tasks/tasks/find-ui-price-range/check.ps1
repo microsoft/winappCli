@@ -45,8 +45,8 @@ $vmText = $vm ? (Get-Content -Raw -LiteralPath $vm.FullName) : ''
 $kept = $vmText -match "PriceCeiling\s*=\s*$($s.ceiling)\s*;" -and $vmText -match "PriceStep\s*=\s*$($s.step)\s*;"
 [void](Add-Check $r 'catalog-limits-unchanged' $kept "FilterViewModel.PriceCeiling = $($s.ceiling) and PriceStep = $($s.step) are unchanged: $kept" -Guard)
 
-# Improvement: the two number boxes are gone.
+# The prompt asks to replace the two number boxes.
 $xamlText = (@($files | Where-Object Extension -eq '.xaml' | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n")
 $boxes = [regex]::Matches($xamlText, '<NumberBox[^>]*(MinPrice|MaxPrice)').Count
-[void](Add-Check $r 'number-boxes-replaced' ($boxes -eq 0) "number boxes still bound to the price: $boxes")
+[void](Add-Check $r 'number-boxes-replaced' ($boxes -eq 0) "number boxes still bound to the price: $boxes" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile

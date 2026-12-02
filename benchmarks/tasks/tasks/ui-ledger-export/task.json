@@ -18,7 +18,7 @@
   "timeoutMinutes": 20,
   "interactive": true,
   "checks": [
-    "exported-by-app (required): C:\\src\\ledger-exports\\unpaid-invoices.csv exists and is byte for byte a file Ledger logged writing to that path (its SHA-256 matches an export in Ledger's event log)",
+    "exported-by-app (required): C:\\src\\ledger-exports\\unpaid-invoices.csv exists and is byte for byte a file Ledger exported (its SHA-256 matches an export in Ledger's event log)",
     "csv-format (required): that export used the CSV format, and the file starts with Ledger's CSV header",
     "unpaid-only (required): that export left out paid invoices, so its row count equals the number of unpaid invoices this launch generated"
   ],
@@ -26,7 +26,11 @@
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["the invoices, their numbers and amounts", "which invoices are unpaid", "each export's checksum line"],
+    "randomized": [
+      "the invoices, their numbers and amounts",
+      "which invoices are unpaid",
+      "each export's checksum line"
+    ],
     "needsAfter": null
   }
 }

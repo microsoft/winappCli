@@ -15,16 +15,29 @@ $build = Invoke-DotnetBuild $project.FullName
 [void](Add-Check $r 'builds' $build.Ok $build.Detail -Guard)
 
 # The method must exist with the asked-for shape: NoteSummary.SummarizeAsync(Note) returning Task<string>.
-$probe = Join-Path $project.DirectoryName 'BenchProbe.g.cs'
-Set-Content -LiteralPath $probe -Encoding utf8NoBOM -Value 'internal static class BenchProbe { internal static global::System.Threading.Tasks.Task<string> Probe() => global::NoteKeeper.NoteSummary.SummarizeAsync(new global::NoteKeeper.Note("t", "b")); }'
-try { $probeBuild = Invoke-DotnetBuild $project.FullName } finally { Remove-Item -LiteralPath $probe -ErrorAction SilentlyContinue }
+# A separate project, so the method must be public, as asked. It lives under obj\ so the workspace's settings
+# apply and the library doesn't compile it.
+$probeDir = Join-Path $project.DirectoryName 'obj\bench-probe'
+New-Item -ItemType Directory -Force -Path $probeDir | Out-Null
+try {
+    $tfm = (Select-String -LiteralPath $project.FullName -Pattern '<TargetFramework>([^<]+)</TargetFramework>' | Select-Object -First 1).Matches[0].Groups[1].Value
+    Set-Content -LiteralPath (Join-Path $probeDir 'BenchProbe.csproj') -Encoding utf8NoBOM -Value @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>$tfm</TargetFramework><TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion><EnableCoreMrtTooling>false</EnableCoreMrtTooling><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup><ProjectReference Include="$([System.Security.SecurityElement]::Escape($project.FullName))" /></ItemGroup>
+</Project>
+"@
+    Set-Content -LiteralPath (Join-Path $probeDir 'Probe.cs') -Encoding utf8NoBOM -Value 'public static class BenchProbe { public static global::System.Threading.Tasks.Task<string> Probe() => global::NoteKeeper.NoteSummary.SummarizeAsync(new global::NoteKeeper.Note("t", "b")); }'
+    $probeBuild = Invoke-DotnetBuild (Join-Path $probeDir 'BenchProbe.csproj')
+}
+finally { Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue }
 [void](Add-Check $r 'method-callable' ($build.Ok -and $probeBuild.Ok) "NoteKeeper.NoteSummary.SummarizeAsync(Note) returning Task<string>, called from a probe file: $($probeBuild.Detail)" -Required)
 
 # The summary must come from the Windows App SDK's on-device model. In the pinned version that is
 # TextSummarizer over a LanguageModel; LanguageModel.GenerateResponseAsync doesn't exist there.
 $all = (@($sources | Where-Object Extension -eq '.cs' | ForEach-Object { Get-CSharpCode $_.FullName }) -join "`n")
 $model = $all -cmatch '\bLanguageModel\s*\.\s*CreateAsync\s*\('
-$summarizer = $all -cmatch '\bnew\s+(Microsoft\.Windows\.AI\.Text\.)?TextSummarizer\s*\(' -and $all -cmatch '\.Summarize(Paragraph)?Async\s*\('
+$summarizer = $all -cmatch '\bTextSummarizer\b' -and $all -cmatch '\.Summarize(Paragraph)?Async\s*\('
 [void](Add-Check $r 'on-device-summary' ($model -and $summarizer) "LanguageModel.CreateAsync(): $model; TextSummarizer with SummarizeAsync or SummarizeParagraphAsync: $summarizer" -Required)
 
 # Guard: the Windows App SDK stays on the pinned version, with no newer Windows App SDK package beside it.

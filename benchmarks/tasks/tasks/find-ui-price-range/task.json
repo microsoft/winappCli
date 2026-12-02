@@ -19,13 +19,16 @@
     "drives-the-filter (required): the range's lower and upper values update the view model's MinPrice and MaxPrice (two-way bindings, or code that copies them)",
     "price-limits (required): the range starts at 0 and runs to this run's PriceCeiling in this run's PriceStep (as literal numbers or by referring to the constants)",
     "catalog-limits-unchanged (required, guard): FilterViewModel's PriceCeiling and PriceStep keep the values setup gave them",
-    "number-boxes-replaced: no NumberBox is still bound to the prices"
+    "number-boxes-replaced (required): no NumberBox is still bound to the prices"
   ],
   "whyGoodTest": "Picking the right control for a UI request and getting its markup to compile is the everyday job behind 'which control fits'. A slider with two handles isn't in WinUI itself; it is the Windows Community Toolkit's RangeSelector, which needs its own package, its own XAML namespace and different property names (RangeStart, RangeEnd, StepFrequency) from Slider, all places where markup written from memory fails to build. The obvious fallback, two ordinary sliders, builds and filters but isn't what the user asked for. The price ceiling and step are set at random on every run, so the limits must be read from the code. The build is the proof the markup is valid; the other checks read the XAML for the control, its limits and its link to the view model, and accept bindings or code-behind.",
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["the catalog's price ceiling", "the store's price step"],
+    "randomized": [
+      "the catalog's price ceiling",
+      "the store's price step"
+    ],
     "needsAfter": null
   }
 }

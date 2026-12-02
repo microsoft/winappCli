@@ -13,7 +13,7 @@ $paths = @(
 $found = $false
 foreach ($p in $paths) {
     foreach ($node in $p.expand) { winapp ui invoke $node -a $app --type TreeItem --action expand 2>&1 | Out-Null }
-    winapp ui invoke $p.leaf -a $app --root $p.root --type TreeItem --action select 2>&1 | Out-Null
+    winapp ui invoke $p.leaf -a $app --type TreeItem --action select 2>&1 | Out-Null
     winapp ui wait-for ArchiveKeepDays -a $app --timeout 2000 2>&1 | Out-Null
     if ($LASTEXITCODE -eq 0) { $found = $true; break }
 }
@@ -21,7 +21,7 @@ if (-not $found) { throw 'Could not find the archive retention page' }
 
 winapp ui set-value ArchiveKeepDays 45 -a $app 2>&1 | Write-Host
 winapp ui invoke ArchiveOnExpiry -a $app --action expand 2>&1 | Write-Host
-winapp ui invoke 'Delete permanently' -a $app --action select 2>&1 | Write-Host
+winapp ui invoke 'Delete permanently' -a $app --type ListItem --action select 2>&1 | Write-Host
 winapp ui invoke ArchiveOnExpiry -a $app --action collapse 2>&1 | Out-Null
 winapp ui invoke ApplyButton -a $app 2>&1 | Write-Host
 Start-Sleep -Seconds 1

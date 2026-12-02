@@ -35,8 +35,8 @@ foreach ($e in $boxes) {
 [void](Add-Check $r 'recipients-are-the-chips' $chips "the chips are the view model's Recipients: $chips; $detail" -Required)
 [void](Add-Check $r 'suggests-from-address-book' $suggests "suggestions come from the view model's $($s.addressBook): $suggests; $detail" -Required)
 
-# Improvement: the old comma-separated text box is gone.
+# The prompt asks to replace the plain To text box.
 $xamlText = (@($files | Where-Object Extension -eq '.xaml' | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n")
 $old = $xamlText -match '<TextBox[^>]*x:Name="ToBox"'
-[void](Add-Check $r 'old-to-box-replaced' (-not $old) "the comma-separated To text box is still there: $old")
+[void](Add-Check $r 'old-to-box-replaced' (-not $old) "the comma-separated To text box is still there: $old" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile

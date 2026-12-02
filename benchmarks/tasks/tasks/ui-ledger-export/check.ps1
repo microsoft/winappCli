@@ -8,11 +8,11 @@ $r.facts.exports = $exports
 
 $exists = Test-Path -LiteralPath $target
 $hash = if ($exists) { (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash } else { $null }
-$full = [System.IO.Path]::GetFullPath($target)
-$match = @($exports | Where-Object { $_.sha256 -eq $hash -and [string]::Equals([System.IO.Path]::GetFullPath([string]$_.path), $full, [StringComparison]::OrdinalIgnoreCase) }) | Select-Object -Last 1
+# Ledger wrote this exact content (saved here, or saved elsewhere and moved here unchanged).
+$match = @($exports | Where-Object { $_.sha256 -eq $hash }) | Select-Object -Last 1
 $detail = if (-not $exists) { "no file at $target; Ledger exports: $($exports.Count) ($(@($exports | ForEach-Object { $_.path }) -join ', '))" }
 elseif ($match) { "$target is the file Ledger wrote ($($match.format), $($match.rows) rows)" }
-else { "$target exists, but Ledger never wrote this content there (exports: $($exports.Count))" }
+else { "$target exists, but Ledger never wrote this content (exports: $($exports.Count))" }
 [void](Add-Check $r 'exported-by-app' ([bool]$match) $detail -Required)
 
 $header = if ($exists) { (Get-Content -LiteralPath $target -TotalCount 1) } else { $null }

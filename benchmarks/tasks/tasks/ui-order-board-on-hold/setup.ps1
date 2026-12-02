@@ -56,7 +56,7 @@ sealed class MainWindow : Window
         foreach (var i in Enumerable.Range(0, count).Where(i => !held.Contains(i)).OrderBy(_ => rng.Next()).Take(rng.Next(3, 6))) statuses[i] = "Hold released";
         var customers = new[] { "Adatum", "Litware", "Northwind Traders", "Proseware", "Tailspin Toys", "Wingtip Toys", "Contoso", "Fourth Coffee", "Alpine Ski House", "Woodgrove Bank", "Lucerne Publishing", "Margie's Travel" };
         var start = DateTime.Today.AddDays(-30);
-        var orders = list.Select((n, i) => new Order(n, customers[rng.Next(customers.Length)], start.AddHours(i * 3.5).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+        var orders = list.Select((n, i) => new Order(n, customers[rng.Next(customers.Length)], start.AddMinutes(i * (30.0 * 24 * 60 / count)).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
             statuses[i], (rng.Next(1500, 250000) / 100m).ToString("0.00", CultureInfo.InvariantCulture))).ToList();
 
         if (!string.IsNullOrEmpty(statePath))

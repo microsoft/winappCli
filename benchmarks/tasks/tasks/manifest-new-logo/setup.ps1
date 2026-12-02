@@ -8,9 +8,12 @@ $version = "$(Get-Random -Minimum 1 -Maximum 4).$(Get-Random -Minimum 0 -Maximum
 $publisher = 'CN=Fabrikam Clock Team, O=Fabrikam Inc, C=US'
 $layout = New-SimpleAppLayout -Path (Join-Path $Workspace 'layout') -ManifestText (New-PackageManifestText -Name 'Fabrikam.Clock' -Publisher $publisher -Version $version -DisplayName 'Fabrikam Clock')
 
-# Two saturated colors far apart from each other and from the old icons' steel blue.
-$palette = @(@(200, 40, 60), @(230, 120, 20), @(40, 150, 70), @(130, 50, 170), @(20, 120, 130), @(190, 30, 130))
-$main, $light = Get-RandomPick -From (0..($palette.Count - 1) | ForEach-Object { "$_" }) -Count 2
+# Two saturated colors far apart from each other (over 150 apart in RGB) and from the old icons' steel blue.
+$palette = @(@(210, 30, 40), @(240, 150, 0), @(20, 150, 50), @(120, 30, 180), @(0, 110, 120), @(30, 30, 30))
+$dist = { param($a, $b) [Math]::Sqrt([Math]::Pow($a[0] - $b[0], 2) + [Math]::Pow($a[1] - $b[1], 2) + [Math]::Pow($a[2] - $b[2], 2)) }
+do {
+    $main, $light = Get-RandomPick -From (0..($palette.Count - 1) | ForEach-Object { "$_" }) -Count 2
+} while ((& $dist $palette[[int]$main] $palette[[int]$light]) -lt 150)
 $colors = @{ main = $palette[[int]$main]; light = $palette[[int]$light] }
 function New-Logo([string]$Path, [int[]]$Rgb) {
     $bmp = [System.Drawing.Bitmap]::new(1024, 1024)

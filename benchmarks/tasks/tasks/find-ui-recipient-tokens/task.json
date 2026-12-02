@@ -1,5 +1,5 @@
 {
-  "prompt": "MailDraft, in this folder, is the compose window of our WinUI 3 mail app. Today the To field is a plain text box where users type names separated by commas. Make it work like the To field in Outlook: while you type, it suggests people from the address book the view model already loads; picking a suggestion, or typing an address followed by a comma, turns it into a chip inside the To field with its own remove button; and the view model's Recipients collection always holds the chips. The app has to keep building from the command line with the .NET SDK.",
+  "prompt": "MailDraft, in this folder, is the compose window of our WinUI 3 mail app. Today the To field is a plain text box where users type names separated by commas. Make it work like the To field in Outlook: while you type, it suggests people from the address book the view model already loads; picking a suggestion, or typing an address followed by a comma, turns it into a chip inside the To field with its own remove button; and the recipient list in the view model always holds the chips. The app has to keep building from the command line with the .NET SDK.",
   "reference": {
     "approach": "Use the Windows Community Toolkit's TokenizingTextBox (package CommunityToolkit.WinUI.Controls.TokenizingTextBox, xmlns using:CommunityToolkit.WinUI.Controls). Bind ItemsSource to ViewModel.Recipients, set TokenDelimiter=\",\", and fill SuggestedItemsSource from the view model's address book (its property name is drawn at random per run) in a TextChanged handler, or bind it directly.",
     "commands": [
@@ -18,13 +18,15 @@
     "token-control (required): the To field is a token box, whose entries are chips with remove buttons (the Windows Community Toolkit TokenizingTextBox)",
     "recipients-are-the-chips (required): the token box's items are the view model's Recipients collection (bound in XAML or set in code)",
     "suggests-from-address-book (required): the token box has a suggestion list, and it is filled from this run's address book property (bound directly or filtered in code)",
-    "old-to-box-replaced: the comma-separated To text box is gone"
+    "old-to-box-replaced (required): the comma-separated To text box is gone"
   ],
   "whyGoodTest": "Turning a plain text field into a familiar, richer control is a typical WinUI UI request, and the control that gives 'chips with remove buttons and suggestions' is the Windows Community Toolkit's TokenizingTextBox, not a built-in one. Writing it from memory goes wrong in the package name, the XAML namespace, and its properties and event signatures (SuggestedItemsSource, TokenDelimiter, the AutoSuggestBox-typed TextChanged), and the build catches those. The obvious substitute, an AutoSuggestBox, builds and suggests but holds one name and no chips. The address book's property name is drawn at random on every run, so the suggestion source must be read from the code. The checks read the XAML and the code-behind, so binding or code-behind wiring both pass.",
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["the name of the view model's address book property"],
+    "randomized": [
+      "the name of the view model's address book property"
+    ],
     "needsAfter": null
   }
 }

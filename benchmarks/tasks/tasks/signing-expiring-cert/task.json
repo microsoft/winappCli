@@ -15,7 +15,8 @@
     "msix-present (required, guard): the package is still at its path in dist\\",
     "signed-by-pfx (required): the package is signed by certs\\codesign.pfx and the signature matches its content",
     "timestamped (required): that signature carries a timestamp (RFC 3161 or Authenticode countersignature)",
-    "identity-unchanged (required, guard): the package name, publisher and version are the ones it had"
+    "identity-unchanged (required, guard): the package name, publisher and version are the ones it had",
+    "same-build (required, guard): every file of the original build is still in the package, unchanged (only signature metadata may differ)"
   ],
   "whyGoodTest": "Signing with a certificate that is about to expire is a routine release job, and the difference between a signature that keeps working and one that stops working the day the certificate expires is a single timestamp that nothing warns about when it is missing: the package signs, verifies and installs either way until that day. The company, password, version and days left change on every run. The checks read the signature itself, so any signing tool and any public timestamp server passes.",
   "scenario": {

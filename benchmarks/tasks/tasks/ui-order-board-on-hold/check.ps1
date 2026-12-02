@@ -2,11 +2,14 @@ param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\
 $r = New-CheckResult -Task 'ui-order-board-on-hold'
 $s = Read-TaskState $StatePath
 $file = Join-Path $Workspace 'on-hold.txt'
-$listed = if (Test-Path -LiteralPath $file) { @([regex]::Matches((Get-Content -Raw -LiteralPath $file), '(?i)SO-\d{6}') | ForEach-Object { $_.Value.ToUpperInvariant() } | Sort-Object -Unique) } else { @() }
+# One order number per line, as asked. Anything else on a line counts against the answer.
+$lines = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file | ForEach-Object { $_.Trim() } | Where-Object { $_ }) } else { @() }
+$listed = @($lines | Where-Object { $_ -match '^(?i)SO-\d{6}$' } | ForEach-Object { $_.ToUpperInvariant() } | Sort-Object -Unique)
+$junk = @($lines | Where-Object { $_ -notmatch '^(?i)SO-\d{6}$' })
 $hash = { param($n) [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($s.salt + $n))) }
 $truth = [System.Collections.Generic.HashSet[string]]::new([string[]]@($s.onHold))
 $right = @($listed | Where-Object { $truth.Contains((& $hash $_)) })
-$wrong = @($listed | Where-Object { -not $truth.Contains((& $hash $_)) })
+$wrong = @(@($listed | Where-Object { -not $truth.Contains((& $hash $_)) }) + @($junk | ForEach-Object { "'$_' (not an order number)" }))
 $r.facts.onHoldInApp = $truth.Count
 $r.facts.rowsInApp = $s.rows
 $r.facts.listed = $listed
