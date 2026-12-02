@@ -36,6 +36,10 @@ Describe 'run.ps1 (dev run, fake runner)' {
         ($t | Where-Object planRow -eq 4).attempt | Should -Be 1
         Test-Path (Join-Path $h 'out\dev-t-shard-1-of-1.zip') | Should -BeTrue
         (Get-Content -Raw (Join-Path $h 'runs\dev-t\shard-1\shard-manifest.json') | ConvertFrom-Json).verdict | Should -Be 'complete'
+        $timing = (Get-Content -Raw (Join-Path $h 'runs\dev-t\shard-1\shard-manifest.json') | ConvertFrom-Json).timing
+        $timing.starts | Should -Be 1
+        $timing.trialsMinutes | Should -BeGreaterOrEqual 0
+        $timing.minutesPerTrial | Should -Not -BeNullOrEmpty
         & $Pwsh -NoProfile -File $Validate -Path (Join-Path $h 'runs\dev-t\shard-1\trials') | Out-Null
         $LASTEXITCODE | Should -Be 0
     }

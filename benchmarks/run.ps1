@@ -48,6 +48,7 @@ Import-Module (Join-Path $PSScriptRoot 'runner\lib\BoxProbe.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'runner\lib\TrackRunners.psm1') -Force
 # Trials start from a fresh sign-in's environment, never the starting shell's (an agent shell carries its own git,
 # GitHub tokens and Copilot feature flags).
+$script:phaseMark = Get-Date
 $inheritedRemoved = @(Reset-RunEnvironment)
 $devBoxModule = Join-Path $PSScriptRoot 'runner\lib\DevBox.psm1'
 $haveDevBox = Test-Path $devBoxModule
@@ -162,7 +163,15 @@ if ($PlanOnly) {
 New-Item -ItemType Directory -Force $runDir, (Join-Path $runDir 'trials'), (Join-Path $runDir 'attempts'), (Join-Path $runDir 'logs') | Out-Null
 if (-not (Test-Path $planPath)) { $plan | ConvertTo-Json -Depth 8 | Set-Content $planPath -Encoding utf8NoBOM }
 $interventions = Join-Path $runDir 'interventions.log'
-function Add-Intervention([string]$Text) { Add-Content $interventions "$((Get-Date).ToUniversalTime().ToString('o'))  $Text"; Write-Line $Text Yellow }
+$timingsPath = Join-Path $runDir 'timings.json'
+function Add-PhaseTime([string]$Phase) {
+    # Each start of this shard adds one record per phase, so real durations build up run by run (see RUNBOOK.md).
+    $now = Get-Date
+    $all = @((Test-Path $timingsPath) ? @(Get-Content -Raw $timingsPath | ConvertFrom-Json) : @())
+    $all += [ordered]@{ phase = $Phase; startedAt = $script:phaseMark.ToUniversalTime().ToString('o'); seconds = [Math]::Round(($now - $script:phaseMark).TotalSeconds, 1) }
+    ConvertTo-Json -InputObject $all -Depth 4 | Set-Content $timingsPath -Encoding utf8NoBOM
+    $script:phaseMark = $now
+}function Add-Intervention([string]$Text) { Add-Content $interventions "$((Get-Date).ToUniversalTime().ToString('o'))  $Text"; Write-Line $Text Yellow }
 if (Test-Path (Join-Path $runDir 'stopped.json')) { Add-Intervention "Resumed after a stop: $((Get-Content -Raw (Join-Path $runDir 'stopped.json') | ConvertFrom-Json).reason)"; Remove-Item (Join-Path $runDir 'stopped.json') }
 
 
@@ -278,6 +287,7 @@ foreach ($pin in @('copilotCli')) {
     if ($want -and $fingerprint.$pin -ne $want) { & $refuse "$pin is $($fingerprint.$pin); runner-profile.json pins $want." }
 }
 
+Add-PhaseTime 'setup'
 # --- Preflight -----------------------------------------------------------------------------------------------
 $expectedFinish = (Get-Date).AddMinutes(1.3 * (($mine | ForEach-Object { $_.expectedMinutes } | Measure-Object -Sum).Sum))
 if (-not $SkipPreflight) {
@@ -312,6 +322,7 @@ if (-not $SkipPreflight) {
     }
 }
 Exit-IfRefused
+Add-PhaseTime 'preflight'
 if ($PreflightOnly) {
     Write-Line "Preflight passed for $runId shard $shardNo$($SkipPreflight ? ' (checks skipped)' : ''). Nothing ran; start the same command without -PreflightOnly to run it." Green
     exit 0
@@ -514,6 +525,7 @@ foreach ($row in $mine) {
     }
 }
 
+Add-PhaseTime 'trials'
 # --- Validate this shard and package it ----------------------------------------------------------------------
 $trialFiles = @(Get-ChildItem (Join-Path $runDir 'trials') -Recurse -Filter *.json -File)
 $trialsRead = @($trialFiles | ForEach-Object { Get-Content -Raw $_.FullName | ConvertFrom-Json })
@@ -523,7 +535,8 @@ $verdict = Test-RunCompleteness -Plan $shardPlan -Trials $trialsRead -Policy $co
 $deskSamples = @(Get-ChildItem (Join-Path $runDir 'attempts') -Recurse -Filter desktop-samples.json -File -ErrorAction SilentlyContinue | ForEach-Object { @(Get-Content -Raw $_.FullName | ConvertFrom-Json) })
 $deskIdle = @($deskSamples | ForEach-Object { $_.idleSeconds } | Where-Object { $null -ne $_ })
 $desktop = [ordered]@{ samples = $deskSamples.Count; lockedSamples = @($deskSamples | Where-Object locked).Count; maxIdleSeconds = ($deskIdle ? ($deskIdle | Measure-Object -Maximum).Maximum : $null); idleLockMinutes = ($managedPolicy ? $managedPolicy.idleLockMinutes : $null); restarts = @(Get-Content $interventions -ErrorAction SilentlyContinue | Where-Object { $_ -match 'The box restarted' }).Count }
-$manifest = [ordered]@{ desktop = $desktop; runId = $runId; release = $releaseName; mode = $mode; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
+$timing = Get-PhaseSummary -Timings @((Test-Path $timingsPath) ? @(Get-Content -Raw $timingsPath | ConvertFrom-Json) : @()) -Interventions @(Get-Content $interventions -ErrorAction SilentlyContinue) -TrialsDone $trialsRead.Count
+$manifest = [ordered]@{ timing = $timing; desktop = $desktop;  runId = $runId; release = $releaseName; mode = $mode; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
 $manifest | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'shard-manifest.json') -Encoding utf8NoBOM
 & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'validate-results.ps1') -Path (Join-Path $runDir 'trials') *> (Join-Path $runDir 'logs\validate.log')
 $schemaOk = $LASTEXITCODE -eq 0
@@ -533,7 +546,7 @@ $stage = Join-Path $runDir 'package'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item (Join-Path $runDir 'trials') $stage -Recurse
-foreach ($f in 'plan.json', 'shard-manifest.json', 'preflight.json', 'interventions.log') { if (Test-Path (Join-Path $runDir $f)) { Copy-Item (Join-Path $runDir $f) $stage } }
+foreach ($f in 'plan.json', 'shard-manifest.json', 'preflight.json', 'interventions.log', 'timings.json') { if (Test-Path (Join-Path $runDir $f)) { Copy-Item (Join-Path $runDir $f) $stage } }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
 if ($box -and $box.PSObject.Properties['controlDir'] -and $box.controlDir -and (Test-Path $box.controlDir)) {
     $outbox = Join-Path $box.controlDir 'outbox'; New-Item -ItemType Directory -Force $outbox | Out-Null

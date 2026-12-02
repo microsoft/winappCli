@@ -307,5 +307,27 @@ function Test-RunCompleteness {
         return ($json -join "`n") | ConvertFrom-Json -AsHashtable
     } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
-Export-ModuleMember -Function Get-StableHash, Get-Sha256Text, Get-TrialFileName, Get-RowKey, New-RunPlan, Get-CheckCategory, ConvertTo-TrialV2,
+function Get-PhaseSummary {
+    <#
+      How long a shard took, from the phase times run.ps1 records at each start (timings.json) and the pauses in
+      interventions.log. Minutes are summed over every start, so a resumed run counts each phase once per start.
+      minutesPerTrial leaves out paused time, so it estimates future runs on a box that doesn't pause.
+    #>
+    param([AllowEmptyCollection()][object[]]$Timings = @(), [AllowEmptyCollection()][string[]]$Interventions = @(), [int]$TrialsDone, [datetime]$Now = (Get-Date))
+    $min = { param($phase) [Math]::Round(((@($Timings | Where-Object { $_.phase -eq $phase } | ForEach-Object { [double]$_.seconds }) | Measure-Object -Sum).Sum) / 60, 1) }
+    $paused = [Math]::Round(((@($Interventions | ForEach-Object { if ($_ -match 'Resumed after (\d+) min paused') { [int]$Matches[1] } }) | Measure-Object -Sum).Sum), 1)
+    $first = @($Timings | ForEach-Object { [datetime]::Parse($_.startedAt).ToUniversalTime() } | Sort-Object | Select-Object -First 1)
+    $trials = & $min 'trials'
+    return [ordered]@{
+        starts           = @($Timings | Where-Object { $_.phase -eq 'setup' }).Count
+        firstStartedAt   = $first ? $first[0].ToString('o') : $null
+        wallMinutes      = $first ? [Math]::Round(($Now.ToUniversalTime() - $first[0]).TotalMinutes, 1) : $null
+        setupMinutes     = & $min 'setup'
+        preflightMinutes = & $min 'preflight'
+        trialsMinutes    = $trials
+        pausedMinutes    = $paused
+        minutesPerTrial  = $TrialsDone -gt 0 ? [Math]::Round(([Math]::Max(0, $trials - $paused)) / $TrialsDone, 2) : $null
+    }
+}
+Export-ModuleMember -Function Get-PhaseSummary, Get-StableHash, Get-Sha256Text, Get-TrialFileName, Get-RowKey, New-RunPlan, Get-CheckCategory, ConvertTo-TrialV2,
 Get-HarnessErrorReason, Get-RetryDecision, Test-RunHealth, Test-RunCompleteness

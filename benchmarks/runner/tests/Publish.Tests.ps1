@@ -124,6 +124,9 @@ Describe 'collect.ps1' {
         $m.verdict | Should -Be 'complete'
         $m.planned | Should -Be 16
         @($m.shards).Count | Should -Be 2
+        # How long the run took builds up from every run (RUNBOOK.md, Expected durations).
+        $m.timing.runWallHours | Should -Not -BeNullOrEmpty
+        @($m.shards | ForEach-Object { $_.timing.minutesPerTrial }).Count | Should -Be 2
     }
 
     It 'refuses when a box''s zip is missing' {

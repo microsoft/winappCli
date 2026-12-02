@@ -16,6 +16,7 @@ pwsh benchmarks\validate-results.ps1 -Path <folder>
 releases\v0.8.0\
   plan.json            every planned trial; planHash identifies the plan
   manifest.json        complete or incomplete, with the counts below, per box
+                       and timing: when the run started and finished, and per box the minutes spent in setup, preflight, trials and paused, and minutes per trial
   index.json           one row per trial
   interventions.log    every pause, resume, restart and manual step, with time and reason
   trials\app-builds\calc__cli-plus-skills__claude-sonnet-5.5__2.json

@@ -223,3 +223,22 @@ Describe 'Test-RunCompleteness' {
         }
     }
 }
+
+Describe 'Get-PhaseSummary' {
+    It 'sums each phase over every start and leaves paused time out of the per-trial estimate' {
+        $t = @(
+            [pscustomobject]@{ phase = 'setup'; startedAt = '2026-12-01T10:00:00Z'; seconds = 120 }
+            [pscustomobject]@{ phase = 'preflight'; startedAt = '2026-12-01T10:02:00Z'; seconds = 60 }
+            [pscustomobject]@{ phase = 'trials'; startedAt = '2026-12-01T10:03:00Z'; seconds = 3600 }
+            [pscustomobject]@{ phase = 'setup'; startedAt = '2026-12-01T12:00:00Z'; seconds = 60 }
+            [pscustomobject]@{ phase = 'trials'; startedAt = '2026-12-01T12:01:00Z'; seconds = 1800 })
+        $log = @('2026-12-01T10:30:00Z  Resumed after 20 min paused.', '2026-12-01T12:10:00Z  Row 3 attempt 1: harness error')
+        $s = Get-PhaseSummary -Timings $t -Interventions $log -TrialsDone 14 -Now ([datetime]'2026-12-01T13:00:00Z')
+        $s.starts | Should -Be 2
+        $s.setupMinutes | Should -Be 3
+        $s.trialsMinutes | Should -Be 90
+        $s.pausedMinutes | Should -Be 20
+        $s.minutesPerTrial | Should -Be 5
+        $s.wallMinutes | Should -Be 180
+    }
+}

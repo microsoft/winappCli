@@ -24,6 +24,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$collectStarted = Get-Date
 $runId = $Dev ? "dev-$Label" : $Release
 if (-not $From) {
     $boxPath = Join-Path $BenchHome 'box.json'
@@ -97,10 +98,20 @@ $manifest = [ordered]@{
     methodVersion = $plan.methodVersion
     collectedAt   = (Get-Date).ToUniversalTime().ToString('o')
     interventions = @($log).Count
-    shards        = @($shards | ForEach-Object { [ordered]@{ shard = $_.Shard; box = $_.Manifest ? $_.Manifest.box : $null; verdict = $_.Manifest ? $_.Manifest.verdict : $null
+    shards        = @($shards | ForEach-Object { [ordered]@{ shard = $_.Shard; box = $_.Manifest ? $_.Manifest.box : $null; verdict = $_.Manifest ? $_.Manifest.verdict : $null; timing = ($_.Manifest -and $_.Manifest.PSObject.Properties['timing']) ? $_.Manifest.timing : $null
                 machine = $_.Preflight ? $_.Preflight.machine : $null; preflightWarnings = $_.Preflight ? @($_.Preflight.warnings) : @() } })
 }
 foreach ($k in $verdict.Keys) { $manifest[$k] = $verdict[$k] }
+# How long the whole run took: from the first box's first start to the last box's finish. The slowest box sets it.
+$shardTimes = @($shards | Where-Object { $_.Manifest -and $_.Manifest.PSObject.Properties['timing'] -and $_.Manifest.timing.firstStartedAt })
+$runStart = @($shardTimes | ForEach-Object { [datetime]::Parse($_.Manifest.timing.firstStartedAt).ToUniversalTime() } | Sort-Object | Select-Object -First 1)
+$runEnd = @($shards | Where-Object { $_.Manifest -and $_.Manifest.PSObject.Properties['finishedAt'] } | ForEach-Object { [datetime]::Parse($_.Manifest.finishedAt).ToUniversalTime() } | Sort-Object | Select-Object -Last 1)
+$manifest.timing = [ordered]@{
+    runStartedAt   = $runStart ? $runStart[0].ToString('o') : $null
+    runFinishedAt  = $runEnd ? $runEnd[0].ToString('o') : $null
+    runWallHours   = ($runStart -and $runEnd) ? [Math]::Round(($runEnd[0] - $runStart[0]).TotalHours, 2) : $null
+    collectSeconds = [Math]::Round(((Get-Date) - $collectStarted).TotalSeconds, 1)
+}
 $manifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $dest 'manifest.json') -Encoding utf8NoBOM
 Remove-Item $work -Recurse -Force
 
