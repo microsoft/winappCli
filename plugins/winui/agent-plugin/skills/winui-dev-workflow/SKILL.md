@@ -52,6 +52,16 @@ winapp run . --aot -c Release --arch <x64|arm64> -p PublishAot=true --detach --j
 ```
 Fix IL/CsWinRT warnings rather than suppressing them. See `winui-packaging`'s `references/sourcegen-patterns.md`.
 
+### Run Unpackaged (Opt-In Only)
+
+**Packaged is the default.** Run unpackaged only when the user explicitly asks, including for a debugging experiment, never as a silent launch workaround.
+
+Set `<WindowsPackageType>None</WindowsPackageType>` in the `.csproj`, keep `Package.appxmanifest`, then run attached as in **Diagnosing Crashes**:
+```powershell
+winapp run .\MyApp.csproj --debug-output
+```
+APIs that need package identity can fail at startup; see `0x80073D54` below. After debugging, restore the original packaging setting and verify the packaged run.
+
 ### Diagnosing Crashes
 
 Run attached with `--debug-output` and **invoke it with `mode: "async"`**, then read the same shell. On a WinUI crash, stowed-exception triage surfaces the real XAML error behind an opaque `0x8000FFFF` / `E_FAIL`; add `--symbols` for richer native frames. The first crash downloads debugger components; set `WINAPP_DBGTOOLS_DIR` to an existing *Debugging Tools for Windows* install when offline. `--debug-output` cannot combine with `--json` or `--no-launch`.
@@ -68,6 +78,7 @@ Run attached with `--debug-output` and **invoke it with `mode: "async"`**, then 
 | Dynamic bound value does not update | Check effective mode, including inherited `x:DefaultBindMode`; use `OneWay`/`TwoWay` and change notifications where needed |
 | App silently exits | Use project-mode `winapp run`; don't bypass packaged activation by running the .exe directly |
 | App crashes with opaque `0x8000FFFF` / `E_FAIL` | See **Diagnosing Crashes** |
+| `0x80073D54` / "The process has no package identity" | An API that needs package identity (for example `Windows.Storage.ApplicationData.Current`) ran unpackaged; adapt that code for unpackaged use or restore packaged mode |
 | XAML compiler crashes silently | Remove any `PresentationCore.dll` / `System.Windows` references |
 | MSB3073 / `XamlCompiler.exe ... exited with code 1`, no `.xaml` named | Old WindowsAppSDK XAML-compiler bug — update `Microsoft.WindowsAppSDK` NuGet to latest (≥ 2.1.3, or ≥ 1.8 on the 1.x line) |
 | 0x80073CF6 package install failed | Check the manifest publisher and Developer Mode; apps from `winapp new` need no separate `winapp init` |
@@ -89,7 +100,7 @@ If WinApp CLI is missing or older than 0.7, install or upgrade it using `winui-s
 ### Critical Rules
 
 - Keep **packaged** as the default and use project-mode `winapp run` for activation.
-- Only for an **explicitly requested unpackaged/debug experiment**, set `WindowsPackageType=None`; package-identity-dependent APIs may fail and runtime requirements still apply. Do not use this as a silent launch workaround. Preserve the manifest and restore the original packaged setting after the experiment.
+- Switch to unpackaged only through **Run Unpackaged (Opt-In Only)**.
 - Do not delete `Package.appxmanifest`.
 - ❌ NEVER use `AnyCPU` — always x64 or ARM64
 

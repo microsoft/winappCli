@@ -446,6 +446,23 @@ internal static class Program
                 return InvokeWithHelpPointerAsync(parsedArgs);
             }
 
+            // A local run or ui command on a desktop the user cannot see is legal but surprising:
+            // the app it launches, or the windows it looks for, are on that hidden desktop. Said on
+            // standard error, so --json output on standard output stays unchanged. `ui --json`
+            // promises machine-readable standard error (error envelopes, record events), so a plain
+            // line is printed there only for `run`, whose --json standard error already carries
+            // build output.
+            var isUiCommand = IsUiDescendant(parsedArgs);
+            if (ExecutionTargetSelection.IsCommandInvocation(parsedArgs) &&
+                (parsedArgs.CommandResult.Command is RunCommand || isUiCommand) &&
+                !targetsSandbox &&
+                !(effectiveJson && isUiCommand) &&
+                !parsedArgs.GetValue(WinAppRootCommand.QuietOption) &&
+                UserDesktop.HiddenDesktopWarning(uiCommand: isUiCommand) is { } hiddenDesktopWarning)
+            {
+                Console.Error.WriteLine(hiddenDesktopWarning);
+            }
+
             return InvokeCommandAsync();
 
             async Task<int> InvokeCommandAsync()
