@@ -235,8 +235,11 @@ internal static class Rebuild
                 found.Add(node.GetType());
                 if (owner is null)
                 {
-                    restart ??= $"{node.GetType().Name} is shown outside a page in a Frame, so winapp can't rebuild it while the app runs; " +
-                        "it takes effect when the app restarts (put it in a Page to keep edits live)";
+                    restart ??= node is Page
+                        ? $"{node.GetType().Name} is {(LiveWindows().Any(w => ReferenceEquals(w.Content, node)) ? "the window's content" : "a page")}, not in a Frame, " +
+                            "so its changes take effect when the app restarts (show it in a Frame to keep edits live)"
+                        : $"{node.GetType().Name} is shown outside a page in a Frame, so winapp can't rebuild it while the app runs; " +
+                            "it takes effect when the app restarts (put it in a Page to keep edits live)";
                 }
                 else if (!marked.Any(m => ReferenceEquals(m.Page, owner)))
                 {
