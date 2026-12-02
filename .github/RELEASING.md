@@ -59,10 +59,10 @@ The checklist issue lists each step. The rest of this page explains the tooling.
   .\scripts\generate-release-notes.ps1 -SkipAI -OutputPath "$env:TEMP\notes.md"
   ```
 
-- **Blog post (major and minor releases).** Choose the headline features, then draft
-  the post as a draft PR in the team's
-  [wpd-devrel](https://github.com/gim-home/wpd-devrel) repo (needs a Microsoft GitHub
-  account) so reviewers can comment line by line. Include demo videos or GIFs for key
+- **Blog post (major and minor releases).** Choose the headline features, then open
+  the post as a draft PR in this repo (`blog/v<VERSION>/post.md`) so reviewers can
+  comment line by line. Close the PR without merging once the post is published.
+  Include demo videos or GIFs for key
   features, give every image rounded corners, and build the header image from
   [`skills/release/assets/blog-header.html`](skills/release/assets/blog-header.html).
   Get it reviewed (team, product marketing, and legal and PR review if needed), then

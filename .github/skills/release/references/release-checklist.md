@@ -26,10 +26,7 @@ Items marked **(major/minor)** are skipped for patch releases. Strike them throu
 
 - [ ] Release notes drafted and posted as a comment on this issue
 - [ ] Release notes reviewed by the team
-- [ ] **(major/minor)** Headline features for the blog post chosen
-- [ ] **(major/minor)** Blog post draft PR opened in wpd-devrel (link: )
-- [ ] **(major/minor)** Demo videos or GIFs and screenshots captured for each headline feature, all with rounded corners
-- [ ] **(major/minor)** Header image created from the release skill's template
+- [ ] **(major/minor)** Blog post draft PR opened (link: )
 - [ ] **(major/minor)** Blog post reviewed on the draft PR (team, product marketing, legal and PR review if needed)
 - [ ] **(major/minor)** Blog post finalized and scheduled for the release date
 

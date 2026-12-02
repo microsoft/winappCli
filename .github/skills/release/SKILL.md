@@ -73,10 +73,8 @@ curated notes are written before the release.
 
 ## 3. Draft the blog post (major and minor releases)
 
-The blog post is written and reviewed as a **draft PR in
-[gim-home/wpd-devrel](https://github.com/gim-home/wpd-devrel)**, the team's tool for
-consistent blog posts and videos, so reviewers can comment line by line. wpd-devrel is
-an internal repo that needs a Microsoft GitHub account. Past posts to match:
+The blog post is written and reviewed as a **draft PR in this repo**, so reviewers can
+comment line by line. Past posts to match:
 [#ifdef Windows](https://devblogs.microsoft.com/ifdef-windows/), especially
 [WinApp CLI v0.8](https://devblogs.microsoft.com/ifdef-windows/windows-app-development-cli-v0-8/),
 [v0.7.0](https://devblogs.microsoft.com/ifdef-windows/winappcli-v0-7-0-release-announcement/), and
@@ -92,24 +90,20 @@ reviewed release notes:
 - Which features get a demo video or GIF, and who records them.
 - Anything to leave out, such as experimental features not ready to promote.
 
-### Write it with wpd-devrel
+### Open the draft PR
 
-1. Check access. `gh` must be signed in to the Microsoft account (`<alias>_microsoft`).
-   A `GH_TOKEN` environment variable overrides `gh auth switch`, so clear it first:
+1. Create a branch `blog/v<VERSION>` from `main`. Put the post in
+   `blog/v<VERSION>/post.md` and its images in `blog/v<VERSION>/images/`. Don't put it
+   under `docs\`: every Markdown file there is published to MS Learn.
+2. Write the post (guidance below), capture the images, and create the header image.
+3. Open a draft PR titled `Blog: WinApp CLI v<VERSION>` and ask before pushing. The PR
+   is for review only: close it without merging once the post is published.
+4. Link the PR from the release issue and check the blog draft item.
 
-   ```powershell
-   Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
-   gh auth switch -u <alias>_microsoft
-   gh repo view gim-home/wpd-devrel --json name
-   ```
-
-   If that fails, stop and ask the developer for access. Don't draft the post elsewhere.
-2. Clone wpd-devrel outside this repo, run `npm ci`, and follow its `new-blog` and
-   `produce-blog` skills (`.agents/skills/`). Its `winapp-blog-post` skill sets the
-   structure, voice, names, and checks for WinApp CLI posts. It files a blog issue and
-   opens the draft PR.
-3. Link the wpd-devrel PR from the release issue and check the blog draft item.
-4. Switch `gh` back to the account you started with.
+For consistent visuals and video, the team's
+[gim-home/wpd-devrel](https://github.com/gim-home/wpd-devrel) tool (needs a Microsoft
+GitHub account) has a `winapp-blog-post` skill with the house voice and a
+`capture-assets` skill for recordings. Use them when `gh` can reach that repo.
 
 ### What every release post needs
 
@@ -147,8 +141,8 @@ $q = 'version=v<VERSION>&features=' + [uri]::EscapeDataString('First feature|Sec
 ```
 
 This writes a 1900x1028 PNG with transparent corners. View it to check that the
-features fit on three lines or fewer, then use it as `assets/cover.png` in the
-wpd-devrel post.
+features fit on three lines or fewer, then save it as
+`blog/v<VERSION>/images/header.png`.
 
 Publishing and scheduling the post are done by a human after the PR is approved.
 
