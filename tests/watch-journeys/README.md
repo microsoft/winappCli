@@ -78,7 +78,10 @@ to make the scoreboard green: change its expectation instead, and say why.
   a state in between doesn't count then: the step's outcome is where the last file leaves the app.
 - `"op": "key", "key": "ctrl+r"` presses Ctrl+R instead of saving a file. Its `edits`, if any, are saved the moment the
   rebuild prints `Built`, before the app is back.
-- Checks: `invoke`, `set-value`, `exists`, `absent`, `text-equals`, `text-contains`, `text-changes` (the text moves on
+- `"op": "ctrl-c"` presses Ctrl+C in winapp's console, then runs `winapp run --watch` again. It's `restart` when winapp
+  and the app both closed and the new session started; otherwise `stuck`, saying what was left running or why the
+  next run failed. The following steps run in the new session.
+- Checks: `invoke`, `set-value`, `exists`, `absent`, `text-equals`, `text-contains`, `text-stays` (the text is the same 2 s later, so nothing keeps rebuilding it), `text-changes` (the text moves on
   within 2 s, so the UI thread is alive), all through UI Automation by `x:Name` or visible text, `property-equals`
   (`"Property=Value"`, read through DevTools), and `xaml-text` (text anywhere in the XAML tree, through DevTools, for
   template content UI Automation may not expose). Checks run after every outcome but a crash: after a save that reached the

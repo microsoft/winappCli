@@ -80,6 +80,11 @@ function Test-UiCheck($Check, [int]$ProcessId) {
             $first = Invoke-Ui (@('get-value', $target) + $app); Start-Sleep -Seconds 2; $second = Invoke-Ui (@('get-value', $target) + $app)
             return [pscustomobject]@{ Ok = ($first.Ok -and $second.Ok -and $first.Output -ne $second.Output); Output = "'$($first.Output)' then '$($second.Output)'" }
         }
+        # The element's text holds still (nothing keeps rebuilding it).
+        'text-stays' {
+            $first = Invoke-Ui (@('get-value', $target) + $app); Start-Sleep -Seconds 2; $second = Invoke-Ui (@('get-value', $target) + $app)
+            return [pscustomobject]@{ Ok = ($first.Ok -and $second.Ok -and $first.Output -eq $second.Output); Output = "'$($first.Output)' then '$($second.Output)'" }
+        }
         'exists' { return Invoke-Ui (@('wait-for', $target) + $app + @('-t', '5000')) }
         'absent' { return Invoke-Ui (@('wait-for', $target, '--gone') + $app + @('-t', '5000')) }
         'text-equals' { return Invoke-Ui (@('wait-for', $target, '--value', $value) + $app + @('-t', '5000')) }
@@ -263,9 +268,30 @@ function Invoke-Journey([string]$Name) {
                 $null = Read-NewLines
             }
             $saveStart = Get-Date
+            $ctrlC = $null
             if ($step.op -eq 'key') {
                 if ($step.key -ne 'ctrl+r') { throw "Unknown key '$($step.key)'." }
                 $keys.WriteByte(0x12); $keys.Flush()
+            }
+            elseif ($step.op -eq 'ctrl-c') {
+                # Ctrl+C in winapp's console (from another process: attaching to it detaches this one's), then the
+                # developer's next 'winapp run --watch'. The following steps run in that new session.
+                $send = "Add-Type -Name C -Namespace W -MemberDefinition '[DllImport(`"kernel32.dll`")] public static extern bool FreeConsole(); [DllImport(`"kernel32.dll`")] public static extern bool AttachConsole(uint p); [DllImport(`"kernel32.dll`")] public static extern bool SetConsoleCtrlHandler(System.IntPtr h, bool a); [DllImport(`"kernel32.dll`")] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);'; " +
+                    "[W.C]::FreeConsole() | Out-Null; if ([W.C]::AttachConsole($($process.Id))) { [W.C]::SetConsoleCtrlHandler([IntPtr]::Zero, `$true) | Out-Null; [W.C]::GenerateConsoleCtrlEvent(0, 0) | Out-Null; Start-Sleep -Milliseconds 500 }"
+                $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($send))
+                Start-Process pwsh -ArgumentList '-NoProfile', '-EncodedCommand', $encoded -WindowStyle Hidden -Wait
+                $stopped = $process.WaitForExit(30000)
+                Start-Sleep -Seconds 5
+                $left = Get-AppPid
+                $log = Join-Path $dir "watch-$($step.id).log"; $script:offset = 0
+                $process = Start-Process cmd.exe -ArgumentList '/d', '/c', "`"`"$Winapp`" $($arguments -join ' ') > `"$log`" 2>&1`"" -WorkingDirectory $projectDir -PassThru -WindowStyle Hidden
+                $next = [System.Collections.Generic.List[string]]::new()
+                $deadline = (Get-Date).AddMinutes(10)
+                while ((Get-Date) -lt $deadline -and -not $process.HasExited -and -not ($next -match 'DevTools attached to the app \(PID')) { Start-Sleep -Milliseconds 500; foreach ($line in Read-NewLines) { $next.Add($line) } }
+                $ready = [bool]($next -match 'DevTools attached to the app \(PID')
+                $why = @(if (-not $stopped) { 'winapp kept running after Ctrl+C' }; if ($left) { "the app (PID $left) kept running after Ctrl+C" }
+                    if (-not $ready) { "the next run didn't start: $((@($next -match '\berror\b|failed') | Select-Object -First 1) -replace '^\s+', '')" })
+                $ctrlC = [pscustomobject]@{ Lines = $next; Result = [pscustomobject]@{ Outcome = $(if ($why) { 'stuck' } else { 'restart' }); Reason = ($(if ($why) { $why } else { 'stopped with Ctrl+C, then winapp run --watch started it again' }) -join '; '); Note = $false; Ready = $ready } }
             }
             else { Invoke-JourneyEdit -Root $src -Step $step }
             if ($step.designTimeBuild -eq 'during') { $designTime = Invoke-DesignTimeBuild -Background }
@@ -274,7 +300,8 @@ function Invoke-Journey([string]$Name) {
             $deadline = (Get-Date).AddSeconds($SaveTimeoutSeconds)
             $restartDeadline = $null
             $lastLine = Get-Date
-            while ($true) {
+            if ($ctrlC) { $result = $ctrlC.Result; $ctrlC.Lines | ForEach-Object { $lines.Add($_) } }
+            while (-not $ctrlC) {
                 Start-Sleep -Milliseconds 250
                 foreach ($line in Read-NewLines) { $lines.Add($line); $lastLine = Get-Date }
                 if ($step.designTimeBuild -eq 'afterBuild' -and -not $designTime -and ($lines -match '^✅ Built ')) { $designTime = Invoke-DesignTimeBuild -Background }

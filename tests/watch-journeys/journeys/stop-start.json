@@ -1,0 +1,28 @@
+{
+  "id": "stop-start",
+  "title": "Stop with Ctrl+C, then winapp run --watch again (unpackaged)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "steps": [
+    {
+      "id": "s1-ctrl-c-after-ready", "title": "Ctrl+C right after ready closes the app, and the next winapp run --watch starts cleanly",
+      "op": "ctrl-c",
+      "expect": { "v1": "restart", "today": "restart" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ],
+      "note": "T1-004: an unpackaged app stayed open after Ctrl+C, so the next run failed with MSB3027 (files in use)"
+    },
+    {
+      "id": "s2-csharp-in-the-new-session", "row": 28, "title": "C# edits are live in the new session",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "return \"hello-v1\";", "text": "return \"hello-v2\";",
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
+    },
+    {
+      "id": "s3-ctrl-c-after-an-edit", "title": "Ctrl+C after a live edit: the app closes, and the next run starts with the edit built in",
+      "op": "ctrl-c",
+      "expect": { "v1": "restart", "today": "restart" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
+    }
+  ]
+}
