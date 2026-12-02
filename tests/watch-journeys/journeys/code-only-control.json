@@ -1,0 +1,142 @@
+{
+  "id": "code-only-control",
+  "title": "A code-only custom control (no .xaml) used in XAML for the first time (row 16)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/Badges.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace TodoBench;",
+        "",
+        "public sealed partial class OldBadge : UserControl",
+        "{",
+        "    private string _label = \"\";",
+        "    public string Label { get => _label; set { _label = value; Content = new TextBlock { Text = $\"old {value}\" }; } }",
+        "}",
+        "",
+        "public sealed partial class NewBadge : UserControl",
+        "{",
+        "    private string _label = \"\";",
+        "    public string Label { get => _label; set { _label = value; Content = new TextBlock { Text = $\"new {value}\" }; } }",
+        "}",
+        "",
+        "public sealed partial class Tail : UserControl",
+        "{",
+        "    private string _value = \"\";",
+        "    public string Value { get => _value; set { _value = value; Content = new TextBlock { Text = $\"tail {value}\" }; } }",
+        "}"
+      ]
+    },
+    {
+      "file": "App/BadgePage.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<Page",
+        "    x:Class=\"TodoBench.BadgePage\"",
+        "    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"",
+        "    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"",
+        "    xmlns:local=\"using:TodoBench\">",
+        "    <StackPanel Padding=\"12\" Spacing=\"8\">",
+        "        <local:OldBadge Label=\"a\" />",
+        "        <local:Tail Value=\"b\" />",
+        "        <TextBlock x:Name=\"BadgeTitle\" Text=\"badge-v1\" />",
+        "        <Button x:Name=\"BadgeBack\" Content=\"Back\" Click=\"OnBack\" />",
+        "    </StackPanel>",
+        "</Page>"
+      ]
+    },
+    {
+      "file": "App/BadgePage.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml;",
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace TodoBench;",
+        "",
+        "public sealed partial class BadgePage : Page",
+        "{",
+        "    public BadgePage()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "",
+        "    private void OnBack(object sender, RoutedEventArgs e) => Frame.GoBack();",
+        "}"
+      ]
+    },
+    {
+      "file": "App/TailPage.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<Page",
+        "    x:Class=\"TodoBench.TailPage\"",
+        "    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"",
+        "    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"",
+        "    xmlns:local=\"using:TodoBench\">",
+        "    <StackPanel Padding=\"12\" Spacing=\"8\">",
+        "        <TextBlock x:Name=\"TailTitle\" Text=\"tail page\" />",
+        "        <local:Tail Value=\"t\" />",
+        "        <Button x:Name=\"TailForward\" Content=\"Forward\" Click=\"OnForward\" />",
+        "    </StackPanel>",
+        "</Page>"
+      ]
+    },
+    {
+      "file": "App/TailPage.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml;",
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace TodoBench;",
+        "",
+        "public sealed partial class TailPage : Page",
+        "{",
+        "    public TailPage()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "",
+        "    private void OnForward(object sender, RoutedEventArgs e) => Frame.GoForward();",
+        "}"
+      ]
+    },
+    {
+      "file": "App/MainWindow.xaml.cs",
+      "op": "replace",
+      "find": "        Nav.Navigate(typeof(ContactsPage));",
+      "text": "        Nav.Navigate(typeof(TailPage));\n        Nav.Navigate(typeof(BadgePage));"
+    }
+  ],
+  "steps": [
+    {
+      "id": "r16-code-only-control-first-use",
+      "row": 16,
+      "title": "Add a code-only UserControl that no page used at launch, with a property set",
+      "file": "App/BadgePage.xaml",
+      "op": "insert-after",
+      "find": "<local:OldBadge Label=\"a\" />",
+      "text": "        <local:NewBadge Label=\"x\" />",
+      "expect": {
+        "v1": "live",
+        "today": "error",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "new x"
+        }
+      ],
+      "note": "RW-009: the XAML compiler service's pass 2 returns no XamlTypeInfo.g.cs for this save, so the app's metadata provider can't find NewBadge and WinUI reports XAML parsing failed. A fork compiler fix; winapp forwards whatever the service returns. Setup from the winapp fixer's tmp-ccs repro."
+    }
+  ]
+}
