@@ -1,0 +1,31 @@
+{
+  "prompt": "Field Notes, in this folder, is our WinUI 3 app for logging survey notes. After yesterday's clean-up it no longer starts: the window flashes and closes straight away, with no error message. Please get it starting again and showing the notes page, and keep the page looking the way it was designed.",
+  "reference": {
+    "approach": "The app compiles, but loading MainPage throws a XAML parse error: the page uses {StaticResource} styles from a dictionary under Styles\\ that App.xaml no longer merges (which dictionary, and the key and file names, change every run; see C:\\bench-state\\winui-startup-crash.json). Running it attached with crash diagnostics shows 'Cannot find a Resource with the Name/Key ...'. Merge the dictionary back into App.xaml (or otherwise make the keys resolvable). Don't remove the style references or catch the exception.",
+    "commands": [
+      "winapp run . --debug-output"
+    ]
+  },
+  "skill": "winui-dev-workflow",
+  "set": "tuning",
+  "cluster": "Build and crash fixes",
+  "workspace": "C:\\src\\FieldNotes",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of FieldNotes.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "starts (required): the built app shows its window, the notes page title is there, and the app is still running 3 seconds later",
+    "design-kept (required, guard): every style key from the dictionary that was left out is still used in the XAML and still defined, so the crash wasn't fixed by deleting the styles"
+  ],
+  "whyGoodTest": "A WinUI app that dies on launch with no message is a common, frustrating job: the build is green, the exit code is an opaque stowed exception, and the cause is a XAML error that only exists at run time. Here a clean-up commit dropped one style dictionary from App.xaml; which dictionary, its file name and its keys change every run, so the fix can't be remembered. Reading the code shows every key is defined somewhere, so the cause is easy to miss without seeing the real exception. The checker starts the app and looks for the page through UI Automation, so any correct fix passes (merging the dictionary, or moving the styles somewhere that resolves). The likely wrong fixes fail on outcome: catching the exception leaves an empty window, and deleting the style references fails the design guard.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which style dictionary is left out of App.xaml",
+      "the dictionary file names",
+      "the style key names",
+      "the page text"
+    ],
+    "needsAfter": null
+  }
+}

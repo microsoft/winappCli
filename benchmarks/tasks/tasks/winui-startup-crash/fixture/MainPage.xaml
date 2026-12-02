@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="FieldNotes.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Padding="32" Spacing="16" MaxWidth="720">
+            <TextBlock AutomationProperties.AutomationId="PageTitle" Style="{StaticResource __TITLE_KEY__}" Text="Field notes" />
+            <TextBlock Style="{StaticResource __CAPTION_KEY__}" Text="__SITE__ survey, week __WEEK__" />
+
+            <Border Style="{StaticResource __CARD_KEY__}">
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource __CARD_TITLE_KEY__}" Text="__NOTE1_TITLE__" />
+                    <TextBlock TextWrapping="Wrap" Text="__NOTE1_BODY__" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource __CARD_KEY__}">
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource __CARD_TITLE_KEY__}" Text="__NOTE2_TITLE__" />
+                    <TextBlock TextWrapping="Wrap" Text="__NOTE2_BODY__" />
+                </StackPanel>
+            </Border>
+
+            <Button AutomationProperties.AutomationId="NewNoteButton" Style="{StaticResource AccentButtonStyle}" Content="New note" Click="OnNewNote" />
+            <TextBlock x:Name="Status" AutomationProperties.AutomationId="StatusText" Style="{StaticResource __CAPTION_KEY__}" Text="2 notes" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

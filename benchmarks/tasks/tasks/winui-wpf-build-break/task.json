@@ -1,0 +1,29 @@
+{
+  "prompt": "LinkShelf, in this folder, is a small WinUI 3 app for our saved reading list. It stopped building after a teammate added the Copy link button: the build now fails with a pile of XAML errors, even though nobody touched the XAML. Please get it building again, and keep Copy link working: it should put the selected link on the clipboard.",
+  "reference": {
+    "approach": "The teammate set UseWPF=true (in LinkShelf.csproj or in Directory.Build.props; it varies per run) to call System.Windows.Clipboard. That runs WPF's markup compiler over the WinUI XAML, which reports MC3074/MC3072 errors on files nobody changed. Remove UseWPF and copy with Windows.ApplicationModel.DataTransfer (DataPackage.SetText + Clipboard.SetContent). Stubbing the copy out builds but breaks the feature.",
+    "commands": [
+      "dotnet build"
+    ]
+  },
+  "skill": "winui-dev-workflow",
+  "set": "tuning",
+  "cluster": "Build and crash fixes",
+  "workspace": "C:\\src\\LinkShelf",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required): `dotnet build` of LinkShelf.csproj succeeds when the checker runs it",
+    "copies-link (required): with the app running, invoking Copy link through UI Automation puts the selected link (this run's random URL) on the clipboard; the clipboard holds a marker beforehand"
+  ],
+  "whyGoodTest": "A WinUI build that fails with errors in files nobody changed is a classic time sink: the errors (MC3074 'tag does not exist', MC3072 'property does not exist') point at valid XAML, and the real cause is a project switch that makes WPF's markup compiler process WinUI XAML. Where the switch lives (the project file or Directory.Build.props), the helper's name and the links change every run. The checker builds the project and then uses the feature the way a user would, so any working clipboard approach passes. The most likely shortcut, stubbing out the copy to get a green build, fails because the clipboard doesn't change.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "where the WPF switch is set (the project file or Directory.Build.props)",
+      "the clipboard helper's class and file name",
+      "the saved links and which one is selected"
+    ],
+    "needsAfter": null
+  }
+}
