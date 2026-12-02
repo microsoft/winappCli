@@ -264,6 +264,9 @@ Describe 'setup-runner.ps1 steps' {
         $t = New-UserBenchTask -Script 'D:\repo\benchmarks\runner\control-poll.ps1' -RepeatMinutes 1 -TimeLimit ([TimeSpan]::FromMinutes(30)) -User 'AzureAD\jaylyn'
         $t.Triggers[0].CimClass.CimClassName | Should -Be 'MSFT_TaskLogonTrigger'
         $t.Triggers[0].Repetition.Interval | Should -Be 'PT1M'
+        # Also starts in the session that is signed in now: setup never signs in again, and unlocking isn't a sign-in.
+        $t.Triggers[1].CimClass.CimClassName | Should -Be 'MSFT_TaskTimeTrigger'
+        $t.Triggers[1].Repetition.Interval | Should -Be 'PT1M'
         $t.Principal.LogonType | Should -Be 'Interactive'
         $t.Principal.RunLevel | Should -Be 'Limited'
         $t.Settings.MultipleInstances | Should -Be 'IgnoreNew'
@@ -271,6 +274,7 @@ Describe 'setup-runner.ps1 steps' {
         $t.Actions[0].Arguments | Should -Match '^--headless ".*pwsh\.exe" -NoProfile -ExecutionPolicy Bypass -File "D:\\repo\\benchmarks\\runner\\control-poll\.ps1"$'
         $resume = New-UserBenchTask -Script 'D:\repo\benchmarks\run.ps1' -Arguments @('-Resume') -DelayMinutes 2 -TimeLimit ([TimeSpan]::Zero) -User 'AzureAD\jaylyn'
         $resume.Triggers[0].Delay | Should -Be 'PT2M'
+        @($resume.Triggers).Count | Should -Be 1 -Because 'resume runs only after a real sign-in'
         $resume.Settings.ExecutionTimeLimit | Should -Be 'PT0S'
         $resume.Actions[0].Arguments | Should -Match 'run\.ps1" -Resume$'
     }

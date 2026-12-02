@@ -260,13 +260,19 @@ function New-UserBenchTask {
     )
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $User
     if ($DelayMinutes) { $trigger.Delay = 'PT{0}M' -f $DelayMinutes }
+    $triggers = @($trigger)
     if ($RepeatMinutes) {
         # A logon trigger can't take -RepetitionInterval; borrow the repetition of a one-time trigger (no end = forever).
-        $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At ([datetime]::Today) -RepetitionInterval (New-TimeSpan -Minutes $RepeatMinutes)).Repetition
+        $repeat = New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(1)) -RepetitionInterval (New-TimeSpan -Minutes $RepeatMinutes)
+        $trigger.Repetition = $repeat.Repetition
+        # A logon trigger fires only at the next sign-in. Setup runs inside a session that is already signed in (and
+        # unlocking the screen isn't a sign-in), so without this the task wouldn't start until the box restarts. The
+        # task runs only while the user is signed in, so this trigger never runs it without a desktop.
+        $triggers += $repeat
     }
     $principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive -RunLevel Limited
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit $TimeLimit
-    $task = New-ScheduledTask -Action (New-BenchTaskAction -Script $Script -Arguments $Arguments -Headless) -Trigger $trigger `
+    $task = New-ScheduledTask -Action (New-BenchTaskAction -Script $Script -Arguments $Arguments -Headless) -Trigger $triggers `
         -Principal $principal -Settings $settings -Description $Description
     # The user may read and start the task without elevation: -Check runs unelevated, and the watchdog starts Resume.
     $task.SecurityDescriptor = "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$script:CurrentUserSid)"
