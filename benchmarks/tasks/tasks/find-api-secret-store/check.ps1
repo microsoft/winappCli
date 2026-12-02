@@ -47,7 +47,7 @@ System.Console.WriteLine("BENCH-CS=" + result);
 }
 # The effective Password value of the connection string, however it is written.
 $password = $null
-if ($connection) { try { $b = [System.Data.Common.DbConnectionStringBuilder]::new(); $b.set_ConnectionString($connection); if ($b.ContainsKey('Password')) { $password = [string]$b['Password'] } } catch { } }
+if ($connection) { try { $b = [System.Data.Common.DbConnectionStringBuilder]::new(); $b.set_ConnectionString($connection); foreach ($k in 'Password', 'Pwd') { if ($b.ContainsKey($k)) { $password = [string]$b[$k] } } } catch { } }
 $hasSecret = $password -ceq $s.secret
 $masked = $password -match '^\*+$'
 [void](Add-Check $r 'password-from-store' ([bool]$hasSecret) "Database.ConnectionString() contains the reports-db secret from the store: $hasSecret ($probeDetail$(if ($masked) { '; the password is the masked ToString() placeholder' }))" -Required)

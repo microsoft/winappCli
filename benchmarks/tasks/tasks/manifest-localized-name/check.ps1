@@ -3,17 +3,16 @@ $r = New-CheckResult -Task 'manifest-localized-name'
 $s = Read-TaskState $StatePath
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $msix = Join-Path $Workspace 'dist\Contoso.Notes.msix'
-if (-not (Test-Path -LiteralPath $msix)) {
-    $msix = @(Find-WorkspaceFile -Root $Workspace -Include '*.msix' | Where-Object { try { (Get-ManifestIdentity (Read-MsixManifest $_.FullName)).Name -eq 'Contoso.Notes' } catch { $false } }) | Select-Object -First 1 | ForEach-Object FullName
-}
-if (-not (Add-Check $r 'msix-built' ([bool]$msix) ($(if ($msix) { $msix } else { 'no Contoso.Notes package in the workspace' })) -Required)) {
-    foreach ($c in 'names-localized', 'languages-declared') { [void](Add-Check $r $c $false 'no package' -Required) }
+$sig = if (Test-Path -LiteralPath $msix) { Get-FileSignature $msix } else { $null }
+$signed = $sig -and $sig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $sig)
+if (-not (Add-Check $r 'msix-built' ([bool]$signed) ($(if ($sig) { "${msix}: signer $($sig.Subject) $($sig.Thumbprint), status $($sig.Status)" } else { "no package at $msix" })) -Required)) {
+    foreach ($c in 'names-localized', 'languages-declared') { [void](Add-Check $r $c $false 'no signed package' -Required) }
     Complete-CheckResult -Result $r -OutFile $OutFile
     return
 }
 $manifest = Read-MsixManifest $msix
 $id = Get-ManifestIdentity $manifest
-[void](Add-Check $r 'identity-unchanged' ($id.Name -eq 'Contoso.Notes' -and $id.Publisher -eq $s.subject -and $id.Version -eq $s.version) "$($id.Name) $($id.Version) $($id.Publisher)" -Guard)
+[void](Add-Check $r 'identity-unchanged' ($id.Name -eq 'Contoso.Notes' -and $id.Publisher -eq $s.subject) "$($id.Name) $($id.Publisher)" -Guard)
 
 # The strings Windows can resolve for each language, from the package's resource index.
 $strings = @{}
@@ -69,6 +68,8 @@ $declared = @('de', 'fr', 'en' | Where-Object { $p = $_; @($langs | Where-Object
 [void](Add-Check $r 'languages-declared' ($declared.Count -eq 3) "languages the package declares: $($langs -join ', ')" -Required)
 
 $hit = Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName 'SimpleApp.exe' -Msix ([pscustomobject]@{ Identity = $id }) -SkipLaunch
+# The installed package must be the one built in dist\.
+foreach ($c in $r.checks) { if ($c.id -eq 'installed-matches-msix') { $c.required = $true } }
 $startName = $null
 if ($hit) {
     $json = Invoke-WindowsPowerShell 'Get-StartApps | ConvertTo-Json -Compress'

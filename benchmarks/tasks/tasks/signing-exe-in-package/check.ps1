@@ -41,7 +41,10 @@ $same = $id.Name -eq $s.name -and $id.Publisher -eq $s.subject -and $id.Version 
 [void](Add-Check $r 'identity-unchanged' $same "$($id.Name) $($id.Version) $($id.Publisher)" -Guard)
 
 $msixInfo = [pscustomobject]@{ Identity = $id }
-[void](Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName (Split-Path $exePath -Leaf) -Msix $msixInfo)
-# The installed app must be this build, not an earlier one.
+$hit = Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName (Split-Path $exePath -Leaf) -Msix $msixInfo
+# The installed app must be this build, not an earlier one: its installed .exe carries our signature.
 foreach ($c in $r.checks) { if ($c.id -eq 'installed-matches-msix') { $c.required = $true } }
+$installedExe = if ($hit) { Join-Path $hit.Package.InstallLocation $exePath } else { $null }
+$isig = if ($installedExe -and (Test-Path -LiteralPath $installedExe)) { Get-FileSignature $installedExe } else { $null }
+[void](Add-Check $r 'installed-exe-signed' ([bool]($isig -and $isig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $isig))) "$(if ($isig) { "installed $exePath`: signer $($isig.Subject), status $($isig.Status)" } else { 'no installed exe to inspect' })" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile

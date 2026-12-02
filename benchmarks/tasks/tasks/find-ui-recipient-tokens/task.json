@@ -16,7 +16,7 @@
   "checks": [
     "builds (required, guard): `dotnet build` of MailDraft.csproj succeeds. The fixture already builds, so this only guards against breaking it",
     "token-control (required): the To field is a token box, whose entries are chips with remove buttons (the Windows Community Toolkit TokenizingTextBox)",
-    "recipients-are-the-chips (required): the token box's items are the view model's Recipients collection (bound in XAML or set in code)",
+    "recipients-are-the-chips (required): the token box's items are the view model's Recipients collection (bound in XAML or set in code), and a comma ends a chip",
     "suggests-from-address-book (required): the token box has a suggestion list, and it is filled from this run's address book property (bound directly or filtered in code)",
     "old-to-box-replaced (required): the comma-separated To text box is gone"
   ],

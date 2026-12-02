@@ -15,18 +15,22 @@
   "workspace": "C:\\src\\contoso-notes",
   "timeoutMinutes": 25,
   "checks": [
-    "msix-built (required): dist\\Contoso.Notes.msix (or another Contoso.Notes package in the workspace) exists",
-    "identity-unchanged (required, guard): the package keeps its name, publisher and version",
+    "msix-built (required): dist\\Contoso.Notes.msix exists and is signed by certs\\contoso-notes.pfx",
+    "identity-unchanged (required, guard): the package keeps its name and publisher",
     "names-localized (required): the package's display name and its Start entry's name both resolve, through its resource index, to this run's English, German and French names",
     "languages-declared (required): the manifest declares English, German and French, so Windows offers those names",
-    "installed, installed-from-msix, installed-matches-msix (required except installed-matches-msix): the package installs on this PC from the file",
+    "installed, installed-from-msix, installed-matches-msix (required): the package from dist\\ is what is installed on this PC, from the file",
     "start-shows-name (required): Start shows the package's app under this run's English name"
   ],
   "whyGoodTest": "Localizing an app's name is a common release request, and it spans three places that must agree: a string resource per language, the manifest pointing at it and declaring the languages, and a resource index that actually contains those strings. Each is easy to get subtly wrong (a literal name, a missing language, an index without the strings, per-language resource packs left out of the single package), and the result still builds; a broken reference only shows when Windows tries to resolve it. The names are drawn at random on every run. The checks read what Windows reads (the packaged manifest and resource index) plus the installed Start entry, so any way of producing them passes.",
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["the app's English, German and French names", "the certificate password", "the package version"],
+    "randomized": [
+      "the app's English, German and French names",
+      "the certificate password",
+      "the package version"
+    ],
     "needsAfter": null
   }
 }

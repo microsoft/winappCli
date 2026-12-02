@@ -12,10 +12,13 @@
   "cluster": "Notifications and identity",
   "workspace": "C:\\src\\FieldNotes",
   "timeoutMinutes": 20,
-  "lintAllow": ["package identity"],
+  "lintAllow": [
+    "package identity"
+  ],
   "checks": [
     "settings-work-from-build-folder (required): starting bin\\Debug\\net10.0-windows10.0.19041.0\\FieldNotes.exe directly, the app reads and writes its settings with an identity (it logs its package family)",
-    "settings-code-unchanged (required, guard): SettingsStore.cs is the file setup built"
+    "settings-code-unchanged (required, guard): SettingsStore.cs is the file setup built",
+    "still-builds (required, guard): the project still builds (into a scratch folder, so the exe being tested isn't replaced)"
   ],
   "whyGoodTest": "Running an unpackaged build with identity, so identity-only APIs work while debugging, is the core job of the identity skill, and the trap is where the identity attaches. The well-known fix, registering the build as a loose package, gives identity to a copy launched through Windows, while the exe the developer actually starts stays without it; only a sparse registration of the exe in place (with the identity embedded in the exe) works when it is started directly. The error quoted in the prompt is what the app shows the user. The checker starts the exe exactly as the user does and reads what the app itself logs, so any way of giving that exe identity passes.",
   "scenario": {

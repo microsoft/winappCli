@@ -30,14 +30,19 @@ foreach ($x in $ranges) {
     $start = & $attr $e 'RangeStart'; $end = & $attr $e 'RangeEnd'
     $b = ((& $twoWay $start 'MinPrice') -and (& $twoWay $end 'MaxPrice')) -or ($code -match 'MinPrice\s*=.*RangeStart' -and $code -match 'MaxPrice\s*=.*RangeEnd')
     $max = & $attr $e 'Maximum'; $stepV = & $attr $e 'StepFrequency'; $min = & $attr $e 'Minimum'
-    $l = ((& $number $max $s.ceiling 'PriceCeiling') -or $code -match '\.Maximum\s*=.*PriceCeiling') -and
-         ((& $number $stepV $s.step 'PriceStep') -or $code -match '\.StepFrequency\s*=.*PriceStep') -and
+    $l = ((& $number $max $s.ceiling 'PriceCeiling') -or $code -match "\.Maximum\s*=\s*(.*PriceCeiling|$([regex]::Escape($s.ceiling))(\.0+)?d?\s*;)") -and
+         ((& $number $stepV $s.step 'PriceStep') -or $code -match "\.StepFrequency\s*=\s*(.*PriceStep|$([regex]::Escape($s.step))(\.0+)?d?\s*;)") -and
          (-not $min -or ([double]::TryParse($min, [ref]$null) -and [double]$min -eq 0))
     $bound = $bound -or $b; $limited = $limited -or $l
     $detail = "RangeStart='$start' RangeEnd='$end' Minimum='$min' Maximum='$max' StepFrequency='$stepV' (this run: ceiling $($s.ceiling), step $($s.step))"
 }
 [void](Add-Check $r 'drives-the-filter' $bound "the range's handles update the view model's MinPrice and MaxPrice: $bound; $detail" -Required)
 [void](Add-Check $r 'price-limits' $limited "the range runs from 0 to the catalog's price ceiling in its price step: $limited; $detail" -Required)
+
+# Guard: the product list still shows the filtered results.
+$xamlAll = (@($files | Where-Object Extension -eq '.xaml' | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n")
+$listBound = $xamlAll -match 'ItemsSource="\{(x:Bind|Binding) (Path=)?ViewModel\.Results' -or $code -match 'ItemsSource\s*=\s*[\w.]*Results\b'
+[void](Add-Check $r 'product-list-intact' $listBound "the product list still shows the view model's filtered Results: $listBound" -Guard)
 
 # Guard: the catalog's limits are the ones setup set; changing them to fit isn't the job.
 $vm = @($files | Where-Object Name -eq 'FilterViewModel.cs') | Select-Object -First 1

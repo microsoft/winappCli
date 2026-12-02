@@ -14,17 +14,22 @@
   "cluster": "Notifications and identity",
   "workspace": "C:\\src\\capture-release",
   "timeoutMinutes": 25,
-  "lintAllow": ["package identity"],
+  "lintAllow": [
+    "package identity"
+  ],
   "checks": [
-    "identity-package-built (required): a .msix in the workspace allows external content, names Capture.exe, and is signed by certs\\capture.pfx",
-    "runs-with-identity (required): Capture.exe, started directly from its install folder, runs with the identity of that package",
+    "identity-package-built (required): a .msix in dist\\ allows external content, names Capture.exe, carries no program of its own, and is signed by certs\\capture.pfx",
+    "runs-with-identity (required): Capture.exe, started directly from its install folder, runs with the identity of that package (same name, publisher and version)",
     "installed-from-msix (required): the identity package was registered from the signed .msix, not from a loose folder"
   ],
   "whyGoodTest": "Giving package identity to an app that keeps its own installer is the production half of the identity skill, and it has several steps whose mistakes only show at the end: a manifest that allows external content, a package without the program, a signature, a registration against the install folder, and the identity embedded in the program's own manifest. Skipping that last step registers everything cleanly and still leaves the program without identity. The error quoted in the prompt is what the app shows the user. The company name in the certificate changes per run; the job's shape is fixed. The checker starts Capture.exe from its install folder and reads what the program logs, so any tool chain passes.",
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["the company name in the certificate subject", "the certificate password"],
+    "randomized": [
+      "the company name in the certificate subject",
+      "the certificate password"
+    ],
     "needsAfter": null
   }
 }

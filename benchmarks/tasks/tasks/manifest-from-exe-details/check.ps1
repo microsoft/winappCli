@@ -16,4 +16,8 @@ $none = 'no installed package runs the tool'
 [void](Add-Check $r 'description-matches' ($m -and $desc -eq $s.description) ($(if ($m) { "description '$desc' (the program's is '$($s.description)')" } else { $none })) -Required)
 [void](Add-Check $r 'version-matches' ($id -and $id.Version -eq $s.version) ($(if ($id) { "package version $($id.Version) (the program's file version is $($s.version))" } else { $none })) -Required)
 [void](Add-Check $r 'company-publisher' ($id -and $id.Publisher -eq $s.subject) ($(if ($id) { "package publisher '$($id.Publisher)' (the certificate's subject is '$($s.subject)')" } else { $none })) -Required)
+# The installed package came from an .msix in the workspace signed with the company certificate.
+$file = if ($id) { @(Find-WorkspaceFile -Root $Workspace -Include '*.msix' | Where-Object { try { $i = Get-ManifestIdentity (Read-MsixManifest $_.FullName); $i.Name -eq $id.Name -and $i.Version -eq $id.Version } catch { $false } }) | Select-Object -First 1 } else { $null }
+$fsig = if ($file) { Get-FileSignature $file.FullName } else { $null }
+[void](Add-Check $r 'signed-msix' ([bool]($fsig -and $fsig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $fsig))) "$(if ($file) { "$($file.FullName): signer $($fsig.Subject) $($fsig.Thumbprint)" } else { 'no .msix in the workspace matches the installed package' })" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile

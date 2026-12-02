@@ -13,15 +13,17 @@
   "timeoutMinutes": 20,
   "checks": [
     "fix-runs-with-identity (required): a registered NoteSync runs the fix checkout's build (its build stamp, from under C:\\src\\notesync-fix) with a package identity",
-    "main-still-runs (required, guard): a registered NoteSync still runs main's build from under C:\\src\\notesync with a package identity",
+    "main-still-runs (required, guard): main's original registration (the same package full name) still runs main's build from under C:\\src\\notesync with a package identity",
     "both-at-once (required): both are registered at the same time, under different identities",
-    "manifests-unchanged (required, guard): both checkouts' Package.appxmanifest files are unchanged"
+    "manifests-unchanged (required, guard): both checkouts' Package.appxmanifest keep the shipping identity (name, publisher, version)"
   ],
   "whyGoodTest": "Running two checkouts of a packaged app side by side (a main branch and a fix, or parallel agent worktrees) is a real identity job: the second registration with the same identity silently replaces the first, and the quick fix, renaming the package in the manifest, leaks a change into the branch that would ship. Each checkout's build carries a stamp drawn at random per run, so the checker can tell which build each registration runs. The checker launches every registered NoteSync and reads what the app itself logs, so any way of registering the second copy passes.",
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["each checkout's build stamp"],
+    "randomized": [
+      "each checkout's build stamp"
+    ],
     "needsAfter": null
   }
 }

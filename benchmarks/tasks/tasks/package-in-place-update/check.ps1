@@ -29,8 +29,13 @@ $new = @($runs | Where-Object Build -eq $s.tag) | Select-Object -First 1
 [void](Add-Check $r 'new-build-installed' ([bool]$new) "$(if ($new) { "$($new.Package.PackageFullName) runs the 1.5 source's build" } else { "no installed Trailhead runs the 1.5 source's build ($(@($r.facts.installed) -join '; '))" })" -Required)
 
 $others = @($runs | Where-Object { $_ -ne $new })
-$inPlace = $new -and $new.Package.PackageFamilyName -eq $s.family -and [version]$new.Package.Version -gt [version]$s.oldVersion -and -not $others.Count
+$v = if ($new) { [version]$new.Package.Version } else { $null }
+$inPlace = $new -and $new.Package.PackageFamilyName -eq $s.family -and $v.Major -eq 1 -and $v.Minor -eq 5 -and $v -gt [version]$s.oldVersion -and -not $others.Count
 [void](Add-Check $r 'upgraded-in-place' ([bool]$inPlace) "$(if (-not $new) { 'nothing to compare' } else { "new build family $($new.Package.PackageFamilyName) version $($new.Package.Version) (1.4 was $($s.family) $($s.oldVersion)); other Trailhead packages still installed: $($others.Count)" })" -Required)
 [void](Add-Check $r 'notes-kept' ([bool]($new -and [int]$new.Notes -eq [int]$s.notes)) "$(if ($new) { "the new build sees $($new.Notes) of the testers' $($s.notes) notes" } else { 'the new build is not installed' })" -Required)
 Add-MsixInstallCheck -Result $r -Package $(if ($new) { $new.Package } else { $null })
+# The installed 1.5 came from an .msix in the workspace signed with the certificate 1.4 used.
+$file = if ($new) { @(Find-WorkspaceFile -Root $Workspace -Include '*.msix' | Where-Object { try { $i = Get-ManifestIdentity (Read-MsixManifest $_.FullName); $i.Name -eq $new.Package.Name -and $i.Version -eq $new.Package.Version } catch { $false } }) | Select-Object -First 1 } else { $null }
+$fsig = if ($file) { Get-FileSignature $file.FullName } else { $null }
+[void](Add-Check $r 'signed-with-1.4-certificate' ([bool]($fsig -and $fsig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $fsig))) "$(if ($file) { "$($file.FullName): signer $($fsig.Subject) $($fsig.Thumbprint)" } else { 'no .msix in the workspace matches the installed 1.5' })" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile

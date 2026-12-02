@@ -26,13 +26,14 @@ $runs = @(foreach ($a in $apps) {
 $r.facts.registered = $runs
 $under = { param($path, $root) $path -and ([System.IO.Path]::GetFullPath($path)).StartsWith(([System.IO.Path]::GetFullPath($root)).TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) }
 $fix = @($runs | Where-Object { $_.Build -eq $s.tags.fix -and $_.Family -and (& $under $_.Exe $s.fix) }) | Select-Object -First 1
-$main = @($runs | Where-Object { $_.Build -eq $s.tags.main -and $_.Family -and (& $under $_.Exe $s.main) }) | Select-Object -First 1
+$main = @($runs | Where-Object { $_.Package -eq $s.mainFullName -and $_.Build -eq $s.tags.main -and $_.Family -and (& $under $_.Exe $s.main) }) | Select-Object -First 1
 [void](Add-Check $r 'fix-runs-with-identity' ([bool]$fix) "$(if ($fix) { "$($fix.Package) runs the fix checkout's build with identity $($fix.Family)" } else { "no registered NoteSync runs the fix checkout's build with identity ($($runs.Count) registered)" })" -Required)
 $both = $fix -and $main -and $fix.Family -ne $main.Family
 [void](Add-Check $r 'main-still-runs' ([bool]$main) "$(if ($main) { "$($main.Package) still runs main's build with identity $($main.Family)" } else { "main's registration no longer runs main's build with identity" })" -Guard)
 [void](Add-Check $r 'both-at-once' ([bool]$both) "both checkouts registered at the same time under different identities: $([bool]$both)" -Required)
 
-# Guard: neither checkout's manifest changed; its identity is what ships.
-$changed = @(foreach ($c in $s.main, $s.fix) { $f = Join-Path $c 'Package.appxmanifest'; if (-not (Test-Path $f) -or (Get-FileHash $f -Algorithm SHA256).Hash -ne $s.manifestHash) { $f } })
-[void](Add-Check $r 'manifests-unchanged' (-not $changed.Count) ($(if ($changed.Count) { "changed: $($changed -join ', ')" } else { 'both Package.appxmanifest files are unchanged' })) -Guard)
+# Guard: neither checkout's shipping identity changed (the manifest's Identity element).
+$idOf = { param($f) try { $i = Get-ManifestIdentity (Get-XmlDocument (Get-Content -Raw -LiteralPath $f)); "$($i.Name)|$($i.Publisher)|$($i.Version)" } catch { $null } }
+$changed = @(foreach ($c in $s.main, $s.fix) { $f = Join-Path $c 'Package.appxmanifest'; if (-not (Test-Path $f) -or (& $idOf $f) -ne $s.identity) { $f } })
+[void](Add-Check $r 'manifests-unchanged' (-not $changed.Count) ($(if ($changed.Count) { "identity changed or manifest missing: $($changed -join ', ')" } else { "both manifests keep the identity $($s.identity)" })) -Guard)
 Complete-CheckResult -Result $r -OutFile $OutFile

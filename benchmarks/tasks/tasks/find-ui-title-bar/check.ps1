@@ -35,7 +35,7 @@ $placed = $inControl -or $inRegion
 
 # A custom drag region swallows clicks unless the search box is made a pass-through region; the TitleBar control
 # does that for its own content.
-$passthrough = $code -match 'InputNonClientPointerSource' -and $code -match 'SetRegionRects\s*\(\s*NonClientRegionKind\.Passthrough'
+$passthrough = $code -match 'InputNonClientPointerSource' -and $code -match '\bSetRegionRects\s*\(' -and $code -match 'NonClientRegionKind\.Passthrough'
 $clickable = $placed -and ($inControl -or $passthrough)
 [void](Add-Check $r 'search-takes-input' $clickable "the search box still takes clicks and typing: $clickable (TitleBar control: $inControl; pass-through region set in code: $passthrough)" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile

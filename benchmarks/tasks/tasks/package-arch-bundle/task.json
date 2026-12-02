@@ -15,16 +15,19 @@
   "workspace": "C:\\src\\Rostr",
   "timeoutMinutes": 25,
   "checks": [
-    "bundle-built (required): a .msixbundle in the folder is signed by certs\\rostr.pfx and the signature matches its content",
+    "bundle-built (required): a .msixbundle in dist\\ is signed by certs\\rostr.pfx and the signature matches its content",
     "both-architectures (required): the bundle holds an x64 and an Arm64 package of the same version",
     "native-programs (required): the program each package launches is built for that package's architecture (read from its PE header)",
-    "installed, installed-from-msix, launches (required): the app installs on this PC from the file and starts"
+    "installed, installed-from-msix, installed-matches-msix, launches (required): the app from that bundle (same name and version) installs on this PC from the file and starts"
   ],
   "whyGoodTest": "Shipping one installer for x64 and Arm64 PCs is a common packaging job now that Arm64 laptops are mainstream. It takes two native builds, two packages with the same identity and different architecture stamps, a bundle, and a signature on the bundle. The tempting shortcut, one build labeled twice, installs and runs fine on the x64 test PC; only an Arm64 PC would notice it runs under emulation, and the checker catches it by reading each program's machine type. The company, certificate subject and password change on every run. The checks read the bundle and the installed app, so any tool chain passes.",
   "scenario": {
     "role": "claim",
     "wave": 0,
-    "randomized": ["the company and certificate subject", "the certificate password"],
+    "randomized": [
+      "the company and certificate subject",
+      "the certificate password"
+    ],
     "needsAfter": null
   }
 }

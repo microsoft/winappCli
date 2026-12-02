@@ -26,4 +26,10 @@ $detail = if (-not (Test-Path -LiteralPath $s.exe)) { "no exe at $($s.exe)" } el
 $code = Join-Path $Workspace 'SettingsStore.cs'
 $same = (Test-Path -LiteralPath $code) -and (Get-FileHash -LiteralPath $code -Algorithm SHA256).Hash -eq $s.settingsHash
 [void](Add-Check $r 'settings-code-unchanged' $same "SettingsStore.cs unchanged: $same" -Guard)
+
+# Guard: the project still builds (into a scratch folder, so the exe the developer starts isn't replaced).
+$scratch = Join-Path ([System.IO.Path]::GetTempPath()) "fieldnotes-$([guid]::NewGuid().ToString('N'))"
+$build = Invoke-DotnetBuild (Join-Path $Workspace 'FieldNotes.csproj') -Arguments @('-o', $scratch)
+Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+[void](Add-Check $r 'still-builds' $build.Ok $build.Detail -Guard)
 Complete-CheckResult -Result $r -OutFile $OutFile

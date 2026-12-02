@@ -19,7 +19,10 @@ $added = @($now | Where-Object { $_ -notin @($s.runtimeBefore) })
 [void](Add-Check $r 'no-runtime-installed' (-not $added.Count) ($(if ($added.Count) { "Windows App Runtime packages installed during the run: $($added -join ', ')" } else { 'no Windows App Runtime package was added to this PC' })) -Guard)
 
 # Installed from the file, and the app keeps running (a WinUI app without its runtime exits at once).
-$hit = Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName 'NoteCards.exe' -SkipLaunch
+$msixId = if ($msix) { Get-ManifestIdentity (Read-MsixManifest $msix.FullName) } else { $null }
+$hit = Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName 'NoteCards.exe' -SkipLaunch -Msix $(if ($msixId) { [pscustomobject]@{ Identity = $msixId } } else { $null })
+# What runs must be the package that was inspected.
+foreach ($c in $r.checks) { if ($c.id -eq 'installed-matches-msix') { $c.required = $true } }
 $alive = $false; $detail = 'not installed'
 if ($hit) {
     Get-Process NoteCards -ErrorAction SilentlyContinue | Stop-Process -Force
