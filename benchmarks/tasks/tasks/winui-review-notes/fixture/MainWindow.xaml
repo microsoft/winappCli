@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Itinerary.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Itinerary"
+    Title="Itinerary">
+    <Grid Padding="32" RowSpacing="12" MaxWidth="640" HorizontalAlignment="Left">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock x:Name="TripTitle" Style="{StaticResource TitleTextBlockStyle}" Text="Trip to __CITY__" />
+            <Border x:Name="BetaBadge" VerticalAlignment="Center" Padding="8,2" CornerRadius="4" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                <TextBlock Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Beta" />
+            </Border>
+        </StackPanel>
+
+        <ListView x:Name="Stops" Grid.Row="1" AutomationProperties.AutomationId="StopsList" SelectionMode="None">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:Stop">
+                    <StackPanel Padding="0,8">
+                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Place}" />
+                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind DateText}" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <TextBlock x:Name="Total" Grid.Row="2" AutomationProperties.AutomationId="TotalText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="BookButton" AutomationProperties.AutomationId="BookButton" Style="{StaticResource AccentButtonStyle}" Content="Submit" Click="OnBook" />
+            <Button x:Name="ShareButton" AutomationProperties.AutomationId="ShareButton" Click="OnShare">
+                <FontIcon Glyph="&#xE72D;" />
+            </Button>
+            <Button x:Name="HelpButton" AutomationProperties.AutomationId="HelpButton" Content="Help" Click="OnHelp" />
+        </StackPanel>
+
+        <TextBlock x:Name="Status" Grid.Row="4" AutomationProperties.AutomationId="StatusText" Style="{StaticResource CaptionTextBlockStyle}" />
+    </Grid>
+</Window>

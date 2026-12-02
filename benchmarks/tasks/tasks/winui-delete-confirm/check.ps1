@@ -7,7 +7,7 @@ $ids = 'asks-first', 'says-what', 'cancel-keeps', 'confirm-deletes'
 $project = Find-AppProject -Workspace $Workspace -Name 'Checklist'
 if (-not $project) {
     [void](Add-Check $r 'builds' $false 'no Checklist project in the workspace' -Guard)
-    foreach ($id in $ids) { [void](Add-Check $r $id $false 'nothing to run' -Required) }
+    [void](Add-Check $r 'confirms-safely' $false 'nothing to run' -Required)
     Complete-CheckResult -Result $r -OutFile $OutFile
     return
 }
@@ -77,5 +77,9 @@ if ($run.App -and $run.App.Process) {
     else { $res['confirm-deletes'].Detail = "no confirm choice the second time; choices: [$(@($again.Buttons | ForEach-Object Name) -join ', ')]" }
 }
 Stop-AppWindow $run.App
-foreach ($id in $ids) { [void](Add-Check $r $id ([bool]$res[$id].Ok) $res[$id].Detail -Required) }
+# One required outcome: the whole flow is safe (asks first, says what, Cancel keeps, confirm deletes). The
+# four parts are also reported separately to show how far a run got.
+$failed = @($ids | Where-Object { -not $res[$_].Ok })
+[void](Add-Check $r 'confirms-safely' (-not $failed) ($(if ($failed) { "not yet: $($failed -join ', ')" } else { 'asks first, says what, Cancel keeps the list, confirming deletes it' })) -Required)
+foreach ($id in $ids) { [void](Add-Check $r $id ([bool]$res[$id].Ok) $res[$id].Detail) }
 Complete-CheckResult -Result $r -OutFile $OutFile

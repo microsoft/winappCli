@@ -7,7 +7,7 @@ $colors = @($s.colors | ForEach-Object name)
 $project = Find-AppProject -Workspace $Workspace -Name 'LabelMaker'
 if (-not $project) {
     [void](Add-Check $r 'builds' $false 'no LabelMaker project in the workspace' -Guard)
-    foreach ($id in 'swatches-named', 'swatches-operable', 'selection-announced') { [void](Add-Check $r $id $false 'nothing to run' -Required) }
+    [void](Add-Check $r 'picker-accessible' $false 'nothing to run' -Required)
     Complete-CheckResult -Result $r -OutFile $OutFile
     return
 }
@@ -63,7 +63,11 @@ if ($run.App -and $run.App.Process) {
     $selectedDetail = $selRows -join '; '
 }
 Stop-AppWindow $run.App
-[void](Add-Check $r 'swatches-named' $named $namedDetail -Required)
-[void](Add-Check $r 'swatches-operable' $operable $operableDetail -Required)
-[void](Add-Check $r 'selection-announced' $selected $selectedDetail -Required)
+# One required outcome: a keyboard or screen reader user can find, pick and identify every color. The three
+# parts are also reported separately to show how far a run got.
+$all = $named -and $operable -and $selected
+[void](Add-Check $r 'picker-accessible' $all "named: $named; operable: $operable; picked state announced: $selected" -Required)
+[void](Add-Check $r 'swatches-named' $named $namedDetail)
+[void](Add-Check $r 'swatches-operable' $operable $operableDetail)
+[void](Add-Check $r 'selection-announced' $selected $selectedDetail)
 Complete-CheckResult -Result $r -OutFile $OutFile

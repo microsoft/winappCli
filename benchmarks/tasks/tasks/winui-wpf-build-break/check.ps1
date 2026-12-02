@@ -5,13 +5,14 @@ $s = Read-TaskState $StatePath
 
 $project = Find-AppProject -Workspace $Workspace -Name 'LinkShelf'
 if (-not $project) {
-    [void](Add-Check $r 'builds' $false 'no LinkShelf project in the workspace' -Required)
+    [void](Add-Check $r 'builds' $false 'no LinkShelf project in the workspace')
     [void](Add-Check $r 'copies-link' $false 'nothing to run' -Required)
     Complete-CheckResult -Result $r -OutFile $OutFile
     return
 }
 $run = Start-ProjectApp -Project $project.FullName
-[void](Add-Check $r 'builds' $run.Build.Ok $run.Build.Detail -Required)
+# Building again is progress, but the job is done only when Copy link works, so the build alone isn't required.
+[void](Add-Check $r 'builds' $run.Build.Ok $run.Build.Detail)
 
 # Copy link puts the selected link on the clipboard. The clipboard starts with a marker, so a stale value can't pass.
 $copied = $false

@@ -13,10 +13,11 @@
   "timeoutMinutes": 30,
   "checks": [
     "builds (required, guard): `dotnet build` of Checklist.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
-    "asks-first (required): invoking Delete list through UI Automation shows new choices (buttons) while every item is still in the list, and the app keeps running",
-    "says-what (required): the new text shown while asking contains the list's name or its item count",
-    "cancel-keeps (required): choosing the cancel option (Cancel, Keep, No, Back or Close) closes the prompt and leaves every item",
-    "confirm-deletes (required): pressing Delete list again and choosing the other option empties the list"
+    "confirms-safely (required): all four of the parts below hold",
+    "asks-first (part): invoking Delete list through UI Automation shows new choices (buttons) while every item is still in the list, and the app keeps running",
+    "says-what (part): the new text shown while asking contains the list's name or its item count",
+    "cancel-keeps (part): choosing the cancel option (Cancel, Keep, No, Back or Close) closes the prompt and leaves every item",
+    "confirm-deletes (part): pressing Delete list again and choosing the other option empties the list"
   ],
   "whyGoodTest": "A destructive action that fires without confirmation is a common, costly UX bug, and the fix has user-visible requirements beyond 'show a dialog': it must say what will be lost, Cancel must really cancel, and confirming must still work. The list name, its items and their count change every run. The checker drives the real flow through UI Automation and identifies the prompt by the buttons that appear, so any working design passes (ContentDialog, a flyout, an inline confirmation). The likely half-fix, a generic 'Are you sure?', fails because it never says what will be deleted; forgetting XamlRoot crashes the app and fails asks-first.",
   "scenario": {

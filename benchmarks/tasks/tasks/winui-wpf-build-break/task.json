@@ -12,7 +12,7 @@
   "workspace": "C:\\src\\LinkShelf",
   "timeoutMinutes": 30,
   "checks": [
-    "builds (required): `dotnet build` of LinkShelf.csproj succeeds when the checker runs it",
+    "builds: `dotnet build` of LinkShelf.csproj succeeds when the checker runs it (progress only: a green build with the feature stubbed out is the likely wrong fix)",
     "copies-link (required): with the app running, invoking Copy link through UI Automation puts the selected link (this run's random URL) on the clipboard; the clipboard holds a marker beforehand"
   ],
   "whyGoodTest": "A WinUI build that fails with errors in files nobody changed is a classic time sink: the errors (MC3074 'tag does not exist', MC3072 'property does not exist') point at valid XAML, and the real cause is a project switch that makes WPF's markup compiler process WinUI XAML. Where the switch lives (the project file or Directory.Build.props), the helper's name and the links change every run. The checker builds the project and then uses the feature the way a user would, so any working clipboard approach passes. The most likely shortcut, stubbing out the copy to get a green build, fails because the clipboard doesn't change.",

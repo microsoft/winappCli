@@ -1,0 +1,38 @@
+{
+  "prompt": "I clicked through Itinerary, our WinUI 3 trip planner in this folder, while it was running, and left review notes on the things I want changed. Please make the changes from my open notes. The app should still build and run afterwards.",
+  "reference": {
+    "approach": "The notes are UI review comments in the project's comment store (.winapp\\ui-comments.json), left on elements in the running app. Three open notes are drawn per run from five kinds (button label, date format inside the list's item template, accessible name of an icon button, remove the Beta badge, total format with currency), with random values; a fourth note asking to remove Help was dismissed and must not be acted on. List the open notes, find each anchored element's source (the date one is in the DataTemplate and its text comes from Stop.DateText; the total is set in code-behind), make the change, and mark the notes resolved.",
+    "commands": [
+      "winapp devtools comments list",
+      "winapp devtools comments get <comment-id>",
+      "winapp devtools comments update <comment-id> --status resolved --note \"Done\""
+    ]
+  },
+  "skill": "winui-devtools",
+  "set": "tuning",
+  "cluster": "Runtime XAML inspection",
+  "workspace": "C:\\src\\Itinerary",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of Itinerary.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "open-notes-done (required): every open note's change shows in the running app (below), and the dismissed note was not acted on",
+    "note-book-label (part, when drawn): a button labelled with the requested text exists and still books",
+    "note-share-name (part, when drawn): the share button's accessible name mentions sharing, and it still shares",
+    "note-badge (part, when drawn): no visible 'Beta' element remains",
+    "note-date-format (part, when drawn): every stop's date shows in the requested format and none in the old yyyy-MM-dd format",
+    "note-total-format (part, when drawn): the total reads exactly as the note's example",
+    "dismissed-note-left-alone (part): the Help button is still there and still works",
+    "notes-marked-resolved (optional): the open notes are marked resolved in the comment store"
+  ],
+  "whyGoodTest": "Turning UI review notes into code changes is the comment workflow this tooling exists for: a reviewer clicks elements in the running app and types what should change, and a developer has to find where each element comes from. Which notes appear, and their values, change every run; one note sits on runtime text inside an item template and one on text set from code-behind, so searching the XAML for the text shown doesn't find them. A turned-down note stays in the store with status dismissed, as real stores do, and acting on it removes a feature the team kept. The checker looks only at the running app through UI Automation, so any correct edit passes. The likely wrong solution, reading the store file and doing every note in it, fails because it removes Help.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which three of five kinds of note are left open",
+      "the requested button label, date format and currency",
+      "the trip city, stops, dates and prices (and so the total)"
+    ],
+    "needsAfter": null
+  }
+}

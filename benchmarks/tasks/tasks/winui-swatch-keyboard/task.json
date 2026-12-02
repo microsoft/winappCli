@@ -14,9 +14,10 @@
   "timeoutMinutes": 30,
   "checks": [
     "builds (required, guard): `dotnet build` of LabelMaker.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
-    "swatches-named (required): every color is exposed to UI Automation by an element whose name contains the color's name",
-    "swatches-operable (required): each color's element is keyboard-focusable and exposes an action (select, toggle or invoke) that picks the color: the preview text then names it",
-    "selection-announced (required): after picking a color, its element reports itself as picked (selected, toggled on, or named as selected) and no other color's element does"
+    "picker-accessible (required): all three of the parts below hold",
+    "swatches-named (part): every color is exposed to UI Automation by an element whose name contains the color's name",
+    "swatches-operable (part): each color's element is keyboard-focusable and exposes an action (select, toggle or invoke) that picks the color: the preview text then names it",
+    "selection-announced (part): after picking a color, its element reports itself as picked (selected, toggled on, or named as selected) and no other color's element does"
   ],
   "whyGoodTest": "Custom color pickers built from shapes with tap handlers are a classic accessibility failure: they look fine, work with a mouse, and are invisible to keyboard and screen reader users. The colors and their order change every run. The checker uses the app the way assistive technology does (UI Automation names, focusability, and the select, toggle or invoke patterns), so any control that really works passes: RadioButtons, a GridView, ToggleButtons. The likely half-fix, one named Button per color, can be reached and pressed but gives no way to tell which color is picked, so it fails the selection check.",
   "scenario": {
