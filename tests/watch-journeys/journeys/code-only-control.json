@@ -29,6 +29,7 @@
         "{",
         "    private string _value = \"\";",
         "    public string Value { get => _value; set { _value = value; Content = new TextBlock { Text = $\"tail {value}\" }; } }",
+        "    public string Note { get => \"\"; set => Tag = value; }",
         "}"
       ]
     },
@@ -83,7 +84,7 @@
         "    xmlns:local=\"using:TodoBench\">",
         "    <StackPanel Padding=\"12\" Spacing=\"8\">",
         "        <TextBlock x:Name=\"TailTitle\" Text=\"tail page\" />",
-        "        <local:Tail Value=\"t\" />",
+        "        <local:Tail Value=\"t\" Note=\"n\" />",
         "        <Button x:Name=\"TailForward\" Content=\"Forward\" Click=\"OnForward\" />",
         "    </StackPanel>",
         "</Page>"
@@ -148,6 +149,38 @@
         }
       ],
       "note": "RF-003: the fork compiler reports this as WMC1015; before, winapp said \"the XAML compiler failed (WMC9999 ...); save again to retry\" on every save. Before the RW-009 step on purpose: that one fails and is retried with every later save"
+    },
+    {
+      "id": "rf004-remove-plain-property",
+      "row": 16,
+      "title": "Remove a plain property (no field) from a code-only control and its XAML use in one save: a restart, not a C# error in XamlTypeInfo.g.cs",
+      "edits": [
+        {
+          "file": "App/Badges.cs",
+          "op": "replace",
+          "find": "    public string Note { get => \"\"; set => Tag = value; }\n",
+          "text": ""
+        },
+        {
+          "file": "App/TailPage.xaml",
+          "op": "replace",
+          "find": "<local:Tail Value=\"t\" Note=\"n\" />",
+          "text": "<local:Tail Value=\"t\" />"
+        }
+      ],
+      "expect": {
+        "v1": "restart",
+        "reason": "the app's XAML type information still names something this save removed",
+        "today": "restart",
+        "stock": "not-applied|restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "old a"
+        }
+      ],
+      "note": "RF-004: the build's XamlTypeInfo.g.cs still calls Tail.Note, so the C# compile failed there (CS1061 in generated code). It now restarts through the build check, which decides with the real compiler"
     },
     {
       "id": "r16-code-only-control-first-use",

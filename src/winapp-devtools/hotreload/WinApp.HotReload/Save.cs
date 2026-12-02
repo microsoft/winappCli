@@ -125,6 +125,11 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
         if (result.Outcome == CSharpOutcome.Error)
         {
+            if (xaml is not null && Regex.IsMatch(result.Detail!, @"^[^()]*XamlTypeInfo\.g\.cs\(\d+,\d+\): CS\d+:"))
+            {
+                // The type registry still names a member or type the save removed (a plain property): the real build decides.
+                return await RestartAsync($"{string.Join(", ", files.Select(Relative))}: the app's XAML type information still names something this save removed; it takes effect when the app is rebuilt", cancellationToken).ConfigureAwait(false);
+            }
             return xaml is null && UncompiledXaml(result.Detail!) is { } uncompiled
                 ? new SaveResult(Outcome.NotApplied, uncompiled)
                 : InGeneratedCode(result.Detail!);
