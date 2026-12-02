@@ -276,7 +276,8 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             var removed = CSharpSyntaxTree.ParseText(pass1, cancellationToken: cancellationToken).GetRoot(cancellationToken).DescendantNodes().OfType<FieldDeclarationSyntax>()
                 .Where(f => f.AttributeLists.SelectMany(l => l.Attributes).Any(a => a.Name.ToString().Contains("GeneratedCode", StringComparison.Ordinal)))
                 .SelectMany(f => f.Declaration.Variables.Select(v => v.Identifier.ValueText))
-                .Where(n => n != "_contentLoaded" && !names.Contains(n)).ToHashSet(StringComparer.Ordinal);
+                // Not names: the compiler's own fields (Bindings is what Bindings.Update() calls on an x:Bind page).
+                .Where(n => n is not ("_contentLoaded" or "Bindings") && !names.Contains(n)).ToHashSet(StringComparer.Ordinal);
             if (removed.Count == 0)
             {
                 continue;

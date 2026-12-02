@@ -1,0 +1,106 @@
+{
+  "id": "bindings-update",
+  "title": "A page whose code calls Bindings.Update() (the x:Bind refresh pattern) stays live across saves (RW-002)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "        InitializeComponent();\n    }",
+      "text": "        InitializeComponent();\n        Bindings.Update();\n    }"
+    }
+  ],
+  "steps": [
+    {
+      "id": "bu1-xaml-text",
+      "row": 1,
+      "title": "A XAML text change on the page",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "Text=\"Contacts\"",
+      "text": "Text=\"People\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "value": "People",
+          "target": "Header"
+        }
+      ],
+      "note": "before the fix: error CS0103 'Bindings' (ContactsPage.xaml no longer names an element 'Bindings'), and every later save in the project failed the same way"
+    },
+    {
+      "id": "bu2-xaml-again",
+      "row": 1,
+      "title": "Another XAML save",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "Text=\"People\"",
+      "text": "Text=\"Folks\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "value": "Folks",
+          "target": "Header"
+        }
+      ]
+    },
+    {
+      "id": "bu3-csharp",
+      "row": 28,
+      "title": "A C# save in the same page",
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "return \"hello-v1\";",
+      "text": "return \"hello-v2\";",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "value": "hello-v2",
+          "target": "StatusText"
+        }
+      ]
+    },
+    {
+      "id": "bu4-xaml-binding",
+      "row": 2,
+      "title": "A XAML save that adds an x:Bind",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "Text=\"Folks\"",
+      "text": "Text=\"{x:Bind Vm.Contacts.Count, Mode=OneWay}\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "value": "3",
+          "target": "Header"
+        }
+      ]
+    }
+  ]
+}
