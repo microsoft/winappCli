@@ -87,6 +87,8 @@ The checklist issue lists each step. The rest of this page explains the tooling.
 - `git`, `gh` (authenticated), PowerShell 7+.
 - .NET SDK 10.x and Node 24+ (the script runs `scripts/build-cli.ps1` to regenerate
   version-stamped files).
+- Visual Studio or its Build Tools with the C++ x64 and ARM64 toolsets and a Windows
+  SDK. `build-cli.ps1` builds the native DevTools engine for both architectures.
 - On `main`, up to date, with a clean working tree and no local-only commits
   (`git rev-list origin/main..HEAD` prints nothing). The script cuts the release from
   your local `main`, so an unpushed commit would ship without review.
