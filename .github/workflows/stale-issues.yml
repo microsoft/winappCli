@@ -9,7 +9,7 @@ on:
   issue_comment:
     types: [created]
   pull_request_target:
-    types: [synchronize]
+    types: [synchronize, labeled]
 
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
   # Adds or removes needs-author-response on PRs; the stale job below
   # closes labeled PRs on the same schedule as issues.
   label-needs-author:
-    if: ${{ github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.type != 'Bot') }}
+    if: ${{ (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.type != 'Bot')) && (github.event.action != 'labeled' || github.event.label.name == 'needs-author-response') }}
     runs-on: ubuntu-latest
     concurrency:
       group: label-needs-author-${{ github.event.pull_request.number || github.event.issue.number || 'all' }}

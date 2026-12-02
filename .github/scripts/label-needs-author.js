@@ -111,6 +111,9 @@ async function sync(github, owner, repo, pr, core) {
     if (!labels.includes(MAINTAINER_LABEL)) {
       await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: [MAINTAINER_LABEL] });
     }
+  } else if (hasLabel && labels.includes(MAINTAINER_LABEL)) {
+    core.info(`#${pr.number} (@${author}): waiting on author, removing ${MAINTAINER_LABEL}.`);
+    await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name: MAINTAINER_LABEL });
   }
 }
 
