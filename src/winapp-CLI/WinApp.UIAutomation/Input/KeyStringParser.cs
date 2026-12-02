@@ -40,7 +40,8 @@ public sealed record TextInput(string Text) : KeyAction;
 /// <list type="bullet">
 /// <item>Named keys: <c>down</c>, <c>enter</c>, <c>tab</c>, <c>esc</c>, <c>f5</c> …</item>
 /// <item>Modifier combos: <c>ctrl+shift+t</c>, <c>alt+f4</c>, and screen-reader commands such as
-/// <c>ctrl+capslock+f12</c></item>
+/// <c>ctrl+capslock+f12</c>. The last key of a combo can also be a single character (<c>ctrl+,</c>) or a
+/// punctuation key name (<c>ctrl+plus</c>, <c>alt+shift+minus</c>, <c>ctrl+oem_comma</c>).</item>
 /// <item>Raw virtual keys: <c>vk=0x42</c> or <c>vk=66</c></item>
 /// <item>Explicit literal text: <c>text=enter</c> types the word "enter" instead of pressing Enter.</item>
 /// <item>Anything else is treated as literal text and typed character by character.</item>
@@ -89,6 +90,42 @@ public static class KeyStringParser
         ["f13"] = (0x7C, false), ["f14"] = (0x7D, false), ["f15"] = (0x7E, false), ["f16"] = (0x7F, false),
     };
 
+    // Punctuation key names -> VK_OEM_* code, named by the key's US-layout character. Recognized only as
+    // the last key of a modifier combo (ctrl+plus, alt+shift+minus), because these are ordinary words
+    // that standalone literal text ("2 plus 2") must keep typing.
+    private static readonly Dictionary<string, ushort> PunctuationKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["semicolon"] = 0xBA, ["oem_1"] = 0xBA,
+        ["plus"] = 0xBB, ["oem_plus"] = 0xBB,
+        ["comma"] = 0xBC, ["oem_comma"] = 0xBC,
+        ["minus"] = 0xBD, ["oem_minus"] = 0xBD,
+        ["period"] = 0xBE, ["oem_period"] = 0xBE,
+        ["slash"] = 0xBF, ["oem_2"] = 0xBF,
+        ["backtick"] = 0xC0, ["oem_3"] = 0xC0,
+        ["lbracket"] = 0xDB, ["oem_4"] = 0xDB,
+        ["backslash"] = 0xDC, ["oem_5"] = 0xDC,
+        ["rbracket"] = 0xDD, ["oem_6"] = 0xDD,
+        ["quote"] = 0xDE, ["oem_7"] = 0xDE,
+    };
+
+    private const string PunctuationKeyList =
+        "plus, minus, comma, period, slash, backslash, semicolon, quote, backtick, lbracket, rbracket " +
+        "(or oem_plus, oem_minus, oem_comma, oem_period, oem_1 to oem_7)";
+
+    // Common guesses for a punctuation key -> the supported name. Only unshifted characters, so following
+    // the suggestion presses the same chord (a shifted guess like "underscore" would need shift added).
+    private static readonly Dictionary<string, string> PunctuationGuesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["equal"] = "plus", ["equals"] = "plus",
+        ["dash"] = "minus", ["hyphen"] = "minus",
+        ["dot"] = "period",
+        ["apostrophe"] = "quote",
+        ["grave"] = "backtick",
+        ["forwardslash"] = "slash",
+        ["leftbracket"] = "lbracket", ["openbracket"] = "lbracket", ["bracketleft"] = "lbracket",
+        ["rightbracket"] = "rbracket", ["closebracket"] = "rbracket", ["bracketright"] = "rbracket",
+    };
+
     /// <summary>
     /// Parses a key string into ordered key actions.
     /// </summary>
@@ -117,7 +154,7 @@ public static class KeyStringParser
 
             // Modifier combo, e.g. ctrl+shift+t. Only treated as a chord when the leading segments
             // are real modifiers, so literal tokens that merely contain '+' (e.g. "C++", "a+b") are
-            // typed as text instead of throwing. (A bare "+" main key is supported via vk=.)
+            // typed as text instead of throwing. (A bare "+" main key is written as ctrl+plus.)
             if (TryParseChord(token, out var chord))
             {
                 actions.Add(chord);
@@ -267,8 +304,13 @@ public static class KeyStringParser
         // of silently dropping the empty and pressing a *different* chord (e.g. "ctrl++a" → "ctrl+a").
         if (Array.Exists(parts, string.IsNullOrEmpty))
         {
+            // "alt+shift++" means "press the + key with alt+shift held"; point at the plus alias.
+            bool plusAsMainKey = token.EndsWith("++", StringComparison.Ordinal)
+                && parts.Take(parts.Length - 2).All(Modifiers.ContainsKey);
+            string plusHint = plusAsMainKey ? $"To press the + key, use {token[..^1]}plus. " : string.Empty;
             throw new FormatException(
                 $"Malformed key combo '{token}': empty segment around '+'. Separate the modifiers and key with single '+' (e.g. ctrl+shift+t). " +
+                plusHint +
                 $"To type a literal '+', use text={token} or pass --verbatim.");
         }
 
@@ -294,11 +336,29 @@ public static class KeyStringParser
         if (!TryResolveKey(mainKey, out var vk, out var extended))
         {
             throw new FormatException(
-                $"Unknown key '{mainKey}' in '{token}'. Use a named key (enter, down, f5), a single character, or vk=0xNN.");
+                $"Unknown key '{mainKey}' in '{token}'. {UnknownKeyHint(mainKey, token)}" +
+                "Use a named key (enter, down, f5), a punctuation key name (plus, comma, slash), a single character, or vk=0xNN.");
         }
 
         chord = new KeyChord(modifiers, vk, extended);
         return true;
+    }
+
+    /// <summary>Suggests the supported name when an unknown main key looks like a punctuation key.</summary>
+    private static string UnknownKeyHint(string mainKey, string token)
+    {
+        string prefix = token[..^mainKey.Length];
+        if (PunctuationGuesses.TryGetValue(mainKey, out var alias))
+        {
+            return $"Did you mean {prefix}{alias}? ";
+        }
+
+        if (mainKey.StartsWith("oem", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Punctuation key names are {PunctuationKeyList}. ";
+        }
+
+        return string.Empty;
     }
 
     private static bool TryResolveKey(string name, out ushort vk, out bool extended)
@@ -313,6 +373,12 @@ public static class KeyStringParser
         {
             vk = named.Vk;
             extended = named.Extended;
+            return true;
+        }
+
+        if (PunctuationKeys.TryGetValue(name, out vk))
+        {
+            extended = false;
             return true;
         }
 
