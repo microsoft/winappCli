@@ -1,0 +1,41 @@
+{
+  "id": "windowless-start",
+  "title": "The first page fails to load when the app starts, and the app handles it: no window is shown, so a save says so (row 9)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "steps": [
+    {
+      "id": "ws-catch", "row": 9, "title": "The app shows its window only after its first page loads, and handles unhandled exceptions, as WinUI Gallery does",
+      "edits": [
+        { "file": "App/MainWindow.xaml.cs", "op": "replace", "find": "        InitializeComponent();\n        Nav.Navigate(typeof(ContactsPage));\n    }", "text": "        InitializeComponent();\n    }\n\n    public void Start() => Nav.Navigate(typeof(ContactsPage));" },
+        { "file": "App/App.xaml.cs", "op": "replace", "find": "        _window = new MainWindow();\n        _window.Activate();\n    }", "text": "        _window = new MainWindow();\n        UnhandledException += (_, e) => e.Handled = true;\n        Start();\n    }\n\n    private async void Start()\n    {\n        await System.Threading.Tasks.Task.Yield();\n        ((MainWindow)_window!).Start();\n        _window!.Activate();\n    }" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts" } ]
+    },
+    {
+      "id": "ws-typo", "row": 9, "title": "A value the build doesn't check, on the first page: an error, the app keeps running",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Orientation=\"Horizontal\" Spacing=\"8\"", "text": "Orientation=\"Horizontal\" Spacing=\"abc\"",
+      "expect": { "v1": "error", "reason": "Double.*abc", "today": "error", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts" } ]
+    },
+    {
+      "id": "ws-ctrl-r", "row": 9, "title": "Ctrl+R with the typo: the first page fails as the app starts; the app handles it and never shows its window",
+      "op": "key", "key": "ctrl+r",
+      "expect": { "v1": "restart", "reason": "^requested \\(Ctrl\\+R\\)", "today": "restart" }
+    },
+    {
+      "id": "ws-fixed", "row": 9, "title": "Then the typo is fixed: it applies, with a note that no window is shown and to press Ctrl+R",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Orientation=\"Horizontal\" Spacing=\"abc\"", "text": "Orientation=\"Horizontal\" Spacing=\"8\"",
+      "expect": { "v1": "live+note", "reason": "no window of the app is shown; if it failed while starting, fix the error and press Ctrl\\+R", "today": "applied", "stock": "not-applied" },
+      "note": "T2-006: the save said only \"applied\" while the app had no window"
+    },
+    {
+      "id": "ws-ctrl-r-fixed", "row": 9, "title": "Ctrl+R as the note says: the app starts and shows its page",
+      "op": "key", "key": "ctrl+r",
+      "expect": { "v1": "restart", "reason": "^requested \\(Ctrl\\+R\\)", "today": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts" } ]
+    }
+  ]
+}

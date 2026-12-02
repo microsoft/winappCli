@@ -197,6 +197,10 @@ internal static class Rebuild
                 (w.Content is Page shell ? $"{shell.GetType().Name} (the window's content, outside a Frame)" : $"{w.GetType().Name}'s own markup (outside its pages)") +
                 " keeps the resources it loaded with until the app restarts"));
         }
+        if (!LiveWindows().Any(w => w.AppWindow is { IsVisible: true }))
+        {
+            notes.Add("no window of the app is shown; if it failed while starting, fix the error and press Ctrl+R");
+        }
         foreach (var window in LiveWindows())
         {
             Watch(window.Content);
