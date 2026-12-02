@@ -57,8 +57,9 @@ curated notes are written before the release.
 1. Get the raw list of changes since the last release:
 
    ```powershell
+   git fetch origin   # summarize main, not whatever branch is checked out
    $env:GH_TOKEN = gh auth token   # needed for the GitHub API; takes about 2 minutes
-   .\scripts\generate-release-notes.ps1 -SkipAI -OutputPath "$env:TEMP\winapp-notes-raw.md"
+   .\scripts\generate-release-notes.ps1 -SkipAI -CurrentRef (git rev-parse origin/main) -CurrentTag v<VERSION> -OutputPath "$env:TEMP\winapp-notes-raw.md"
    ```
 
 2. Read the merged PRs it lists (`gh pr view <n>`) for anything unclear.

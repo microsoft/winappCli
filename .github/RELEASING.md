@@ -55,8 +55,9 @@ The checklist issue lists each step. The rest of this page explains the tooling.
   release and paste them into the GitHub release afterward. A raw starting point:
 
   ```powershell
+  git fetch origin
   $env:GH_TOKEN = gh auth token
-  .\scripts\generate-release-notes.ps1 -SkipAI -OutputPath "$env:TEMP\notes.md"
+  .\scripts\generate-release-notes.ps1 -SkipAI -CurrentRef (git rev-parse origin/main) -CurrentTag v<VERSION> -OutputPath "$env:TEMP\notes.md"
   ```
 
 - **Blog post (major and minor releases).** Choose the headline features, then open
