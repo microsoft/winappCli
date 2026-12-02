@@ -283,7 +283,7 @@ $expectedFinish = (Get-Date).AddMinutes(1.3 * (($mine | ForEach-Object { $_.expe
 if (-not $SkipPreflight) {
     Write-Line 'Preflight...'
     $desk = Test-DesktopRenders
-    if (-not $desk.Renders) { & $refuse "The desktop isn't usable: $($desk.Reason)" }
+    if (-not $desk.Renders) { & $refuse "The desktop isn't usable ($($desk.State)): $($desk.Reason)" }
     $free = Get-FreeDiskGb -Path $BenchHome
     if ($free -lt 50) { & $refuse "Only $free GB free on the run drive; a shard needs at least 50 GB." }
     $left = @(Get-LeftoverBenchmarkProcesses)
@@ -379,8 +379,14 @@ function Wait-ForDesktop {
             return
         }
         $why = if ($remoteInRelease) { 'A Remote Desktop window is connected. Close it (don''t sign out) so the session moves to the console; the run continues by itself.' }
-            elseif ($d.Reason -match 'locked') { "The screen is locked$($managedPolicy -and $managedPolicy.idleLockMinutes ? " (this box locks after $($managedPolicy.idleLockMinutes) idle minutes by policy)" : ''). Open the box and sign in; the run continues by itself." }
-            else { $d.Reason }
+            else {
+                switch ($d.State) {
+                    'locked' { "The screen is locked$($managedPolicy -and $managedPolicy.idleLockMinutes ? " (this box locks after $($managedPolicy.idleLockMinutes) idle minutes by policy)" : ''). Open the box and sign in; the run continues by itself." }
+                    'covered' { "$($d.Reason) Minimize or close that window on the box; the run continues by itself." }
+                    'not-drawing' { "The screen isn't drawing: $($d.Reason) Close the Remote Desktop window (don't sign out), or open the box; the run continues by itself." }
+                    default { $d.Reason }
+                }
+            }
         if (-not $pausedAt) {
             $pausedAt = Get-Date; Add-Intervention "Paused before row $($Row.row): $why"
             New-Item -ItemType Directory -Force $alertDir | Out-Null
@@ -472,7 +478,7 @@ foreach ($row in $mine) {
             Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs
         }
         $desk = Stop-DesktopSampler -Job $sampler -OutPath (Join-Path $attemptDir 'desktop-samples.json')
-        if ($desk.lockedSamples) { Add-Intervention "Row $($row.row): the desktop was locked in $($desk.lockedSamples) of $($desk.samples) samples during the trial (longest idle $($desk.maxIdleSeconds) s)." }
+        if ($desk.lockedSamples) { Add-Intervention "Row $($row.row): the Windows lock screen showed in $($desk.lockedSamples) of $($desk.samples) samples during the trial (longest idle $($desk.maxIdleSeconds) s)." }
         $v1 = if ($result -and $result.TrialPath -and (Test-Path $result.TrialPath)) { Get-Content -Raw $result.TrialPath | ConvertFrom-Json -AsHashtable } else { $null }
         if (-not $v1) {
             # The runner exited without a trial file (crash, worker exit, kill): a harness error, never a result.

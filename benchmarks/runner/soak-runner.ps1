@@ -9,7 +9,7 @@ $started = Get-Date
 $samples = [System.Collections.Generic.List[object]]::new()
 while (((Get-Date) - $started).TotalMinutes -lt $minutes) {
     $d = Test-DesktopRenders
-    $samples.Add([ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); renders = $d.Renders; idleSeconds = (Get-IdleSeconds); session = $d.Session; reason = $d.Reason })
+    $samples.Add([ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); state = $d.State; renders = $d.Renders; idleSeconds = (Get-IdleSeconds); session = $d.Session; coveredBy = $d.CoveredBy; reason = $d.Reason })
     Start-Sleep -Seconds 30
 }
 $bad = @($samples | Where-Object { -not $_.renders })

@@ -79,3 +79,16 @@ Describe 'Stop-DesktopSampler' {
         $r.samples | Should -Be 1; $r.lockedSamples | Should -Be 0; $r.maxIdleSeconds | Should -Be 5
     }
 }
+
+Describe 'Resolve-DesktopState' {
+    It 'names what is wrong instead of calling every failure locked' {
+        (Resolve-DesktopState -Session 'console' -PixelMatches $true).State | Should -Be 'draws'
+        (Resolve-DesktopState -Session 'console' -Locked $true).State | Should -Be 'locked'
+        $covered = Resolve-DesktopState -Session 'remote' -CoveredBy 'GitHub Copilot' -Seen '(13,17,23)'
+        $covered.State | Should -Be 'covered'; $covered.Renders | Should -BeFalse
+        $covered.Reason | Should -Match 'GitHub Copilot'; $covered.Reason | Should -Not -Match 'lock'
+        $dark = Resolve-DesktopState -Session 'console' -Seen '(13,17,23)'
+        $dark.State | Should -Be 'not-drawing'; $dark.Reason | Should -Not -Match 'lock'
+        (Resolve-DesktopState -Session 'disconnected').State | Should -Be 'disconnected'
+    }
+}

@@ -120,6 +120,13 @@ public static class WinappBenchNative {
     [DllImport("wtsapi32.dll", SetLastError = true)] public static extern bool WTSQuerySessionInformation(IntPtr server, uint session, int infoClass, out IntPtr buffer, out uint bytes);
     [DllImport("wtsapi32.dll")] public static extern void WTSFreeMemory(IntPtr memory);
     [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    public static bool MakeTopmost(IntPtr h) { return SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040); }
+    public static IntPtr RootWindowAt(int x, int y) { var p = new POINT(); p.X = x; p.Y = y; var w = WindowFromPoint(p); return w == IntPtr.Zero ? w : GetAncestor(w, 2); }
     [StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
     public static long IdleMilliseconds() { var i = new LASTINPUTINFO(); i.cbSize = (uint)Marshal.SizeOf(i); if (!GetLastInputInfo(ref i)) return -1; return (long)(uint)(Environment.TickCount - (int)i.dwTime); }
@@ -150,17 +157,42 @@ function Get-SessionState {
     return [pscustomobject]@{ SessionId = $sid; Kind = $kind; ConnectState = $state }
 }
 
+function Test-SessionLocked {
+    # True when the Windows lock screen is up in this session: LogonUI.exe runs in a session only while it is locked
+    # (or at sign-in). A screen that is merely dark or covered is not locked.
+    [uint32]$sid = 0; Initialize-Native; [void][WinappBenchNative]::ProcessIdToSessionId([uint32]$PID, [ref]$sid)
+    return [bool](Get-Process LogonUI -ErrorAction SilentlyContinue | Where-Object SessionId -eq $sid)
+}
+
+function Resolve-DesktopState {
+    <#
+      Turns what the probe saw into one state and a plain reason, so the run can say what is actually wrong:
+      draws, locked (the Windows lock screen), covered (another window sits on the test window), disconnected
+      (no one is attached), or not-drawing (anything else, for example a minimized Remote Desktop window).
+    #>
+    param([string]$Session, [bool]$Locked, [bool]$NoForeground, [string]$CoveredBy, [bool]$PixelMatches, [string]$Seen)
+    $out = { param($state, $reason) [pscustomobject]@{ State = $state; Renders = $state -eq 'draws'; Session = $Session; Reason = $reason; CoveredBy = $CoveredBy } }
+    if ($Session -eq 'disconnected') { return & $out 'disconnected' 'The session is disconnected, so nothing is drawn.' }
+    if ($Locked) { return & $out 'locked' 'The Windows lock screen is showing.' }
+    if ($NoForeground) { return & $out 'not-drawing' 'No window has the foreground (a secure desktop, such as a permission prompt, may be showing).' }
+    if ($PixelMatches) { return & $out 'draws' $null }
+    if ($CoveredBy) { return & $out 'covered' "Another window ($CoveredBy) covers the test window." }
+    return & $out 'not-drawing' "The screen showed $Seen instead of the test window (a minimized Remote Desktop window, or one on another virtual desktop?)."
+}
+
 function Test-DesktopRenders {
     <#
-      True only when the desktop really draws: shows a small window of a random color for a moment and reads
-      the color back from the screen. A locked desktop, a disconnected session or a minimized Remote Desktop
-      window fails this even though programs keep running.
+      True only when the desktop really draws: shows a small window of a random color for a moment and reads the
+      color back from the screen where that window actually is. Reports which of these it is when it fails:
+      locked, covered by another window, disconnected, or not drawing.
     #>
     param([scriptblock]$Session = { Get-SessionState })
     $s = & $Session
-    if ($s.Kind -eq 'disconnected') { return [pscustomobject]@{ Renders = $false; Session = $s.Kind; Reason = 'The session is disconnected, so nothing is drawn.' } }
+    if ($s.Kind -eq 'disconnected') { return Resolve-DesktopState -Session $s.Kind }
     Initialize-Native
-    if ([WinappBenchNative]::GetForegroundWindow() -eq [IntPtr]::Zero) { return [pscustomobject]@{ Renders = $false; Session = $s.Kind; Reason = 'No window has the foreground (locked desktop or secure desktop).' } }
+    $locked = Test-SessionLocked
+    $noForeground = [WinappBenchNative]::GetForegroundWindow() -eq [IntPtr]::Zero
+    if ($locked -or $noForeground) { return Resolve-DesktopState -Session $s.Kind -Locked $locked -NoForeground $noForeground }
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $rand = [System.Random]::new()
     $want = [System.Drawing.Color]::FromArgb(255, $rand.Next(30, 225), $rand.Next(30, 225), $rand.Next(30, 225))
@@ -169,23 +201,33 @@ function Test-DesktopRenders {
         $form.FormBorderStyle = 'None'; $form.ShowInTaskbar = $false; $form.TopMost = $true; $form.StartPosition = 'Manual'
         $form.BackColor = $want; $form.Size = [System.Drawing.Size]::new(40, 40); $form.Location = [System.Drawing.Point]::new(10, 10)
         $form.Show(); $form.Activate()
-        $deadline = [DateTime]::UtcNow.AddSeconds(3); $got = $null
+        # Form.TopMost doesn't always take (seen on a Dev Box and a desktop: any maximized window covered the test window),
+        # so set it directly. A window that still covers it is then really always on top.
+        [void][WinappBenchNative]::MakeTopmost($form.Handle)
+        $deadline = [DateTime]::UtcNow.AddSeconds(3); $got = $null; $coveredBy = $null
         while ([DateTime]::UtcNow -lt $deadline) {
             [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100
+            # The form's own position, in the same coordinates the screen copy uses (DPI scaling can move it).
+            $b = $form.Bounds; $x = $b.X + [int]($b.Width / 2); $y = $b.Y + [int]($b.Height / 2)
+            $top = [WinappBenchNative]::RootWindowAt($x, $y)
+            $coveredBy = $null
+            if ($top -ne [IntPtr]::Zero -and $top -ne $form.Handle) {
+                [uint32]$owner = 0; [void][WinappBenchNative]::GetWindowThreadProcessId($top, [ref]$owner)
+                $coveredBy = (Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName ?? "process $owner"
+            }
             $bmp = [System.Drawing.Bitmap]::new(1, 1)
             try {
                 $g = [System.Drawing.Graphics]::FromImage($bmp)
-                try { $g.CopyFromScreen(30, 30, 0, 0, [System.Drawing.Size]::new(1, 1)); $got = $bmp.GetPixel(0, 0) } catch { $got = $null } finally { $g.Dispose() }
+                try { $g.CopyFromScreen($x, $y, 0, 0, [System.Drawing.Size]::new(1, 1)); $got = $bmp.GetPixel(0, 0) } catch { $got = $null } finally { $g.Dispose() }
             } finally { $bmp.Dispose() }
             if ($got -and [Math]::Abs($got.R - $want.R) -le 8 -and [Math]::Abs($got.G - $want.G) -le 8 -and [Math]::Abs($got.B - $want.B) -le 8) {
-                return [pscustomobject]@{ Renders = $true; Session = $s.Kind; Reason = $null }
+                return Resolve-DesktopState -Session $s.Kind -PixelMatches $true
             }
         }
         $seen = $got ? "($($got.R),$($got.G),$($got.B))" : 'nothing'
-        return [pscustomobject]@{ Renders = $false; Session = $s.Kind; Reason = "The screen showed $seen instead of a test window (minimized Remote Desktop window or locked desktop?)." }
+        return Resolve-DesktopState -Session $s.Kind -CoveredBy $coveredBy -Seen $seen
     } finally { $form.Close(); $form.Dispose() }
 }
-
 function Get-FreeDiskGb {
     param([string]$Path = $env:SystemDrive)
     $drive = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot((Resolve-Path $Path).Path))
@@ -244,8 +286,8 @@ function Start-DesktopSampler {
         $samples = [System.Collections.Generic.List[object]]::new()
         while (-not (Test-Path $stop)) {
             $s = Get-SessionState
-            $locked = $s.Kind -eq 'disconnected' -or ([WinappBenchNative]::GetForegroundWindow() -eq [IntPtr]::Zero)
-            $samples.Add([ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); idleSeconds = (Get-IdleSeconds); locked = $locked; session = $s.Kind })
+            $locked = Test-SessionLocked; $noForeground = [WinappBenchNative]::GetForegroundWindow() -eq [IntPtr]::Zero
+            $samples.Add([ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); idleSeconds = (Get-IdleSeconds); locked = $locked; noForeground = $noForeground; session = $s.Kind })
             $samples | ConvertTo-Json -Depth 3 -AsArray | Set-Content $out -Encoding utf8NoBOM
             for ($i = 0; $i -lt $interval -and -not (Test-Path $stop); $i++) { Start-Sleep -Seconds 1 }
         }
@@ -306,5 +348,5 @@ function Test-PinnedCopilot {
     $running = & $read '--version'
     return [pscustomobject]@{ Ok = ($binary -match $pin -and $running -match $pin); Binary = $binary; BinaryBefore = $before; Running = $running; Repaired = $repaired }
 }
-Export-ModuleMember -Function Test-PinnedCopilot, Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
+Export-ModuleMember -Function Test-SessionLocked, Resolve-DesktopState, Test-PinnedCopilot, Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
 Get-FreeDiskGb, Get-LeftoverBenchmarkProcesses, Test-ModelAnswers
