@@ -139,7 +139,7 @@ internal class DevToolsCommentsUpdateCommand : Command, IShortDescription, IHelp
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                return Task.FromResult(DevToolsCommentsAddCommand.Fail(ansiConsole, json, ex.Message));
+                return Task.FromResult(DevToolsCommentsAddCommand.Fail(ansiConsole, json, Helpers.CliErrorText.Of(ex)));
             }
         }
 

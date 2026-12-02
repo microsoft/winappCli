@@ -520,12 +520,12 @@ static std::wstring RpcResourceAssign(DevToolsConn* conn, const std::wstring& id
         InstanceHandle ih = 0;
         { CensusSharedLock lock; if (!ResolveWire_nolock(wire, &ih, &out->error)) return E_INVALIDARG; }
         if (FindPropIndex(ih, prop) == 0xFFFFFFFF || !WindowElementCurrent_ui(ih)) return E_INVALIDARG;
-        // The runtime stores an object such as a brush into a number property as garbage and reports success.
-        if (DevToolsResourceKeys_TakesValueType(DevToolsResourceKeys_TypeFamily(propType))) {
+        // The runtime stores a value of the wrong type into a number or struct property as garbage and reports success.
+        if (const std::wstring want = DevToolsResourceKeys_TypeFamily(propType); DevToolsResourceKeys_TakesValueType(want)) {
             const auto value = KeyValueInScope_ui(ih, key);
-            if (value && !value.try_as<winrt::Windows::Foundation::IPropertyValue>()) {
-                out->misfit = winrt::get_class_name(value);
-                return S_OK;
+            if (value) {
+                const std::wstring type = DevToolsResourceKeys_ValueType(value);
+                if (DevToolsResourceKeys_TypeFamily(type) != want) { out->misfit = type; return S_OK; }
             }
         }
         if (clearFirst && FAILED(ClearPropertyByPath(ih, prop))) { ClearOriginatedError(); out->kept = true; return S_OK; }

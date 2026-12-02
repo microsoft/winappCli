@@ -286,6 +286,32 @@ static std::vector<DevToolsWindowComment> g_comments;
 static std::wstring                  g_cliExe;
 
 static long long                     g_commentsResolved = 0; // UI thread only
+static std::wstring                  g_commentsStore, g_commentsStoreError; // under g_commentsMutex
+
+// The CLI's error text when the store file the comments came from no longer parses as JSON. The app only checks
+// that it parses: a hand edit that breaks it shows in Comment.list, as `winapp devtools comments list` reports it.
+static std::wstring TapCommentStoreError(const std::wstring& path)
+{
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return {};
+    LARGE_INTEGER size{};
+    std::string bytes;
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart <= 64ll * 1024 * 1024) {
+        bytes.resize(static_cast<size_t>(size.QuadPart));
+        DWORD read = 0;
+        if (!ReadFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr)) bytes.clear();
+        bytes.resize(read);
+    }
+    CloseHandle(file);
+    if (bytes.size() >= 3 && bytes.compare(0, 3, "\xEF\xBB\xBF") == 0) bytes.erase(0, 3);
+    if (bytes.find_first_not_of(" \t\r\n") == std::string::npos) return {};
+    std::wstring text(MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()), text.data(), static_cast<int>(text.size()));
+    DevToolsJson root;
+    if (!text.empty() && DevToolsJsonParse(text, root) && root.IsObject()) return {};
+    return L"UI comments store is corrupt (invalid JSON): " + path + L". It was left unchanged. Fix or delete the file to continue.";
+}
 
 static bool TapComments(std::vector<DevToolsWindowComment>* out)
 {
@@ -634,6 +660,36 @@ static unsigned long long ExternalInspectorOwner_ui()
     return DevToolsEvents_IsOwnerLive(g_externalInspectorOwner) ? g_externalInspectorOwner : 0;
 }
 
+// The app is in front when its toolbar or a pick hands off to an external inspector. Windows lets that inspector
+// (VS Code) come forward only if the foreground process allows it.
+static void AllowInspectorForeground_ui()
+{
+    DWORD foregroundPid = 0;
+    if (!ExternalInspectorOwner_ui() || !GetWindowThreadProcessId(GetForegroundWindow(), &foregroundPid) ||
+        foregroundPid != GetCurrentProcessId()) return;
+    if (!AllowSetForegroundWindow(ASFW_ANY)) Log(L"inspector.foreground grant failed error=%lu", GetLastError());
+}
+
+// A client that arms a pick is usually in front of the app, so the click would land elsewhere. Windows refuses a
+// background SetForegroundWindow; sharing the foreground thread's input state for the call lets it through.
+static bool BringAppToFront_ui(HWND hwnd)
+{
+    hwnd = hwnd ? GetAncestor(hwnd, GA_ROOT) : nullptr;
+    if (!hwnd || !IsWindow(hwnd)) return false;
+    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    const HWND foreground = GetForegroundWindow();
+    if (foreground == hwnd) return true;
+    const DWORD self = GetCurrentThreadId();
+    const DWORD other = foreground ? GetWindowThreadProcessId(foreground, nullptr) : 0;
+    const bool attached = other && other != self && AttachThreadInput(self, other, TRUE);
+    BringWindowToTop(hwnd);
+    SetForegroundWindow(hwnd);
+    if (attached) AttachThreadInput(self, other, FALSE);
+    const bool front = GetForegroundWindow() == hwnd;
+    if (!front) Log(L"selection.arm could not bring the app to the front");
+    return front;
+}
+
 static bool RequestExternalInspector_ui(const DevToolsInspectRequest& request)
 {
     const unsigned long long owner = ExternalInspectorOwner_ui();
@@ -648,6 +704,7 @@ static bool RequestExternalInspector_ui(const DevToolsInspectRequest& request)
     std::wstring params = std::wstring(L"{\"view\":\"") + (request.comments ? L"comments" : L"inspect") + L"\"";
     if (wire) params += L",\"handle\":\"" + std::to_wstring(wire) + L"\"";
     params += L"}";
+    AllowInspectorForeground_ui();
     return DevToolsEvents_SendToOwner(owner, DevToolsRpcEvent(L"Inspector.openRequested", params));
 }
 
@@ -789,6 +846,7 @@ static bool PublishOverlayPick(InstanceHandle h, bool releaseCommit) {
     // client's writer thread does the blocking I/O).
     std::wstring params = L"{\"generation\":" + std::to_wstring(gen) +
                           L",\"handle\":\"" + std::to_wstring(wire) + L"\"}";
+    AllowInspectorForeground_ui();
     DevToolsEvents_Broadcast(DevToolsDomain_Selection, DevToolsRpcEvent(L"Selection.picked", params, L"null"),
                         DevToolsCoalesce_KeepNewest, L"picked");
     return claimedByWindow;

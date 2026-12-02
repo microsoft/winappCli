@@ -444,6 +444,7 @@ static std::wstring HandleCommand(const std::wstring& line,
                     if (FAILED(target)) return target;
                 }
                 *armed = DevToolsOverlay_ArmPick();
+                if (*armed) BringAppToFront_ui(DevToolsOverlay_ActiveSurface().hostHwnd);
                 return S_OK;
             });
         }, nullptr, &ownerGone);

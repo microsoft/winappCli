@@ -277,10 +277,11 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
     internal const int CommentPartBudget = 56 * 1024;
 
     /// <param name="resolved">How many resolved comments the project has; they are not drawn, but the Comments pane counts them.</param>
+    /// <param name="store">The store file these comments came from, so the app's Comment.list can tell when it goes bad.</param>
     public DevToolsProtocolResponse SetComments(IReadOnlyList<TapComment> comments, long generation, int resolved = 0,
-        int timeoutMs = DefaultTimeoutMs, CancellationToken cancellationToken = default)
+        int timeoutMs = DefaultTimeoutMs, string? store = null, CancellationToken cancellationToken = default)
     {
-        var payload = CommentSetJson(comments, generation, resolved);
+        var payload = CommentSetJson(comments, generation, resolved, store);
         var parts = SplitCommentPayload(payload);
         if (parts.Count == 1)
         {
@@ -288,6 +289,10 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
             {
                 w.WriteNumber("generation", generation);
                 w.WriteNumber("resolved", resolved);
+                if (store is not null)
+                {
+                    w.WriteString("store", store);
+                }
                 WriteComments(w, comments);
             }, timeoutMs, cancellationToken);
         }
@@ -313,7 +318,15 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
         return response;
     }
 
-    internal static string CommentSetJson(IReadOnlyList<TapComment> comments, long generation, int resolved = 0)
+    /// <summary>Tells the app its comment store can't be read, so Comment.list reports that instead of its last comments.</summary>
+    public DevToolsProtocolResponse SetCommentStoreError(string store, string error, CancellationToken cancellationToken = default) =>
+        Request("Internal.setComments", w =>
+        {
+            w.WriteString("store", store);
+            w.WriteString("storeError", error);
+        }, DefaultTimeoutMs, cancellationToken);
+
+    internal static string CommentSetJson(IReadOnlyList<TapComment> comments, long generation, int resolved = 0, string? store = null)
     {
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
@@ -321,6 +334,10 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
             w.WriteStartObject();
             w.WriteNumber("generation", generation);
             w.WriteNumber("resolved", resolved);
+            if (store is not null)
+            {
+                w.WriteString("store", store);
+            }
             WriteComments(w, comments);
             w.WriteEndObject();
         }

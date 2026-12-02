@@ -149,10 +149,12 @@ static HRESULT ObserveMutation(InstanceHandle handle, const std::wstring& proper
     return S_OK;
 }
 
-static std::wstring PushCommentSnapshot(long long generation, const std::wstring& commentId, int resolved = 0)
+static std::wstring PushCommentSnapshot(long long generation, const std::wstring& commentId, int resolved = 0,
+                                        const std::wstring& store = L"")
 {
     const auto request = DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Internal.setComments\","
         L"\"params\":{\"generation\":" + std::to_wstring(generation) + L",\"resolved\":" + std::to_wstring(resolved) +
+        (store.empty() ? std::wstring() : L",\"store\":\"" + DevToolsJsonEscape(store) + L"\"") +
         L",\"comments\":[{\"id\":\"" + commentId + L"\",\"text\":\"t\"}]}}");
     std::wstring reply;
     std::thread caller([&] { reply = HandleRpc(nullptr, request); });
@@ -2098,6 +2100,39 @@ static void CheckCommentAndSurfaceEvents(const std::function<void(bool,const cha
           "a push that changes nothing sends no Comment.changed");
     check(changed.find("\"method\":\"Comment.changed\"") != std::string::npos && changed.find("\"total\":1") != std::string::npos,
           "a Comment subscriber hears a push that changed the comments");
+
+    // Comment.list reports a store that no longer parses, as `winapp devtools comments list` does.
+    wchar_t tempDir[MAX_PATH]{};
+    GetTempPathW(MAX_PATH, tempDir);
+    const std::wstring store = std::wstring(tempDir) + L"winapp-comment-store-test-" + std::to_wstring(GetCurrentProcessId()) + L".json";
+    auto writeStore = [&](const char* text) {
+        HANDLE file = CreateFileW(store.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        DWORD written = 0;
+        if (file != INVALID_HANDLE_VALUE) { WriteFile(file, text, static_cast<DWORD>(strlen(text)), &written, nullptr); CloseHandle(file); }
+    };
+    auto list = [] {
+        return HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Comment.list\",\"params\":{}}"));
+    };
+    writeStore("{\"version\":1,\"comments\":[]}");
+    PushCommentSnapshot(23, L"stored", 0, store);
+    check(list().find(L"\"stored\"") != std::wstring::npos, "Comment.list lists the pushed comments while their store parses");
+    writeStore("{ not json");
+    const auto corrupt = list();
+    check(corrupt.find(L"comment-store-corrupt") != std::wstring::npos && corrupt.find(L"\"stored\"") == std::wstring::npos &&
+          corrupt.find(L"Fix or delete the file") != std::wstring::npos,
+          "Comment.list reports a store broken by hand instead of its last comments");
+    writeStore("{\"version\":1,\"comments\":[]}");
+    HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Internal.setComments\",\"params\":{\"store\":\"" +
+        DevToolsJsonEscape(store) + L"\",\"storeError\":\"UI comments store is corrupt: version 2\"}}"));
+    check(list().find(L"version 2") != std::wstring::npos, "and the error the CLI reported when it could not read the store");
+    PushCommentSnapshot(24, L"stored", 0, store);
+    check(list().find(L"\"stored\"") != std::wstring::npos, "a later push that read the store clears the error");
+    DeleteFileW(store.c_str());
+    {
+        std::lock_guard<std::mutex> lock(g_commentsMutex);
+        g_commentsStore.clear();
+        g_commentsStoreError.clear();
+    }
 
     // A response too big for the pipe holds the writer, so the next two events wait in the queue together.
     DevToolsEvents_SetDomain(conn, DevToolsDomain_Surface, true);

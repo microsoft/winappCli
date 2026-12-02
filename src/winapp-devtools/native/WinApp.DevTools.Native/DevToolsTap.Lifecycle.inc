@@ -430,6 +430,8 @@ struct DevToolsTap : IObjectWithSite
             if (init.cliSibling) {
                 init.cliExe = GuestSiblingWriterPath();
                 if (init.cliExe.empty()) init.guestInitializationError = L"sibling-writer-unavailable";
+            } else if (init.cliBeside && init.cliExe.empty()) {
+                init.cliExe = GuestSiblingWriterPath();
             }
             g_guestInitializationError.store(init.guestInitializationError);
         }

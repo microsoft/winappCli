@@ -39,6 +39,16 @@ inline bool DevToolsResourceKeys_TakesValueType(const std::wstring& family)
     return false;
 }
 
+// A resource value's type, with a boxed value's own type in place of its IReference wrapper.
+inline std::wstring DevToolsResourceKeys_ValueType(const winrt::Windows::Foundation::IInspectable& value)
+{
+    std::wstring type(winrt::get_class_name(value));
+    const std::wstring boxed = L"Windows.Foundation.IReference`1<";
+    if (type.starts_with(boxed) && type.back() == L'>')
+        type = type.substr(boxed.size(), type.size() - boxed.size() - 1);
+    return type;
+}
+
 // WinUI theme brushes offered even when the app's dictionaries cannot be read.
 inline const std::vector<std::wstring>& DevToolsResourceKeys_BrushNames()
 {
@@ -90,11 +100,7 @@ inline void DevToolsResourceKeys_CollectDictionary(const DevToolsX::ResourceDict
         if (!out.seen.insert(name).second) continue;
         const auto value = entry.Value();
         if (!value) continue;
-        std::wstring type(winrt::get_class_name(value));
-        const std::wstring boxed = L"Windows.Foundation.IReference`1<";
-        if (type.starts_with(boxed) && type.back() == L'>')
-            type = type.substr(boxed.size(), type.size() - boxed.size() - 1);
-        if (DevToolsResourceKeys_TypeFamily(type) == want) out.keys.push_back(name);
+        if (DevToolsResourceKeys_TypeFamily(DevToolsResourceKeys_ValueType(value)) == want) out.keys.push_back(name);
     }
     const auto themes = dictionary.ThemeDictionaries();
     auto key = winrt::box_value(theme);

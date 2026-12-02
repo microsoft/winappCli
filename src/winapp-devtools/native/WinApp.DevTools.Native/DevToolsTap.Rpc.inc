@@ -747,6 +747,16 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
 // timeout is failure. Inspector UI callers use the asynchronous path.
     constexpr DWORD kCliWaitMs = 60000;
     if (m == L"Comment.list") {
+        std::wstring store, storeError;
+        {
+            std::lock_guard<std::mutex> lock(g_commentsMutex);
+            store = g_commentsStore;
+            storeError = g_commentsStoreError;
+        }
+        if (storeError.empty() && !store.empty()) storeError = TapCommentStoreError(store);
+        if (!storeError.empty())
+            return DevToolsRpcError(id, DevToolsErr::InternalError, storeError, L"comment-store-corrupt",
+                                    L"\"store\":\"" + DevToolsJsonEscape(store) + L"\"");
         std::vector<DevToolsWindowComment> items;
         TapComments(&items);
         size_t placed = 0;
@@ -974,6 +984,23 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             if (staged) return DevToolsRpcResult(id, L"{\"staged\":" + std::to_wstring(staged) + L"}");
             set = &joined;
         }
+        const std::wstring storePath = set->GetString(L"store");
+        // The CLI could not read the store: keep the last comments, but Comment.list reports the error instead.
+        if (const DevToolsJson* storeError = set->Find(L"storeError"); storeError && storeError->type == DevToolsJsonType::String) {
+            size_t total = 0;
+            bool changed = false;
+            {
+                std::lock_guard<std::mutex> lock(g_commentsMutex);
+                changed = g_commentsStoreError != storeError->str;
+                g_commentsStoreError = storeError->str;
+                if (!storePath.empty()) g_commentsStore = storePath;
+                total = g_comments.size();
+            }
+            if (changed)
+                DevToolsEvents_Broadcast(DevToolsDomain_Comment, DevToolsRpcEvent(L"Comment.changed",
+                    L"{\"total\":" + std::to_wstring(total) + L"}", L"null"), DevToolsCoalesce_None, L"");
+            return DevToolsRpcResult(id, L"{\"total\":" + std::to_wstring(total) + L",\"placed\":0,\"stale\":false}");
+        }
         auto items = std::make_shared<std::vector<DevToolsWindowComment>>();
         if (const DevToolsJson* arr = set->Find(L"comments")) {
             if (arr->type == DevToolsJsonType::Array) {
@@ -1001,7 +1028,7 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
         auto placed = std::make_shared<size_t>(0);
         auto stale = std::make_shared<bool>(false);
         InstanceHandle root = RootVisual();
-        HRESULT hr = RunOnUiThread([items, placed, stale, root, generation, resolved]() -> HRESULT {
+        HRESULT hr = RunOnUiThread([items, placed, stale, root, generation, resolved, storePath]() -> HRESULT {
             // Compared when applied, not when queued: a timed-out request can run after a newer one.
             if (generation >= 0 && generation < g_commentsGeneration) {
                 *stale = true;
@@ -1019,6 +1046,10 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             {
                 std::lock_guard<std::mutex> lock(g_commentsMutex);
                 changed = TapCommentChange(g_comments, g_commentsResolved, *items, resolved > 0 ? resolved : 0);
+                if (changed.empty() && !g_commentsStoreError.empty())
+                    changed = L"{\"total\":" + std::to_wstring(items->size()) + L"}";
+                g_commentsStoreError.clear();
+                if (!storePath.empty()) g_commentsStore = storePath;
                 g_comments = *items;
             }
             if (generation >= 0) g_commentsGeneration = generation;

@@ -300,7 +300,9 @@ the CLI or the toolbar, for example `{"reason":"added","id":"c1","total":3}`.
 active surface changes, for example
 `{"reason":"added","surfaceCount":2,"activeSurface":"MainWindow"}`. `reason` is left
 out when several things changed at once; read `Comment.list` or `Surface.list` for the
-full state.
+full state. When `.winapp/ui-comments.json` can't be read, `Comment.list` fails with
+`comment-store-corrupt` and the same message `winapp devtools comments list` shows.
+`Selection.arm` brings the app's window to the front, so the next click lands in the app.
 
 In a Reactor app, `Reactor.enable` subscribes the connection to `Reactor.changed`
 events: state changes, unmounts, render and swallowed errors, warnings, hot reload
