@@ -126,7 +126,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         if (result.Outcome == CSharpOutcome.Error)
         {
             return xaml is null && UncompiledXaml(result.Detail!) is { } uncompiled
-                ? new SaveResult(Outcome.NotApplied, $"{uncompiled}: " + (xamlUnavailable ?? "new XAML isn't compiled on this WinUI version (press Ctrl+R to restart)"))
+                ? new SaveResult(Outcome.NotApplied, uncompiled)
                 : InGeneratedCode(result.Detail!);
         }
         var names = string.Join(", ", files.Select(Relative));
@@ -367,8 +367,9 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         document.Descendants().Select(e => e.Attribute(XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml"))?.Value).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// On a WinUI that can't load XAML while the app runs: the code-behind file whose error is only XAML that wasn't
-    /// compiled, a new page's <c>InitializeComponent</c> or an <c>x:Name</c> its XAML declares. Only a rebuild compiles it.
+    /// On a WinUI that can't load XAML while the app runs, why a C# error is only XAML that wasn't compiled: the
+    /// code-behind uses a new page's <c>InitializeComponent</c> or an <c>x:Name</c> its XAML declares, or the build's
+    /// generated code for a page (obj\...\Page.g.cs) no longer matches its code-behind (a renamed handler). Only a rebuild compiles it.
     /// </summary>
     private string? UncompiledXaml(string errors)
     {
@@ -379,7 +380,16 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             var page = Path.Combine(graph.ProjectDirectory, file[..^".cs".Length]);
             if (name == "InitializeComponent" || (File.Exists(page) && File.ReadAllText(page).Contains($"Name=\"{name}\"", StringComparison.Ordinal)))
             {
-                return file;
+                return $"{file}: " + (xamlUnavailable ?? "new XAML isn't compiled on this WinUI version (press Ctrl+R to restart)");
+            }
+        }
+        foreach (Match match in Regex.Matches(errors, @"^\s*(?<stem>[^()]+)\.g\.cs\(\d+,\d+\): CS\d+:", RegexOptions.Multiline))
+        {
+            // obj\x64\Debug\...\Views\ContactsPage.g.cs: the longest tail of the path that names one of the app's XAML files.
+            var parts = match.Groups["stem"].Value.Split('\\', '/');
+            if (Enumerable.Range(1, parts.Length - 1).Select(i => Path.Combine(parts[i..]) + ".xaml").FirstOrDefault(f => File.Exists(Path.Combine(graph.ProjectDirectory, f))) is { } page)
+            {
+                return $"{page}: " + (xamlUnavailable ?? "XAML changes need a restart on this WinUI version (press Ctrl+R)");
             }
         }
         return null;

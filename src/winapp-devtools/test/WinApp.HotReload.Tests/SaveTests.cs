@@ -91,6 +91,20 @@ public sealed class SaveTests
     }
 
     [TestMethod]
+    public async Task BuildsGeneratedCodeNoLongerMatchingTheCodeSaysToRestart()
+    {
+        Directory.CreateDirectory(Path.Combine(_root.FullName, @"App\Views"));
+        Write(@"App\Views\Page.xaml", "<Page><Button Click=\"OnHello\" /></Page>");
+        var code = Write(@"App\Views\Page.xaml.cs", "partial class Page { void OnHello2() {} }");
+        _engine.Result = new CSharpResult(CSharpOutcome.Error,
+            @"obj\x64\Debug\net10.0-windows10.0.26100.0\win-x64\Views\Page.g.cs(57,21): CS1061: 'Page' does not contain a definition for 'OnHello'");
+
+        var result = await _save.RunAsync([code], CancellationToken.None);
+
+        Assert.AreEqual(new SaveResult(Outcome.NotApplied, @"Views\Page.xaml: XAML changes need a restart on this WinUI version (press Ctrl+R)"), result);
+    }
+
+    [TestMethod]
     public async Task LibraryCodeRestartsAndNamesTheLibrary()
     {
         var greeter = Write(@"Core\Greeter.cs", "class Greeter {}");
