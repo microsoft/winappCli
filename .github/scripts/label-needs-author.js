@@ -48,7 +48,7 @@ async function activity(github, owner, repo, number, author) {
           comments(last: 50) { nodes { createdAt author { login } } }
           reviews(last: 50) { nodes { submittedAt author { login } } }
           commits(last: 1) { nodes { commit { committedDate } } }
-          timelineItems(last: 50, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }
+          timelineItems(last: 50, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt actor { __typename login } label { name } } } }
         }
       }
     }`,
@@ -67,8 +67,8 @@ async function activity(github, owner, repo, number, author) {
     return !t.isResolved && last && !isBot(last.author) && last.author.login !== author &&
       (!lastAuthorActivity || last.createdAt > lastAuthorActivity);
   });
-  const labeledAt = latest(pr.timelineItems.nodes.filter((e) => e.label?.name === LABEL).map((e) => e.createdAt));
-  return { lastAuthorActivity, reviewPending, labeledAt };
+  const labeled = pr.timelineItems.nodes.filter((e) => e.label?.name === LABEL).pop();
+  return { lastAuthorActivity, reviewPending, labeledAt: labeled?.createdAt ?? null, botLabeled: Boolean(labeled) && isBot(labeled.actor) };
 }
 
 async function sync(github, owner, repo, pr, core) {
@@ -80,8 +80,10 @@ async function sync(github, owner, repo, pr, core) {
   const hasLabel = labels.includes(LABEL);
   const external = await isExternal(github, owner, repo, pr);
   const cla = external && (await claUnsigned(github, owner, repo, pr.head.sha));
-  const { lastAuthorActivity, reviewPending, labeledAt } = await activity(github, owner, repo, pr.number, author);
+  const { lastAuthorActivity, reviewPending, labeledAt, botLabeled } = await activity(github, owner, repo, pr.number, author);
   const waiting = cla || (external && reviewPending);
+  // A bot label clears once nothing waits; a maintainer's label needs the author to act after it.
+  const responded = botLabeled || (lastAuthorActivity && labeledAt && lastAuthorActivity > labeledAt);
 
   if (waiting && !hasLabel) {
     core.info(`#${pr.number} (@${author}): adding ${LABEL} (${cla ? 'CLA unsigned' : 'unanswered review comments'}).`);
@@ -105,7 +107,7 @@ async function sync(github, owner, repo, pr, core) {
         : `@${author}, a reviewer is waiting on you. Reply to or resolve the open review comments, or push a fix. ` +
           `If there's no activity, this PR will be closed. See [CONTRIBUTING.md](${CONTRIBUTING_URL}#responding-to-review-feedback).`,
     });
-  } else if (!waiting && hasLabel && lastAuthorActivity && labeledAt && lastAuthorActivity > labeledAt) {
+  } else if (!waiting && hasLabel && responded) {
     core.info(`#${pr.number} (@${author}): author responded, removing ${LABEL}.`);
     await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name: LABEL });
     if (!labels.includes(MAINTAINER_LABEL)) {
