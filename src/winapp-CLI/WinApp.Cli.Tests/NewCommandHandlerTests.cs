@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using WinApp.Cli.Commands;
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Services;
 using WinApp.Cli.Telemetry;
 using WinApp.Cli.Telemetry.Events;
@@ -2344,6 +2345,97 @@ public class NewCommandHandlerTests : BaseCommandTests
         {
             TelemetryFactory.SetOverrideForTesting(null);
         }
+    }
+
+    /// <summary>
+    /// Scripts the happy path, but the scaffold step also writes <paramref name="assetsJson"/> to
+    /// <c>&lt;-o&gt;\obj\project.assets.json</c>, the way dotnet new's restore post action does.
+    /// </summary>
+    private void ScriptScaffoldWithAssetsFile(string assetsJson)
+    {
+        ScriptHappyPath();
+        var happyPath = _dotnet.RunDotnetArgumentListHandler!;
+        _dotnet.RunDotnetArgumentListHandler = args =>
+        {
+            var outIdx = args.ToList().IndexOf("-o");
+            if (args.Count >= 2 && args[0] == "new" && args[1] is not ("install" or "uninstall" or "list" or "update") && outIdx >= 0)
+            {
+                var obj = Directory.CreateDirectory(Path.Join(args[outIdx + 1], "obj"));
+                File.WriteAllText(Path.Join(obj.FullName, "project.assets.json"), assetsJson);
+            }
+            return happyPath(args);
+        };
+    }
+
+    /// <summary>
+    /// The logs of a real failed restore: the feed has Windows App SDK 2.7.0 but not its
+    /// Microsoft.WindowsAppSDK.AI 2.7.0 part. The second error quotes a credentialed feed URL.
+    /// </summary>
+    private static readonly string FailedRestoreAssets = JsonSerializer.Serialize(new
+    {
+        version = 4,
+        logs = new object[]
+        {
+            new
+            {
+                code = "NU1102",
+                level = "Error",
+                message = "Unable to find package Microsoft.WindowsAppSDK.AI with version (>= 2.7.0)\r\n  - Found 1 version(s) in corp-feed [ Nearest version: 2.6.5 ]",
+            },
+            new { code = "NU1301", level = "Error", message = "Unable to load the service index for source https://user:secret@feed.invalid/index.json?sig=abc." },
+            new { code = "NU1301", level = "Error", message = "Unable to load the service index for source https://user:secret@feed.invalid/index.json?sig=abc." },
+            new { code = "NU1603", level = "Warning", message = "A warning that must not be reported." },
+        },
+    });
+
+    [TestMethod]
+    public async Task Handler_RestoreFailedAfterScaffold_Json_ReportsRestoreErrors()
+    {
+        ScriptScaffoldWithAssetsFile(FailedRestoreAssets);
+        var command = GetRequiredService<NewCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--use-defaults", "--json", "--name", "TodoApp"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode, "Like dotnet new, the files were created, so the exit code stays 0.");
+        var json = ParseJson(TestAnsiConsole.Output);
+        Assert.IsTrue(json.GetProperty("Created").GetBoolean());
+        var errors = json.GetProperty("Restore").GetProperty("Errors").EnumerateArray().ToList();
+        Assert.HasCount(2, errors, "Only error-level entries are reported, each once.");
+        Assert.AreEqual("NU1102", errors[0].GetProperty("Code").GetString());
+        Assert.Contains("Nearest version: 2.6.5", errors[0].GetProperty("Message").GetString()!);
+        Assert.DoesNotContain("secret", TestAnsiConsole.Output, "Feed credentials in a NuGet error must be redacted.");
+        Assert.DoesNotContain("sig=abc", TestAnsiConsole.Output, "Feed credentials in a NuGet error must be redacted.");
+    }
+
+    [TestMethod]
+    [DoNotParallelize] // InvokeWithAmbientConsoleCaptureAsync swaps the process-wide AnsiConsole.
+    public async Task Handler_RestoreFailedAfterScaffold_Text_WarnsInsteadOfSuccess()
+    {
+        ScriptScaffoldWithAssetsFile(FailedRestoreAssets);
+        var command = GetRequiredService<NewCommand>();
+
+        var (exitCode, ambientOutput) = await InvokeWithAmbientConsoleCaptureAsync(command, ["--use-defaults", "--name", "TodoApp"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode);
+        Assert.DoesNotContain(UiSymbols.Check, TestAnsiConsole.Output, "A project whose packages didn't restore must not be reported with a success check.");
+        // The console wraps long lines, so compare with all whitespace runs collapsed to one space.
+        var output = System.Text.RegularExpressions.Regex.Replace(ambientOutput + ConsoleStdOut + ConsoleStdErr, @"\s+", " ");
+        Assert.Contains("but its NuGet packages didn't restore", output);
+        Assert.Contains("NU1102: Unable to find package Microsoft.WindowsAppSDK.AI", output);
+        Assert.Contains("Nearest version: 2.6.5", output);
+        Assert.Contains("Fix the errors above, then run: dotnet restore \"TodoApp\"", output);
+        Assert.DoesNotContain("A warning that must not be reported", output);
+    }
+
+    [TestMethod]
+    public async Task Handler_RestoreSucceeded_OmitsRestoreField()
+    {
+        ScriptScaffoldWithAssetsFile("""{ "version": 4, "logs": [ { "code": "NU1603", "level": "Warning", "message": "w" } ] }""");
+        var command = GetRequiredService<NewCommand>();
+
+        await ParseAndInvokeWithCaptureAsync(command, ["--use-defaults", "--json", "--name", "CleanApp"]);
+
+        Assert.IsFalse(ParseJson(TestAnsiConsole.Output).TryGetProperty("Restore", out _));
     }
 
     /// <summary>Test double capturing <see cref="ITelemetry.Log{T}"/> calls (event + relatedActivityId).</summary>

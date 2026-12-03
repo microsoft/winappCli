@@ -840,9 +840,25 @@ internal class NewCommand : Command, IShortDescription
                 return ExitScaffoldFailed;
             }
 
+            // dotnet new exits 0 even when its post actions (pin the Version="*" packages, restore) failed,
+            // which leaves a project that can't build. Restore records its errors in the project's assets file;
+            // item templates are skipped because that file belongs to the existing project they were added to.
+            var restoreErrors = entry.IsProject ? ReadRestoreErrors(outputDir) : null;
+
             if (isJson)
             {
-                PrintJson(true, entry.ShortName, name!, outputDir.FullName, null, entry.IsExperimental, packVersion);
+                PrintJson(true, entry.ShortName, name!, outputDir.FullName, null, entry.IsExperimental, packVersion,
+                    restoreErrors is null ? null : new NewRestoreResult { Errors = restoreErrors });
+            }
+            else if (restoreErrors is not null)
+            {
+                // A warning, so it also shows under --quiet. The exit code stays 0, like dotnet new's.
+                var relative = Path.GetRelativePath(currentDir.FullName, outputDir.FullName);
+                logger.LogWarning(
+                    "{Warning}  Created WinUI {Kind} {Name} at {Path}, but its NuGet packages didn't restore:{NewLine}{Errors}{NewLine}Fix the errors above, then run: dotnet restore \"{Relative}\"",
+                    UiSymbols.Warning, ProjectKind(entry), name, outputDir.FullName, Environment.NewLine,
+                    string.Join(Environment.NewLine, restoreErrors.Select(e => "    " + (e.Code is null ? e.Message : $"{e.Code}: {e.Message}").Replace("\n", "\n    ", StringComparison.Ordinal))),
+                    Environment.NewLine, relative);
             }
             else if (!quiet)
             {
@@ -850,6 +866,50 @@ internal class NewCommand : Command, IShortDescription
             }
 
             return ExitSuccess;
+        }
+
+        /// <summary>
+        /// Returns the errors restore recorded in <c>obj\project.assets.json</c> under <paramref name="projectDir"/>,
+        /// or null when restore succeeded or left no readable assets file. Restore rewrites that file on every
+        /// run (and skips it only when nothing changed), so it reflects this project's current restore result.
+        /// </summary>
+        internal static List<NewRestoreError>? ReadRestoreErrors(DirectoryInfo projectDir)
+        {
+            JsonDocument document;
+            try
+            {
+                document = JsonDocument.Parse(File.ReadAllText(Path.Join(projectDir.FullName, "obj", "project.assets.json")));
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+
+            using (document)
+            {
+                if (document.RootElement.ValueKind is not JsonValueKind.Object
+                    || !document.RootElement.TryGetProperty("logs", out var logs)
+                    || logs.ValueKind is not JsonValueKind.Array)
+                {
+                    return null;
+                }
+
+                static string? Get(JsonElement e, string property)
+                    => e.TryGetProperty(property, out var v) && v.ValueKind is JsonValueKind.String ? v.GetString() : null;
+
+                var errors = logs.EnumerateArray()
+                    .Where(log => log.ValueKind is JsonValueKind.Object && string.Equals(Get(log, "level"), "Error", StringComparison.OrdinalIgnoreCase))
+                    .Select(log => new NewRestoreError
+                    {
+                        Code = Get(log, "code"),
+                        // NuGet quotes the full source URL, which can carry a signed query string or user-info.
+                        Message = NugetErrorMessage.Redact((Get(log, "message") ?? "Unknown restore error").Replace("\r\n", "\n", StringComparison.Ordinal)),
+                    })
+                    // NuGet logs some errors (e.g. NU1301) once per target framework.
+                    .DistinctBy(e => (e.Code, e.Message))
+                    .ToList();
+                return errors.Count > 0 ? errors : null;
+            }
         }
 
         /// <summary>Classifies the raw <c>--template-version</c> value into a mode plus explicit version.</summary>
@@ -1671,7 +1731,7 @@ internal class NewCommand : Command, IShortDescription
             return (null, unparseable);
         }
 
-        private void PrintJson(bool created, string? templateShortName, string name, string path, string? error, bool? experimental = null, string? templateVersion = null)
+        private void PrintJson(bool created, string? templateShortName, string name, string path, string? error, bool? experimental = null, string? templateVersion = null, NewRestoreResult? restore = null)
         {
             var result = new NewCommandResult
             {
@@ -1681,6 +1741,7 @@ internal class NewCommand : Command, IShortDescription
                 Name = name,
                 Path = path,
                 TemplateVersion = templateVersion,
+                Restore = restore,
                 Error = error
             };
 
@@ -1735,7 +1796,24 @@ internal sealed class NewCommandResult
     public string? Name { get; set; }
     public string? Path { get; set; }
     public string? TemplateVersion { get; set; }
+
+    /// <summary>
+    /// Present only when the project was created but its NuGet packages didn't restore, so it won't build
+    /// until those errors are fixed. <see cref="Created"/> stays true.
+    /// </summary>
+    public NewRestoreResult? Restore { get; set; }
     public string? Error { get; set; }
+}
+
+internal sealed class NewRestoreResult
+{
+    public List<NewRestoreError>? Errors { get; set; }
+}
+
+internal sealed class NewRestoreError
+{
+    public string? Code { get; set; }
+    public string Message { get; set; } = string.Empty;
 }
 
 internal sealed class NewTemplateInfo

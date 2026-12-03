@@ -199,6 +199,8 @@ Each template's canonical short name is the first alias `dotnet new` lists for i
 - Installs or updates the official WinUI template pack (`Microsoft.WindowsAppSDK.WinUI.CSharp.Templates`) on demand
 - Enumerates the available templates from the installed pack and delegates scaffolding to `dotnet new <short-name>`
 
+If the template's NuGet packages don't restore, the project is still created and `winapp new` exits 0, like `dotnet new`. It prints ⚠️ with the NuGet errors instead of ✅, and `--json` output adds `"Restore": { "Errors": [{ "Code", "Message" }] }`. `Restore` is left out when restore succeeded.
+
 WinUI app templates already include Windows packaging and identity (`Package.appxmanifest`), so no separate `winapp init` step is required. For app templates, use `winapp run` to build and launch the app. The `winui-lib` template produces a class library to reference from an app project (it has no app manifest). The `winui-unittest` template is a **packaged MSTest app whose tests run when the app is launched** (`winapp run`) — not via `dotnet test`. `winapp new` scaffolds against your installed .NET SDK's target framework and prints the appropriate next step for the template you choose.
 
 Pass the global `--verbose` (`-v`) flag to echo every underlying `dotnet` invocation (pack query, update check, install, `dotnet new list`, scaffold) along with its full output — useful for diagnosing template-pack or scaffolding issues.
