@@ -34,16 +34,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:32.2812433Z",
         "checkerHash": "sha256:360d6ef6bd6f8d8a3b914a333abc97367680ccb0c0ca49a8b8bfdd9354c9e027",
+        "verdict": "flagged",
         "notes": [
-          "Round 1 (flagged): English fallback for other languages is not tested.",
-          "Author fixed after this review: exact dist path and signer required; installed package must match; version guard removed.",
-          "Note: winapp package (v0.8) does not index .resw strings, so the reference uses makepri directly.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Build the properly localized signed MSIX at the required dist path, but install an English-only signed staging MSIX with the same identity and version; all checks pass because only the dist file is checked for translations and the installed Start name is checked only in English.",
+          "Note: The reference indexes both names for the three languages, declares them and installs the signed package; separate resource keys for Start and Settings also fit the check. The English-only declaration in the break fails languages-declared, and doing nothing has no signed package to inspect.",
+          "Note: Setup varies the three names, password and version as listed and generates a new signing thumbprint; the prompt specifies inputs and the artifact name, not resource tools. The checker reads three language entries rather than observing fallback on other Windows languages."
         ],
-        "verdict": "flagged"
+        "at": "2026-12-03T00:35:37.2904747Z",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

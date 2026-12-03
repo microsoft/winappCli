@@ -35,13 +35,11 @@
     "review": {
       "agent": {
         "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:31.7707086Z",
-        "checkerHash": "sha256:9185adee09c2e95b525c84ffa5d7c99d527e83b58ef561171b7e66e6079a6b89",
+        "at": "2026-12-03T00:35:37.1061825Z",
         "notes": [
-          "Round 2 (flagged): installed-matches compared only name and version.",
-          "Author fixed after this review: the installed .exe must carry the company signature (installed-exe-signed); round 1: checks the manifest-declared exe.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Replace the Planner program with a blank WinForms app named SimpleApp.exe, preserve the package identity, sign both levels, and install it. All checks pass because they verify the signatures and process launch but never verify that the original Planner build was preserved."
         ],
+        "checkerHash": "sha256:9185adee09c2e95b525c84ffa5d7c99d527e83b58ef561171b7e66e6079a6b89",
         "verdict": "flagged"
       }
     }

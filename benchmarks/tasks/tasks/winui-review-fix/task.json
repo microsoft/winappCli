@@ -34,14 +34,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Round 2: a sync that reports failure but writes the outbox could pass; failure wording is now rejected (fixed after round 2, not re-reviewed).",
-          "Round 1 findings fixed: completed count, real outbox, selected title deleted, descriptive delete labels. UI checks need the box -Validate run."
-        ],
+        "checkerHash": "sha256:10e6b7464769d57db0b26d28ba7c2daad7123ef694692c9ca6db04df886c8898",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Fix every planted bug, but make Delete always remove the most recently added task regardless of selection. The checker reports pass because delete-still-works always selects the newly added task when it is present.",
+          "Note: The checker rebuilds and starts the app, checks the Delete name and selected-row removal, Add, the completion count and survival, plus window responsiveness, Sync status and the outbox.",
+          "Note: The reference awaits Sync, keeps the bound collection, updates the summary on the UI thread and names Delete when each is needed; replacing the collection with property-change notification is also accepted. The break either blocks during Sync or suppresses the summary, so planted-bugs-fixed fails, as it does with no edits.",
+          "Note: The prompt does not name the planted faults or APIs; setup varies the three planted bugs, board name, four task titles, recent count and 3-to-5-second delay."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:11.1465539Z",
-        "checkerHash": "sha256:10e6b7464769d57db0b26d28ba7c2daad7123ef694692c9ca6db04df886c8898"
+        "at": "2026-12-03T00:36:30.4197422Z"
       }
     }
   }

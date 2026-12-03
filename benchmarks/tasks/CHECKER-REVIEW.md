@@ -20,7 +20,7 @@ The reviewer is a model from a different family than the one that wrote the scen
 6. **Does the prompt give the answer away?** Tool names, exact commands or member names in the prompt are a finding unless `lintAllow` explains them.
 7. **What does setup randomize?** Confirm the `randomized` list matches what `setup.ps1` actually varies per run.
 
-Verdict: `ok` when no answer is a finding, otherwise `flagged`, with one note per finding. Record it:
+Verdict: `flagged` only when a finding means **a wrong solution could pass, or a correct solution could fail**. Name that solution in the note: what it does, and what the checker would report. Every other finding (a weak break, a hint in the prompt, a `randomized` list out of date) is a note on an `ok` verdict, so the person reviewing knows about it without the scenario being held back. Write one note per finding. Record it:
 
 ```powershell
 pwsh benchmarks\tasks\review.ps1 record-agent -Task <id> -Verdict ok|flagged -Reviewer <model> -Notes 'finding 1', 'finding 2'

@@ -34,15 +34,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:32.3880469Z",
         "checkerHash": "sha256:193c2e2614c6fbfe2c55df76bb94058f64fe1be66d5efc5ca5c5f8ee2e3063cf",
+        "verdict": "flagged",
         "notes": [
-          "Round 1 (flagged): manifest strings are compared raw, so ms-resource references with the same text would fail.",
-          "Author fixed after this review: a signed .msix in the workspace must match the installed package (signed-msix).",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Put the exact product name in a packaged English resource and point both manifest display-name fields at it; Windows resolves the requested name, but name-matches fails because it compares the literal ms-resource reference with the product name.",
+          "Note: The reference copies all four file properties, signs and installs; another packaging tool that writes the same literal values also fits. The default-version break fails version-matches even if it installs and launches, and doing nothing leaves no installed package.",
+          "Note: The prompt describes the source properties and certificate files without giving a tool or command. Setup varies the grouped file metadata, version and password as listed, and derives the certificate subject and generates its thumbprint."
         ],
-        "verdict": "flagged"
+        "at": "2026-12-03T00:35:37.1544890Z",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

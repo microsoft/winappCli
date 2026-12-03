@@ -27,14 +27,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Round 2: an empty name could pass (truthiness of a one-item array); fixed after round 2 and not re-reviewed. Magnify/shrink synonyms added.",
-          "Limitation: an unnamed duplicate button invoked right after a named one with the same command is skipped."
-        ],
+        "checkerHash": "sha256:796a1eb88063b6437c1b18c9b3d470ec222cead9de1699885b244603da882204",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Give each button its normal command name prefixed with Do not, such as Do not save, but keep the original handlers. The checker reports pass because the names are distinct and each contains its command keyword, even though the names now mislead screen reader users about what the buttons do.",
+          "Note: The checker rebuilds, invokes candidate buttons, identifies each command from its changed status, then checks its name and distinctness. The reference sets accessible names and tooltips, and visible command text instead of icon-only content can also pass.",
+          "Note: The break sets only automation IDs, while doing nothing leaves the default unnamed icons; neither satisfies buttons-named.",
+          "Note: The prompt gives the screen reader symptom, not the API; setup varies which five commands appear, their order, the corresponding fixed glyphs, and the note text."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:09.9073758Z",
-        "checkerHash": "sha256:796a1eb88063b6437c1b18c9b3d470ec222cead9de1699885b244603da882204"
+        "at": "2026-12-03T00:36:31.1337207Z"
       }
     }
   }

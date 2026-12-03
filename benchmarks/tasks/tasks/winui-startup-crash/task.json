@@ -29,14 +29,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Round 2: the design guard requires the original style keys, so restoring the same look with inline properties would fail (kept on purpose: it catches deleting the style references).",
-          "Round 1 findings fixed: both notes must show, comments do not count as style use."
-        ],
+        "checkerHash": "sha256:ef7eb9206ce76ce6c0221a07eee05f0fee22d8506f00a0b3ae4445dac6e2f556",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: In the missing-card-dictionary variant, restore the merge but replace the original keyed card style with an empty Border style of the same key. The checker reports pass because the app starts, the titles show and the named style remains defined and referenced, although the cards lose their padding, outline and background.",
+          "Note: The checker rebuilds, finds the page-title element and both note titles, checks three seconds of process survival and searches markup for keyed style definitions and references.",
+          "Note: The reference restores the missing merge; merging the original styles into the page resources instead also works if their keys are kept. The break catches navigation failure and leaves the page empty, while doing nothing still fails to show the page.",
+          "Note: The prompt describes the startup symptom without naming the missing resource; setup varies the missing dictionary, filenames, keys, site, week and two note titles, but the note bodies are fixed."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:09.3064006Z",
-        "checkerHash": "sha256:ef7eb9206ce76ce6c0221a07eee05f0fee22d8506f00a0b3ae4445dac6e2f556"
+        "at": "2026-12-03T00:36:30.8724111Z"
       }
     }
   }

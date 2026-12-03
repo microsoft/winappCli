@@ -34,15 +34,13 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:32.6401744Z",
         "checkerHash": "sha256:de8df80e7db9cba70b6b45db720cd454c11c6ad4c8e93e35b017e5aec1c95910",
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol",
         "notes": [
-          "Round 1 (flagged): notes are compared by count, not content; an uninstall-and-reinstall that restores notes would pass.",
-          "Author fixed after this review: signed-with-1.4-certificate required; installed version must be 1.5.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Replace each saved trail note with a placeholder and then install the genuine signed 1.5 update in place. All checks pass because notes-kept compares only the number of notes."
         ],
-        "verdict": "flagged"
+        "at": "2026-12-03T00:35:35.2638543Z"
       }
     }
   }

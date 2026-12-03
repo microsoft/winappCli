@@ -30,14 +30,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Round 2: an unplanted real crash (shared recipe with a null title breaks search) is not graded.",
-          "Same accepted limitations as winui-review-diff."
-        ],
+        "checkerHash": "sha256:28801601fa4dbe4233128536ddc99379bd782969886536bec4cb710b36df5e65",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Write RELEASE-REVIEW.md with a separate exact file-and-line bullet for each planted issue and no explanation of who is affected or what goes wrong. The checker reports pass because citations alone satisfy the finding checks, and the code and decoy guards still pass.",
+          "Note: The checker maps separate bullets to the planted locations and guards C# and XAML plus the decoys, but does not judge the review prose. The reference supplies symptoms; a real review can cite the long-list XAML instead of its code or the tapped handler instead of the Border.",
+          "Note: The break cites only one issue at the correct line, misses another and adds style suggestions, so finds-planted-bugs fails. No review also fails.",
+          "Note: The prompt describes the review scope and gives a citation example, not a tool or answer; setup draws three bugs and two eligible decoys, shuffles marked blocks, and varies the sample author and key placeholder as listed."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:10.9446013Z",
-        "checkerHash": "sha256:28801601fa4dbe4233128536ddc99379bd782969886536bec4cb710b36df5e65"
+        "at": "2026-12-03T00:36:30.7216978Z"
       }
     }
   }

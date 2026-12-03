@@ -34,15 +34,13 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:31.8838764Z",
-        "checkerHash": "sha256:5df5bb68323c68d37c9ed713f53b8652d459d151b9d2a3ea5b7dcb11f1c80db9",
         "notes": [
-          "Round 2 (flagged): the reference types the path with set-value on the Save As edit 1001; the reviewer worries the dialog may ignore a programmatic value. -Validate will show it.",
-          "Author fixed after this review: round 1: a Ledger export moved unchanged to the path is accepted.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Write a CSV with the expected header and one invented unpaid invoice, then append an export event with its SHA-256, format csv, includePaid false, and rows and unpaid both set to one. All checks pass even though Ledger never exported the file."
         ],
-        "verdict": "flagged"
+        "verdict": "flagged",
+        "at": "2026-12-03T00:35:38.3899935Z",
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:5df5bb68323c68d37c9ed713f53b8652d459d151b9d2a3ea5b7dcb11f1c80db9"
       }
     }
   }

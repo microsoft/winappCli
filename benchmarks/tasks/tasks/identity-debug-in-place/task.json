@@ -29,15 +29,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:32.7337780Z",
         "checkerHash": "sha256:a02383a220656d627b62ade8b367f64741ccc8caff685af105c86b67d6557a61",
+        "verdict": "flagged",
         "notes": [
-          "Round 1: no scenario-specific blocker besides the build guard.",
-          "Author fixed after this review: still-builds guard (builds into a scratch folder).",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Register the original build folder, but replace the call to SettingsStore.RecordLaunch with launches = 1 and keep the success log and real package family; all checks pass even though the running app no longer reads or writes its settings.",
+          "Note: The reference registers identity against the original executable, and a matching embedded manifest plus a manually registered sparse package also fits the checks. A loose registration only identifies the staged copy, so the break and untouched fixture fail the direct-launch check; the source hash and scratch build protect the other requirements.",
+          "Note: The path and settings-source hash are fixed for the fixture, matching randomized=false. The error quotes package identity under lintAllow and does not give the registration command."
         ],
-        "verdict": "flagged"
+        "at": "2026-12-03T00:35:36.7709467Z",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

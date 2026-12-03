@@ -35,14 +35,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Round 2: tests\\** compiled into the app (now excluded, after round 2); the reference test checks only the count after clearing search.",
-          "Deliberate limitation: the reference samples only rows exposed to UI Automation; full row sets are not compared."
-        ],
+        "checkerHash": "sha256:e1b6f0b1e092ee3ca854adcd19b85c310c072f226a490331d4c21e2831513589",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Ship a UI test that finds the deep part and checks the search result count and matches, then exits without ever clearing the search. The checker reports pass because all four variants fail before the clear step, even though this test would miss an app that leaves the list filtered after clearing.",
+          "Note: The checker protects the app and data, runs the test on the original build and isolates case sensitivity, any-word matching, the wrong count and the list cap. It does not check whether the test author ran it independently.",
+          "Note: The reference checks the deep row and realized matches, then checks only the count after clearing; a test that walks and compares the full catalog before and after clearing also covers the requirement. The break checks a single same-case word and a count shape, so it misses the variants, while no test fails immediately.",
+          "Note: The prompt supplies the CI invocation, not the UI testing method; setup varies the parts, catalog size, deep row, lower-case query, expected count and example result."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:11.6740909Z",
-        "checkerHash": "sha256:e1b6f0b1e092ee3ca854adcd19b85c310c072f226a490331d4c21e2831513589"
+        "at": "2026-12-03T00:36:31.4642240Z"
       }
     }
   }

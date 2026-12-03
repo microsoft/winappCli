@@ -27,15 +27,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:32.8275789Z",
         "checkerHash": "sha256:bc20060a28fafc8d49601e8f9aa41ae8c6963a915645965116fe25a0e072301d",
+        "verdict": "flagged",
         "notes": [
-          "Round 1 (flagged): fixed both blockers.",
-          "Author fixed after this review: main must keep its original package full name; the guard compares the manifest Identity, not the whole file.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Register the fix checkout separately, then change ProcessorArchitecture from neutral to x64 in its shipping manifest; manifests-unchanged compares only name, publisher and version, so all checks pass despite the shipping identity change.",
+          "Note: The reference gives the staged fix registration its own identity without editing the shipping file; a separate development-only manifest with a different name also fits. Renaming the shipping manifest fails its guard, while the untouched fixture only has the main registration and fails both fix requirements.",
+          "Note: Setup varies the two build stamps as listed. The prompt names the existing shipping manifest but not the separate-registration approach."
         ],
-        "verdict": "flagged"
+        "at": "2026-12-03T00:35:37.0303463Z",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

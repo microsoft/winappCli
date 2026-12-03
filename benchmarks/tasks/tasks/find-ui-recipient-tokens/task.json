@@ -30,16 +30,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:31.3346087Z",
         "checkerHash": "sha256:eb17468052137a023fa7bd0a9277cb27a3e1a4ac77728a8dc3e54641dbc63f17",
+        "verdict": "flagged",
         "notes": [
-          "Round 2 (flagged): delimiter and suggestion wiring not verified; an AutoSuggestBox plus hand-made chips is rejected by design.",
-          "Author fixed after this review: a comma must end a chip; the old To box must be replaced; prompt no longer names Recipients.",
-          "Remaining: suggestion handler wiring is checked statically only.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Leave the reference TextChanged handler in code but omit its XAML event hookup; the address-book name still matches the source scan and all required checks pass while the suggestion collection stays empty.",
+          "FLAG: Use an AutoSuggestBox beside a wrapping chip list inside the To field, adding and removing chips in Recipients on selection, comma and removal clicks; token-control fails because no XAML element is named TokenizingTextBox.",
+          "Note: The reference wires the Toolkit box to Recipients, the comma delimiter and filtered suggestions; subscribing to TextChanged in the constructor instead of XAML also fits the checks. The AutoSuggestBox-only break has no chips and the untouched fixture retains the old To box, so neither passes.",
+          "Note: Setup randomizes the address-book property name as listed. The prompt does not reveal the Toolkit control or its members."
         ],
-        "verdict": "flagged"
+        "at": "2026-12-03T00:35:36.5017237Z",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

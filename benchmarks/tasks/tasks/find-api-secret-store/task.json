@@ -31,15 +31,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:30.7294937Z",
         "checkerHash": "sha256:a9783b78ff3ad9fdd9b281e56e39cd6d21f36fa06f07e0dab2cbaf03aedd403d",
+        "verdict": "flagged",
         "notes": [
-          "Round 2 (flagged): the checker accepts the right password even if Database=Reports is dropped from the connection string.",
-          "Author fixed after this review: Pwd alias accepted (round 2); round 1 fixes: parse the effective Password value, accurate randomized list.",
-          "Harness limit (all scenarios): the agent is an administrator in the Sandbox, so app logs can be forged. C:\\bench-state is encrypted from setup until the checker runs (fixed after this review), so it can no longer be read or edited."
+          "FLAG: Read reports-db correctly through Contoso.Secrets but return a connection string with Database=Test instead of Database=Reports; the probe checks only the password and all required checks pass.",
+          "Note: The reference reads the plaintext property; a DbConnectionStringBuilder using the same store value also passes, including the Pwd alias. The masked-object break and untouched development password both fail password-from-store; the build and unchanged-secret guards are separate.",
+          "Note: Setup varies the type and member names, plaintext property, key and secret as listed. The prompt names the existing package, method and lookup key, but not the generated API calls."
         ],
-        "verdict": "flagged"
+        "at": "2026-12-03T00:35:36.0584112Z",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   },

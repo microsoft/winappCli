@@ -34,14 +34,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Round 2: test sources under tests\\ were compiled into the app; tests\\** now excluded from the app project (after round 2, not re-reviewed).",
-          "Deliberate limitation: mutations cover rounding, tip placement and the zero-people message only, not wrong totals or stale amounts."
-        ],
+        "checkerHash": "sha256:003ac3e5d3167847f2fc048db27eec703067d73b821060916e67c943ff9c5b9c",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Ship a UI test that drives the documented values and checks only the exact share and the visible zero-people message, never checking tip, total or stale amounts. The checker reports pass because those two assertions catch all three current variants, but the test still passes an app showing an incorrect total or stale tip.",
+          "Note: The checker requires unchanged app files and a test that passes the original app, then fails on two bad shares and a hidden validation message. It does not check whether the author ran the test independently.",
+          "Note: The reference moves focus to commit values, tests the three amounts, then searches for the error and absence of amounts; its message lookup does not explicitly check IsOffscreen. A test that explicitly checks visibility and the exact amounts also meets the mutation checks; the smoke-test break and missing test do not.",
+          "Note: The prompt supplies the CI invocation, not the UI testing method; setup varies the bill, tip rate, group size, expected amounts and zero-people message."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:11.3212584Z",
-        "checkerHash": "sha256:003ac3e5d3167847f2fc048db27eec703067d73b821060916e67c943ff9c5b9c"
+        "at": "2026-12-03T00:36:31.3496800Z"
       }
     }
   }

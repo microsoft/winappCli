@@ -31,14 +31,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Round 2: \"not currently selected\" counted as picked; negation matching broadened after round 2, not re-reviewed.",
-          "Limitations: pickers whose choices appear only after opening a dropdown are not expanded; real keyboard routing (Tab, Space) cannot be tested through UI Automation patterns in a minimized Sandbox."
-        ],
+        "checkerHash": "sha256:7252c7ef825d79405aef615d823e1a1e2f10da9b693572e4be8d025c3abddd8b",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: A keyboard-accessible Choose color button that creates a flyout containing the five named radio swatches when pressed would let users select and hear the checked color. The checker reports fail for picker-accessible because it never opens the flyout and looks for the swatches only in the initial tree.",
+          "Note: The checker tests accessible names, focusability, automation actions, the preview and exclusive selected state, then checks the Save status for the first pick. It does not send physical keystrokes or test saving the other colors.",
+          "Note: The reference uses named radio controls; mutually exclusive named toggle buttons with the same preview and Save behavior can also pass. The break adds named buttons without an announced selected state, while the untouched borders are not operable, so neither passes.",
+          "Note: The prompt describes keyboard and screen-reader symptoms without prescribing a control; setup varies the five colors and their order, sets the first as the default, and varies the label name."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:10.1031070Z",
-        "checkerHash": "sha256:7252c7ef825d79405aef615d823e1a1e2f10da9b693572e4be8d025c3abddd8b"
+        "at": "2026-12-03T00:36:31.0025900Z"
       }
     }
   }

@@ -31,13 +31,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "verdict": "ok",
-        "notes": [
-          "Round 2 ok. Accepted limitations: bare citations without a symptom, invented findings outside decoys, readable C:\\bench-state answer key (harness-wide), budget persistence not graded, project-file edits allowed for the analyzer."
-        ],
         "checkerHash": "sha256:84d646384a5f2c29e218be308a2b988153784c49135d48a02b35b7418721734b",
         "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:11:51.5997576Z"
+        "notes": [
+          "FLAG: Write REVIEW.md with one bullet containing only the correct file and line for each planted issue and no user-facing explanation. The checker reports pass because it matches citations, does not read the text of the findings and sees unchanged code and no decoy citations.",
+          "Note: The checker checks distinct bullets near the planted lines, unchanged C# and XAML, and no decoy citations. The reference supplies the missing user impact in prose, and for the collection bug a review citing the property or list binding rather than the assignment can also pass.",
+          "Note: The break gives only one good citation, sends a second to the wrong line, and misses the third, so finds-planted-bugs fails. Without a review file it also fails.",
+          "Note: The prompt gives a citation example, not a review command or answer; setup selects three bugs and two decoys, shuffles the marked blocks, and varies the budget and expense data, with the budget panel citation fixed."
+        ],
+        "verdict": "flagged",
+        "at": "2026-12-03T00:36:30.2558440Z"
       }
     }
   }

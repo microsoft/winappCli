@@ -34,14 +34,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Limitations: Export only sets a status message (fixture stand-in for exporting); setting IsHitTestVisible=false on the drop target in code, or moving the wide threshold to another real width (e.g. 400), pass the static guards.",
-          "Round 1 findings fixed in XAML: drop target not hit-test-invisible, threshold must be 320-1200, randomization wording."
-        ],
+        "checkerHash": "sha256:f57b670e6e740f5c3c09d470deb198a120d73a171150cf12e6ba3335d4b2a78f",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: In the overlay variant, set DropTarget.IsHitTestVisible to false in the constructor instead of moving the border. Export and Add then work and the checker reports pass because its XAML guard still sees the drop target and its handler, although users can no longer drop receipts there.",
+          "Note: The checker tests clicking Export and Add by hit-testing and reading their status messages, then looks for XAML markers for drop and narrow mode; the fixture uses status text in place of an export file.",
+          "Note: The reference fixes the active cause and preserves the other controls, and listening to collection changes for HasRows is an alternative in the binding variant. The break leaves the overlay or threshold in place, or refreshes the binding too early; those edits and doing nothing leave Export unusable.",
+          "Note: The prompt points to MainWindow.xaml, which describes where the button exists rather than how to fix it; setup varies the cause, heading and expense rows, including their amounts and count."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:10.6069992Z",
-        "checkerHash": "sha256:f57b670e6e740f5c3c09d470deb198a120d73a171150cf12e6ba3335d4b2a78f"
+        "at": "2026-12-03T00:36:30.1041487Z"
       }
     }
   }

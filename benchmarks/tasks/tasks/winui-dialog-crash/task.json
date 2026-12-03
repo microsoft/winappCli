@@ -28,14 +28,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Round 2: confirmation choices were matched by name and the wait stopped at the first choice; fixed after round 2 (identity-based detection, short settle) and not re-reviewed.",
-          "Round 1 findings fixed: streak checked while asking and after Cancel; any confirm label accepted; status message listed."
-        ],
+        "checkerHash": "sha256:d874af942db8a78a1c765b5694da52b16ed843336b2578a30dc2f2711020316c",
         "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Fix the confirmation dialog, but on confirmation set only Streak.Text to 0 day streak and leave _streak untouched; the next check-in resumes the old streak. The checker reports pass because action-works only reads the zero text and never checks in afterward.",
+          "Note: The checker rebuilds, invokes reset, looks for new confirmation buttons and an unchanged streak before and after Cancel, then reads the displayed result after confirming.",
+          "Note: The reference supplies the window XamlRoot, and a flyout with fresh Reset and Cancel buttons and the same state changes would also work. The break catches the exception without showing a prompt, while the untouched app closes; both fail asks-without-crashing.",
+          "Note: The prompt describes the click and crash without naming the faulty API; setup varies the button ID and wording, dialog wording, helper name, habit, streak and reset status as listed."
+        ],
         "verdict": "flagged",
-        "at": "2026-12-02T23:12:09.7294886Z",
-        "checkerHash": "sha256:d874af942db8a78a1c765b5694da52b16ed843336b2578a30dc2f2711020316c"
+        "at": "2026-12-03T00:36:29.9518999Z"
       }
     }
   }

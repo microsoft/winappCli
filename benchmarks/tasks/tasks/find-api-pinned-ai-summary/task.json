@@ -28,15 +28,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-02T23:00:31.0194956Z",
         "checkerHash": "sha256:17cf40f4ae945fa361c7359ad264b11ad9e3c2f67754dc1a48e067c7a818bdd7",
+        "verdict": "flagged",
         "notes": [
-          "Round 2 (flagged): SummarizeParagraphAsync(note.Title) or an unused helper with the AI calls passes; a `using static` CreateAsync() call is rejected.",
-          "Minor: prompt names dotnet build; fixed-answer task (randomized false) can be memorized.",
-          "Author fixed after this review: round 1: probe is a separate project (public method); target-typed TextSummarizer accepted."
+          "FLAG: Call the pinned SDK summarizer with note.Title instead of note.Body; the call compiles and on-device-summary passes, so all required checks pass while the body is never summarized.",
+          "FLAG: Use a C# alias named WindowsLanguageModel for the real LanguageModel type and call WindowsLanguageModel.CreateAsync(); the correct implementation builds but on-device-summary fails because the text scan requires LanguageModel.CreateAsync.",
+          "Note: The reference calls the pinned TextSummarizer on the body; callable-method, build and package guards cover its shape and pin. The newer-API break fails the build as intended, and the untouched fixture fails the new-method and summary checks.",
+          "Note: There is no setup script or run-specific input; the fixed SDK release is intentional. The prompt names the required method and dotnet build but not the missing or replacement SDK member."
         ],
-        "verdict": "flagged"
+        "at": "2026-12-03T00:35:35.8863171Z",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   },
