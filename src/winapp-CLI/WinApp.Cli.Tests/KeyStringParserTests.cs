@@ -427,7 +427,7 @@ public class KeyStringParserTests
     // low byte = virtual key, high byte = modifiers the layout needs (1 Shift, 2 Ctrl, 4 Alt).
     private static short UsLayout(char c) => c switch
     {
-        'a' => 0x0041,
+        'a' => 0x0041, 'A' => 0x0141,
         '/' => 0x00BF, '?' => 0x01BF,
         ';' => 0x00BA, ':' => 0x01BA,
         '[' => 0x00DB, '{' => 0x01DB,
@@ -439,6 +439,17 @@ public class KeyStringParserTests
     {
         '?' => 0x01DB, // Shift+ß
         '@' => 0x0651, // AltGr (Ctrl+Alt) + Q
+        _ => -1,
+    };
+
+    // French AZERTY types the top-row digits with Shift.
+    private static short FrenchLayout(char c) => c == '1' ? (short)0x0131 : (short)-1;
+
+    // Turkish F puts dotless 'I' on Shift+0x49 and dotted 'i' on a different key (0xDB).
+    private static short TurkishFLayout(char c) => c switch
+    {
+        'I' => 0x0149,
+        'i' => 0x00DB,
         _ => -1,
     };
 
@@ -470,6 +481,22 @@ public class KeyStringParserTests
     }
 
     [TestMethod]
+    public void Parse_UppercaseLetterMainKey_UsesTheLetterTypedKey()
+    {
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+I", TurkishFLayout).Single();
+        Assert.AreEqual(0x49, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    public void Parse_DigitTypedWithShift_DoesNotAddShift()
+    {
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+1", FrenchLayout).Single();
+        Assert.AreEqual(0x31, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
     public void Parse_ShiftedCharacter_FollowsKeyboardLayout()
     {
         var chord = (KeyChord)KeyStringParser.Parse("ctrl+?", GermanLayout).Single();
@@ -483,6 +510,7 @@ public class KeyStringParserTests
         var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse("ctrl+@", GermanLayout));
         Assert.Contains("AltGr", ex.Message);
         Assert.Contains("text=@", ex.Message);
+        Assert.Contains("vk=0x51", ex.Message);
     }
 
     [TestMethod]
