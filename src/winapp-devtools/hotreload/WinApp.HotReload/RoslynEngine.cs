@@ -360,6 +360,12 @@ internal sealed class RoslynEngine : ICSharpEngine
                         ? $"{symbol.Name}'s static constructor changed: it already ran, and runs again when the app restarts"
                         : $"{symbol.Name}'s constructor changed: objects created before this save don't run it again");
                 }
+                // A constructor whose parameters changed is deleted from the running app, but a DI container's cached factory still calls it.
+                var constructors = symbol.InstanceConstructors.Select(DocumentationCommentId.CreateDeclarationId).ToHashSet();
+                if (existing.InstanceConstructors.Any(c => !constructors.Contains(DocumentationCommentId.CreateDeclarationId(c))))
+                {
+                    notes.Add($"the constructor of {symbol.Name} changed; objects a DI container builds would still use the old one{RestartsTheApp}");
+                }
             }
         }
         // Code a source generator writes isn't a changed document. A new static field it initializes on a loaded class

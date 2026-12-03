@@ -1,0 +1,95 @@
+{
+  "id": "di-viewmodel",
+  "title": "ViewModels built by Microsoft.Extensions.DependencyInjection: constructor edits (T1-009)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/TodoBench.csproj",
+      "op": "replace",
+      "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />",
+      "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <PackageReference Include=\"Microsoft.Extensions.DependencyInjection\" Version=\"10.0.0\" />"
+    },
+    {
+      "file": "App/App.xaml.cs",
+      "op": "replace",
+      "find": "    public App()\n    {\n        InitializeComponent();\n    }",
+      "text": "    public static IServiceProvider Services { get; private set; } = null!;\n\n    public App()\n    {\n        Services = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(\n            Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddTransient<StreakVm>(\n            Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddTransient<HabitsVm>(\n            Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IStore, Store>(\n            new Microsoft.Extensions.DependencyInjection.ServiceCollection()))));\n        InitializeComponent();\n    }"
+    },
+    {
+      "file": "App/Models.cs",
+      "op": "replace",
+      "find": "public sealed partial class Contact\n",
+      "text": "public interface IStore { string Name { get; } }\n\npublic sealed class Store : IStore { public string Name => \"store\"; }\n\npublic sealed class HabitsVm(IStore store)\n{\n    public string Text => $\"habits {store.Name}\";\n}\n\npublic sealed class StreakVm\n{\n    private readonly string _label;\n\n    public StreakVm(IStore store)\n    {\n        _label = $\"streak-v1 {store.Name}\";\n    }\n\n    public string Text => _label;\n}\n\npublic sealed partial class Contact\n"
+    },
+    {
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "    public ContactsVm Vm { get; } = new();",
+      "text": "    public ContactsVm Vm { get; } = new();\n    public HabitsVm Habits { get; } = (HabitsVm)App.Services.GetService(typeof(HabitsVm))!;\n    public StreakVm Streak { get; } = (StreakVm)App.Services.GetService(typeof(StreakVm))!;"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />",
+      "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />\n            <TextBlock x:Name=\"HabitsText\" Text=\"{x:Bind Habits.Text}\" />\n            <TextBlock x:Name=\"StreakText\" Text=\"{x:Bind Streak.Text}\" />"
+    }
+  ],
+  "before": [
+    { "assert": "exists", "target": "HabitsText" }
+  ],
+  "steps": [
+    {
+      "id": "di-add-dependency",
+      "title": "Add a service, register it, and inject it into a ViewModel's (primary) constructor, in one save: a restart that says why",
+      "edits": [
+        {
+          "file": "App/Models.cs",
+          "op": "replace",
+          "find": "public sealed class HabitsVm(IStore store)\n{\n    public string Text => $\"habits {store.Name}\";\n}",
+          "text": "public interface IClock { string Now { get; } }\n\npublic sealed class Clock : IClock { public string Now => \"clock\"; }\n\npublic sealed class HabitsVm(IStore store, IClock clock)\n{\n    public string Text => $\"habits {store.Name} {clock.Now}\";\n}"
+        },
+        {
+          "file": "App/App.xaml.cs",
+          "op": "replace",
+          "find": "            Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IStore, Store>(\n            new Microsoft.Extensions.DependencyInjection.ServiceCollection()))));",
+          "text": "            Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IClock, Clock>(\n            Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<IStore, Store>(\n            new Microsoft.Extensions.DependencyInjection.ServiceCollection())))));"
+        }
+      ],
+      "expect": { "v1": "restart", "reason": "the constructor of HabitsVm changed; objects a DI container builds would still use the old one", "today": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "HabitsText", "value": "habits store clock" } ],
+      "note": "T1-009: B008 said applied, then every page rebuild failed with HotReloadException (deleted method implementation): the DI container's cached factory called the old constructor"
+    },
+    {
+      "id": "di-page-after",
+      "title": "Then a XAML save re-creates the page, which asks DI for the ViewModels again: it applies",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />",
+      "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di\" />",
+      "expect": { "v1": "live+note", "today": "applied" },
+      "checks": [ { "assert": "text-equals", "target": "StatusText", "value": "ready-di" }, { "assert": "text-equals", "target": "HabitsText", "value": "habits store clock" } ]
+    },
+    {
+      "id": "di-constructor-body",
+      "title": "A constructor body edit with the same parameters: it applies with a note (objects that exist keep what their constructor did)",
+      "file": "App/Models.cs",
+      "op": "replace",
+      "find": "        _label = $\"streak-v1 {store.Name}\";",
+      "text": "        _label = $\"streak-v2 {store.Name}\";",
+      "expect": { "v1": "live+note", "reason": "StreakVm's constructor changed: objects created before this save don't run it again", "today": "applied" },
+      "checks": [ { "assert": "text-equals", "target": "StreakText", "value": "streak-v1 store" } ]
+    },
+    {
+      "id": "di-body-page-after",
+      "title": "Then a XAML save re-creates the page: DI builds the ViewModel with the new constructor body",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di\" />",
+      "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di2\" />",
+      "expect": { "v1": "live+note", "today": "applied" },
+      "checks": [ { "assert": "text-equals", "target": "StreakText", "value": "streak-v2 store" }, { "assert": "text-equals", "target": "HabitsText", "value": "habits store clock" } ]
+    }
+  ]
+}
