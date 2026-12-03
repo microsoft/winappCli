@@ -151,7 +151,7 @@ internal partial class CertificateService(
                 if (File.Exists(output.Target))
                 {
                     output.Backup = StagingPathFor(output.Target);
-                    File.Replace(output.Staged, output.Target, output.Backup);
+                    File.Replace(output.Staged, output.Target, output.Backup, ignoreMetadataErrors: true);
                 }
                 else
                 {
