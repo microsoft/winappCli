@@ -74,7 +74,8 @@ The checklist issue lists each step. The rest of this page explains the tooling.
 ## Versioning model
 
 - `version.json` on `main` holds the **next** version to release (for example `0.3.1`
-  while `0.3.0` is in flight).
+  while `0.3.0` is in flight). The bump only raises the patch number, so for a minor or
+  major release pass the version yourself, for example `-Version 0.4.0`.
 - Each release lives on a long-lived branch `rel/v<MAJOR.MINOR.PATCH>`. Pushing a
   `rel/v*` branch starts the release pipeline.
 - After a release, a `bump/v*` PR increments the patch number on `main`.

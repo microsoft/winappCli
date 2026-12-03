@@ -24,18 +24,39 @@ acting and don't restate it to the user. This skill adds how an agent drives it.
 
 Every release has exactly one checklist issue, titled `Release v<VERSION>`.
 
-1. Get the version: `version.json` on `origin/main`, unless the user names one.
-   `NEXT_VERSION` is that version with the patch number plus one.
-2. Check for an existing issue first and reuse it if found:
+1. Ask the user (one `ask_user` form) for anything missing: release owner GitHub login,
+   target date, and release type (`Major`, `Minor`, or `Patch`). Major and minor
+   releases keep the **(major/minor)** items: bug bash and blog post.
+2. Work out the version from the release type. `version.json` on `origin/main` only
+   ever holds the next **patch** version (the bump PR adds one to the patch number), so
+   it is right for patch releases only. Start from the last released version, the
+   highest `rel/v*` branch (compare numerically, so `0.10.0` is higher than `0.9.0`):
+
+   ```powershell
+   git ls-remote --heads origin "rel/v*"
+   git show origin/main:version.json
+   ```
+
+   | Release type | Last release `0.8.0` gives |
+   |---|---|
+   | Patch | `0.8.1` (patch plus one; normally matches `version.json`) |
+   | Minor | `0.9.0` (minor plus one, patch reset to 0) |
+   | Major | `1.0.0` (major plus one, minor and patch reset to 0) |
+
+   If the user named a version, use it instead.
+3. **Confirm the version with the user before doing anything else.** Ask in a separate
+   `ask_user` form, with the computed version as the default, and show the last release,
+   the release type, and the `version.json` value. If the confirmed version differs from
+   `version.json`, say that the release will be cut with `-Version <VERSION>`. Don't
+   create the issue until the user confirms. `NEXT_VERSION` is the confirmed version
+   with the patch number plus one (`0.9.0` gives `0.9.1`).
+4. Check for an existing issue first and reuse it if found:
 
    ```powershell
    gh issue list --repo microsoft/winappCli --state all --search "Release v<VERSION> in:title" --json number,title,state,url
    ```
 
-3. Ask the user (one `ask_user` form) for anything missing: release owner GitHub login,
-   target date, and release type (`Major`, `Minor`, or `Patch`). Major and minor
-   releases keep the **(major/minor)** items: bug bash and blog post.
-4. Fill [`references/release-checklist.md`](references/release-checklist.md): replace
+5. Fill [`references/release-checklist.md`](references/release-checklist.md): replace
    `{{VERSION}}`, `{{NEXT_VERSION}}`, `{{OWNER}}`, `{{TARGET_DATE}}`, `{{RELEASE_TYPE}}`.
    For patch releases, strike through (`~~...~~`) the text of **(major/minor)** items.
    Write the result to a temp file, create the issue, then delete the file:
@@ -44,7 +65,7 @@ Every release has exactly one checklist issue, titled `Release v<VERSION>`.
    gh issue create --repo microsoft/winappCli --title "Release v<VERSION>" --body-file <file> --assignee <OWNER>
    ```
 
-5. Reply with the issue link.
+6. Reply with the issue link.
 
 To update progress, check items by editing the body (`gh issue edit <n> --body-file`)
 after re-reading the current body, so manual edits by others aren't lost.
@@ -160,12 +181,15 @@ Publishing and scheduling the post are done by a human after the PR is approved.
    Then confirm `git rev-list origin/main..HEAD` prints nothing; if it lists commits,
    stop and ask, because the release would include them unreviewed.
    In a worktree session, run this from the main checkout only if the user asks.
-3. Run `.\scripts\start-release.ps1 -DryRun` and show the user the plan. If they chose
-   a version other than `version.json`, pass `-Version <VERSION>` here too, so the
-   preview matches the real run.
-4. Only after the user confirms, run `.\scripts\start-release.ps1` with the same
+3. Confirm the version again with the user: show the version from the release issue
+   title next to the current `version.json` on `origin/main`. Use the issue's version.
+4. Run `.\scripts\start-release.ps1 -DryRun` and show the user the plan. If the version
+   differs from `version.json` (always the case for major and minor releases), pass
+   `-Version <VERSION>` here too, so the preview matches the real run. Check that the
+   plan shows `rel/v<VERSION>` and `bump/v<NEXT_VERSION>`.
+5. Only after the user confirms, run `.\scripts\start-release.ps1` with the same
    arguments minus `-DryRun`. It prompts y/N; don't pass `-SkipConfirmation`.
-5. Add the pipeline run and bump PR links to the issue table and check the items.
+6. Add the pipeline run and bump PR links to the issue table and check the items.
 
 If the script fails, follow the cleanup it prints and the Recovery section of the runbook.
 
