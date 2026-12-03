@@ -489,6 +489,15 @@ public class KeyStringParserTests
     }
 
     [TestMethod]
+    public void Parse_CaselessLetterTypedWithShift_AddsShift()
+    {
+        // Thai Kedmanee types 'ษ' with Shift+K; without Shift it would be the unshifted K letter instead.
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+ษ", c => c == 'ษ' ? (short)0x014B : (short)-1).Single();
+        Assert.AreEqual(0x4B, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
     public void Parse_DigitTypedWithShift_DoesNotAddShift()
     {
         var chord = (KeyChord)KeyStringParser.Parse("ctrl+1", FrenchLayout).Single();

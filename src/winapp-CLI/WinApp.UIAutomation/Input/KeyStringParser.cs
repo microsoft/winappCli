@@ -42,8 +42,8 @@ public sealed record TextInput(string Text) : KeyAction;
 /// <item>Modifier combos: <c>ctrl+shift+t</c>, <c>alt+f4</c>, and screen-reader commands such as
 /// <c>ctrl+capslock+f12</c>. The last key of a combo can also be a single character (<c>ctrl+,</c>) or a
 /// punctuation key name (<c>ctrl+plus</c>, <c>alt+shift+minus</c>, <c>ctrl+oem_comma</c>). A character typed
-/// with Shift on the current layout also holds Shift (<c>ctrl+?</c> is Ctrl+Shift+/ on US); letters and digits
-/// never do (<c>ctrl+A</c> is Ctrl+A).</item>
+/// with Shift on the current layout also holds Shift (<c>ctrl+?</c> is Ctrl+Shift+/ on US); uppercase letters
+/// and digits never do (<c>ctrl+A</c> is Ctrl+A).</item>
 /// <item>Raw virtual keys: <c>vk=0x42</c> or <c>vk=66</c></item>
 /// <item>Explicit literal text: <c>text=enter</c> types the word "enter" instead of pressing Enter.</item>
 /// <item>Anything else is treated as literal text and typed character by character.</item>
@@ -412,15 +412,16 @@ public static class KeyStringParser
                 if ((required & ~0x1) != 0)
                 {
                     throw new FormatException(
-                        $"'{c}' needs AltGr (or Ctrl/Alt) on this keyboard layout, so it can't be the key in '{token}'. " +
+                        $"'{c}' needs AltGr (or another modifier besides Shift) on this keyboard layout, so it can't be the key in '{token}'. " +
                         $"Use vk=0x{vk:X2} (the key that types '{c}') with the modifiers you want, or text={c} to type it.");
                 }
 
                 extended = false;
 
-                // Letters and digits never add Shift: ctrl+A is Ctrl+A, and ctrl+1 stays Ctrl+1 on layouts
-                // such as French AZERTY, where the top-row digits are typed with Shift.
-                needsShift = !char.IsLetter(c) && !char.IsAsciiDigit(c) && (required & 0x1) != 0;
+                // Uppercase letters and digits never add Shift: ctrl+A is Ctrl+A, and ctrl+1 stays Ctrl+1 on
+                // layouts such as French AZERTY, where the top-row digits are typed with Shift. Letters without
+                // case (e.g. Thai) keep the Shift their layout needs.
+                needsShift = !char.IsUpper(c) && !char.IsAsciiDigit(c) && (required & 0x1) != 0;
                 return true;
             }
         }
