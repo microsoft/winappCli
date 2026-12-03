@@ -378,8 +378,19 @@ internal sealed class RoslynEngine : ICSharpEngine
                 .Where(f => f.IsStatic && !f.IsConst && before.GetTypeByMetadataName(f.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "")) is { } type && type.GetMembers(f.Name).IsEmpty)
                 .Select(f => $"{string.Join(", ", files.Select(p => Path.GetRelativePath(_graph.ProjectDirectory, p)))}: the code {Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(tree.FilePath)))} " +
                     $"writes for this change adds a static value ({f.ContainingType.Name}.{f.Name}) the running app can't set up{RestartsTheApp}"));
+            // A member it creates on first use ("fooCommand ??= new RelayCommand(Foo, CanFoo)") made differently now: objects
+            // that already created it keep the old one (a new CanExecute doesn't reach an existing command).
+            var oldLazy = generated.TryGetValue(tree.FilePath, out var oldGenerated) ? Lazy(oldGenerated) : [];
+            notes.AddRange(Lazy(tree).Where(p => oldLazy.TryGetValue(p.Key, out var was) && was != p.Value).Select(p => $"{p.Key} keeps its old value in objects created before this save"));
         }
         return [.. notes.Distinct()];
+
+        Dictionary<string, string> Lazy(SyntaxTree tree) => tree.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax>()
+            .Where(a => a.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.CoalesceAssignmentExpression))
+            .Select(a => (Property: a.FirstAncestorOrSelf<Microsoft.CodeAnalysis.CSharp.Syntax.PropertyDeclarationSyntax>(), Value: a.Right.ToString()))
+            .Where(p => p.Property?.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax)
+            .GroupBy(p => $"{((Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax)p.Property!.Parent!).Identifier.ValueText}.{p.Property!.Identifier.ValueText}")
+            .ToDictionary(g => g.Key, g => g.First().Value);
 
         string? Initializer(ISymbol member) => member.DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellationToken)).Select(s => s switch
         {

@@ -1,0 +1,33 @@
+{
+  "id": "mvvm-command",
+  "title": "CommunityToolkit.Mvvm: add CanExecute to an existing [RelayCommand] (D4)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    { "file": "App/TodoBench.csproj", "op": "replace", "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />", "text": "    <PackageReference Include=\"CommunityToolkit.Mvvm\" Version=\"8.4.0\" />\n    <ProjectReference Include=\"..\\Core\\Core.csproj\" />" },
+    {
+      "file": "App/Models.cs", "op": "replace", "find": "public sealed partial class Contact\n",
+      "text": "public sealed partial class TimerVm : CommunityToolkit.Mvvm.ComponentModel.ObservableObject\n{\n    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n    private string status = \"Ready\";\n\n    [CommunityToolkit.Mvvm.Input.RelayCommand]\n    private void Start() => Status = \"Deep work\";\n\n    [CommunityToolkit.Mvvm.Input.RelayCommand]\n    private void Finish() => Status = \"Done\";\n}\n\npublic sealed partial class Contact\n"
+    },
+    { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "    public ContactsVm Vm { get; } = new();", "text": "    public TimerVm Timer { get; } = new();\n    public ContactsVm Vm { get; } = new();" },
+    { "file": "App/ContactsPage.xaml", "op": "replace", "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "            <Button x:Name=\"StartButton\" Content=\"Start\" Command=\"{x:Bind Timer.StartCommand}\" />\n            <Button x:Name=\"FinishButton\" Content=\"Finish\" Command=\"{x:Bind Timer.FinishCommand}\" />\n            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />" }
+  ],
+  "steps": [
+    {
+      "id": "c1-add-can-execute", "row": 29, "title": "Add CanExecute to Finish: applied, with a note that the command the page already has keeps its old rule",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n    private string status", "text": "    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n    [CommunityToolkit.Mvvm.ComponentModel.NotifyCanExecuteChangedFor(nameof(FinishCommand))]\n    private string status" },
+        { "file": "App/Models.cs", "op": "replace", "find": "    [CommunityToolkit.Mvvm.Input.RelayCommand]\n    private void Finish()", "text": "    private bool CanFinish() => Status.StartsWith(\"Deep\", System.StringComparison.Ordinal);\n\n    [CommunityToolkit.Mvvm.Input.RelayCommand(CanExecute = nameof(CanFinish))]\n    private void Finish()" }
+      ],
+      "expect": { "v1": "live+note", "reason": "TimerVm\\.FinishCommand keeps its old value in objects created before this save", "today": "applied", "stock": "applied" },
+      "note": "T1-010: this applied with no note, and the button stayed enabled against the new rule"
+    },
+    {
+      "id": "c2-ctrl-r-follows-rule", "row": 29, "title": "After Ctrl+R (a new page and ViewModel), Finish follows CanExecute",
+      "op": "key", "key": "ctrl+r",
+      "expect": { "v1": "restart", "reason": "^requested \\(Ctrl\\+R\\)", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "property-equals", "target": "FinishButton", "value": "IsEnabled=False" }, { "assert": "invoke", "target": "StartButton" }, { "assert": "property-equals", "target": "FinishButton", "value": "IsEnabled=True" } ]
+    }
+  ]
+}
