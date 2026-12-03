@@ -96,8 +96,9 @@ public sealed class SaveTests
         // The handler was renamed in both files after the build: only a rebuild compiles the new XAML (RW-006).
         Directory.CreateDirectory(Path.Combine(_root.FullName, @"App\obj\x64\Debug\Views"));
         Directory.CreateDirectory(Path.Combine(_root.FullName, @"App\Views"));
-        var generated = Write(@"App\obj\x64\Debug\Views\Page.g.cs", "case 2: // Page.xaml line 1\n  Click += OnHello;");
-        File.SetLastWriteTimeUtc(generated, DateTime.UtcNow.AddMinutes(-5));
+        Write(@"App\obj\x64\Debug\Views\Page.g.cs", "case 2: // Page.xaml line 1\n  Click += OnHello;");
+        Directory.CreateDirectory(Path.Combine(_root.FullName, @"capture\src\Views"));
+        Write(@"capture\src\Views\Page.xaml", "<Page><Button Click=\"OnHello\" /></Page>");
         Write(@"App\Views\Page.xaml", "<Page><Button Click=\"OnHello2\" /></Page>");
         var code = Write(@"App\Views\Page.xaml.cs", "partial class Page { void OnHello2() {} }");
         _engine.Result = new CSharpResult(CSharpOutcome.Error,
@@ -115,9 +116,11 @@ public sealed class SaveTests
         // doesn't build. This used to say "XAML changes need a restart (press Ctrl+R)", and Ctrl+R left no app.
         Directory.CreateDirectory(Path.Combine(_root.FullName, @"App\obj\x64\Debug\Views"));
         Directory.CreateDirectory(Path.Combine(_root.FullName, @"App\Views"));
+        Write(@"App\obj\x64\Debug\Views\Page.g.cs", "case 2: // Page.xaml line 1\n  Click += OnHello;");
+        Directory.CreateDirectory(Path.Combine(_root.FullName, @"capture\src\Views"));
+        Write(@"capture\src\Views\Page.xaml", "<Page><Button Click=\"OnHello\" /></Page>");
+        // Saved again unchanged after the build (an editor's Save All): still as built.
         Write(@"App\Views\Page.xaml", "<Page><Button Click=\"OnHello\" /></Page>");
-        var generated = Write(@"App\obj\x64\Debug\Views\Page.g.cs", "case 2: // Page.xaml line 1\n  Click += OnHello;");
-        File.SetLastWriteTimeUtc(generated, DateTime.UtcNow.AddMinutes(5));
         var code = Write(@"App\Views\Page.xaml.cs", "partial class Page { void OnHello2() {} }");
         _engine.Result = new CSharpResult(CSharpOutcome.Error,
             @"obj\x64\Debug\Views\Page.g.cs(2,21): CS1061: 'Page' does not contain a definition for 'OnHello'");

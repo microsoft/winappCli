@@ -398,11 +398,10 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
         foreach (Match match in Regex.Matches(errors, @"^\s*(?<file>[^()]+\.g\.cs)\(\d+,\d+\): CS\d+:", RegexOptions.Multiline))
         {
-            // Only XAML saved after the build generated this code (a handler renamed in both files). A rename in C#
-            // alone leaves the XAML as the build compiled it: the code really doesn't build, and that's the error.
-            var generated = Path.Combine(graph.ProjectDirectory, match.Groups["file"].Value);
-            if (PageOf(match.Groups["file"].Value) is { } page &&
-                File.GetLastWriteTimeUtc(Path.Combine(graph.ProjectDirectory, page)) > File.GetLastWriteTimeUtc(generated))
+            // Only XAML that differs from what the build compiled (a handler renamed in both files). A rename in C#
+            // alone leaves the XAML as built: the code really doesn't build, and that's the error.
+            if (PageOf(match.Groups["file"].Value) is { } page && graph.AsBuiltCopy(Path.Combine(graph.ProjectDirectory, page)) is { } copy &&
+                (!File.Exists(copy) || File.ReadAllText(copy) != File.ReadAllText(Path.Combine(graph.ProjectDirectory, page))))
             {
                 return $"{page}: " + (xamlUnavailable ?? "XAML changes need a restart on this WinUI version (press Ctrl+R)");
             }
