@@ -116,12 +116,11 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             }
         }
         var result = await engine.ApplyAsync(new CSharpChange(code, compiled.Generated), cancellationToken).ConfigureAwait(false);
-        // Nothing was compiled without a live engine, or when a project file change needs a rebuild.
-        var compiledCode = engine is not RestartingEngine && !files.Contains(graph.ProjectFile, StringComparer.OrdinalIgnoreCase);
         if (result.Outcome == CSharpOutcome.Restart)
         {
-            var why = InGeneratedCodeRestart(result.Detail!);
-            return compiledCode ? new SaveResult(Outcome.Restart, why) : await RestartAsync(why, cancellationToken).ConfigureAwait(false);
+            // .NET checks only the files that changed: one that wasn't saved may no longer build (an x:Bind or an attribute
+            // using a renamed member), so every restart is built first.
+            return await RestartAsync(InGeneratedCodeRestart(result.Detail!), cancellationToken).ConfigureAwait(false);
         }
         if (result.Outcome == CSharpOutcome.Error)
         {

@@ -213,19 +213,6 @@ internal sealed class RoslynEngine : ICSharpEngine
         if (restartErrors.Count > 0 || updates.RudeEdits.Count > 0 || updates.NeedsRestart)
         {
             _api.Discard();
-            // Edit and continue checks only the files that changed: a rebuild would still fail on one that uses what
-            // changed (an x:Bind to a renamed property), so the app isn't stopped for it. Errors the running app's
-            // code already had here (none, when hot reload compiles as the build does) don't count, nor do those in the
-            // running app's XamlTypeInfo.g.cs, which keeps every type the app used (a build makes a new one).
-            static IEnumerable<Diagnostic> Errors(Compilation c, CancellationToken ct) => c.GetDiagnostics(ct).Where(d => d.Severity == DiagnosticSeverity.Error &&
-                !string.Equals(Path.GetFileName(d.Location.SourceTree?.FilePath), "XamlTypeInfo.g.cs", StringComparison.OrdinalIgnoreCase));
-            static string Key(Diagnostic d) => $"{d.Id}|{d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}";
-            if (Errors((await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!, cancellationToken).ToList() is { Count: > 0 } broken &&
-                Errors((await _committed.GetProject(_projectId)!.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!, cancellationToken).Select(Key).ToHashSet() is var had &&
-                broken.Where(d => !had.Contains(Key(d))).Take(3).ToList() is { Count: > 0 } added)
-            {
-                return CSharpResult.Error(string.Join(Environment.NewLine + "  ", added.Select(Format)));
-            }
             // A change in code a source generator writes (outside the project, or a whole generated class) is named by the saved files.
             return CSharpResult.Restart(restartErrors.Concat(updates.RudeEdits).Select(d => d.Location.GetLineSpan().Path is { Length: > 0 } path && ProjectGraph.IsUnder(path, _graph.ProjectDirectory) || change.Files.Count == 0 ? Format(d)
                 : $"{string.Join(", ", change.Files.Select(p => Path.GetRelativePath(_graph.ProjectDirectory, p)))}: {d.Id}: {d.GetMessage(System.Globalization.CultureInfo.CurrentUICulture)}")

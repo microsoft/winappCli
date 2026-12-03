@@ -85,6 +85,21 @@
       "expect": { "v1": "restart", "reason": "ENC0033: ", "today": "restart", "stock": "restart" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],
       "note": "RW-016: b4e3b54b's whole-project check found the removed member in the running app's XamlTypeInfo.g.cs (a clean build regenerates it): an error naming an obj file, then a backstop restart on the next save"
+    },
+    {
+      "id": "rw018-rename-in-code-only", "row": 20, "title": "Rename the control's property in C# only (Level -> Tier) while the page still sets Level=\"2\": an error, the app keeps running",
+      "file": "App/ContactCard.xaml.cs", "op": "replace",
+      "find": "    public static readonly Microsoft.UI.Xaml.DependencyProperty LevelProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Level), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Level { get => (int)GetValue(LevelProperty); set => SetValue(LevelProperty, value); }",
+      "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty TierProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Tier), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Tier { get => (int)GetValue(TierProperty); set => SetValue(TierProperty, value); }",
+      "expect": { "v1": "error", "reason": "Level", "today": "error", "stock": "error" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],
+      "note": "RW-018: after RW-016 the only code using Level (XamlTypeInfo.g.cs; a literal attribute leaves nothing in the page's .g.cs) was skipped, so the save restarted into a failed build and no app was left"
+    },
+    {
+      "id": "rw018-xaml-follows", "row": 20, "title": "Then the page uses Tier=\"2\": both files agree, a restart",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Level=\"2\"", "text": "Tier=\"2\"",
+      "expect": { "v1": "restart", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ]
     }
   ]
 }

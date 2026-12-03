@@ -14,9 +14,9 @@
     {
       "id": "mv-rename-field", "row": 30, "title": "Rename the field only in C# (goal -> target): the XAML still binds Goal, so the app keeps running, and the message names the binding's line (25)",
       "file": "App/Models.cs", "op": "replace", "find": "    private string goal = \"4 sessions\";", "text": "    private string target = \"4 sessions\";",
-      "expect": { "v1": "waiting", "reason": "ContactsPage\\.xaml\\(25(,\\d+)?\\): CS1061: .*'Goal'", "today": "waiting", "stock": "waiting" },
+      "expect": { "v1": "error", "reason": "^ContactsPage\\.xaml\\(25,\\d+\\): XamlCompiler error WMC1110: .*'Goal'", "today": "error", "stock": "error" },
       "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "4 sessions" } ],
-      "note": "T1-008: B007 restarted for the rude edit (ENC0020) and the rebuild failed on the x:Bind (WMC1110), so no app was left. v1 is waiting, not error: the XAML names code the C# doesn't have, as when markup is saved before its code."
+      "note": "T1-008: B007 restarted for the rude edit (ENC0020) and the rebuild failed on the x:Bind (WMC1110), so no app was left. v1 is waiting, not error: the XAML names code the C# doesn't have, as when markup is saved before its code. RW-018: v1 changed from waiting to error, with the build's wording, because every restart is now built first (guard: one rule). Stock WinUI shows the compiler's WMC9999 instead (external bug #19), a gap."
     },
     {
       "id": "mv-rename-back", "row": 30, "title": "Rename it back: nothing to apply, the app is as it was",
@@ -27,7 +27,7 @@
     {
       "id": "mv-remove-attribute", "row": 30, "title": "Remove [ObservableProperty] only in C#: Goal is gone, the XAML still binds it, so the app keeps running",
       "file": "App/Models.cs", "op": "replace", "find": "    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n", "text": "",
-      "expect": { "v1": "waiting", "reason": "ContactsPage\\.xaml\\(25(,\\d+)?\\): CS1061: .*'Goal'", "today": "waiting", "stock": "waiting" },
+      "expect": { "v1": "error", "reason": "^ContactsPage\\.xaml\\(25,\\d+\\): XamlCompiler error WMC1110: .*'Goal'", "today": "error", "stock": "error" },
       "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "4 sessions" } ]
     },
     {
