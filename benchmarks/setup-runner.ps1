@@ -616,16 +616,39 @@ function Test-WsbAvailable {
     return Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\wsb.exe')
 }
 
+function Get-SandboxRecord {
+    $path = Join-Path $StateDir 'sandbox.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    try { return Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } catch { return $null }
+}
+
+function Save-SandboxRecord([string]$How) {
+    # How Windows Sandbox got turned on, for the checkpoint report: by this script, or before it ever ran (by hand or by the image).
+    if ($Check -or -not (Test-Path -LiteralPath $StateDir)) { return }
+    [ordered]@{ how = $How; recordedAt = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $StateDir 'sandbox.json') -Encoding utf8NoBOM
+}
+
+function Get-SandboxHowText {
+    $r = Get-SandboxRecord
+    if (-not $r) { return 'already on before setup ran' }
+    if ($r.how -eq 'setup-runner') { return "turned on by setup-runner.ps1 at $($r.recordedAt)" }
+    return 'already on before setup ran (by hand or by the Dev Box image)'
+}
+
 function Invoke-SandboxStep {
     param([scriptblock]$GetState = { Get-SandboxFeatureState }, [scriptblock]$HasWsb = { Test-WsbAvailable },
         [scriptblock]$Enable = { Enable-WindowsOptionalFeature -Online -FeatureName 'Containers-DisposableClientVM' -All -NoRestart -ErrorAction Stop | Out-Null })
     $what = 'Windows Sandbox is enabled and its CLI (wsb) works (skill scenarios and the installer check run in it)'
     $state = & $GetState
-    if ($state -eq 'Enabled' -and (& $HasWsb)) { Write-Step OK $what; return }
+    if ($state -eq 'Enabled' -and (& $HasWsb)) {
+        if (-not (Get-SandboxRecord)) { Save-SandboxRecord 'before-setup' }
+        Write-Step OK "$what; $(Get-SandboxHowText)"; return
+    }
     if ($state -eq 'EnablePending') { Write-Step DRIFT $what -Next 'Windows Sandbox was turned on, but Windows needs a restart. Restart the box, sign in over Remote Desktop, and rerun setup-runner.ps1.'; $script:NeedsRestart = $true; return }
     if ($state -eq 'Enabled') { Write-Step FAILED "$what (the feature is on, but wsb isn't found)" -Next 'Windows Sandbox needs Windows 11 24H2 or later for wsb. Check winver on this box.'; return }
     if ($Check -or -not $script:IsElevated) { Write-Step DRIFT $what -Next "Run setup-runner.ps1 -Box $Box in an administrator window; it turns Windows Sandbox on."; return }
     try { & $Enable } catch { Write-Step FAILED "$what ($($_.Exception.Message))" -Next 'Ask your Dev Box admin whether Windows Sandbox (nested virtualization) is allowed on this box.'; return }
+    Save-SandboxRecord 'setup-runner'
     $after = & $GetState
     if ($after -eq 'Enabled' -and (& $HasWsb)) { Write-Step CHANGED $what; return }
     if ($after -in 'EnablePending', 'Enabled') { Write-Step CHANGED $what -Note 'Takes effect after a restart.'; $script:NeedsRestart = $true; return }

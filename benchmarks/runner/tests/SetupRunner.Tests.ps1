@@ -227,8 +227,8 @@ Describe 'setup-runner.ps1 steps' {
 
     It 'turns Windows Sandbox on when it is off, asks for a restart, and never touches it in -Check mode' {
         $Check = $false; $script:IsElevated = $true; $script:NeedsRestart = $false
-        $script:state = 'Disabled'; $script:enabled = 0
-        Invoke-SandboxStep -GetState { $script:state } -HasWsb { $false } -Enable { $script:enabled++; $script:state = 'EnablePending' } 6>$null
+        $script:sbState = 'Disabled'; $script:enabled = 0
+        Invoke-SandboxStep -GetState { $script:sbState } -HasWsb { $false } -Enable { $script:enabled++; $script:sbState = 'EnablePending' } 6>$null
         $script:enabled | Should -Be 1
         $script:Steps[-1].Status | Should -Be 'CHANGED'
         $script:NeedsRestart | Should -BeTrue
@@ -242,6 +242,21 @@ Describe 'setup-runner.ps1 steps' {
         Invoke-SandboxStep -GetState { 'Disabled' } -HasWsb { $false } -Enable { $script:enabled++ } 6>$null
         $script:enabled | Should -Be 0
         $script:Steps[-1].Status | Should -Be 'DRIFT'
+    }
+
+    It 'reports OK for Windows Sandbox turned on by hand, and records whether setup or someone else turned it on' {
+        $Check = $false; $script:IsElevated = $true
+        Remove-Item (Join-Path $State 'sandbox.json') -ErrorAction SilentlyContinue
+        Invoke-SandboxStep -GetState { 'Enabled' } -HasWsb { $true } -Enable { throw 'not needed' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'OK'
+        $script:Steps[-1].What | Should -Match 'already on before setup ran'
+        (Get-Content (Join-Path $State 'sandbox.json') -Raw | ConvertFrom-Json).how | Should -Be 'before-setup'
+        Remove-Item (Join-Path $State 'sandbox.json')
+        $script:sbState = 'Disabled'
+        Invoke-SandboxStep -GetState { $script:sbState } -HasWsb { $script:sbState -eq 'Enabled' } -Enable { $script:sbState = 'EnablePending' } 6>$null
+        $script:sbState = 'Enabled'
+        Invoke-SandboxStep -GetState { $script:sbState } -HasWsb { $true } 6>$null
+        $script:Steps[-1].What | Should -Match 'turned on by setup-runner.ps1'
     }
 
     It 'reports a box where Windows Sandbox is on but wsb is missing, or where turning it on is refused' {
