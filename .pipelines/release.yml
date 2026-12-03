@@ -793,7 +793,14 @@ extends:
                 Write-Host "Installing VCLibs dependency..."
                 $vcLibsFile = "Microsoft.VCLibs.x64.14.00.Desktop.appx"
                 Invoke-WebRequest https://aka.ms/Microsoft.VCLibs.x64.14.00.Desktop.appx -OutFile $vcLibsFile
-                Add-AppxPackage $vcLibsFile
+                try {
+                  Add-AppxPackage $vcLibsFile
+                }
+                catch {
+                  # 0x80073D06: the agent image already has a newer VCLibs, which satisfies wingetcreate.
+                  if ($_.Exception.HResult -ne -2147009274 -and "$_" -notmatch '0x80073D06') { throw }
+                  Write-Host "A newer VCLibs is already installed; skipping."
+                }
                 
                 # Install gh with integrity verification
                 Write-Host "Installing gh..."
