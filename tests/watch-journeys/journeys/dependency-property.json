@@ -75,5 +75,16 @@
       "expect": { "v1": "live", "today": "applied", "stock": "applied" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],
       "note": "RF-004: not reproducible through winapp on B003 (a plain property's removal applies; a field, DependencyProperty or class removal restarts with ENC0033). The app's type information keeps the removed member, so the next save that adds a new type or member to the markup restarts with WMC1015 naming it; last on purpose"
-    }  ]
+    },
+    {
+      "id": "rw016-remove-dp-and-use", "row": 20, "title": "Remove a DependencyProperty and its XAML use in one save: one restart (ENC0033), no error in a generated file",
+      "edits": [
+        { "file": "App/ContactCard.xaml.cs", "op": "replace", "find": "    public static readonly Microsoft.UI.Xaml.DependencyProperty RankProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Rank), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Rank { get => (int)GetValue(RankProperty); set => SetValue(RankProperty, value); }\n\n", "text": "" },
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": " Rank=\"1\"", "text": "" }
+      ],
+      "expect": { "v1": "restart", "reason": "ENC0033: ", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],
+      "note": "RW-016: b4e3b54b's whole-project check found the removed member in the running app's XamlTypeInfo.g.cs (a clean build regenerates it): an error naming an obj file, then a backstop restart on the next save"
+    }
+  ]
 }

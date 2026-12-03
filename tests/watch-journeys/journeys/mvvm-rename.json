@@ -16,7 +16,7 @@
       "file": "App/Models.cs", "op": "replace", "find": "    private string goal = \"4 sessions\";", "text": "    private string target = \"4 sessions\";",
       "expect": { "v1": "waiting", "reason": "ContactsPage\\.xaml\\(25(,\\d+)?\\): CS1061: .*'Goal'", "today": "waiting", "stock": "waiting" },
       "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "4 sessions" } ],
-      "note": "T1-008: B007 restarted for the rude edit (ENC0020) and the rebuild failed on the x:Bind (WMC1110), so no app was left. v1 is waiting, not error: the XAML names code the C# doesn't have, as when markup is saved before its code"
+      "note": "T1-008: B007 restarted for the rude edit (ENC0020) and the rebuild failed on the x:Bind (WMC1110), so no app was left. v1 is waiting, not error: the XAML names code the C# doesn't have, as when markup is saved before its code."
     },
     {
       "id": "mv-rename-back", "row": 30, "title": "Rename it back: nothing to apply, the app is as it was",
@@ -33,8 +33,9 @@
     {
       "id": "mv-remove-attribute-and-use", "row": 30, "title": "Then the XAML stops using Goal: the restart names Models.cs, not a temp file a source generator wrote",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"{x:Bind Goals.Goal, Mode=OneWay}\"", "text": "Text=\"no goal\"",
-      "expect": { "v1": "restart", "reason": "^Models\\.cs: ENC\\d+: ", "today": "restart", "stock": "restart" },
-      "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "no goal" } ]
+      "expect": { "v1": "restart", "reason": "^Models\\.cs: ENC\\d+: ", "today": "restart", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "no goal" } ],
+      "note": "Stock WinUI: not-applied, because a save that changes XAML says XAML changes need a restart (press Ctrl+R) by design (Nov 23 decision); the restart was verified on the fork only"
     }
   ]
 }

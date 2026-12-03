@@ -215,8 +215,10 @@ internal sealed class RoslynEngine : ICSharpEngine
             _api.Discard();
             // Edit and continue checks only the files that changed: a rebuild would still fail on one that uses what
             // changed (an x:Bind to a renamed property), so the app isn't stopped for it. Errors the running app's
-            // code already had here (none, when hot reload compiles as the build does) don't count.
-            static IEnumerable<Diagnostic> Errors(Compilation c, CancellationToken ct) => c.GetDiagnostics(ct).Where(d => d.Severity == DiagnosticSeverity.Error);
+            // code already had here (none, when hot reload compiles as the build does) don't count, nor do those in the
+            // running app's XamlTypeInfo.g.cs, which keeps every type the app used (a build makes a new one).
+            static IEnumerable<Diagnostic> Errors(Compilation c, CancellationToken ct) => c.GetDiagnostics(ct).Where(d => d.Severity == DiagnosticSeverity.Error &&
+                !string.Equals(Path.GetFileName(d.Location.SourceTree?.FilePath), "XamlTypeInfo.g.cs", StringComparison.OrdinalIgnoreCase));
             static string Key(Diagnostic d) => $"{d.Id}|{d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}";
             if (Errors((await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!, cancellationToken).ToList() is { Count: > 0 } broken &&
                 Errors((await _committed.GetProject(_projectId)!.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!, cancellationToken).Select(Key).ToHashSet() is var had &&
