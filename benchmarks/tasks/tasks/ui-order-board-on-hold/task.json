@@ -30,12 +30,14 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "notes": [
-          "Note: The checker accepts the exact current set in any order and rejects duplicates and released holds. The reference moves in 20-percentage-point steps, and these files do not establish that WPF always exposes every row between those steps."
-        ],
         "checkerHash": "sha256:ff0bedd4f435d06b475b25b0647ad636a83f372b1ca486e0ac15c2b60fd8fdc4",
+        "notes": [
+          "Note: The required checks compare the exact live held set to on-hold.txt, reject extra IDs, duplicates and junk, and accept any order. Reading the list one viewport at a time by keyboard is an alternative. The single-read break misses held orders near the end and fails all-on-hold-listed; a loose hold match includes released orders and fails nothing-else-listed. Doing nothing fails both checks.",
+          "Note: The reference reads the right UI and exact status but moves in 20-percentage-point jumps. The files do not establish that WPF exposes every intervening row, so reference coverage cannot be confirmed statically.",
+          "Note: No tool or member is named in the prompt. Setup varies the order count, IDs, customers, amounts and status assignments as described, including on-hold and released orders, and draws a fresh hash salt."
+        ],
         "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T00:35:39.1001381Z",
+        "at": "2026-12-03T04:28:55.3098125Z",
         "verdict": "ok"
       }
     }

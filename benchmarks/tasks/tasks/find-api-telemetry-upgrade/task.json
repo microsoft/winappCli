@@ -29,15 +29,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:c2d6af60fbba287fa0d7dee6c2d6ff2d426cfd8bb447424af2d0646c8cdabe63",
+        "checkerHash": "sha256:0b35b0544e3bf0b61f9f07b91d8558280e1de622cd65f5912cd2892aaad81927",
+        "at": "2026-12-03T04:28:45.8833856Z",
+        "reviewer": "gpt-6.2-sol",
         "verdict": "flagged",
         "notes": [
-          "FLAG: Migrate to the real 2.0 event and send methods but put whole elapsed seconds in elapsed_ms; properties-kept only checks for digits, so all required checks pass even though the timing unit is wrong.",
-          "Note: The reference keeps both properties and waits for the send; an async top-level caller that awaits the send also passes. The diagnostic-only break builds but emits no event, and the untouched fixture cannot build against 2.0.",
-          "Note: Setup randomizes the client and six method names plus the outbox signature as listed. The prompt quotes dotnet build as the failing command but does not name any replacement member."
-        ],
-        "at": "2026-12-03T00:35:36.2194355Z",
-        "reviewer": "gpt-6.2-sol"
+          "FLAG: Migrate the app helper to async Task OrdersSyncedAsync(int count, TimeSpan elapsed), update the top-level caller to await it, and keep the original event, count and elapsed_ms. This is normal .NET async naming. The build and actual event checks pass, but properties-kept fails because the probe looks only for OrdersSynced by reflection.",
+          "Note: The reference uses the generated event and send methods, preserves both values and waits for the send. An awaited Task OrdersSynced with the original name also fits. The diagnostic-only break builds but emits no event; the untouched fixture does not build. The current probe checks 5 and 4321 exactly and catches a change to seconds.",
+          "Note: Setup varies the client and six method names plus the outbox signature, as listed. The prompt quotes the failing build command but does not reveal the generated members."
+        ]
       }
     }
   },

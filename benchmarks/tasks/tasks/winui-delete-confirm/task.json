@@ -30,16 +30,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:1c21bdec7ababb77162ee6fcdc7806451e03463947f0a8d6886c525f7c55e3e9",
+        "at": "2026-12-03T04:27:48.7189933Z",
+        "verdict": "flagged",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Keep the proper named dialog and Cancel behavior, but confirm by binding the visible list to an empty collection while retaining the original items in the model. The checker reports pass because it sees zero list rows and a live list control, not deletion of the items.",
-          "Note: The build guard and confirms-safely cover the prompt appearing before deletion, contextual text, Cancel preserving visible order, and the emptied list after confirmation.",
-          "Note: The reference names the list and clears the collection only after Delete; a flyout naming the list with Delete and Keep choices is another accepted design. The generic dialog break fails says-what, while the untouched app deletes immediately and fails asks-first.",
-          "Note: The prompt names the existing button, not a solution API; setup varies the list name, item count, chosen items and their order as listed."
+          "FLAG: Use a named confirmation with Delete and Go back, clearing the original list only on Delete. Go back is a natural cancel label, but the checker does not recognize it and reports cancel-keeps and confirms-safely failed.",
+          "Note: The checker observes choices before deletion, contextual text, Cancel preserving titles and order, and Confirm leaving an empty list that accepts one fresh item. The fresh item catches the prior shortcut of merely emptying the onscreen list while Add still targets the old collection.",
+          "Note: The reference uses a contextual ContentDialog and clears the collection only on the primary result; an inline confirmation naming the list with Delete and Keep can also work. The break fails says-what and the untouched app fails asks-first.",
+          "Note: The prompt names the existing button, not any solution API. Setup varies the list name, count, chosen items and their order."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:29.7951949Z"
+        "checkerHash": "sha256:0184b42fdf7bf46192a7a0413d8a942c84249e295a9bf50d4723e47fd7842fd8"
       }
     }
   }

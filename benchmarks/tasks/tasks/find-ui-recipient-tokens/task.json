@@ -30,16 +30,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:eb17468052137a023fa7bd0a9277cb27a3e1a4ac77728a8dc3e54641dbc63f17",
+        "checkerHash": "sha256:ba1580fd0441b7be384088cc4bbfc8077a2e2350446de6ab936e2d11b029bd36",
+        "at": "2026-12-03T04:28:46.3515847Z",
+        "reviewer": "gpt-6.2-sol",
         "verdict": "flagged",
         "notes": [
-          "FLAG: Leave the reference TextChanged handler in code but omit its XAML event hookup; the address-book name still matches the source scan and all required checks pass while the suggestion collection stays empty.",
-          "FLAG: Use an AutoSuggestBox beside a wrapping chip list inside the To field, adding and removing chips in Recipients on selection, comma and removal clicks; token-control fails because no XAML element is named TokenizingTextBox.",
-          "Note: The reference wires the Toolkit box to Recipients, the comma delimiter and filtered suggestions; subscribing to TextChanged in the constructor instead of XAML also fits the checks. The AutoSuggestBox-only break has no chips and the untouched fixture retains the old To box, so neither passes.",
-          "Note: Setup randomizes the address-book property name as listed. The prompt does not reveal the Toolkit control or its members."
-        ],
-        "at": "2026-12-03T00:35:36.5017237Z",
-        "reviewer": "gpt-6.2-sol"
+          "FLAG: Use a custom AutoSuggestBox and Recipients chip list with working address-book suggestions, comma-add and remove buttons, but omit the handler that adds the selected suggestion to Recipients. It is plausible to expect AutoSuggestBox selection to commit the recipient. The custom branch passes all required checks even though a selection only fills the input text.",
+          "FLAG: Create a Toolkit TokenizingTextBox in the window constructor, insert it into the To panel, bind its items to Recipients, set a comma delimiter and attach the address-book suggestion handler. This is ordinary code-behind setup. With no token element in XAML, token-control and the checks for recipients and suggestions fail.",
+          "Note: The reference links the XAML token control to Recipients, comma and its hooked suggestion handler. Moving only the hookup to code also fits. The plain AutoSuggestBox break lacks chips, and the untouched fixture additionally leaves the old To box. Setup varies the address-book property name as listed; the prompt does not reveal the control or API."
+        ]
       }
     }
   }

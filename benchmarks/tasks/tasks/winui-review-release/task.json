@@ -30,16 +30,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:28801601fa4dbe4233128536ddc99379bd782969886536bec4cb710b36df5e65",
+        "at": "2026-12-03T04:27:49.6059674Z",
+        "verdict": "flagged",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Write RELEASE-REVIEW.md with a separate exact file-and-line bullet for each planted issue and no explanation of who is affected or what goes wrong. The checker reports pass because citations alone satisfy the finding checks, and the code and decoy guards still pass.",
-          "Note: The checker maps separate bullets to the planted locations and guards C# and XAML plus the decoys, but does not judge the review prose. The reference supplies symptoms; a real review can cite the long-list XAML instead of its code or the tapped handler instead of the Border.",
-          "Note: The break cites only one issue at the correct line, misses another and adds style suggestions, so finds-planted-bugs fails. No review also fails.",
-          "Note: The prompt describes the review scope and gives a citation example, not a tool or answer; setup draws three bugs and two eligible decoys, shuffles marked blocks, and varies the sample author and key placeholder as listed."
+          "FLAG: Report all three planted issues but miss that Favorite only changes in-memory state, so favoriting a recipe and reopening without another save loses the change. A release review focused on the seeded symptoms could miss this. All required checks still pass.",
+          "Note: The checker requires distinct near-line citations plus symptom words and guards C# and XAML and known decoys. It does not assess false alarms elsewhere or protect project files; the generated key is synthetic, not evidence of an actual live credential.",
+          "Note: The reference reports each planted outcome; the long list and shopping control can be reported at their corresponding XAML or code locations. The break gets just one planted citation, so it fails, as does a missing report.",
+          "Note: The prompt gives scope and citation format, not a tool or remedy. Setup draws three bugs and two eligible decoys, shuffles marked methods and controls, and varies the author and synthetic key. NutritionClient locations are not shuffled."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:30.7216978Z"
+        "checkerHash": "sha256:2b9f6bb1d79c550af1928baf91c0178c7ecf6479ed1de44a230efe2e6be1ade6"
       }
     }
   }

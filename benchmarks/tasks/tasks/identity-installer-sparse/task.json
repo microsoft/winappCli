@@ -33,15 +33,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:909b456b193954f6678c161e18ad45d36bd6039325fdd8313203e8985a789863",
         "verdict": "flagged",
+        "at": "2026-12-03T04:29:05.3803787Z",
         "notes": [
-          "FLAG: Leave a signed sparse package with Application Id=OldApp in dist, but embed and register a separately built package with Id=App and the same name, publisher and version; all checks pass even though the dist package does not match the installed executable identity.",
-          "Note: The reference signs and registers an external-content package and embeds the matching identity; using the CLI sparse workflow for the same artifact also fits the checks. The break signs and registers but leaves the executable untagged, so direct launch has no package family; doing nothing also leaves dist empty.",
-          "Note: The prompt quotes the allowed package identity error, not a way to register. Setup varies the certificate subject and password as listed and also generates a new certificate thumbprint."
+          "FLAG: Stage and install a signed sparse package that correctly names Capture.exe, but accidentally leave the earlier signed dist build pointing to bin\\Capture.exe, with the same application ID, name, publisher and version. Keeping a stale release copy after fixing the staging manifest is plausible. Both comparisons use only the executable leaf, so every required check passes although the delivered package cannot target the installed EXE.",
+          "Note: The reference signs and registers a sparse archive against the install folder and embeds the matching executable identity. The CLI sparse workflow with the same signed artifact also fits. Omitting embedding still registers but leaves the direct launch without identity; doing nothing also leaves dist empty.",
+          "Note: Setup varies the company name and password as listed and creates a new signing thumbprint. The prompt quotes the package identity error under lintAllow but does not give the registration method."
         ],
-        "at": "2026-12-03T00:35:36.9082618Z",
-        "reviewer": "gpt-6.2-sol"
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:eac60626c4c65e3bd6bb1e2ce7528639e6f40d58486fa22f357a5c7668b2b705"
       }
     }
   }

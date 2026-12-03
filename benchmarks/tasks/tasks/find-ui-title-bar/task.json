@@ -29,14 +29,15 @@
     "review": {
       "agent": {
         "checkerHash": "sha256:7f5040cc00c188c915f5ae87c470619c416c7b7496f6613b10298f7e8133c341",
+        "at": "2026-12-03T04:28:46.5836764Z",
+        "reviewer": "gpt-6.2-sol",
         "verdict": "flagged",
         "notes": [
-          "FLAG: Keep the reference TitleBar and search box but set IsEnabled=False on the search box; search-takes-input passes on ancestry alone, so all required checks pass although the box cannot take clicks or typing.",
-          "Note: The reference uses TitleBar content and preserves the existing search event and caption controls; a named drag Grid with pass-through rectangles over the search box also fits the checks. The break leaves pass-through unset and fails search-takes-input, while the untouched fixture also fails the title-bar placement checks.",
-          "Note: There is no setup script or randomized input, and the prompt describes the desired layout without giving API names."
-        ],
-        "at": "2026-12-03T00:35:36.6342525Z",
-        "reviewer": "gpt-6.2-sol"
+          "FLAG: Move the AutoSuggestBox into the real TitleBar and preserve its name and layout, but omit TextChanged when copying the markup. Missing an event attribute is a plausible move error. The box takes text and every required check passes, but typing never filters recipes.",
+          "FLAG: Use the reference TitleBar and live search, but store the title element in a field with _titleBar = AppTitleBar and call SetTitleBar(_titleBar). Caching a reference for title-bar layout updates is ordinary. The XAML ancestor name does not equal the argument name, so search-in-title-bar and search-takes-input fail.",
+          "Note: The reference keeps native caption controls and uses a TitleBar with clickable content. A named custom drag grid with correctly sized pass-through rectangles also fits. The break omits those regions and fails input; doing nothing fails placement and extension. Dragging, caption buttons and hit rectangles are inferred, not exercised.",
+          "Note: No setup or randomized input; the prompt describes the layout without naming API members."
+        ]
       }
     }
   }

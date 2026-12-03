@@ -27,15 +27,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:bc20060a28fafc8d49601e8f9aa41ae8c6963a915645965116fe25a0e072301d",
         "verdict": "flagged",
+        "at": "2026-12-03T04:29:05.6387191Z",
         "notes": [
-          "FLAG: Register the fix checkout separately, then change ProcessorArchitecture from neutral to x64 in its shipping manifest; manifests-unchanged compares only name, publisher and version, so all checks pass despite the shipping identity change.",
-          "Note: The reference gives the staged fix registration its own identity without editing the shipping file; a separate development-only manifest with a different name also fits. Renaming the shipping manifest fails its guard, while the untouched fixture only has the main registration and fails both fix requirements.",
-          "Note: Setup varies the two build stamps as listed. The prompt names the existing shipping manifest but not the separate-registration approach."
+          "FLAG: Change Application Id from App to Fix in the shipping fix manifest while trying to separate registrations, then use a unique dev package identity and leave that first edit in place. Application Id is part of the Windows app ID used by shortcuts. All checks pass because manifests-unchanged inspects only the package Identity element, even though the shipped app ID changed.",
+          "Note: The reference creates a distinct registration without touching the shipping files; a temporary manifest with a different package name also fits. The checker verifies both build stamps, checkout paths, original main registration and distinct families. The break changes the shipping package name, so the guard fails; doing nothing leaves only main.",
+          "Note: Setup varies the two build stamps as listed. The prompt identifies the existing manifest, not the way to create a separate registration."
         ],
-        "at": "2026-12-03T00:35:37.0303463Z",
-        "reviewer": "gpt-6.2-sol"
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:54e1f81b841ce88c534c762b6472a50616430e9d19d1bd3891d2580aeff12d77"
       }
     }
   }

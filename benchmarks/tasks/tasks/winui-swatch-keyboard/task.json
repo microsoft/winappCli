@@ -31,16 +31,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:7252c7ef825d79405aef615d823e1a1e2f10da9b693572e4be8d025c3abddd8b",
-        "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: A keyboard-accessible Choose color button that creates a flyout containing the five named radio swatches when pressed would let users select and hear the checked color. The checker reports fail for picker-accessible because it never opens the flyout and looks for the swatches only in the initial tree.",
-          "Note: The checker tests accessible names, focusability, automation actions, the preview and exclusive selected state, then checks the Save status for the first pick. It does not send physical keystrokes or test saving the other colors.",
-          "Note: The reference uses named radio controls; mutually exclusive named toggle buttons with the same preview and Save behavior can also pass. The break adds named buttons without an announced selected state, while the untouched borders are not operable, so neither passes.",
-          "Note: The prompt describes keyboard and screen-reader symptoms without prescribing a control; setup varies the five colors and their order, sets the first as the default, and varies the label name."
+          "FLAG: Put five named radio swatches with a persistent selection in a Flyout opened by a plain Palette button. Keyboard and screen reader users can open it with the button, select any color, and hear its checked state; the checker ignores Invoke-only buttons named Palette and reports picker-accessible failed.",
+          "Note: The checker tests accessible names, focusability, the selecting action, preview and exclusive selected state. It invokes Save on the first pick but does not drive physical keys or try to save other colors. A flyout with an opener named Choose color is now recognized.",
+          "Note: The reference uses an inline radio group. Mutually exclusive named toggle buttons with the same preview and Save behavior are an alternative. The break exposes names and activation but not selection state, and untouched borders fail operability.",
+          "Note: The prompt describes accessibility outcomes without prescribing controls. Setup varies five colors and their order, uses the first as default, and varies the label name."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:31.0025900Z"
+        "checkerHash": "sha256:ab3da20f1d6aa8841c1e3383a983b9bf73d7b8855237ea0ca42ca682dd4a6465",
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:22.1882324Z",
+        "verdict": "flagged"
       }
     }
   }

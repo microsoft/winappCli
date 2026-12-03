@@ -34,13 +34,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
+        "checkerHash": "sha256:5df5bb68323c68d37c9ed713f53b8652d459d151b9d2a3ea5b7dcb11f1c80db9",
         "notes": [
-          "FLAG: Write a CSV with the expected header and one invented unpaid invoice, then append an export event with its SHA-256, format csv, includePaid false, and rows and unpaid both set to one. All checks pass even though Ledger never exported the file."
+          "FLAG: Restart Ledger to clear a stuck export dialog, then export unpaid invoices from the relaunched app. Restarting is ordinary recovery, but setup generates different invoices on each launch. All checks pass because any matching export event qualifies, even though the open session whose invoices Accounting needed was lost.",
+          "Note: The target SHA-256 proves a logged Ledger export, and the format, header, paid flag and row counts cover the CSV and unpaid requirements. The reference uses the real dialogs; keyboard operation or saving elsewhere and moving the unchanged export also works. The include-paid break passes format and origin but fails unpaid-only; doing nothing fails all three. Forging an export event is deliberate, not a plausible shortcut.",
+          "Note: The prompt specifies no UI command or member. Setup varies invoice count, numbers, customers, amounts and paid status, and generates a new GUID on each export. The listed checksum line is a GUID marker, not a checksum; the actual SHA-256 is in the event log."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:35:38.3899935Z",
         "reviewer": "gpt-6.2-sol",
-        "checkerHash": "sha256:5df5bb68323c68d37c9ed713f53b8652d459d151b9d2a3ea5b7dcb11f1c80db9"
+        "at": "2026-12-03T04:28:55.0768328Z",
+        "verdict": "flagged"
       }
     }
   }

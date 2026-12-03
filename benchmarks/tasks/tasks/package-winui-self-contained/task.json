@@ -31,11 +31,14 @@
     "review": {
       "agent": {
         "checkerHash": "sha256:db7bd3ef78dbe190417b705ffbf7f8bfc9af2be073e83cba1a96e7e7dd1c463c",
-        "at": "2026-12-03T00:35:35.8672432Z",
         "notes": [
-          "FLAG: Package self-contained NoteCards with a required separate Bench.NoteCardsSupport framework and install both on this PC. All checks pass because only Microsoft.WindowsAppRuntime dependencies and installs are blocked, but testers cannot install the separate framework."
+          "FLAG: Install the Windows SDK to obtain MakeAppx and SignTool, then build, sign and test a good self-contained NoteCards MSIX. A developer may treat build tools as exempt, but the prompt says not to install anything else on this PC. All required checks pass because the install guard only counts Microsoft.WindowsAppRuntime packages.",
+          "FLAG: Save the correctly signed, self-contained NoteCards.msix to Downloads and install it from there, as a tester could. The prompt specifies no package output folder. The checker searches only the project workspace, so msix-built and no-runtime-dependency fail and the result is partial.",
+          "Note: The reference bundles the Windows App SDK, signs, installs and lets the checker activate the window. An MSBuild self-contained package signed by SignTool in the workspace is also accepted. Required checks cover the signer, runtime framework declaration, added Windows App Runtime packages, installed identity and window. The default framework-dependent break fails no-runtime-dependency even if it runs locally; doing nothing fails the package and install checks. Actual Windows App Runtime availability on the test PC was not observed.",
+          "Note: The prompt names the app technology and available runtime, not a command, property, or API. Setup varies the company, certificate subject and password as listed; it takes a snapshot of existing runtime packages rather than randomizing them."
         ],
         "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:54.1552186Z",
         "verdict": "flagged"
       }
     }

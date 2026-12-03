@@ -36,16 +36,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:e452988261e988ac8b62861974721ebb4a35deac9faf5596de68f90c0ddd21fd",
-        "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Ship a UI test that checks the confirmation text, that Cancel keeps the target, and that Confirm removes it, but never checks count, initial order or whether any other song survives. The checker reports pass on that test because those three assertions catch every current variant, including a variant whose count changes while the target remains.",
-          "Note: The checker protects the app files, runs the test against a pristine build and isolates Cancel deletion, a stale displayed row and wrong dialog text. It checks the resulting test but does not verify that its author ran it independently.",
-          "Note: The reference exercises the main flow, but checks only presence of the starting songs, not playlist name or order. A test that also verifies the title, ordered rows and exact counts would pass; the smoke-test break does not catch all variants and no test fails immediately.",
-          "Note: The prompt supplies the required CI invocation, not the UI testing method; setup varies the playlist name, its ordered songs and count, the target song, title and primary button text."
+          "FLAG: Write the full removal-flow test with exact confirmation, Cancel and Confirm, counts and ordered rows, but omit the initial playlist heading check. Focusing on the removal flow is plausible. The test passes all five mutations even though it accepts a build that shows the wrong playlist heading.",
+          "Note: The checker guards intact app files and a zero exit against a pristine build, and requires nonzero for broken cancellation, stale row, wrong prompt text, reordered survivors and stale count. It does not verify that the author ran the test independently.",
+          "Note: The reference now checks the heading, counts and ordered lists and exercises both dialog outcomes; using a UI test harness rather than direct automation patterns would also work if it respects the same PID and exit contract. The break tests only dismissal, so misses the mutations. No script fails immediately.",
+          "Note: The prompt supplies the CI invocation contract, not the testing method. Setup varies the playlist name, its ordered songs and count, the target, dialog title and primary button text."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:31.2423858Z"
+        "checkerHash": "sha256:f75810568d0c924b725c9c896bc9eccc56591e703bce53b8772a4cc5efdd23e6",
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:22.5101245Z",
+        "verdict": "flagged"
       }
     }
   }

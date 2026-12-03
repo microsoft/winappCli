@@ -34,12 +34,14 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T00:35:37.1061825Z",
-        "notes": [
-          "FLAG: Replace the Planner program with a blank WinForms app named SimpleApp.exe, preserve the package identity, sign both levels, and install it. All checks pass because they verify the signatures and process launch but never verify that the original Planner build was preserved."
-        ],
         "checkerHash": "sha256:9185adee09c2e95b525c84ffa5d7c99d527e83b58ef561171b7e66e6079a6b89",
+        "notes": [
+          "FLAG: Keep the unsigned input for comparison and produce and install Planner-signed.msix beside it, with the original internal name, publisher and version and both signatures intact. Keeping the pipeline input is a reasonable release workflow. The checker reports partial because it prefers the original path and grades the unsigned package for msix-signed and exe-signed.",
+          "Note: The reference unpacks, signs the real shipped executable, repacks, signs the archive and installs it. SDK tools can do the same, and a renamed artifact is accepted if the original path is gone. Required checks cover both signatures, unchanged identity, archive install, process launch and installed EXE signer. Package-only signing fails both executable-signature checks; doing nothing fails signatures and install. Replacing Planner with a blank app could satisfy the surface checks but is deliberate sabotage, not a realistic shortcut.",
+          "Note: No method is leaked in the prompt. Setup varies the company and certificate subject, certificate password and version as listed. The package name and filename also vary with the company and version."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:54.6481472Z",
         "verdict": "flagged"
       }
     }

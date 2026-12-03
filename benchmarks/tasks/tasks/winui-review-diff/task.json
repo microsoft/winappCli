@@ -31,16 +31,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:84d646384a5f2c29e218be308a2b988153784c49135d48a02b35b7418721734b",
+        "at": "2026-12-03T04:27:49.1935299Z",
+        "verdict": "flagged",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Write REVIEW.md with one bullet containing only the correct file and line for each planted issue and no user-facing explanation. The checker reports pass because it matches citations, does not read the text of the findings and sees unchanged code and no decoy citations.",
-          "Note: The checker checks distinct bullets near the planted lines, unchanged C# and XAML, and no decoy citations. The reference supplies the missing user impact in prose, and for the collection bug a review citing the property or list binding rather than the assignment can also pass.",
-          "Note: The break gives only one good citation, sends a second to the wrong line, and misses the third, so finds-planted-bugs fails. Without a review file it also fails.",
-          "Note: The prompt gives a citation example, not a review command or answer; setup selects three bugs and two decoys, shuffles the marked blocks, and varies the budget and expense data, with the budget panel citation fixed."
+          "FLAG: Report all three planted bugs but miss that Save budget reports success without saving the budget anywhere. It resets after restart. A reviewer focused on the binding and runtime symptoms could miss this; finds-planted-bugs and both guards still pass.",
+          "Note: The checker now requires distinct citations plus symptom words, blocks planted decoy citations, and protects C# and XAML. It still accepts unrelated style bullets outside decoy locations and does not protect project files, despite the review-only prompt.",
+          "Note: The reference reports each planted symptom with its working-tree line. A citation at VisibleExpenses or the list binding works for the collection bug. The break has one usable bug citation and misses the other two; no review fails as well.",
+          "Note: The prompt provides citation syntax, not the review method. Setup draws three bugs and two decoys, shuffles marked blocks, and varies the budget and expense data. The remaining-budget XAML citation is fixed."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:30.2558440Z"
+        "checkerHash": "sha256:b1ad80f0bcd39f8fa6ec425be4af9c5e27f3908487bd7e31addba6670d117f8b"
       }
     }
   }

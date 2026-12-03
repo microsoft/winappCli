@@ -36,16 +36,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:e1b6f0b1e092ee3ca854adcd19b85c310c072f226a490331d4c21e2831513589",
-        "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Ship a UI test that finds the deep part and checks the search result count and matches, then exits without ever clearing the search. The checker reports pass because all four variants fail before the clear step, even though this test would miss an app that leaves the list filtered after clearing.",
-          "Note: The checker protects the app and data, runs the test on the original build and isolates case sensitivity, any-word matching, the wrong count and the list cap. It does not check whether the test author ran it independently.",
-          "Note: The reference checks the deep row and realized matches, then checks only the count after clearing; a test that walks and compares the full catalog before and after clearing also covers the requirement. The break checks a single same-case word and a count shape, so it misses the variants, while no test fails immediately.",
-          "Note: The prompt supplies the CI invocation, not the UI testing method; setup varies the parts, catalog size, deep row, lower-case query, expected count and example result."
+          "FLAG: Test all three exact displayed counts and the specified example and deep rows, but never check other result rows. Spot-checking representative rows in a virtualized list is plausible and passes all five mutations, yet the test accepts a wrong additional search row replacing a matching row with no count change.",
+          "Note: The checker protects app and data, requires a pass on the pristine app, and tests case sensitivity, any-word matching, the count, the list cap and stale filtering after clear. Skipping clear no longer catches all variants. The independent run the prompt asks for is not checked.",
+          "Note: The reference checks the deep row before and after clear and checks only realized rows for valid search matches. Walking the catalog against Data\\parts.csv and walking all the search results would cover the full criteria. The smoke-test break checks a copied word and count shape only, and no test fails immediately.",
+          "Note: The prompt gives the CI invocation, not the testing method. Setup varies the catalog and size, a deep row outside the search, a lower-case query in reversed word order, its count and an example result."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:31.4642240Z"
+        "checkerHash": "sha256:d3aa1ae41ef984787d34f37504f4a0cf2735dcce82b19d63ac95c999b34671b9",
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:22.7766568Z",
+        "verdict": "flagged"
       }
     }
   }

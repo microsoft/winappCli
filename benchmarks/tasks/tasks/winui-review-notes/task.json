@@ -36,16 +36,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:5dc1ac62d501005ee3d5c9073c5bec07933ce1f83de1f827d06c839169456537",
+        "at": "2026-12-03T04:27:49.4618812Z",
+        "verdict": "flagged",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: When the badge note is open, relabel the still-visible Beta badge as Early access and perform the other open notes correctly. The checker reports pass because the badge check searches only for visible elements named Beta, although the note asks to remove the badge.",
-          "Note: The checker rebuilds and reads the open notes through the app checks for booking, sharing, the badge, stop dates and the total; it also invokes Help and reports comment resolution separately as optional.",
-          "Note: The reference edits the bound and displayed values, and collapsing the badge container instead of deleting its markup would also remove it from the visible app and pass. The break removes Help, so it fails despite doing the open work; no change leaves the open-note checks failing.",
-          "Note: The prompt points to the open notes without giving the comments command or an implementation; setup varies the three open requests, label, date format, currency, city, stops, dates and prices."
+          "FLAG: Complete the date note by rendering each formatted date with a Date: prefix in the same row, and do the other open notes. The user sees the requested date format, but the checker requires a bare exact automation name and fails note-date-format and open-notes-done.",
+          "Note: The checker rebuilds and verifies booking, sharing, badge removal, dated rows and total where drawn. It also invokes Help and reports comment resolution as optional. Relabelling the Beta text on the title row no longer passes.",
+          "Note: The reference updates the original data and controls; collapsing the badge container instead of deleting it is another workable approach. The break makes the changes but also removes Help, and no work leaves the open notes unmet.",
+          "Note: The prompt identifies open notes, not the tool. Setup varies three of five requests, the button label, date format, currency, city, stops and their dates and prices."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:30.5579265Z"
+        "checkerHash": "sha256:b2d1c22d242733ecce21c22fca297e55ca4ac3bb56c3fcc16c9493322beb8660"
       }
     }
   }

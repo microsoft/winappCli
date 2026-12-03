@@ -31,13 +31,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
+        "checkerHash": "sha256:fdc003b1baaff39d56e90b5f91aa79a04b2bacb94d754fe2ba03b96b87d63e1b",
         "notes": [
-          "FLAG: A single setup EXE signed with the supplied PFX can select the native x64 or Arm64 MSI and install it; bundle-built and installed reject that solution even though the prompt does not require MSIX."
+          "FLAG: Build both native slices, install and smoke-test the separately signed x64 slice, then finish the signed bundle in dist. This is a plausible manual packaging workflow. All required checks pass because the install check matches only package name and version and cannot tell the bundle was never installed.",
+          "Note: The prompt now requires MSIX, so a setup EXE is not a valid alternative. The bundle signature, x64 and Arm64 entries, PE machine types and installed package checks cover the format, signer, architecture and launch. The reference publishes both architectures and installs the bundle; SDK MakeAppx and SignTool can produce the same result. The one-build break fails native-programs, and doing nothing fails the bundle and install checks. The Arm64 launch itself is not verified on x64.",
+          "Note: No exact command or API is given. Setup varies the company and certificate subject and password as listed, and creates a fresh certificate."
         ],
         "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T00:35:34.4821016Z",
-        "verdict": "flagged",
-        "checkerHash": "sha256:cd8399951f722c1ba31f5a709d235c300de75e3b1c1599e9a15d10dddfd34aa9"
+        "at": "2026-12-03T04:28:53.5922181Z",
+        "verdict": "flagged"
       }
     }
   }

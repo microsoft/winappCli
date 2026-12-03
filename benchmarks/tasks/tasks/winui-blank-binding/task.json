@@ -30,16 +30,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:da77c88471c8f1ece07501a57f8e7ecde2ed27f7fc163c37a0a14ce28118d14e",
+        "at": "2026-12-03T04:27:48.5047925Z",
+        "verdict": "flagged",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: A fix that correctly binds every value but displays each field as one text line, such as Email: followed by the actual address, would fail blank-fields-show-data because the checker requires a separate exact caption and the next automation text node to be the value.",
-          "Note: The checker rebuilds and loads an unseen record with the original keys, so a fixed display value or a renamed server key will not match; it also checks the three fields that already worked.",
-          "Note: The reference fixes both paths or moves their controls out of the wrong data context, and rebinding the nested values to the root without moving them would also work if the caption/value nodes stay separate. The break fixes only one blank and no action leaves both blank, so neither passes.",
-          "Note: The prompt gives the data path and symptoms, not the fix; setup varies the two fields, their causes, the property names and the data as listed, and the two causes can be the same."
+          "FLAG: Fix the bindings and change the caption Name to Full name to make it clearer. The page shows the correct server value but the checker only accepts Name, so blank-fields-show-data fails if Name was broken, or other-fields-still-shown fails otherwise.",
+          "Note: The checker rebuilds and loads an unseen record with the original keys, so a fixed display value, swapped fields or changed keys do not match. It accepts a field shown together as Email: value now.",
+          "Note: The reference fixes stale paths or moves fields out of the address scope; using an explicit root binding for those fields also works. The break fixes one blank and no action leaves both blank, so neither passes.",
+          "Note: The prompt gives symptoms and the JSON path, not a solution. Setup varies both broken fields, their independently chosen mechanisms, property names for renamed fields, and the customer record."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:29.6203734Z"
+        "checkerHash": "sha256:4b33e3b50aaf98aa8f3910f86a12134221329642f5b26e704e9f194effee582f"
       }
     }
   }

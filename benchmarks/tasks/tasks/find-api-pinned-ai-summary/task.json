@@ -28,16 +28,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:17cf40f4ae945fa361c7359ad264b11ad9e3c2f67754dc1a48e067c7a818bdd7",
+        "checkerHash": "sha256:7be38d4ff7e19e9dd7c12e0d9e7f4f95d8f7ec12fd42eadb9e62d6ede28c7b23",
+        "at": "2026-12-03T04:28:45.3253493Z",
+        "reviewer": "gpt-6.2-sol",
         "verdict": "flagged",
         "notes": [
-          "FLAG: Call the pinned SDK summarizer with note.Title instead of note.Body; the call compiles and on-device-summary passes, so all required checks pass while the body is never summarized.",
-          "FLAG: Use a C# alias named WindowsLanguageModel for the real LanguageModel type and call WindowsLanguageModel.CreateAsync(); the correct implementation builds but on-device-summary fails because the text scan requires LanguageModel.CreateAsync.",
-          "Note: The reference calls the pinned TextSummarizer on the body; callable-method, build and package guards cover its shape and pin. The newer-API break fails the build as intended, and the untouched fixture fails the new-method and summary checks.",
-          "Note: There is no setup script or run-specific input; the fixed SDK release is intentional. The prompt names the required method and dotnet build but not the missing or replacement SDK member."
-        ],
-        "at": "2026-12-03T00:35:35.8863171Z",
-        "reviewer": "gpt-6.2-sol"
+          "FLAG: Assign var text = note.Title and pass text to the pinned TextSummarizer, then return result.Text. Picking the wrong field while preparing input is a plausible copy mistake. The scan only rejects an inline .Title argument, so on-device-summary and every other required check pass without summarizing the body.",
+          "Note: The reference invokes TextSummarizer on note.Body with the original package. A typed alias for LanguageModel and an extracted body local also fit. The compile probe checks the public call and return type; the other guards check the build, pin and stand-ins. The newer-API break fails the build and the untouched fixture fails the new method and summary checks.",
+          "Note: No setup or randomized input; the pinned release is the fixture. The prompt names the method to add and the build requirement, not the SDK members that solve the task."
+        ]
       }
     }
   },

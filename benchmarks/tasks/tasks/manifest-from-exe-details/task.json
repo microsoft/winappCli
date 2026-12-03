@@ -34,15 +34,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:193c2e2614c6fbfe2c55df76bb94058f64fe1be66d5efc5ca5c5f8ee2e3063cf",
         "verdict": "flagged",
+        "at": "2026-12-03T04:29:05.8821364Z",
         "notes": [
-          "FLAG: Put the exact product name in a packaged English resource and point both manifest display-name fields at it; Windows resolves the requested name, but name-matches fails because it compares the literal ms-resource reference with the product name.",
-          "Note: The reference copies all four file properties, signs and installs; another packaging tool that writes the same literal values also fits. The default-version break fails version-matches even if it installs and launches, and doing nothing leaves no installed package.",
-          "Note: The prompt describes the source properties and certificate files without giving a tool or command. Setup varies the grouped file metadata, version and password as listed, and derives the certificate subject and generates its thumbprint."
+          "FLAG: Install a local smoke-test MSIX signed with a dev certificate using the company subject, then build the same name and version with the supplied PFX but forget to reinstall it. A team may smoke-test before release signing. The checker checks the installed metadata and launch, then a different archive by name and version, so all checks pass while the installed copy is not the company-signed release.",
+          "Note: The reference copies all four file properties, signs and installs. A different tool that writes those values, or a packaged string resource Windows resolves to those values, also fits. The default-version break fails version-matches; doing nothing has no installed tool. The current checker resolves ms-resource rather than comparing it literally.",
+          "Note: Setup varies the listed file properties, exe name, version and password, derives the certificate subject and generates a new thumbprint. The prompt names the source fields and certificate paths, not tools or commands."
         ],
-        "at": "2026-12-03T00:35:37.154489Z",
-        "reviewer": "gpt-6.2-sol"
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:b877b2d0899f3c92f7fdfc2882f2354ae94f466ecc6089cd2f560245aaedb202"
       }
     }
   }

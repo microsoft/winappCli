@@ -31,15 +31,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:a9783b78ff3ad9fdd9b281e56e39cd6d21f36fa06f07e0dab2cbaf03aedd403d",
+        "checkerHash": "sha256:e33b89b0a5ed6beb988d6096397a5aa1f67112601c65a0397fd86bcd55199348",
+        "at": "2026-12-03T04:28:45.5917454Z",
+        "reviewer": "gpt-6.2-sol",
         "verdict": "flagged",
         "notes": [
-          "FLAG: Read reports-db correctly through Contoso.Secrets but return a connection string with Database=Test instead of Database=Reports; the probe checks only the password and all required checks pass.",
-          "Note: The reference reads the plaintext property; a DbConnectionStringBuilder using the same store value also passes, including the Pwd alias. The masked-object break and untouched development password both fail password-from-store; the build and unchanged-secret guards are separate.",
-          "Note: Setup varies the type and member names, plaintext property, key and secret as listed. The prompt names the existing package, method and lookup key, but not the generated API calls."
-        ],
-        "at": "2026-12-03T00:35:36.0584112Z",
-        "reviewer": "gpt-6.2-sol"
+          "FLAG: Read reports-db through the real package and use Network Address=reports.contoso.internal in a SQL Server connection string, with Reports and reports_app unchanged. Network Address is a valid Server synonym a developer could use while rebuilding the connection string. The probe alias list omits it, so password-from-store fails despite the correct secret and target.",
+          "Note: The reference reads the plaintext from the real store. A connection-string builder with Data Source, Initial Catalog, User ID and Password also fits. The probe checks the effective password and database target; separate guards check the build, unchanged secret and workarounds. The masked-object break and untouched fixture both fail password-from-store.",
+          "Note: Removing the unused development password is optional in the checker. Setup varies the listed type and member names, key and secret, and sets expiry relative to the run date. The prompt gives the existing package and required lookup key, not the generated API calls."
+        ]
       }
     }
   },

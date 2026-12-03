@@ -37,16 +37,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:003ac3e5d3167847f2fc048db27eec703067d73b821060916e67c943ff9c5b9c",
-        "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Ship a UI test that drives the documented values and checks only the exact share and the visible zero-people message, never checking tip, total or stale amounts. The checker reports pass because those two assertions catch all three current variants, but the test still passes an app showing an incorrect total or stale tip.",
-          "Note: The checker requires unchanged app files and a test that passes the original app, then fails on two bad shares and a hidden validation message. It does not check whether the author ran the test independently.",
-          "Note: The reference moves focus to commit values, tests the three amounts, then searches for the error and absence of amounts; its message lookup does not explicitly check IsOffscreen. A test that explicitly checks visibility and the exact amounts also meets the mutation checks; the smoke-test break and missing test do not.",
-          "Note: The prompt supplies the CI invocation, not the UI testing method; setup varies the bill, tip rate, group size, expected amounts and zero-people message."
+          "FLAG: Check all three correct amounts and the exact visible validation message, but after entering zero people check that only Total clears. Using Total as a proxy for clearing the amounts is plausible and catches every mutation. The checker passes it even if a future app leaves Tip or Each person on screen.",
+          "Note: The checker protects the original app and runs the test against the pristine build, two wrong-share variants, a hidden message, wrong tip and total values, and stale Total. It does not verify an independent run by the author.",
+          "Note: The reference moves focus to commit each field, checks all amounts, then looks for the message and checks all amounts clear. It relies on collapsed text being absent from the automation tree rather than explicitly checking IsOffscreen. A visibility-aware suite also meets the mutation checks; the smoke-test break does not compare the amounts or message, and no script fails immediately.",
+          "Note: The prompt gives the CI invocation, not the testing method. Setup varies the bill, tip rate, group size, expected amounts and zero-people message, and chooses inputs that distinguish rounding up from ordinary rounding."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:31.3496800Z"
+        "checkerHash": "sha256:c8f795595ecc2a35efeadddc34383f9ee70af71099999b98d41fc1146f6dde95",
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:22.6520972Z",
+        "verdict": "flagged"
       }
     }
   }

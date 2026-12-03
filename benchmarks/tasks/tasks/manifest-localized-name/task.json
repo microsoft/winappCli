@@ -35,15 +35,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:360d6ef6bd6f8d8a3b914a333abc97367680ccb0c0ca49a8b8bfdd9354c9e027",
         "verdict": "flagged",
+        "at": "2026-12-03T04:29:06.0711662Z",
         "notes": [
-          "FLAG: Build the properly localized signed MSIX at the required dist path, but install an English-only signed staging MSIX with the same identity and version; all checks pass because only the dist file is checked for translations and the installed Start name is checked only in English.",
-          "Note: The reference indexes both names for the three languages, declares them and installs the signed package; separate resource keys for Start and Settings also fit the check. The English-only declaration in the break fails languages-declared, and doing nothing has no signed package to inspect.",
-          "Note: Setup varies the three names, password and version as listed and generates a new signing thumbprint; the prompt specifies inputs and the artifact name, not resource tools. The checker reads three language entries rather than observing fallback on other Windows languages."
+          "FLAG: Build the three-language resources.pri, install a signed staging archive before updating its English-only manifest, then fix both display references and language declarations in the signed dist package but forget to reinstall. Stale staging installs are plausible. The archive and installed PRI hashes and identity match, and English Start matches, so every required check passes although the installed manifest still shows only English.",
+          "Note: The reference adds both name references, declares and indexes English, German and French, signs and installs, and leaves English as the default. Separate resource keys for Start and Settings also fit. The English-only declaration break fails languages-declared; doing nothing has no signed output. The checker independently verifies English Start but does not exercise fallback in another language.",
+          "Note: Setup varies each displayed name, password and version as listed and creates a new signing thumbprint. The prompt names inputs, outputs and the certificate, not the resource tools."
         ],
-        "at": "2026-12-03T00:35:37.2904747Z",
-        "reviewer": "gpt-6.2-sol"
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:5cdf6e2b1ef5116ed624c1eb6de860ba7b2ed0c8b287eb11aaa47de7d1c9e1be"
       }
     }
   }

@@ -27,16 +27,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
+        "notes": [
+          "FLAG: Give the zoom-in button the accessible name Zoom to 125%, which describes exactly what its existing handler does. The checker records the command but fails buttons-named because that name has none of the allowed zoom-in phrases.",
+          "Note: The checker rebuilds, invokes buttons and maps status text back to commands, then checks the names and distinctness. Misleading negated names can match its keywords, but deliberate mislabelling is not an honest solution.",
+          "Note: The reference adds accessible names and tooltips; visible command labels that become the accessible names also pass. The break adds only IDs, and both it and the untouched toolbar leave the icons unnamed for assistive technology.",
+          "Note: The prompt describes the screen reader symptom, not the API. Setup varies five commands, their order and the note text; each command has a fixed corresponding glyph."
+        ],
         "checkerHash": "sha256:796a1eb88063b6437c1b18c9b3d470ec222cead9de1699885b244603da882204",
         "reviewer": "gpt-6.2-sol",
-        "notes": [
-          "FLAG: Give each button its normal command name prefixed with Do not, such as Do not save, but keep the original handlers. The checker reports pass because the names are distinct and each contains its command keyword, even though the names now mislead screen reader users about what the buttons do.",
-          "Note: The checker rebuilds, invokes candidate buttons, identifies each command from its changed status, then checks its name and distinctness. The reference sets accessible names and tooltips, and visible command text instead of icon-only content can also pass.",
-          "Note: The break sets only automation IDs, while doing nothing leaves the default unnamed icons; neither satisfies buttons-named.",
-          "Note: The prompt gives the screen reader symptom, not the API; setup varies which five commands appear, their order, the corresponding fixed glyphs, and the note text."
-        ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:31.1337207Z"
+        "at": "2026-12-03T04:28:22.3303048Z",
+        "verdict": "flagged"
       }
     }
   }

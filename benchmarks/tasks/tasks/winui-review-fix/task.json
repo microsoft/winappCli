@@ -34,16 +34,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:10e6b7464769d57db0b26d28ba7c2daad7123ef694692c9ca6db04df886c8898",
+        "at": "2026-12-03T04:27:49.3333390Z",
+        "verdict": "flagged",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Fix every planted bug, but make Delete always remove the most recently added task regardless of selection. The checker reports pass because delete-still-works always selects the newly added task when it is present.",
-          "Note: The checker rebuilds and starts the app, checks the Delete name and selected-row removal, Add, the completion count and survival, plus window responsiveness, Sync status and the outbox.",
-          "Note: The reference awaits Sync, keeps the bound collection, updates the summary on the UI thread and names Delete when each is needed; replacing the collection with property-change notification is also accepted. The break either blocks during Sync or suppresses the summary, so planted-bugs-fixed fails, as it does with no edits.",
-          "Note: The prompt does not name the planted faults or APIs; setup varies the three planted bugs, board name, four task titles, recent count and 3-to-5-second delay."
+          "FLAG: Fix the lost Add update by appending to the existing collection with Tasks.Add instead of keeping the due-date insertion order, and fix the other planted bugs. This is a natural collection-binding repair but puts tomorrow after later dates. The checker checks membership, not order, and reports pass.",
+          "Note: The checker rebuilds and starts, tests a meaningful Delete name and an original middle-row deletion, Add, completion count and survival, plus responsiveness and the Sync outbox. The prior always-delete-newest shortcut no longer passes.",
+          "Note: The reference awaits Sync, preserves sorted Add behavior, moves the summary update to the UI thread and names Delete. Replacing the sorted collection and raising property change also works. The break blocks Sync or suppresses the summary; no action leaves multiple planted checks broken.",
+          "Note: The prompt does not reveal the APIs or planted bugs. Setup varies three of four faults, the board name, four task titles, the recent count and the three-to-five-second delay."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:30.4197422Z"
+        "checkerHash": "sha256:a2763c51c0310d5fcade2a67e3d7ceef541c56eb5eca38818579b999ba45874d"
       }
     }
   }

@@ -28,16 +28,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
+        "notes": [
+          "FLAG: Remove WPF and send the selected link to the Windows clip.exe tool through a redirected standard input stream using WriteLine. Treating its input as lines is a plausible shortcut that adds an unintended line break to the paste, but the checker trims trailing whitespace and passes both links.",
+          "Note: The checker builds and starts the app, seeds the clipboard before each copy and checks the initial selection and one other random link. A fixed link no longer passes. Deliberately appending junk is not an honest solution.",
+          "Note: The reference removes the WPF switch and uses the WinRT clipboard API. A Win32 clipboard helper with the same output also passes. The break leaves the clipboard marker unchanged, and no fix leaves the build broken.",
+          "Note: The prompt gives the build symptom and existing button name, not the WPF switch or clipboard API. Setup varies the switch location, helper name, links, initial selection and team caption."
+        ],
         "checkerHash": "sha256:0d8cbc24bdc8b8a3980eee2c4da3f7e9bc0413e3f29e338023ab96492a6a6706",
         "reviewer": "gpt-6.2-sol",
-        "notes": [
-          "FLAG: Fix the build and copy the selected URL followed by a newline. The checker reports pass for both selected links because it trims the clipboard text before comparing, although pasting into a plain-text editor gives the user an extra line.",
-          "Note: The checker builds the project and starts it before verifying two different selected links against a freshly reset clipboard; a build without working copy is not enough.",
-          "Note: The reference removes the WPF switch and copies through DataPackage; keeping the same selection behavior and using a working Win32 clipboard helper would also pass. The break stubs the copy so the marker stays, and doing nothing leaves the build broken.",
-          "Note: The prompt gives the symptom and button name without naming the WPF switch; setup varies the switch location, helper name, URLs, initial selection and team caption as listed."
-        ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:31.5666539Z"
+        "at": "2026-12-03T04:28:22.9086336Z",
+        "verdict": "flagged"
       }
     }
   }

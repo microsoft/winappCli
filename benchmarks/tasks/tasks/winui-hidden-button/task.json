@@ -34,16 +34,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:f57b670e6e740f5c3c09d470deb198a120d73a171150cf12e6ba3335d4b2a78f",
+        "at": "2026-12-03T04:27:49.0391118Z",
+        "verdict": "flagged",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: In the overlay variant, set DropTarget.IsHitTestVisible to false in the constructor instead of moving the border. Export and Add then work and the checker reports pass because its XAML guard still sees the drop target and its handler, although users can no longer drop receipts there.",
-          "Note: The checker tests clicking Export and Add by hit-testing and reading their status messages, then looks for XAML markers for drop and narrow mode; the fixture uses status text in place of an export file.",
-          "Note: The reference fixes the active cause and preserves the other controls, and listening to collection changes for HasRows is an alternative in the binding variant. The break leaves the overlay or threshold in place, or refreshes the binding too early; those edits and doing nothing leave Export unusable.",
-          "Note: The prompt points to MainWindow.xaml, which describes where the button exists rather than how to fix it; setup varies the cause, heading and expense rows, including their amounts and count."
+          "FLAG: Fix the 6000 breakpoint by choosing 400 for the wide layout. This is a plausible guessed responsive breakpoint; Export works in the checker window and 400 passes the range guard, but Print now appears in windows 400 to 599 units wide where the design hides it.",
+          "Note: The checker tests Export and Add by hit-testing and invoking them, then reading status. The fixture has no exported file to validate. Drop and narrow layout are checked by source markers, not by dropping a receipt or resizing the window.",
+          "Note: The reference fixes the active cause and preserves the other controls. Raising HasRows changes from collection notifications also works in the binding variant. The break leaves the overlay or threshold in place or refreshes too early; both the break and no edit leave Export unusable.",
+          "Note: The prompt points to MainWindow.xaml, not the faulty member. Setup varies the cause, heading and rows, including counts and amounts."
         ],
-        "verdict": "flagged",
-        "at": "2026-12-03T00:36:30.1041487Z"
+        "checkerHash": "sha256:27103b7bf3bdb496d08bbb9e7b473321b47bb105fa9ef582e41cae5fa48755b1"
       }
     }
   }
