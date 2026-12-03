@@ -1057,6 +1057,10 @@ public class NewCommandHandlerTests : BaseCommandTests
         Assert.IsTrue(
             !json.TryGetProperty("TemplateVersion", out var listVersion) || listVersion.ValueKind == JsonValueKind.Null,
             "The templates come from two pack versions, so the list must not name just one.");
+        Assert.IsFalse(json.TryGetProperty("LatestTemplateVersion", out _),
+            "Update metadata is ambiguous when listed templates come from more than one pack version.");
+        Assert.IsFalse(json.TryGetProperty("UpdateAvailable", out _),
+            "Update metadata is ambiguous when listed templates come from more than one pack version.");
     }
 
     [TestMethod]
@@ -1747,22 +1751,101 @@ public class NewCommandHandlerTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task Handler_List_Json_ReturnsTemplatesWithoutScaffolding()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Handler_List_Json_ReturnsTemplatesWithoutScaffolding(bool forceLatest)
     {
         ScriptHappyPath();
         var command = GetRequiredService<NewCommand>();
 
-        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--list", "--json"]);
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            forceLatest ? ["--list", "--json", "--template-version", "latest"] : ["--list", "--json"]);
 
         Assert.AreEqual(NewCommand.ExitSuccess, exitCode);
         Assert.IsNull(ScaffoldInvocation(), "--list must not scaffold a project.");
         var json = ParseJson(TestAnsiConsole.Output);
         Assert.IsTrue(json.GetProperty("Listed").GetBoolean());
+        Assert.AreEqual("0.0.6-alpha", json.GetProperty("TemplateVersion").GetString());
+        Assert.IsFalse(json.TryGetProperty("UpdateAvailable", out _),
+            "Installing the pack does not establish update availability.");
         var shortNames = json.GetProperty("Templates").EnumerateArray()
             .Select(t => t.GetProperty("ShortName").GetString())
             .ToArray();
         Assert.Contains("winui", shortNames, "The listed catalog must include the default template.");
         Assert.Contains("winui-lib", shortNames);
+    }
+
+    [TestMethod]
+    public async Task Handler_List_Json_StalePack_ReportsUpdateWithoutInstalling()
+    {
+        ScriptInstalledPackWithUpdateCheck("0.0.5-alpha", 0,
+            "Package                                          Current      Latest\n" +
+            "-----------------------------------------------  -----------  -----------\n" +
+            "Microsoft.WindowsAppSDK.WinUI.CSharp.Templates   0.0.5-alpha  0.0.6-alpha\n");
+        var command = GetRequiredService<NewCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--list", "--json"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode, TestAnsiConsole.Output);
+        var json = ParseJson(TestAnsiConsole.Output);
+        Assert.AreEqual("0.0.5-alpha", json.GetProperty("TemplateVersion").GetString());
+        Assert.AreEqual("0.0.6-alpha", json.GetProperty("LatestTemplateVersion").GetString());
+        Assert.IsTrue(json.GetProperty("UpdateAvailable").GetBoolean());
+        Assert.IsFalse(
+            _dotnet.ArgumentListInvocations.Any(a => a.Count >= 2 && a[0] == "new" && a[1] == "install"),
+            "Listing a stale installed pack must report the update without installing it.");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Handler_List_Json_CurrentPack_ReportsNoUpdate(bool hasMalformedCache)
+    {
+        if (hasMalformedCache)
+        {
+            GetRequiredService<ITemplateUpdateCheckThrottle>().Record("0.0.6-alpha", "0.0.7-");
+        }
+        ScriptInstalledPackWithUpdateCheck("0.0.6-alpha", 0, "All template packages are up-to-date.\n");
+        var command = GetRequiredService<NewCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--list", "--json"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode, TestAnsiConsole.Output);
+        var json = ParseJson(TestAnsiConsole.Output);
+        Assert.AreEqual("0.0.6-alpha", json.GetProperty("TemplateVersion").GetString());
+        Assert.IsFalse(json.TryGetProperty("LatestTemplateVersion", out _),
+            "When no newer version exists, the feed check has no separate latest version to report.");
+        Assert.IsFalse(json.GetProperty("UpdateAvailable").GetBoolean());
+        Assert.IsTrue(_dotnet.ArgumentListInvocations.Any(a => a is ["new", "update", "--check-only"]),
+            "Listing must run a feed check when it lacks a usable cached version.");
+        Assert.IsFalse(
+            _dotnet.ArgumentListInvocations.Any(a => a.Count >= 2 && a[0] == "new" && a[1] == "install"),
+            "Listing an up-to-date installed pack must not reinstall it.");
+    }
+
+    [TestMethod]
+    [DataRow(1, "")]
+    [DataRow(0, "Microsoft.WindowsAppSDK.WinUI.CSharp.Templates   0.0.5-alpha  0.0.6-\n")]
+    public async Task Handler_List_Json_UpdateCheckInconclusive_OmitsUnknownUpdateMetadata(int exit, string output)
+    {
+        ScriptInstalledPackWithUpdateCheck("0.0.5-alpha", exit, output);
+        var command = GetRequiredService<NewCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--list", "--json"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode, TestAnsiConsole.Output);
+        var json = ParseJson(TestAnsiConsole.Output);
+        Assert.AreEqual("0.0.5-alpha", json.GetProperty("TemplateVersion").GetString());
+        Assert.IsFalse(json.TryGetProperty("LatestTemplateVersion", out _),
+            "An inconclusive feed check must not claim a latest version.");
+        Assert.IsFalse(json.TryGetProperty("UpdateAvailable", out _),
+            "An inconclusive feed check must not be reported as 'no update'.");
+        Assert.IsFalse(
+            _dotnet.ArgumentListInvocations.Any(a => a.Count >= 2 && a[0] == "new" && a[1] == "install"),
+            "Listing must not install a template pack when update availability is unknown.");
+        var globalDir = GetRequiredService<IWinappDirectoryService>().GetGlobalWinappDirectory();
+        Assert.IsFalse(File.Exists(Path.Join(globalDir.FullName, ".template-update-check")),
+            "An inconclusive feed response must not prevent the next run from retrying.");
     }
 
     [TestMethod]
@@ -1880,9 +1963,11 @@ public class NewCommandHandlerTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task Handler_TemplateVersionLatest_UpdateCheckFails_ReturnsTemplatePackFailed()
+    [DataRow(1, "")]
+    [DataRow(0, "Microsoft.WindowsAppSDK.WinUI.CSharp.Templates   0.0.5-alpha  0.0.6-\n")]
+    public async Task Handler_TemplateVersionLatest_UpdateCheckInconclusive_ReturnsTemplatePackFailed(int exit, string output)
     {
-        ScriptInstalledPackWithUpdateCheck("0.0.5-alpha", 1, string.Empty);
+        ScriptInstalledPackWithUpdateCheck("0.0.5-alpha", exit, output);
         var command = GetRequiredService<NewCommand>();
 
         var exitCode = await ParseAndInvokeWithCaptureAsync(
