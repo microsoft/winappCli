@@ -96,7 +96,8 @@ curated notes are written before the release.
 ## 3. Draft the blog post (major and minor releases)
 
 The blog post is written and reviewed as a **draft PR in this repo**, so reviewers can
-comment line by line. Past posts to match:
+comment line by line. The PR holds the post twice: `post.md` for review and `post.html`
+to paste into the blog editor's text (HTML) view. Past posts to match:
 [#ifdef Windows](https://devblogs.microsoft.com/ifdef-windows/), especially
 [WinApp CLI v0.8](https://devblogs.microsoft.com/ifdef-windows/windows-app-development-cli-v0-8/),
 [v0.7.0](https://devblogs.microsoft.com/ifdef-windows/winappcli-v0-7-0-release-announcement/), and
@@ -115,10 +116,12 @@ reviewed release notes:
 ### Open the draft PR
 
 1. Create a branch `blog/v<VERSION>` from `main`. Put the post in
-   `blog/v<VERSION>/post.md` and its images in `blog/v<VERSION>/images/`. Don't put it
-   under `docs\`: every Markdown file there is published to MS Learn.
-2. Write the post (guidance below), capture the images and demo videos, and create the
-   header image. Capture with the `winapp ui` commands against the running app:
+   `blog/v<VERSION>/post.md` and `blog/v<VERSION>/post.html`, and its images in
+   `blog/v<VERSION>/images/`. Don't put it under `docs\`: every Markdown file there is
+   published to MS Learn.
+2. Write the post (guidance below) in `post.md`, then produce `post.html` from it
+   (see [Blog editor HTML](#blog-editor-html)). Capture the images and demo videos, and
+   create the header image. Capture with the `winapp ui` commands against the running app:
 
    ```powershell
    winapp ui screenshot -a <app> -o blog/v<VERSION>/images/<feature>.png
@@ -135,9 +138,10 @@ can reach that repo.
 
 ### What every release post needs
 
-- **Structure:** what WinApp CLI is in one sentence, a highlights list, how to update,
-  one section per headline feature, other changes, fixes, breaking changes (with what to
-  change), and install commands. Release posts run 600 to 1,400 words.
+- **Structure:** header image, an intro with a highlights list, how to install, one
+  section per headline feature, other notable changes, bug fixes, breaking changes (with
+  what to change), and "Get started today" with install commands. Release posts run 600
+  to 1,400 words.
 - **Each feature:** the problem, the command, what the reader sees, limits or preview
   status, and one link to the guide. Check every command and flag with
   `winapp <command> --help` on the released version.
@@ -150,8 +154,40 @@ can reach that repo.
   python -c "import sys;from PIL import Image,ImageDraw;i=Image.open(sys.argv[1]).convert('RGBA');m=Image.new('L',i.size,0);ImageDraw.Draw(m).rounded_rectangle((0,0,*i.size),radius=16,fill=255);i.putalpha(m);i.save(sys.argv[1])" <image.png>
   ```
 
-- **Voice:** plain, present tense, "we" for the team and "you" for the reader. No emoji
-  headings, hype words, or "Let's dive in!". Say "public preview" once.
+- **Voice:** plain, present tense, "we" for the team and "you" for the reader. No hype
+  words or "Let's dive in!". Say "public preview" once. Start each section heading with
+  one emoji, as the template does.
+
+### Blog editor HTML
+
+[`assets/blog-template.html`](assets/blog-template.html) is the v0.7.0 post as it was
+pasted into the blog editor. Use it **only as a formatting reference**. Never copy its
+wording, features, commands, links, or image URLs: every sentence in `post.html` comes
+from this release's `post.md`, and its features are the ones the developer chose above.
+
+Match the template's markup:
+
+- No `<html>`, `<head>`, or `<body>`, and no `<h1>`: the editor supplies the title.
+  Open with the header image, then the intro paragraph and a `<ul>` of highlights.
+- Plain paragraphs are bare text separated by blank lines, not `<p>` tags.
+- After the highlights, the install line, `&nbsp;`, and the
+  `[cta-button text="..." url="https://github.com/microsoft/winappCli" color="btn-primary" align="left"]`
+  shortcode, then "Here's a tour of what's new."
+- Each feature is an `<h2>` (with `<h3>` for subsections), followed by its paragraphs
+  inside `<div>`, with a blank line after `<div>` and before `</div>`.
+- Inline code: `<code class="language-default">`. Code blocks:
+  `<pre class="prettyprint language-default"><code class="language-default">...</code></pre>`,
+  with `<`, `>`, and `&` escaped inside.
+- Lists: `<ul>` with `<li><strong>Name</strong>: description</li>`.
+- Images: `<a href="images/<name>.png"><img class="aligncenter" src="images/<name>.png" alt="<what happens>" width="<w>" height="<h>" /></a>`.
+  Keep the relative `images/` paths; the author replaces them after uploading. Videos
+  hosted on YouTube use `[embed]<url>[/embed]`. Mark a missing capture with
+  `<!-- Screenshot placeholder: <what to capture> -->`.
+- End with the "Get started today" section: a recap, `<strong>Install via WinGet:</strong>`
+  and `<strong>Install via npm:</strong>` code blocks, and "Happy building!".
+
+Keep `post.md` and `post.html` in sync: when review changes `post.md`, regenerate
+`post.html` in the same commit.
 
 ### Header image
 
