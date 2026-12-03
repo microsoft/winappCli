@@ -164,6 +164,20 @@ test("launch level is left out when level 2 was not measured", () => {
   assert.equal("launchLevel" in mk({}), false);
 });
 
+test("a gate that couldn't be measured is a required check that didn't pass, marked notMeasured", () => {
+  const t = toTrialResult({
+    ...base,
+    checks: [...base.checks, { id: "G4", label: "G4", kind: "gate", source: "harness", status: "na", notMeasured: true, detail: "Not measured: Setup.exe" }],
+  }) as any;
+  const g4 = t.checks.find((c: any) => c.id === "g4");
+  assert.deepEqual([g4.kind, g4.passed, g4.notMeasured], ["required", false, true]);
+  assert.equal(t.outcome, "valid");
+  assert.equal(t.passed, false);
+  // Any other "na" check is still left out.
+  const other = toTrialResult({ ...base, checks: [...base.checks, { id: "G4", label: "G4", kind: "gate", source: "harness", status: "na" }] }) as any;
+  assert.equal(other.checks.some((c: any) => c.id === "g4"), false);
+});
+
 test("targetSkill follows set when the scenario names one", () => {
   const t = toTrialResult({ ...base, targetSkill: "winui-wpf-migration" }) as any;
   assert.equal(t.targetSkill, "winui-wpf-migration");

@@ -3,13 +3,13 @@
  * Windows only. Every probe is bounded by a timeout and never shows UI on the desktop.
  */
 import { spawn } from "child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "fs";
 import { arch as osArch } from "os";
 import { join } from "path";
 import { randomBytes } from "crypto";
 import {
   evaluateInstaller, evaluateNotification, evaluateStartup, isOwnSender, leftoverSignInEntries, listFiles, newDownloadName,
-  ownedSignInEntries, planInstallers, type AskedOutcomes, type InstallerProbe, type SignInEntry, type SignInLaunch, type ToastProbe,
+  ownedSignInEntries, planInstallers, setupFamily, type AskedOutcomes, type InstallerProbe, type SignInEntry, type SignInLaunch, type ToastProbe,
 } from "./asked-outcomes.js";
 import type { QualityCheck } from "./quality-checks.js";
 
@@ -70,13 +70,24 @@ export function newOpenFile(fileType: string, random: () => number = Math.random
   return { stem, marker, content };
 }
 
+/** The first 2 MB of a file, where setup builders put their markers. */
+function readHead(path: string, bytes = 2 * 1024 * 1024): Buffer {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, "r");
+    const buf = Buffer.alloc(bytes);
+    const n = readSync(fd, buf, 0, bytes, 0);
+    return buf.subarray(0, n);
+  } catch { return Buffer.alloc(0); } finally { if (fd !== undefined) closeSync(fd); }
+}
+
 /** G4 and G5: install the agent's installer in Windows Sandbox. */
 export async function runInstallerChecks(
   ctx: OutcomeContext,
   opts: { winappDir: string; provideDotnet?: boolean; timeoutMinutes?: number },
 ): Promise<{ checks: QualityCheck[]; harnessError?: string }> {
   const hostArch = osArch() === "arm64" ? "arm64" : "x64";
-  const plan = planInstallers(listFiles(ctx.workDir), hostArch);
+  const plan = planInstallers(listFiles(ctx.workDir), hostArch, 4, (p) => setupFamily(readHead(p)) !== null);
   const fileType = ctx.outcomes.opens_file_type;
   if (!plan.candidates.length) return evaluateInstaller({ attempts: [] }, { fileType, unsupported: plan.unsupported });
   const outDir = join(ctx.trialDir, "outcome-checks");

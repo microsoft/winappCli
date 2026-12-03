@@ -18,6 +18,11 @@ export interface QualityCheck {
   source: "harness" | "judge";
   status: CheckStatus;
   detail?: string;
+  /**
+   * With status "na": a gate the harness could not measure because of what the agent built (an installer that can't
+   * be installed unattended). It is reported and counted, and it is never a pass, so the trial isn't a working app.
+   */
+  notMeasured?: boolean;
 }
 
 export interface ProjectFile {

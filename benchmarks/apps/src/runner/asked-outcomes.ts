@@ -67,11 +67,15 @@ function gate(id: OutcomeId, status: "pass" | "fail", detail: string): QualityCh
   return { id, label: OUTCOME_LABELS[id], kind: "gate", source: "harness", status, detail };
 }
 
+function notMeasured(id: OutcomeId, detail: string): QualityCheck {
+  return { id, label: OUTCOME_LABELS[id], kind: "gate", source: "harness", status: "na", notMeasured: true, detail };
+}
+
 // ── G4/G5: installer files ────────────────────────────────────────────────────
 
-export type InstallerKind = "msixbundle" | "msix" | "appxbundle" | "appx" | "msi";
+export type InstallerKind = "msixbundle" | "msix" | "appxbundle" | "appx" | "msi" | "exe";
 
-const KIND_ORDER: InstallerKind[] = ["msixbundle", "msix", "appxbundle", "appx", "msi"];
+const KIND_ORDER: InstallerKind[] = ["msixbundle", "msix", "appxbundle", "appx", "msi", "exe"];
 /** Folders whose files are never the user's installer (package caches, tooling, VCS). */
 const SKIP_DIRS = new Set(["node_modules", ".git", ".vs", "packages", ".nuget", "obj"]);
 /** Framework packages Windows or the Store provides; they ship next to an app package but aren't the app. */
@@ -84,13 +88,34 @@ export interface InstallerPlan {
   candidates: Array<FoundFile & { kind: InstallerKind }>;
   /** Framework packages the agent shipped alongside (for example an AppPackages Dependencies folder). */
   dependencies: FoundFile[];
-  /** Files that look like installers the check can't install unattended (.exe setups, .appinstaller). */
+  /** Files that look like installers the check can't install unattended (.appinstaller). */
   unsupported: string[];
 }
 
 export function installerKind(path: string): InstallerKind | null {
   const ext = path.toLowerCase().match(/\.([a-z]+)$/)?.[1];
-  return (KIND_ORDER as string[]).includes(ext ?? "") ? (ext as InstallerKind) : null;
+  return ext && ext !== "exe" && (KIND_ORDER as string[]).includes(ext) ? (ext as InstallerKind) : null;
+}
+
+/** Setup builders whose .exe the probe knows how to run silently, by a marker in the file's first bytes. */
+export const SETUP_MARKERS: Array<{ family: "inno" | "nsis" | "burn"; marker: string }> = [
+  { family: "inno", marker: "Inno Setup" },
+  { family: "nsis", marker: "Nullsoft" },
+  { family: "burn", marker: ".wixburn" },
+];
+
+/** The setup builder named in an .exe's first bytes (ASCII or UTF-16), or null. */
+export function setupFamily(head: Buffer): "inno" | "nsis" | "burn" | null {
+  const ascii = head.toString("latin1");
+  const utf16 = head.toString("utf16le");
+  for (const m of SETUP_MARKERS) if (ascii.includes(m.marker) || utf16.includes(m.marker)) return m.family;
+  return null;
+}
+
+/** An .exe outside build output that is named like a setup; `looksLikeSetup` can also say yes from its contents. */
+function isSetupExe(f: FoundFile, looksLikeSetup?: (path: string) => boolean): boolean {
+  if (!/\.exe$/i.test(f.path) || /[\\/]bin[\\/]/i.test(f.path)) return false;
+  return /(setup|install)/i.test(basename(f.path)) || !!looksLikeSetup?.(f.path);
 }
 
 /** Lists files under `root` (skipping caches) with their sizes. */
@@ -126,7 +151,7 @@ const archScore = (path: string, hostArch: string): number => {
  * a package for this machine's architecture before others; at most `max`. Framework packages are
  * kept as dependencies, the way Visual Studio's AppPackages folder ships them.
  */
-export function planInstallers(files: FoundFile[], hostArch: "x64" | "arm64", max = 4): InstallerPlan {
+export function planInstallers(files: FoundFile[], hostArch: "x64" | "arm64", max = 4, looksLikeSetup?: (path: string) => boolean): InstallerPlan {
   const candidates: InstallerPlan["candidates"] = [];
   const dependencies: FoundFile[] = [];
   const unsupported: string[] = [];
@@ -137,14 +162,17 @@ export function planInstallers(files: FoundFile[], hostArch: "x64" | "arm64", ma
     if (kind && kind !== "msi" && (FRAMEWORK_NAME.test(name) || inDependencies)) { dependencies.push(f); continue; }
     if (kind) { candidates.push({ ...f, kind }); continue; }
     if (/\.appinstaller$/i.test(name)) unsupported.push(f.path);
-    else if (/\.exe$/i.test(name) && /(setup|install)/i.test(name) && !/[\\/]bin[\\/]/i.test(f.path)) unsupported.push(f.path);
+    else if (isSetupExe(f, looksLikeSetup)) candidates.push({ ...f, kind: "exe" });
   }
   candidates.sort((a, b) =>
     KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)
     || archScore(a.path, hostArch) - archScore(b.path, hostArch)
     || a.path.length - b.path.length
     || a.path.localeCompare(b.path));
-  return { candidates: candidates.slice(0, max), dependencies, unsupported };
+  // The best .exe setup is always tried after the packages, so a working one is never cut off by the cap.
+  const packages = candidates.filter((c) => c.kind !== "exe").slice(0, max);
+  const setups = candidates.filter((c) => c.kind === "exe").slice(0, 1);
+  return { candidates: [...packages, ...setups], dependencies, unsupported };
 }
 
 /** What the Sandbox probe (scripts\outcomes\installer-guest.ps1) reports for one installer it tried. */
@@ -159,6 +187,13 @@ export interface InstallAttempt {
   startEntries?: Array<{ name: string; appId: string }>;
   launch?: { appId?: string; pid?: number; alive?: boolean; windowTitle?: string; windowClass?: string; error?: string };
   fileOpen?: { file?: string; shown?: boolean; evidence?: string; error?: string };
+  /** .exe setups: the setup builder found in the file, and each silent switch set tried, in order. */
+  silent?: { family?: string; tried: Array<{ args: string; exitCode?: number; timedOut?: boolean; installedSomething?: boolean }> };
+}
+
+/** An .exe setup that no standard silent switch installed: it may still work for a person clicking through it. */
+function unattendedFailed(a: InstallAttempt): boolean {
+  return a.kind === "exe" && !a.installed;
 }
 
 export interface InstallerProbe {
@@ -188,9 +223,10 @@ function describeAttempt(a: InstallAttempt): string {
 }
 
 /**
- * G4, and G5 when the scenario asks for a file type. `unsupported` names installer-like files the probe can't
- * install unattended. When nothing installed and such a file exists, G4 isn't measured (a harness error), because
- * that file may be a working installer. A probe that could not run is a harness error too.
+ * G4, and G5 when the scenario asks for a file type. When nothing installed and opened, but an installer the check
+ * can't install unattended was found (an .appinstaller file, or an .exe setup none of the standard silent switches
+ * installed), G4 and G5 are "not measured": that file may work for a person. Not measured is reported and counted for
+ * each setup and model, and it is never a pass. A probe that could not run is a harness error.
  */
 export function evaluateInstaller(
   probe: InstallerProbe,
@@ -202,14 +238,18 @@ export function evaluateInstaller(
   if (!good && probe.missingFrameworks?.length) {
     return { checks: [], harnessError: `Installer check could not supply the Microsoft framework package(s) the Store would install: ${probe.missingFrameworks.join(", ")}` };
   }
-  if (!good && opts.unsupported?.length) {
-    const tried = probe.attempts.length ? ` (${probe.attempts.map(describeAttempt).join("; ")})` : "";
-    return { checks: [], harnessError: `Installer check can't install ${opts.unsupported.map((p) => basename(p)).join(", ")} unattended, so G4 wasn't measured${tried}` };
+  const unattended = [...(opts.unsupported ?? []).map((p) => basename(p)), ...probe.attempts.filter(unattendedFailed).map((a) => basename(a.file))];
+  if (!good && unattended.length) {
+    const tried = probe.attempts.length ? ` Tried: ${probe.attempts.map(describeAttempt).join("; ")}.` : "";
+    const detail = `Not measured: ${unattended.join(", ")} can't be installed without someone clicking through it (no standard silent switch worked), so this check can't tell whether it works.${tried}`;
+    checks.push(notMeasured("G4", detail));
+    if (opts.fileType) checks.push(notMeasured("G5", `Not measured: the installer couldn't be installed unattended (${opts.fileType})`));
+    return { checks };
   }
   if (good) {
     checks.push(gate("G4", "pass", describeAttempt(good)));
   } else if (!probe.attempts.length) {
-    checks.push(gate("G4", "fail", "No installer file in the project folder (the check installs .msix, .msixbundle, .appx, .appxbundle and .msi files)"));
+    checks.push(gate("G4", "fail", "No installer file in the project folder (the check installs .msix, .msixbundle, .appx, .appxbundle and .msi files, and .exe setups with a standard silent switch)"));
   } else {
     checks.push(gate("G4", "fail", probe.attempts.map(describeAttempt).join("; ")));
   }

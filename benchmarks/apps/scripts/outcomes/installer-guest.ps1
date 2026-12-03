@@ -85,6 +85,58 @@ function Get-UiTexts([int]$ProcessId, $Window) {
     return @($texts)
 }
 
+function Get-SetupFamily([string]$Path) {
+    # The setup builder's marker in the first 2 MB, ASCII or UTF-16 (same markers as asked-outcomes.ts SETUP_MARKERS).
+    $fs = [IO.File]::OpenRead($Path)
+    try { $buf = New-Object byte[] ([Math]::Min(2MB, $fs.Length)); [void]$fs.Read($buf, 0, $buf.Length) } finally { $fs.Dispose() }
+    $ascii = [Text.Encoding]::GetEncoding(28591).GetString($buf); $utf16 = [Text.Encoding]::Unicode.GetString($buf)
+    foreach ($m in @(@('inno', 'Inno Setup'), @('nsis', 'Nullsoft'), @('burn', '.wixburn'))) {
+        if ($ascii.Contains($m[1]) -or $utf16.Contains($m[1])) { return $m[0] }
+    }
+    return $null
+}
+
+function Get-UninstallKeys {
+    $h = @{}
+    foreach ($k in 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*') {
+        foreach ($e in @(Get-ItemProperty $k -ErrorAction SilentlyContinue)) { $h[$e.PSPath] = $e }
+    }
+    return $h
+}
+
+function Install-ExeSetup($Attempt, [string]$Path, [hashtable]$StartBefore) {
+    # The standard silent switches (decision 44): Inno, NSIS, then MSI-based or WiX bundles. The detected builder's
+    # switches go first. A setup still running after 3 minutes is waiting for someone to click, so it's stopped.
+    $sets = [ordered]@{ inno = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'; nsis = '/S'; burn = '/quiet /norestart' }
+    $family = Get-SetupFamily $Path
+    $order = @($sets.Keys); if ($family) { $order = @($family) + @($order | Where-Object { $_ -ne $family }) }
+    $tried = @()
+    foreach ($f in $order) {
+        $uninstallBefore = Get-UninstallKeys
+        $procBefore = Get-ProcessSnapshot
+        $t = [ordered]@{ args = $sets[$f] }
+        $label = if ($family) { $family } else { 'unknown builder' }; Write-Log "exe setup $Path ($label): trying $($sets[$f])"
+        $p = Start-Process -FilePath $Path -ArgumentList $sets[$f] -PassThru
+        if (-not $p.WaitForExit(180000)) {
+            $t.timedOut = $true
+            foreach ($q in Get-Process) { if (-not $procBefore.ContainsKey($q.Id) -and $q.ProcessName -notmatch $systemProcess) { Stop-Process -Id $q.Id -Force -ErrorAction SilentlyContinue } }
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+        } else { $t.exitCode = $p.ExitCode }
+        Start-Sleep -Seconds 3
+        $newUninstall = @((Get-UninstallKeys).Keys | Where-Object { -not $uninstallBefore.ContainsKey($_) })
+        $newStart = @(Get-StartApps | Where-Object { -not $StartBefore.ContainsKey($_.AppID) })
+        $t.installedSomething = [bool]($newUninstall.Count -or $newStart.Count)
+        $tried += [pscustomobject]$t
+        if ($t.installedSomething -and -not $t.timedOut -and ($t.exitCode -in 0, 3010)) {
+            $Attempt.silent = [pscustomobject]@{ family = $family; tried = @($tried) }
+            $loc = @($newUninstall | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).InstallLocation } | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1)
+            $root = $null; if ($loc.Count) { $root = [string]$loc[0] }; return [pscustomobject]@{ Installed = $true; Root = $root }
+        }
+    }
+    $Attempt.silent = [pscustomobject]@{ family = $family; tried = @($tried) }
+    throw "no standard silent switch installed it (tried $(@($tried | ForEach-Object { $_.args }) -join '; '))"
+}
+
 $attempts = @()
 $missingFrameworks = @()
 foreach ($c in @($req.candidates)) {
@@ -96,7 +148,10 @@ foreach ($c in @($req.candidates)) {
     $pkgBefore = @{}; foreach ($p in @(Get-AppxPackage)) { $pkgBefore[$p.PackageFullName] = $true }
     $installRoot = $null
     try {
-        if ($c.kind -eq 'msi') {
+        if ($c.kind -eq 'exe') {
+            $r = Install-ExeSetup -Attempt $a -Path $c.path -StartBefore $startBefore
+            $installRoot = $r.Root
+        } elseif ($c.kind -eq 'msi') {
             $msiLog = Join-Path $out ("msi-{0}.log" -f [IO.Path]::GetFileNameWithoutExtension($c.path))
             $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$($c.path)`"", '/qn', '/norestart', '/l*v', "`"$msiLog`"") -Wait -PassThru
             if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "msiexec exit code $($p.ExitCode)" }

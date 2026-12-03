@@ -10,7 +10,7 @@ $req = Get-Content -Raw 'C:\probe\in\request.json' | ConvertFrom-Json
 $results = @()
 foreach ($c in @($req.candidates)) {
     $r = [ordered]@{ file = $c.path; kind = $c.kind }
-    if ($c.kind -eq 'msi') { $r.note = 'MSI: no publisher trust step'; $results += [pscustomobject]$r; continue }
+    if ($c.kind -in 'msi', 'exe') { $r.note = 'MSI or .exe setup: no publisher trust step'; $results += [pscustomobject]$r; continue }
     try {
         $sig = Get-AuthenticodeSignature -FilePath $c.path
         $r.status = [string]$sig.Status

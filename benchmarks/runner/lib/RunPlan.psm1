@@ -207,6 +207,7 @@ function ConvertTo-TrialV2 {
             $o = [ordered]@{ id = $c.id; kind = $c.kind; category = Get-CheckCategory -CheckId $c.id -Scenario $Row.scenario -Categories $Categories -Track $Row.track; passed = [bool]$c.passed }
             if ($c.Contains('source')) { $o.source = $c.source }
             if ($c.Contains('detail')) { $o.detail = $c.detail }
+            if ($c.Contains('notMeasured') -and $c.notMeasured) { $o.notMeasured = $true }
             $o
         })
     $v2 = [ordered]@{
@@ -339,5 +340,22 @@ function Get-PhaseSummary {
         minutesPerTrial  = $TrialsDone -gt 0 ? [Math]::Round(([Math]::Max(0, $trials - $paused)) / $TrialsDone, 2) : $null
     }
 }
-Export-ModuleMember -Function Get-PhaseSummary, Get-StableHash, Get-Sha256Text, Get-TrialFileName, Get-RowKey, New-RunPlan, Get-CheckCategory, ConvertTo-TrialV2,
+function Get-NotMeasuredCounts {
+    <#
+      Required checks the harness couldn't measure because of what the agent built (for example an .exe setup no
+      standard silent switch installs), per setup, model and check. Reported in the shard manifest so a setup can't
+      avoid a check unnoticed (decision 44). Sorted, so the manifest is stable.
+    #>
+    param([AllowEmptyCollection()][object[]]$Trials = @())
+    $counts = @{}
+    foreach ($t in $Trials) {
+        foreach ($c in @($t.checks)) {
+            if (-not ($c.PSObject.Properties['notMeasured'] -and $c.notMeasured)) { continue }
+            $k = "$($t.setup)|$($t.model)|$($c.id)"
+            $counts[$k] = 1 + ($counts.ContainsKey($k) ? $counts[$k] : 0)
+        }
+    }
+    return @($counts.Keys | Sort-Object | ForEach-Object { $s, $m, $id = $_ -split '\|'; [ordered]@{ setup = $s; model = $m; check = $id; trials = $counts[$_] } })
+}
+Export-ModuleMember -Function Get-NotMeasuredCounts, Get-PhaseSummary, Get-StableHash, Get-Sha256Text, Get-TrialFileName, Get-RowKey, New-RunPlan, Get-CheckCategory, ConvertTo-TrialV2,
 Get-HarnessErrorReason, Get-RetryDecision, Test-RunHealth, Test-RunCompleteness

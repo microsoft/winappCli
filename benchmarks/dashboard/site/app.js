@@ -515,6 +515,10 @@
       if (name === 'apps' && b.launchLevelNames.length) {
         const lv = b.launchLevelNames;
         const lcols = lv.map((l) => ({ h: l === 'not measured' ? 'Not measured' : `Level ${esc(l)}`, cell: (m) => m.launchLevels[l] ?? 0 }));
+        if (b.notMeasuredNames?.length) {
+          const ncols = b.notMeasuredNames.map((id) => ({ h: esc(id.toUpperCase()), cell: (m) => m.notMeasuredChecks[id] ?? 0 }));
+          html += `<details class="more"><summary>Checks that couldn't be measured</summary><p>Runs where a required check couldn't be measured because of what the agent built, such as an installer that can't be installed without someone clicking through it. These runs don't count as working apps.</p>${table('Runs with a check not measured, by setup and model', armModelHead(ncols), armModelRows(b, b.headline, ncols))}</details>`;
+        }
         html += `<details class="more"><summary>How far the apps launched</summary><p>0 did not run, 1 a window exists, 2 controls respond to input, 3 the scenario's main screen appeared. "Not measured": the app ran but level 2 could not be checked.</p>${table('Launch level by setup and model (all runs)', armModelHead(lcols), armModelRows(b, b.headline, lcols))}</details>`;
       }
     }

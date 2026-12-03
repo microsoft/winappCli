@@ -327,6 +327,12 @@ export function metrics(trials) {
     const k = Number.isInteger(t.launchLevel) ? String(t.launchLevel) : 'not measured';
     launchLevels[k] = (launchLevels[k] ?? 0) + 1;
   }
+  // Required checks the harness couldn't measure because of what the agent built (an installer that can't be installed
+  // unattended). They are never a pass, and they're counted so no setup can avoid a check unnoticed.
+  const notMeasuredChecks = {};
+  for (const t of trials) {
+    for (const id of new Set((t.checks ?? []).filter((c) => c.notMeasured).map((c) => c.id))) notMeasuredChecks[id] = (notMeasuredChecks[id] ?? 0) + 1;
+  }
   const design = valid.map((t) => t.judge?.designScore).filter((x) => typeof x === 'number');
   // apps only: "works" means the app built and launched, out of valid runs. Runs our harness
   // failed (harness errors, and run 2's MSB4062 build-gate failures labeled build-failed) are not the agent's work.
@@ -371,6 +377,7 @@ export function metrics(trials) {
     cacheReadTokensMean: mean(valid.map((t) => tokenField(t, 'cacheRead'))),
     askedBeforeAdmin: outcomes['asked-before-admin'] ?? 0,
     launchLevels,
+    notMeasuredChecks,
     outcomes,
   };
 }
@@ -554,6 +561,7 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
     scenarios,
     outcomeNames: orderBy(trials.map((t) => t.outcome), ['valid', 'app-failed', 'build-failed', 'timed-out', 'harness-error', 'asked-before-admin']),
     launchLevelNames: orderBy(Object.keys(metrics(trials).launchLevels), ['0', '1', '2', '3', 'not measured']),
+    notMeasuredNames: Object.keys(metrics(trials).notMeasuredChecks).sort(),
     trialCount: trials.length,
     headline,
     headlineExcludingSanity,

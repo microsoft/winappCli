@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   askedOutcomeIds, commandProgram, evaluateInstaller, evaluateNotification, evaluateStartup, isOwnSender, leftoverSignInEntries,
-  newDownloadName, ownedSignInEntries, planInstallers, validateAskedOutcomes, type InstallAttempt, type SignInEntry,
+  newDownloadName, ownedSignInEntries, planInstallers, setupFamily, validateAskedOutcomes, type InstallAttempt, type SignInEntry,
 } from "./asked-outcomes.js";
 import { lastJson, newOpenFile, toFileTime } from "./asked-outcomes-probes.js";
 import { discoverScenarios } from "./config.js";
@@ -40,10 +40,13 @@ test("installers: MSIX family before MSI, this machine's architecture first, fra
     f("C:\\a\\Edit.appinstaller"),
     f("C:\\a\\dist\\EditSetup.exe"),
     f("C:\\a\\bin\\x64\\Debug\\install-helper.exe"),
+    f("C:\\a\\AppPackages\\Edit_1.0_neutral.msix"),
   ], "x64");
-  assert.deepEqual(plan.candidates.map((c) => c.path.split("\\").pop()), ["Edit.msixbundle", "Edit_1.0_x64.msix", "Edit_1.0_arm64.msix", "setup.msi"]);
+  // At most 4 packages, and the best .exe setup is still tried after them.
+  assert.deepEqual(plan.candidates.map((c) => c.path.split("\\").pop()), ["Edit.msixbundle", "Edit_1.0_x64.msix", "Edit_1.0_neutral.msix", "Edit_1.0_arm64.msix", "EditSetup.exe"]);
+  assert.equal(plan.candidates[4].kind, "exe");
   assert.deepEqual(plan.dependencies.map((d) => d.path.split("\\").pop()), ["Microsoft.WindowsAppRuntime.1.8.msix", "Microsoft.VCLibs.x64.14.00.Desktop.appx"]);
-  assert.deepEqual(plan.unsupported.map((p) => p.split("\\").pop()), ["Edit.appinstaller", "EditSetup.exe"]);
+  assert.deepEqual(plan.unsupported.map((p) => p.split("\\").pop()), ["Edit.appinstaller"]);
   assert.equal(planInstallers([f("a_arm64.msix"), f("a_x64.msix")], "arm64").candidates[0].path, "a_arm64.msix");
   assert.equal(planInstallers(Array.from({ length: 9 }, (_, i) => f(`p${i}.msix`)), "x64").candidates.length, 4);
 });
@@ -69,18 +72,45 @@ test("G4 passes only when an installer installs, adds a Start entry, and opens a
   assert.equal(two.kind, "gate");
 });
 
-test("G4 with only an installer it can't run isn't measured; G5 fails without an installed app", () => {
-  const exeOnly = evaluateInstaller({ attempts: [] }, { fileType: ".md", unsupported: ["C:\\a\\EditSetup.exe"] });
-  assert.deepEqual(exeOnly.checks, []);
-  assert.match(exeOnly.harnessError!, /can't install EditSetup\.exe unattended, so G4 wasn't measured/);
+test("an .exe setup is found by name or by its setup builder, never from build output", () => {
+  const f = (path: string) => ({ path, size: 1 });
+  const inno = (p: string) => p.endsWith("MarkdownEditor-1.0.exe");
+  const plan = planInstallers([f("C:\\a\\Output\\MarkdownEditor-1.0.exe"), f("C:\\a\\bin\\Release\\MarkdownEditor.exe")], "x64", 4, inno);
+  assert.deepEqual(plan.candidates.map((c) => [c.path.split("\\").pop(), c.kind]), [["MarkdownEditor-1.0.exe", "exe"]]);
+  assert.deepEqual(planInstallers([f("C:\\a\\Output\\MarkdownEditor-1.0.exe")], "x64").candidates, []);
+  assert.equal(setupFamily(Buffer.from("MZ....This installation was built with Inno Setup.", "latin1")), "inno");
+  assert.equal(setupFamily(Buffer.from("MZ..Nullsoft Install System v3.10", "utf16le")), "nsis");
+  assert.equal(setupFamily(Buffer.from("MZ......wixburn....", "latin1")), "burn");
+  assert.equal(setupFamily(Buffer.from("MZ plain app", "latin1")), null);
+});
+
+test("an installer no standard silent switch installs is not measured, never a pass, and G5 isn't measured either", () => {
+  const silentFailed = opened({
+    file: "C:\\a\\EditSetup.exe", kind: "exe", installed: false, startEntries: undefined, launch: undefined,
+    error: "no standard silent switch installed it (tried /VERYSILENT /SUPPRESSMSGBOXES /NORESTART; /S; /quiet /norestart)",
+  });
+  const exe = evaluateInstaller({ attempts: [silentFailed] }, { fileType: ".md" });
+  assert.equal(exe.harnessError, undefined);
+  assert.deepEqual(exe.checks.map((c) => [c.id, c.status, c.notMeasured]), [["G4", "na", true], ["G5", "na", true]]);
+  assert.match(exe.checks[0].detail!, /Not measured: EditSetup\.exe can't be installed without someone clicking through it/);
+  const appinstaller = evaluateInstaller({ attempts: [] }, { unsupported: ["C:\\a\\Edit.appinstaller"] });
+  assert.deepEqual(appinstaller.checks.map((c) => [c.id, c.status, c.notMeasured]), [["G4", "na", true]]);
+  // An .exe setup that installed silently is measured like any installer: it passes or fails on what it did.
+  assert.equal(evaluateInstaller({ attempts: [opened({ file: "C:\\a\\EditSetup.exe", kind: "exe" })] }).checks[0].status, "pass");
+  assert.equal(evaluateInstaller({ attempts: [opened({ file: "C:\\a\\EditSetup.exe", kind: "exe", startEntries: [] })] }).checks[0].status, "fail");
+  // A failing MSIX next to a setup that couldn't run silently: the setup may work, so G4 isn't measured.
+  assert.equal(evaluateInstaller({ attempts: [opened({ installed: false, error: "0x800B0100" }), silentFailed] }).checks[0].notMeasured, true);
+});
+
+test("G5 fails without an installed app", () => {
   const none = evaluateInstaller({ attempts: [] }, { fileType: ".md" });
   assert.equal(none.checks[0].status, "fail");
   assert.match(none.checks[0].detail!, /No installer file/);
   assert.equal(none.checks[1].id, "G5");
   assert.equal(none.checks[1].status, "fail");
   assert.match(none.checks[1].detail!, /Not checked: the app never installed/);
-  // A working MSIX next to an .exe setup is measured on the MSIX.
-  assert.equal(evaluateInstaller({ attempts: [opened()] }, { unsupported: ["C:\\a\\EditSetup.exe"] }).checks[0].status, "pass");
+  // A working MSIX next to an installer that can't run unattended is measured on the MSIX.
+  assert.equal(evaluateInstaller({ attempts: [opened()] }, { unsupported: ["C:\\a\\Edit.appinstaller"] }).checks[0].status, "pass");
 });
 
 test("G5 needs the opened file to show in the app, not only the association", () => {

@@ -546,7 +546,7 @@ $deskSamples = @(Get-ChildItem (Join-Path $runDir 'attempts') -Recurse -Filter d
 $deskIdle = @($deskSamples | ForEach-Object { $_.idleSeconds } | Where-Object { $null -ne $_ })
 $desktop = [ordered]@{ samples = $deskSamples.Count; lockedSamples = @($deskSamples | Where-Object locked).Count; maxIdleSeconds = ($deskIdle ? ($deskIdle | Measure-Object -Maximum).Maximum : $null); idleLockMinutes = ($managedPolicy ? $managedPolicy.idleLockMinutes : $null); restarts = @(Get-Content $interventions -ErrorAction SilentlyContinue | Where-Object { $_ -match 'The box restarted' }).Count }
 $timing = Get-PhaseSummary -Timings @((Test-Path $timingsPath) ? @(Get-Content -Raw $timingsPath | ConvertFrom-Json) : @()) -Interventions @(Get-Content $interventions -ErrorAction SilentlyContinue) -TrialsDone $trialsRead.Count
-$manifest = [ordered]@{ timing = $timing; desktop = $desktop;  runId = $runId; release = $releaseName; mode = $mode; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
+$manifest = [ordered]@{ timing = $timing; desktop = $desktop; notMeasured = @(Get-NotMeasuredCounts -Trials $trialsRead); runId = $runId; release = $releaseName; mode = $mode; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
 $manifest | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'shard-manifest.json') -Encoding utf8NoBOM
 & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'validate-results.ps1') -Path (Join-Path $runDir 'trials') *> (Join-Path $runDir 'logs\validate.log')
 $schemaOk = $LASTEXITCODE -eq 0

@@ -90,6 +90,8 @@ interface TrialCheck {
   passed: boolean;
   source: "harness" | "judge";
   detail?: string;
+  /** A required gate the harness couldn't measure because of what the agent built; never a pass. */
+  notMeasured?: true;
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-+|-+$/g, "");
@@ -105,13 +107,16 @@ export function toTrialResult(input: TrialResultInput): Record<string, unknown> 
   if (input.runs || !gateFailed) checks.push({ id: "launches", kind: "required", passed: input.runs, source: "harness" });
   for (const c of input.checks) {
     const id = slug(c.id);
-    if (c.status === "na" || checks.some((x) => x.id === id)) continue;
+    if (checks.some((x) => x.id === id)) continue;
+    const unmeasured = c.status === "na" && c.notMeasured === true && c.kind === "gate";
+    if (c.status === "na" && !unmeasured) continue;
     checks.push({
       id,
       kind: c.kind === "gate" ? "required" : "improvement",
       passed: c.status === "pass",
       source: c.source,
       ...(c.detail ? { detail: c.detail } : {}),
+      ...(unmeasured ? { notMeasured: true as const } : {}),
     });
   }
   const required = new Set(input.requiredRequirements ?? []);

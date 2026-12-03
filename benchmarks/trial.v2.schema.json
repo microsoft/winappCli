@@ -93,7 +93,8 @@
         },
         "passed": { "type": "boolean" },
         "source": { "enum": ["harness", "judge"] },
-        "detail": { "type": "string" }
+        "detail": { "type": "string" },
+        "notMeasured": { "description": "A required check the harness could not measure because of what the agent built (an installer that cannot be installed unattended). Always with passed false; counted per setup and model.", "const": true }
       }
     },
     "tokens": {

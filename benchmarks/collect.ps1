@@ -25,6 +25,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $collectStarted = Get-Date
+Import-Module (Join-Path $PSScriptRoot 'runner\lib\RunPlan.psm1') -Force
 $runId = $Dev ? "dev-$Label" : $Release
 if (-not $From) {
     $boxPath = Join-Path $BenchHome 'box.json'
@@ -112,11 +113,14 @@ $manifest.timing = [ordered]@{
     runWallHours   = ($runStart -and $runEnd) ? [Math]::Round(($runEnd[0] - $runStart[0]).TotalHours, 2) : $null
     collectSeconds = [Math]::Round(((Get-Date) - $collectStarted).TotalSeconds, 1)
 }
+# Checks not measured because of what the agent built, per setup and model, recounted from the merged trials.
+$manifest.notMeasured = @(Get-NotMeasuredCounts -Trials @(Get-ChildItem (Join-Path $dest 'trials') -Recurse -Filter *.json -File | ForEach-Object { Get-Content -Raw $_.FullName | ConvertFrom-Json }))
 $manifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $dest 'manifest.json') -Encoding utf8NoBOM
 Remove-Item $work -Recurse -Force
 
 Write-Host "Run $runId ($($plan.mode)), $of box(es): $($verdict.planned) planned, $($verdict.valid) valid, $($verdict.agentFailures) agent failures, $($verdict.harnessErrors) harness errors, $($verdict.missing) missing, $($verdict.retriedTrials) retried."
 Write-Host "Folder: $dest"
+foreach ($n in $manifest.notMeasured) { Write-Host "Not measured: $($n.check) in $($n.trials) trial(s) of $($n.setup) / $($n.model)." -ForegroundColor Yellow }
 if ($verdict.verdict -ne 'complete') {
     Write-Host "Incomplete. Kept for debugging; it can't be published:" -ForegroundColor Red
     foreach ($p in $verdict.problems) { Write-Host "  - $p" -ForegroundColor Red }

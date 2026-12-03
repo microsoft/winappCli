@@ -269,6 +269,20 @@ Describe 'Get-PhaseSummary' {
     }
 }
 
+Describe 'Get-NotMeasuredCounts' {
+    It 'counts trials per setup, model and check, so a setup that avoids a check shows up' {
+        $c = { param($id, $nm) $o = [pscustomobject]@{ id = $id; passed = $false }; if ($nm) { $o | Add-Member notMeasured $true }; $o }
+        $trials = @(
+            [pscustomobject]@{ setup = 'cli-only'; model = 'm1'; checks = @((& $c 'g4' $true), (& $c 'g5' $true)) }
+            [pscustomobject]@{ setup = 'cli-only'; model = 'm1'; checks = @((& $c 'g4' $true)) }
+            [pscustomobject]@{ setup = 'barebones'; model = 'm1'; checks = @((& $c 'g4' $false)) })
+        $n = @(Get-NotMeasuredCounts -Trials $trials)
+        $n.Count | Should -Be 2
+        ($n | ForEach-Object { "$($_.setup)/$($_.model)/$($_.check)=$($_.trials)" }) -join ',' | Should -Be 'cli-only/m1/g4=2,cli-only/m1/g5=1'
+        @(Get-NotMeasuredCounts -Trials @()).Count | Should -Be 0
+    }
+}
+
 Describe 'Candidate scenarios' {
     It 'lets a dev run name a draft scenario but keeps it out of the default plan and release runs' {
         $cfg = Get-Content -Raw (Join-Path $PSScriptRoot '..\run-config.json') | ConvertFrom-Json
