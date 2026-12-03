@@ -337,8 +337,13 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         for (var i = 0; i < lines.Length; i++)
         {
             var match = Regex.Match(lines[i], @"^(?<file>[^()]+\.g\.cs)\((?<line>\d+),\d+\): (?<code>CS\d+): (?<message>.*)$");
-            if (match.Success && xaml?.XamlLocation(Path.GetFullPath(Path.Combine(graph.ProjectDirectory, match.Groups["file"].Value)), int.Parse(match.Groups["line"].Value,
-                System.Globalization.CultureInfo.InvariantCulture)) is { } location)
+            var generated = Path.GetFullPath(Path.Combine(graph.ProjectDirectory, match.Groups["file"].Value));
+            var line = match.Success ? int.Parse(match.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+            // On stock WinUI (no live XAML) the build's generated code on disk has the same "Page.xaml line N" marks.
+            var location = !match.Success ? null : xaml is not null ? xaml.XamlLocation(generated, line)
+                : PageOf(match.Groups["file"].Value) is { } page && File.Exists(generated) && XamlCompiler.XamlLine(File.ReadAllText(generated), line) is { } xamlLine
+                    ? $"{page}({xamlLine})" : null;
+            if (location is not null)
             {
                 lines[i] = $"{location}: {match.Groups["code"].Value}: {match.Groups["message"].Value}";
                 waiting &= match.Groups["code"].Value is "CS1061" or "CS0103" or "CS0117";
@@ -391,16 +396,28 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
                 return $"{file}: " + (xamlUnavailable ?? "new XAML isn't compiled on this WinUI version (press Ctrl+R to restart)");
             }
         }
-        foreach (Match match in Regex.Matches(errors, @"^\s*(?<stem>[^()]+)\.g\.cs\(\d+,\d+\): CS\d+:", RegexOptions.Multiline))
+        foreach (Match match in Regex.Matches(errors, @"^\s*(?<file>[^()]+\.g\.cs)\(\d+,\d+\): CS\d+:", RegexOptions.Multiline))
         {
-            // obj\x64\Debug\...\Views\ContactsPage.g.cs: the longest tail of the path that names one of the app's XAML files.
-            var parts = match.Groups["stem"].Value.Split('\\', '/');
-            if (Enumerable.Range(1, parts.Length - 1).Select(i => Path.Combine(parts[i..]) + ".xaml").FirstOrDefault(f => File.Exists(Path.Combine(graph.ProjectDirectory, f))) is { } page)
+            // Only XAML saved after the build generated this code (a handler renamed in both files). A rename in C#
+            // alone leaves the XAML as the build compiled it: the code really doesn't build, and that's the error.
+            var generated = Path.Combine(graph.ProjectDirectory, match.Groups["file"].Value);
+            if (PageOf(match.Groups["file"].Value) is { } page &&
+                File.GetLastWriteTimeUtc(Path.Combine(graph.ProjectDirectory, page)) > File.GetLastWriteTimeUtc(generated))
             {
                 return $"{page}: " + (xamlUnavailable ?? "XAML changes need a restart on this WinUI version (press Ctrl+R)");
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The app's XAML file the build generated obj\x64\Debug\...\Views\ContactsPage.g.cs from: the longest tail of the
+    /// path that names one of the app's XAML files.
+    /// </summary>
+    private string? PageOf(string generated)
+    {
+        var parts = generated[..^".g.cs".Length].Split('\\', '/');
+        return Enumerable.Range(1, parts.Length - 1).Select(i => Path.Combine(parts[i..]) + ".xaml").FirstOrDefault(f => File.Exists(Path.Combine(graph.ProjectDirectory, f)));
     }
 
     private string Relative(string path) => Path.GetRelativePath(graph.ProjectDirectory, path);

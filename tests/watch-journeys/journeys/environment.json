@@ -46,6 +46,19 @@
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" }, { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v4" } ]
     },
     {
+      "id": "rw015-stock-rename-in-code-only", "stockOnly": true, "row": 62, "title": "Stock WinUI: renaming the handler in C# only is shown at the XAML line that still uses the old name, and the app keeps running",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "private void OnGreet(", "text": "private void OnWave(",
+      "expect": { "v1": "waiting", "reason": "^ContactsPage\\.xaml\\(\\d+\\): CS1061: .*'OnGreet'", "today": "waiting" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" }, { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v4" } ],
+      "note": "RW-015: this said 'ContactsPage.xaml: XAML changes need a restart (press Ctrl+R)', though the XAML is unchanged, and Ctrl+R stopped the app into a build that fails"
+    },
+    {
+      "id": "rw015-stock-rename-back", "stockOnly": true, "row": 62, "title": "Renaming it back makes the files agree again, with no restart",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "private void OnWave(", "text": "private void OnGreet(",
+      "expect": { "v1": "unchanged", "today": "unchanged" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v4" } ]
+    },
+    {
       "id": "r58-xaml-warms-compiler", "row": 58, "title": "A XAML save, so the XAML compiler service is running",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"clicks 0\"", "text": "Text=\"clicks none\"",
       "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
