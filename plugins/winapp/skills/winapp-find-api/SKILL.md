@@ -1,6 +1,6 @@
 ---
 name: winapp-find-api
-description: Look up real Windows, WinRT, and Windows App SDK APIs (types, members, enums) from a project's references or the installed SDKs with winapp find-api instead of guessing. Use before coding against an unverified API, or to fix unknown-member, CS0117, CS1061, or WMC0011 errors. Not for registry code.
+description: Fix CS1061, CS0117, CS0246 and WMC0011 errors by checking Windows, WinRT and Windows App SDK types, members and enums with winapp find-api. Load for missing or unknown APIs before editing code, and verify API names against the project's references or installed SDKs. Not for registry code.
 ---
 
 **If you can't run `winapp` yourself** (no shell, or the command is denied), give the user the exact `winapp` command(s) for their project instead of only describing the steps.
