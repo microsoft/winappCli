@@ -66,3 +66,20 @@ Describe 'Stop-ProcessesUnder' {
         finally { foreach ($p in $inside, $outside) { try { $p.Kill($true) } catch { } } }
     }
 }
+
+Describe 'Screen and z-order helpers' {
+    BeforeAll { Add-Type -AssemblyName System.Drawing }
+    It 'hashes equal pixels the same and a changed pixel differently' {
+        $a = [System.Drawing.Bitmap]::new(4, 3); $b = [System.Drawing.Bitmap]::new(4, 3)
+        try {
+            Get-BitmapHash $a | Should -Be (Get-BitmapHash $b)
+            $b.SetPixel(2, 1, [System.Drawing.Color]::Red)
+            Get-BitmapHash $a | Should -Not -Be (Get-BitmapHash $b)
+        } finally { $a.Dispose(); $b.Dispose() }
+    }
+    It 'does nothing for a missing window or an empty area' {
+        Set-WindowAbove -Hwnd ([IntPtr]::Zero) | Should -BeFalse
+        Get-WindowAreaPrintHash -Hwnd ([IntPtr]::Zero) -Rect ([System.Windows.Rect]::new(0, 0, 10, 10)) | Should -BeNullOrEmpty
+        Get-LastUiaHit | Should -BeNullOrEmpty
+    }
+}

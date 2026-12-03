@@ -1,4 +1,5 @@
 Set-StrictMode -Version Latest
+$script:LastUiaHit = $null
 
 # Helpers for WinUI scenarios: build an app in the workspace, start it, and read or drive its UI through
 # UI Automation patterns (no synthetic mouse or keyboard input, which the minimized Sandbox client can't
@@ -208,23 +209,137 @@ function Invoke-UiaAction {
     catch { Write-Verbose "$Action failed: $($_.Exception.Message)"; return $false }
 }
 
+function Get-UiaTopWindowHandle {
+    # The handle of the top-level window that contains an element.
+    param([Parameter(Mandatory)][System.Windows.Automation.AutomationElement]$Element)
+    $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+    $root = [System.Windows.Automation.AutomationElement]::RootElement
+    $cur = $Element; $hwnd = 0
+    for ($i = 0; $cur -and $i -lt 60 -and -not [System.Windows.Automation.Automation]::Compare($cur, $root); $i++) {
+        if ($cur.Current.NativeWindowHandle) { $hwnd = $cur.Current.NativeWindowHandle }
+        $cur = $walker.GetParent($cur)
+    }
+    return [IntPtr]$hwnd
+}
+
+function Set-WindowAbove {
+    # Puts a window above every other window (or back to normal), without activating it or sending input.
+    # Checks that look at the screen use it, so another program's window can't stand in front of the app.
+    param([Parameter(Mandatory)][IntPtr]$Hwnd, [bool]$Above = $true)
+    if ($Hwnd -eq [IntPtr]::Zero) { return $false }
+    if (-not ('BenchZOrder' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class BenchZOrder {
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+}
+'@
+    }
+    # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_SHOWWINDOW; HWND_TOPMOST = -1, HWND_NOTOPMOST = -2.
+    return [BenchZOrder]::SetWindowPos($Hwnd, [IntPtr]($Above ? -1 : -2), 0, 0, 0, 0, 0x0001 -bor 0x0002 -bor 0x0010 -bor 0x0040)
+}
+
 function Test-UiaHit {
     # Hit-tests the center of an element: $true when the element there is this one or inside it, so it
-    # is on screen and nothing covers it.
+    # is on screen and nothing in the app covers it. The app's window is raised above other programs' windows
+    # first, so only the app's own content can cover the element. $script:LastUiaHit names what was hit.
     param([Parameter(Mandatory)]$Element)
     Initialize-Uia
     $e = if ($Element -is [System.Windows.Automation.AutomationElement]) { $Element } else { $Element.Element }
-    $r = $e.Current.BoundingRectangle
-    if ($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1) { return $false }
-    $pt = [System.Windows.Point]::new($r.X + $r.Width / 2, $r.Y + $r.Height / 2)
-    try { $hit = [System.Windows.Automation.AutomationElement]::FromPoint($pt) } catch { return $false }
-    $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
-    $target = $e.GetRuntimeId() -join '.'
-    for ($i = 0; $hit -and $i -lt 50; $i++) {
-        if (($hit.GetRuntimeId() -join '.') -eq $target) { return $true }
-        $hit = $walker.GetParent($hit)
+    $script:LastUiaHit = $null
+    $top = Get-UiaTopWindowHandle -Element $e
+    $raised = Set-WindowAbove -Hwnd $top
+    try {
+        if ($raised) { Start-Sleep -Milliseconds 300 }
+        $r = $e.Current.BoundingRectangle
+        if ($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1) { $script:LastUiaHit = 'no bounds'; return $false }
+        $pt = [System.Windows.Point]::new($r.X + $r.Width / 2, $r.Y + $r.Height / 2)
+        try { $hit = [System.Windows.Automation.AutomationElement]::FromPoint($pt) } catch { $script:LastUiaHit = "hit test failed: $($_.Exception.Message)"; return $false }
+        if ($hit) { $script:LastUiaHit = "$($hit.Current.ControlType.ProgrammaticName) '$($hit.Current.Name)' id '$($hit.Current.AutomationId)' pid $($hit.Current.ProcessId)" }
+        $walker = [System.Windows.Automation.TreeWalker]::RawViewWalker
+        $target = $e.GetRuntimeId() -join '.'
+        for ($i = 0; $hit -and $i -lt 50; $i++) {
+            if (($hit.GetRuntimeId() -join '.') -eq $target) { return $true }
+            $hit = $walker.GetParent($hit)
+        }
+        return $false
     }
-    return $false
+    finally { if ($raised) { [void](Set-WindowAbove -Hwnd $top -Above $false) } }
+}
+
+function Get-LastUiaHit { return $script:LastUiaHit }
+
+function Get-ScreenAreaHash {
+    # A hash of what the screen shows in a rectangle (screen pixels), to tell whether that area was redrawn.
+    # $null when it can't be captured.
+    param([Parameter(Mandatory)]$Rect, [int]$Margin = 2)
+    if (-not $Rect -or $Rect.IsEmpty -or $Rect.Width -lt 1 -or $Rect.Height -lt 1) { return $null }
+    Add-Type -AssemblyName System.Drawing
+    $x = [int][Math]::Floor($Rect.X) - $Margin; $y = [int][Math]::Floor($Rect.Y) - $Margin
+    $w = [int][Math]::Ceiling($Rect.Width) + 2 * $Margin; $h = [int][Math]::Ceiling($Rect.Height) + 2 * $Margin
+    try {
+        $bmp = [System.Drawing.Bitmap]::new($w, $h)
+        try {
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            try { $g.CopyFromScreen($x, $y, 0, 0, $bmp.Size) } finally { $g.Dispose() }
+            return Get-BitmapHash $bmp
+        }
+        finally { $bmp.Dispose() }
+    }
+    catch { return $null }
+}
+
+function Get-WindowAreaPrintHash {
+    # Like Get-ScreenAreaHash, but asks the window to render itself (PrintWindow, full content), so it doesn't
+    # depend on the Sandbox client drawing the screen. $null when it can't be captured.
+    param([Parameter(Mandatory)][IntPtr]$Hwnd, [Parameter(Mandatory)]$Rect)
+    if ($Hwnd -eq [IntPtr]::Zero -or -not $Rect -or $Rect.IsEmpty -or $Rect.Width -lt 1 -or $Rect.Height -lt 1) { return $null }
+    Add-Type -AssemblyName System.Drawing
+    if (-not ('BenchPrint' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class BenchPrint {
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdc, uint flags);
+}
+'@
+    }
+    $wr = [BenchPrint+RECT]::new()
+    if (-not [BenchPrint]::GetWindowRect($Hwnd, [ref]$wr)) { return $null }
+    $w = $wr.Right - $wr.Left; $h = $wr.Bottom - $wr.Top
+    if ($w -lt 1 -or $h -lt 1) { return $null }
+    try {
+        $bmp = [System.Drawing.Bitmap]::new($w, $h)
+        try {
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            try { $ok = [BenchPrint]::PrintWindow($Hwnd, $hdc, 2) } finally { $g.ReleaseHdc($hdc); $g.Dispose() }
+            if (-not $ok) { return $null }
+            $x = [Math]::Max(0, [int][Math]::Floor($Rect.X) - $wr.Left); $y = [Math]::Max(0, [int][Math]::Floor($Rect.Y) - $wr.Top)
+            $cw = [Math]::Min($w - $x, [int][Math]::Ceiling($Rect.Width)); $ch = [Math]::Min($h - $y, [int][Math]::Ceiling($Rect.Height))
+            if ($cw -lt 1 -or $ch -lt 1) { return $null }
+            $crop = $bmp.Clone([System.Drawing.Rectangle]::new($x, $y, $cw, $ch), [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+            try { return Get-BitmapHash $crop } finally { $crop.Dispose() }
+        }
+        finally { $bmp.Dispose() }
+    }
+    catch { return $null }
+}
+
+function Get-BitmapHash {
+    param([Parameter(Mandatory)][System.Drawing.Bitmap]$Bitmap)
+    $rect = [System.Drawing.Rectangle]::new(0, 0, $Bitmap.Width, $Bitmap.Height)
+    $data = $Bitmap.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        $bytes = [byte[]]::new([Math]::Abs($data.Stride) * $Bitmap.Height)
+        [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+        return [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes))
+    }
+    finally { $Bitmap.UnlockBits($data) }
 }
 
 #endregion

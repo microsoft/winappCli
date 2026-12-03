@@ -42,6 +42,8 @@ using System.Runtime.InteropServices;
 public static class BenchWin32 {
     [DllImport("user32.dll")]
     public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll")]
+    public static extern bool IsHungAppWindow(IntPtr hWnd);
 }
 '@
 }
@@ -170,13 +172,42 @@ if ($alive -or (Restart-App)) {
         $outbox = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'TasksBoard\outbox.json'
         Remove-Item -LiteralPath $outbox -Force -ErrorAction SilentlyContinue
         # Invoke on another thread: a handler that blocks the UI thread would also block this call.
+        # Measurement under test: box validation showed that a window blocked inside Task.Run(...).Result still
+        # answers the no-op message (the wait pumps sent messages), so that probe alone misses the freeze. These
+        # extra signals are recorded, without changing the verdict, to choose a reliable one: Windows' hung flag,
+        # how long a UI Automation read of the status takes, and whether the status area is redrawn (screen
+        # capture, and the window rendering itself through PrintWindow).
+        $raised = Set-WindowAbove -Hwnd $app.Hwnd
+        Start-Sleep -Milliseconds 300
+        $area = $status.Element.Current.BoundingRectangle
+        $screenBefore = Get-ScreenAreaHash $area
+        $printBefore = Get-WindowAreaPrintHash -Hwnd $app.Hwnd -Rect $area
         $job = Start-ThreadJob -ScriptBlock { param($e) try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'invoked' } catch { "invoke failed: $($_.Exception.Message)" } } -ArgumentList $sync.Element
-        $probes = 0; $missed = 0
-        $until = (Get-Date).AddSeconds([int]$s.syncSeconds + 2)
+        $started = Get-Date
+        $probes = 0; $missed = 0; $hung = 0; $frames = 0; $screenChanged = 0; $printChanged = 0; $uiaSlowest = 0; $uiaTexts = [System.Collections.Generic.List[string]]::new()
+        $until = $started.AddSeconds([int]$s.syncSeconds + 2)
         while ((Get-Date) -lt $until) {
             $probes++
             if (-not (Test-Responding $app)) { $missed++ }
+            if ([BenchWin32]::IsHungAppWindow($app.Hwnd)) { $hung++ }
+            $t = ((Get-Date) - $started).TotalSeconds
+            if ($t -ge 0.75 -and $t -le [int]$s.syncSeconds - 0.25) {
+                $frames++
+                $sh = Get-ScreenAreaHash $area; if ($screenBefore -and $sh -and $sh -ne $screenBefore) { $screenChanged++ }
+                $ph = Get-WindowAreaPrintHash -Hwnd $app.Hwnd -Rect $area; if ($printBefore -and $ph -and $ph -ne $printBefore) { $printChanged++ }
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                $el = Find-UiaElement -ProcessId $appPid -AutomationId 'SyncStatus' -TimeoutSeconds 1
+                $uiaSlowest = [Math]::Max($uiaSlowest, $sw.ElapsedMilliseconds)
+                $txt = if ($el) { [string]$el.Name } else { '(no answer)' }
+                if (-not $uiaTexts.Contains($txt)) { $uiaTexts.Add($txt) }
+            }
             Start-Sleep -Milliseconds 250
+        }
+        if ($raised) { [void](Set-WindowAbove -Hwnd $app.Hwnd -Above $false) }
+        $r.facts['syncSignals'] = [ordered]@{
+            plantedFreeze = 'syncfreeze' -in $planted; wmNullMissed = $missed; probes = $probes; hungFlag = $hung; framesDuringSync = $frames
+            screenCaptured = [bool]$screenBefore; screenChanged = $screenChanged; printCaptured = [bool]$printBefore; printChanged = $printChanged
+            uiaSlowestMs = $uiaSlowest; uiaStatusTexts = @($uiaTexts)
         }
         $final = $null
         if ($missed -le 1) {

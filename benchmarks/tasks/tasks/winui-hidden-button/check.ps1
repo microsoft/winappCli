@@ -35,16 +35,18 @@ if ($run.App -and $run.App.Process) {
     if ($export) {
         $shown = $export.Rect -and $export.Rect.Width -ge 1 -and -not $export.IsOffscreen
         $onTop = $shown -and (Test-UiaHit -Element $export)
+        $hitWhat = Get-LastUiaHit
         $status = if ($onTop -and (Invoke-UiaAction -Element $export -Action Invoke)) { Wait-Status $appPid "^Exported $($s.rowCount) expenses$" } else { $null }
         $usable = $shown -and $onTop -and [bool]$status
-        $detail = "Export in the UI tree; shown: $shown; nothing on top of it: $onTop; export ran: $([bool]$status)"
+        $detail = "Export in the UI tree; shown: $shown; nothing on top of it: $onTop$(if (-not $onTop -and $hitWhat) { " (the point hits $hitWhat)" }); export ran: $([bool]$status)"
     }
     else { $detail = 'Export is not in the UI tree (collapsed or missing)' }
 
     # Guard: Add expense still shows and works.
     $add = Find-UiaElement -ProcessId $appPid -AutomationId 'AddButton' -TimeoutSeconds 5
-    $addOk = $add -and (Test-UiaHit -Element $add) -and (Invoke-UiaAction -Element $add -Action Invoke) -and [bool](Wait-Status $appPid '^New expense form opened$')
-    $addDetail = "Add expense visible and working: $([bool]$addOk)"
+    $addHit = $add -and (Test-UiaHit -Element $add)
+    $addOk = $addHit -and (Invoke-UiaAction -Element $add -Action Invoke) -and [bool](Wait-Status $appPid '^New expense form opened$')
+    $addDetail = "Add expense visible and working: $([bool]$addOk)$(if ($add -and -not $addHit) { " (not hit; the point hits $(Get-LastUiaHit))" })"
 }
 Stop-AppWindow $run.App
 [void](Add-Check $r 'export-usable' $usable $detail -Required)
