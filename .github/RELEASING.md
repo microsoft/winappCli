@@ -62,7 +62,8 @@ The checklist issue lists each step. The rest of this page explains the tooling.
 
 - **Blog post (major and minor releases).** Choose the headline features, then open
   the post as a draft PR in this repo (`blog/v<VERSION>/post.md` for review, plus
-    `post.html` in the blog editor's format) so reviewers can comment line by line. Close the PR without merging once the post is published.
+  `post.html` in the blog editor's format) so reviewers can comment line by line.
+  Close the PR without merging once the post is published.
   Include demo videos or GIFs for key
   features, give every image rounded corners, and build the header image from
   [`skills/release/assets/blog-header.html`](skills/release/assets/blog-header.html).
