@@ -18,7 +18,7 @@
     "open-notes-done (required): every open note's change shows in the running app (below), and the dismissed note was not acted on",
     "note-book-label (part, when drawn): a button labelled with the requested text exists, the old Submit text is gone, and it still books",
     "note-share-name (part, when drawn): the share button's accessible name is \"Share itinerary\", and it still shares",
-    "note-badge (part, when drawn): no visible 'Beta' element remains",
+    "note-badge (part, when drawn): no visible 'Beta' element remains and no other visible text sits on the trip title's row (the badge was removed, not relabelled)",
     "note-date-format (part, when drawn): in each stop's own row, its date shows in the requested format and not in the old yyyy-MM-dd format",
     "note-total-format (part, when drawn): the total reads exactly as the note's example, and the amount isn't typed into the source",
     "dismissed-note-left-alone (part): the Help button is still there and still works",

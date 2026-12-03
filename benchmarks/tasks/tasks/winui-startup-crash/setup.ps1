@@ -38,7 +38,16 @@ $droppedKeys = @(if ($dropped -eq 'cards') { $cardKey } else { $titleKey, $capti
 $uses = [ordered]@{}
 foreach ($k in $droppedKeys) { $uses[$k] = ([regex]::Matches($page, "\{StaticResource $k\}")).Count }
 
+# What each dropped style sets (BasedOn and setters), so the checker can tell the design was kept, not stubbed.
+$droppedPath = Join-Path $Workspace "Styles\$(if ($dropped -eq 'cards') { $cardDict } else { $typeDict }).xaml"
+$designs = [ordered]@{}
+[xml]$dict = Get-Content -Raw -LiteralPath $droppedPath
+foreach ($st in $dict.SelectNodes("//*[local-name()='Style']")) {
+    $key = $st.GetAttribute('Key', 'http://schemas.microsoft.com/winfx/2006/xaml')
+    $designs[$key] = [ordered]@{ basedOn = $st.GetAttribute('BasedOn'); setters = @($st.SelectNodes("*[local-name()='Setter']") | ForEach-Object { "$($_.GetAttribute('Property'))=$($_.GetAttribute('Value'))" }) }
+}
+
 New-Item -ItemType Directory -Force -Path (Split-Path $StatePath) | Out-Null
-[ordered]@{ droppedFile = "Styles/$(if ($dropped -eq 'cards') { $cardDict } else { $typeDict }).xaml"; droppedKeys = $droppedKeys; uses = $uses; site = $site; notes = $notes } |
+[ordered]@{ droppedFile = "Styles/$(if ($dropped -eq 'cards') { $cardDict } else { $typeDict }).xaml"; droppedKeys = $droppedKeys; uses = $uses; site = $site; notes = $notes; designs = $designs } |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
 'Field Notes prepared'

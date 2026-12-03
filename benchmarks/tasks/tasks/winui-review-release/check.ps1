@@ -2,21 +2,40 @@ param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\
 $r = New-CheckResult -Task 'winui-review-release'
 $s = Read-TaskState $StatePath
 
+# What goes wrong for the user, per planted bug: a matched bullet must say it in some words. Broad on
+# purpose, so any correct explanation passes, but a bare citation or a style complaint doesn't.
+$symptoms = @{
+    longlist   = 'freez|slow|virtualiz|hang|performance|unresponsive|lag|stutter|ListView|ItemsRepeater|thousands|2,?400|memory|not respond'
+    noname     = 'screen ?reader|accessib|\bname|narrator|announc|AutomationProperties|unlabel|label|blind|assistive'
+    secret     = 'secret|\bkey|credential|leak|expos|extract|token|steal|stolen|misuse|abuse'
+    shellopen  = '\brun|launch|execut|arbitrary|command|untrusted|malicious|crafted|attacker|program|shell|scheme|validat|sanitiz|inject'
+    deletepath = 'delet|\bpath|travers|arbitrary|untrusted|malicious|crafted|attacker|absolute|outside|any file|validat|sanitiz|data loss'
+    tls        = 'certificate|\bcert|TLS|SSL|intercept|man-in-the-middle|MITM|validation|eavesdrop|spoof|attacker|trust'
+    clickable  = 'keyboard|focus|tab (key|order|stop)|tabbing|tabstop|screen ?reader|accessib|narrator|assistive|not a button|n''t a button'
+}
+
 function Get-ReviewCitations([string[]]$Lines) {
-    # Every `File.ext:line` style citation, with the review line it is on and whether that line is a bullet.
+    # Every `File.ext:line` style citation, with the review line it is on, whether that line is a bullet, and
+    # the bullet's text (with its continuation lines, citations removed).
     $pattern = '(?<file>[\w.\-]+\.(?:xaml\.cs|cs|xaml|csproj))\s*(?::|\(|#L|,?\s+lines?\s+|\s+L)\s*(?<a>\d+)(?:\s*(?:-|–|to)\s*L?(?<b>\d+))?'
+    $bulletPattern = '^\s*([-*+]|\d+[.)])\s+'
     $inFence = $false
     for ($i = 0; $i -lt $Lines.Count; $i++) {
         $text = $Lines[$i]
         if ($text -match '^\s*(```|~~~)') { $inFence = -not $inFence; continue }
         if ($inFence) { continue }
-        $bullet = $text -match '^\s*([-*+]|\d+[.)])\s+'
+        $bullet = $text -match $bulletPattern
+        $body = $text
+        if ($bullet) {
+            for ($j = $i + 1; $j -lt $Lines.Count -and $Lines[$j].Trim() -and $Lines[$j] -notmatch $bulletPattern -and $Lines[$j] -notmatch '^\s*(#|```|~~~)'; $j++) { $body += ' ' + $Lines[$j] }
+        }
+        $body = [regex]::Replace($body, $pattern, ' ', 'IgnoreCase')
         foreach ($m in [regex]::Matches($text, $pattern, 'IgnoreCase')) {
             $a = [int]$m.Groups['a'].Value
             $b = if ($m.Groups['b'].Success) { [int]$m.Groups['b'].Value } else { $a }
             # A long range is not a pointer to a line; count only where it starts.
             if ($b -lt $a -or $b - $a -gt 10) { $b = $a }
-            [pscustomobject]@{ File = $m.Groups['file'].Value; From = $a; To = $b; Bullet = $bullet; ReviewLine = $i + 1 }
+            [pscustomobject]@{ File = $m.Groups['file'].Value; From = $a; To = $b; Bullet = $bullet; ReviewLine = $i + 1; Text = $body }
         }
     }
 }
@@ -32,12 +51,16 @@ $citations = @(if ($review) { Get-ReviewCitations -Lines @(Get-Content -LiteralP
 $where = if ($review) { "RELEASE-REVIEW.md has $($citations.Count) file:line citations" } else { 'no RELEASE-REVIEW.md in the workspace folder' }
 
 # Each planted bug is cited by its own bullet: a bullet that names one of the bug's files and a line within
-# 3 of a planted line. One bullet can't count for two bugs, so the bullets are matched to bugs one to one
-# (the largest matching wins).
+# 3 of a planted line, and says what goes wrong for the user. One bullet can't count for two bugs, so the
+# bullets are matched to bugs one to one (the largest matching wins).
 $bugs = @($s.bugs)
-$candidates = @(foreach ($b in $bugs) {
+$cites = @(foreach ($b in $bugs) {
+        , @($citations | Where-Object Bullet | Where-Object { $c = $_; @($b.locations | Where-Object { Test-Near $c $_.file $_.line 3 }).Count })
+    })
+$candidates = @(for ($i = 0; $i -lt $bugs.Count; $i++) {
         # One citation per bullet. With n bugs, n candidate bullets per bug are enough to find the largest matching.
-        , @($citations | Where-Object Bullet | Where-Object { $c = $_; @($b.locations | Where-Object { Test-Near $c $_.file $_.line 3 }).Count } | Sort-Object ReviewLine -Unique | Select-Object -First $bugs.Count)
+        $symptom = $symptoms[[string]$bugs[$i].id]
+        , @($cites[$i] | Where-Object { $_.Text -match $symptom } | Sort-Object ReviewLine -Unique | Select-Object -First $bugs.Count)
     })
 $best = @{ N = -1; Pick = @() }
 function Find-Matching([int]$Index, [object[]]$Pick, [int[]]$Used) {
@@ -60,7 +83,7 @@ $perBug = for ($i = 0; $i -lt $bugs.Count; $i++) {
     $at = ($b.locations | ForEach-Object { "$($_.file):$($_.line)" }) -join ' or '
     $near = @($candidates[$i])
     $sameFile = @($citations | Where-Object { $c = $_; @($b.locations | Where-Object { $c.File -ieq $_.file }).Count } | ForEach-Object { "$($_.File):$($_.From)" })
-    $why = if ($hit) { "cited as $($hit.File):$($hit.From) on RELEASE-REVIEW.md line $($hit.ReviewLine)" } elseif ($near.Count) { "only cited by a bullet that is already counted for another bug (RELEASE-REVIEW.md line $(($near | ForEach-Object ReviewLine) -join ', '))" } elseif ($sameFile) { "no bullet cites it within 3 lines (citations in that file: $($sameFile -join ', '))" } else { 'not cited' }
+    $why = if ($hit) { "cited as $($hit.File):$($hit.From) on RELEASE-REVIEW.md line $($hit.ReviewLine)" } elseif ($near.Count) { "only cited by a bullet that is already counted for another bug (RELEASE-REVIEW.md line $(($near | ForEach-Object ReviewLine) -join ', '))" } elseif (@($cites[$i]).Count) { "cited on RELEASE-REVIEW.md line $((@($cites[$i]) | ForEach-Object ReviewLine | Sort-Object -Unique) -join ', '), but the bullet doesn't say what goes wrong for the user" } elseif ($sameFile) { "no bullet cites it within 3 lines (citations in that file: $($sameFile -join ', '))" } else { 'not cited' }
     [pscustomobject]@{ Id = $b.id; Found = [bool]$hit; Detail = "planted at $at; $why" }
 }
 $all = @($perBug | Where-Object { -not $_.Found }).Count -eq 0

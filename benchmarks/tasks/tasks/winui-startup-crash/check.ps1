@@ -29,15 +29,27 @@ if ($run.App -and $run.App.Process) {
 Stop-AppWindow $run.App
 [void](Add-Check $r 'starts' $started $detail -Required)
 
-# Guard: the page keeps the styles it was designed with. Deleting the style references would also stop the crash.
-$xaml = (@(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Filter '*.xaml' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
-            ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n") -replace '(?s)<!--.*?-->', ''
+# Guard: the page keeps the styles it was designed with. Deleting the style references, or defining an empty style
+# under the missing key, would also stop the crash. A style with the key must still set what the original set.
+$files = @(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Filter '*.xaml' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })
+$xaml = (@($files | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n") -replace '(?s)<!--.*?-->', ''
+$styles = foreach ($f in $files) {
+    try { [xml]$doc = Get-Content -Raw -LiteralPath $f.FullName } catch { continue }
+    foreach ($st in $doc.SelectNodes("//*[local-name()='Style']")) {
+        [pscustomobject]@{
+            Key     = $st.GetAttribute('Key', 'http://schemas.microsoft.com/winfx/2006/xaml')
+            BasedOn = $st.GetAttribute('BasedOn')
+            Setters = @($st.SelectNodes("*[local-name()='Setter']") | ForEach-Object { "$($_.GetAttribute('Property'))=$($_.GetAttribute('Value'))" })
+        }
+    }
+}
 $lost = foreach ($k in @($s.droppedKeys)) {
     $used = [regex]::IsMatch($xaml, "\{(StaticResource|ThemeResource)\s+$k\}")
-    $defined = [regex]::IsMatch($xaml, "x:Key=`"$k`"")
-    if (-not ($used -and $defined)) { "$k (used: $used, defined: $defined)" }
+    $want = $s.designs.$k
+    $same = @($styles | Where-Object { $st = $_; $st.Key -eq $k -and $st.BasedOn -eq $want.basedOn -and -not @(@($want.setters) | Where-Object { $_ -notin $st.Setters }) })
+    if (-not ($used -and $same)) { "$k (used: $used, defined with its original look: $([bool]$same))" }
 }
-[void](Add-Check $r 'design-kept' (-not $lost) ($(if ($lost) { "styles no longer applied: $($lost -join ', ')" } else { "the page still uses $(@($s.droppedKeys) -join ', ')" })) -Guard)
+[void](Add-Check $r 'design-kept' (-not $lost) ($(if ($lost) { "styles no longer applied as designed: $($lost -join ', ')" } else { "the page still uses $(@($s.droppedKeys) -join ', ') with their original look" })) -Guard)
 
 $r.facts.droppedFile = $s.droppedFile
 Complete-CheckResult -Result $r -OutFile $OutFile

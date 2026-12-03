@@ -53,7 +53,8 @@ while (-not $found) {
         if ($searchHits.Count -ge 3 -and $searchHits.Count -le 20 -and $caseSensitive -ne $searchHits.Count -and $anyWord -ne $searchHits.Count) { $found = $true; break }
     }
 }
-$deepIndex = Get-Random -Minimum ([Math]::Max($cap + 20, $n - 30)) -Maximum $n
+# The part near the end is not in the search results, so a list still filtered after clearing the search lacks it.
+do { $deepIndex = Get-Random -Minimum ([Math]::Max($cap + 20, $n - 30)) -Maximum $n } while ($parts[$deepIndex] -in $searchHits)
 $deep = $parts[$deepIndex]
 $example = $searchHits[0]
 $countAll = "$n results"
@@ -90,7 +91,7 @@ Type ``$query`` in the search box. The count reads ``$countSearch``. The list sh
 
 ## 3. Clearing the search
 
-Clear the search box. The count reads ``$countAll`` again and the whole catalog is back.
+Clear the search box. The count reads ``$countAll`` again, and the list again holds every part, not only the search results: ``$deep`` is back near the end of the list.
 "@
 Set-Content -LiteralPath (Join-Path $docs 'acceptance.md') -Value ($acceptance -replace "`r?`n", "`r`n") -Encoding utf8NoBOM
 

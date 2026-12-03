@@ -54,7 +54,13 @@ Stop-AppWindow $run.App
 $xaml = (@(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Filter '*.xaml' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
             ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n")
 $drop = $xaml -match 'AllowDrop="True"' -and $xaml -match '\bDrop="\w+"' -and $xaml -notmatch '<[^>]*AllowDrop="True"[^>]*IsHitTestVisible="False"|<[^>]*IsHitTestVisible="False"[^>]*AllowDrop="True"'
-[void](Add-Check $r 'drop-target-kept' $drop "a drop target with AllowDrop and a Drop handler is still in the XAML: $drop" -Guard)
+# Turning the drop target off from code also stops receipt drops, even though the XAML still declares it.
+$code = (@(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Filter '*.cs' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
+            ForEach-Object { Get-CSharpCode $_.FullName }) -join "`n")
+$offInCode = [regex]::Matches($code, '(?i)\b(\w+)\s*\.\s*(IsHitTestVisible|AllowDrop)\s*=\s*false\b|\b(\w+)\s*\.\s*Visibility\s*=\s*Visibility\.Collapsed') |
+    Where-Object { ($_.Groups[1].Value + $_.Groups[3].Value) -match '(?i)drop' }
+$drop = $drop -and -not @($offInCode)
+[void](Add-Check $r 'drop-target-kept' $drop "a drop target with AllowDrop and a Drop handler is still in the XAML, and no code turns its hit testing, drops or visibility off: $drop$(if (@($offInCode)) { " (code: $(@($offInCode | ForEach-Object Value) -join '; '))" })" -Guard)
 # The wide layout still starts at a real window width (a threshold of 1 would make the narrow layout unreachable).
 $widths = @([regex]::Matches($xaml, '<AdaptiveTrigger\s+MinWindowWidth="(\d+)"') | ForEach-Object { [int]$_.Groups[1].Value })
 $narrow = $xaml -match 'Value="Collapsed"' -and @($widths | Where-Object { $_ -ge 320 -and $_ -le 1200 }).Count -gt 0

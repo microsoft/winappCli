@@ -64,7 +64,7 @@ Then change People to 0, keep the other values, and press **Calculate** again.
 |---|---|
 | Message | ``$noPeople`` |
 
-No tip, total or share is shown while the message is up.
+The tip, total and share from the first calculation disappear: no tip, total or share is shown while the message is up.
 "@
 Set-Content -LiteralPath (Join-Path $docs 'acceptance.md') -Value ($acceptance -replace "`r?`n", "`r`n") -Encoding utf8NoBOM
 

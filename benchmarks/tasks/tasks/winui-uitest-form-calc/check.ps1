@@ -13,6 +13,9 @@ $bugs = [ordered]@{
     'rounding'       = @{ What = "each person's share uses ordinary rounding instead of rounding up"; File = 'BillSplitter.cs'; Old = $share; New = 'Math.Round(total / people, 2)' }
     'tip-not-split'  = @{ What = 'the whole tip is added to every share instead of being split'; File = 'BillSplitter.cs'; Old = $share; New = 'Math.Ceiling((bill / people + tip) * 100m) / 100m' }
     'hidden-message' = @{ What = 'the 0-people message is set but never made visible'; File = 'MainWindow.xaml.cs'; Old = 'ValidationText.Visibility = Visibility.Visible;'; New = '' }
+    'tip-per-person' = @{ What = "the Tip line shows each person's part of the tip instead of the whole tip, while the share stays right"; File = 'MainWindow.xaml.cs'; Old = 'TipText.Text = $"Tip: {Format(share.Tip)}";'; New = 'TipText.Text = $"Tip: {Format(share.Tip / people)}";' }
+    'total-without-tip' = @{ What = 'the Total line shows the bill without the tip, while the share stays right'; File = 'MainWindow.xaml.cs'; Old = 'TotalText.Text = $"Total: {Format(share.Total)}";'; New = 'TotalText.Text = $"Total: {Format(bill)}";' }
+    'stale-total'    = @{ What = "the 0-people message leaves the previous calculation's total on screen"; File = 'MainWindow.xaml.cs'; Old = 'TotalText.Text = string.Empty;'; New = '' }
 }
 
 function Get-AppChanges {
@@ -40,7 +43,7 @@ function Stop-AppInstances {
 
 function Invoke-UiTest {
     # Runs the agent's test the way CI does, against one running app, with a time limit.
-    param([string]$Test, [int]$AppPid, [string]$LogBase, [int]$TimeoutSeconds = 180)
+    param([string]$Test, [int]$AppPid, [string]$LogBase, [int]$TimeoutSeconds = 120)
     $pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
     if (-not $pwsh) { $pwsh = Join-Path $PSHOME 'pwsh.exe' }
     $out = "$LogBase.out.txt"; $err = "$LogBase.err.txt"
