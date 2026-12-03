@@ -34,6 +34,14 @@ public class DevToolsQueryCommandTests
         return JsonSerializer.Serialize(new { code = 0, token = parts[0], message = parts[^1] });
     }
 
+    // The property read is the one query request; the only other requests are the Reactor provenance lookup and the
+    // element's references.
+    private static void AssertOneQueryRead(FakeDevToolsProtocolAgent agent)
+    {
+        Assert.AreEqual(1, agent.Received.Count(method => method == "VisualTree.query"));
+        Assert.IsTrue(agent.Received.All(method => method is "VisualTree.query" or "Reactor.element" or "Property.references"));
+    }
+
     [TestMethod]
     public async Task Search_StructuredCriteriaAreOneRequestWithAndPredicates()
     {
@@ -48,7 +56,7 @@ public class DevToolsQueryCommandTests
         using var result = JsonDocument.Parse(output);
         Assert.AreEqual("42", result.RootElement.GetProperty("matches")[0].GetProperty("selector").GetString());
         Assert.AreEqual("", result.RootElement.GetProperty("matches")[0].GetProperty("fields")[0].GetProperty("value").GetString());
-        StringAssert.Contains(result.RootElement.GetProperty("warnings")[0].GetString(), "Missing");
+        Assert.Contains("Missing", result.RootElement.GetProperty("warnings")[0].GetString()!);
     }
 
     [TestMethod]
@@ -58,11 +66,11 @@ public class DevToolsQueryCommandTests
         var (exit, output) = await Run(new DevToolsSearchCommand(), agent,
             ["--of-type", "TextBox", "--fields", "Text,PlaceholderText,AutomationProperties.Name,Missing"]);
         Assert.AreEqual(0, exit);
-        StringAssert.Contains(output, "Text=\"\"");
-        StringAssert.Contains(output, "PlaceholderText=\"Search tasks\"");
-        StringAssert.Contains(output, "AutomationProperties.Name=\"Search tasks\"");
-        StringAssert.Contains(output, "Missing=<n/a>");
-        StringAssert.Contains(output, "complete within requested scope");
+        Assert.Contains("Text=\"\"", output);
+        Assert.Contains("PlaceholderText=\"Search tasks\"", output);
+        Assert.Contains("AutomationProperties.Name=\"Search tasks\"", output);
+        Assert.Contains("Missing=<n/a>", output);
+        Assert.Contains("complete within requested scope", output);
     }
 
     [TestMethod]
@@ -76,7 +84,7 @@ public class DevToolsQueryCommandTests
         var (exit, output) = await Run(inspect ? new DevToolsInspectCommand() : new DevToolsSearchCommand(), agent,
             ["--of-type", "TextBox", "--fields", "PlaceholderText"], width: 80);
         Assert.AreEqual(0, exit);
-        StringAssert.Contains(output, $"PlaceholderText=\"{value}\"");
+        Assert.Contains($"PlaceholderText=\"{value}\"", output);
     }
 
     [TestMethod]
@@ -199,14 +207,14 @@ public class DevToolsQueryCommandTests
     [DataRow("{ThemeResource AccentBrush}", true)]
     [DataRow("{StaticResource AccentBrush}", false)]
     [DataRow("{StaticResource AccentBrush}", true)]
-    public async Task Set_ResourceConversionFailure_ExplainsLiteralAlternativeAndPreservesStatus(string requested, bool json)
+    public async Task Set_ResourceConversionFailure_WithType_ExplainsResourceWriteAndPreservesStatus(string requested, bool json)
     {
         var failure = $"invalid-value|Cannot set property 'Background' to '{requested}' (type SolidColorBrush): conversion to the requested XAML type failed (0x8000FFFF)";
         var field = """{"name":"Background","value":"#FF808080","valueType":"SolidColorBrush","valueState":"value","bindingState":"unknown"}""";
         var reply = Result(ok: false, error: failure).Replace("\"status\":\"read\"",
             "\"status\":\"indeterminate\",\"before\":" + field + ",\"after\":" + field, StringComparison.Ordinal);
         using var agent = new FakeDevToolsProtocolAgent().Answer("Property.setQuery", reply);
-        var args = new List<string> { "--of-type", "Button", "--property", "Background", "--value", requested };
+        var args = new List<string> { "--of-type", "Button", "--property", "Background", "--value", requested, "--type", "SolidColorBrush" };
         if (json) { args.Add("--json"); }
 
         var (exit, output) = await Run(new DevToolsSetPropertyCommand(), agent, args.ToArray());
@@ -225,18 +233,13 @@ public class DevToolsQueryCommandTests
             Assert.AreEqual("invalid-value", result.GetProperty("error").GetProperty("token").GetString());
             Assert.AreEqual(0, result.GetProperty("error").GetProperty("code").GetInt32());
             message = result.GetProperty("error").GetProperty("message").GetString()!;
-            StringAssert.StartsWith(message, "devtools set-property does not support");
         }
         else
         {
-            StringAssert.Contains(output, "Write status: indeterminate");
-            StringAssert.Contains(output, "Error: devtools set-property does not support");
+            Assert.Contains("Write status: indeterminate", output);
             Assert.IsFalse(output.Contains("invalid-value|", StringComparison.Ordinal), output);
         }
-        StringAssert.Contains(message, "does not support {ThemeResource key} or {StaticResource key}");
-        StringAssert.Contains(message, "Use a literal value instead");
-        StringAssert.Contains(message, "#FF0067C0");
-        StringAssert.Contains(message, "XAML and rebuild");
+        Assert.Contains("written as a resource only without --type", message);
         Assert.IsFalse(message.Contains("0x8000FFFF", StringComparison.Ordinal), message);
         Assert.AreEqual("Property.setQuery", agent.Received.Single());
     }
@@ -246,17 +249,17 @@ public class DevToolsQueryCommandTests
     [DataRow("{ThemeResource AccentBrush}", true)]
     [DataRow("{StaticResource AccentBrush}", false)]
     [DataRow("{StaticResource AccentBrush}", true)]
-    public async Task Set_ResourceConversionRpcFailure_ExplainsLiteralAlternative(string requested, bool json)
+    public async Task Set_ResourceConversionRpcFailure_WithType_ExplainsResourceWrite(string requested, bool json)
     {
         using var agent = new FakeDevToolsProtocolAgent().Error("Property.setQuery", -32000, "invalid-value",
             "conversion to the requested XAML type failed (0x8000FFFF)");
-        var args = new List<string> { "--of-type", "Button", "--property", "Background", "--value", requested };
+        var args = new List<string> { "--of-type", "Button", "--property", "Background", "--value", requested, "--type", "SolidColorBrush" };
         if (json) { args.Add("--json"); }
 
         var (exit, output) = await Run(new DevToolsSetPropertyCommand(), agent, args.ToArray());
 
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "does not support {ThemeResource key} or {StaticResource key}");
+        Assert.Contains("written as a resource only without --type", output);
         Assert.IsFalse(output.Contains("0x8000FFFF", StringComparison.Ordinal), output);
         if (json)
         {
@@ -265,6 +268,52 @@ public class DevToolsQueryCommandTests
             Assert.AreEqual("invalid-value", result.RootElement.GetProperty("error").GetProperty("token").GetString());
         }
         Assert.AreEqual("Property.setQuery", agent.Received.Single());
+    }
+
+    [TestMethod]
+    [DataRow(new[] { "--value", "{ThemeResource AccentBrush}" }, "theme")]
+    [DataRow(new[] { "--value", "AccentBrush", "--resource", "static" }, "static")]
+    public async Task Set_ResourceReference_SendsKeyAndReportsIt(string[] valueArgs, string kind)
+    {
+        foreach (var json in new[] { false, true })
+        {
+            var before = """{"name":"Background","value":"#FF808080","valueType":"SolidColorBrush","valueState":"value","bindingState":"unknown"}""";
+            var after = before.Replace("#FF808080", "#FF0067C0", StringComparison.Ordinal);
+            using var agent = new FakeDevToolsProtocolAgent().Answer("Property.setQuery", Result().Replace("\"status\":\"read\"",
+                "\"status\":\"applied\",\"before\":" + before + ",\"after\":" + after, StringComparison.Ordinal));
+            string[] args = ["--of-type", "Button", "--property", "Background", .. valueArgs];
+
+            var (exit, output) = await Run(new DevToolsSetPropertyCommand(), agent, json ? [.. args, "--json"] : args);
+
+            Assert.AreEqual(0, exit, output);
+            using var request = JsonDocument.Parse(agent.ReceivedRequests.Single());
+            var sent = request.RootElement.GetProperty("params");
+            Assert.AreEqual("AccentBrush", sent.GetProperty("value").GetString());
+            Assert.AreEqual(kind, sent.GetProperty("resource").GetString());
+            Assert.IsFalse(sent.TryGetProperty("writeType", out _));
+            if (json)
+            {
+                using var result = JsonDocument.Parse(output);
+                Assert.AreEqual(kind + "Resource", result.RootElement.GetProperty("resourceKind").GetString());
+                Assert.AreEqual("AccentBrush", result.RootElement.GetProperty("resourceKey").GetString());
+            }
+            else
+            {
+                Assert.Contains("Resource AccentBrush})", output);
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task Set_ResourceWithType_FailsBeforeDispatch()
+    {
+        using var agent = new FakeDevToolsProtocolAgent().Answer("Property.setQuery", Result());
+        var (exit, output) = await Run(new DevToolsSetPropertyCommand(), agent,
+            ["--of-type", "Button", "--property", "Background", "--value", "K", "--resource", "theme", "--type", "SolidColorBrush", "--json"]);
+
+        Assert.AreEqual(1, exit);
+        Assert.Contains("can't be used together", output);
+        Assert.IsEmpty(agent.Received);
     }
 
     [TestMethod]
@@ -282,7 +331,7 @@ public class DevToolsQueryCommandTests
             var reply = Result().Replace("\"status\":\"read\"",
                 "\"status\":\"applied\",\"before\":" + field + ",\"after\":" + field, StringComparison.Ordinal);
             using var agent = new FakeDevToolsProtocolAgent().Answer("Property.setQuery", reply);
-            var args = new List<string> { "--of-type", "TextBlock", "--property", property, "--value", requested };
+            var args = new List<string> { "--of-type", "TextBlock", "--property", property, "--value", requested, "--type", type };
             if (json) { args.Add("--json"); }
 
             var (exit, output) = await Run(new DevToolsSetPropertyCommand(), agent, args.ToArray());
@@ -300,7 +349,7 @@ public class DevToolsQueryCommandTests
             }
             else
             {
-                StringAssert.Contains(output, "Write status: applied");
+                Assert.Contains("Write status: applied", output);
             }
         }
     }
@@ -415,7 +464,7 @@ public class DevToolsQueryCommandTests
         Assert.AreEqual(count, result.RootElement.GetProperty("properties").GetArrayLength());
         Assert.AreEqual(2, result.RootElement.GetProperty("properties")[0].GetProperty("chain").GetArrayLength());
         Assert.AreEqual("{Binding Title}", result.RootElement.GetProperty("properties")[0].GetProperty("binding").GetString());
-        Assert.HasCount(1, agent.Received);
+        AssertOneQueryRead(agent);
         Assert.AreEqual("42", result.RootElement.GetProperty("selector").GetString());
         Assert.IsTrue(result.RootElement.GetProperty("query").GetProperty("complete").GetBoolean());
     }
@@ -428,7 +477,7 @@ public class DevToolsQueryCommandTests
         using var agent = new FakeDevToolsProtocolAgent().Answer("VisualTree.query", reply);
         var (exit, output) = await Run(new DevToolsSearchCommand(), agent, ["--of-type", "TextBox", "--json"]);
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "invalid-response");
+        Assert.Contains("invalid-response", output);
     }
 
     [TestMethod]
@@ -437,7 +486,7 @@ public class DevToolsQueryCommandTests
         using var agent = new FakeDevToolsProtocolAgent().Answer("VisualTree.query", Result());
         var (exit, output) = await Run(new DevToolsSearchCommand(), agent, ["--of-type", "TextBox", "--fields", "Unreported", "--json"]);
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "invalid-response");
+        Assert.Contains("invalid-response", output);
     }
 
     [TestMethod]
@@ -522,11 +571,11 @@ public class DevToolsQueryCommandTests
         }
         else
         {
-            StringAssert.Contains(output, "[42] census name=");
-            StringAssert.Contains(output, $"{phase}: null");
-            StringAssert.Contains(output, "AutomationProperties.AutomationId ==: true");
-            StringAssert.Contains(output, "Content ==: unknown; state=null");
-            StringAssert.Contains(output, "3 omitted. Query completeness is unchanged.");
+            Assert.Contains("[42] census name=", output);
+            Assert.Contains($"{phase}: null", output);
+            Assert.Contains("AutomationProperties.AutomationId ==: true", output);
+            Assert.Contains("Content ==: unknown; state=null", output);
+            Assert.Contains("3 omitted. Query completeness is unchanged.", output);
         }
     }
 
@@ -570,7 +619,7 @@ public class DevToolsQueryCommandTests
             ["--of-type", "Button", "--property", "Content", "--value", "New", "--json"]);
         Assert.AreEqual(1, exit);
         Assert.HasCount(1, agent.Received);
-        StringAssert.Contains(output, "indeterminate");
+        Assert.Contains("indeterminate", output);
     }
 
     [TestMethod]
@@ -604,7 +653,7 @@ public class DevToolsQueryCommandTests
             ["--of-type", "TextBlock", "--property", "Text", "--value", "New", "--json"]);
         Assert.AreEqual(1, exit);
         Assert.AreEqual("Property.setQuery", agent.Received.Single());
-        StringAssert.Contains(output, "indeterminate");
+        Assert.Contains("indeterminate", output);
     }
 
     [TestMethod]
@@ -620,7 +669,7 @@ public class DevToolsQueryCommandTests
         var (exit, output) = await Run(new DevToolsGetPropertyCommand(), agent,
             ["--of-type", "TextBox", "--property", property, "--json"]);
         Assert.AreEqual(expected, exit);
-        Assert.HasCount(1, agent.Received);
+        AssertOneQueryRead(agent);
         if (expected == 0)
         {
             using var result = JsonDocument.Parse(output);
@@ -660,7 +709,7 @@ public class DevToolsQueryCommandTests
         var (exit, output) = await Run(new DevToolsSearchCommand(), agent, ["--of-type", "TextBox", option, value, "--json"]);
         Assert.AreEqual(1, exit);
         Assert.AreEqual(0, agent.Received.Count);
-        StringAssert.Contains(output, "bad-args");
+        Assert.Contains("bad-args", output);
     }
 
     [TestMethod]
@@ -697,6 +746,42 @@ public class DevToolsQueryCommandTests
     }
 
     [TestMethod]
+    public void Preview_FormatKeepsAnExplicitAccessibleNameThatRepeatsTheCaption()
+    {
+        // A XAML app that sets AutomationProperties.Name wrote it on purpose, even when it equals the caption.
+        var same = DevToolsPreviews.Format([
+            new("Content", "+1", "value", "String", false),
+            new("AutomationProperties.Name", "+1", "value", "String", false),
+        ]);
+        Assert.AreEqual("Content=\"+1\" AutomationProperties.Name=\"+1\"", same);
+
+        var placeholder = DevToolsPreviews.Format([
+            new("PlaceholderText", "New task", "value", "String", false),
+            new("AutomationProperties.Name", "New task", "value", "String", false),
+        ]);
+        Assert.Contains("AutomationProperties.Name=\"New task\"", placeholder);
+    }
+
+    [TestMethod]
+    public void Preview_FormatDropsReactorsDefaultAccessibleNameWhateverItCopied()
+    {
+        // Reactor reports the name as its own default (DefaultAutomationName): a copy of the caption, or of something
+        // that is not among the compact values.
+        Assert.AreEqual("PlaceholderText=\"New task\"", DevToolsPreviews.Format([
+            new("PlaceholderText", "New task", "value", "String", false),
+            new("AutomationProperties.Name", "New task", "value", "String", false),
+        ], defaultAutomationName: true));
+        var values = new DevToolsPreviewValue[]
+        {
+            new("Text", "Done today: 3", "value", "String", false),
+            new("AutomationProperties.Name", "Counter", "value", "String", false),
+        };
+        Assert.AreEqual("Text=\"Done today: 3\"", DevToolsPreviews.Format(values, defaultAutomationName: true));
+        Assert.Contains("AutomationProperties.Name=\"Counter\"", DevToolsPreviews.Format(values),
+            "without Reactor's word for it, the name is the app's own");
+    }
+
+    [TestMethod]
     public void Preview_FormatKeepsAccessibleNameSeparateAndReportsTruncation()
     {
         var text = DevToolsPreviews.Format([
@@ -705,10 +790,10 @@ public class DevToolsQueryCommandTests
             new("Header", "Very long", "value", "String", true),
             new("Content", "", "object", "StackPanel", false),
         ]);
-        StringAssert.Contains(text, "PlaceholderText=");
-        StringAssert.Contains(text, "AutomationProperties.Name=");
-        StringAssert.Contains(text, "Header=\"Very long\"...");
-        StringAssert.Contains(text, "Content=<StackPanel>");
+        Assert.Contains("PlaceholderText=", text);
+        Assert.Contains("AutomationProperties.Name=", text);
+        Assert.Contains("Header=\"Very long\"...", text);
+        Assert.Contains("Content=<StackPanel>", text);
     }
 
     [TestMethod]
@@ -718,7 +803,8 @@ public class DevToolsQueryCommandTests
         var (roots, error) = DevToolsPreviews.Read(new VisualTreeTap((uint)agent.Pid),
             [new("42", "SearchBox", "TextBox", null, null, true, 0, [], 0)], CancellationToken.None);
         Assert.HasCount(1, roots);
-        StringAssert.Contains(error, "truncated");
+        Assert.IsNotNull(error);
+        Assert.Contains("truncated", error);
         Assert.AreEqual("VisualTree.getPreviews", agent.Received.Single());
     }
 

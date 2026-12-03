@@ -253,7 +253,8 @@ internal sealed class WindowsSandboxBackend(
         if (lease.IsWarm && !reconnectAlreadyFailed &&
             await TryReconnectAsync(lease, remember: true, cancellationToken).ConfigureAwait(false) is { } reused)
         {
-            return reused;
+            return await ShowToUserAfterHandshakeAsync(reused, lease.InstanceId, options, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         // Recheck after a failed reconnect before preparing the caller's exact instance.
@@ -419,12 +420,18 @@ internal sealed class WindowsSandboxBackend(
         // handshake it was created for.
         TryClearResultFolder(bootstrap.HostResult);
 
-        return new TargetConnection(lease.Epoch, transport, lease.IsWarm);
+        // A repaired or adopted Sandbox can still be viewed only from a desktop the user cannot
+        // see. Checked last, after the privileged steps, for the reason measured above: a viewer
+        // that takes over the session mid-bootstrap slows those steps down.
+        return await ShowToUserAfterHandshakeAsync(
+            new TargetConnection(lease.Epoch, transport, lease.IsWarm), lease.InstanceId, options, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
-    public async Task<TargetConnection?> TryReconnectAsync(CancellationToken cancellationToken)
+    public async Task<TargetConnection?> TryReconnectAsync(EnsureTargetOptions options, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
 
         var expectation = lifecycle.CurrentExpectation();
@@ -467,6 +474,8 @@ internal sealed class WindowsSandboxBackend(
         if (connection is not null)
         {
             _instanceId = instanceId;
+            return await ShowToUserAfterHandshakeAsync(connection, instanceId, options, cancellationToken)
+                .ConfigureAwait(false);
         }
         else
         {
@@ -1202,18 +1211,25 @@ internal sealed class WindowsSandboxBackend(
     /// </para>
     /// <para>
     /// The rule is scoped to the agent program <em>and</em> the single port it was told to use, so
-    /// nothing else in the guest gains inbound reachability. The rule has a per-generation name.
-    /// An exact program-filter query also finds older unnamed rules and consent-dialog block
-    /// rules, so repair replaces the previous port without querying every rule in the guest.
+    /// nothing else in the guest gains inbound reachability. The rule's display name is per
+    /// generation. Deleting by exact program also removes consent-dialog block rules and an
+    /// earlier attempt's rule, so repair replaces the previous port without listing every rule.
     /// The generation's named rule is also replaced when a rebuilt bundle has a different path.
+    /// </para>
+    /// <para>
+    /// <c>netsh</c> rather than the NetSecurity cmdlets: starting PowerShell and loading that
+    /// module in a guest that is still booting took about 7 s of every cold start, while the
+    /// same three <c>netsh</c> calls take under a second. <c>netsh</c> writes the local
+    /// persistent store, not the in-memory one, so the rule would survive a guest restart; it is
+    /// still scoped to this payload's program and port, and the Sandbox discards it on exit.
+    /// It cannot remove in-memory rules that earlier winapp versions created, but those name an
+    /// earlier payload's program path, so they never authorise this agent.
     /// </para>
     /// <para>
     /// Both the program path and rule name are per generation, so this cannot remove a rule
     /// belonging to a different generation — including one created by a second winapp whose
     /// state root was redirected, which under the old fixed path would have had its live agent's
-    /// rule deleted underneath it. A rule left behind by a generation that is gone names a program
-    /// path that no longer exists, lives only in the volatile <c>ActiveStore</c>, and disappears
-    /// with the Sandbox, so it authorises nothing.
+    /// rule deleted underneath it.
     /// </para>
     /// </remarks>
     private async Task AllowGuestAgentConnectionAsync(
@@ -1238,20 +1254,15 @@ internal sealed class WindowsSandboxBackend(
         var portText = port.ToString(CultureInfo.InvariantCulture);
         var agentPath = $@"{guestBootstrapPath}\{GuestAgentCommandNames.BinaryName}";
         var ruleName = $"WinApp-Sandbox-Agent-{EpochToken(epoch)}";
+        // cmd.exe returns the exit code of the last command, so only a failed `add` fails the step.
+        // A `delete` that matches nothing exits 1 and is expected on a fresh guest.
+        const string Firewall = "netsh advfirewall firewall";
         var command =
-            @"powershell.exe -NoProfile -NonInteractive -Command " +
-            $@"""$agent='{agentPath}'; $rule='{ruleName}'; " +
-            @"$existing=Get-NetFirewallApplicationFilter -Program $agent -PolicyStore ActiveStore -ErrorAction SilentlyContinue | " +
-            @"Get-NetFirewallRule -ErrorAction Stop; " +
-            @"foreach ($existingRule in $existing) { " +
-            @"Remove-NetFirewallRule -Name $existingRule.Name -PolicyStore ActiveStore -ErrorAction SilentlyContinue; " +
-            @"Remove-NetFirewallRule -Name $existingRule.Name -PolicyStore PersistentStore -ErrorAction SilentlyContinue }; " +
+            $@"cmd.exe /d /c {Firewall} delete rule name=all program=""{agentPath}"" " +
             // A rebuilt payload has a new immutable path within the same generation.
-            @"Remove-NetFirewallRule -Name $rule -PolicyStore ActiveStore -ErrorAction SilentlyContinue; " +
-            @"Remove-NetFirewallRule -Name $rule -PolicyStore PersistentStore -ErrorAction SilentlyContinue; " +
-            $@"New-NetFirewallRule -Name $rule -DisplayName 'WinApp Sandbox Agent {portText}' " +
-            $@"-Direction Inbound -Action Allow -Protocol TCP -LocalPort {portText} -Program $agent " +
-            @"-Profile Any -EdgeTraversalPolicy Allow -PolicyStore ActiveStore -ErrorAction Stop | Out-Null""";
+            $@"& {Firewall} delete rule name=""{ruleName}"" " +
+            $@"& {Firewall} add rule name=""{ruleName}"" dir=in action=allow protocol=TCP " +
+            $@"localport={portText} program=""{agentPath}"" profile=any edge=yes enable=yes";
 
         var exitCode = await cli.ExecuteAsync(
             instanceId,
@@ -1309,6 +1320,81 @@ internal sealed class WindowsSandboxBackend(
     /// No other failure is retried: once a command can be dispatched, its result is authoritative
     /// and repeating it could duplicate a side effect.
     /// </remarks>
+    /// <summary>
+    /// For an interactive command, opens a window on the user's desktop once the handshake has
+    /// proved the Sandbox is running.
+    /// </summary>
+    /// <remarks>
+    /// After the handshake, never before: a state record can name a Sandbox that has since ended,
+    /// and connecting to it leaves an error window on the user's screen. The guest needs a few
+    /// seconds to move its input desktop to the new window; the caller polls for that.
+    /// </remarks>
+    private async Task<TargetConnection> ShowToUserAfterHandshakeAsync(
+        TargetConnection connection,
+        string instanceId,
+        EnsureTargetOptions options,
+        CancellationToken cancellationToken)
+    {
+        if (!options.RequireInteractiveDesktop)
+        {
+            return connection;
+        }
+
+        try
+        {
+            var opened = await ShowToUserAsync(instanceId, cancellationToken).ConfigureAwait(false);
+            return connection with { ClientConnected = opened };
+        }
+        catch
+        {
+            await connection.Transport.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Opens a Sandbox window on the user's desktop when a running Sandbox has none there.
+    /// </summary>
+    /// <returns>True when a window was opened.</returns>
+    /// <remarks>
+    /// <para>
+    /// The guest only reports whether <em>some</em> viewer is attached. A viewer on a desktop the
+    /// user cannot see, such as the private desktop an agent tool runs each command on, keeps the
+    /// guest session alive. Trusting the guest alone would let winapp launch an app into a Sandbox
+    /// nobody can see and report it as started. Only one viewer is live at a time, so the new
+    /// window takes the session over and the hidden one shows a lost-connection page.
+    /// </para>
+    /// <para>
+    /// A window that is still connecting counts as present, so a second command arriving moments
+    /// later does not open another. Dead windows are left alone: closing a lost-connection window
+    /// that owns the Sandbox ends the Sandbox at once, without asking.
+    /// </para>
+    /// </remarks>
+    private async Task<bool> ShowToUserAsync(string instanceId, CancellationToken cancellationToken)
+    {
+        if (windowController.HasUsableClient())
+        {
+            return false;
+        }
+
+        // Only called once the handshake proved the Sandbox is running, so a failed connect is a
+        // real failure. Continuing would launch the app into a Sandbox the user cannot see.
+        await ConnectClientAsync(instanceId, cancellationToken).ConfigureAwait(false);
+
+        // A connect that left only an error page, or no window, would let a hidden viewer keep the
+        // guest reporting input while the user still sees nothing. The usual reopen command would
+        // repeat the connect that just failed, so the way out is a fresh Sandbox.
+        if (!windowController.HasUsableClient())
+        {
+            throw ExecutionTargetException.Create(
+                ExecutionTargetErrorCodes.NoInteractiveSession,
+                "winapp could not open a working Windows Sandbox window on your desktop.",
+                userAction: "Retry the command. If it keeps failing, close Windows Sandbox and try again.");
+        }
+
+        return true;
+    }
+
     /// <summary>Connects the interactive client and parks the window this connect created.</summary>
     private Task ConnectClientAsync(
         string instanceId,
@@ -1508,15 +1594,8 @@ internal sealed class WindowsSandboxBackend(
                     ExecutionTargetErrorCodes.InputNotReady,
                     "The Windows Sandbox guest has no input desktop, so real input and screen capture "
                     + "are unavailable.",
-                    userAction: "Reconnect the Sandbox window, then retry.",
+                    userAction: SandboxWindowRecovery.WaitAction,
                     context: new Dictionary<string, string> { ["sandboxId"] = instanceId },
-                    nextCommand: new ExecutionTargetNextCommand
-                    {
-                        Command = $"wsb connect --id {instanceId}",
-
-                        // Reconnecting changes what is on screen, so it needs a user decision.
-                        Advisory = true,
-                    },
                     innerException: ex);
             }
         }

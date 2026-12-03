@@ -44,7 +44,7 @@ public class KeyStringParserTests
         var actions = KeyStringParser.Parse("ctrl+shift+a");
         Assert.AreEqual(1, actions.Count);
         var chord = (KeyChord)actions[0];
-        CollectionAssert.AreEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray()); // CONTROL, SHIFT
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray()); // CONTROL, SHIFT
         Assert.AreEqual(0x41, chord.Vk); // 'A'
     }
 
@@ -53,7 +53,7 @@ public class KeyStringParserTests
     {
         var actions = KeyStringParser.Parse("alt+f4");
         var chord = (KeyChord)actions[0];
-        CollectionAssert.AreEqual(new ushort[] { 0x12 }, chord.Modifiers.ToArray()); // MENU (ALT)
+        Assert.AreSequenceEqual(new ushort[] { 0x12 }, chord.Modifiers.ToArray()); // MENU (ALT)
         Assert.AreEqual(0x73, chord.Vk); // VK_F4
     }
 
@@ -139,6 +139,68 @@ public class KeyStringParserTests
     }
 
     [TestMethod]
+    [DataRow("ctrl+plus", (ushort)0xBB)]
+    [DataRow("ctrl+oem_plus", (ushort)0xBB)]
+    [DataRow("alt+shift+minus", (ushort)0xBD)]
+    [DataRow("ctrl+oem_comma", (ushort)0xBC)]
+    [DataRow("ctrl+Period", (ushort)0xBE)]
+    [DataRow("ctrl+slash", (ushort)0xBF)]
+    [DataRow("ctrl+backtick", (ushort)0xC0)]
+    [DataRow("ctrl+oem_3", (ushort)0xC0)]
+    [DataRow("ctrl+lbracket", (ushort)0xDB)]
+    [DataRow("ctrl+backslash", (ushort)0xDC)]
+    [DataRow("ctrl+rbracket", (ushort)0xDD)]
+    [DataRow("ctrl+semicolon", (ushort)0xBA)]
+    [DataRow("ctrl+quote", (ushort)0xDE)]
+    public void Parse_PunctuationKeyName_AsComboMainKey_MapsToOemVk(string token, ushort expectedVk)
+    {
+        var chord = (KeyChord)KeyStringParser.Parse(token).Single();
+        Assert.AreEqual(expectedVk, chord.Vk);
+        Assert.IsFalse(chord.Extended);
+    }
+
+    [TestMethod]
+    public void Parse_PunctuationWordsOutsideCombo_StayLiteralText()
+    {
+        // Ordinary words must keep typing as text; punctuation names only apply inside a combo.
+        var actions = KeyStringParser.Parse("2 plus 2 minus 1 period");
+        Assert.AreEqual("2 plus 2 minus 1 period", ((TextInput)actions.Single()).Text);
+    }
+
+    [TestMethod]
+    [DataRow("ctrl+equals", "ctrl+plus")]
+    [DataRow("alt+shift+dash", "alt+shift+minus")]
+    public void Parse_PunctuationGuess_SuggestsSupportedName(string token, string expectedSuggestion)
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse(token));
+        Assert.Contains($"Did you mean {expectedSuggestion}?", ex.Message);
+    }
+
+    [TestMethod]
+    public void Parse_ShiftedPunctuationGuess_DoesNotSuggestUnshiftedKey()
+    {
+        // ctrl+minus is a different shortcut than ctrl+underscore, so don't suggest it.
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse("ctrl+underscore"));
+        Assert.DoesNotContain("Did you mean", ex.Message);
+    }
+
+    [TestMethod]
+    public void Parse_UnknownOemName_ListsPunctuationNames()
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse("ctrl+oem_8"));
+        Assert.Contains("oem_plus", ex.Message);
+    }
+
+    [TestMethod]
+    [DataRow("alt+shift++", "alt+shift+plus")]
+    [DataRow("ctrl++", "ctrl+plus")]
+    public void Parse_TrailingDoublePlus_SuggestsPlusName(string token, string expectedSuggestion)
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse(token));
+        Assert.Contains(expectedSuggestion, ex.Message);
+    }
+
+    [TestMethod]
     [DataRow("ctrl+a+b")]
     [DataRow("ctrl+bogus+f12")]
     [DataRow("shift+numlock+a")]
@@ -147,7 +209,7 @@ public class KeyStringParserTests
         // Issue #952: the token is modifier-led, so it was meant as a combo. Typing its spelling into the
         // target would be a silent surprise; text= and --verbatim remain the explicit literal escapes.
         var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse(token));
-        StringAssert.Contains(ex.Message, $"text={token}");
+        Assert.Contains($"text={token}", ex.Message);
     }
 
     [TestMethod]
@@ -160,7 +222,7 @@ public class KeyStringParserTests
         var actions = KeyStringParser.Parse(token);
         Assert.AreEqual(1, actions.Count);
         var chord = (KeyChord)actions[0];
-        CollectionAssert.AreEqual(expectedModifiers, chord.Modifiers.ToArray());
+        Assert.AreSequenceEqual(expectedModifiers, chord.Modifiers.ToArray());
         Assert.AreEqual(expectedVk, chord.Vk);
         Assert.IsTrue(KeyStringParser.HoldsScreenReaderKey(actions));
     }
@@ -225,7 +287,7 @@ public class KeyStringParserTests
     public void Parse_CtrlAliases_MapToControlVk(string alias)
     {
         var chord = (KeyChord)KeyStringParser.Parse($"{alias}+a")[0];
-        CollectionAssert.AreEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray()); // VK_CONTROL
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray()); // VK_CONTROL
     }
 
     [TestMethod]
@@ -234,7 +296,7 @@ public class KeyStringParserTests
     public void Parse_AltAliases_MapToMenuVk(string alias)
     {
         var chord = (KeyChord)KeyStringParser.Parse($"{alias}+a")[0];
-        CollectionAssert.AreEqual(new ushort[] { 0x12 }, chord.Modifiers.ToArray()); // VK_MENU
+        Assert.AreSequenceEqual(new ushort[] { 0x12 }, chord.Modifiers.ToArray()); // VK_MENU
     }
 
     [TestMethod]
@@ -245,7 +307,7 @@ public class KeyStringParserTests
     public void Parse_WinAliases_MapToLWinVk(string alias)
     {
         var chord = (KeyChord)KeyStringParser.Parse($"{alias}+a")[0];
-        CollectionAssert.AreEqual(new ushort[] { 0x5B }, chord.Modifiers.ToArray()); // VK_LWIN
+        Assert.AreSequenceEqual(new ushort[] { 0x5B }, chord.Modifiers.ToArray()); // VK_LWIN
     }
 
     [TestMethod]
@@ -322,7 +384,7 @@ public class KeyStringParserTests
     public void Parse_MultipleModifiers_PreserveOrder()
     {
         var chord = (KeyChord)KeyStringParser.Parse("ctrl+alt+shift+del")[0];
-        CollectionAssert.AreEqual(new ushort[] { 0x11, 0x12, 0x10 }, chord.Modifiers.ToArray());
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x12, 0x10 }, chord.Modifiers.ToArray());
         Assert.AreEqual(0x2E, chord.Vk); // VK_DELETE
         Assert.IsTrue(chord.Extended);
     }
@@ -331,7 +393,7 @@ public class KeyStringParserTests
     public void Parse_ChordWithRawVkMainKey_Resolves()
     {
         var chord = (KeyChord)KeyStringParser.Parse("ctrl+vk=0x42")[0];
-        CollectionAssert.AreEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
         Assert.AreEqual(0x42, chord.Vk);
     }
 

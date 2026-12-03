@@ -106,6 +106,10 @@ internal sealed class ExecutionTargetUiRouter(
             var routed = UiArgvRouter.Rewrite(
                 arguments, GuestPaths.Resolve(target.Capabilities, operationScope),
                 Path.GetFullPath, requirements.CommandName, preflight.Artifact?.HostDestination);
+            if (requirements.CommandName == "record" && !requirements.GuestDesktopCapture)
+            {
+                UiArgvRouter.DefaultRecordPadding(routed.Arguments);
+            }
             if (requirements.GuestDesktopCapture)
             {
                 // The hidden capture command owns its result schema. Send scope as data, not --on,
@@ -274,8 +278,10 @@ internal sealed class ExecutionTargetUiRouter(
                 {
                     var line = _line.ToString();
                     _line.Clear();
-                    if (IsStartedEvent(line))
+                    if (IsStartedEvent(line) || line.StartsWith(UiRecordCommand.DesktopNoticePrefix, StringComparison.Ordinal))
                     {
+                        // The notice warns that others may appear in the video from now on, so it can't wait
+                        // until the recording has been delivered.
                         output.Write(RewriteOutputPaths(line, artifact));
                         output.Flush();
                     }

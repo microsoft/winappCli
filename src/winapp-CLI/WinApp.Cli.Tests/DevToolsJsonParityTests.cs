@@ -20,6 +20,8 @@ namespace WinApp.Cli.Tests;
 [DoNotParallelize]
 public class DevToolsJsonParityTests
 {
+    private static readonly string[] FooterCandidates = [@"C:\repo\App\Panels\Footer.cs", @"C:\repo\Lib\Panels\Footer.cs"];
+
     [TestMethod]
     public async Task Correction_Search_PreservesRemoteError()
     {
@@ -42,7 +44,7 @@ public class DevToolsJsonParityTests
         using var doc = JsonDocument.Parse(output);
         Assert.AreEqual(-32011, doc.RootElement.GetProperty("error").GetProperty("code").GetInt32());
         Assert.AreEqual("no-tree", doc.RootElement.GetProperty("error").GetProperty("token").GetString());
-        CollectionAssert.AreEqual(new List<string> { "VisualTree.find", "VisualTree.enumerate" }, agent.Received);
+        Assert.AreSequenceEqual(new List<string> { "VisualTree.find", "VisualTree.enumerate" }, agent.Received);
     }
 
     [TestMethod]
@@ -60,7 +62,7 @@ public class DevToolsJsonParityTests
             await handler.InvokeAsync(new DevToolsSetPropertyCommand().Parse(["button-cafebabe01", "after", "-p", "Text"]), cancel.Token);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-        CollectionAssert.AreEqual(preCancelled ? new List<string>() : new List<string> { "VisualTree.find" }, agent.Received);
+        Assert.AreSequenceEqual(preCancelled ? new List<string>() : new List<string> { "VisualTree.find" }, agent.Received);
     }
 
     [TestMethod]
@@ -73,7 +75,7 @@ public class DevToolsJsonParityTests
         var args = withType ? new[] { "42", "Password", "x", "--type", "String", "--json" } : ["42", "Password", "x", "--json"];
         var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent, args);
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "holds a secret");
+        Assert.Contains("holds a secret", output);
         Assert.IsFalse(output.Contains("--type", StringComparison.Ordinal), output);
         Assert.IsFalse(agent.Received.Contains("HotReload.setProperty"), "A secret is never sent to the app.");
     }
@@ -107,8 +109,8 @@ public class DevToolsJsonParityTests
             await handler.InvokeAsync(new DevToolsSetPropertyCommand().Parse(["42", "after", "-p", "Text", "--json"]), cancel.Token);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-        CollectionAssert.DoesNotContain(agent.Received, "HotReload.setProperty");
-        CollectionAssert.AreEqual(new List<string> { "Property.get" }, agent.Received);
+        Assert.DoesNotContain("HotReload.setProperty", agent.Received);
+        Assert.AreSequenceEqual(new List<string> { "Property.get" }, agent.Received);
     }
 
     [TestMethod]
@@ -147,13 +149,13 @@ public class DevToolsJsonParityTests
     [DataRow("{ThemeResource AccentBrush}", true)]
     [DataRow("{StaticResource AccentBrush}", false)]
     [DataRow("{StaticResource AccentBrush}", true)]
-    public async Task SetProperty_ResourceConversionFailure_ExplainsLiteralAlternative(string requested, bool json)
+    public async Task SetProperty_ResourceConversionFailure_WithType_ExplainsResourceWrite(string requested, bool json)
     {
         using var agent = new FakeDevToolsProtocolAgent()
             .Answer("Property.get", """{"props":[{"name":"Background","value":"#FF808080","valueType":"SolidColorBrush","writeType":"SolidColorBrush"}]}""")
             .Error("HotReload.setProperty", -32000, "invalid-value",
                 $"Cannot set property 'Background' to '{requested}' (type SolidColorBrush): conversion to the requested XAML type failed (0x8000FFFF)");
-        var args = new List<string> { "42", "Background", requested };
+        var args = new List<string> { "42", "Background", requested, "--type", "SolidColorBrush" };
         if (json) { args.Add("--json"); }
 
         var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent, args.ToArray());
@@ -169,18 +171,126 @@ public class DevToolsJsonParityTests
             Assert.AreEqual("invalid-value", error.GetProperty("token").GetString());
             message = error.GetProperty("message").GetString()!;
         }
-        StringAssert.Contains(message, "does not support {ThemeResource key} or {StaticResource key}");
-        StringAssert.Contains(message, "Use a literal value instead");
-        StringAssert.Contains(message, "#FF0067C0");
-        StringAssert.Contains(message, "XAML and rebuild");
+        Assert.Contains("written as a resource only without --type", message);
         Assert.IsFalse(message.Contains("0x8000FFFF", StringComparison.Ordinal), message);
-        CollectionAssert.AreEqual(new List<string> { "Property.get", "HotReload.setProperty" }, agent.Received);
+        Assert.AreSequenceEqual(new List<string> { "Property.get", "HotReload.setProperty" }, agent.Received);
+    }
+
+    [TestMethod]
+    [DataRow(new[] { "42", "Background", "{ThemeResource AccentBrush}" }, "theme", "AccentBrush")]
+    [DataRow(new[] { "42", "Background", " {StaticResource ResourceKey=AccentBrush} " }, "static", "AccentBrush")]
+    [DataRow(new[] { "42", "Background", "AccentBrush", "--resource", "theme" }, "theme", "AccentBrush")]
+    [DataRow(new[] { "42", "Background", "{ThemeResource AccentBrush}", "--resource", "theme" }, "theme", "AccentBrush")]
+    public async Task SetProperty_ResourceReference_SendsKeyAndReportsIt(string[] args, string kind, string key)
+    {
+        foreach (var json in new[] { false, true })
+        {
+            var reads = 0;
+            using var agent = new FakeDevToolsProtocolAgent()
+                .Answer("Property.get", """{"props":[{"name":"Background","value":"#FF808080","valueType":"SolidColorBrush","writeType":"SolidColorBrush"}]}""",
+                    _ => Interlocked.Increment(ref reads) == 1)
+                .Answer("Property.get", $$"""{"props":[{"name":"Background","value":"#FF0067C0","valueType":"SolidColorBrush","writeType":"SolidColorBrush","liveResourceKind":"{{kind}}Resource","liveResourceKey":"{{key}}"}]}""")
+                .Answer("HotReload.setProperty", "null")
+                .Answer("VisualTree.enumerate", Tree);
+
+            var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent, json ? [.. args, "--json"] : args);
+
+            Assert.AreEqual(0, exit, output);
+            using var request = JsonDocument.Parse(agent.ReceivedRequests.Single(line => line.Contains("HotReload.setProperty", StringComparison.Ordinal)));
+            var sent = request.RootElement.GetProperty("params");
+            Assert.AreEqual(key, sent.GetProperty("value").GetString());
+            Assert.AreEqual(kind, sent.GetProperty("resource").GetString());
+            Assert.AreEqual(string.Empty, sent.GetProperty("type").GetString());
+            if (json)
+            {
+                using var result = JsonDocument.Parse(output);
+                Assert.IsTrue(result.RootElement.GetProperty("ok").GetBoolean());
+                Assert.AreEqual(kind + "Resource", result.RootElement.GetProperty("resourceKind").GetString());
+                Assert.AreEqual(key, result.RootElement.GetProperty("resourceKey").GetString());
+                Assert.AreEqual("#FF0067C0", result.RootElement.GetProperty("after").GetString());
+                Assert.IsTrue(result.RootElement.GetProperty("matchesRequested").GetBoolean());
+            }
+            else
+            {
+                Assert.Contains($"(from {{{(kind == "theme" ? "ThemeResource" : "StaticResource")} {key}}})", output);
+            }
+        }
+    }
+
+    [TestMethod]
+    public async Task SetProperty_Resource_WritesPropertyWithoutLiteralSyntax()
+    {
+        var reads = 0;
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Property.get", """{"props":[{"name":"Style","value":"{Style}","valueType":"Style"}]}""",
+                _ => Interlocked.Increment(ref reads) == 1)
+            .Answer("Property.get", """{"props":[{"name":"Style","value":"{Style}","valueType":"Style"}]}""")
+            .Answer("HotReload.setProperty", "null")
+            .Answer("VisualTree.enumerate", Tree);
+
+        var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent,
+            ["42", "Style", "AccentButtonStyle", "--resource", "static", "--json"]);
+
+        Assert.AreEqual(0, exit, output);
+        using var result = JsonDocument.Parse(output);
+        Assert.IsTrue(result.RootElement.GetProperty("ok").GetBoolean());
+        Assert.AreEqual("AccentButtonStyle", result.RootElement.GetProperty("resourceKey").GetString());
+        // The read-back doesn't report the assigned key, so the exact request can't be confirmed.
+        Assert.IsFalse(result.RootElement.GetProperty("matchesRequested").GetBoolean());
+    }
+
+    [TestMethod]
+    public async Task SetProperty_ResourceNotFound_ReportsTokenAndMessage()
+    {
+        const string message = "Resource 'Missing' was not found in this element's resources, its parents' resources, or the app's resources. Background was not changed.";
+        foreach (var json in new[] { false, true })
+        {
+            using var agent = new FakeDevToolsProtocolAgent()
+                .Answer("Property.get", """{"props":[{"name":"Background","value":"#FF808080","valueType":"SolidColorBrush","writeType":"SolidColorBrush"}]}""")
+                .Error("HotReload.setProperty", -32602, "resource-not-found", message);
+
+            var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent,
+                json ? ["42", "Background", "{ThemeResource Missing}", "--json"] : ["42", "Background", "{ThemeResource Missing}"]);
+
+            Assert.AreEqual(1, exit);
+            Assert.Contains("was not found", output);
+            if (json)
+            {
+                using var result = JsonDocument.Parse(output);
+                Assert.AreEqual("resource-not-found", result.RootElement.GetProperty("error").GetProperty("token").GetString());
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("theme", "String", "K", "can't be used together")]
+    [DataRow("static", null, "{ThemeResource K}", "doesn't match")]
+    [DataRow("theme", null, "two words", "needs a resource key")]
+    [DataRow("theme", null, "", "needs a resource key")]
+    [DataRow(null, null, "{ThemeResource Accent Brush}", "needs one resource key")]
+    [DataRow(null, null, "{StaticResource Key, Foo}", "needs one resource key")]
+    public async Task SetProperty_InvalidResourceArguments_FailBeforeWriting(string? resource, string? type, string value, string expected)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Property.get", """{"props":[{"name":"Background","value":"#FF808080","valueType":"SolidColorBrush","writeType":"SolidColorBrush"}]}""")
+            .Answer("HotReload.setProperty", "null");
+        var args = new List<string> { "42", "Background", value, "--json" };
+        if (resource is not null) { args.AddRange(["--resource", resource]); }
+        if (type is not null) { args.AddRange(["--type", type]); }
+
+        var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent, args.ToArray());
+
+        Assert.AreEqual(1, exit);
+        Assert.Contains(expected, output);
+        using var result = JsonDocument.Parse(output);
+        Assert.AreEqual("bad-args", result.RootElement.GetProperty("error").GetProperty("token").GetString());
+        Assert.DoesNotContain("HotReload.setProperty", agent.Received);
     }
 
     [TestMethod]
     [DataRow("{ThemeResource AccentBrush}", "String")]
     [DataRow("{StaticResource AccentBrush}", "System.String")]
-    public async Task SetProperty_ResourceLookingString_IsWrittenLiterally(string requested, string type)
+    public async Task SetProperty_ResourceLookingString_WithType_IsWrittenLiterally(string requested, string type)
     {
         foreach (var json in new[] { false, true })
         {
@@ -192,7 +302,7 @@ public class DevToolsJsonParityTests
                 .Answer("Property.get", $$"""{"props":[{{after}}]}""")
                 .Answer("HotReload.setProperty", "null")
                 .Answer("VisualTree.enumerate", Tree);
-            var args = new List<string> { "42", "Text", requested };
+            var args = new List<string> { "42", "Text", requested, "--type", type };
             if (json) { args.Add("--json"); }
 
             var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent, args.ToArray());
@@ -208,7 +318,7 @@ public class DevToolsJsonParityTests
             }
             else
             {
-                StringAssert.Contains(output, requested);
+                Assert.Contains(requested, output);
             }
         }
     }
@@ -277,7 +387,7 @@ public class DevToolsJsonParityTests
             }
             else
             {
-                StringAssert.Contains(output, changed ? "->" : $"already {observed}, unchanged.");
+                Assert.Contains(changed ? "->" : $"already {observed}, unchanged.", output);
                 Assert.IsFalse(output.Contains("normalized", StringComparison.Ordinal), output);
             }
         }
@@ -325,7 +435,7 @@ public class DevToolsJsonParityTests
         using var doc = JsonDocument.Parse(jsonOut);
         Assert.IsFalse(doc.RootElement.GetProperty("ok").GetBoolean(), "ok:true with matchCount:0 is the bug.");
         Assert.AreEqual(0, doc.RootElement.GetProperty("matchCount").GetInt32());
-        StringAssert.Contains(doc.RootElement.GetProperty("error").GetProperty("message").GetString()!, "__missing__",
+        Assert.Contains("__missing__", doc.RootElement.GetProperty("error").GetProperty("message").GetString()!,
             "The JSON payload must say WHY, not leave the caller to infer it from an empty array.");
     }
 
@@ -358,7 +468,7 @@ public class DevToolsJsonParityTests
         var (exit, output) = await RunAsync(new DevToolsInspectCommand(), agent, ["--filter", "DeepLabel", "--depth", "1"]);
 
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "within --depth 1; deeper elements were not searched");
+        Assert.Contains("within --depth 1; deeper elements were not searched", output);
         Assert.IsFalse(output.Contains("No elements matched.", StringComparison.Ordinal), output);
     }
 
@@ -400,7 +510,7 @@ public class DevToolsJsonParityTests
         Assert.AreEqual("source-unavailable", error.GetProperty("token").GetString());
         const string message = "No XAML source is recorded for this element. Framework, template or generated elements may have no app-authored declaration.";
         Assert.AreEqual(message, error.GetProperty("message").GetString());
-        StringAssert.Contains(humanOut.Replace("\r", "").Replace("\n", " "), message);
+        Assert.Contains(message, humanOut.Replace("\r", "").Replace("\n", " "));
     }
 
     // After a late attach no element has a source, so blaming framework XAML sends the developer the wrong way.
@@ -418,9 +528,119 @@ public class DevToolsJsonParityTests
         Assert.AreEqual(1, jsonExit);
         using var doc = JsonDocument.Parse(jsonOut);
         var message = doc.RootElement.GetProperty("error").GetProperty("message").GetString()!;
-        StringAssert.Contains(message, "this app reports no XAML source information");
-        StringAssert.Contains(message, "winapp run --devtools on");
+        Assert.Contains("this app reports no XAML source information", message);
+        Assert.Contains("winapp run --devtools on", message);
         Assert.IsFalse(message.Contains("Framework", StringComparison.Ordinal));
+    }
+
+    // A late attach to an app that hosts Reactor: Reactor recorded no C# locations either, but this element is XAML.
+    [TestMethod]
+    [DataRow(false, "this app reports no XAML source information")]
+    [DataRow(true, "Reactor source mapping is off")]
+    public async Task GetSource_AfterALateAttach_GivesTheReasonForTheElementsKind(bool reactorElement, string expected)
+    {
+        var nodes = reactorElement
+            ? """[{"handle":"20","element":"Stack"},{"handle":"42","parent":"20","element":"Button"}]"""
+            : """[{"handle":"20","element":"Stack"}]""";
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+            .Answer("Source.get", """{"handle":"42","fileName":"","lineNumber":0,"columnNumber":0,"authoredState":"noSourceInfo"}""")
+            .Answer("VisualTree.getAppAuthored", """{"appAuthored":[],"sourceInstrumented":false}""")
+            .Answer("Reactor.describe", $$"""{"state":"ok","sourceMap":false,"files":[],"nodes":{{nodes}}}""");
+
+        var (jsonExit, jsonOut) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
+
+        Assert.AreEqual(1, jsonExit);
+        using var doc = JsonDocument.Parse(jsonOut);
+        Assert.Contains(expected, doc.RootElement.GetProperty("error").GetProperty("message").GetString()!);
+    }
+
+    // The app compares the call site with the file on disk; an edit since the build is said, not shown as current.
+    [TestMethod]
+    public async Task GetSource_ACallSiteEditedSinceTheBuild_SaysTheFileChanged()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"winapp-csharp-{Guid.NewGuid():N}.cs");
+        File.WriteAllText(file, "// a new line\nvar b = Button(\"+1\");");
+        try
+        {
+            using var agent = new FakeDevToolsProtocolAgent()
+                .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+                .Answer("Source.get", JsonSerializer.Serialize(new
+                {
+                    handle = "42", kind = "csharp", fileName = file, lineNumber = 1, columnNumber = 9, onDisk = true,
+                    authoredState = "stale", lineCount = 2, csharp = "// a new line",
+                    reactor = new { element = "Button", handle = "42", exact = true },
+                }));
+
+            var (jsonExit, jsonOut) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
+            var (exit, output) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42"]);
+
+            Assert.AreEqual(0, jsonExit, jsonOut);
+            using var doc = JsonDocument.Parse(jsonOut);
+            Assert.AreEqual("stale", doc.RootElement.GetProperty("authoredState").GetString());
+            Assert.Contains("changed since the app was built", doc.RootElement.GetProperty("csharpChanged").GetString()!);
+            Assert.Contains("no longer holds the Button call", doc.RootElement.GetProperty("csharpChanged").GetString()!);
+            Assert.AreEqual(0, exit, output);
+            Assert.Contains("changed since the app was built", output);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [TestMethod]
+    public async Task GetSource_ALineMappedPastTheEnd_SaysWhy()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"winapp-csharp-{Guid.NewGuid():N}.cs");
+        File.WriteAllText(file, "var b = Button(\"+1\");");
+        try
+        {
+            using var agent = new FakeDevToolsProtocolAgent()
+                .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+                .Answer("Source.get", JsonSerializer.Serialize(new
+                {
+                    handle = "42", kind = "csharp", fileName = file, lineNumber = 500, columnNumber = 9, onDisk = true,
+                    authoredState = "pastEnd", lineCount = 1,
+                    reactor = new { element = "Button", handle = "42", exact = true },
+                }));
+
+            var (exit, output) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
+
+            Assert.AreEqual(0, exit, output);
+            using var doc = JsonDocument.Parse(output);
+            var reason = doc.RootElement.GetProperty("csharpUnavailable").GetString()!;
+            Assert.Contains("has 1 lines, so it has no line 500", reason);
+            Assert.Contains("#line", reason);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    // Source generator output is compiled from obj and kept in the PDB, not written to disk.
+    [TestMethod]
+    public async Task GetSource_GeneratedSource_SaysHowToEmitIt()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+            .Answer("Internal.sourceRoot", """{"sourceRoot":"C:\\repo\\App"}""")
+            .Answer("Source.get", JsonSerializer.Serialize(new
+            {
+                handle = "42", kind = "csharp", lineNumber = 14, columnNumber = 13, onDisk = false, authoredState = "noFile",
+                fileName = "obj/x64/Debug/net10.0/win-x64/Gen/Gen.GreetingGenerator/Greeting.g.cs",
+                reactor = new { element = "Button", handle = "42", exact = true },
+            }));
+
+        var (exit, output) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
+
+        Assert.AreEqual(0, exit, output);
+        using var doc = JsonDocument.Parse(output);
+        var reason = doc.RootElement.GetProperty("csharpUnavailable").GetString()!;
+        Assert.Contains("source generator", reason);
+        Assert.Contains("EmitCompilerGeneratedFiles", reason);
+        Assert.IsFalse(reason.Contains("moved", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -443,6 +663,144 @@ public class DevToolsJsonParityTests
     }
 
     [TestMethod]
+    public async Task GetSource_AReactorElementWithoutACallSite_SaysHotReloadDropsIt()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+            .Answer("Source.get", """{"handle":"42","fileName":"","lineNumber":0,"columnNumber":0,"authoredState":"noSourceInfo"}""")
+            .Answer("Reactor.describe", """
+                {"state":"ok","sourceMap":true,"files":["C:\\src\\App.cs"],"nodes":[
+                  {"handle":"20","element":"Stack","file":0,"line":7},
+                  {"handle":"42","parent":"20","element":"TextBlock"}]}
+                """);
+
+        var (jsonExit, jsonOut) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
+
+        Assert.AreEqual(1, jsonExit);
+        using var doc = JsonDocument.Parse(jsonOut);
+        Assert.Contains("Hot Reload", doc.RootElement.GetProperty("error").GetProperty("message").GetString()!);
+    }
+
+    // The CLI redacts the app's C# again, so a quote character before the password cannot hide it.
+    [TestMethod]
+    public async Task GetSource_RedactsAPasswordAfterAQuoteCharacter()
+    {
+        const string statement = "PasswordBox(c == '\"' ? \"hunter2\" : \"y\"),";
+        foreach (var json in new[] { false, true })
+        {
+            using var agent = new FakeDevToolsProtocolAgent()
+                .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+                .Answer("Source.get", JsonSerializer.Serialize(new
+                {
+                    handle = "42", kind = "csharp", fileName = "C:\\missing\\Panels.cs", lineNumber = 4, columnNumber = 9,
+                    onDisk = false, authoredState = "available", csharp = statement,
+                }));
+
+            var (exit, output) = await RunAsync(new DevToolsGetSourceCommand(), agent, json ? ["42", "--json"] : ["42"]);
+
+            Assert.AreEqual(0, exit, output);
+            Assert.IsFalse(output.Contains("hunter2", StringComparison.Ordinal), output);
+        }
+    }
+
+    [TestMethod]
+    public async Task GetSource_ACSharpCallSite_UsesTheSameLocationNames()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"winapp-csharp-{Guid.NewGuid():N}.cs");
+        File.WriteAllText(file, "var b = Button(\"+1\");");
+        try
+        {
+            using var agent = new FakeDevToolsProtocolAgent()
+                .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+                .Answer("Source.get", JsonSerializer.Serialize(new
+                {
+                    handle = "42", kind = "csharp", fileName = file, lineNumber = 1, columnNumber = 9, onDisk = true,
+                    authoredState = "available", csharp = "var b = Button(\"+1\");",
+                }));
+
+            var (jsonExit, jsonOut) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
+
+            Assert.AreEqual(0, jsonExit, jsonOut);
+            using var doc = JsonDocument.Parse(jsonOut);
+            var root = doc.RootElement;
+            Assert.AreEqual("csharp", root.GetProperty("kind").GetString());
+            Assert.AreEqual(file, root.GetProperty("file").GetString());
+            Assert.AreEqual(file, root.GetProperty("path").GetString());
+            Assert.AreEqual(1, root.GetProperty("line").GetInt32());
+            Assert.AreEqual(9, root.GetProperty("column").GetInt32());
+            Assert.IsFalse(root.TryGetProperty("fileName", out _), "the agent's transport names are not the CLI's");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    // A project-relative call site that names a file in two of the app's projects is not shown as either.
+    [TestMethod]
+    public async Task GetSource_AnAmbiguousCallSite_ShowsNoFileAndSaysWhy()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+            .Answer("Internal.sourceRoot", """{"sourceRoot":"C:\\repo\\App"}""")
+            .Answer("Source.get", JsonSerializer.Serialize(new
+            {
+                handle = "42", kind = "csharp", fileName = "Panels/Footer.cs", lineNumber = 6, columnNumber = 9, onDisk = false,
+                authoredState = "ambiguous", candidates = FooterCandidates,
+                reactor = new { element = "Button", handle = "42", exact = true, component = "LibPanel" },
+            }));
+
+        var (jsonExit, jsonOut) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
+        var (exit, output) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42"]);
+
+        Assert.AreEqual(0, jsonExit, jsonOut);
+        using var doc = JsonDocument.Parse(jsonOut);
+        var root = doc.RootElement;
+        Assert.IsFalse(root.TryGetProperty("path", out _), "neither candidate is presented as the call site");
+        Assert.IsFalse(root.TryGetProperty("csharp", out _));
+        Assert.AreEqual("ambiguous", root.GetProperty("authoredState").GetString());
+        Assert.AreEqual(2, root.GetProperty("candidates").GetArrayLength());
+        Assert.Contains("cannot tell which one", root.GetProperty("csharpUnavailable").GetString()!);
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("<LibPanel>", output);
+        Assert.Contains("cannot tell which one", output);
+    }
+
+    // After a late attach the app knows only the project-relative path; it is resolved from the project this command
+    // runs in, and the line read from here is redacted too.
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task GetSource_ALateAttachReadsTheLineHere_AndRedactsAPasswordLiteral()
+    {
+        var folder = $"winapp-late-{Guid.NewGuid():N}";
+        var project = Path.Combine(Directory.GetCurrentDirectory(), $"{folder}.csproj");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(project, "<Project />");
+        File.WriteAllText(Path.Combine(folder, "Login.cs"), "var box = TextBox(password: \"hunter2\");");
+        try
+        {
+            using var agent = new FakeDevToolsProtocolAgent()
+                .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+                .Answer("Source.get", JsonSerializer.Serialize(new
+                {
+                    handle = "42", kind = "csharp", fileName = folder + "/Login.cs", lineNumber = 1, columnNumber = 11, onDisk = false,
+                    authoredState = "available",
+                }));
+
+            var (exit, output) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42"]);
+
+            Assert.AreEqual(0, exit, output);
+            Assert.Contains("TextBox(password: \"<redacted>\")", output);
+            Assert.IsFalse(output.Contains("hunter2", StringComparison.Ordinal), "the password literal never reaches the terminal");
+        }
+        finally
+        {
+            File.Delete(project);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
     [DataRow(246, "MainPage.xaml:246")]
     [DataRow(248, "MainPage.xaml:246-248")]
     public async Task GetSource_MappedDeclaration_ShowsOneLocationAndKeepsRuntimeCoordinatesApart(int endLine, string location)
@@ -458,7 +816,7 @@ public class DevToolsJsonParityTests
         var (jsonExit, jsonOut) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
         Assert.AreEqual(0, humanExit);
         Assert.AreEqual(0, jsonExit);
-        StringAssert.Contains(humanOut, location + Environment.NewLine);
+        Assert.Contains(location + Environment.NewLine, humanOut);
         Assert.IsFalse(humanOut.Contains(":128", StringComparison.Ordinal), "The runtime end-of-tag position is not shown.");
         Assert.IsFalse(humanOut.Contains("hot reload", StringComparison.Ordinal), "An unchanged file needs no rebuild caveat.");
         using var document = JsonDocument.Parse(jsonOut);
@@ -478,7 +836,7 @@ public class DevToolsJsonParityTests
             .Answer("Source.get", """{"handle":"42","fileName":"ms-appx:///MainPage.xaml","lineNumber":20,"columnNumber":40,"authoredState":"stale"}""");
         var (exit, output) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42"]);
         Assert.AreEqual(0, exit);
-        StringAssert.Contains(output, "MainPage.xaml: Not confirmed: MainPage.xaml changed since the app was built");
+        Assert.Contains("MainPage.xaml: Not confirmed: MainPage.xaml changed since the app was built", output);
     }
 
     [TestMethod]
@@ -496,9 +854,9 @@ public class DevToolsJsonParityTests
         var (jsonExit, jsonOut) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42", "--json"]);
         Assert.AreEqual(0, humanExit);
         Assert.AreEqual(0, jsonExit);
-        StringAssert.Contains(humanOut, "likely");
-        StringAssert.Contains(humanOut, "Compiler line preservation is unverified.");
-        StringAssert.Contains(humanOut, "MainPage.xaml:48");
+        Assert.Contains("likely", humanOut);
+        Assert.Contains("Compiler line preservation is unverified.", humanOut);
+        Assert.Contains("MainPage.xaml:48", humanOut);
         using var document = JsonDocument.Parse(jsonOut);
         Assert.AreEqual("likely", document.RootElement.GetProperty("authoredState").GetString());
         Assert.AreEqual("likely", document.RootElement.GetProperty("provenance").GetString());
@@ -519,8 +877,8 @@ public class DevToolsJsonParityTests
         using var document = JsonDocument.Parse(output);
         Assert.AreEqual("unverifiedBuild", document.RootElement.GetProperty("authoredState").GetString());
         Assert.IsFalse(document.RootElement.TryGetProperty("xaml", out _));
-        StringAssert.Contains(document.RootElement.GetProperty("xamlUnavailable").GetString()!, "could not confirm that MainPage.xaml matches the running build");
-        StringAssert.Contains(document.RootElement.GetProperty("xamlUnavailable").GetString()!, "Rebuild and run again (without --no-build)");
+        Assert.Contains("could not confirm that MainPage.xaml matches the running build", document.RootElement.GetProperty("xamlUnavailable").GetString()!);
+        Assert.Contains("Rebuild and run again (without --no-build)", document.RootElement.GetProperty("xamlUnavailable").GetString()!);
     }
 
     [TestMethod]
@@ -538,7 +896,7 @@ public class DevToolsJsonParityTests
             "ok:true for state:unavailable is the reading most likely to make an agent call a broken binding fine.");
         using var doc = JsonDocument.Parse(jsonOut);
         Assert.IsFalse(doc.RootElement.GetProperty("ok").GetBoolean());
-        StringAssert.Contains(doc.RootElement.GetProperty("error").GetProperty("message").GetString()!, "managed DevTools agent",
+        Assert.Contains("managed DevTools agent", doc.RootElement.GetProperty("error").GetProperty("message").GetString()!,
             "The agent's own reason must reach the caller.");
     }
 
@@ -550,7 +908,7 @@ public class DevToolsJsonParityTests
             .Answer("Binding.diagnose", """{"state":"none"}""");
         var (exit, output) = await RunAsync(new DevToolsDiagnoseBindingCommand(), agent, ["42", "IsEnabled"]);
         Assert.AreEqual(0, exit, output);
-        StringAssert.Contains(output, "No binding: the XAML sets this property to a literal value.");
+        Assert.Contains("No binding: the XAML sets this property to a literal value.", output);
     }
 
     [TestMethod]
@@ -580,14 +938,14 @@ public class DevToolsJsonParityTests
             var (_, human) = await RunAsync(new DevToolsDiagnoseBindingCommand(), agent, ["42", "IsEnabled"]);
             var (_, json) = await RunAsync(new DevToolsDiagnoseBindingCommand(), agent, ["42", "IsEnabled", "--json"]);
             Assert.IsFalse(human.Contains("Forward path", StringComparison.Ordinal), human);
-            StringAssert.Contains(json, "Forward path and CLR type evaluated only");
+            Assert.Contains("Forward path and CLR type evaluated only", json);
         }
 
         using var broken = new FakeDevToolsProtocolAgent()
             .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
             .Answer("Binding.diagnose", """{"state":"bad-segment","path":"Missing","reason":"no property or field 'Missing'"}""");
-        StringAssert.Contains((await RunAsync(new DevToolsDiagnoseBindingCommand(), broken, ["42", "IsEnabled"])).Output,
-            "reason: no property or field 'Missing'");
+        Assert.Contains("reason: no property or field 'Missing'",
+            (await RunAsync(new DevToolsDiagnoseBindingCommand(), broken, ["42", "IsEnabled"])).Output);
     }
 
     [TestMethod]
@@ -598,9 +956,9 @@ public class DevToolsJsonParityTests
             .Answer("Binding.diagnose", """{"state":"evaluated","path":"Age","sourceValue":"36","converterEvaluation":"executed","resolvedValue":"36 years","targetValue":"36 years"}""");
         var (exit, output) = await RunAsync(new DevToolsDiagnoseBindingCommand(), agent, ["42", "Text"]);
         Assert.AreEqual(0, exit, output);
-        StringAssert.Contains(output, "source value: 36");
-        StringAssert.Contains(output, "converter: executed");
-        StringAssert.Contains(output, "target value: 36 years");
+        Assert.Contains("source value: 36", output);
+        Assert.Contains("converter: executed", output);
+        Assert.Contains("target value: 36 years", output);
     }
 
     [TestMethod]
@@ -611,7 +969,7 @@ public class DevToolsJsonParityTests
             .Answer("Property.get", """{"props":[{"name":"Text","value":"a","valueType":"String"},{"name":"Width","value":"1","valueType":"Double"}]}""");
         var (exit, output) = await RunAsync(new DevToolsGetPropertyCommand(), agent, ["42", "Missing"]);
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "among the 2 properties");
+        Assert.Contains("among the 2 properties", output);
         Assert.IsFalse(output.Contains("(ies)", StringComparison.Ordinal));
     }
 
@@ -689,8 +1047,8 @@ public class DevToolsJsonParityTests
         Assert.AreEqual(1, exit);
         using var doc = JsonDocument.Parse(output);
         Assert.IsFalse(doc.RootElement.GetProperty("ok").GetBoolean());
-        StringAssert.Contains(doc.RootElement.GetProperty("error").GetProperty("message").GetString()!, "Refusing to write");
-        CollectionAssert.DoesNotContain(agent.Received, "HotReload.setProperty",
+        Assert.Contains("Refusing to write", doc.RootElement.GetProperty("error").GetProperty("message").GetString()!);
+        Assert.DoesNotContain("HotReload.setProperty", agent.Received,
             "The write must not reach the app at all when the name could not be shown to be unique.");
     }
 
@@ -710,8 +1068,8 @@ public class DevToolsJsonParityTests
         Assert.AreEqual(0, exit);
         using var doc = JsonDocument.Parse(output);
         Assert.IsTrue(doc.RootElement.GetProperty("ok").GetBoolean());
-        CollectionAssert.Contains(agent.Received, "HotReload.setProperty");
-        CollectionAssert.DoesNotContain(agent.Received, "VisualTree.find",
+        Assert.Contains("HotReload.setProperty", agent.Received);
+        Assert.DoesNotContain("VisualTree.find", agent.Received,
             "A handle needs no name lookup at all.");
     }
 
@@ -729,7 +1087,7 @@ public class DevToolsJsonParityTests
 
         Assert.AreEqual(0, exit, "A read is still useful; it just cannot promise the name was unique.");
         using var doc = JsonDocument.Parse(output);
-        StringAssert.Contains(doc.RootElement.GetProperty("warning").GetString()!, "node limit");
+        Assert.Contains("node limit", doc.RootElement.GetProperty("warning").GetString()!);
     }
 
     /// <summary>
@@ -750,7 +1108,7 @@ public class DevToolsJsonParityTests
         Assert.AreEqual(0, exit);
         using var doc = JsonDocument.Parse(output);
         Assert.IsTrue(doc.RootElement.TryGetProperty("warning", out var warning), $"No warning in: {output}");
-        StringAssert.Contains(warning.GetString()!, "node limit");
+        Assert.Contains("node limit", warning.GetString()!);
     }
 
     [TestMethod]
@@ -766,7 +1124,7 @@ public class DevToolsJsonParityTests
         Assert.AreEqual(0, exit);
         using var doc = JsonDocument.Parse(output);
         Assert.IsTrue(doc.RootElement.TryGetProperty("warning", out var warning), $"No warning in: {output}");
-        StringAssert.Contains(warning.GetString()!, "node limit");
+        Assert.Contains("node limit", warning.GetString()!);
     }
 
     [TestMethod]
@@ -798,6 +1156,7 @@ public class DevToolsJsonParityTests
                   {"name":"Foreground","value":"#C5FFFFFF","valueType":"SolidColorBrush","valueSource":"Local",
                    "editKind":"brush","valueState":"set","enumValues":["a","b"],"fields":["A","R","G","B"],
                    "writeType":"SolidColorBrush","authored":"{ThemeResource K}","authoredKind":"themeResource","authoredKey":"K",
+                   "liveResourceKind":"themeResource","liveResourceKey":"K2",
                    "origin":"ThemeResource K",
                    "chain":[{"source":"Local","value":"#C5FFFFFF","winner":true},{"source":"Default","value":"#FF000000","winner":false}],
                    "children":[{"name":"Color","value":"#C5FFFFFF","valueType":"Color","editKind":"text"}]}]}
@@ -811,7 +1170,8 @@ public class DevToolsJsonParityTests
         foreach (var field in new[]
                  {
                      "name", "value", "valueType", "valueSource", "editKind", "valueState", "enumValues",
-                     "fields", "writeType", "authored", "authoredKind", "authoredKey", "chain", "children",
+                     "fields", "writeType", "authored", "authoredKind", "authoredKey", "liveResourceKind", "liveResourceKey",
+                     "chain", "children",
                  })
         {
             Assert.IsTrue(row.TryGetProperty(field, out _), $"'{field}' was dropped from the retained row.");
@@ -825,6 +1185,37 @@ public class DevToolsJsonParityTests
         Assert.AreEqual("ThemeResource K", row.GetProperty("source").GetString());
         Assert.IsFalse(row.TryGetProperty("origin", out _), "The engine's origin is reported once, as source.");
         Assert.IsTrue(row.GetProperty("isSet").GetBoolean());
+    }
+
+    [TestMethod]
+    [DataRow("Default", "Default or inherited", false)]
+    [DataRow("Local", "Local", true)]
+    public async Task GetProperty_QualifiedFontSizeOrigin_PreservesRawSourceAndFiltering(
+        string valueSource, string origin, bool isSet)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.enumerate", AuthoredTree(), IsAuthored).Answer("VisualTree.enumerate", Tree)
+            .Answer("Property.get", JsonSerializer.Serialize(new
+            {
+                handle = "42",
+                props = new[] { new { name = "FontSize", value = "26", valueType = "Double", valueSource, origin, writeType = "Double" } },
+            }));
+
+        var (exit, output) = await RunAsync(new DevToolsGetPropertyCommand(), agent, ["42", "-p", "FontSize", "--json"]);
+
+        Assert.AreEqual(0, exit, output);
+        using var doc = JsonDocument.Parse(output);
+        var row = doc.RootElement.GetProperty("properties")[0];
+        Assert.AreEqual(origin, row.GetProperty("source").GetString());
+        Assert.AreEqual(valueSource, row.GetProperty("valueSource").GetString());
+        Assert.AreEqual(isSet, row.GetProperty("isSet").GetBoolean());
+        Assert.AreEqual("26", row.GetProperty("value").GetString());
+        Assert.AreEqual("Double", row.GetProperty("writeType").GetString());
+
+        var (compactExit, compactOutput) = await RunAsync(new DevToolsGetPropertyCommand(), agent, ["42", "--json"]);
+        Assert.AreEqual(0, compactExit, compactOutput);
+        using var compact = JsonDocument.Parse(compactOutput);
+        Assert.AreEqual(isSet ? 1 : 0, compact.RootElement.GetProperty("count").GetInt32());
     }
 
     [TestMethod]
@@ -1047,8 +1438,8 @@ public class DevToolsJsonParityTests
             }
             else
             {
-                StringAssert.Contains(output, warning);
-                StringAssert.Contains(output, "Restart the app to restore the binding.");
+                Assert.Contains(warning, output);
+                Assert.Contains("Restart the app to restore the binding.", output);
             }
         }
     }
@@ -1069,7 +1460,7 @@ public class DevToolsJsonParityTests
             new DevToolsSetPropertyCommand(), agent, ["42", "requested", "-p", "Text"]);
 
         Assert.AreEqual(1, exit);
-        StringAssert.Contains(output, "Its effective value comes from Local.");
+        Assert.Contains("Its effective value comes from Local.", output);
         Assert.IsFalse(output.Contains("OldTitle", StringComparison.Ordinal));
     }
 

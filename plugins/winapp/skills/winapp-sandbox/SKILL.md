@@ -93,9 +93,11 @@ winapp ui yield --on sandbox
 ```
 
 The forwarded identity is hashed and scoped to this Sandbox generation. Without an ID,
-each command is a one-shot that releases immediately; a no-ID recording blocks other
-desktop-changing workflows for its duration. An explicit ID keeps a four-second idle
-grace. Yield at the end instead of making another workflow wait. After a reasoning gap,
+each command is a one-shot that releases immediately, and a recording releases its turn
+once it starts, so anyone's commands can act (and appear) while it records. An explicit
+ID keeps the turn for the recording and a four-second idle grace after each command.
+Set it **before** starting the recording and on every command it should capture.
+Yield at the end instead of making another workflow wait. After a reasoning gap,
 inspect again and reopen transient UI before acting.
 
 ## Choose evidence by scope
@@ -168,10 +170,13 @@ an application's own exit can both be `70`. Human setup progress goes to stderr 
 suppressed with `--quiet`/`--json`.
 
 - Prerequisite errors: follow the setup guidance above; keep elevation and restart under user control.
-- Input unavailable: restore the existing client or use the error's reconnect command.
+- Input unavailable: restore the existing client, or retry the command; winapp reopens a
+  missing Sandbox window on the user's desktop.
 - "Only one running instance of Windows Sandbox is allowed" from the Start menu: a Sandbox
   is already running. Point the user to **Windows Sandbox** in the taskbar; if it has no
-  window, `wsb list` then `wsb connect --id <id>`. Never stop it without consent.
+  window, run a command that shows the app or sends input, such as `winapp run . --on sandbox`;
+  winapp reopens it on the user's desktop. Read-only commands such as `ui list-windows` don't.
+  Never stop the Sandbox without consent.
 - Incompatible CLI: follow the error; upgrade the installed CLI through its install method,
   **not `winapp update`**. Obtain consent before stopping a Sandbox (`wsb stop --id <id>`)
   for a version change; it works however the Sandbox was started.

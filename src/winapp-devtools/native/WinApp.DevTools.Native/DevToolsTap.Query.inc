@@ -5,7 +5,7 @@
 
 struct TapQueryRequest
 {
-    std::wstring type, text, filter, property, value, writeType;
+    std::wstring type, text, filter, property, value, writeType, resource;
     std::vector<DevToolsQuery::Predicate> predicates;
     std::vector<std::wstring> fields;
     unsigned long long root = 0;
@@ -53,7 +53,8 @@ static std::wstring QueryValueJson(const DevToolsReadProp* property, const std::
             if (property->value == L"True" || property->value == L"true" || property->value == L"1") value = L"true";
             else if (property->value == L"False" || property->value == L"false" || property->value == L"0") value = L"false";
             else state = L"unresolved";
-        } else if (shortType == L"String" || !property->enumValues.empty() || (!property->fields.empty() && !property->value.empty()))
+        } else if (shortType == L"String" || !property->enumValues.empty() || DevToolsQuery::ColorBrush(*property) ||
+                   (!property->fields.empty() && !property->value.empty()))
             value = L"\"" + DevToolsJsonEscape(property->value) + L"\"";
         else state = DevToolsQuery::Numeric(type) ? L"unset" : L"object";
     }
@@ -246,6 +247,25 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
         if (types.size() > 1) failure = L"ambiguous-type";
         else if (types.size() == 1) exactType = *types.begin();
     }
+    // A Reactor element kind (`Button`, `VStack`) selects the controls those elements produced, alongside any WinUI
+    // type of that name; `key` is a predicate on the Reactor key (empty for elements Reactor did not produce).
+    const auto reactor = TapReactorSnapshotByWire();
+    const auto typeMatches = [&](const DevToolsWindowNode& node) {
+        if (exactType.empty() || node.type == exactType) return true;
+        const auto annotation = reactor.find((unsigned long long)node.handle);
+        return annotation != reactor.end() && annotation->second.element == request.type;
+    };
+    const bool wantsKey = std::any_of(request.predicates.begin(), request.predicates.end(),
+        [](const DevToolsQuery::Predicate& predicate) { return predicate.property == L"key"; });
+    const auto addReactorKey = [&](const DevToolsWindowNode& node, std::vector<DevToolsReadProp>& properties) {
+        if (!wantsKey) return;
+        DevToolsReadProp key;
+        key.name = L"key";
+        key.type = L"System.String";
+        const auto annotation = reactor.find((unsigned long long)node.handle);
+        if (annotation != reactor.end()) key.value = annotation->second.key;
+        properties.push_back(std::move(key));
+    };
     AuthoredVerdicts authored;
     bool authoredFilter = request.authored;
     if (authoredFilter && failure.empty()) {
@@ -303,8 +323,7 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
         }
         if (!scope.count(raw)) continue;
         context.push_back({raw, node, {}, {}});
-        if (!failure.empty() || (authoredFilter && !authored.authored.count(raw)) ||
-            (!exactType.empty() && node.type != exactType)) continue;
+        if (!failure.empty() || (authoredFilter && !authored.authored.count(raw)) || !typeMatches(node)) continue;
         if (std::chrono::steady_clock::now() - started > kQueryBudget) {
             markTruncated(L"time-budget"); continue;
         }
@@ -332,6 +351,7 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
             if (FAILED(hr)) row.readError = HrStr(hr);
             else known[node.type].insert(indices.begin(), indices.end());
         }
+        addReactorKey(node, row.properties);
         for (const auto& property : row.properties) valueUnits += property.value.size();
         if (valueUnits > 4 * 1024 * 1024 || std::chrono::steady_clock::now() - started > kQueryBudget) {
             markTruncated(valueUnits > 4 * 1024 * 1024 ? L"value-budget" : L"time-budget"); break;
@@ -391,13 +411,14 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
         auto& match = matches.front();
         const auto* selected = QueryProperty(match, request.property);
         before = QueryValueJson(selected, request.property, match.readError);
-        if (!selected || selected->writeType.empty()) failure = L"property-not-writable";
+        // A resource can be assigned to a property that has no literal syntax, such as Style.
+        if (!selected || (request.resource.empty() && selected->writeType.empty())) failure = L"property-not-writable";
         else {
             std::vector<DevToolsReadProp> current;
             size_t currentMatches = 0;
             const auto recheckStarted = std::chrono::steady_clock::now();
             for (const auto& candidate : context) {
-                if (!exactType.empty() && candidate.node.type != exactType) continue;
+                if (!typeMatches(candidate.node)) continue;
                 if (std::chrono::steady_clock::now() - recheckStarted > kQueryBudget) {
                     failure = L"incomplete"; writeTimedOut = true; break;
                 }
@@ -408,6 +429,7 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
                 ++propertyReads;
                 const HRESULT read = ReadCuratedProps(candidate.raw, &observed, nullptr, nullptr, &projection, &propertyRows, &indices);
                 if (SUCCEEDED(read)) known[candidate.node.type].insert(indices.begin(), indices.end());
+                addReactorKey(candidate.node, observed);
                 const auto verdict = DevToolsQuery::Match(observed, request.predicates);
                 if (FAILED(read) || verdict.verdict == DevToolsQuery::Verdict::Unevaluated) {
                     recordDiagnostic({candidate.raw, candidate.node, std::move(observed), FAILED(read) ? HrStr(read) : L""},
@@ -422,7 +444,8 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
             }
             TapQueryRow currentRow{match.raw, match.node, std::move(current), {}};
             const auto* currentProperty = QueryProperty(currentRow, request.property);
-            if (currentMatches != 1 || !QuerySnapshotCurrent(cs) || !currentProperty || currentProperty->writeType.empty())
+            if (currentMatches != 1 || !QuerySnapshotCurrent(cs) || !currentProperty ||
+                (request.resource.empty() && currentProperty->writeType.empty()))
                 failure = L"target-changed";
             if (std::chrono::steady_clock::now() - recheckStarted > kQueryBudget) {
                 failure = L"incomplete"; writeTimedOut = true;
@@ -431,8 +454,11 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
                 before = QueryValueJson(currentProperty, request.property, L"");
                 const auto type = request.writeType.empty() ? currentProperty->writeType : request.writeType;
                 std::wstring detail;
-                const HRESULT written = SetLiteral(match.raw, request.property, type, request.value, &detail);
-                status = SUCCEEDED(written) ? L"applied" : L"indeterminate";
+                const HRESULT written = request.resource.empty()
+                    ? SetLiteral(match.raw, request.property, type, request.value, &detail)
+                    : AssignResource(match.raw, request.property, request.value, request.resource == L"theme", &detail);
+                status = SUCCEEDED(written) ? L"applied"
+                    : written == kResourceNotInScope || written == kResourceWrongType ? L"not-applied" : L"indeterminate";
                 if (FAILED(written)) failure = detail.empty() ? HrStr(written) : detail;
                 TapQueryRow observed{match.raw, match.node, {}, {}};
                 ++propertyReads;
@@ -448,7 +474,8 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
                 const auto* afterProperty = QueryProperty(observed, request.property);
                 after = QueryValueJson(afterProperty, request.property, observed.readError);
                 if (SUCCEEDED(written) && (FAILED(readback) || !afterProperty ||
-                    (afterProperty->value == currentProperty->value &&
+                    (request.resource.empty() &&
+                     afterProperty->value == currentProperty->value &&
                      afterProperty->value != request.value &&
                      DevToolsQuery::Compare(afterProperty, {request.property, L"==", request.value}).verdict != DevToolsQuery::Verdict::Match)))
                     failure = L"write-unconfirmed";
@@ -528,10 +555,10 @@ static std::wstring HandleQuery(const std::wstring& id, const DevToolsJson& para
     if (!params.IsObject()) return bad(L"Query parameters must be an object.");
     for (const auto& item : params.obj) {
         if (item.first == L"ofType" || item.first == L"text" || item.first == L"filter" || item.first == L"property" ||
-            item.first == L"value" || item.first == L"writeType" || item.first == L"rootHandle" || item.first == L"mode" ||
+            item.first == L"value" || item.first == L"writeType" || item.first == L"resource" || item.first == L"rootHandle" || item.first == L"mode" ||
             item.first == kDevToolsReservedParamWindow || item.first == kDevToolsReservedParamRoot) {
             if (item.second.type != DevToolsJsonType::String) return bad(L"Query string parameters must be strings.");
-            if (!write && (item.first == L"value" || item.first == L"writeType")) return bad(L"A read cannot carry a new value.");
+            if (!write && (item.first == L"value" || item.first == L"writeType" || item.first == L"resource")) return bad(L"A read cannot carry a new value.");
             if (write && (item.first == L"text" || item.first == L"filter" || item.first == L"mode")) return bad(L"A write uses structured exact-one criteria.");
         } else if (item.first == L"with" || (!write && item.first == L"fields")) {
             if (item.second.type != DevToolsJsonType::Array) return bad(L"with and fields must be arrays.");
@@ -554,6 +581,7 @@ static std::wstring HandleQuery(const std::wstring& id, const DevToolsJson& para
     request.property = params.GetString(L"property", L"");
     request.value = params.GetString(L"value", L"");
     request.writeType = params.GetString(L"writeType", L"");
+    request.resource = params.GetString(L"resource", L"");
     request.depth = static_cast<int>(params.GetInt(L"depth", -1));
     const auto* authored = params.Find(L"authored");
     request.authored = authored && authored->type == DevToolsJsonType::Bool && authored->b;
@@ -582,7 +610,13 @@ static std::wstring HandleQuery(const std::wstring& id, const DevToolsJson& para
     if (request.exact && (!request.text.empty() || !request.filter.empty())) error = L"Exact targeting uses only structured criteria.";
     if (request.exact && request.type.empty() && request.predicates.empty()) error = L"Exact targeting requires ofType or with.";
     if (write && (!DevToolsQuery::PropertyName(request.property) || !params.HasKey(L"value"))) error = L"Writes require property and value.";
+    if (params.HasKey(L"resource") && request.resource != L"theme" && request.resource != L"static") error = L"resource must be theme or static.";
+    if (!request.resource.empty() && !request.writeType.empty()) error = L"A resource write cannot also set writeType.";
+    if (!request.resource.empty() && (request.value.empty() || request.value.find_first_of(L" \t\r\n{},|") != std::wstring::npos))
+        error = L"A resource key cannot be empty or contain spaces, braces, commas or '|'.";
     if (!error.empty()) return DevToolsRpcError(id, DevToolsErr::InvalidParams, error, L"bad-args");
+    // Reactor element kinds and keys are query criteria too; the UI-thread query reads the refreshed cache.
+    TapReactorRefreshAuthored();
     auto outcome = std::make_shared<TapQueryOutcome>();
     bool completed = false;
     const HRESULT hr = RunOnUiThread([request, outcome]() {

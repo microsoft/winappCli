@@ -232,7 +232,40 @@ public class WindowsSandboxWindowControllerTests
             () => WindowsSandboxWindowController.ResolveClient(remembered: null, []));
 
         Assert.AreEqual(ExecutionTargetErrorCodes.NoInteractiveSession, ex.Error.Code);
-        Assert.IsNotNull(ex.Error.UserAction);
+        // A winapp retry reopens the window on the user's desktop even when an agent tool runs
+        // winapp on a hidden one; no extra command, and no file written to reach that state.
+        Assert.AreEqual(SandboxWindowRecovery.UserAction, ex.Error.UserAction);
+        Assert.IsNull(ex.Error.NextCommand);
+    }
+
+    [TestMethod]
+    public void HasUsableClient_CountsSessionsAndConnectingWindowsButNotDeadOnes()
+    {
+        var session = Candidate(13, 300, OurLauncher);
+        var connecting = Candidate(14, 400, OurLauncher) with { Surface = SandboxClientSurface.Unknown };
+        var dead = Candidate(12, 200, OtherLauncher) with { Surface = SandboxClientSurface.TerminalError };
+
+        Assert.IsTrue(new WindowsSandboxWindowController(() => [dead, session]).HasUsableClient());
+
+        // Counting a window that is still connecting keeps a second command from opening another,
+        // which would take the session away from the first.
+        Assert.IsTrue(new WindowsSandboxWindowController(() => [connecting]).HasUsableClient());
+        Assert.IsFalse(new WindowsSandboxWindowController(() => [dead]).HasUsableClient());
+        Assert.IsFalse(new WindowsSandboxWindowController(() => []).HasUsableClient());
+    }
+
+    [TestMethod]
+    public void HasUsableClient_RereadsAWindowTheFirstReadCouldNotClassify()
+    {
+        // The first UI Automation call in a process can run out of time and read a dead window as
+        // unknown. A second, warm read tells the user's dead window from one still connecting.
+        var dead = Candidate(12, 200, OtherLauncher) with { Surface = SandboxClientSurface.TerminalError };
+        var reads = 0;
+        var controller = new WindowsSandboxWindowController(() =>
+            reads++ == 0 ? [dead with { Surface = SandboxClientSurface.Unknown }] : [dead]);
+
+        Assert.IsFalse(controller.HasUsableClient());
+        Assert.AreEqual(2, reads);
     }
 
     [TestMethod]
@@ -692,7 +725,7 @@ public class WindowsSandboxWindowControllerTests
 
         Assert.IsNotNull(placed);
         Assert.AreEqual((nint)200, placed.Handle);
-        CollectionAssert.AreEqual(new nint[] { 200 }, scripted.Parked);
+        Assert.AreSequenceEqual(new nint[] { 200 }, scripted.Parked);
     }
 
     [TestMethod]
@@ -708,7 +741,7 @@ public class WindowsSandboxWindowControllerTests
         Assert.IsNotNull(attempt.Placement);
         var placed = await attempt.Placement;
         Assert.AreEqual((nint)200, placed!.Handle);
-        CollectionAssert.AreEqual(new nint[] { 200 }, scripted.Parked);
+        Assert.AreSequenceEqual(new nint[] { 200 }, scripted.Parked);
     }
 
     /// <summary>
@@ -732,7 +765,7 @@ public class WindowsSandboxWindowControllerTests
 
         Assert.IsNotNull(placed, "winapp's own client did arrive, and parentage identifies it.");
         Assert.AreEqual((nint)300, placed.Handle);
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new nint[] { 300 },
             scripted.Parked,
             "Another caller's window must never be moved.");
@@ -819,7 +852,7 @@ public class WindowsSandboxWindowControllerTests
 
         Assert.IsNotNull(placed);
         Assert.AreEqual((nint)300, placed.Handle);
-        CollectionAssert.AreEqual(new nint[] { 300 }, scripted.Parked);
+        Assert.AreSequenceEqual(new nint[] { 300 }, scripted.Parked);
     }
 
     [TestMethod]

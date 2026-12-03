@@ -14,10 +14,10 @@ public class WindowCaptureSessionTests
     {
         byte[] root = [0, 0, 128, 128];
         WindowCaptureSession.IncludeSecondaryWindowInWindowImage(root, 1, 1, [0, 128, 0, 128], 1, 1, 0, 0);
-        CollectionAssert.AreEqual(new byte[] { 0, 128, 64, 192 }, root);
+        Assert.AreSequenceEqual(new byte[] { 0, 128, 64, 192 }, root);
         var before = (byte[])root.Clone();
         WindowCaptureSession.IncludeSecondaryWindowInWindowImage(root, 1, 1, [0, 0, 0, 0], 1, 1, 0, 0);
-        CollectionAssert.AreEqual(before, root);
+        Assert.AreSequenceEqual(before, root);
     }
 
     [TestMethod]
@@ -26,10 +26,10 @@ public class WindowCaptureSessionTests
         var root = new byte[16];
         byte[] popup = [1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255];
         WindowCaptureSession.IncludeSecondaryWindowInWindowImage(root, 2, 2, popup, 2, 2, -1, -1);
-        CollectionAssert.AreEqual(new byte[] { 10, 11, 12, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, root);
+        Assert.AreSequenceEqual(new byte[] { 10, 11, 12, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, root);
         var before = (byte[])root.Clone();
         WindowCaptureSession.IncludeSecondaryWindowInWindowImage(root, 2, 2, popup, 2, 2, int.MaxValue, int.MinValue);
-        CollectionAssert.AreEqual(before, root);
+        Assert.AreSequenceEqual(before, root);
     }
 
     [TestMethod]
@@ -47,11 +47,11 @@ public class WindowCaptureSessionTests
         Assert.AreEqual(3, frame.Height);
         var expected = (byte[])before.Clone();
         new byte[] { 0, 255, 0, 255 }.CopyTo(expected, (1 * 4 + 2) * 4);
-        CollectionAssert.AreEqual(expected, frame.Pixels,
+        Assert.AreSequenceEqual(expected, frame.Pixels,
             "Only pixel (2, 1) may change; its neighbors must retain the main-window pixels.");
-        CollectionAssert.AreEqual(new byte[] { 0, 0, 255, 255 }, frame.Pixels[20..24]);
-        CollectionAssert.AreEqual(new byte[] { 0, 255, 0, 255 }, frame.Pixels[24..28]);
-        CollectionAssert.AreEqual(before, root.Pixels);
+        Assert.AreSequenceEqual(new byte[] { 0, 0, 255, 255 }, frame.Pixels[20..24]);
+        Assert.AreSequenceEqual(new byte[] { 0, 255, 0, 255 }, frame.Pixels[24..28]);
+        Assert.AreSequenceEqual(before, root.Pixels);
     }
 
     [TestMethod]
@@ -92,7 +92,7 @@ public class WindowCaptureSessionTests
 
         var first = combined.TryGetLatest()!.Value;
         Assert.AreEqual(17, captures.Count);
-        CollectionAssert.AreEqual(new byte[] { 0, 255, 0, 255 }, first.Pixels);
+        Assert.AreSequenceEqual(new byte[] { 0, 255, 0, 255 }, first.Pixels);
         Assert.AreSame(first.Pixels, combined.TryGetLatest()!.Value.Pixels);
         Assert.AreEqual(17, captures.Count);
 
@@ -114,12 +114,12 @@ public class WindowCaptureSessionTests
                 started.Add(child);
                 return child;
             });
-        CollectionAssert.AreEqual(root.Pixels, composite.TryGetLatest()!.Value.Pixels);
+        Assert.AreSequenceEqual(root.Pixels, composite.TryGetLatest()!.Value.Pixels);
         popups.Add(new(2, new(0, 0, 1, 1)));
-        CollectionAssert.AreEqual(new byte[] { 0, 255, 0, 255 }, composite.TryGetLatest()!.Value.Pixels);
-        CollectionAssert.AreEqual(new byte[] { 0, 0, 255, 255 }, root.Pixels);
+        Assert.AreSequenceEqual(new byte[] { 0, 255, 0, 255 }, composite.TryGetLatest()!.Value.Pixels);
+        Assert.AreSequenceEqual(new byte[] { 0, 0, 255, 255 }, root.Pixels);
         popups.Clear();
-        CollectionAssert.AreEqual(root.Pixels, composite.TryGetLatest()!.Value.Pixels);
+        Assert.AreSequenceEqual(root.Pixels, composite.TryGetLatest()!.Value.Pixels);
         Assert.IsTrue(started[0].Disposed);
         popups.Add(new(2, new(0, 0, 1, 1)));
         composite.TryGetLatest();
@@ -140,7 +140,7 @@ public class WindowCaptureSessionTests
             handle => handle == 2 ? top : bottom);
         try
         {
-            CollectionAssert.AreEqual(new byte[] { 128, 127, 0, 255 },
+            Assert.AreSequenceEqual(new byte[] { 128, 127, 0, 255 },
                 composite.TryGetLatest()!.Value.Pixels);
         }
         finally
@@ -212,6 +212,73 @@ public class WindowCaptureSessionTests
             Assert.AreEqual(version, repeated.Version, $"unchanged after {change}");
             Assert.AreSame(frame.Pixels, repeated.Pixels, $"cached after {change}");
         }
+    }
+
+    [TestMethod]
+    public void Sampling_WithMargins_FrameSizeNeverChangesAndMenuPastEdgeIsDrawnInFull()
+    {
+        // A 2x2 window at (100, 200) with a one-pixel border. A 2x2 menu opens upward and to the right,
+        // so its top row is above the window and its right column is past the window's right edge.
+        byte[] red = [0, 0, 255, 255];
+        byte[] green = [0, 255, 0, 255];
+        byte[] empty = [0, 0, 0, 0];
+        var root = new FakeGrabber([.. red, .. red, .. red, .. red], 2, 2);
+        var popups = new List<WindowCaptureSession.SecondaryWindow>();
+        using var composite = new WindowCaptureSession(root, () => new(100, 200, 102, 202),
+            () => popups.ToList(), _ => new FakeGrabber([.. green, .. green, .. green, .. green], 2, 2),
+            margins: new(1, 1, 1, 1));
+
+        var closed = composite.TryGetLatest()!.Value;
+        Assert.AreEqual((4, 4), (closed.Width, closed.Height));
+        Assert.AreEqual(new PointerRect(1, 1, 3, 3), composite.WindowBounds);
+        Assert.AreEqual(new PointerRect(1, 1, 3, 3), composite.ContentBounds, "only the window is in use");
+
+        popups.Add(new(2, new(101, 199, 103, 201)));
+        var open = composite.TryGetLatest()!.Value;
+        Assert.AreEqual((4, 4), (open.Width, open.Height), "a menu opening must not change the frame size");
+        byte[] expected =
+        [
+            .. empty, .. empty, .. green, .. green,
+            .. empty, .. red, .. green, .. green,
+            .. empty, .. red, .. red, .. empty,
+            .. empty, .. empty, .. empty, .. empty,
+        ];
+        Assert.AreSequenceEqual(expected, open.Pixels);
+        Assert.AreEqual(new PointerRect(1, 0, 4, 3), composite.ContentBounds, "the menu's area is in use too");
+        Assert.IsEmpty(composite.Warnings);
+
+        popups.Clear();
+        var reclosed = composite.TryGetLatest()!.Value;
+        Assert.AreEqual((4, 4), (reclosed.Width, reclosed.Height), "the menu closing must not change the frame size");
+    }
+
+    [TestMethod]
+    public void Sampling_MenuPastTheMargin_IsCutOffAndReported()
+    {
+        var root = new FakeGrabber([0, 0, 255, 255]);
+        using var composite = new WindowCaptureSession(root, () => new(0, 0, 1, 1),
+            () => [new(7, new(0, -2, 1, 0))], _ => new FakeGrabber([0, 255, 0, 255, 0, 255, 0, 255], 1, 2),
+            margins: new(0, 1, 0, 0));
+
+        var frame = composite.TryGetLatest()!.Value;
+
+        Assert.AreEqual((1, 2), (frame.Width, frame.Height));
+        Assert.AreEqual(new PointerRect(0, 0, 1, 2), composite.ContentBounds);
+        Assert.HasCount(1, composite.Warnings);
+        Assert.Contains("HWND 7", composite.Warnings.First());
+        Assert.Contains("cut off", composite.Warnings.First());
+    }
+
+    [TestMethod]
+    public void ComputeMargins_StopAtTheMonitorEdge()
+    {
+        // A window 100 pixels from the monitor's top-left: popups can't open above or left of the screen.
+        var margins = WindowCaptureSession.ComputeMargins(
+            window: new(100, 100, 1500, 1000), monitor: new(0, 0, 3840, 2160), margin: 400);
+        Assert.AreEqual(new WindowCaptureSession.CanvasMargins(100, 100, 400, 400), margins);
+
+        var maximized = WindowCaptureSession.ComputeMargins(new(0, 0, 3840, 2160), new(0, 0, 3840, 2160), 400);
+        Assert.IsTrue(maximized.IsEmpty);
     }
 
     [TestMethod]

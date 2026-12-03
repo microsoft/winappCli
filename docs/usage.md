@@ -768,6 +768,7 @@ winapp run [<input>] [options]
 - `--args <string>` - Command-line arguments to pass to the application. Alternatively, use `--` followed by arguments to avoid escaping (e.g., `winapp run . -- --flag value`).
 - `--no-launch` - Only create the debug identity and register the package without launching the application
 - `--devtools <on|off|headless>` - WinUI XAML inspection: `on` shows the in-app toolbar; `headless` draws nothing in the app. See [Turn DevTools on or off](guides/devtools.md#turn-devtools-on-or-off) for when it starts by default and how to change that.
+- `--watch` - Run the project under `dotnet watch` with DevTools: edits apply through .NET Hot Reload, and when an edit needs a restart the app is rebuilt and relaunched with DevTools attached again. Works for unpackaged projects with the .NET 8 SDK or later and packaged projects with the .NET 9 SDK or later; a packaged app is registered again and relaunched through its execution alias on each restart. Needs a WinUI project with DevTools on (the default) or `--devtools headless`. Cannot be combined with `--devtools off`, `--detach`, `--json`, `--debug-output`, `--no-build`, `--aot`, `--clean`, `--unregister-on-exit` or `--on`. See [Keep DevTools attached while you edit](guides/devtools.md#keep-devtools-attached-while-you-edit).
 - `--with-alias` - Launch the app using its execution alias instead of AUMID activation. The app runs in the current terminal with inherited stdin/stdout/stderr. Rarely needed: an app with `OutputType=Exe` already launches this way by default. winapp adds the required `uap5:ExecutionAlias` to the manifest it stages in the AppX layout, so no change to your checked-in manifest is needed; an alias the app declares itself is used as-is. Cannot be combined with `--no-launch`, `--detach`, `--without-alias`, or `--json`.
 - `--without-alias` - Force AUMID activation for an app that would otherwise launch through an execution alias. A console app then runs without a console and prints nothing to this terminal. Cannot be combined with `--with-alias`.
 - `--debug-output` - Capture `OutputDebugString` messages and first-chance exceptions from the launched application. Framework noise (WinUI, COM, DirectX) is filtered from console output; the full log file captures everything. If the app crashes, automatically captures a minidump and analyzes it to show the exception type, message, and stack trace with source file:line numbers (resolved from PDBs in the build output folder). Managed (.NET) crashes are analyzed instantly with no external tools. Native (C++/WinRT) crashes show module names and offsets. When the crashed app is a WinUI 3 app (`Microsoft.UI.Xaml.dll` is loaded), an extra stowed-exception triage pass runs automatically to surface the originating HRESULT, its ErrorContext chain, and the full native XAML dispatch stack; the required debugger components are downloaded on first use (see [Debugging](debugging.md#winui-stowed-exception-triage), overridable via the `WINAPP_DBGTOOLS_DIR` environment variable). Only one debugger can attach to a process at a time, so other debuggers (Visual Studio, VS Code) cannot be used simultaneously. Use `--no-launch` instead if you need to attach a different debugger. Cannot be combined with `--no-launch`. Cannot be combined with `--json`. If you run without it and the app exits with a nonzero code, winapp prints a hint to rerun with `--debug-output`.
@@ -1399,8 +1400,9 @@ winapp devtools inspect
 ```
 
 Inspect a WinUI 3 app's XAML tree, read or change live properties, diagnose
-bindings, and save source-anchored review comments. See the
-[DevTools guide](guides/devtools.md) for the workflow, [Advanced DevTools](guides/devtools-advanced.md) for Sandbox, late attach and the protocol, and
+bindings, and save source-anchored review comments. Microsoft.UI.Reactor apps also
+show their components, C# call sites and component state. See the
+[DevTools guide](guides/devtools.md) for the workflow, [Reactor apps](guides/devtools-reactor.md) for Reactor components and state, [Advanced DevTools](guides/devtools-advanced.md) for Sandbox, late attach and the protocol, and
 `winapp devtools --help` for available commands.
 
 `winapp run` starts DevTools for a WinUI project; see
@@ -1956,6 +1958,29 @@ and capture-readiness failures.
 
 ---
 
+### ask
+
+```powershell
+winapp ask "how do I add a jump list?"
+winapp ask "WinUI 3 custom title bar drag regions" --json
+```
+
+Search WinUI samples and Microsoft Learn docs together. Results appear in two sections: **WinUI samples** first, then **Docs**, with each doc's title, link, and a short plain-text excerpt. This is a search, not a generated answer. It returns up to three sample groups (up to three scenario IDs each) and three distinct docs, preferring Windows app, Windows App SDK, and WinUI documentation. Excerpts are limited to 400 characters, so open the link to read the full page.
+
+**Ask about one feature at a time, in a few words.** Name the framework and the feature or API, for example `WinUI 3 app notifications unpackaged`. Learn takes longer to search long questions, so a pasted task description usually times out and returns no docs. Run a separate `ask` for each feature instead.
+
+**Privacy:** every question is sent to the public Microsoft Learn service, even when samples match. Do not include secrets or private project text. Use [`find-ui`](#find-ui) to search samples without sending your question to Learn. No Learn sign-in or separately installed MCP server is required.
+
+The sample search uses the same sources and ranking as a default `find-ui` search; Reactor remains excluded. Fetch a sample's full code with `winapp find-ui --id <id>`. Samples can come from the built-in corpus, the local cache, or a GitHub refresh, as described under [`find-ui`](#find-ui).
+
+Learn search has a five-second timeout. If it fails or the machine is offline, `ask` keeps any sample results and says **Docs unavailable**. Shorten the question, or use `find-ui` for samples alone. If sample data is unavailable, docs can still be returned.
+
+**Options:** `--json` emits one object on stdout with `query`, `corpus` when sample data was loaded, `matches` in the same shape as a `find-ui` search, and `docs` containing `{ title, url, excerpt }`. `docsError` or `samplesError` appears when that source failed; an empty array without its error field means the search completed but found no matches. Invalid arguments return `{"error":"..."}`.
+
+**Exit codes:** `0` when either source returns a match, including partial results with an error for the other source; `1` when neither source returns a match or the arguments are invalid.
+
+---
+
 ### find-ui
 
 > [!NOTE]
@@ -2018,7 +2043,7 @@ winapp find-ui --list
 winapp find-ui "navigation view" --refresh
 ```
 
-**Related:** `find-ui` searches WinUI *samples*; use [`find-api`](#find-api) to search the *API surface* (types, members, enums) a project references, and `winapp ui search` to search a *running app's* UI tree.
+**Related:** use [`ask`](#ask) to combine samples with Learn docs, [`find-api`](#find-api) to search the *API surface* (types, members, enums) a project references, and `winapp ui search` to search a *running app's* UI tree.
 
 ---
 
@@ -2050,8 +2075,8 @@ Running `winapp find-api` with no query at all prints a short usage summary and 
 
 **Scopes.** Every answer comes from exactly one scope, reported as `scope` in `--json` and as a note in text output:
 
-- **`project`** - the project in the current directory (or `--project` / `--project-dir`). Covers the Windows SDK, the Windows App SDK, *and* the project's own NuGet packages. The Windows App SDK metadata is the release the project **references**: if the machine has a newer Windows App Runtime installed, `find-api` warns and leaves it out rather than confirming types the project cannot compile against.
-- **`sdk`** - the machine-wide Windows SDK + Windows App SDK metadata, used automatically when the current directory contains **no project and no solution**. This makes `find-api` usable for exploring APIs before any project exists, and needs no network access. It deliberately does **not** include third-party NuGet packages, so a type from (say) the Community Toolkit will not be found in this scope.
+- **`project`** - the project in the current directory (or `--project` / `--project-dir`). Covers the Windows SDK, the Windows App SDK, *and* the project's own NuGet packages. The Windows App SDK metadata is the release the project **references**: if several Windows App Runtimes are installed, `find-api` uses the one from that release. If none matches, it notes which runtime it skipped and answers from the project's NuGet packages, rather than confirming types the project cannot compile against.
+- **`sdk`** - the machine-wide Windows SDK + Windows App SDK metadata, used automatically when the current directory contains **no project and no solution**. It uses the newest stable Windows App Runtime installed, and an experimental runtime only when no stable one is installed. This makes `find-api` usable for exploring APIs before any project exists, and needs no network access. It deliberately does **not** include third-party NuGet packages, so a type from (say) the Community Toolkit will not be found in this scope.
 
 A query from a directory with no project and no solution is *always* answered by the `sdk` scope - never by whichever project happens to be indexed in the shared cache - so results never depend on unrelated global state. Pass `--project sdk` to select the SDK scope explicitly from inside a project, and `winapp find-api refresh --project sdk` to rebuild it after installing a new Windows SDK.
 
@@ -2455,17 +2480,26 @@ winapp ui record -a Calculator --frames --duration-sec 10 --fps 10 -o evidence.m
 - `--duration-sec <n>` - Recording length in seconds. `0` records until Ctrl+C (default `0`).
 - `--fps <n>` - Frames per second to capture (default `15`).
 - `--max-edge <px>` - Downscale so the longest edge is at most this many pixels (`0` = no downscale).
-- `--capture-screen` - Capture from the screen so overlays/popups are included (may capture occluding windows).
+- `--capture-screen` - Capture from the screen so overlays from other processes are included (may capture occluding windows). The app's own menus and flyouts are recorded without it.
 - `-o, --output <path>` - Output `.mp4` path (defaults to `recording-<timestamp>-<guid>.mp4`).
 - `--overwrite` - Replace existing recording outputs after the new take finishes; existing outputs are rejected by default. Previous frame bundles are retained. See [Recording output recovery](ui-automation.md#record).
 - `--frames` - Write timestamped JPEGs, `frames.ndjson`, and `manifest.json` to `<output-name>.frames`. Supports 1-30 fps and `--max-edge` 64-4096 (default 1280), with a 1 GiB frame-data cap.
 - `--cursor` - Draw the mouse pointer into the video, with a short ring where each click happens. With `--frames`, `frames.ndjson` also records the pointer position and clicks.
 - `--no-click-highlight` - With `--cursor`, draw the pointer but no click rings.
+- `--padding auto|<px>` - Empty space around the window for menus and flyouts that reach past its edge: `auto` (default) adds it only when a popup needs it, a number keeps that many pixels on every side, `0` records only the window.
+- `--background <color>` - Color of that empty space: `#RRGGBB` or `black` (default), `white`, `green`, `blue`, `magenta`. Use `#00FF00` to key it out in a video editor.
 
 With `--json`, the final result includes the output path, dimensions, codec, capture mode, cadence,
-stop reason, optional `frameArtifacts`, and warnings.
+stop reason, optional `frameArtifacts`, warnings, and `desktopNotice` when other commands could use
+the desktop during the recording.
 
-Recordings draw open menus, flyouts and tooltips in place; see
-[Menus and flyouts in recordings](ui-automation.md#menus-and-flyouts-in-recordings).
+Other `winapp ui` commands can drive the app while it records. With no `WINAPP_UI_WORKFLOW_ID`,
+the recording gives the desktop back after its first frame, so any workflow's activity may appear
+in the video. Set the same id on the recording and the commands it should capture, before starting
+them, to keep other workflows waiting until it ends. See
+[Coordinating concurrent UI workflows](ui-automation.md#coordinating-concurrent-ui-workflows).
+
+Recordings draw open menus, flyouts and tooltips in place, in full even when they reach past the
+window's edge; see [Menus and flyouts in recordings](ui-automation.md#menus-and-flyouts-in-recordings).
 
 For full documentation, see [docs/ui-automation.md](ui-automation.md).

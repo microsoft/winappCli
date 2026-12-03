@@ -34,13 +34,31 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
         Description = "With --cursor, draw the pointer but no click rings.",
     };
 
+    internal static readonly Option<string> PaddingOption = new("--padding")
+    {
+        Description = "Empty space around the window, for menus and flyouts that reach past its edge. " +
+            "'auto' (default) trims the video to the window plus any popup that appeared; a number keeps that many " +
+            "pixels on every side, cutting off popups beyond it; 0 records only the window. Whole-window recordings only.",
+        HelpName = "px",
+    };
+
+    internal static readonly Option<string> BackgroundOption = new("--background")
+    {
+        Description = "Color of the empty space around the window: #RRGGBB, or black (default), white, green, blue, magenta. " +
+            "Use a key color such as #00FF00 to remove it in a video editor; video compression softens the key edge slightly.",
+        HelpName = "color",
+    };
+
     public string ShortDescription => "Record a window or element region to MP4";
+
+    /// <summary>How the "others can use the desktop" notice starts, so routed output can stream it.</summary>
+    internal const string DesktopNoticePrefix = "Other commands can use the desktop while this records";
 
     public IReadOnlyList<string> Examples { get; } =
     [
         "winapp ui record -a <app> --duration-sec 10 -o demo.mp4",
         "winapp ui record <selector> -w <hwnd> --duration-sec 5",
-        "winapp ui record -a <app> --cursor --duration-sec 10 -o demo.mp4",
+        "winapp ui record -w <hwnd> --padding 40 --background \"#00FF00\" -o green-screen.mp4",
     ];
 
     public string? Usage => "winapp ui record [<selector>] (-a <app> | -w <hwnd>) [options]";
@@ -49,7 +67,12 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
         : base("record", "Record the target window (or an element's region) to an H.264 MP4 video. " +
                "By default records until Ctrl+C or redirected-stdin newline/EOF. " +
                "Use --duration-sec for a timed run, --frames for timestamped JPEG evidence, " +
-               "and --capture-screen for overlays and popups.")
+               "and --capture-screen for overlays from other processes. The app's own menus and flyouts are " +
+               "recorded without it. " +
+               "Other winapp ui commands can drive the app while it records, so starting a recording and " +
+               "then running 'winapp ui invoke' from another shell captures that action. Their activity may " +
+               "appear in the video. To keep other workflows off the desktop until it ends, set the same " +
+               "WINAPP_UI_WORKFLOW_ID on this recording and on the commands it should capture.")
     {
         Arguments.Add(SharedUiOptions.SelectorArgument);
         Options.Add(SharedUiOptions.AppOption);
@@ -63,6 +86,8 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
         Options.Add(OverwriteOption);
         Options.Add(CursorOption);
         Options.Add(NoClickHighlightOption);
+        Options.Add(PaddingOption);
+        Options.Add(BackgroundOption);
         Options.Add(WinAppRootCommand.JsonOption);
         UiQueryOptions.AddTo(this);
     }
@@ -85,6 +110,8 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
         // Prevents the stdin monitor from racing disposal of its cancellation source.
         private volatile bool _stdinMonitorStopped;
         private UiRecordResolvedOptions? _resolvedOptions;
+        private int? _padding;
+        private int _background;
 
         protected override string Operation => "ui record";
 
@@ -93,9 +120,10 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
         /// may interleave so a workflow can record itself driving the app.
         /// </summary>
         /// <remarks>
-        /// With no <c>WINAPP_UI_WORKFLOW_ID</c> the recording is an anonymous one-command owner, so it
-        /// blocks every other owner for its full duration — to record and click concurrently, both
-        /// commands must name the same workflow.
+        /// With no <c>WINAPP_UI_WORKFLOW_ID</c> the recording is a one-command owner that nothing else
+        /// can join. It hands that turn off once its first frame lands, so other commands can drive the
+        /// app while it records, and says so. The PrintWindow fallback is the exception: it may
+        /// foreground the window at any frame, so it keeps the desktop for its whole length.
         /// </remarks>
         protected override UiTurnMode ResolveMode(ParseResult parseResult) => UiTurnMode.TurnShared;
 
@@ -163,6 +191,14 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
             return (parseResult.GetValue(CursorOption), !parseResult.GetValue(NoClickHighlightOption));
         }
 
+        /// <summary>Raw <c>--padding</c> and <c>--background</c>, or nulls for verbs that don't offer them.</summary>
+        protected virtual (string? Padding, string? Background) Framing(ParseResult parseResult)
+        {
+            ArgumentNullException.ThrowIfNull(parseResult);
+
+            return (parseResult.GetValue(PaddingOption), parseResult.GetValue(BackgroundOption));
+        }
+
         /// <summary>How the recording is described while it runs.</summary>
         protected virtual string DescribeSubject(UiTarget uiTarget)
         {
@@ -198,6 +234,14 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
             if (!TrySelectSubject(parseResult, json))
             {
                 return 1;
+            }
+
+            var (padding, background) = Framing(parseResult);
+            var wholeWindow = !IsDesktop && !CaptureScreen(parseResult) && ElementSelector(parseResult) is null &&
+                !UiQueryOptions.HasElementFilters(parseResult);
+            if (UiRecordOptionValidator.ParseFraming(padding, background, wholeWindow, out _padding, out _background) is { } framingError)
+            {
+                return ReportOptionError(parseResult, framingError);
             }
 
             return ValidateElementFilters(parseResult, json);
@@ -277,6 +321,8 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                     ansiConsole.MarkupLine($"[grey]Recording {Markup.Escape(subject)} to {Markup.Escape(destinations)} — until {until}, {fps} fps…[/]");
                 }
 
+                var desktopNotice = DesktopNotice(turn, captureScreen);
+
                 // Stops received before the first frame wait for encoder readiness.
                 var readyTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -301,6 +347,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                             FramesDirectory = frameArtifactsActive ? framesDirectory : null,
                             FramesManifest = frameArtifactsActive ? Path.Join(framesDirectory!, "manifest.json") : null,
                             FramesIndex = frameArtifactsActive ? Path.Join(framesDirectory!, "frames.ndjson") : null,
+                            DesktopNotice = desktopNotice,
                         };
                         parseResult.InvocationConfiguration.Error.WriteLine(
                             JsonSerializer.Serialize(startedEvent, UiJsonLineContext.Default.UiRecordStartedEvent));
@@ -319,10 +366,12 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                     FramesDirectory = framesDirectory,
                     Cursor = cursor,
                     ClickHighlight = clickHighlight,
+                    Padding = _padding,
+                    BackgroundColor = _background,
                 };
 
-                var (result, coordinationWarning) = await RecordUnderTurnAsync(
-                    turn, uiTarget, selector, options, captureScreen, json, quiet,
+                var (result, coordinationWarning, handedOff) = await RecordUnderTurnAsync(
+                    turn, uiTarget, selector, options, captureScreen, json, quiet, desktopNotice,
                     OnRecordingStarted, parseResult.InvocationConfiguration.Error, linkedCts.Token).ConfigureAwait(false);
 
                 if (result is null)
@@ -356,6 +405,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                         StopReason = result.StopReason,
                         FrameArtifacts = result.FrameArtifacts,
                         Warnings = allWarnings,
+                        DesktopNotice = handedOff ? desktopNotice : null,
                         ExecutionTarget = Scope,
                         Coordinates = result.Coordinates,
                     };
@@ -503,7 +553,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
         /// that input cannot interleave on this host.
         /// </para>
         /// </remarks>
-        private async Task<(RecordCaptureResult? Result, string? CoordinationWarning)> RecordUnderTurnAsync(
+        private async Task<(RecordCaptureResult? Result, string? CoordinationWarning, bool HandedOff)> RecordUnderTurnAsync(
             IUiTurn turn,
             UiTarget? uiTarget,
             string? selector,
@@ -511,6 +561,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
             bool captureScreen,
             bool json,
             bool quiet,
+            string? desktopNotice,
             Action<bool> onRecordingStarted,
             TextWriter errorOut,
             CancellationToken ct)
@@ -521,12 +572,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
             bool TargetStillValid() => uiTarget is null || DesktopTargetValidation.TryConfirmTargetWindow(
                 systemQuery, uiTarget.WindowHandle, uiTarget.ProcessId, logger, json, "record", errorOut);
 
-            // Mirrors the engine's own selection in UiRecordingService: screen DC when asked for, else WGC
-            // when the host supports frame capture, else PrintWindow. Asserted against the result below so
-            // this prediction cannot silently drift away from the engine.
-            var predictedMode = IsDesktop || captureScreen
-                ? "screen"
-                : windowCapture.IsFrameCaptureSupported ? "wgc" : "printwindow";
+            var predictedMode = PredictMode(captureScreen);
             var holdForWholeRecording = predictedMode == "printwindow";
 
             if (holdForWholeRecording)
@@ -546,7 +592,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                 {
                     if (!TargetStillValid())
                     {
-                        return (null, null);
+                        return (null, null, false);
                     }
 
                     heldResult = await recordingService
@@ -554,7 +600,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                 }
 
                 AssertPredictedMode(predictedMode, heldResult);
-                return (heldResult, warning);
+                return (heldResult, warning, false);
             }
 
             // RunContinuationsAsynchronously is mandatory: without it, TrySetResult below would run this
@@ -596,7 +642,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                 if (!TargetStillValid())
                 {
                     // The finally below releases the section.
-                    return (null, null);
+                    return (null, null, false);
                 }
 
                 var recordTask = uiTarget is null
@@ -609,14 +655,61 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                 await Task.WhenAny(startedTcs.Task, recordTask).ConfigureAwait(false);
                 await ReleaseOnceAsync().ConfigureAwait(false);
 
+                // With no workflow id nobody can join this recording's turn, so holding it would only
+                // make every other command — including the input this recording exists to capture —
+                // wait until it ends. Once the first frame has landed it no longer needs the desktop, so
+                // it gives the turn back and tells the user that others may now appear in the video.
+                // CancellationToken.None: a Ctrl+C here must still finalize the MP4, not abort the hand-off.
+                var handedOff = false;
+                if (startedTcs.Task.IsCompleted)
+                {
+                    handedOff = await turn.HandOffAnonymousTurnAsync(CancellationToken.None).ConfigureAwait(false);
+                    logger.LogDebug("Recording started; UI turn handed off: {HandedOff}", handedOff);
+                    if (handedOff && desktopNotice is not null && !json && !quiet)
+                    {
+                        errorOut.WriteLine(desktopNotice);
+                    }
+                }
+
                 var result = await recordTask.ConfigureAwait(false);
                 AssertPredictedMode(predictedMode, result);
-                return (result, null);
+                return (result, null, handedOff);
             }
             finally
             {
                 await ReleaseOnceAsync().ConfigureAwait(false);
             }
+        }
+
+        /// <summary>
+        /// The capture mode the engine will pick: screen DC when asked for, else WGC when the host supports
+        /// frame capture, else PrintWindow.
+        /// </summary>
+        /// <remarks>
+        /// Mirrors the engine's own selection in UiRecordingService, and is asserted against the result so
+        /// this prediction cannot silently drift away from the engine.
+        /// </remarks>
+        private string PredictMode(bool captureScreen) => IsDesktop || captureScreen
+            ? "screen"
+            : windowCapture.IsFrameCaptureSupported ? "wgc" : "printwindow";
+
+        /// <summary>
+        /// What to tell the user when this recording lets other commands use the desktop while it runs:
+        /// a recording with no workflow id, except the PrintWindow fallback, which keeps the desktop.
+        /// </summary>
+        private string? DesktopNotice(IUiTurn turn, bool captureScreen)
+        {
+            var mode = PredictMode(captureScreen);
+            if (turn.HasWorkflowId || mode == "printwindow")
+            {
+                return null;
+            }
+
+            var appears = mode == "screen"
+                ? "anything they bring on screen may appear in the video"
+                : "their activity in this window may appear in the video";
+            return $"{DesktopNoticePrefix}, and {appears}. " +
+                $"Set {UiOwnerResolver.WorkflowIdVariable} on this and the commands you want to capture to keep the desktop to yourself.";
         }
 
         /// <summary>

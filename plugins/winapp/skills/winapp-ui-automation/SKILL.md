@@ -61,9 +61,13 @@ Rules that matter when driving this from an agent:
   survived.
 - **Prefer one tight script over many round trips** for a known sequence: `winapp ui invoke View -w
   $hwnd; winapp ui search "Status bar" -w $hwnd; winapp ui click "Status bar" -w $hwnd; winapp ui yield`.
-- **`record` shares the turn with its own workflow**, so same-workflow clicks and typing are captured
-  while it runs — but only if both commands carry the same id. A `record` with no id blocks everyone
-  else for its whole duration.
+- **A `record` with no id lets anyone act while it runs.** It gives up the desktop after its first
+  frame (window or `--capture-screen`), so your clicks and typing are captured — and so is any other
+  workflow's activity. It prints a notice saying so (`desktopNotice` under `--json`). To keep the
+  desktop to yourself, set one `WINAPP_UI_WORKFLOW_ID` on the recording **and** every command it
+  should capture, **before** you start the recording: you usually run it in the background and will
+  not see its output in time. A recording with an id shares only with that id; other workflows wait.
+  On a PrintWindow-fallback host the recording holds the desktop for its whole length either way.
 - **Ordering is owner affinity, then FIFO.** An active workflow may keep issuing commands ahead of
   others already waiting; once it yields or its grace expires, waiters are served in arrival order.
 - **Waiting is indefinite and cancellable.** After one second a notice on stderr says what holds the
@@ -217,7 +221,7 @@ winapp ui screenshot -w <hwnd> --capture-screen --output with-popups.png
 winapp ui screenshot -a myapp --focus --output focused.png
 ```
 
-Default capture includes owned windows even with an explicit main HWND; it produces one labeled composite, not separate image files. An element selector for an item in an open menu, flyout, tooltip, or teaching tip crops from that item's popup window, so you don't need `--capture-screen` for it. For scope and on-screen overlay placement, see [Screenshot](https://github.com/microsoft/WinAppCli/blob/main/docs/ui-automation.md#screenshot). With `--on sandbox`, the reported screenshot path is the delivered host destination. In an app with WinUI DevTools attached, screenshots leave out its toolbar, markers, comment panel and inspector window.
+Default capture includes owned windows even with an explicit main HWND; it produces one labeled composite, not separate image files. An element selector for an item in an open menu, flyout, tooltip, or teaching tip crops from that item's popup window, so you don't need `--capture-screen` for it. For scope, black-image warnings, and on-screen overlay placement, see [Screenshot](https://github.com/microsoft/WinAppCli/blob/main/docs/ui-automation.md#screenshot). With `--on sandbox`, the reported screenshot path is the delivered host destination. In an app with WinUI DevTools attached, screenshots leave out its toolbar, markers, comment panel and inspector window.
 
 ### Record video (H.264 MP4)
 Record a window or element region to MP4. Prefer a positive `--duration-sec N` for
@@ -230,11 +234,13 @@ winapp ui record -a myapp --duration-sec 10 --fps 15 --output demo.mp4
 # Recommended agent evidence: MP4 plus timestamped JPEGs and an NDJSON index
 winapp ui record -a myapp --frames --duration-sec 10 --fps 10 --output evidence.mp4 --json
 
-# Include overlays/popups (captures from screen DC; may include occluding windows)
-winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-popups.mp4
+# Include overlays from other processes (screen DC; may include occluding windows)
+winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-overlays.mp4
 
 # Show the mouse pointer and click rings (for demos of click-driven flows)
 winapp ui record -a myapp --cursor --duration-sec 10 --output demo.mp4
+
+winapp ui record -a myapp --padding 40 --background "#1e1e1e" --output framed.mp4   # framed demo; "#00FF00" to key out
 
 # Programmatic stop: pipe a newline to stop and finalize the MP4 (for agent/script callers)
 "" | winapp ui record -a myapp --json --output capture.mp4
@@ -246,8 +252,8 @@ winapp ui record -a myapp --cursor --duration-sec 10 --output demo.mp4
   request `--overwrite` to replace them after the new take finishes. Previous frame
   directories are archived, not deleted. On partial failure, keep the reported evidence
   and follow `recoveryHint`.
-- Default recording draws open menus, flyouts and tooltips over the window in place; no flag is needed. They're clipped to the window's bounds, and popups from other processes need `--capture-screen` (see [Menus and flyouts in recordings](https://github.com/microsoft/WinAppCli/blob/main/docs/ui-automation.md#menus-and-flyouts-in-recordings)).
-- `--capture-screen` captures from the screen DC so overlays and popups are included; the window is brought to the foreground first. When WGC is unavailable and `--capture-screen` is not passed, the CLI returns an error — re-run with `--capture-screen` to consent to screen-DC capture. Because the screen DC captures whatever is genuinely in front, the target's foreground is **verified immediately before capture**; if activation was refused the command fails with `foreground_not_target` and writes nothing rather than returning an image of the wrong window.
+- Default recording draws open menus, flyouts and tooltips over the window in place; no flag is needed. With the default `--padding auto`, a popup that reaches past the window's edge is recorded in full and the video keeps one size; without such a popup the video is exactly the window. `--padding <px>` keeps a fixed border, `--padding 0` records only the window, and `--background` colors the border. Popups from other processes need `--capture-screen` (see [Menus and flyouts in recordings](https://github.com/microsoft/WinAppCli/blob/main/docs/ui-automation.md#menus-and-flyouts-in-recordings)).
+- `--capture-screen` captures from the screen DC so overlays from other processes are included; the window is brought to the foreground first. When WGC is unavailable and `--capture-screen` is not passed, the CLI returns an error — re-run with `--capture-screen` to consent to screen-DC capture. Because the screen DC captures whatever is genuinely in front, the target's foreground is **verified immediately before capture**; if activation was refused the command fails with `foreground_not_target` and writes nothing rather than returning an image of the wrong window.
 - Providing a selector that doesn't match any element fails immediately with `element_not_found` (rather than silently recording the whole window).
 - A selector for an item in an open menu, flyout, tooltip, or teaching tip records from that item's popup window, not the window behind it.
 - `--json` writes the final result to stdout and one JSON event per line to stderr.
@@ -268,11 +274,12 @@ winapp ui hover btn-info-a1b2 -a myapp --dwell-time 1200; winapp ui screenshot -
 When the press needs a point rather than an element's center (inside a WebView2 page, or one part of a large control), pass `--at x,y` with screen coordinates from `ui inspect` instead of a selector. `--at` can't be combined with a selector.
 ```powershell
 winapp ui click --at 1520,780 -a myapp            # add --right or --double as needed
+winapp ui click itm-row7-c1d2 -a myapp --modifiers ctrl   # hold ctrl/shift/alt during the click (multi-select, range select)
 winapp ui hover --at 1520,780 -a myapp
 ```
 
 ### Send keyboard input
-Synthesize keystrokes — the keyboard counterpart to `click`. Use for arrow/Tab/Enter navigation, shortcuts, and per-keystroke typing (vs `set-value`'s atomic write). Tokens are whitespace-separated: named keys (`enter`, `down`, `tab`, `esc`, `f5`), modifier combos (`ctrl+shift+t`), literal text (`hello`), and raw virtual keys (`vk=0xNN`).
+Synthesize keystrokes — the keyboard counterpart to `click`. Use for arrow/Tab/Enter navigation, shortcuts, and per-keystroke typing (vs `set-value`'s atomic write). Tokens are whitespace-separated: named keys (`enter`, `down`, `tab`, `esc`, `f5`), modifier combos (`ctrl+shift+t`), literal text (`hello`), and raw virtual keys (`vk=0xNN`). The last key of a combo can be a punctuation character (`ctrl+,`) or name: `plus`, `minus`, `comma`, `period`, `slash`, `backslash`, `semicolon`, `quote`, `backtick`, `lbracket`, `rbracket` (or `oem_plus`, `oem_minus`, `oem_comma`, `oem_period`, `oem_1`–`oem_7`), e.g. `ctrl+plus`, `alt+shift+minus`.
 ```powershell
 # Keyboard navigation then commit
 winapp ui send-keys "down down enter" -a myapp

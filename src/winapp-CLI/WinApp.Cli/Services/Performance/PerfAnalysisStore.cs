@@ -13,7 +13,7 @@ internal sealed class PerfAnalysisManifest
 {
     public int SchemaVersion { get; set; } = 1;
     public string ToolVersion { get; set; } = VersionHelper.GetVersionString();
-    public int DecoderVersion { get; set; } = 4;
+    public int DecoderVersion { get; set; } = 5;
     public int AnalyzerVersion { get; set; } = 4;
     public required string Fingerprint { get; set; }
     public long TargetRecords { get; set; }
@@ -51,8 +51,7 @@ internal static class PerfAnalysisStore
         {
             throw new InvalidDataException("The capture repeats an ETL file.");
         }
-        using var exclusive = new FileStream(Path.Join(capture.Directory, ".analysis.lock"),
-            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var exclusive = AcquireAnalysisLock(capture.Directory);
         var fingerprint = Fingerprint(capture, token);
         var cache = Path.Join(capture.Directory, "analysis");
         var manifestPath = Path.Join(cache, "manifest.json");
@@ -61,7 +60,7 @@ internal static class PerfAnalysisStore
             CheckRegularFile(manifestPath, 262144);
             var existing = JsonSerializer.Deserialize(File.ReadAllText(manifestPath), PerfJsonContext.Default.PerfAnalysisManifest)
                 ?? throw new InvalidDataException("The analysis cache manifest is empty.");
-            if (existing.SchemaVersion == 1 && existing.DecoderVersion == 4 && existing.AnalyzerVersion == 4 &&
+            if (existing.SchemaVersion == 1 && existing.DecoderVersion == 5 && existing.AnalyzerVersion == 4 &&
                 existing.Fingerprint == fingerprint)
             {
                 foreach (var file in CacheFiles)
@@ -116,6 +115,20 @@ internal static class PerfAnalysisStore
             {
                 DeleteCache(staging);
             }
+        }
+    }
+
+    private static FileStream AcquireAnalysisLock(string directory)
+    {
+        try
+        {
+            return new FileStream(Path.Join(directory, ".analysis.lock"),
+                FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        // Only sharing and lock violations mean another analysis holds the file.
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
+        {
+            throw new IOException("Another winapp perf analyze is using this capture. Retry when it finishes.", ex);
         }
     }
 
@@ -300,7 +313,7 @@ internal static class PerfAnalysisStore
     private static string Fingerprint(PerfCaptureDocument capture, CancellationToken token)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        hash.AppendData(Encoding.UTF8.GetBytes("decoder:4;analyzer:4;" + VersionHelper.GetVersionString()));
+        hash.AppendData(Encoding.UTF8.GetBytes("decoder:5;analyzer:4;" + VersionHelper.GetVersionString()));
         hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(capture, PerfJsonContext.Default.PerfCaptureDocument));
         long total = 0;
         foreach (var file in capture.TraceFiles)
