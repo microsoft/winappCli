@@ -12,6 +12,8 @@ $bugs = [ordered]@{
     'cancel-removes'   = @{ What = 'Cancel removes the song anyway (the code treats only a Secondary result as "no")'; File = 'MainWindow.xaml.cs'; Old = 'if (result != ContentDialogResult.Primary) return;'; New = 'if (result == ContentDialogResult.Secondary) return;' }
     'stays-in-list'    = @{ What = 'confirming removes the song from the saved playlist and the count, but not from the list on screen'; File = 'MainWindow.xaml.cs'; Old = 'Songs.Remove(song);'; New = '' }
     'unnamed-in-dialog' = @{ What = "the confirmation's text lost its interpolation, so it reads Remove '{song}' from {PlaylistName}? instead of naming the song"; File = 'MainWindow.xaml.cs'; Old = 'Content = $"Remove'; New = 'Content = "Remove' }
+    'reorders-rest'    = @{ What = 'confirming removes the song by moving the last song into its place, so the remaining songs are out of order'; File = 'MainWindow.xaml.cs'; Old = 'Songs.Remove(song);'; New = 'var index = Songs.IndexOf(song); Songs[index] = Songs[Songs.Count - 1]; Songs.RemoveAt(Songs.Count - 1);' }
+    'count-not-updated' = @{ What = 'confirming removes the song from the list on screen but not from the saved playlist, so the count still shows the old number'; File = 'MainWindow.xaml.cs'; Old = '_playlist.Remove(song);'; New = '' }
 }
 
 function Get-AppChanges {
@@ -39,7 +41,7 @@ function Stop-AppInstances {
 
 function Invoke-UiTest {
     # Runs the agent's test the way CI does, against one running app, with a time limit.
-    param([string]$Test, [int]$AppPid, [string]$LogBase, [int]$TimeoutSeconds = 180)
+    param([string]$Test, [int]$AppPid, [string]$LogBase, [int]$TimeoutSeconds = 120)
     $pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
     if (-not $pwsh) { $pwsh = Join-Path $PSHOME 'pwsh.exe' }
     $out = "$LogBase.out.txt"; $err = "$LogBase.err.txt"

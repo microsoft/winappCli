@@ -128,6 +128,7 @@ try {
     Test-Step 'Clearing the search brings everything back' {
         Set-Search ''
         Wait-Count $countAll
+        if (-not (Find-Part $deep)) { throw "'$deep' is not in the list after clearing the search" }
     }
 }
 catch { $results.Add([pscustomobject]@{ Name = 'Setup'; Ok = $false; Detail = "$($_.Exception.Message)" }) }

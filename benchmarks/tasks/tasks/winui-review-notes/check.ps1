@@ -53,8 +53,17 @@ if ($run.App -and $run.App.Process) {
                 $notes[$k] = @{ Ok = [bool]$works; Detail = "share button name: '$(if ($b) { $b.Name })'; still shares: $([bool]$works)" }
             }
             'badge' {
+                # Removed, not relabelled: no visible text other than the trip title sits on the title's row.
+                $title = @($els | Where-Object { $_.ControlType -eq 'Text' -and $_.Name -like 'Trip to*' -and $_.Rect }) | Select-Object -First 1
                 $left = @($els | Where-Object { $_.Name -ieq 'Beta' -and -not $_.IsOffscreen })
-                $notes[$k] = @{ Ok = -not $left; Detail = "visible 'Beta' elements: $($left.Count)" }
+                if ($title) {
+                    $top = $title.Rect.Y; $bottom = $title.Rect.Y + $title.Rect.Height
+                    $left += @($els | Where-Object {
+                            $_.ControlType -eq 'Text' -and $_.Rect -and -not $_.IsOffscreen -and $_.Name -and $_.Name -ne $title.Name -and
+                            ($_.Rect.Y + $_.Rect.Height / 2) -ge $top -and ($_.Rect.Y + $_.Rect.Height / 2) -le $bottom -and $_.Rect.X -gt $title.Rect.X
+                        })
+                }
+                $notes[$k] = @{ Ok = [bool]$title -and -not $left; Detail = "trip title found: $([bool]$title); other visible text on its row: [$(@($left | ForEach-Object Name | Select-Object -Unique) -join ', ')]" }
             }
             'date-format' {
                 # Each stop's own row shows its own date, in the new format and not the old one.

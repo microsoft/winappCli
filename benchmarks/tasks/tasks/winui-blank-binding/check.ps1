@@ -39,8 +39,10 @@ if ($app -and $app.Process) {
     # swapping two fields' values doesn't pass.
     $texts = @(Get-UiaElements -ProcessId $app.Process.Id | Where-Object ControlType -eq 'Text' | ForEach-Object Name)
     function Test-Under([string]$Label, [string]$Value) {
+        # Either the caption and the value as two texts in a row, or one text that holds both ("Email: a@b.c").
         for ($i = 0; $i -lt $texts.Count - 1; $i++) { if ($texts[$i] -eq $Label -and $texts[$i + 1] -ceq $Value) { return $true } }
-        return $false
+        $pattern = "^\s*$([regex]::Escape($Label))\s*[:\-–]?\s*$([regex]::Escape($Value))\s*$"
+        return [bool]@($texts | Where-Object { $_ -match $pattern -and $_.Contains($Value) })
     }
     foreach ($f in $s.fields) { $shown[$f.path] = Test-Under $f.label $values[$f.path] }
     $shown.Street = Test-Under 'Street' $street; $shown.City = Test-Under 'City' $city

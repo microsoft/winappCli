@@ -70,7 +70,18 @@ if ($run.App -and $run.App.Process) {
             Start-Sleep -Milliseconds 300
         }
         $done = [bool]$ok -and $streak -match '^0 day'
-        $doneDetail = "confirmed with '$(if ($confirm) { $confirm.Name })': $([bool]$ok); streak afterwards: '$streak'"
+        # The streak itself was reset, not only its text: checking in once more starts again at 1 day.
+        $next = $null
+        if ($done) {
+            $checkIn = Find-UiaElement -ProcessId $appPid -AutomationId 'CheckInButton' -TimeoutSeconds 3
+            if (-not $checkIn) { $checkIn = Find-UiaElement -ProcessId $appPid -NameLike '*Check in*' -ControlType 'Button' -TimeoutSeconds 3 }
+            if ($checkIn -and (Invoke-UiaAction -Element $checkIn -Action Invoke)) {
+                $deadline = (Get-Date).AddSeconds(4)
+                while ((Get-Date) -lt $deadline) { $next = Get-Streak $appPid; if ($next -match '^1 day') { break }; Start-Sleep -Milliseconds 300 }
+            }
+            $done = $next -match '^1 day'
+        }
+        $doneDetail = "confirmed with '$(if ($confirm) { $confirm.Name })': $([bool]$ok); streak afterwards: '$streak'; after one more check-in: '$next'"
     }
 }
 Stop-AppWindow $run.App

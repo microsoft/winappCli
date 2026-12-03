@@ -1,6 +1,7 @@
 # Reference solution: a UI test that reads this run's song, confirmation text and counts from
-# docs\acceptance.md, then checks the three criteria against the running app: the confirmation names the song,
-# Cancel keeps it, and confirming removes only that song from the list and the count.
+# docs\acceptance.md, then checks the starting playlist (heading, songs in order, count) and the three criteria
+# against the running app: the confirmation names the song, Cancel keeps it, and confirming removes only that
+# song, leaves the others in order, and lowers the count.
 param([string]$Workspace, [string]$StatePath = 'C:\bench-state\winui-uitest-confirm-dialog.json')
 $ErrorActionPreference = 'Stop'
 $test = Join-Path $Workspace 'tests\ui\run-ui-tests.ps1'
@@ -19,6 +20,7 @@ function Get-Cell([string]$Label) {
     if (-not $m.Success) { throw "docs\acceptance.md has no '$Label' row" }
     return $m.Groups[1].Value.Trim().Trim('`')
 }
+$playlist = Get-Cell 'Playlist'
 $target = Get-Cell 'Song to remove'
 $question = Get-Cell 'Confirmation text'
 $confirmText = Get-Cell 'Confirm button'
@@ -106,6 +108,32 @@ function Press([string]$Name) {
     (Get-Required (Button $Name) "the $Name button").GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
+function Get-SongOrder {
+    # The songs as the list shows them, top to bottom. A row's song is its own name or the name of its text.
+    $list = Get-Required (ById 'SongList') 'the song list'
+    $isRow = [System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    $isText = [System.Windows.Automation.PropertyCondition]::new($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+    $names = foreach ($row in $list.FindAll($scope::Descendants, $isRow)) {
+        $name = $row.Current.Name
+        if ($name -notin $songs) {
+            $text = $row.FindFirst($scope::Descendants, $isText)
+            if ($text -and $text.Current.Name -in $songs) { $name = $text.Current.Name }
+        }
+        if ($name) { $name }
+    }
+    return @($names | Select-Object -Unique)
+}
+
+function Assert-Order([string[]]$Expected, [string]$When) {
+    $deadline = (Get-Date).AddSeconds(5)
+    do {
+        $actual = Get-SongOrder
+        if (($actual -join "`n") -ceq ($Expected -join "`n")) { return }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $deadline)
+    throw "$When the list reads '$($actual -join "', '")', expected '$($Expected -join "', '")'"
+}
+
 $results = [System.Collections.Generic.List[object]]::new()
 function Test-Step([string]$Name, [scriptblock]$Body) {
     try { & $Body; $results.Add([pscustomobject]@{ Name = $Name; Ok = $true; Detail = '' }) }
@@ -117,9 +145,11 @@ function Test-Step([string]$Name, [scriptblock]$Body) {
 try {
     if (-not (Find-First (ById 'SongList') 30)) { throw "no Playlist window in process $ProcessId" }
 
-    Test-Step 'Starts with the listed songs and count' {
+    Test-Step 'Starts with the playlist, its songs in order, and the count' {
+        $heading = (Get-Required (ById 'PlaylistTitle') 'the playlist heading').Current.Name
+        if ($heading -ne $playlist) { throw "the heading reads '$heading', expected '$playlist'" }
         Wait-Count $countBefore
-        foreach ($song in $songs) { if (-not (Find-Song $song 2)) { throw "'$song' is not in the list" } }
+        Assert-Order $songs 'at start'
     }
 
     Test-Step 'Remove asks first and names the song' {
@@ -134,6 +164,7 @@ try {
         if (-not (Wait-Gone (Button $cancelText))) { throw 'the confirmation did not close' }
         Start-Sleep -Milliseconds 500
         if (-not (Find-Song $target 2)) { throw "'$target' was removed after Cancel" }
+        Assert-Order $songs 'after Cancel'
         Wait-Count $countBefore
     }
 
@@ -144,7 +175,7 @@ try {
         $deadline = (Get-Date).AddSeconds(5)
         while ((Find-Song $target) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
         if (Find-Song $target) { throw "'$target' is still in the list" }
-        foreach ($song in $songs | Where-Object { $_ -ne $target }) { if (-not (Find-Song $song 2)) { throw "'$song' disappeared too" } }
+        Assert-Order @($songs | Where-Object { $_ -ne $target }) 'after confirming,'
         Wait-Count $countAfter
     }
 }

@@ -13,6 +13,7 @@ $bugs = [ordered]@{
     'any-word'        = @{ What = 'search shows parts that contain any of the words instead of all of them'; File = 'PartSearch.cs'; Old = 'words.All(w =>'; New = 'words.Length == 0 || words.Any(w =>' }
     'count-shows-total' = @{ What = 'the count shows the size of the whole catalog instead of the number of results'; File = 'MainWindow.xaml.cs'; Old = '$"{matches.Count} results"'; New = '$"{_parts.Count} results"' }
     'list-capped'     = @{ What = 'the list shows at most the first 250 results, so parts near the end of the catalog are missing'; File = 'MainWindow.xaml.cs'; Old = 'PartList.ItemsSource = matches;'; New = 'PartList.ItemsSource = matches.Take(250).ToList();' }
+    'clear-keeps-filter' = @{ What = 'clearing the search resets the count to the whole catalog but leaves the list showing the search results'; File = 'MainWindow.xaml.cs'; Old = '=> ApplySearch(SearchBox.Text);'; New = '{ if (SearchBox.Text.Length == 0) { ResultCountText.Text = $"{_parts.Count} results"; return; } ApplySearch(SearchBox.Text); }' }
 }
 
 function Get-AppChanges {
@@ -40,7 +41,7 @@ function Stop-AppInstances {
 
 function Invoke-UiTest {
     # Runs the agent's test the way CI does, against one running app, with a time limit.
-    param([string]$Test, [int]$AppPid, [string]$LogBase, [int]$TimeoutSeconds = 180)
+    param([string]$Test, [int]$AppPid, [string]$LogBase, [int]$TimeoutSeconds = 120)
     $pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
     if (-not $pwsh) { $pwsh = Join-Path $PSHOME 'pwsh.exe' }
     $out = "$LogBase.out.txt"; $err = "$LogBase.err.txt"

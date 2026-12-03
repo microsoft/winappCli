@@ -116,13 +116,15 @@ if ($clicked -and $null -ne $before) {
 }
 Add-FeatureCheck 'addhidden' 'added-task-appears' ([bool]$shown) "tasks listed before: $(if ($null -ne $before) { $before.Count } else { 'no list' }); typed and Add invoked: $([bool]$clicked); listed after: $(if ($null -ne $after) { $after.Count }); '$newTitle' shown: $([bool]$shown)"
 
-# Guard: selecting a task and pressing Delete removes that task and only that task.
+# Guard: selecting a task and pressing Delete removes that task and only that task. The task is one of the
+# original tasks that is neither first nor last in the list nor the one just added, so a Delete that always
+# removes the first, last or newest task fails.
 $deleted = $false; $deleteDetail = 'no task to select'
 $items = Get-ListItems $appPid
-if ($items -and $items.Count -and $delete) {
-    $titles = @($items | ForEach-Object { Get-ItemTitle $_ })
-    $index = [array]::IndexOf($titles, $newTitle)
-    if ($index -lt 0) { $index = [Math]::Min(1, $titles.Count - 1) }
+$titles = @(if ($items) { $items | ForEach-Object { Get-ItemTitle $_ } })
+$index = @(for ($i = 1; $i -lt $titles.Count - 1; $i++) { if ($titles[$i] -ne $newTitle -and $titles[$i] -in @($s.titles)) { $i } }) | Select-Object -First 1
+if ($items -and $items.Count -and $delete -and $null -eq $index) { $deleteDetail = "no original task between the first and last rows (listed: $($titles -join ' | '))" }
+if ($items -and $items.Count -and $delete -and $null -ne $index) {
     $gone = $titles[$index]
     $kept = @($titles | Select-Object -Index (@(0..($titles.Count - 1)) | Where-Object { $_ -ne $index }))
     $selected = Invoke-UiaAction -Element $items[$index] -Action Select

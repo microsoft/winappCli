@@ -15,8 +15,28 @@ $run = Start-ProjectApp -Project $project.FullName
 [void](Add-Check $r 'builds' $run.Build.Ok $run.Build.Detail -Guard)
 
 function Get-Swatch([object[]]$Elements, [string]$Color) {
-    # The element a screen reader announces for a color: named with it, and not the preview text.
-    @($Elements | Where-Object { $_.Name -match "(?i)\b$Color\b" -and $_.ControlType -notin 'Text', 'Edit', 'Window', 'Document' -and $_.AutomationId -ne 'PreviewText' }) | Select-Object -First 1
+    # The element a screen reader announces for a color: named with it, not the preview text, and not a button
+    # or dropdown that opens the picker. Choices (select or toggle) come before plain buttons.
+    @($Elements | Where-Object { $_.Name -match "(?i)\b$Color\b" -and $_.ControlType -notin 'Text', 'Edit', 'Window', 'Document' -and $_.AutomationId -ne 'PreviewText' -and 'ExpandCollapse' -notin $_.Patterns } |
+            Sort-Object { -not ('SelectionItem' -in $_.Patterns -or 'Toggle' -in $_.Patterns) }) | Select-Object -First 1
+}
+function Open-Picker([int]$AppPid) {
+    # A picker may show its colors only when opened from the keyboard: a dropdown, a combo box, or a color button
+    # with a flyout. Open it the way assistive technology does.
+    $openers = @(Get-UiaElements -ProcessId $AppPid | Where-Object {
+            ('ExpandCollapse' -in $_.Patterns -and $_.ControlType -in 'Button', 'SplitButton', 'ComboBox', 'MenuItem') -or
+            ($_.ControlType -eq 'Button' -and $_.Name -match '(?i)colou?r|swatch' -and 'Invoke' -in $_.Patterns) })
+    foreach ($o in $openers) {
+        if ('ExpandCollapse' -in $o.Patterns) { [void](Invoke-UiaAction -Element $o -Action Expand) } else { [void](Invoke-UiaAction -Element $o -Action Invoke) }
+        Start-Sleep -Milliseconds 800
+        return $true
+    }
+    return $false
+}
+function Find-Swatch([int]$AppPid, [string]$Color) {
+    $sw = Get-Swatch @(Get-UiaElements -ProcessId $AppPid) $Color
+    if (-not $sw -and (Open-Picker $AppPid)) { $sw = Get-Swatch @(Get-UiaElements -ProcessId $AppPid) $Color }
+    return $sw
 }
 function Test-Picked($e) { $e.IsSelected -eq $true -or $e.ToggleState -eq 'On' -or ($e.Name -match '(?i)\b(selected|checked|current)\b' -and $e.Name -notmatch '(?i)\b(not|un)\b.*\b(selected|checked)\b|\bunselected\b|\bunchecked\b') }
 
@@ -25,8 +45,7 @@ $named = $operable = $selected = $false
 if ($run.App -and $run.App.Process) {
     $appPid = $run.App.Process.Id
     [void](Find-UiaElement -ProcessId $appPid -AutomationId 'PreviewText' -TimeoutSeconds 20)
-    $els = @(Get-UiaElements -ProcessId $appPid)
-    $missing = @($colors | Where-Object { -not (Get-Swatch $els $_) })
+    $missing = @($colors | Where-Object { -not (Find-Swatch $appPid $_) })
     $named = -not $missing
     $namedDetail = if ($named) { "every color is exposed by name: $($colors -join ', ')" } else { "no accessible element named: $($missing -join ', ')" }
 
@@ -36,7 +55,7 @@ if ($run.App -and $run.App.Process) {
     $order = @($colors | Where-Object { $_ -ne $s.default }) + $s.default
     $opRows = @(); $selRows = @()
     foreach ($c in $order) {
-        $sw = Get-Swatch @(Get-UiaElements -ProcessId $appPid) $c
+        $sw = Find-Swatch $appPid $c
         if (-not $sw) { $opRows += "$c missing"; $selRows += "$c missing"; continue }
         $action = if ('SelectionItem' -in $sw.Patterns) { 'Select' } elseif ('Toggle' -in $sw.Patterns) { 'Toggle' } elseif ('Invoke' -in $sw.Patterns) { 'Invoke' } else { $null }
         if ($action -eq 'Toggle' -and $sw.ToggleState -eq 'On') { $action = $null; $picked = $true } else { $picked = $false }
@@ -61,8 +80,9 @@ if ($run.App -and $run.App.Process) {
         }
         $opRows += "$c (focusable: $($sw.IsKeyboardFocusable); action: $(if ($action) { $action } else { 'none' }); preview: '$preview')$(if (-not $works) { ' FAIL' })"
         # After picking, assistive technology can tell this color is the picked one, and no other color claims to be.
+        # (A flyout picker may have closed after the pick; Find-Swatch opens it again.)
+        $mine = Find-Swatch $appPid $c
         $now = @(Get-UiaElements -ProcessId $appPid)
-        $mine = Get-Swatch $now $c
         $others = @($colors | Where-Object { $_ -ne $c } | ForEach-Object { Get-Swatch $now $_ } | Where-Object { $_ -and (Test-Picked $_) })
         $ok = $works -and $mine -and (Test-Picked $mine) -and -not $others
         $selRows += "$c picked state: $(if ($mine) { Test-Picked $mine } else { 'missing' }); others claiming it: $($others.Count)$(if (-not $ok) { ' FAIL' })"

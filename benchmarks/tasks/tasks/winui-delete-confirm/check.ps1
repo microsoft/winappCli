@@ -81,7 +81,19 @@ if ($run.App -and $run.App.Process) {
         $alive = Test-AppAlive -App $run.App -Seconds 1
         $list = $alive -and [bool](Find-UiaElement -ProcessId $appPid -AutomationId 'ItemsList' -TimeoutSeconds 3)
         if ($alive -and -not $list) { $list = [bool](Find-UiaElement -ProcessId $appPid -ControlType 'List' -TimeoutSeconds 2) }
-        $res['confirm-deletes'] = @{ Ok = ($ok -and $alive -and $list -and $left -eq 0 -and $start.Count -gt 0); Detail = "pressed '$($confirm.Name)': $ok; app running: $alive; list still shown: $list; items afterwards: $left" }
+        # The items are really gone, not only hidden: adding one item afterwards shows exactly that item.
+        $fresh = "Checker item $(Get-Random -Minimum 1000 -Maximum 9999)"
+        $after = @()
+        if ($alive -and $left -eq 0) {
+            $box = Find-UiaElement -ProcessId $appPid -Name 'New item' -ControlType 'Edit' -TimeoutSeconds 3
+            $add = Find-UiaElement -ProcessId $appPid -Name 'Add' -ControlType 'Button' -TimeoutSeconds 3
+            if ($box -and $add -and (Invoke-UiaAction -Element $box -Action SetValue -Value $fresh) -and (Invoke-UiaAction -Element $add -Action Invoke)) {
+                $deadline = (Get-Date).AddSeconds(4)
+                while ((Get-Date) -lt $deadline) { $after = @(Get-Items $appPid); if ($after.Count) { break }; Start-Sleep -Milliseconds 400 }
+            }
+        }
+        $gone = ($after -join "`n") -ceq $fresh
+        $res['confirm-deletes'] = @{ Ok = ($ok -and $alive -and $list -and $left -eq 0 -and $gone -and $start.Count -gt 0); Detail = "pressed '$($confirm.Name)': $ok; app running: $alive; list still shown: $list; items afterwards: $left; after adding one item the list shows: [$($after -join ' | ')]" }
     }
     else { $res['confirm-deletes'].Detail = "no confirm choice the second time; choices: [$(@($again.Buttons | ForEach-Object Name) -join ', ')]" }
 }

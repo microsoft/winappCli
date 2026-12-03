@@ -13,7 +13,8 @@ $pool = 'Harbor Lights - The Wayfarers', 'Paper Planes at Noon - Mira Vale', 'Co
     'Long Way Home - Ruth Calder', 'Summer Static - Kite Theory', 'Northern Rain - Ivy Lane', 'Tidal - Marigold Sound'
 $count = Get-Random -Minimum 7 -Maximum 11
 $songs = @(Get-RandomPick -From $pool -Count $count)
-$target = $songs[(Get-Random -Minimum 1 -Maximum ($count - 1))]
+# Neither the first song nor one of the last two, so moving the last song into its place changes the order.
+$target = $songs[(Get-Random -Minimum 1 -Maximum ($count - 2))]
 $title = Get-RandomPick -From 'Remove song?', 'Remove from playlist?', 'Remove this song?'
 $primary = Get-RandomPick -From 'Remove', 'Yes, remove', 'Delete'
 $question = "Remove '$target' from ${playlist}?"
@@ -46,7 +47,7 @@ Every release of Playlist must pass these checks.
 | Count before | ``$before`` |
 | Count after | ``$after`` |
 
-The app opens the playlist **$playlist** with these songs, in this order, and the count above the list reads ``$before``:
+The app opens with the heading **$playlist**, these songs in this order, and the count above the list reading ``$before``:
 
 | # | Song |
 |---|---|
@@ -62,7 +63,7 @@ Press **Cancel**. The confirmation closes, **$target** is still in the list, and
 
 ## 3. Confirming removes only that song
 
-Select **$target** again, press **Remove song**, and press **$primary**. The confirmation closes, **$target** is no longer in the list, every other song is still there, and the count reads ``$after``.
+Select **$target** again, press **Remove song**, and press **$primary**. The confirmation closes, **$target** is no longer in the list, every other song is still there in the same order as before, and the count reads ``$after``.
 "@
 Set-Content -LiteralPath (Join-Path $docs 'acceptance.md') -Value ($acceptance -replace "`r?`n", "`r`n") -Encoding utf8NoBOM
 
