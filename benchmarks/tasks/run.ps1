@@ -12,6 +12,9 @@ param(
     [int]$Iterations,
     [switch]$Pilot,
     [switch]$Validate,
+    # With -Validate: the planted variant every selected task's setup.ps1 must use (for example 'overlay'), so
+    # checker validation can cover a variant that random setup would rarely pick.
+    [string]$Variant,
     [double]$MaxCredits,
     [string]$OutDir,
     [string]$CopilotVersion,
@@ -106,6 +109,14 @@ foreach ($c in $configs) { [void](Get-ConfigurationSpec $c) }
 $models = if ($Model) { Split-List $Model } else { @($config.models) }
 $iterationCount = if ($Iterations) { $Iterations } else { [int]$config.iterations }
 
+if ($Variant) {
+    if (-not $Validate) { throw '-Variant is only for checker validation (-Validate); agent runs always use random setup.' }
+    foreach ($t in $tasks) {
+        $setupPath = Join-Path $t.Path 'setup.ps1'
+        $ast = (Test-Path $setupPath) ? [System.Management.Automation.Language.Parser]::ParseFile($setupPath, [ref]$null, [ref]$null) : $null
+        if (-not ($ast -and $ast.ParamBlock -and @($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'Variant' }).Count)) { throw "$($t.Id)'s setup.ps1 has no -Variant parameter, so -Variant can't choose what it plants." }
+    }
+}
 $runList = [System.Collections.Generic.List[object]]::new()
 if ($Validate) {
     # Checker validation: the reference solution must pass; doing nothing and a realistic wrong solution must fail.
@@ -352,7 +363,7 @@ try {
         $stateKey = New-StateKeyPair
         Set-Content (Join-Path $in 'state-key.pub.xml') $stateKey.Public -Encoding utf8NoBOM
         Set-Content (Join-Path $check 'state-key.xml') $stateKey.Private -Encoding utf8NoBOM
-        Get-RunInput -Task $t -Spec $spec -RunId $runId -Mode $run.Mode -Model $run.Model -CopilotVersion $pinned | ConvertTo-Json | Set-Content (Join-Path $in 'run.json') -Encoding utf8NoBOM
+        Get-RunInput -Task $t -Spec $spec -RunId $runId -Mode $run.Mode -Model $run.Model -CopilotVersion $pinned -Variant $Variant | ConvertTo-Json | Set-Content (Join-Path $in 'run.json') -Encoding utf8NoBOM
 
         $record = [ordered]@{
             runId = $runId; task = $t.Id; cluster = $t.Cluster; configuration = $run.Configuration; model = $run.Model; agent = $spec.Agent

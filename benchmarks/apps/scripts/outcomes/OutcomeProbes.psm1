@@ -264,6 +264,65 @@ namespace WinappBench {
         } finally { Marshal.Release(array); }
       } finally { Marshal.Release(item); }
     }
+    // The apps File Explorer offers in "Open with" for a file type: "name|ui name" per handler.
+    public static string[] Handlers(string extension) {
+      var list = new System.Collections.Generic.List<string>();
+      foreach (var h in EnumHandlers(extension)) { try { list.Add(Name(h) + "|" + UiName(h)); } finally { Marshal.ReleaseComObject(h); } }
+      return list.ToArray();
+    }
+    // Opens a file with the handler whose name contains `match` or whose display name equals it, as "Open with" does.
+    // Returns the matched handler's "name|ui name", or throws when no handler matches.
+    public static string OpenWith(string path, string match) {
+      Guid iidItem = new Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), bhidData = new Guid("B8C0BD9F-ED24-455c-83E6-D5390C4FE8C4"), iidData = new Guid("0000010e-0000-0000-C000-000000000046");
+      string seen = "";
+      foreach (var h in EnumHandlers(System.IO.Path.GetExtension(path))) {
+        try {
+          string name = Name(h), ui = UiName(h);
+          seen += (seen.Length > 0 ? "; " : "") + ui;
+          if (!(name.IndexOf(match, StringComparison.OrdinalIgnoreCase) >= 0 || string.Equals(ui, match, StringComparison.OrdinalIgnoreCase))) continue;
+          IntPtr itemPtr, data;
+          Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(path, IntPtr.Zero, ref iidItem, out itemPtr));
+          var item = (IShellItem)Marshal.GetObjectForIUnknown(itemPtr);
+          try {
+            Marshal.ThrowExceptionForHR(item.BindToHandler(IntPtr.Zero, ref bhidData, ref iidData, out data));
+            try { Marshal.ThrowExceptionForHR(h.Invoke(data)); } finally { Marshal.Release(data); }
+          } finally { Marshal.ReleaseComObject(item); Marshal.Release(itemPtr); }
+          return name + "|" + ui;
+        } finally { Marshal.ReleaseComObject(h); }
+      }
+      throw new InvalidOperationException("no Open with handler for " + System.IO.Path.GetExtension(path) + " matches '" + match + "' (offered: " + seen + ")");
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHAssocEnumHandlers(string extra, int filter, out IEnumAssocHandlers handlers);
+    static System.Collections.Generic.List<IAssocHandler> EnumHandlers(string extension) {
+      var result = new System.Collections.Generic.List<IAssocHandler>();
+      IEnumAssocHandlers e;
+      if (SHAssocEnumHandlers(extension, 0, out e) != 0 || e == null) return result;
+      try {
+        var one = new IAssocHandler[1]; uint got;
+        while (e.Next(1, one, out got) == 0 && got == 1) result.Add(one[0]);
+      } finally { Marshal.ReleaseComObject(e); }
+      return result;
+    }
+    static string Name(IAssocHandler h) { IntPtr p; if (h.GetName(out p) != 0 || p == IntPtr.Zero) return ""; try { return Marshal.PtrToStringUni(p); } finally { Marshal.FreeCoTaskMem(p); } }
+    static string UiName(IAssocHandler h) { IntPtr p; if (h.GetUIName(out p) != 0 || p == IntPtr.Zero) return ""; try { return Marshal.PtrToStringUni(p); } finally { Marshal.FreeCoTaskMem(p); } }
+  }
+  [ComImport, Guid("F04061AC-1659-4a3f-A954-775AA57FC083"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAssocHandler {
+    [PreserveSig] int GetName(out IntPtr name);
+    [PreserveSig] int GetUIName(out IntPtr name);
+    [PreserveSig] int GetIconLocation(out IntPtr path, out int index);
+    [PreserveSig] int IsRecommended();
+    [PreserveSig] int MakeDefault([MarshalAs(UnmanagedType.LPWStr)] string description);
+    [PreserveSig] int Invoke(IntPtr dataObject);
+    [PreserveSig] int CreateInvoker(IntPtr dataObject, out IntPtr invoker);
+  }
+  [ComImport, Guid("973810ae-9599-4b88-9e4d-6ee98c9552da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IEnumAssocHandlers {
+    [PreserveSig] int Next(uint count, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] IAssocHandler[] handlers, out uint fetched);
+  }
+  [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItem {
+    [PreserveSig] int BindToHandler(IntPtr bindContext, ref Guid handler, ref Guid iid, out IntPtr result);
   }
 }
 '@

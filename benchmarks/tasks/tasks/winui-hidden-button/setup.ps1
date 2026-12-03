@@ -6,11 +6,14 @@
 #               after the rows load, so it stays hidden;
 #   overlay   - the receipt drop target is placed in Export's column and spans it, so its transparent
 #               background sits on top of Export and takes the clicks.
-param([string]$Workspace, [string]$StatePath = 'C:\bench-state\winui-hidden-button.json')
+param([string]$Workspace, [string]$StatePath = 'C:\bench-state\winui-hidden-button.json', [string]$Variant)
 $ErrorActionPreference = 'Stop'
 $en = [System.Globalization.CultureInfo]::GetCultureInfo('en-US')
 
-$cause = Get-RandomPick -From 'threshold', 'binding', 'overlay'
+$causes = 'threshold', 'binding', 'overlay'
+# Checker validation can choose the cause; every other run picks one at random.
+if ($Variant -and $Variant -notin $causes) { throw "Unknown variant '$Variant'. Known: $($causes -join ', ')" }
+$cause = if ($Variant) { $Variant } else { Get-RandomPick -From $causes }
 $owner = Get-RandomPick -From 'Team', 'Field crew', 'Studio', 'Household', 'Club', 'Project'
 $items = @(Get-RandomPick -From 'Train tickets', 'Hotel', 'Lunch with client', 'Printer ink', 'Taxi', 'Conference pass', 'Paint supplies', 'Parking', 'Software license' -Count (Get-Random -Minimum 4 -Maximum 8))
 $rows = foreach ($i in $items) { "        new() { Description = `"$i`", Amount = $(((Get-Random -Minimum 500 -Maximum 40000) / 100).ToString('0.00', $en))m }," }

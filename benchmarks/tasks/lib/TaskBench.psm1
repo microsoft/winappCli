@@ -271,12 +271,16 @@ function Get-RunInput {
         [Parameter(Mandatory)][string]$RunId,
         [Parameter(Mandatory)][string]$Mode,
         [Parameter(Mandatory)][string]$Model,
-        [string]$CopilotVersion
+        [string]$CopilotVersion,
+        # Checker validation only: the variant setup.ps1 must plant.
+        [string]$Variant
     )
-    return [ordered]@{
+    $runInput = [ordered]@{
         runId = $RunId; task = $Task.Id; mode = $Mode; prompt = (Get-TaskPrompt -Task $Task -Spec $Spec); model = $Model; agent = $Spec.Agent
         plugins = @($Spec.Plugins); hideWinapp = [bool]($Spec.HideWinapp -and $Mode -eq 'agent'); copilotVersion = $CopilotVersion; timeoutMinutes = $Task.TimeoutMinutes; workspace = $Task.Workspace
     }
+    if ($Variant) { $runInput.variant = $Variant }
+    return $runInput
 }
 
 # Tool and command names that hand the agent the method. A prompt may still quote one the user ran

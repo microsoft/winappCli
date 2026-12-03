@@ -271,6 +271,46 @@ function Test-UiaHit {
 
 function Get-LastUiaHit { return $script:LastUiaHit }
 
+function Invoke-RealClick {
+    <#
+      Clicks the center of an element with real mouse input, the way a user does: the click reaches whatever is on
+      top at that point, so a transparent element over a button takes it. The app's window is raised above other
+      programs' windows first. Returns $false when the element has no usable bounds. A checker must confirm that clicks
+      are delivered at all (click a control nothing covers) before it reads a missed click as the app's fault.
+    #>
+    param([Parameter(Mandatory)]$Element)
+    Initialize-Uia
+    $e = if ($Element -is [System.Windows.Automation.AutomationElement]) { $Element } else { $Element.Element }
+    if (-not ('BenchMouse' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class BenchMouse {
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    public static void Click(int x, int y) {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(50);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        System.Threading.Thread.Sleep(50);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
+}
+'@
+    }
+    $top = Get-UiaTopWindowHandle -Element $e
+    $raised = Set-WindowAbove -Hwnd $top
+    try {
+        if ($raised) { Start-Sleep -Milliseconds 300 }
+        $r = $e.Current.BoundingRectangle
+        if ($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1) { return $false }
+        [BenchMouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+        Start-Sleep -Milliseconds 300
+        return $true
+    }
+    finally { if ($raised) { [void](Set-WindowAbove -Hwnd $top -Above $false) } }
+}
+
 function Get-ScreenAreaHash {
     # A hash of what the screen shows in a rectangle (screen pixels), to tell whether that area was redrawn.
     # $null when it can't be captured.

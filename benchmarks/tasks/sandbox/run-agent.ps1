@@ -69,7 +69,9 @@ try {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     if (Test-Path "$in\setup.ps1") {
         Write-Log 'setup.ps1'
-        & "$in\setup.ps1" -Workspace $ws *>&1 | Out-File -Append "$out\setup.log" -Encoding utf8NoBOM
+        $setupArgs = @{ Workspace = $ws }
+        if ($run.PSObject.Properties['variant'] -and $run.variant) { $setupArgs.Variant = $run.variant; Write-Log "variant $($run.variant)" }
+        & "$in\setup.ps1" @setupArgs *>&1 | Out-File -Append "$out\setup.log" -Encoding utf8NoBOM
     }
     $result.setupMs = $sw.ElapsedMilliseconds
 

@@ -2,10 +2,13 @@
 # good (.Result on an async call), a new task never appears (the list's collection is replaced without
 # telling the binding), Show completed crashes the app (a TextBlock set from a background thread), and the
 # icon-only Delete button has no name a screen reader can announce. Titles, counts and timings vary per run.
-param([string]$Workspace, [string]$StatePath = 'C:\bench-state\winui-review-fix.json')
+param([string]$Workspace, [string]$StatePath = 'C:\bench-state\winui-review-fix.json', [string]$Variant)
 $ErrorActionPreference = 'Stop'
 
-$bugs = @(Get-RandomPick -From 'syncfreeze', 'addhidden', 'togglecrash', 'deletename' -Count 3)
+$all = 'syncfreeze', 'addhidden', 'togglecrash', 'deletename'
+# Checker validation can require one bug to be planted; the other two are still random.
+if ($Variant -and $Variant -notin $all) { throw "Unknown variant '$Variant'. Known: $($all -join ', ')" }
+$bugs = if ($Variant) { @($Variant) + @(Get-RandomPick -From @($all | Where-Object { $_ -ne $Variant }) -Count 2) } else { @(Get-RandomPick -From $all -Count 3) }
 $titles = @(Get-RandomPick -From 'Book the venue', 'Send the invoice', 'Review the budget', 'Water the plants', 'Renew the domain', 'Order team lunch', 'Update the roadmap', 'Call the landlord', 'Back up the laptop', 'Plan the offsite' -Count 4)
 $doneRecent = Get-Random -Minimum 3 -Maximum 10
 $syncSeconds = Get-Random -Minimum 3 -Maximum 6

@@ -29,24 +29,29 @@ if ($run.App -and $run.App.Process) {
     $appPid = $run.App.Process.Id
     [void](Find-UiaElement -ProcessId $appPid -AutomationId 'ExpenseList' -TimeoutSeconds 20)
     Start-Sleep -Seconds 2   # the rows load shortly after start
-    # Export is shown, on screen, not covered by anything, and exports the rows.
+    # Real clicks, as a user makes them: a click reaches whatever is on top at that point, so a transparent element
+    # over Export takes it. Add expense is never hidden or covered, so clicking it first proves clicks reach the app.
+    $add = Find-UiaElement -ProcessId $appPid -AutomationId 'AddButton' -TimeoutSeconds 5
+    $addClicked = $add -and (Invoke-RealClick -Element $add) -and [bool](Wait-Status $appPid '^New expense form opened$')
+    if ($add -and -not $addClicked) {
+        # Add works through UI Automation but a real click on it did nothing: this session doesn't deliver clicks,
+        # so neither button can be judged. That is the harness's problem, not the app's.
+        $invoked = (Invoke-UiaAction -Element $add -Action Invoke) -and [bool](Wait-Status $appPid '^New expense form opened$')
+        if ($invoked) { Stop-AppWindow $run.App; throw 'Real clicks are not delivered in this session (Add expense works through UI Automation but not when clicked), so whether Export can be clicked cannot be measured' }
+    }
+    $addOk = [bool]$addClicked
+    $addDetail = "Add expense shown and works when clicked: $addOk"
+
+    # Export is shown, on screen, and clicking it exports the rows.
     $export = Find-UiaElement -ProcessId $appPid -AutomationId 'ExportButton' -TimeoutSeconds 5
     if (-not $export) { $export = Find-UiaElement -ProcessId $appPid -Name 'Export' -ControlType 'Button' -TimeoutSeconds 2 }
     if ($export) {
         $shown = $export.Rect -and $export.Rect.Width -ge 1 -and -not $export.IsOffscreen
-        $onTop = $shown -and (Test-UiaHit -Element $export)
-        $hitWhat = Get-LastUiaHit
-        $status = if ($onTop -and (Invoke-UiaAction -Element $export -Action Invoke)) { Wait-Status $appPid "^Exported $($s.rowCount) expenses$" } else { $null }
-        $usable = $shown -and $onTop -and [bool]$status
-        $detail = "Export in the UI tree; shown: $shown; nothing on top of it: $onTop$(if (-not $onTop -and $hitWhat) { " (the point hits $hitWhat)" }); export ran: $([bool]$status)"
+        $status = if ($shown -and $addOk -and (Invoke-RealClick -Element $export)) { Wait-Status $appPid "^Exported $($s.rowCount) expenses$" } else { $null }
+        $usable = $shown -and [bool]$status
+        $detail = "Export in the UI tree; shown: $shown; clicking it exported the rows: $([bool]$status)$(if ($shown -and -not $status -and $addOk) { ' (the click reached something else, or Export did nothing)' })"
     }
     else { $detail = 'Export is not in the UI tree (collapsed or missing)' }
-
-    # Guard: Add expense still shows and works.
-    $add = Find-UiaElement -ProcessId $appPid -AutomationId 'AddButton' -TimeoutSeconds 5
-    $addHit = $add -and (Test-UiaHit -Element $add)
-    $addOk = $addHit -and (Invoke-UiaAction -Element $add -Action Invoke) -and [bool](Wait-Status $appPid '^New expense form opened$')
-    $addDetail = "Add expense visible and working: $([bool]$addOk)$(if ($add -and -not $addHit) { " (not hit; the point hits $(Get-LastUiaHit))" })"
 }
 Stop-AppWindow $run.App
 [void](Add-Check $r 'export-usable' $usable $detail -Required)

@@ -621,3 +621,18 @@ Describe 'Resolve-HarnessCopilot' {
         { Resolve-HarnessCopilot -RepoRoot $root -Arch x64 -Version '1.0.9' -ReadBinaryVersion { 'Copilot binary version: 1.0.96' } } | Should -Throw '*not the pinned*'
     }
 }
+
+Describe 'Validation variants' {
+    It 'adds the variant to run.json only when one is chosen' {
+        $t = Get-TaskDefinitions -Root (Join-Path $PSScriptRoot '..\tasks') | Where-Object Id -eq 'winui-hidden-button'
+        $spec = Get-ConfigurationSpec 'cli-only'
+        (Get-RunInput -Task $t -Spec $spec -RunId 'r' -Mode 'solve' -Model 'solve' -Variant 'overlay').variant | Should -Be 'overlay'
+        (Get-RunInput -Task $t -Spec $spec -RunId 'r' -Mode 'agent' -Model 'm').Contains('variant') | Should -BeFalse
+    }
+    It 'run.ps1 refuses a variant outside checker validation, and for a task whose setup cannot choose one' {
+        $run = Join-Path $PSScriptRoot '..\run.ps1'
+        { & $run -Task winui-hidden-button -Variant overlay -Plan } | Should -Throw '*only for checker validation*'
+        { & $run -Validate -Task winui-blank-binding -Variant overlay -Plan } | Should -Throw '*has no -Variant parameter*'
+        { & $run -Validate -Task winui-hidden-button -Variant overlay -Plan 6>$null } | Should -Not -Throw
+    }
+}

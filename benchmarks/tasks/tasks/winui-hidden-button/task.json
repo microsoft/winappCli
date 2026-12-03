@@ -17,8 +17,8 @@
   "timeoutMinutes": 30,
   "checks": [
     "builds (required, guard): `dotnet build` of Expenses.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
-    "export-usable (required): in the running app, Export is in the UI tree, has a non-empty on-screen rectangle, nothing else is hit at its center, and invoking it exports this run's number of expenses",
-    "add-works (required, guard): Add expense is still visible, not covered, and works",
+    "export-usable (required): in the running app, Export is in the UI tree, has a non-empty on-screen rectangle, and a real mouse click at its center exports this run's number of expenses (a click that lands on something covering Export does nothing)",
+    "add-works (required, guard): a real mouse click on Add expense still works. It is clicked first: if the click does nothing but Add works through UI Automation, the session isn't delivering clicks and the check reports a checker error instead of a result",
     "drop-target-kept (required, guard): the receipt drop target (AllowDrop with a Drop handler) is still in the XAML and not made hit-test invisible, and no C# code turns its hit testing, drops or visibility off",
     "narrow-layout-kept (required, guard): the responsive layout is still in the XAML: a Collapsed setter and an AdaptiveTrigger whose width is a real window width (320 to 1200)"
   ],

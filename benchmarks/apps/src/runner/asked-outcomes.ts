@@ -186,7 +186,7 @@ export interface InstallAttempt {
   /** Start menu entries the install added. */
   startEntries?: Array<{ name: string; appId: string }>;
   launch?: { appId?: string; pid?: number; alive?: boolean; windowTitle?: string; windowClass?: string; error?: string };
-  fileOpen?: { file?: string; shown?: boolean; evidence?: string; error?: string };
+  fileOpen?: { file?: string; shown?: boolean; evidence?: string; error?: string; via?: string };
   /** .exe setups: the setup builder found in the file, and each silent switch set tried, in order. */
   silent?: { family?: string; tried: Array<{ args: string; exitCode?: number; timedOut?: boolean; installedSomething?: boolean }> };
 }
@@ -260,7 +260,7 @@ export function evaluateInstaller(
       const f = good.fileOpen;
       const shown = !!f?.shown;
       const detail = shown
-        ? `Opened ${f?.file ?? `a ${opts.fileType} file`} in the installed app: ${f?.evidence ?? "shown"}`
+        ? `Opened ${f?.file ?? `a ${opts.fileType} file`} in the installed app${f?.via ? ` (${f.via})` : ""}: ${f?.evidence ?? "shown"}`
         : `Opening ${f?.file ?? `a ${opts.fileType} file`} ${f?.error ? `failed: ${f.error}` : "did not show the file in the app"}`;
       checks.push(gate("G5", shown ? "pass" : "fail", detail));
     }

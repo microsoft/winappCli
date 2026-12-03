@@ -90,8 +90,9 @@ pwsh benchmarks\tasks\run.ps1 -Summarize benchmarks\tasks\results\<stamp>
 | `-MaxCredits <n>` | none | Stops launching runs once this invocation has spent `n` AI credits. A run without a credit count counts at the running average (or `creditsPerRunEstimate` before any is measured) |
 | `-Winapp <folder\|release>` | `artifacts\cli\win-<arch>` | winapp mapped to `C:\Program Files\WinAppCli` in the Sandbox |
 | `-WinAppPlugin`, `-WinUIPlugin <folder>` | this repo's plugins | Plugins are copied once per invocation |
-| `-CopilotVersion <v>` | the version `copilot --version` reports | Every Copilot call uses `--prefer-version <v>`; the build is copied from `%LOCALAPPDATA%\copilot\pkg` |
+| `-CopilotVersion <v>` | the version `benchmarks\apps\package-lock.json` pins | The Sandbox runs the apps harness's copilot.exe (`benchmarks\apps\node_modules`), which must report this version; run `npm ci` in `benchmarks\apps` first. Checker validation runs no Copilot command |
 | `-Validate` | | Runs `solve.ps1`, `break.ps1` and a no-op instead of an agent. Exits 1 unless every reference solution passes, every wrong solution misses at least one required check (`fail` or `partial`), and every no-op fails |
+| `-Variant <name>` | random | With `-Validate` only: the bug every selected task's `setup.ps1` must plant (for example `-Task winui-hidden-button -Variant overlay`), so each planted variant can be validated. Refused for a task whose `setup.ps1` has no `-Variant` parameter |
 | `-KeepSandbox` | off | Stops after the first run and leaves its Sandbox running with its staged input, for debugging. Stop it with `wsb stop --id <id>` |
 | `-OutDir <path>` | `results\<timestamp>` | Ignored by git. An existing folder resumes: runs already in its `runs.jsonl` are skipped except harness errors, which run again under a new run number. Every recorded attempt's credits count toward `-MaxCredits` |
 

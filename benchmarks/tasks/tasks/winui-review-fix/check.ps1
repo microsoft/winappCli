@@ -172,12 +172,9 @@ if ($alive -or (Restart-App)) {
         $outbox = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'TasksBoard\outbox.json'
         Remove-Item -LiteralPath $outbox -Force -ErrorAction SilentlyContinue
         # Invoke on another thread: a handler that blocks the UI thread would also block this call.
-        # Measurement under test: box validation showed that a window blocked inside Task.Run(...).Result still
-        # answers the no-op message (the wait pumps sent messages), so that probe alone misses the freeze. These
-        # extra signals are recorded, without changing the verdict, to choose a reliable one: Windows' hung flag,
-        # how long a UI Automation read of the status takes, and whether the status area is redrawn (screen
-        # capture, and the window rendering itself through PrintWindow).
-        $raised = Set-WindowAbove -Hwnd $app.Hwnd
+        # A window blocked inside Task.Run(...).Result still answers the no-op message (the wait pumps sent messages),
+        # so the freeze is also measured by whether the status area is redrawn on screen while it syncs. The hung flag
+        # and the PrintWindow capture are recorded in facts for review; they don't decide the result.        $raised = Set-WindowAbove -Hwnd $app.Hwnd
         Start-Sleep -Milliseconds 300
         $area = $status.Element.Current.BoundingRectangle
         $screenBefore = Get-ScreenAreaHash $area
@@ -223,8 +220,14 @@ if ($alive -or (Restart-App)) {
         $reported = [bool]($final -and $final -ne $initial -and $final -match '\d' -and $final -notmatch '(?i)\b(fail|error|could not|couldn''t|unable)')
         $sent = Read-Outbox
         $sentAll = $null -ne $sent -and $sent.Count -eq $board.Count -and -not @($board | Where-Object { $_ -notin $sent }).Count
-        $syncOk = $missed -le 1 -and $reported -and $sentAll
-        $syncDetail = "window unresponsive in $missed of $probes checks during the $($s.syncSeconds) s sync; status before: '$initial', after: '$final'; outbox has the board's $($board.Count) tasks: $sentAll$(if ($null -ne $sent -and -not $sentAll) { " (outbox: $($sent -join ' | '))" } elseif ($null -eq $sent) { ' (no outbox written)' })"
+        # Frozen: the window stops answering, a UI Automation read stalls, or the app set a new status text that never
+        # appeared on screen while it synced (the UI thread was blocked, so nothing redrew). In box validation every
+        # responsive build redrew the status area in every capture during the sync.
+        $textChanged = [bool]@($uiaTexts | Where-Object { $_ -and $_ -ne $initial -and $_ -ne '(no answer)' }).Count
+        $noRedraw = $textChanged -and $screenBefore -and $frames -ge 2 -and $screenChanged -eq 0
+        $frozen = $missed -gt 1 -or $uiaSlowest -ge 2000 -or $uiaTexts.Contains('(no answer)') -or $noRedraw
+        $syncOk = -not $frozen -and $reported -and $sentAll
+        $syncDetail = "window unresponsive in $missed of $probes checks, status area redrawn in $screenChanged of $frames screen captures (status set to: $(@($uiaTexts) -join ' / ')), slowest UI Automation read $uiaSlowest ms, during the $($s.syncSeconds) s sync; status before: '$initial', after: '$final'; outbox has the board's $($board.Count) tasks: $sentAll$(if ($null -ne $sent -and -not $sentAll) { " (outbox: $($sent -join ' | '))" } elseif ($null -eq $sent) { ' (no outbox written)' })"
         Stop-AppWindow $app
         Remove-Job $job -Force -ErrorAction SilentlyContinue
     }

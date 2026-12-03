@@ -212,8 +212,18 @@ foreach ($c in @($req.candidates)) {
                 $before = Get-ProcessSnapshot
                 try {
                     $opened = $null
-                    if ($entry.AppID -match '!') { $opened = [int][WinappBench.Activation]::OpenFile($entry.AppID, $file) }
-                    else { Start-Process -FilePath $file }
+                    if ($entry.AppID -match '!') {
+                        # File activation through the package works for UWP-style apps; packaged desktop apps refuse it
+                        # ("does not support the contract"), so then open it the way "Open with" in File Explorer does.
+                        try { $opened = [int][WinappBench.Activation]::OpenFile($entry.AppID, $file); $open.via = 'file activation' }
+                        catch {
+                            $open.activationError = ($_.Exception.Message -replace '\s+', ' ')
+                            $match = if ($installRoot) { $installRoot.TrimEnd('\') } else { [string]$entry.Name }
+                            try { $open.via = 'open with: ' + [WinappBench.Activation]::OpenWith($file, $match) }
+                            catch { if ($installRoot -and $entry.Name) { $open.via = 'open with: ' + [WinappBench.Activation]::OpenWith($file, [string]$entry.Name) } else { throw } }
+                        }
+                    }
+                    else { Start-Process -FilePath $file; $open.via = 'default handler' }
                     $w = Wait-AppWindow -Pids @($opened) -Before $before -Root $installRoot
                     if (-not $w) { $open.error = 'the app showed no window' }
                     else {
