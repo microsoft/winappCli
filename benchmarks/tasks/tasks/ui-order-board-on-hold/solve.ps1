@@ -23,15 +23,22 @@ function Read-Rows {
     return $new
 }
 
+# The header says how many orders there are, so the walk ends when every row has been read, not when one scroll
+# step happens to show nothing new.
+$header = (winapp ui search 'Orders, last 30 days' -a $app --json 2>$null | Out-String | ConvertFrom-Json).matches | Select-Object -First 1
+$total = [int][regex]::Match([string]$header.name, '\((\d+)\)').Groups[1].Value
+if (-not $total) { throw "Could not read the order count from the header: '$($header.name)'" }
 winapp ui scroll OrdersList --to top -a $app 2>&1 | Out-Null
-foreach ($step in 1..30) {
-    Start-Sleep -Milliseconds 400
-    $new = Read-Rows
-    if ($step -gt 1 -and $new -eq 0) { break }
+$idle = 0
+foreach ($step in 1..400) {
+    Start-Sleep -Milliseconds 300
+    if ((Read-Rows) -eq 0) { $idle++ } else { $idle = 0 }
+    if ($seen.Count -ge $total -or $idle -ge 8) { break }
     winapp ui scroll OrdersList --direction down -a $app 2>&1 | Out-Null
 }
 winapp ui scroll OrdersList --to bottom -a $app 2>&1 | Out-Null
 Start-Sleep -Milliseconds 400
 [void](Read-Rows)
-Write-Host "rows seen: $($seen.Count); on hold: $($held.Count)"
+Write-Host "rows seen: $($seen.Count) of $total; on hold: $($held.Count)"
 Set-Content (Join-Path $Workspace 'on-hold.txt') (@($held) | Sort-Object) -Encoding utf8NoBOM
+if ($seen.Count -lt $total) { throw "Read $($seen.Count) of $total rows" }
