@@ -1894,6 +1894,139 @@ export function register(test) {
         assert.equal(await page.eval(`document.getElementById('overview').scrollTop`), 350, "the list scrolled");
     });
 
+    test("v2 on GitHub pages: claiming a review keeps GitHub's assignee, state label and agent-review status in step, Address goes through the private mailbox, and Release clears it", async (ctx) => {
+        const PRIV = "contoso/widgets-private";
+        const regMod = await import("../registry.mjs");
+        const fieldsMod = await import("../fields.mjs");
+        const v2 = await import("../v2.mjs");
+        // The public winappCli repo is never written in this preview, whatever the config says.
+        fieldsMod.configureFields(["microsoft/winappCli", "Microsoft/WinAppCli", REPO]);
+        assert.equal(fieldsMod.canWriteFields("microsoft/winappcli"), false);
+        assert.equal(fieldsMod.canWriteFields(REPO), true);
+        await assert.rejects(fieldsMod.applyFields("microsoft/winappCli", { number: 1 }, { assignee: "me" }), /allowlist/);
+        // GitHub's PR fields and the private registry, faked.
+        const pr = { assignees: [], labels: ["ready-for-review"], statuses: [] };
+        const priv = { issues: [], comments: [], nextId: 9000 };
+        const fieldWrites = [];
+        const handle = (args) => {
+            const raw = args.includes("-i");
+            const a = raw ? args.slice(args.indexOf("-i") + 1) : args.slice(1);
+            const method = a.includes("-X") ? a[a.indexOf("-X") + 1] : "GET";
+            const path = a.find((x, i) => !x.startsWith("-") && !["-X", "-f", "-H"].includes(a[i - 1]));
+            const f = Object.fromEntries(a.flatMap((x, i) => (a[i - 1] === "-f" ? [[x.slice(0, x.indexOf("=")), x.slice(x.indexOf("=") + 1)]] : [])));
+            if (!raw) {
+                assert.ok(path.startsWith(`repos/${REPO}/`), `a field write went outside the allowed repo: ${path}`);
+                fieldWrites.push(`${method} ${path.slice(REPO.length + 7)}`);
+                if (path.endsWith("/assignees")) pr.assignees = method === "POST" ? [f["assignees[]"]] : [];
+                else if (/\/labels\//.test(path)) pr.labels = pr.labels.filter((l) => l !== decodeURIComponent(path.split("/labels/")[1]));
+                else if (path.endsWith("/labels") && path.includes("/issues/")) { if (!pr.labels.includes(f["labels[]"])) pr.labels.push(f["labels[]"]); }
+                else if (path.includes("/statuses/")) pr.statuses.push({ sha: path.split("/statuses/")[1], ...f });
+                return "{}";
+            }
+            assert.ok(path.startsWith(`repos/${PRIV}/`), `a registry call went outside the private repo: ${path}`);
+            const rest = path.slice(PRIV.length + 7);
+            const ok = (b) => `HTTP/2.0 200 OK\n\n${JSON.stringify(b)}`;
+            const json = (c) => ({ id: c.id, user: { login: "me" }, created_at: c.at, updated_at: c.at, html_url: `https://github.com/${PRIV}/issues/${c.issue}#issuecomment-${c.id}`, body: c.body, reactions: { eyes: 0, rocket: 0 } });
+            if (method === "GET" && rest.startsWith("issues?labels=")) return ok(priv.issues.map((i) => ({ number: i.number, title: i.title, html_url: i.url })));
+            if (method === "POST" && rest === "labels") return ok({});
+            if (method === "POST" && rest === "issues") { const i = { number: priv.issues.length + 1, title: f.title, url: `https://github.com/${PRIV}/issues/${priv.issues.length + 1}` }; priv.issues.push(i); return ok({ number: i.number, title: i.title, html_url: i.url }); }
+            let m = rest.match(/^issues\/(\d+)\/comments/);
+            if (m && method === "GET") return ok(priv.comments.filter((c) => c.issue === Number(m[1])).map(json));
+            if (m && method === "POST") { const c = { id: priv.nextId++, issue: Number(m[1]), at: new Date().toISOString(), body: f.body }; priv.comments.push(c); return ok(json(c)); }
+            m = rest.match(/^issues\/comments\/(\d+)/);
+            if (m && method === "PATCH") { priv.comments.find((c) => c.id === Number(m[1])).body = f.body; return ok({}); }
+            if (m && method === "DELETE") { priv.comments = priv.comments.filter((c) => c.id !== Number(m[1])); return ok({}); }
+            if (m) return ok({});
+            if (rest.startsWith("collaborators/")) return ok({ permission: "admin" });
+            throw new Error(`fake: unhandled ${method} ${path}`);
+        };
+        const own = globalThis.__prBoardGh;
+        globalThis.__prBoardGh = (args) => (args[0] === "api" && args.some((x) => x.startsWith(`repos/${REPO}/`) || x.includes(PRIV)) && args.some((x) => x === "-X" || x.includes(PRIV)) ? Promise.resolve().then(() => handle(args)) : own(args));
+        regMod.configureRegistry({ [REPO]: PRIV });
+        const token = new URL(ctx.board.url).searchParams.get("t");
+        const v2api = async (method, path, body) => {
+            const r = await fetch(new URL(path, ctx.board.url), { method, headers: { "x-pr-board-token": token, "content-type": "application/json" }, body: body ? JSON.stringify({ repo: REPO, n: 104, ...body }) : undefined });
+            return { status: r.status, body: await r.json() };
+        };
+        const until = async (fn, what, ms = 6000) => { for (let i = 0; i < ms / 100; i++) { if (fn()) return; await sleep(100); } throw new Error(`Timed out waiting for ${what}`); };
+        try {
+            // Reads need the token too: they carry private review data.
+            assert.equal((await fetch(new URL(`/api/v2/item?repo=${REPO}&n=104`, ctx.board.url))).status, 403);
+            assert.equal((await v2api("GET", "/api/v2/list?repo=someone/else")).status, 404, "answered for a repo the board doesn't show");
+            let item = (await v2api("GET", `/api/v2/item?repo=${REPO}&n=104`)).body;
+            assert.equal(item.view.phase, "unclaimed");
+            assert.equal(item.view.canClaim, true);
+            // A. Claim on this machine: #104 already has a review on its head, so it goes straight to "Decide findings".
+            const claim = await v2api("POST", "/api/v2/claim", {});
+            assert.equal(claim.status, 200, JSON.stringify(claim.body));
+            await until(() => pr.statuses.length && pr.assignees[0] === "me", "the claim's fields");
+            assert.deepEqual(pr.labels, ["ready-for-review"]);
+            assert.match(pr.statuses.at(-1).description, /^me · .+ · review done · 2 findings to decide · since \d\d:\d\d UTC$/);
+            assert.equal(pr.statuses.at(-1).context, "agent-review");
+            assert.equal(pr.statuses.at(-1).state, "success");
+            assert.match(pr.statuses.at(-1).target_url, /widgets-private\/issues\/\d+$/, "the status links to the private tracking issue");
+            assert.ok(!ctx.host.sends.some((s) => /Follow the repository's `\.github\/skills\/pr-review`/.test(s.prompt)), "re-ran a review that's already on the head");
+            item = (await v2api("GET", `/api/v2/item?repo=${REPO}&n=104`)).body;
+            assert.equal(item.view.phase, "decide");
+            assert.equal(item.view.stateText, "Your move");
+            assert.equal(item.review.findings.length, 2);
+            // Nothing changed: no second write.
+            const writes = fieldWrites.length;
+            await sleep(900);
+            assert.equal(fieldWrites.length, writes, `wrote again with nothing changed: ${fieldWrites.slice(writes).join(", ")}`);
+            // B. Address f1: a private mailbox message to the author (bob has no agent session, so his board).
+            const addr = await v2api("POST", "/api/v2/finding", { id: "f1", decision: "address" });
+            assert.equal(addr.status, 200, JSON.stringify(addr.body));
+            const mail = priv.comments.find((c) => c.body.startsWith("<!-- board:mailbox to=user:bob -->"));
+            assert.ok(mail, priv.comments.map((c) => c.body.slice(0, 60)).join(" | "));
+            assert.match(mail.body, /Two refreshes can race/);
+            assert.match(mail.body, /isn't posted on the PR/);
+            // Undo before bob's board picks it up takes the message back.
+            await v2api("POST", "/api/v2/finding", { id: "f1", decision: "undo" });
+            assert.ok(!priv.comments.includes(mail), "the undone message is still in the mailbox");
+            await v2api("POST", "/api/v2/finding", { id: "f1", decision: "address" });
+            await v2api("POST", "/api/v2/finding", { id: "f2", decision: "skip" });
+            await until(() => pr.labels.includes("needs-author-response"), "needs-author-response");
+            assert.deepEqual(pr.labels, ["needs-author-response"], "more than one state label");
+            item = (await v2api("GET", `/api/v2/item?repo=${REPO}&n=104`)).body;
+            assert.equal(item.view.phase, "fixing");
+            assert.equal(item.view.step, 3);
+            assert.deepEqual(item.review.findings.map((f) => f.decision?.d), ["address", "skip"]);
+            // The list line and the private index say the same.
+            const list = (await v2api("GET", `/api/v2/list?repo=${REPO}`)).body;
+            const row = list.rows.find((r) => r.n === 104);
+            assert.equal(row.stateText, "Waiting on author");
+            assert.equal(row.claim.you, true);
+            await until(() => priv.issues.some((i) => i.title === "PR board index") && priv.comments.some((c) => c.body.startsWith("<!-- board:index user=me ")), "the index comment");
+            const idx = regMod.parseIndexComment({ id: 1, user: "me", body: priv.comments.find((c) => c.body.startsWith("<!-- board:index user=me ")).body });
+            // Written at most every 30 s, so it may still show the claim's first phase.
+            assert.deepEqual(idx.items.map((i) => [i.n, i.user]), [[104, "me"]]);
+            assert.ok(["decide", "fixing"].includes(idx.items[0].phase), idx.items[0].phase);
+            // C. Release: nobody assigned, back to ready-for-review, and the status says so.
+            assert.equal((await v2api("POST", "/api/v2/release", {})).status, 200);
+            assert.deepEqual(pr.assignees, []);
+            assert.deepEqual(pr.labels, ["ready-for-review"]);
+            assert.match(pr.statuses.at(-1).description, /^no one is reviewing · released by me$/);
+            item = (await v2api("GET", `/api/v2/item?repo=${REPO}&n=104`)).body;
+            assert.equal(item.view.phase, "unclaimed", "the board's older GitHub snapshot still shows the claim");
+        } finally {
+            globalThis.__prBoardGh = own;
+            regMod.configureRegistry(null);
+            fieldsMod.configureFields([]);
+        }
+        // D. The phase rules on their own: fixes land, the re-check runs once per head, then it's ready.
+        const card = { number: 7, title: "t", author: "bob", headSha: "b".repeat(40), section: "others" };
+        const review = { headSha: "a".repeat(40), findings: [{ id: "f1", severity: "high", category: "risk", title: "x" }] };
+        const local = { review, prReview: { headSha: "a".repeat(40) }, v2: { claim: { by: "me", machine: "m", at: new Date().toISOString() }, decisions: { f1: { d: "address" } }, decidedHead: "a".repeat(40) } };
+        assert.equal(v2.phaseOf(card, local).phase, "rereview", "a new head after the fixes asks for a re-check");
+        assert.equal(v2.phaseOf({ ...card, headSha: "a".repeat(40) }, local).phase, "fixing");
+        const checked = { ...local, review: { ...review, findings: [{ ...review.findings[0], status: "fixed" }] }, deltaCheck: { headSha: "b".repeat(40), blocking: 0 } };
+        const v = v2.itemView(card, checked, { viewer: "me" });
+        assert.equal(v.phase, "ready");
+        assert.equal(v.fields.label, "ready-for-review");
+        assert.equal(v2.phaseOf(card, { ...local, deltaCheck: { headSha: "b".repeat(40), blocking: 2 } }).phase, "decide", "a re-check that found blocking problems is the reviewer's move");
+    });
+
     test("safety: the board never writes to GitHub on its own while nothing is kept ready", async (ctx) => {
         await sleep(500);
         assert.equal(ctx.world.mutations.length, 0);

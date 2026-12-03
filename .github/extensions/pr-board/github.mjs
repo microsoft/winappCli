@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 const PR_FIELDS = [
     "number", "title", "url", "author", "isDraft", "additions", "deletions", "changedFiles",
     "reviewDecision", "mergeStateStatus", "mergeable", "statusCheckRollup", "latestReviews",
-    "reviewRequests", "labels", "updatedAt", "createdAt", "autoMergeRequest", "baseRefName", "body", "headRefOid", "headRefName",
+    "reviewRequests", "labels", "assignees", "updatedAt", "createdAt", "autoMergeRequest", "baseRefName", "body", "headRefOid", "headRefName",
 ].join(",");
 
 export class GhError extends Error {
@@ -1086,6 +1086,7 @@ export function buildCards(data, localPrs) {
             reviewers: (pr.latestReviews || []).filter(humanReview).map((r) => ({ login: r.author.login, state: r.state })),
             requested: (pr.reviewRequests || []).map((r) => r.login || r.name || r.slug).filter(Boolean),
             labels: (pr.labels || []).map((l) => l.name),
+            assignees: (pr.assignees || []).map((a) => a.login),
             queue: data.queue.get(pr.number) || null,
             lane: c.lane,
             waitingOn: c.waitingOn,

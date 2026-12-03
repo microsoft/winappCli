@@ -436,7 +436,7 @@ const EVENTS = { approve: "APPROVE", request_changes: "REQUEST_CHANGES", comment
 // What gets posted for one finding: the ask first, in a sentence or two, and at most one short "why" line. The
 // full description stays on the board. Non-blocking findings say "Optional:" or "Nit:" up front.
 const BLOCKING_SEV = new Set(["critical", "high", "medium"]);
-const isBlockingFinding = (f) => BLOCKING_SEV.has(f.severity) && !["nit", "question"].includes(f.category) && !f.outOfScope;
+export const isBlockingFinding = (f) => BLOCKING_SEV.has(f.severity) && !["nit", "question"].includes(f.category) && !f.outOfScope;
 const sentences = (s) => String(s || "").replace(/\s+/g, " ").trim().match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g)?.map((x) => x.trim()).filter(Boolean) || [];
 function whyLine(f) {
     const d = String(f.description || "");

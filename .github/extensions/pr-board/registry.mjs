@@ -11,8 +11,9 @@ let map = process.env.PR_BOARD_REGISTRY === "off" ? {} : { ...DEFAULT_MAP }; // 
 // Tests (and other teams) point a public repo at its private registry: { "owner/public": "owner/private" }.
 export function configureRegistry(m = null) {
     map = Object.fromEntries(Object.entries(m || DEFAULT_MAP).map(([k, v]) => [k.toLowerCase(), v]));
-    etags.clear(); perms.clear(); listCache.clear();
+    etags.clear(); perms.clear(); listCache.clear(); indexIssues.clear();
 }
+export const DEFAULT_REGISTRY = DEFAULT_MAP;
 export const registryFor = (repo) => map[String(repo || "").toLowerCase()] || null;
 export const machineName = () => hostname();
 export const LABEL = "board:tracking";
@@ -51,8 +52,10 @@ function ghRaw(args, { timeoutMs = 30000 } = {}) {
 // ---- Tracking issues ---------------------------------------------------------------------------------
 
 const listCache = new Map(); // priv -> { at, issues }
-export const trackingTitle = (repo, n, title) => `${repo.split("/")[1]}#${n} · ${String(title || "").slice(0, 200)}`;
-const titlePrefix = (repo, n) => `${repo.split("/")[1]}#${n} ·`;
+// "winappCli#12" for the registry owner's own repos; a fork or another owner's repo keeps its owner: "nmetulev/winappCli#12".
+const itemRef = (repo, n) => { const priv = registryFor(repo); return `${priv && priv.split("/")[0].toLowerCase() === repo.split("/")[0].toLowerCase() ? repo.split("/")[1] : repo}#${n}`; };
+export const trackingTitle = (repo, n, title) => `${itemRef(repo, n)} · ${String(title || "").slice(0, 200)}`;
+const titlePrefix = (repo, n) => `${itemRef(repo, n)} ·`;
 
 async function trackingIssues(priv, { fresh = false } = {}) {
     const hit = listCache.get(priv);
@@ -181,4 +184,55 @@ export function parseReply(c) {
     const m = c.body.match(/^<!-- board:mailbox-reply to=comment:(\d+)/);
     if (!m) return null;
     return { commentId: c.id, inReplyTo: Number(m[1]), at: c.at, url: c.url, author: c.user, text: c.body.replace(/^<!--[^>]*-->\s*/, "").trim() };
+}
+
+export async function deleteComment(priv, id) {
+    assertRegistry(priv);
+    await ghRaw(["-X", "DELETE", `repos/${priv}/issues/comments/${id}`]);
+}
+
+// ---- Index: one issue per registry, one comment per board (user + machine) --------------------------------
+// Each board lists the PRs it claimed and where they stand, so any board (and the browser list view) reads the
+// whole team's state in one request. Only the board that owns a comment edits it, so writes never conflict.
+
+export const INDEX_LABEL = "board:index";
+export const INDEX_TITLE = "PR board index";
+const indexIssues = new Map(); // priv -> number
+export async function findIndexIssue(priv, { create = false } = {}) {
+    if (indexIssues.has(priv)) return indexIssues.get(priv);
+    const r = await ghRaw([`repos/${priv}/issues?labels=${encodeURIComponent(INDEX_LABEL)}&state=open&per_page=10`]);
+    let n = (r.body || []).find((i) => !i.pull_request && i.title === INDEX_TITLE)?.number || null;
+    if (!n && create) {
+        assertRegistry(priv);
+        await ghRaw(["-X", "POST", `repos/${priv}/labels`, "-f", `name=${INDEX_LABEL}`, "-f", "color=8250df", "-f", "description=PR board: who claimed which review"]).catch(() => {});
+        const body = "Kept by the PR board. Each comment below belongs to one person's board on one machine and lists the reviews it claimed. Don't edit them by hand.";
+        n = (await ghRaw(["-X", "POST", `repos/${priv}/issues`, "-f", `title=${INDEX_TITLE}`, "-f", `body=${body}`, "-f", `labels[]=${INDEX_LABEL}`])).body.number;
+    }
+    if (n) indexIssues.set(priv, n);
+    return n;
+}
+export function indexCommentBody({ user, machine, at, items }) {
+    const rows = items.map((i) => `| ${i.repo.split("/")[1]}#${i.n} | ${i.stateText} | ${String(i.next).replace(/\|/g, "/")} |`);
+    return [
+        `<!-- board:index user=${attr(user)} machine=${attr(machine)} -->`,
+        `**@${user}'s board on ${machine}** · ${items.length ? `${items.length} claimed` : "nothing claimed"} · updated ${clock(at)}`,
+        ...(items.length ? ["", "| PR | State | Next |", "|---|---|---|", ...rows] : []),
+        "",
+        `<!-- board:data ${b64({ v: 1, user, machine, at, items })} -->`,
+    ].join("\n");
+}
+export function parseIndexComment(c) {
+    const m = c.body.match(/^<!-- board:index user=(\S+) machine=(\S+) -->/);
+    if (!m) return null;
+    const d = c.body.match(/<!-- board:data ([A-Za-z0-9+/=]+) -->/);
+    let data = {};
+    try { data = d ? JSON.parse(Buffer.from(d[1], "base64").toString("utf8")) : {}; } catch { data = {}; }
+    return { user: data.user || m[1], machine: data.machine || m[2], at: data.at || c.updatedAt, items: Array.isArray(data.items) ? data.items : [], commentId: c.id, author: c.user };
+}
+// Every board's entry in the index, trusting only comments whose author is the board's own user.
+export async function readIndex(priv) {
+    const n = await findIndexIssue(priv);
+    if (!n) return { issue: null, boards: [] };
+    const { comments } = await issueComments(priv, n);
+    return { issue: n, boards: comments.map(parseIndexComment).filter((x) => x && x.author && x.author.toLowerCase() === String(x.user).toLowerCase()) };
 }

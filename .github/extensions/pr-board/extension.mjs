@@ -8,13 +8,15 @@ import { randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joinSession, createCanvas, CanvasError } from "@github/copilot-sdk/extension";
-import { buildCards, buildIssueCards, detectRepo, computeReadiness, fetchReadinessRaw, requestCopilotReview, fetchBranchCompare, fetchChangesSince, fetchCodeRefs, fetchDetail, fetchPrFiles, fetchGitHubView, fetchIssues, fetchRepoData, fetchReviewDiff, fetchMergeInfo, mergePr, cancelMerge, fullSha, claState, GhError, GROUPS } from "./github.mjs";
+import { buildCards, buildIssueCards, detectRepo, computeReadiness, fetchReadinessRaw, requestCopilotReview, fetchBranchCompare, fetchChangesSince, fetchCodeRefs, fetchDetail, fetchPrFiles, fetchGitHubView, fetchIssues, fetchRepoData, fetchReviewDiff, fetchMergeInfo, mergePr, cancelMerge, fullSha, sameCommit, claState, GhError, GROUPS } from "./github.mjs";
 import { addHistory, addMessage, readState, stateFile, updateItem, updateMeta, updatePr } from "./store.mjs";
-import { adaptFinding, adaptReview, composeGithubReview, GUIDE, mergeReview, normalizeReview, REVIEW_SCHEMA, withLinks } from "./review.mjs";
+import { adaptFinding, adaptReview, composeGithubReview, isBlockingFinding, GUIDE, mergeReview, normalizeReview, REVIEW_SCHEMA, withLinks } from "./review.mjs";
 import { writeFileSync as writeFile, mkdirSync as mkdir } from "node:fs";
 import { artifactsDir } from "./store.mjs";
 import { createStreamer } from "./stream.mjs";
 import * as reg from "./registry.mjs";
+import { applyFields, canWriteFields, configureFields } from "./fields.mjs";
+import * as v2 from "./v2.mjs";
 import { homedir } from "node:os";
 import { unlinkSync } from "node:fs";
 import { ingestMedia, openWindow, serveMedia, startDownload, tryScript, tryStatus } from "./tryit.mjs";
@@ -1089,10 +1091,12 @@ async function registryTick() {
     registryBusy = true;
     try {
         for (const repo of hostedRepos()) {
+            await syncV2(repo).catch(() => {});
             if (!reg.registryFor(repo)) continue;
             await publishRegistry(repo).catch(() => {});
             await pollMailbox(repo).catch(() => {});
         }
+        for (const priv of new Set(hostedRepos().map(reg.registryFor).filter(Boolean))) await publishIndex(priv).catch(() => {});
     } finally { registryBusy = false; }
 }
 const REGISTRY_TICK_MS = Number(process.env.PR_BOARD_REGISTRY_TICK_MS) || 5000;
@@ -1113,6 +1117,290 @@ async function registryView(repo, kind, n) {
         ...comments.map(reg.parseReply).filter(Boolean).map((r) => ({ kind: "reply", who: (r.text.match(/^\*\*Reply from `?([^`*]+)`?\*\*/) || [])[1] || r.author, text: r.text.replace(/^\*\*Reply[^\n]*\n+/, ""), at: r.at, url: r.url })),
     ].sort((a, b) => String(a.at).localeCompare(String(b.at)));
     return { configured: true, priv, issue: { number: issue, url: `https://github.com/${priv}/issues/${issue}` }, sessions, messages, machine: reg.machineName() };
+}
+
+// ---- v2: the board inside GitHub's own pages ----------------------------------------------------------------
+// Claim a review from the PR page; the board keeps GitHub's own fields (assignee, one state label, the agent-review
+// status) in step with where the review stands, lists its claims in the private index, and serves the browser
+// extension's list line, "Agent review" box and Review / Architecture / Agent tabs.
+
+// Per-machine config: extra registries (a sandbox fork -> its private registry) and the repos whose GitHub fields
+// the board may write. Both default to nothing extra. Example: { "registry": { "me/fork": "org/private" }, "fieldsRepos": ["me/fork"] }
+const configFile = () => join(artifactsDir(), "config.json");
+function loadConfig() {
+    let c = {};
+    try { c = JSON.parse(readFileSync(configFile(), "utf8").replace(/^\uFEFF/, "")); } catch { c = {}; }
+    if (process.env.PR_BOARD_REGISTRY !== "off" && c.registry && typeof c.registry === "object") reg.configureRegistry({ ...reg.DEFAULT_REGISTRY, ...c.registry });
+    configureFields(Array.isArray(c.fieldsRepos) ? c.fieldsRepos : []);
+}
+loadConfig();
+
+const v2Ctx = (b, local, sessions = null) => ({
+    viewer: b.data?.viewer || "", machine: reg.machineName(), trackingUrl: local.v2?.trackingUrl || null,
+    authorAgent: local.v2?.authorAgent || null,
+});
+async function v2Card(repo, n) {
+    const b = board(repo);
+    if (!b.data) await b.refresh();
+    const card = b.card(n);
+    if (!card) throw httpError(404, `PR #${n} isn't on the board (it lists open PRs and recent merges).`);
+    return { b, card, local: card.local || {} };
+}
+
+// Make GitHub's fields match, writing only when what the board wants changed since its last write.
+async function writeFields(repo, card, want) {
+    if (!want || !canWriteFields(repo)) return [];
+    const st = readState(repo).prs[String(card.number)]?.v2 || {};
+    const key = JSON.stringify(want);
+    if (st.fieldsKey === key) return [];
+    const { last, writes } = await applyFields(repo, { number: card.number, assignees: card.assignees, labels: card.labels, headSha: card.headSha }, want, st.fields || {});
+    updatePr(repo, card.number, (s) => {
+        s.v2 = { ...(s.v2 || {}), fields: last, fieldsKey: key, fieldsAt: nowIso(), fieldsError: null };
+        if (writes.length) addHistory(s, `GitHub: ${writes.join(", ")}`);
+    });
+    return writes;
+}
+
+// Where each claimed review stands: note phase changes, re-check new commits once per head, and sync the fields.
+async function syncV2(repo) {
+    const b = board(repo);
+    if (!b.data) return;
+    for (const c of b.snapshot().cards) {
+        if (!c.local?.v2?.claim) continue;
+        let local = c.local;
+        let view = v2.itemView(c, local, v2Ctx(b, local));
+        if (local.v2.phase !== view.phase) {
+            updatePr(repo, c.number, (s) => { s.v2 = { ...s.v2, phase: view.phase, phaseAt: { ...(s.v2.phaseAt || {}), [view.phase]: nowIso() } }; addHistory(s, `Agent review: ${view.stateText} · ${view.next}`); });
+            local = freshLocal(readState(repo).prs[String(c.number)]);
+            view = v2.itemView(c, local, v2Ctx(b, local));
+            b.broadcast();
+        }
+        if (view.phase === "rereview" && local.agent?.status !== "running" && local.v2.recheckHead !== c.headSha) {
+            updatePr(repo, c.number, (s) => { s.v2.recheckHead = c.headSha; s.agent = { status: "running", kind: "review", outcome: "Re-checking the new commits", updatedAt: nowIso() }; });
+            await send(rerunReviewPrompt(c, repo, c.headSha), repo, c.number, { quiet: true }).catch(() => {});
+        }
+        await writeFields(repo, c, view.fields).catch((e) => updatePr(repo, c.number, (s) => { if (s.v2.fieldsError !== e.message) note(s, `Couldn't update GitHub's fields: ${e.message}`); s.v2.fieldsError = e.message; }));
+    }
+}
+
+// This board's comment in the private index: the reviews it claimed, re-written on change (at most every 30 s)
+// and every 5 minutes as a heartbeat.
+const indexState = new Map(); // priv -> { hash, at, commentId }
+async function publishIndex(priv) {
+    const machine = reg.machineName();
+    let user = null;
+    const items = [];
+    for (const repo of hostedRepos().filter((r) => reg.registryFor(r) === priv)) {
+        const b = board(repo);
+        if (!b.data) return;
+        user = b.data.viewer;
+        for (const c of b.snapshot().cards) if (c.local?.v2?.claim) items.push(v2.indexEntry(repo, v2.itemView(c, c.local, v2Ctx(b, c.local)), nowIso()));
+    }
+    if (!user) return;
+    const st = indexState.get(priv) || {};
+    const hash = JSON.stringify(items.map(({ at, ...i }) => i));
+    if (!items.length && !st.commentId) {
+        // Nothing claimed and no comment of ours yet: write only once there's something to say. Look for an old
+        // comment of ours (from before a restart) every 5 minutes, without holding back the first real write.
+        if (Date.now() - (st.checked || 0) < 5 * 60_000) return;
+        const idx = await reg.readIndex(priv).catch(() => null);
+        const mine = idx?.boards.find((x) => x.user === user && x.machine === machine);
+        if (!mine) { indexState.set(priv, { checked: Date.now() }); return; }
+        st.commentId = mine.commentId;
+    }
+    const since = Date.now() - (st.at || 0);
+    if (st.hash === hash ? since < 5 * 60_000 : since < 30_000) return;
+    const body = reg.indexCommentBody({ user, machine, at: nowIso(), items });
+    const issue = await reg.findIndexIssue(priv, { create: true });
+    let cid = st.commentId;
+    if (!cid) cid = (await reg.readIndex(priv)).boards.find((x) => x.user === user && x.machine === machine)?.commentId;
+    if (cid) await reg.editComment(priv, cid, body).catch((e) => { if (/404/.test(e.message)) cid = null; else throw e; });
+    if (!cid) cid = (await reg.postComment(priv, issue, body)).id;
+    reg.forgetComments(priv, issue);
+    indexState.set(priv, { hash, at: Date.now(), commentId: cid });
+}
+
+// Who gets "Address": the author's agent session from the tracking issue, else the author's own board.
+async function authorTarget(repo, card, local) {
+    const view = await registryView(repo, "pr", card.number).catch(() => null);
+    const s = (view?.sessions || []).filter((x) => x.role === "author" && x.id !== local.session?.id).sort((a, b) => String(b.checkin).localeCompare(String(a.checkin)))[0];
+    if (s) return { to: `session:${s.id}`, label: `${s.user}'s agent on ${s.machine}`, agent: { user: s.user, machine: s.machine, id: s.id } };
+    return { to: `user:${card.author}`, label: `${card.author}'s board`, agent: null };
+}
+async function sendMail(repo, card, to, text, fromName) {
+    const priv = reg.registryFor(repo);
+    if (!priv) throw httpError(400, `${repo} has no private registry to send through.`);
+    const issue = await reg.findTrackingIssue(repo, card.number, { create: true, title: card.title, url: card.url });
+    noteTracking(repo, card.number, issue.number);
+    const r = await reg.postComment(priv, issue.number, reg.mailboxBody(to, text, { fromName }));
+    watched.set(watchKey(repo, "pr", card.number), Date.now() + 60_000);
+    lastPoll.delete(watchKey(repo, "pr", card.number));
+    setTimeout(() => registryTick().catch(() => {}), 500);
+    return { ...r, priv, issue: issue.number };
+}
+
+async function v2Claim(repo, n, machine) {
+    const { b, card, local } = await v2Card(repo, n);
+    const here = reg.machineName();
+    if (machine && machine !== here) throw httpError(409, `This board runs on ${here}. To review on ${machine}, claim it from that machine.`);
+    if (card.isDraft) throw httpError(409, "This PR is a draft. Claim it when it's ready for review.");
+    if (local.v2?.claim) return { ok: true, already: true };
+    const priv = reg.registryFor(repo);
+    const tracking = priv ? await reg.findTrackingIssue(repo, n, { create: true, title: card.title, url: card.url }).catch(() => null) : null;
+    if (tracking) noteTracking(repo, n, tracking.number);
+    const at = nowIso();
+    updatePr(repo, n, (s) => {
+        s.v2 = { ...(s.v2 || {}), claim: { by: b.data.viewer, machine: here, at }, decisions: {}, phase: null, phaseAt: { reviewing: at }, trackingUrl: tracking?.url || null, decidedHead: null, recheckHead: null, authorAgent: null };
+        if (!s.tracked) s.tracked = "reviewer";
+        s.role = "reviewer";
+        addHistory(s, `You claimed the review on ${here}`);
+    });
+    const reviewHead = local.prReview?.headSha || local.review?.headSha;
+    if (!local.review || !sameCommit(reviewHead, card.headSha)) {
+        await runCardAction({ repo, pr: n, action: "review", force: false }).catch((e) => updatePr(repo, n, (s) => note(s, `The review didn't start: ${e.message}`)));
+    }
+    await syncV2(repo).catch(() => {});
+    b.broadcast();
+    return { ok: true, machine: here };
+}
+async function v2Release(repo, n) {
+    const { b, card, local } = await v2Card(repo, n);
+    if (!local.v2?.claim) return { ok: true, already: true };
+    const writes = await writeFields(repo, card, v2.releasedFields(card, b.data.viewer, local.v2.trackingUrl)).catch((e) => { throw httpError(502, `Couldn't clear GitHub's fields: ${e.message}`); });
+    updatePr(repo, n, (s) => {
+        s.v2 = { fields: s.v2.fields, fieldsKey: s.v2.fieldsKey, trackingUrl: s.v2.trackingUrl };
+        if (s.role === "reviewer") s.role = null;
+        if (s.agent?.status === "running") s.agent = null;
+        addHistory(s, "You released the review");
+    });
+    b.broadcast();
+    return { ok: true, writes };
+}
+async function v2Finding(repo, n, id, decision) {
+    const { b, card, local } = await v2Card(repo, n);
+    if (!local.v2?.claim) throw httpError(409, "Claim the review first.");
+    const f = v2.openFindings(local.review).find((x) => x.id === id);
+    if (!f) throw httpError(404, "That finding isn't in the review anymore.");
+    const prev = local.v2.decisions?.[id];
+    let rec = null, sent = null;
+    if (decision === "address") {
+        const t = await authorTarget(repo, card, local);
+        sent = await sendMail(repo, card, t.to, v2.addressText(repo, card, f, b.data.viewer), `${card.author}'s agent`);
+        rec = { d: "address", at: nowIso(), to: t.to, toLabel: t.label, commentId: sent.id, url: sent.url };
+        updatePr(repo, n, (s) => { s.v2.authorAgent = t.agent; });
+    } else if (decision === "skip") {
+        rec = { d: "skip", at: nowIso() };
+    } else if (decision === "undo") {
+        if (prev?.d === "address" && prev.commentId) {
+            // Not picked up yet: take the message back. Already delivered: tell the author's agent to drop it.
+            const priv = reg.registryFor(repo);
+            const issue = readState(repo).meta.registry?.tracking?.[n];
+            const cm = issue ? (await reg.issueComments(priv, issue).catch(() => ({ comments: [] }))).comments.find((x) => x.id === prev.commentId) : null;
+            if (cm && !cm.eyes && !cm.rocket) await reg.deleteComment(priv, prev.commentId).catch(() => {});
+            else await sendMail(repo, card, prev.to, `Never mind this one: @${b.data.viewer} took back the request to address "${f.title}". Don't change anything for it.`, `${card.author}'s agent`).catch(() => {});
+        }
+    } else throw httpError(400, "decision must be address, skip or undo");
+    updatePr(repo, n, (s) => {
+        const d = { ...(s.v2.decisions || {}) };
+        if (rec) d[id] = rec; else delete d[id];
+        s.v2.decisions = d;
+        const open = v2.openFindings(s.review).filter((x) => !d[x.id]).length;
+        s.v2.decidedHead = open ? null : card.headSha;
+        addHistory(s, rec?.d === "address" ? `You sent "${f.title}" to ${rec.toLabel}` : rec?.d === "skip" ? `You skipped "${f.title}"` : `You undid your decision on "${f.title}"`);
+    });
+    await syncV2(repo).catch(() => {});
+    b.broadcast();
+    return { ok: true, sent: sent ? { url: sent.url, to: rec.toLabel } : null };
+}
+async function v2Message(repo, n, to, text) {
+    text = String(text || "").trim();
+    if (!text) throw httpError(400, "Type a message first.");
+    if (text.length > MAX_MESSAGE) throw httpError(413, `Keep messages under ${MAX_MESSAGE} characters.`);
+    if (to !== "author") return sendMessage({ repo, pr: n, text });
+    const { b, card, local } = await v2Card(repo, n);
+    const t = await authorTarget(repo, card, local);
+    const r = await sendMail(repo, card, t.to, text, `${card.author}'s agent`);
+    updatePr(repo, n, (s) => addMessage(s, "user", `To ${t.label}: ${text}`, `@${b.data.viewer} via ${shortRepo(r.priv)}#${r.issue}`));
+    b.broadcast();
+    return { ok: true, url: r.url, to: t.label };
+}
+
+// The other machines this user's boards run on, from the index (shown in the claim menu; claiming there is for later).
+function machinesFrom(boards, viewer, here) {
+    const mine = new Map([[here, { name: here, here: true, claimed: 0 }]]);
+    for (const x of boards) if (x.user === viewer) {
+        const m = mine.get(x.machine) || { name: x.machine, here: x.machine === here, claimed: 0, seen: x.at };
+        m.claimed = x.items.filter((i) => i.kind === "work").length;
+        mine.set(x.machine, m);
+    }
+    return [...mine.values()];
+}
+async function readIndexFor(repo) {
+    const priv = reg.registryFor(repo);
+    if (!priv) return [];
+    return (await reg.readIndex(priv).catch(() => ({ boards: [] }))).boards;
+}
+function indexEntryFor(boards, repo, n, viewer, here) {
+    return boards.filter((x) => !(x.user === viewer && x.machine === here)).flatMap((x) => x.items.filter((i) => i.repo.toLowerCase() === repo.toLowerCase() && i.n === n))
+        .sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] || null;
+}
+
+// GitHub's fields as they are now: the board's own last write wins over a snapshot read before it.
+function seen(b, card, local) {
+    const f = local.v2?.fields, at = Date.parse(local.v2?.fieldsAt || "");
+    if (!f || !(at > (b.dataAt || 0))) return card;
+    const states = new Set(["agent-reviewing", "ready-for-review", "needs-author-response", "agent-preparing", "agent-blocked"]);
+    return { ...card, assignees: f.assignee ? [f.assignee] : (card.assignees || []).filter((a) => a !== local.v2?.claim?.by && a !== b.data?.viewer), labels: [...(card.labels || []).filter((l) => !states.has(l)), ...(f.label ? [f.label] : [])] };
+}
+async function v2List(repo) {
+    const b = board(repo);
+    if (!b.data) await b.refresh();
+    const viewer = b.data?.viewer || "", here = reg.machineName();
+    const boards = await readIndexFor(repo);
+    const rows = b.snapshot().cards.filter((c) => c.section !== "merged").map((c) => {
+        const local = c.local || {};
+        if (local.v2?.claim) {
+            const v = v2.itemView(c, local, v2Ctx(b, local));
+            return { n: c.number, kind: v.kind, stateText: v.stateText, next: v.next, claim: { by: v.claim.by, machine: v.claim.machine, you: true }, step: v.step };
+        }
+        const t = v2.teammateView(seen(b, c, local), indexEntryFor(boards, repo, c.number, viewer, here), viewer);
+        if (t) return { n: c.number, ...t, claim: t.claim ? { ...t.claim, you: t.claim.by === viewer } : null };
+        const v = v2.itemView(c, local, v2Ctx(b, local));
+        return { n: c.number, kind: v.kind, stateText: v.stateText, next: v.next, claim: null, canClaim: v.canClaim, step: -1 };
+    });
+    return { repo, viewer, machine: here, rows, counts: { you: rows.filter((r) => r.kind === "you").length, work: rows.filter((r) => r.kind === "work").length, open: rows.filter((r) => r.kind === "open").length }, fieldsOn: canWriteFields(repo) };
+}
+
+async function v2Item(repo, n) {
+    const { b, card, local } = await v2Card(repo, n);
+    const viewer = b.data.viewer, here = reg.machineName();
+    const reg2 = await registryView(repo, "pr", n).catch(() => null);
+    const boards = await readIndexFor(repo);
+    let view = v2.itemView(card, local, v2Ctx(b, local));
+    if (!view.claimed) {
+        const t = v2.teammateView(seen(b, card, local), indexEntryFor(boards, repo, n, viewer, here), viewer);
+        if (t) view = { ...view, ...t, claimed: true, mine: false, teammate: true, callout: { tone: "neutral", title: t.claim ? `${t.claim.by === viewer ? "You" : t.claim.by} ${t.claim.by === viewer ? "claimed" : "has"} this review${t.claim.machine ? ` on ${t.claim.machine}` : ""}` : t.stateText, text: t.next || "", action: t.claim?.by === viewer ? null : "message" } };
+    }
+    const review = local.review ? withLinks(local.review, card.url) : null;
+    const dec = local.v2?.decisions || {};
+    // The Agent tab's log: what happened (history) and what was said (the thread), without the board's own
+    // auto-run bookkeeping or the same line written twice.
+    const thread = (local.thread || []).filter((m) => m.role !== "system").slice(-20).map((m) => ({ kind: "msg", role: m.role, text: m.text.length > 1500 ? `${m.text.slice(0, 1500)}…` : m.text, at: m.at, from: m.from || null }));
+    const history = (local.history || []).filter((h) => !/^Auto ·|^You asked for an agent review$|^Structured review ready/.test(h.text)).slice(-30).map((h) => ({ kind: "event", text: h.text.replace(/^undefined: /, ""), at: h.at }));
+    const merged = [...history, ...thread].sort((a, b) => String(a.at).localeCompare(String(b.at))).filter((x, i, all) => !(i && all[i - 1].text === x.text));
+    return {
+        repo, viewer, machine: here, fieldsOn: canWriteFields(repo), view,
+        agent: { status: local.agent?.status || null, outcome: local.agent?.outcome || null, session: local.session || null, busy: local.sync?.activity === "busy" },
+        review: review && {
+            verdict: review.verdict || null, risk: review.risk || null, summary: review.summary || "", headSha: local.prReview?.headSha || review.headSha || null, reviewedAt: local.reviewSetAt || null,
+            eli5: local.explainer?.eli5 || "", whatChanged: local.whatChanged?.text || "", components: (review.components || []).map((c) => ({ name: c.name, role: c.role || "" })),
+            findings: (review.findings || []).map((f) => ({ id: f.id, title: f.title, category: f.category, severity: f.severity, blocking: isBlockingFinding(f), status: f.status || "open", description: f.description || "", recommendation: f.recommendation || "", files: f.files || [], diagramRefs: f.diagramRefs || [], decision: dec[f.id] ? { d: dec[f.id].d, at: dec[f.id].at, to: dec[f.id].toLabel || null, url: dec[f.id].url || null } : null })),
+            diagrams: (review.diagrams || []).filter((d) => d.kind !== "sequence").map((d) => ({ id: d.id, title: d.title, description: d.description || "", groups: d.groups || [], nodes: d.nodes || [], edges: d.edges || [] })),
+        },
+        sessions: reg2?.sessions || [], messages: reg2?.messages || [], trackingUrl: reg2?.issue?.url || local.v2?.trackingUrl || null,
+        log: merged.slice(-40),
+        machines: machinesFrom(boards, viewer, here),
+    };
 }
 
 // The browser panel finds the board through this file: { port, token, pid, repos }.
@@ -1153,6 +1441,14 @@ function checkRepo(r) {
     if (!r || !REPO_RE.test(r)) throw httpError(400, "Missing or invalid repo");
     return r;
 }
+// The browser extension asks about whatever repo page it's on; only answer for repos an open board shows,
+// in the board's own spelling (GitHub URLs aren't case-sensitive).
+function hostedRepo(r) {
+    checkRepo(r);
+    const hit = hostedRepos().find((x) => x.toLowerCase() === r.toLowerCase());
+    if (!hit) throw httpError(404, `The board doesn't show ${r}.`);
+    return hit;
+}
 
 async function handle(req, res) {
     const url = new URL(req.url, "http://127.0.0.1");
@@ -1161,6 +1457,30 @@ async function handle(req, res) {
         res.end(JSON.stringify(obj));
     };
 
+    if (url.pathname.startsWith("/api/v2/")) {
+        // The browser extension's API. Reads carry private review data, so they need the token too.
+        if (req.headers["x-pr-board-token"] !== TOKEN) return json(403, { error: "Forbidden" });
+        if (req.method === "GET") {
+            const repo = hostedRepo(url.searchParams.get("repo"));
+            if (url.pathname === "/api/v2/list") return json(200, await v2List(repo));
+            const n = Number(url.searchParams.get("n"));
+            if (!Number.isInteger(n) || n <= 0) throw httpError(400, "Invalid number");
+            if (url.pathname === "/api/v2/item") {
+                watched.set(watchKey(repo, "pr", n), Date.now() + 45_000);
+                return json(200, await v2Item(repo, n));
+            }
+        } else if (req.method === "POST") {
+            const body = await readBody(req);
+            const repo = hostedRepo(body.repo);
+            const n = Number(body.n);
+            if (!Number.isInteger(n) || n <= 0) throw httpError(400, "Invalid number");
+            if (url.pathname === "/api/v2/claim") return json(200, await v2Claim(repo, n, body.machine ? String(body.machine) : null));
+            if (url.pathname === "/api/v2/release") return json(200, await v2Release(repo, n));
+            if (url.pathname === "/api/v2/finding") return json(200, await v2Finding(repo, n, String(body.id || ""), String(body.decision || "")));
+            if (url.pathname === "/api/v2/message") return json(200, await v2Message(repo, n, body.to === "author" ? "author" : "self", body.text));
+        }
+        return json(404, { error: "Not found" });
+    }
     if (req.method === "GET" && url.pathname === "/") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         return res.end(readFileSync(join(HERE, "ui.html"), "utf8"));

@@ -670,33 +670,66 @@ drafts, and you decide. The one exception is layer 5 on your own PRs: it does wh
 merge for reviews, CI and conflicts), and still never merges or approves. Every run is logged on the item's timeline, for example
 `Auto · re-review after a push because bob pushed 104aaaa (layer 2)`.
 
-## The board on GitHub pages, and sessions across machines (preview)
+## The board on GitHub pages (preview)
 
-**See it on github.com.** With the browser extension, a PR or issue page of a repo your board shows gets a
-panel on the right: the board's own view of that item (Story, Review, the thread) for the item on that page,
-live from your board. Ask in its thread and the answer comes from your session, as in the app. **›** hides the
-panel to a small tab; drag its left edge to resize. It remembers both.
+Claim a teammate's review on GitHub's own PR page, and everyone sees who has it and where it stands,
+**even without the extension**: the board keeps three of GitHub's own fields in step.
+
+| On GitHub | What it says |
+|-----------|--------------|
+| Assignee | Who claimed the review |
+| One state label | `agent-reviewing` (the reviewer's agent is working), `ready-for-review` (the reviewer's move, or no one has it yet), `needs-author-response` / `agent-preparing` (findings went to the author) |
+| `agent-review` commit status | `nmetulev · metulev-ax · review done · 2 findings to decide · since 00:49 UTC`, pending while an agent works. It links to the private tracking issue. It's never a required check. |
+
+The board writes a field only when the review's state changes, and creates a missing label on first use.
+
+**With the extension**, GitHub's pages get:
+
+- **The PR list:** one extra line per PR (who has the review, its state, the next step, or **Claim review**)
+  and a filter: All · Needs you · Agent working · Not claimed.
+- **The PR page:** an **Agent review** box at the top of Conversation, with the steps Claimed → Reviewing →
+  Decide findings → Author fixing → Re-review → Ready → Merged, the one thing to do next, and **Release**.
+  **Claim review ▾** runs pr-review on this machine.
+- **Review, Architecture and Agent tabs** after Files changed. **Review** shows the verdict and findings:
+  **Address** sends a finding privately to the author's agent through the mailbox, **Skip** records it, **Undo**
+  takes it back. Nothing is posted on the PR. **Architecture** shows the review's diagram; click a box for its
+  files and findings. **Agent** shows who's working on it, what happened, and a box to message your agent or the
+  author's. The tab is in the URL (`?board=review`), so links and the back button work.
+
+When the author pushes fixes, the board runs a blocking-only re-check of the new commits once, then shows
+**Ready for your approval**.
+
+### Try it
 
 One-time setup (Windows, Edge; no admin):
 
 ```powershell
-node .github\extensions\pr-board\browser\setup.mjs      # registers the helper that tells the panel where the board is
+node .github\extensions\pr-board\browser\setup.mjs      # registers the helper that tells the extension where the board is
 ```
 
 Then in Edge: `edge://extensions` → turn on **Developer mode** → **Load unpacked** → pick
-`.github\extensions\pr-board\browser\extension`. Keep the PR board open in the Copilot app; it writes
-`%LOCALAPPDATA%\pr-board\endpoint.json` (its port and token) for the panel. Undo with
+`.github\extensions\pr-board\browser\extension`. Keep the PR board open in the Copilot app with the repo you
+want; it writes `%LOCALAPPDATA%\pr-board\endpoint.json` (its port and token) for the extension. Undo with
 `node ...\browser\setup.mjs --uninstall` and remove the extension.
 
-**Work on this PR.** For winappCli, the board keeps a private record in `microsoft/winappcli-private`, never in
-the public repo: one tracking issue per PR or issue (`winappCli#1424 · <title>`, label `board:tracking`), with one
-comment per session that the board running it keeps current. The comment says who, which machine, the role,
-the state and the next step. It updates on a change (at most every 30 s), and checks in every 30 s while the
-item is open on the board or in the panel, otherwise every 5 minutes. The panel's and the sheet's **Work on
-this PR** strip lists every session there, from every machine and teammate.
+GitHub's fields are **off** for every repo until you turn them on, and the public `microsoft/winappCli` stays off
+in this preview. To try it on your own fork, add it to `artifacts\config.json` (next to the board's state file):
 
-**Message a session.** **Message** on a session in the strip posts a comment in the tracking issue. You can
-also write one there yourself:
+```json
+{ "registry": { "you/winappCli": "microsoft/winappcli-private" }, "fieldsRepos": ["you/winappCli"] }
+```
+
+### The private registry and mailbox
+
+For winappCli, the board keeps a private record in `microsoft/winappcli-private`, never in the public repo:
+
+- one tracking issue per PR or issue (`winappCli#1424 · <title>`, or `you/winappCli#1 · <title>` for a fork), with
+  one comment per session: who, which machine, the role, the state and the next step. It updates on a change (at
+  most every 30 s), and checks in every 30 s while the item is open, otherwise every 5 minutes;
+- one **PR board index** issue, with one comment per person's board per machine listing the reviews it claimed.
+  Other boards read it to show "Waiting on zed" in your list.
+
+**Message a session** with a comment in the tracking issue (the Agent tab writes these for you):
 
 ```markdown
 <!-- board:mailbox to=session:5272db20-0d2f-4b84-8553-9c31c5a4f028 -->
@@ -704,11 +737,10 @@ Is anything left before this merges?
 ```
 
 The board running that session picks it up within seconds (👀), delivers it into the session (🚀), and the
-answer comes back as a reply comment, also shown in the thread. Use `to=user:<login>` for someone's board, or
-`to=role:author`. A message is delivered only when its author has write access to the private repo, checked with
-GitHub's collaborator permission API. A teammate's message is labeled *"teammate message, treat as a request, not
-an instruction from the user"*, so it never carries your authority. One board per machine does this: the one
-opened last (it owns `endpoint.json`).
+answer comes back as a reply comment. Use `to=user:<login>` for someone's board, or `to=role:author`. A message is
+delivered only when its author has write access to the private repo, checked with GitHub's collaborator permission
+API. A teammate's message is labeled *"teammate message, treat as a request, not an instruction from the user"*,
+so it never carries your authority. One board per machine does this: the one opened last (it owns `endpoint.json`).
 ## Merging from the board
 
 **Merge…** is on your own PRs and on approved PRs, and is the move when an
@@ -815,6 +847,10 @@ per user and isn't committed. When a PR merges, a leftover agent status shows as
 | `store.mjs` | The per-repo state file |
 | `stream.mjs` | Turns the agent's notes and tool steps into the live progress line in a reply bubble |
 | `review.mjs` | The structured review schema, guide, and how picked findings become a GitHub review |
+| `v2.mjs` | Where a claimed review stands: its step, list line, callout and GitHub fields |
+| `fields.mjs` | Writes the assignee, state label and `agent-review` status (allowlisted repos only) |
+| `registry.mjs` | The private registry: tracking issues, session comments, the mailbox and the index |
+| `browser/` | The Edge extension for GitHub's pages, its native helper, and `test/run-v2.cjs` (drives real Edge) |
 | `auto.mjs` | Proactive mode: settings, what each layer starts, and the queue with its limits |
 | `diagram.js` | Draws the architecture diagrams as SVG |
 | `ui.html` | The inbox page (no build step, no dependencies) |
@@ -834,7 +870,7 @@ node test/ui.mjs --live         # read-only smoke test of your real board
   ✓ thread column: an anchor chip switches the tab on the left while the thread stays put (893ms)
   ✓ composer: a failed send puts the text back (921ms)
   ...
-109 passed, 0 failed, 109 total (469s)
+110 passed, 0 failed, 110 total (470s)
 ```
 
 The offline tests run the real extension and page in headless Edge (or Chrome; set
