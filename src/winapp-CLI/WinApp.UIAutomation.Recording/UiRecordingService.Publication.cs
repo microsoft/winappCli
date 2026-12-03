@@ -57,6 +57,8 @@ internal sealed partial class UiRecordingService
                 Cursor = options.Cursor,
                 ClickHighlight = options.ClickHighlight,
                 Audio = options.Audio,
+                Padding = options.Padding,
+                BackgroundColor = options.BackgroundColor,
             }, ct, onRecordingStarted).ConfigureAwait(false);
 
             // Cancellation stops sampling, not publication of the finalized evidence.

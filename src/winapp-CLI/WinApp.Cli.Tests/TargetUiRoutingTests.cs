@@ -80,6 +80,20 @@ public partial class TargetUiRoutingTests
     }
 
     [TestMethod]
+    [DataRow(new[] { "ui", "record", "-a", "MyApp" }, new[] { "ui", "record", "-a", "MyApp", "--padding", "0" })]
+    [DataRow(new[] { "ui", "record", "-a", "MyApp", "--", "x" }, new[] { "ui", "record", "-a", "MyApp", "--padding", "0", "--", "x" })]
+    [DataRow(new[] { "ui", "record", "--padding", "auto" }, new[] { "ui", "record", "--padding", "auto" })]
+    [DataRow(new[] { "ui", "record", "--padding=40" }, new[] { "ui", "record", "--padding=40" })]
+    public void DefaultRecordPadding_RecordsOnlyTheWindowUnlessPaddingWasChosen(string[] arguments, string[] expected)
+    {
+        var routed = arguments.ToList();
+
+        UiArgvRouter.DefaultRecordPadding(routed);
+
+        Assert.AreSequenceEqual(expected, routed.ToArray());
+    }
+
+    [TestMethod]
     public void Rewrite_RemovesTheTargetSelectorAndForwardsEverythingElseVerbatim()
     {
         var routed = Rewrite(["ui", "inspect", "--on", "sandbox", "-a", "MyApp", "--depth", "8", "--json"]);

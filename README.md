@@ -276,6 +276,7 @@ See also: [Security guidance](./docs/security.md) — what development certifica
 
 **Discovery** (agent-first — built for AI coding agents to ground generated code in real metadata and real samples, and usable by hand):
 
+- [`ask`](./docs/usage.md#ask) - Search WinUI samples and Microsoft Learn docs together, for example `winapp ask "how do I add a jump list?"` (questions are sent to Learn)
 - [`find-api`](./docs/usage.md#find-api) - Search and inspect the Windows/WinRT API surface (types, members, enums, namespaces) a project references
 - [`find-ui`](./docs/usage.md#find-ui) - Search WinUI controls & samples (WinUI 3 Gallery + Windows Community Toolkit, including its helpers, converters, and behaviors; Reactor is opt-in via `--source reactor`) for a working code example
 
@@ -383,7 +384,8 @@ Before pushing a PR, you can ask Copilot CLI (or any agent that reads skill
 files) to "review my PR" — the [`pr-review`](./.github/skills/pr-review/SKILL.md)
 skill fans out parallel sub-agents covering security, correctness and tests,
 CLI UX, alternative solutions, necessity and simplicity, shipping surfaces
-(docs/samples/packaging), and a different-model cross-check. It then builds and
+(docs/samples/packaging), with independent passes by Claude Opus, GPT, and
+Gemini Neon that then confirm or dispute each other's findings. It then builds and
 runs the CLI to validate the critical findings, and prints a short list to
 stdout.
 
