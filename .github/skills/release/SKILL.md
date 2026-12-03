@@ -155,8 +155,7 @@ can reach that repo.
   ```
 
 - **Voice:** plain, present tense, "we" for the team and "you" for the reader. No hype
-  words or "Let's dive in!". Say "public preview" once. Start each section heading with
-  one emoji, as the template does.
+  words or "Let's dive in!". Say "public preview" once. No emoji headings.
 
 ### Blog editor HTML
 
