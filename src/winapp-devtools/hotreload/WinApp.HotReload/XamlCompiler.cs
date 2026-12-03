@@ -398,7 +398,16 @@ internal sealed class XamlCompiler : IDisposable
     internal static int? XamlLine(string generated, int line)
     {
         var lines = generated.Split('\n');
-        for (var i = Math.Min(line, lines.Length) - 1; i >= 0; i--)
+        // x:Bind code walks a path through methods that carry no line ("this.Update_Vm_Goal(obj.Goal, phase)"): the
+        // line is the one in the method it calls, not that of the binding written above it.
+        var start = Math.Min(line, lines.Length) - 1;
+        if (start >= 0 && Regex.Match(lines[start], @"\bUpdate_(\w+)\(") is { Success: true } call &&
+            Array.FindIndex(lines, l => l.Contains($" void Update_{call.Groups[1].Value}(", StringComparison.Ordinal)) is >= 0 and var method)
+        {
+            return lines.Skip(method).Select(l => Regex.Match(l, @"//\s*[^\s/]+\.xaml line (?<line>\d+)")).FirstOrDefault(m => m.Success) is { } below
+                ? int.Parse(below.Groups["line"].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
+        }
+        for (var i = start; i >= 0; i--)
         {
             if (Regex.Match(lines[i], @"//\s*[^\s/]+\.xaml line (?<line>\d+)") is { Success: true } match)
             {

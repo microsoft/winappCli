@@ -43,6 +43,29 @@ public sealed class XamlCompilerTests
     }
 
     [TestMethod]
+    public void AnErrorInXBindPathCodeIsAtTheLineOfTheBindingItReaches()
+    {
+        const string generated = """
+            private void Update_Vm_Selected_Name(global::System.String obj, int phase)
+            {
+                // ContactsPage.xaml line 38
+                global::Microsoft.UI.Xaml.Markup.XamlBindingHelper.SetPropertyFromString(this.obj7, obj);
+            }
+            private void Update_Goals(global::TodoBench.GoalVm obj, int phase)
+            {
+                this.Update_Goals_Goal(obj.Goal, phase);
+            }
+            private void Update_Goals_Goal(global::System.String obj, int phase)
+            {
+                // ContactsPage.xaml line 25
+            }
+            """;
+
+        Assert.AreEqual(25, XamlCompiler.XamlLine(generated, 8));
+        Assert.AreEqual(38, XamlCompiler.XamlLine(generated, 4));
+    }
+
+    [TestMethod]
     public void Pass1RunsOnlyForChangesItsCodeIsMadeFrom()
     {
         static string Xaml(string body, string page = "MainPage") => $"""
