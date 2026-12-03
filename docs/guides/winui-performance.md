@@ -119,12 +119,7 @@ administrator terminal with `logman stop WinApp-Perf-<capture-id> -ets`.
 winapp perf analyze .\traces\scroll --from-marker scenario-start --to-marker scenario-end
 ```
 
-The default report starts with [process resources](#compare-process-resource-cost),
-then observed activity on the primary UI thread. It
-lists the 10 XAML resources with the most parsing time, followed by the detailed
-operation ranking. The text report skips the parsing-resource section when it is
-empty. Each activity interval belongs to only one category, so nested
-layout or parsing is not counted again as framework time.
+The default report starts with [process resources](#compare-process-resource-cost), window responsiveness, then observed activity on the primary UI thread. It lists the 10 XAML resources with the most parsing time, followed by the detailed operation ranking. The text report skips the parsing-resource section when it is empty. Each activity interval belongs to only one category, so nested layout or parsing is not counted again as framework time.
 Percentages use the selected range's wall-clock duration, not sampled CPU time.
 The text summary omits per-operation evidence IDs and count/mean/max/p95
 statistics for readability. Add `--json` to include them, or use a drill-down
@@ -135,33 +130,27 @@ incomplete evidence still produces a nonzero exit status.
 All text views omit the repeated interpretation disclaimers; use `--json` to
 include the structured `limitations` field.
 
-The default summary also reports the target's **window experience**: the first
-top-level window observation, first visible observation, first responsive
-observation, and any response-delay/recovery intervals in the selected range.
-For `run --profile`, observations begin when the recorder binds to the launched
-process. The default attach mode can miss early startup; elevated mode starts
-recording before launch. For `perf start`, the app is already running, so the
-values are only the first observations after capture readiness and are not
-startup timings.
+Start with **Window experience** when investigating an operation that feels slow. It lists up to 10 longest sampled response-delay intervals, including their start, end, window handle, thread and recovery state. Use an interval's times with the existing range options to inspect the work recorded during that delay:
 
-Every 250 ms, winapp enumerates top-level windows owned by the target PID. It
-checks at most one visible window with `SendMessageTimeout(WM_NULL)` and a
-100 ms timeout, rotating between windows when the app has more than one.
-After a window has responded at least once, a timeout records
-`response-delayed`; a later successful probe records `response-recovered`.
-This is sampled responsiveness evidence, not a Windows hang verdict or a
-root-cause diagnosis. A delay shorter than the cadence can be missed, and a
-busy UI thread can exceed the threshold without Windows declaring the app hung.
-Reported delay spans run between sampled probe timestamps, not the exact onset
-and recovery of the underlying condition. Interpret them with the reported
-250 ms sampling cadence and 100 ms response-probe timeout.
-Probe failures such as access denied are reported separately rather than as
-response delays. Window titles, UI text, and input values are not collected.
+```powershell
+winapp perf analyze .\traces\navigation --from-marker scenario-start --to-marker scenario-end
+# Replace these times with a response interval from your summary.
+winapp perf analyze .\traces\navigation --from-ms 2053.318 --to-ms 2693.402 --json
+winapp perf analyze .\traces\navigation --view calls --family layout --from-ms 2053.318 --to-ms 2693.402
+winapp perf analyze .\traces\navigation --view gc --from-ms 2053.318 --to-ms 2693.402
+```
 
-With `--json`, these summary fields are under `windowExperience`. The underlying
-bounded transitions are stored in `capture.json` as `windowEvidence` and use the
-same QPC clock as ETW events and markers. If probing fails or reaches its event
-limit, the window summary is marked partial.
+For example, two local PowerToys Color Picker page-opening recordings had almost equal XAML frame-processing times, 443 and 444 ms, but sampled window response delays of 323 and 640 ms. The timeline distinguishes the response observations; XAML and GC queries supply investigation entry points. These are example recordings, not expected timings for every app or a performance benchmark.
+
+With `--json`, intervals are in `windowExperience.responseDelays`, longest first. `fromMs` and `toMs` are clipped to the selected range and can be passed directly to subsequent queries; `durationMs` is that overlap. `observedFromMs` and `observedToMs` retain the full sampled boundaries. `observedToMs` is absent if no closing transition was recorded. `recovered` means a successful response was recorded at the end of the full interval, including after the selected range; hiding or removing a window is not recovery. `endReason` identifies that closing transition or `capture-end`. An unrecovered interval does not establish that the app stayed frozen after recording ended.
+
+`responseDelayCount` covers all intervals overlapping the range; `responseDelaysOmitted` reports those outside the preview or removed to fit `--max-bytes`. Narrow the range to inspect omitted intervals. If `byteBudgetLimited` is true, increasing `--max-bytes` can restore preview entries. The interval preview is separate from the detailed summary rows and their `nextOffset`.
+
+Window experience also reports the first top-level window, visible and responsive observations in the selected range. For `run --profile`, observations begin when the recorder binds to the launched process. The default attach mode can miss early startup; elevated mode starts recording before launch. For `perf start`, the app is already running: first observations after capture readiness are not startup timings.
+
+Every 250 ms, winapp checks at most one visible top-level window owned by the target PID with a 100 ms `SendMessageTimeout(WM_NULL)` probe, rotating between windows. A timeout starts a delay even if the window has not responded since recording began; a successful probe ends it. These sampled boundaries are not exact freeze boundaries, a Windows hang verdict, or click-to-display latency. Short delays can be missed, so zero observed delays does not prove smoothness. Probe failures such as access denied are separate from timeouts and make affected ranges partial, including a failure that began before the selected range.
+
+The bounded transitions are stored as `windowEvidence` in `capture.json`, on the same clock as ETW events and markers. No window titles, UI text or input values are collected. If the event limit is reached, window coverage is partial. If no usable WinUI activity was recorded in the selected range, the summary still returns window evidence with a nonzero exit status; do not interpret an empty activity list as zero UI cost.
 
 | Category | What it includes |
 |---|---|
@@ -200,7 +189,7 @@ Replace element and event IDs with IDs from your results.
 
 | View | What it returns |
 |---|---|
-| `summary` | Process resources, primary-UI-thread activity, the 10 hottest parsed resources, then recorded phases and elements ranked by exclusive or self time |
+| `summary` | Process resources, sampled window response intervals, primary-UI-thread activity, the 10 hottest parsed resources, then recorded phases and elements ranked by exclusive or self time |
 | `parsing` | Complete pageable XAML resource ranking by observed parsing time |
 | `elements` | Element rankings; `--type` filters observed type names, and `--sort` accepts `self`, `inclusive`, or `count` |
 | `element` | One trace-local element and, with `--depth`, elements observed beneath it during the selected range |

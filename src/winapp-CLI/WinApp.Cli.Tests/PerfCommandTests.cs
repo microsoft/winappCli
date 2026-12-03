@@ -717,7 +717,7 @@ public class PerfCommandTests : BaseCommandTests
             ],
         };
         var directory = CreateCachedAnalysis(
-            [],
+            [new("frame", "Frame", "frames", 73, null, null, "f1", "f2", 0, 40, 40, null, "complete", 40)],
             windowEvidence: windowEvidence);
         try
         {
@@ -726,12 +726,14 @@ public class PerfCommandTests : BaseCommandTests
                 ["analyze", directory.FullName]);
 
             Assert.AreEqual(0, exitCode);
-            StringAssert.Contains(TestAnsiConsole.Output, "Window experience");
-            StringAssert.Contains(TestAnsiConsole.Output, "First visible observation: 2.000 ms");
-            StringAssert.Contains(TestAnsiConsole.Output, "First responsive observation: 3.000 ms");
-            StringAssert.Contains(TestAnsiConsole.Output, "Response delays: 1");
-            StringAssert.Contains(TestAnsiConsole.Output, "longest sampled interval: 10.000 ms");
-            StringAssert.Contains(TestAnsiConsole.Output, "Sampling cadence: 250 ms; response-probe timeout: 100 ms");
+            Assert.Contains("Window experience", TestAnsiConsole.Output);
+            Assert.Contains("First visible observation: 2.000 ms", TestAnsiConsole.Output);
+            Assert.Contains("First responsive observation: 3.000 ms", TestAnsiConsole.Output);
+            Assert.Contains("Response delays: 1", TestAnsiConsole.Output);
+            Assert.Contains("longest sampled interval: 10.000 ms", TestAnsiConsole.Output);
+            Assert.Contains("Sampling cadence: 250 ms; response-probe timeout: 100 ms", TestAnsiConsole.Output);
+            Assert.Contains("10.000-20.000 ms (10.000 ms); window 7; thread 73; recovered", TestAnsiConsole.Output);
+            Assert.Contains("Use --from-ms and --to-ms", TestAnsiConsole.Output);
             Assert.IsFalse(TestAnsiConsole.Output.Contains("startup", StringComparison.OrdinalIgnoreCase));
             Assert.IsFalse(TestAnsiConsole.Output.Contains("stopped responding", StringComparison.OrdinalIgnoreCase));
             Assert.IsFalse(TestAnsiConsole.Output.Contains("hang", StringComparison.OrdinalIgnoreCase));
@@ -1050,6 +1052,75 @@ public class PerfCommandTests : BaseCommandTests
             Assert.AreEqual("complete", window.GetProperty("status").GetString());
             Assert.AreEqual(2d, window.GetProperty("firstVisibleMs").GetDouble());
             Assert.AreEqual(3d, window.GetProperty("firstResponsiveMs").GetDouble());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task WindowOnlyRangePreservesIntervalsButDoesNotClaimZeroUiCost(bool idleCapture)
+    {
+        var directory = CreateCachedAnalysis(
+            idleCapture ? [] : [new("frame", "Frame", "frames", 73, null, null, "f1", "f2", 0, 40, 40, null, "complete", 40)],
+            windowEvidence: new()
+            {
+                Events = [
+                    new(PerfWindowEventTypes.Observed, 1, 7, 73),
+                    new(PerfWindowEventTypes.ResponseDelayed, 500, 7, 73),
+                    new(PerfWindowEventTypes.ResponseRecovered, 900, 7, 73),
+                ],
+            });
+        try
+        {
+            var (stdout, stderr, code) = await InvokeProgramAsync(
+                ["perf", "analyze", directory.FullName, "--from-ms", "400", "--to-ms", "1000", "--json"]);
+            Assert.AreEqual(1, code);
+            using var json = JsonDocument.Parse(stdout);
+            Assert.IsFalse(json.RootElement.GetProperty("coverage").GetProperty("complete").GetBoolean());
+            var interval = json.RootElement.GetProperty("windowExperience").GetProperty("responseDelays")[0];
+            Assert.AreEqual(500, interval.GetProperty("fromMs").GetDouble());
+            Assert.AreEqual(900, interval.GetProperty("toMs").GetDouble());
+            Assert.Contains("No usable requested performance evidence", stdout);
+            Assert.Contains("partial_data", stderr);
+            var explicitThread = await InvokeProgramAsync(
+                ["perf", "analyze", directory.FullName, "--from-ms", "400", "--to-ms", "1000", "--thread", "73", "--json"]);
+            Assert.AreEqual(1, explicitThread.ExitCode);
+            Assert.AreEqual("", explicitThread.Stdout);
+            Assert.Contains("Thread 73 has no complete WinUI activity", explicitThread.Stderr);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task ResponseIntervalsFitTheMinimumJsonBudgetWithoutLosingCounts()
+    {
+        var evidence = new PerfWindowEvidence();
+        for (var index = 0; index < 12; index++)
+        {
+            evidence.Events.Add(new(PerfWindowEventTypes.ResponseDelayed, 1, index + 1, (uint)index + 10));
+            evidence.Events.Add(new(PerfWindowEventTypes.ResponseRecovered, 20 + index, index + 1, (uint)index + 10));
+        }
+        var directory = CreateCachedAnalysis(
+            [new("frame", "Frame", "frames", 73, null, null, "f1", "f2", 0, 40, 40, null, "complete", 40)],
+            windowEvidence: evidence);
+        try
+        {
+            var (stdout, stderr, code) = await InvokeProgramAsync(
+                ["perf", "analyze", directory.FullName, "--json", "--max-bytes", "4096"]);
+            Assert.AreEqual(0, code, stderr);
+            Assert.IsLessThanOrEqualTo(4096, Encoding.UTF8.GetByteCount(stdout));
+            using var json = JsonDocument.Parse(stdout);
+            var window = json.RootElement.GetProperty("windowExperience");
+            Assert.AreEqual(12, window.GetProperty("responseDelayCount").GetInt32());
+            Assert.AreEqual(12, window.GetProperty("responseDelays").GetArrayLength() +
+                window.GetProperty("responseDelaysOmitted").GetInt32());
         }
         finally
         {

@@ -115,7 +115,7 @@ internal sealed class PerfWindowMessageNative : IPerfWindowMessageNative
             0,
             default,
             default,
-            SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG | SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_BLOCK,
+            SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_BLOCK,
             PerfWindowEvidence.TimeoutMs,
             &result);
         return new(succeeded != 0, Marshal.GetLastPInvokeError());
@@ -145,7 +145,8 @@ internal sealed class PerfWindowResponseProbe(
         var error = result.Win32Error;
         return error switch
         {
-            ErrorTimeout => new(PerfWindowProbeOutcome.Timeout, error),
+            // SendMessageTimeout can time out without setting last error.
+            0 or ErrorTimeout => new(PerfWindowProbeOutcome.Timeout, error),
             ErrorInvalidWindowHandle => new(PerfWindowProbeOutcome.InvalidWindowHandle, error),
             ErrorAccessDenied => new(PerfWindowProbeOutcome.AccessDenied, error),
             _ => new(PerfWindowProbeOutcome.Win32Failure, error),
@@ -253,10 +254,8 @@ internal sealed class PerfWindowMonitor(
             else if (!snapshot.IsVisible && state.Visible)
             {
                 changed |= Add(PerfWindowEventTypes.Hidden, snapshot, qpc);
-                if (state.Responsive == false)
-                {
-                    state.Responsive = true;
-                }
+                state.Responsive = state.EverResponsive ? true : null;
+                state.LastProbeFailure = null;
             }
             state.Visible = snapshot.IsVisible;
 
@@ -267,7 +266,6 @@ internal sealed class PerfWindowMonitor(
 
             if (response.Outcome == PerfWindowProbeOutcome.Responsive)
             {
-                state.LastProbeFailure = null;
                 if (!state.EverResponsive)
                 {
                     state.EverResponsive = true;
@@ -277,15 +275,20 @@ internal sealed class PerfWindowMonitor(
                 {
                     changed |= Add(PerfWindowEventTypes.ResponseRecovered, snapshot, qpc);
                 }
+                else if (state.LastProbeFailure is not null)
+                {
+                    changed |= Add(PerfWindowEventTypes.Responsive, snapshot, qpc);
+                }
+                state.LastProbeFailure = null;
                 state.Responsive = true;
             }
             else if (response.Outcome == PerfWindowProbeOutcome.Timeout)
             {
-                state.LastProbeFailure = null;
-                if (state.Responsive == true)
+                if (state.Responsive != false || state.LastProbeFailure is not null)
                 {
                     changed |= Add(PerfWindowEventTypes.ResponseDelayed, snapshot, qpc, response);
                 }
+                state.LastProbeFailure = null;
                 state.Responsive = false;
             }
             else
@@ -315,6 +318,20 @@ internal sealed class PerfWindowMonitor(
             response?.Win32Error));
 }
 
+internal sealed record PerfWindowResponseDelay(
+    [property: JsonNumberHandling(JsonNumberHandling.WriteAsString | JsonNumberHandling.AllowReadingFromString)]
+    long WindowHandle,
+    uint? ThreadId,
+    double FromMs,
+    double ToMs,
+    double ObservedFromMs,
+    double? ObservedToMs,
+    bool Recovered,
+    string EndReason)
+{
+    public double DurationMs => ToMs - FromMs;
+}
+
 internal sealed record PerfWindowExperience(
     string Status,
     double? FirstWindowObservedMs,
@@ -325,7 +342,11 @@ internal sealed record PerfWindowExperience(
     double? LongestObservedResponseDelayMs,
     int ProbeErrorCount,
     int RequestedCadenceMs,
-    int ProbeTimeoutMs);
+    int ProbeTimeoutMs)
+{
+    public List<PerfWindowResponseDelay> ResponseDelays { get; set; } = [];
+    public int ResponseDelaysOmitted { get; set; }
+}
 
 internal static class PerfWindowExperienceBuilder
 {
@@ -359,7 +380,10 @@ internal static class PerfWindowExperienceBuilder
             .Cast<double?>()
             .FirstOrDefault();
 
-        var active = new Dictionary<long, double>();
+        var active = new Dictionary<long, PerfWindowEvent>();
+        var failures = new Dictionary<long, PerfWindowEvent>();
+        var intervals = new List<PerfWindowResponseDelay>();
+        var errors = 0;
         var observed = new HashSet<long>();
         foreach (var value in ordered)
         {
@@ -377,40 +401,39 @@ internal static class PerfWindowExperienceBuilder
                 observed.Remove(value.WindowHandle);
             }
         }
-        var delays = 0;
-        var unrecovered = 0;
-        double? longest = null;
         foreach (var value in ordered)
         {
             var time = Time(value);
+            if (value.Type is PerfWindowEventTypes.ProbeFailed or PerfWindowEventTypes.Responsive or
+                PerfWindowEventTypes.ResponseRecovered or PerfWindowEventTypes.ResponseDelayed or
+                PerfWindowEventTypes.Removed or PerfWindowEventTypes.Hidden &&
+                failures.Remove(value.WindowHandle, out var failure))
+            {
+                AddFailure(failure, time);
+            }
+            if (value.Type == PerfWindowEventTypes.ProbeFailed)
+            {
+                failures[value.WindowHandle] = value;
+            }
             if (value.Type == PerfWindowEventTypes.ResponseDelayed)
             {
-                active.TryAdd(value.WindowHandle, time);
+                active.TryAdd(value.WindowHandle, value);
             }
-            else if (value.Type is PerfWindowEventTypes.ResponseRecovered or PerfWindowEventTypes.Removed or
+            else if (value.Type is PerfWindowEventTypes.Responsive or PerfWindowEventTypes.ResponseRecovered or PerfWindowEventTypes.Removed or
                 PerfWindowEventTypes.Hidden &&
                 active.Remove(value.WindowHandle, out var start))
             {
-                if (AddInterval(start, time) && value.Type is PerfWindowEventTypes.Removed or PerfWindowEventTypes.Hidden)
-                {
-                    unrecovered++;
-                }
+                AddInterval(start, time, value.Type);
             }
         }
         foreach (var start in active.Values)
         {
-            if (AddInterval(start, range.ToMs))
-            {
-                unrecovered++;
-            }
+            AddInterval(start, null, "capture-end");
         }
-
-        var errors = ordered.Count(value =>
+        foreach (var failure in failures.Values)
         {
-            var time = Time(value);
-            return value.Type == PerfWindowEventTypes.ProbeFailed &&
-                time >= range.FromMs && time <= range.ToMs;
-        });
+            AddFailure(failure, RecordingEnd());
+        }
         var hasWindowEvidence = observed.Count > 0 || ordered.Any(value =>
         {
             var time = Time(value);
@@ -419,28 +442,45 @@ internal static class PerfWindowExperienceBuilder
         var status = capture.WindowEvidence.Truncated || errors > 0
             ? "partial"
             : hasWindowEvidence ? "complete" : "not-observed";
+        var preview = intervals.OrderByDescending(value => value.DurationMs)
+            .ThenBy(value => value.FromMs).ThenBy(value => value.WindowHandle).Take(10).ToList();
         return new(
             status,
             First(PerfWindowEventTypes.Observed),
             First(PerfWindowEventTypes.Visible),
             First(PerfWindowEventTypes.Responsive),
-            delays,
-            unrecovered,
-            longest,
+            intervals.Count,
+            intervals.Count(value => !value.Recovered),
+            intervals.Count > 0 ? intervals.Max(value => value.DurationMs) : null,
             errors,
             capture.WindowEvidence.RequestedCadenceMs,
-            capture.WindowEvidence.TimeoutMsValue);
-
-        bool AddInterval(double start, double end)
+            capture.WindowEvidence.TimeoutMsValue)
         {
-            var overlap = Math.Max(0, Math.Min(end, range.ToMs) - Math.Max(start, range.FromMs));
-            if (overlap <= 0)
+            ResponseDelays = preview,
+            ResponseDelaysOmitted = intervals.Count - preview.Count,
+        };
+
+        double RecordingEnd() => capture.StopQpc is { } stopped
+            ? (stopped - ready) * 1000d / frequency : range.ToMs;
+
+        void AddFailure(PerfWindowEvent failure, double end)
+        {
+            if (Math.Min(end, range.ToMs) > Math.Max(Time(failure), range.FromMs) ||
+                Time(failure) >= range.FromMs && Time(failure) <= range.ToMs)
             {
-                return false;
+                errors++;
             }
-            delays++;
-            longest = Math.Max(longest ?? 0, overlap);
-            return true;
+        }
+
+        void AddInterval(PerfWindowEvent start, double? observedEnd, string endReason)
+        {
+            var from = Math.Max(Time(start), range.FromMs);
+            var to = Math.Min(observedEnd ?? RecordingEnd(), range.ToMs);
+            if (to > from)
+            {
+                intervals.Add(new(start.WindowHandle, start.ThreadId, from, to, Time(start), observedEnd,
+                    endReason is PerfWindowEventTypes.Responsive or PerfWindowEventTypes.ResponseRecovered, endReason));
+            }
         }
     }
 }

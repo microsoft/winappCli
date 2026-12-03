@@ -169,6 +169,25 @@ internal sealed class PerfCommand : Command, IShortDescription
                         {
                             console.WriteLine($"Response probe errors: {window.ProbeErrorCount}");
                         }
+                        if (window.ResponseDelays.Count > 0)
+                        {
+                            console.WriteLine("Longest sampled response intervals (times relative to recording readiness):");
+                            foreach (var delay in window.ResponseDelays)
+                            {
+                                console.WriteLine(FormattableString.Invariant(
+                                    $"  {delay.FromMs:F3}-{delay.ToMs:F3} ms ({delay.DurationMs:F3} ms); window {delay.WindowHandle}; thread {delay.ThreadId}; {(delay.Recovered ? "recovered" : "unrecovered")} ({delay.EndReason})"));
+                                if (delay.FromMs != delay.ObservedFromMs || delay.ToMs != delay.ObservedToMs)
+                                {
+                                    console.WriteLine(FormattableString.Invariant(
+                                        $"    Observed span: {delay.ObservedFromMs:F3}-{(delay.ObservedToMs is { } end ? end.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) : "not recovered")} ms; clipped to the selected range."));
+                                }
+                            }
+                            console.WriteLine("Use --from-ms and --to-ms with an interval above to query its XAML/GC evidence.");
+                        }
+                        if (window.ResponseDelaysOmitted > 0)
+                        {
+                            console.WriteLine($"{window.ResponseDelaysOmitted} more response intervals; narrow the time range or increase --max-bytes.");
+                        }
                     }
                 }
                 if (result.Activity is { } activity)

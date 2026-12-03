@@ -11,7 +11,7 @@ namespace WinApp.Cli.Tests;
 public sealed class PerfWindowMonitorTests
 {
     [TestMethod]
-    public void MonitorRecordsMilestonesAndResponseTransitionsWithoutCallingStartupTimeoutARecovery()
+    public void MonitorRecordsInitialTimeoutAndLaterResponseTransitions()
     {
         var source = new FakeWindowSource();
         var evidence = new PerfWindowEvidence();
@@ -29,18 +29,19 @@ public sealed class PerfWindowMonitorTests
             monitor.Observe(42, 100 + index * 10);
         }
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             new[]
             {
                 PerfWindowEventTypes.Observed,
                 PerfWindowEventTypes.Visible,
+                PerfWindowEventTypes.ResponseDelayed,
                 PerfWindowEventTypes.Responsive,
                 PerfWindowEventTypes.ResponseDelayed,
                 PerfWindowEventTypes.ResponseRecovered,
                 PerfWindowEventTypes.Removed,
             },
             evidence.Events.Select(value => value.Type).ToArray());
-        var delay = evidence.Events.Single(value => value.Type == PerfWindowEventTypes.ResponseDelayed);
+        var delay = evidence.Events.First(value => value.Type == PerfWindowEventTypes.ResponseDelayed);
         Assert.AreEqual(nameof(PerfWindowProbeOutcome.Timeout), delay.ProbeOutcome);
         Assert.AreEqual(1460, delay.Win32Error);
         Assert.AreEqual((uint)73, delay.ThreadId);
@@ -78,15 +79,16 @@ public sealed class PerfWindowMonitorTests
         monitor.Observe(42, 200);
         monitor.Observe(42, 300);
 
-        CollectionAssert.Contains(
-            evidence.Events.Select(value => value.Type).ToArray(),
-            PerfWindowEventTypes.Hidden);
+        Assert.Contains(PerfWindowEventTypes.Hidden,
+            evidence.Events.Select(value => value.Type).ToArray());
         var capture = Capture();
         capture.WindowEvidence = evidence;
         var experience = PerfWindowExperienceBuilder.Create(capture, new(-900, 1_500));
         Assert.AreEqual(1, experience.ResponseDelayCount);
         Assert.AreEqual(1, experience.UnrecoveredResponseDelayCount);
         Assert.AreEqual(100, experience.LongestObservedResponseDelayMs);
+        Assert.IsFalse(experience.ResponseDelays.Single().Recovered);
+        Assert.AreEqual(PerfWindowEventTypes.Hidden, experience.ResponseDelays.Single().EndReason);
     }
 
     [TestMethod]
@@ -142,6 +144,19 @@ public sealed class PerfWindowMonitorTests
         Assert.AreEqual(200, clipped.LongestObservedResponseDelayMs);
         Assert.AreEqual(PerfWindowEvidence.CadenceMs, clipped.RequestedCadenceMs);
         Assert.AreEqual(PerfWindowEvidence.TimeoutMs, clipped.ProbeTimeoutMs);
+        var interval = clipped.ResponseDelays.Single();
+        Assert.AreEqual(600, interval.FromMs);
+        Assert.AreEqual(800, interval.ToMs);
+        Assert.AreEqual(500, interval.ObservedFromMs);
+        Assert.AreEqual(900, interval.ObservedToMs);
+        Assert.AreEqual(200, interval.DurationMs);
+        Assert.AreEqual(7L, interval.WindowHandle);
+        Assert.AreEqual((uint)73, interval.ThreadId);
+        Assert.IsTrue(interval.Recovered, "The successful recovery is retained even when it falls after the selected range.");
+        var open = full.ResponseDelays.Single(value => !value.Recovered);
+        Assert.AreEqual(1_100, open.FromMs);
+        Assert.AreEqual(1_500, open.ToMs);
+        Assert.IsNull(open.ObservedToMs);
     }
 
     [TestMethod]
@@ -243,8 +258,122 @@ public sealed class PerfWindowMonitorTests
         AssertProbe(1460, PerfWindowProbeOutcome.Timeout);
         AssertProbe(1400, PerfWindowProbeOutcome.InvalidWindowHandle);
         AssertProbe(5, PerfWindowProbeOutcome.AccessDenied);
-        AssertProbe(0, PerfWindowProbeOutcome.Win32Failure);
+        AssertProbe(0, PerfWindowProbeOutcome.Timeout);
         AssertProbe(87, PerfWindowProbeOutcome.Win32Failure);
+    }
+
+    [TestMethod]
+    public void InitialTimeoutsAreRetainedAcrossHideAndFirstSuccessfulResponse()
+    {
+        var source = new FakeWindowSource();
+        var evidence = new PerfWindowEvidence();
+        var monitor = new PerfWindowMonitor(source, evidence);
+        source.Enqueue([Window(7, true, PerfWindowProbeOutcome.Timeout)]);
+        source.Enqueue([Window(7, false)]);
+        source.Enqueue([Window(7, true, PerfWindowProbeOutcome.Timeout)]);
+        source.Enqueue([Window(7, true, PerfWindowProbeOutcome.Responsive)]);
+        for (var index = 0; index < 4; index++)
+        {
+            monitor.Observe(42, 1_100 + index * 100);
+        }
+        var capture = Capture();
+        capture.WindowEvidence = evidence;
+        var result = PerfWindowExperienceBuilder.Create(capture, new(0, 1_500));
+        Assert.AreEqual(2, result.ResponseDelayCount);
+        Assert.AreEqual(1, result.UnrecoveredResponseDelayCount);
+        Assert.IsTrue(result.ResponseDelays.Single(value => value.FromMs == 300).Recovered);
+        Assert.HasCount(1, evidence.Events.Where(value => value.Type == PerfWindowEventTypes.Responsive).ToArray());
+    }
+
+    [TestMethod]
+    public void OngoingProbeFailureMakesLaterRangesPartialUntilARecordedSuccess()
+    {
+        var source = new FakeWindowSource();
+        var evidence = new PerfWindowEvidence();
+        var monitor = new PerfWindowMonitor(source, evidence);
+        source.Enqueue([Window(7, true, PerfWindowProbeOutcome.Responsive)]);
+        source.Enqueue([Window(7, true, PerfWindowProbeOutcome.AccessDenied)]);
+        source.Enqueue([Window(7, true, PerfWindowProbeOutcome.AccessDenied)]);
+        source.Enqueue([Window(7, true, PerfWindowProbeOutcome.Responsive)]);
+        foreach (var time in new long[] { 1_000, 1_100, 1_400, 1_900 })
+        {
+            monitor.Observe(42, time);
+        }
+        var capture = Capture();
+        capture.WindowEvidence = evidence;
+        var failed = PerfWindowExperienceBuilder.Create(capture, new(500, 800));
+        Assert.AreEqual("partial", failed.Status);
+        Assert.AreEqual(1, failed.ProbeErrorCount);
+        var recovered = PerfWindowExperienceBuilder.Create(capture, new(1_000, 1_500));
+        Assert.AreEqual("complete", recovered.Status);
+        Assert.AreEqual(0, recovered.ProbeErrorCount);
+    }
+
+    [TestMethod]
+    public void ResponsePreviewKeepsTheLongestIntervalsAcrossMultipleWindows()
+    {
+        var capture = Capture();
+        for (var index = 0; index < 12; index++)
+        {
+            capture.WindowEvidence.Events.Add(new(PerfWindowEventTypes.ResponseDelayed, 1_100, index + 1, (uint)index + 10));
+            capture.WindowEvidence.Events.Add(new(PerfWindowEventTypes.ResponseRecovered, 1_200 + index * 10, index + 1, (uint)index + 10));
+        }
+        var result = PerfWindowExperienceBuilder.Create(capture, new(0, 1_500));
+        Assert.AreEqual(12, result.ResponseDelayCount);
+        Assert.HasCount(10, result.ResponseDelays);
+        Assert.AreEqual(2, result.ResponseDelaysOmitted);
+        Assert.AreEqual(12L, result.ResponseDelays[0].WindowHandle);
+        Assert.AreEqual(210, result.ResponseDelays[0].DurationMs);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task RealWindowFrozenBeyondWindowsHungThresholdStillReportsTimeout()
+    {
+        var ready = new TaskCompletionSource<Form>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var form = new ProbeTestForm { ShowInTaskbar = false, Location = new(-32_000, -32_000), StartPosition = FormStartPosition.Manual };
+                form.Shown += (_, _) => ready.TrySetResult(form);
+                Application.Run(form);
+            }
+            catch (Exception ex)
+            {
+                ready.TrySetException(ex);
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Form? window = null;
+        try
+        {
+            window = await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var handle = (long)window.Handle;
+            var probe = new PerfWindowResponseProbe(new PerfWindowMessageNative());
+            Assert.AreEqual(PerfWindowProbeOutcome.Responsive, probe.Probe(handle).Outcome);
+            window.BeginInvoke(() =>
+            {
+                blocked.TrySetResult();
+                // STA waits can pump messages; sleep must block the window's message loop.
+                Thread.Sleep(TimeSpan.FromSeconds(8));
+            });
+            await blocked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(TimeSpan.FromSeconds(6));
+            Assert.AreEqual(PerfWindowProbeOutcome.Timeout, probe.Probe(handle).Outcome);
+        }
+        finally
+        {
+            window?.BeginInvoke(() => window.Close());
+            Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(10)), "The owned test window must close.");
+        }
+    }
+
+    private sealed class ProbeTestForm : Form
+    {
+        protected override bool ShowWithoutActivation => true;
     }
 
     private static PerfWindowSnapshot Window(

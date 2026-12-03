@@ -235,7 +235,8 @@ internal static class PerfQuery
         {
             if (calls.Count > 0 || options.View == "parsing" || options.Thread is not null)
             {
-                primaryUiThread = SelectPrimaryUiThread(calls, range, options.Thread);
+                primaryUiThread = SelectPrimaryUiThread(calls, range, options.Thread,
+                    options.View == "summary" && analysis.Capture.WindowEvidence.Events.Count > 0);
             }
             if (options.View == "parsing")
             {
@@ -445,6 +446,10 @@ internal static class PerfQuery
             }
         }
         var reasons = manifest.CaptureReasons.ToList();
+        if (options.View == "summary" && primaryUiThread is null)
+        {
+            reasons.Add("No usable requested performance evidence was recorded in the selected range. Exercise the UI while recording and retry.");
+        }
         var recordedEnd = analysis.Capture.StopQpc is { } stop && analysis.Capture.ReadyQpc is { } ready
             ? (stop - ready) * 1000.0 / analysis.Capture.Frequency : manifest.LastEventMs;
         if (from < Math.Min(0, manifest.FirstEventMs ?? 0) || to > recordedEnd)
@@ -559,7 +564,7 @@ internal static class PerfQuery
     private static double ClipOverlap(double start, double end, PerfRange range) =>
         Math.Max(0, Math.Min(end, range.ToMs) - Math.Max(start, range.FromMs));
 
-    private static uint SelectPrimaryUiThread(List<PerfCall> calls, PerfRange range, uint? requested)
+    private static uint? SelectPrimaryUiThread(List<PerfCall> calls, PerfRange range, uint? requested, bool allowMissing = false)
     {
         var complete = calls.Where(call => call.Status == "complete" && call.StartMs is not null && call.EndMs is not null &&
             Intersects(call, range)).ToList();
@@ -602,7 +607,11 @@ internal static class PerfQuery
             .OrderByDescending(candidate => candidate.Busy)
             .ThenBy(candidate => candidate.Thread)
             .FirstOrDefault();
-        return activityThread?.Thread ??
+        if (activityThread is not null)
+        {
+            return activityThread.Thread;
+        }
+        return allowMissing ? null :
             throw new InvalidDataException("No complete WinUI activity identifies a primary UI thread in the selected range.");
     }
 
@@ -1295,6 +1304,11 @@ internal static class PerfQuery
             else if (result.Rows.Count == 1 && result.Rows[0].DominantOperations is { Count: > 1 } operations)
             {
                 operations.RemoveAt(operations.Count - 1);
+            }
+            else if (result.WindowExperience is { ResponseDelays.Count: > 0 } window)
+            {
+                window.ResponseDelays.RemoveAt(window.ResponseDelays.Count - 1);
+                window.ResponseDelaysOmitted++;
             }
             else if (result.ParsingResources is { Count: > 1 } resources)
             {
