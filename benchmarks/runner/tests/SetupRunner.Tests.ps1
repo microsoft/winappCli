@@ -225,6 +225,35 @@ Describe 'setup-runner.ps1 steps' {
         Should -Invoke Set-RegValue -Times 0
     }
 
+    It 'turns Windows Sandbox on when it is off, asks for a restart, and never touches it in -Check mode' {
+        $Check = $false; $script:IsElevated = $true; $script:NeedsRestart = $false
+        $script:state = 'Disabled'; $script:enabled = 0
+        Invoke-SandboxStep -GetState { $script:state } -HasWsb { $false } -Enable { $script:enabled++; $script:state = 'EnablePending' } 6>$null
+        $script:enabled | Should -Be 1
+        $script:Steps[-1].Status | Should -Be 'CHANGED'
+        $script:NeedsRestart | Should -BeTrue
+        # Before the restart, a rerun reports it as not done yet and asks for the restart again.
+        Invoke-SandboxStep -GetState { 'EnablePending' } -HasWsb { $false } -Enable { throw 'not again' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'DRIFT'
+        $script:Steps[-1].Next | Should -Match 'restart'
+        Invoke-SandboxStep -GetState { 'Enabled' } -HasWsb { $true } -Enable { throw 'not needed' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'OK'
+        $Check = $true; $script:enabled = 0
+        Invoke-SandboxStep -GetState { 'Disabled' } -HasWsb { $false } -Enable { $script:enabled++ } 6>$null
+        $script:enabled | Should -Be 0
+        $script:Steps[-1].Status | Should -Be 'DRIFT'
+    }
+
+    It 'reports a box where Windows Sandbox is on but wsb is missing, or where turning it on is refused' {
+        $Check = $false; $script:IsElevated = $true
+        Invoke-SandboxStep -GetState { 'Enabled' } -HasWsb { $false } 6>$null
+        $script:Steps[-1].Status | Should -Be 'FAILED'
+        $script:Steps[-1].Next | Should -Match '24H2'
+        Invoke-SandboxStep -GetState { 'Disabled' } -HasWsb { $false } -Enable { throw 'The requested operation is not supported.' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'FAILED'
+        $script:Steps[-1].What | Should -Match 'not supported'
+    }
+
     It 'reads the plugged-in value from powercfg output' {
         $standby = @(
             'Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)'

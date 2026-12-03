@@ -114,7 +114,7 @@ function Write-Summary {
         foreach ($w in $limits) { Write-Host "  - $($w.What)`n    $($w.Next)" }
     }
     if ($script:NeedsRestart) {
-        Write-Host 'Restart the Dev Box once so the Remote Desktop GPU priority takes effect, then sign in again over Remote Desktop.' -ForegroundColor Yellow
+        Write-Host 'Restart the Dev Box once so the changes marked "after a restart" take effect (Windows Sandbox, Remote Desktop GPU priority), sign in again over Remote Desktop, then rerun setup-runner.ps1.' -ForegroundColor Yellow
     }
     if ($problems.Count -eq 0) { Write-Host 'All steps passed.' -ForegroundColor Green; return 0 }
     Write-Host 'Next steps for a person:' -ForegroundColor Yellow
@@ -604,6 +604,36 @@ function Invoke-ProfileComparison {
 
 #endregion
 
+#region i2. Windows Sandbox
+
+# Skill scenarios and the installer check run in Windows Sandbox through its CLI, wsb (Windows 11 24H2+).
+function Get-SandboxFeatureState {
+    try { return [string](Get-WindowsOptionalFeature -Online -FeatureName 'Containers-DisposableClientVM' -ErrorAction Stop).State } catch { return 'Unknown' }
+}
+
+function Test-WsbAvailable {
+    if (Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue) { return $true }
+    return Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\wsb.exe')
+}
+
+function Invoke-SandboxStep {
+    param([scriptblock]$GetState = { Get-SandboxFeatureState }, [scriptblock]$HasWsb = { Test-WsbAvailable },
+        [scriptblock]$Enable = { Enable-WindowsOptionalFeature -Online -FeatureName 'Containers-DisposableClientVM' -All -NoRestart -ErrorAction Stop | Out-Null })
+    $what = 'Windows Sandbox is enabled and its CLI (wsb) works (skill scenarios and the installer check run in it)'
+    $state = & $GetState
+    if ($state -eq 'Enabled' -and (& $HasWsb)) { Write-Step OK $what; return }
+    if ($state -eq 'EnablePending') { Write-Step DRIFT $what -Next 'Windows Sandbox was turned on, but Windows needs a restart. Restart the box, sign in over Remote Desktop, and rerun setup-runner.ps1.'; $script:NeedsRestart = $true; return }
+    if ($state -eq 'Enabled') { Write-Step FAILED "$what (the feature is on, but wsb isn't found)" -Next 'Windows Sandbox needs Windows 11 24H2 or later for wsb. Check winver on this box.'; return }
+    if ($Check -or -not $script:IsElevated) { Write-Step DRIFT $what -Next "Run setup-runner.ps1 -Box $Box in an administrator window; it turns Windows Sandbox on."; return }
+    try { & $Enable } catch { Write-Step FAILED "$what ($($_.Exception.Message))" -Next 'Ask your Dev Box admin whether Windows Sandbox (nested virtualization) is allowed on this box.'; return }
+    $after = & $GetState
+    if ($after -eq 'Enabled' -and (& $HasWsb)) { Write-Step CHANGED $what; return }
+    if ($after -in 'EnablePending', 'Enabled') { Write-Step CHANGED $what -Note 'Takes effect after a restart.'; $script:NeedsRestart = $true; return }
+    Write-Step FAILED "$what (still $after after turning it on)" -Next 'Ask your Dev Box admin whether Windows Sandbox (nested virtualization) is allowed on this box.'
+}
+
+#endregion
+
 #region j. Windows Update
 
 function Get-UpdatePauseBlocker {
@@ -965,6 +995,7 @@ function Invoke-SetupRunner {
             -Script (Join-Path $runner 'watchdog.ps1') -RepeatMinutes 5 -TimeLimit ([TimeSpan]::FromMinutes(5)) `
             -Description 'winapp benchmark: restart run.ps1 if its process exits; write heartbeat.json.')
 
+    Invoke-SandboxStep
     Invoke-WindowsUpdateSteps
     Invoke-DotnetStep -RunnerProfile $runnerProfile
     Invoke-PinSteps -RunnerProfile $runnerProfile
