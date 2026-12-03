@@ -62,7 +62,7 @@ winapp cert install ./devcert.pfx
 winapp cert install ./devcert.pfx --force
 ```
 
-This adds the certificate to the local machine's **Trusted Root Certification Authorities** store. Required before double-clicking MSIX packages or running `Add-AppxPackage`.
+This adds the certificate to the local machine's **Trusted People** store. Required before double-clicking MSIX packages or running `Add-AppxPackage`.
 
 ### Sign a file
 
