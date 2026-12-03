@@ -1,0 +1,55 @@
+{
+  "id": "mvvm-first-property",
+  "title": "CommunityToolkit.Mvvm: the app's first [ObservableProperty] applies (row 30)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/TodoBench.csproj",
+      "op": "replace",
+      "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />",
+      "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <PackageReference Include=\"CommunityToolkit.Mvvm\" Version=\"8.4.0\" />"
+    }
+  ],
+  "steps": [
+    {
+      "id": "mf-first-observable",
+      "row": 30,
+      "title": "A new ViewModel class with the app's first [ObservableProperty], bound in the same save: it applies (the generated class is new, so its static values are set up when first used)",
+      "edits": [
+        {
+          "file": "App/Models.cs",
+          "op": "replace",
+          "find": "public sealed partial class Contact\n",
+          "text": "public sealed partial class GoalVm : CommunityToolkit.Mvvm.ComponentModel.ObservableObject\n{\n    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n    private string goal = \"4 sessions\";\n}\n\npublic sealed partial class Contact\n"
+        },
+        {
+          "file": "App/ContactsPage.xaml.cs",
+          "op": "replace",
+          "find": "    public ContactsVm Vm { get; } = new();",
+          "text": "    public ContactsVm Vm { get; } = new();\n    public GoalVm Goals { get; } = new();"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />",
+          "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />\n            <TextBlock x:Name=\"GoalText\" Text=\"{x:Bind Goals.Goal, Mode=OneWay}\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "GoalText",
+          "value": "4 sessions"
+        }
+      ],
+      "note": "T2-007 (guard condition): the generator-static restart only fires for a static value added to a class the running app already has"
+    }
+  ]
+}
