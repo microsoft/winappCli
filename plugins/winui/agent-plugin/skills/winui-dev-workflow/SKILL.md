@@ -39,6 +39,8 @@ winapp run . --detach --json
 ```
 For UI testing, see `winui-ui-testing`, which chooses the execution target itself.
 
+When different worktrees need to run copies of the same packaged app side by side, run `winapp run . --unique-identity --detach --json` in each worktree. The separate package identities let each worktree redeploy its own copy.
+
 Ordinary `winapp run` uses the build/JIT path, **even with `-c Release`**; it does not validate Native AOT. Use an explicit `.csproj` when project selection is ambiguous; see `winapp run --help` for options.
 
 **If build fails:** Read all errors, batch-fix them in one pass, then rerun the same command.
