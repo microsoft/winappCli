@@ -2480,12 +2480,14 @@ winapp ui record -a Calculator --frames --duration-sec 10 --fps 10 -o evidence.m
 - `--duration-sec <n>` - Recording length in seconds. `0` records until Ctrl+C (default `0`).
 - `--fps <n>` - Frames per second to capture (default `15`).
 - `--max-edge <px>` - Downscale so the longest edge is at most this many pixels (`0` = no downscale).
-- `--capture-screen` - Capture from the screen so overlays/popups are included (may capture occluding windows).
+- `--capture-screen` - Capture from the screen so overlays from other processes are included (may capture occluding windows). The app's own menus and flyouts are recorded without it.
 - `-o, --output <path>` - Output `.mp4` path (defaults to `recording-<timestamp>-<guid>.mp4`).
 - `--overwrite` - Replace existing recording outputs after the new take finishes; existing outputs are rejected by default. Previous frame bundles are retained. See [Recording output recovery](ui-automation.md#record).
 - `--frames` - Write timestamped JPEGs, `frames.ndjson`, and `manifest.json` to `<output-name>.frames`. Supports 1-30 fps and `--max-edge` 64-4096 (default 1280), with a 1 GiB frame-data cap.
 - `--cursor` - Draw the mouse pointer into the video, with a short ring where each click happens. With `--frames`, `frames.ndjson` also records the pointer position and clicks.
 - `--no-click-highlight` - With `--cursor`, draw the pointer but no click rings.
+- `--padding auto|<px>` - Empty space around the window for menus and flyouts that reach past its edge: `auto` (default) adds it only when a popup needs it, a number keeps that many pixels on every side, `0` records only the window.
+- `--background <color>` - Color of that empty space: `#RRGGBB` or `black` (default), `white`, `green`, `blue`, `magenta`. Use `#00FF00` to key it out in a video editor.
 
 With `--json`, the final result includes the output path, dimensions, codec, capture mode, cadence,
 stop reason, optional `frameArtifacts`, warnings, and `desktopNotice` when other commands could use
@@ -2497,7 +2499,7 @@ in the video. Set the same id on the recording and the commands it should captur
 them, to keep other workflows waiting until it ends. See
 [Coordinating concurrent UI workflows](ui-automation.md#coordinating-concurrent-ui-workflows).
 
-Recordings draw open menus, flyouts and tooltips in place; see
-[Menus and flyouts in recordings](ui-automation.md#menus-and-flyouts-in-recordings).
+Recordings draw open menus, flyouts and tooltips in place, in full even when they reach past the
+window's edge; see [Menus and flyouts in recordings](ui-automation.md#menus-and-flyouts-in-recordings).
 
 For full documentation, see [docs/ui-automation.md](ui-automation.md).
