@@ -12,8 +12,9 @@ What you'll do: set up 4 identical boxes once, start a run with one command, che
 |---|---|
 | Boxes | 4 Dev Boxes in the **WinDevelopment** project, region **East US 2**, size **Standard_D32s_v5** (32 vCPU, 128 GB). `benchmarks\runner-profile.json` lists the exact requirements, including the allowed image versions; a release run refuses a box that doesn't match. Name them `winappcli-benchmark-1` to `-4`. Boxes of one size can have different CPU models; each trial records which. |
 | Accounts | Your own corporate sign-in, on all 4 boxes and your machine. The boxes and your machine share the folder `winapp-benchmark` in your **work OneDrive** (OneDrive for Business, the folder in `$env:OneDriveCommercial`, such as `C:\Users\<you>\OneDrive - Microsoft\winapp-benchmark`). Don't use `$env:OneDrive`: on some boxes it points to a personal OneDrive. |
-| Time | Setup: about 30 minutes per box, once. A full release run: about 2.5 days with 4 boxes (the plan prints its estimate). |
+| Time | Setup: about 30 minutes per box, once. A full release run: about 2.3 days with 4 boxes (the plan prints its estimate). See [Expected durations](#expected-durations). |
 | Credits | A full release run is about 105,000 credits. Ask before starting one. |
+| Windows Sandbox | Skill scenarios and the installer check run in Windows Sandbox through its `wsb` command. Setup turns the feature on; `wsb` itself comes from the Microsoft Store (see [Troubleshooting](#troubleshooting) if it's missing). |
 
 ## 1. Create the boxes (once)
 
@@ -40,7 +41,7 @@ On each box, in its Remote Desktop session:
    - `OK` or `CHANGED`: fine.
    - `WARN`: a [managed policy limit](#managed-policy-limits). Setup leaves it as it is; runs still work, as the line explains.
    - `FAILED`: do what its next step says, then run the same command again.
-5. If the summary asks for a restart (for the Remote Desktop GPU priority), restart the box from the developer portal now, before starting any run, and sign in again.
+5. If the summary asks for a restart (for Windows Sandbox or the Remote Desktop GPU priority), restart the box from the developer portal now, before starting any run, sign in again, and run setup once more.
 6. Check it, as a normal (not administrator) PowerShell. Exit code 0 means ready; `WARN` lines don't change that:
 
    ```powershell
@@ -116,6 +117,24 @@ pwsh benchmarks\remote.ps1 collect -Release v0.8.0
 
 This combines the 4 zips and checks the whole run. It prints `Complete` or a list of what's wrong (for example a missing box, too many harness errors, or a cell with fewer than 2 measured trials). Only a complete release run can be published; see [RESULTS-FORMAT.md](RESULTS-FORMAT.md#publishing-a-release). Opening the data pull request (`collect.ps1 -Release v0.8.0 -OpenPr`) waits until the team has decided how results are published.
 
+## Expected durations
+
+Use these to plan when to start a run and when to check on it. "Measured" times come from the checkpoint 2 runs on the current boxes (December 2026); "estimated" ones come from the cost model in the plan, which counts agent time only, not judging or pauses. Every run records its own phase times in `shard-manifest.json` (`timing`), and `collect` records the whole run's wall-clock time in `manifest.json`, so replace an estimate here once a real run has measured it.
+
+| Step | How long | Source |
+|---|---|---|
+| Set up a box the first time | About 30 minutes, including OneDrive sync, the clone and a restart | Estimated |
+| Rerun setup on a box | 1 to 8 minutes in the administrator window, including answering its prompts (median 2.5, 14 runs) | Measured |
+| Start-up of a run (CLI build, npm install, preflight) | About 1 minute when the CLI is already built; a first build adds a few minutes | Measured (4 boxes) |
+| Smoke run (calc, 3 setups, 1 trial, one model per box) | 18 to 36 minutes per box: about 6 minutes per trial for Sonnet, 10 to 12 for Opus, Haiku and GPT, including build, launch and judging | Measured (4 boxes) |
+| Soak test (stand-in trials, no agent) | 20 to 23 hours | Measured (3 boxes) |
+| Wave 0 calibration of the skill scenarios | About 8 agent-hours for the 21 winapp probes (Sonnet and Haiku, 3 setups, 2 trials); spread over 4 boxes, a few hours each, plus Sandbox start and stop for every trial | Estimated |
+| Full A/A run (4 models) | About 21 hours per box with 4 boxes; about 69 agent-hours in total, so about 3 days on 1 box | Estimated |
+| Full release run (4 models) | About 2.3 days per box with 4 boxes (220 agent-hours); about 9 days on 1 box | Estimated |
+| Collect | Seconds to a few minutes | Recorded by `collect` as `timing.collectSeconds`; not yet measured on a full run |
+
+What makes these wrong: real trials of the skill scenarios haven't run on the boxes yet, so their time per trial is a guess from earlier runs. A run that pauses (a locked screen, a restart that waits for you to sign in) takes longer by the time it's paused.
+
 ## The nightly scheduled stop
 
 Dev Boxes in this pool stop (or hibernate) every night on a schedule, shown on the box's tile in the developer portal, for example "Hibernates at 1:00 AM tomorrow". Keeping Windows awake (for example with PowerToys Awake) does not prevent it, because the Dev Box service stops the whole machine. While a run is going, each box skips its own scheduled stop automatically (the `WinappBench-Keeper` task, every 15 minutes, using your Azure sign-in), and `run.ps1` refuses to start a run when it can't skip the next one.
@@ -187,6 +206,7 @@ This turns automatic sign-in off, deletes the stored password and the tasks, for
 | `paused` and you aren't connected | The screen locked, or the session didn't move to the box's screen when you disconnected | Open the box, unlock it, close the window again. If it repeats, check `C:\winapp-bench\logs\console-handoff.log` |
 | `This box is in westus2; release runs need eastus2` (or another profile line) | The box doesn't match `runner-profile.json` | Recreate the box in the right pool. Dev runs only warn |
 | `The box drifted from its setup` | A setting changed (often a policy) or `setup-runner.ps1` changed | Run `setup-runner.ps1 -Box box-N` again as administrator |
+| Setup: `Windows Sandbox is enabled ... (the feature is on, but wsb isn't found)` | The `wsb` command comes with the Microsoft Store version of Windows Sandbox; turning the feature on installs only the older built-in app. On the current boxes the Store download fails ("Certificate is not valid for Microsoft root" in the Store's event log), so skill scenarios and the installer check can't run there yet | Open Windows Sandbox from Start once, then Microsoft Store > Library > Get updates, and rerun setup. If the Store update fails, ask your Dev Box admin to allow it |
 | `Model ... didn't answer` | Copilot sign-in expired or the model isn't available to your account | On the box, sign in to Copilot again, then start again |
 | `Versions changed during the run` | Something updated mid-run (the checkout, .NET, Visual Studio, Windows) | Start a new run; a run must use one set of versions |
 | The box restarted and the run didn't continue | Automatic sign-in didn't work for your account (it may be blocked by sign-in policy) | Open the box and sign in; the run resumes by itself |
