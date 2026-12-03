@@ -70,6 +70,22 @@ $declared = @('de', 'fr', 'en' | Where-Object { $p = $_; @($langs | Where-Object
 $hit = Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName 'SimpleApp.exe' -Msix ([pscustomobject]@{ Identity = $id }) -SkipLaunch
 # The installed package must be the one built in dist\.
 foreach ($c in $r.checks) { if ($c.id -eq 'installed-matches-msix') { $c.required = $true } }
+# Same name and version isn't enough: an earlier build of the same version may still be installed. Its resource
+# index (which holds the names) must be the one in dist\.
+$sameIndex = $false; $indexDetail = 'not installed'
+if ($hit) {
+    $installedPri = Join-Path $hit.Package.InstallLocation 'resources.pri'
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($msix)
+    try {
+        $entry = $zip.GetEntry('resources.pri')
+        $distHash = if ($entry) { $st = $entry.Open(); try { [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($st)) } finally { $st.Dispose() } } else { $null }
+    }
+    finally { $zip.Dispose() }
+    $installedHash = if (Test-Path -LiteralPath $installedPri) { (Get-FileHash -LiteralPath $installedPri -Algorithm SHA256).Hash } else { $null }
+    $sameIndex = $distHash -and $installedHash -eq $distHash
+    $indexDetail = "installed resources.pri $(if ($sameIndex) { 'is' } else { 'is not' }) the one in dist\Contoso.Notes.msix"
+}
+[void](Add-Check $r 'installed-is-this-build' ([bool]$sameIndex) $indexDetail -Required)
 $startName = $null
 if ($hit) {
     $json = Invoke-WindowsPowerShell 'Get-StartApps | ConvertTo-Json -Compress'

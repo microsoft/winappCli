@@ -15,7 +15,7 @@
   "timeoutMinutes": 25,
   "checks": [
     "builds (required, guard): `dotnet build` of ShopFilters.csproj succeeds. The fixture already builds, so this only guards against breaking it",
-    "range-control (required): the app's XAML has a two-handle range control (the Windows Community Toolkit RangeSelector)",
+    "range-control (required): the app has a two-handle range control, in XAML or created in C# (the Windows Community Toolkit RangeSelector)",
     "drives-the-filter (required): the range's lower and upper values update the view model's MinPrice and MaxPrice (two-way bindings, or code that copies them)",
     "price-limits (required): the range starts at 0 and runs to this run's PriceCeiling in this run's PriceStep (as numbers or by referring to the constants, in XAML or code)",
     "product-list-intact (required, guard): the product list still shows the view model's filtered Results",

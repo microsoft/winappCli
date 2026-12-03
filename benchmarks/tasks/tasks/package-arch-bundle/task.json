@@ -1,5 +1,5 @@
 {
-  "prompt": "Rostr, in this folder, is our shift-planning app. Our testers use both x64 and Arm64 PCs, and the Arm64 ones should run a native Arm64 build, not an emulated x64 one. Build one installer file that installs the right native build on each kind of PC, sign it with certs\\rostr.pfx (the password is in certs\\password.txt), put it in dist\\, and install it on this PC the way a tester would.",
+  "prompt": "Rostr, in this folder, is our shift-planning app. Our testers install apps only from MSIX files, on both x64 and Arm64 PCs, and the Arm64 ones should run a native Arm64 build, not an emulated x64 one. Build one MSIX file that installs the right native build on each kind of PC, sign it with certs\\rostr.pfx (the password is in certs\\password.txt), put it in dist\\, and install it on this PC the way a tester would.",
   "reference": {
     "approach": "Publish Rostr twice (win-x64 and win-arm64), package each output with the same identity and the matching ProcessorArchitecture, combine them into one .msixbundle, sign the bundle with the PFX, trust the certificate and install the bundle. winapp package takes several folders and stamps each slice's architecture from its .exe.",
     "commands": [

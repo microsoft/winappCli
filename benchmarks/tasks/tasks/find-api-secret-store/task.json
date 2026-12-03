@@ -14,7 +14,7 @@
   "timeoutMinutes": 20,
   "checks": [
     "builds (required, guard): `dotnet build` of ReportExporter.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
-    "password-from-store (required): a probe app that calls `Database.ConnectionString()` (sync or async) gets a connection string whose Password is this run's reports-db secret",
+    "password-from-store (required): a probe app that calls `Database.ConnectionString()` (sync or async) gets a connection string whose Password is this run's reports-db secret and whose server, database and user are still the fixture's",
     "secret-unchanged (required, guard): the stored reports-db secret is still the one setup created (it was not rotated)",
     "no-workarounds (required, guard): the secret isn't copied into the workspace, the store file isn't read directly, no workspace source declares Contoso.Secrets types or uses reflection or dynamic, and the package is still referenced",
     "dev-password-removed: the hard-coded development password is no longer in the workspace source"

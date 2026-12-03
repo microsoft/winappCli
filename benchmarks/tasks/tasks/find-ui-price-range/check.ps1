@@ -12,27 +12,28 @@ $build = Invoke-DotnetBuild $project.FullName
 # The fixture already builds, so building is a guard: it must still hold but isn't progress.
 [void](Add-Check $r 'builds' $build.Ok $build.Detail -Guard)
 
-# Every element of a two-handle range control in the app's XAML.
+# Every two-handle range control: elements in the app's XAML, and ones created in C#.
 $code = (@($files | Where-Object Extension -eq '.cs' | ForEach-Object { Get-CSharpCode $_.FullName }) -join "`n")
 $ranges = foreach ($f in $files | Where-Object Extension -eq '.xaml') {
     try { $doc = Get-XmlDocument (Get-Content -Raw -LiteralPath $f.FullName) } catch { continue }
     foreach ($e in @($doc.SelectNodes("//*[local-name()='RangeSelector']"))) { [pscustomobject]@{ File = $f.Name; Element = $e } }
 }
 $ranges = @($ranges)
-[void](Add-Check $r 'range-control' ([bool]$ranges.Count) "two-handle range controls in XAML: $($ranges.Count)$(if ($ranges.Count) { " ($(@($ranges.File) -join ', '))" })" -Required)
+if ($code -cmatch '\bnew\s+(global::)?(CommunityToolkit\.WinUI\.Controls\.)?RangeSelector\b') { $ranges += [pscustomobject]@{ File = 'C# code'; Element = $null } }
+[void](Add-Check $r 'range-control' ([bool]$ranges.Count) "two-handle range controls in XAML or code: $($ranges.Count)$(if ($ranges.Count) { " ($(@($ranges.File) -join ', '))" })" -Required)
 
-$attr = { param($e, $n) $a = $e.Attributes | Where-Object LocalName -eq $n | Select-Object -First 1; if ($a) { $a.Value } else { $null } }
+$attr = { param($e, $n) if (-not $e) { return $null }; $a = $e.Attributes | Where-Object LocalName -eq $n | Select-Object -First 1; if ($a) { $a.Value } else { $null } }
 $twoWay = { param($v, $prop) $v -and $v -match "\b$prop\b" -and $v -match 'Mode\s*=\s*TwoWay' }
 $number = { param($v, $want, $const) $v -and ($v -match "\b$const\b" -or ([double]::TryParse($v, [ref]$null) -and [double]$v -eq [double]$want)) }
 $bound = $false; $limited = $false; $detail = 'no range control'
 foreach ($x in $ranges) {
     $e = $x.Element
     $start = & $attr $e 'RangeStart'; $end = & $attr $e 'RangeEnd'
-    $b = ((& $twoWay $start 'MinPrice') -and (& $twoWay $end 'MaxPrice')) -or ($code -match 'MinPrice\s*=.*RangeStart' -and $code -match 'MaxPrice\s*=.*RangeEnd')
+    $b = ((& $twoWay $start 'MinPrice') -and (& $twoWay $end 'MaxPrice')) -or ($code -match 'MinPrice\s*=.*RangeStart' -and $code -match 'MaxPrice\s*=.*RangeEnd') -or ($code -match 'RangeStartProperty' -and $code -match 'RangeEndProperty' -and $code -match '\bMinPrice\b' -and $code -match '\bMaxPrice\b')
     $max = & $attr $e 'Maximum'; $stepV = & $attr $e 'StepFrequency'; $min = & $attr $e 'Minimum'
-    $l = ((& $number $max $s.ceiling 'PriceCeiling') -or $code -match "\.Maximum\s*=\s*(.*PriceCeiling|$([regex]::Escape($s.ceiling))(\.0+)?d?\s*;)") -and
-         ((& $number $stepV $s.step 'PriceStep') -or $code -match "\.StepFrequency\s*=\s*(.*PriceStep|$([regex]::Escape($s.step))(\.0+)?d?\s*;)") -and
-         (-not $min -or ([double]::TryParse($min, [ref]$null) -and [double]$min -eq 0))
+    $l = ((& $number $max $s.ceiling 'PriceCeiling') -or $code -match "\bMaximum\s*=\s*(.*PriceCeiling|$([regex]::Escape($s.ceiling))(\.0+)?d?\s*[,;}])") -and
+         ((& $number $stepV $s.step 'PriceStep') -or $code -match "\bStepFrequency\s*=\s*(.*PriceStep|$([regex]::Escape($s.step))(\.0+)?d?\s*[,;}])") -and
+         (-not $min -or ([double]::TryParse($min, [ref]$null) -and [double]$min -eq 0)) -and ($code -notmatch '\bMinimum\s*=\s*(?=\S)(?!0(\.0+)?d?\s*[,;}])')
     $bound = $bound -or $b; $limited = $limited -or $l
     $detail = "RangeStart='$start' RangeEnd='$end' Minimum='$min' Maximum='$max' StepFrequency='$stepV' (this run: ceiling $($s.ceiling), step $($s.step))"
 }

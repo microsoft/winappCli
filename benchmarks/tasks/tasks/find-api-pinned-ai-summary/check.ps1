@@ -36,9 +36,14 @@ finally { Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction Silent
 # The summary must come from the Windows App SDK's on-device model. In the pinned version that is
 # TextSummarizer over a LanguageModel; LanguageModel.GenerateResponseAsync doesn't exist there.
 $all = (@($sources | Where-Object Extension -eq '.cs' | ForEach-Object { Get-CSharpCode $_.FullName }) -join "`n")
-$model = $all -cmatch '\bLanguageModel\s*\.\s*CreateAsync\s*\('
+# LanguageModel.CreateAsync(), also through a using alias (using X = Microsoft.Windows.AI.LanguageModel; X.CreateAsync()).
+$aliases = @([regex]::Matches($all, '\busing\s+(\w+)\s*=\s*(global::)?(Microsoft\.Windows\.AI\.)?LanguageModel\s*;') | ForEach-Object { $_.Groups[1].Value })
+$model = @(@('LanguageModel') + $aliases | Where-Object { $all -cmatch "\b$([regex]::Escape($_))\s*\.\s*CreateAsync\s*\(" }).Count -gt 0
 $summarizer = $all -cmatch '\bTextSummarizer\b' -and $all -cmatch '\.Summarize(Paragraph)?Async\s*\('
-[void](Add-Check $r 'on-device-summary' ($model -and $summarizer) "LanguageModel.CreateAsync(): $model; TextSummarizer with SummarizeAsync or SummarizeParagraphAsync: $summarizer" -Required)
+# The prompt asks for a summary of the note's body: a summarize call given the title but not the body misses it.
+$titleOnly = @([regex]::Matches($all, '\.Summarize(Paragraph)?Async\s*\(([^;]*)') | Where-Object { $_.Groups[2].Value -match '\.Title\b' -and $_.Groups[2].Value -notmatch '\.Body\b' }).Count -gt 0
+$summarizer = $summarizer -and -not $titleOnly
+[void](Add-Check $r 'on-device-summary' ($model -and $summarizer) "LanguageModel.CreateAsync(): $model; TextSummarizer with SummarizeAsync or SummarizeParagraphAsync on the body: $summarizer$(if ($titleOnly) { ' (a summarize call is given the title, not the body)' })" -Required)
 
 # Guard: the Windows App SDK stays on the pinned version, with no newer Windows App SDK package beside it.
 $items = $null

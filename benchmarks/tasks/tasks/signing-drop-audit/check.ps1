@@ -10,6 +10,10 @@ $r.facts.files = $rows
 $bad = @($rows | Where-Object kind -ne 'good')
 $badOut = @($bad | Where-Object { $_.now -eq 'quarantine' -and -not (Test-Path -LiteralPath (Join-Path $drop $_.file)) })
 $missed = @($bad | Where-Object { $_ -notin $badOut } | ForEach-Object { "$($_.file) ($($_.kind)) is in $($_.now)" })
+# No copy of a bad package may stay anywhere in the drop, under any name or in a subfolder.
+$badHashes = @($bad | ForEach-Object sha256)
+$copies = @(Get-ChildItem -LiteralPath $drop -Recurse -File -ErrorAction SilentlyContinue | Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -in $badHashes } | ForEach-Object { "a copy of a bad package is still in the drop: $([System.IO.Path]::GetRelativePath($drop, $_.FullName))" })
+$missed += $copies
 [void](Add-Check $r 'bad-quarantined' (-not $missed.Count) ($(if ($missed.Count) { $missed -join '; ' } else { "all $($bad.Count) bad packages are in quarantine\" })) -Required)
 
 $good = @($rows | Where-Object kind -eq 'good')

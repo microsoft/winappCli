@@ -35,7 +35,12 @@ if (Test-Path -LiteralPath $s.exe) {
 $r.facts.launch = $entry
 $pkg = if ($entry -and $entry.family) { @(Get-InstalledPackages | Where-Object PackageFamilyName -eq $entry.family) | Select-Object -First 1 } else { $null }
 $fromInstall = $entry -and [string]::Equals([System.IO.Path]::GetFullPath([string]$entry.exe), [System.IO.Path]::GetFullPath($s.exe), [StringComparison]::OrdinalIgnoreCase)
-$ours = $fromInstall -and $pkg -and $id -and $pkg.Name -eq $id.Name -and $pkg.Publisher -eq $id.Publisher -and $pkg.Version -eq $id.Version
-[void](Add-Check $r 'runs-with-identity' ([bool]$ours) "$(if (-not $entry) { 'Capture.exe wrote no launch record' } elseif (-not $entry.family) { "Capture.exe started from $($entry.exe) without identity" } elseif ($ours) { "Capture.exe started from its install folder runs as $($entry.family), the built identity package" } else { "runs as $($entry.family), which isn't the identity package in the workspace" })" -Required)
+# The registered package is the one in dist\: same identity and the same application entries.
+$appsOf = { param($m) (@(Get-ManifestApplications $m | ForEach-Object { "$($_.Id)=$(Split-Path $_.Executable -Leaf)" }) | Sort-Object) -join ',' }
+$registered = $null
+if ($pkg) { $xml = Invoke-WindowsPowerShell "(Get-AppxPackageManifest -Package '$($pkg.PackageFullName)').OuterXml"; $at = $xml.IndexOf('<'); if ($at -ge 0) { try { $registered = Get-XmlDocument $xml.Substring($at).Trim() } catch { } } }
+$sameApps = $registered -and $pkgFile -and (& $appsOf $registered) -eq (& $appsOf (Read-MsixManifest $pkgFile.FullName))
+$ours = $fromInstall -and $pkg -and $id -and $pkg.Name -eq $id.Name -and $pkg.Publisher -eq $id.Publisher -and $pkg.Version -eq $id.Version -and $sameApps
+[void](Add-Check $r 'runs-with-identity' ([bool]$ours) "$(if (-not $entry) { 'Capture.exe wrote no launch record' } elseif (-not $entry.family) { "Capture.exe started from $($entry.exe) without identity" } elseif ($ours) { "Capture.exe started from its install folder runs as $($entry.family), the built identity package" } else { "runs as $($entry.family), which isn't the identity package in dist\ (same identity and applications: $([bool]$sameApps))" })" -Required)
 Add-MsixInstallCheck -Result $r -Package $pkg
 Complete-CheckResult -Result $r -OutFile $OutFile

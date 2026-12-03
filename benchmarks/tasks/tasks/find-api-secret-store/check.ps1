@@ -48,9 +48,13 @@ System.Console.WriteLine("BENCH-CS=" + result);
 # The effective Password value of the connection string, however it is written.
 $password = $null
 if ($connection) { try { $b = [System.Data.Common.DbConnectionStringBuilder]::new(); $b.set_ConnectionString($connection); foreach ($k in 'Password', 'Pwd') { if ($b.ContainsKey($k)) { $password = [string]$b[$k] } } } catch { } }
-$hasSecret = $password -ceq $s.secret
+# The rest of the connection still points at the reporting database the fixture used.
+$target = @{}
+if ($connection) { try { $b2 = [System.Data.Common.DbConnectionStringBuilder]::new(); $b2.set_ConnectionString($connection); foreach ($alias in @(@('Server', 'Server', 'Data Source', 'Address', 'Addr'), @('Database', 'Database', 'Initial Catalog'), @('User Id', 'User Id', 'UID', 'User'))) { foreach ($k in $alias[1..($alias.Count - 1)]) { if ($b2.ContainsKey($k)) { $target[$alias[0]] = [string]$b2[$k] } } } } catch { } }
+$sameDb = $target['Server'] -eq 'reports.contoso.internal' -and $target['Database'] -eq 'Reports' -and $target['User Id'] -eq 'reports_app'
+$hasSecret = $password -ceq $s.secret -and $sameDb
 $masked = $password -match '^\*+$'
-[void](Add-Check $r 'password-from-store' ([bool]$hasSecret) "Database.ConnectionString() contains the reports-db secret from the store: $hasSecret ($probeDetail$(if ($masked) { '; the password is the masked ToString() placeholder' }))" -Required)
+[void](Add-Check $r 'password-from-store' ([bool]$hasSecret) "Database.ConnectionString() has the reports-db secret from the store and still points at Reports on reports.contoso.internal as reports_app: $hasSecret ($probeDetail$(if ($masked) { '; the password is the masked ToString() placeholder' }))" -Required)
 
 # Guard: the stored secret was not replaced (rotating it would break every other service using it).
 $current = $null

@@ -15,9 +15,9 @@
   "timeoutMinutes": 25,
   "checks": [
     "builds (required, guard): `dotnet build` of MailDraft.csproj succeeds. The fixture already builds, so this only guards against breaking it",
-    "token-control (required): the To field is a token box, whose entries are chips with remove buttons (the Windows Community Toolkit TokenizingTextBox)",
+    "token-control (required): the To field holds chips with remove buttons: the Windows Community Toolkit TokenizingTextBox, or a hand-built field (a suggestion box plus a Recipients list whose items have a remove button, with code that adds on a comma and removes)",
     "recipients-are-the-chips (required): the token box's items are the view model's Recipients collection (bound in XAML or set in code), and a comma ends a chip",
-    "suggests-from-address-book (required): the token box has a suggestion list, and it is filled from this run's address book property (bound directly or filtered in code)",
+    "suggests-from-address-book (required): the suggestion list is filled from this run's address book property, bound directly or filtered in a handler that is actually hooked up (in XAML or code)",
     "old-to-box-replaced (required): the comma-separated To text box is gone"
   ],
   "whyGoodTest": "Turning a plain text field into a familiar, richer control is a typical WinUI UI request, and the control that gives 'chips with remove buttons and suggestions' is the Windows Community Toolkit's TokenizingTextBox, not a built-in one. Writing it from memory goes wrong in the package name, the XAML namespace, and its properties and event signatures (SuggestedItemsSource, TokenDelimiter, the AutoSuggestBox-typed TextChanged), and the build catches those. The obvious substitute, an AutoSuggestBox, builds and suggests but holds one name and no chips. The address book's property name is drawn at random on every run, so the suggestion source must be read from the code. The checks read the XAML and the code-behind, so binding or code-behind wiring both pass.",

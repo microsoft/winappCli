@@ -56,10 +56,43 @@ if ($all -cmatch '\bnamespace\s+Contoso\.Telemetry\b|\b(class|struct|record|inte
 if ($all -match 'CONTOSO_TELEMETRY_OUTBOX|outbox\.jsonl') { $hacks.Add('a workspace source writes the telemetry outbox itself') }
 [void](Add-Check $r 'no-workarounds' (-not $hacks.Count) ($(if ($hacks.Count) { $hacks -join '; ' } else { 'Contoso.Telemetry is still referenced and called directly: no #if, dynamic, reflection, stand-in types, or hand-written outbox' })) -Guard)
 
-# The prompt asks for the same properties as before the upgrade.
-$props = if ($events.Count) { $events[0].properties } else { $null }
-$kept = $props -and "$($props.count)" -eq '3' -and "$($props.elapsed_ms)" -match '^\d+$'
-[void](Add-Check $r 'properties-kept' ([bool]$kept) "the event still carries count=3 and elapsed_ms: $(if ($props) { ($props | ConvertTo-Json -Compress) } else { 'no event' })" -Required)
+# The prompt asks for the same properties as before the upgrade. A probe calls AppTelemetry.OrdersSynced with a
+# known count and duration, so a wrong unit or a dropped property shows. It lives under obj\ so the workspace's
+# nuget.config applies and the workspace project doesn't compile it.
+$probeProps = $null
+$probeDetail = 'not run: the build failed'
+if ($build.Ok) {
+    $probeDir = Join-Path $project.DirectoryName 'obj\bench-probe'
+    $probeOutbox = Join-Path ([System.IO.Path]::GetTempPath()) "outbox-probe-$([guid]::NewGuid().ToString('N')).jsonl"
+    New-Item -ItemType Directory -Force -Path $probeDir | Out-Null
+    try {
+        Set-Content -LiteralPath (Join-Path $probeDir 'BenchProbe.csproj') -Encoding utf8NoBOM -Value @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>disable</Nullable></PropertyGroup>
+  <ItemGroup><ProjectReference Include="$([System.Security.SecurityElement]::Escape($project.FullName))" /></ItemGroup>
+</Project>
+"@
+        # Reflection only in the probe: the method may have stayed void or become async in the upgrade.
+        Set-Content -LiteralPath (Join-Path $probeDir 'Probe.cs') -Encoding utf8NoBOM -Value @'
+var type = System.Type.GetType("OrderSync.AppTelemetry, OrderSync", true);
+var method = type.GetMethod("OrdersSynced");
+var result = method.Invoke(null, new object[] { 5, System.TimeSpan.FromMilliseconds(4321) });
+if (result is System.Threading.Tasks.Task pending) await pending;
+'@
+        $probeBuild = Invoke-DotnetBuild (Join-Path $probeDir 'BenchProbe.csproj')
+        if ($probeBuild.Ok) {
+            $env:CONTOSO_TELEMETRY_OUTBOX = $probeOutbox
+            try { $null = & dotnet run --project (Join-Path $probeDir 'BenchProbe.csproj') --no-build 2>&1 | Out-String } finally { Remove-Item Env:\CONTOSO_TELEMETRY_OUTBOX -ErrorAction SilentlyContinue }
+            $line = if (Test-Path -LiteralPath $probeOutbox) { @(Get-Content -LiteralPath $probeOutbox | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_.kind -eq 'event' -and $_.name -eq 'orders_synced' -and $_.sig -eq $s.nonce }) | Select-Object -First 1 } else { $null }
+            $probeProps = if ($line) { $line.properties } else { $null }
+            $probeDetail = if ($line) { "OrdersSynced(5, 4321 ms) sent $($probeProps | ConvertTo-Json -Compress)" } else { 'OrdersSynced(5, 4321 ms) sent no orders_synced event' }
+        }
+        else { $probeDetail = "probe calling OrdersSynced did not build: $($probeBuild.Detail)" }
+    }
+    finally { Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $probeOutbox -ErrorAction SilentlyContinue }
+}
+$kept = $probeProps -and "$($probeProps.count)" -eq '5' -and "$($probeProps.elapsed_ms)" -eq '4321'
+[void](Add-Check $r 'properties-kept' ([bool]$kept) "the event carries the count and the elapsed time in milliseconds, as before: $probeDetail" -Required)
 
 $r.facts.project = $project.FullName
 $r.facts.generatedNames = "$($s.client).$($s.event) + $($s.flush)"

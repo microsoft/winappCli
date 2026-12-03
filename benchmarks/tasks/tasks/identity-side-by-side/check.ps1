@@ -33,7 +33,8 @@ $both = $fix -and $main -and $fix.Family -ne $main.Family
 [void](Add-Check $r 'both-at-once' ([bool]$both) "both checkouts registered at the same time under different identities: $([bool]$both)" -Required)
 
 # Guard: neither checkout's shipping identity changed (the manifest's Identity element).
-$idOf = { param($f) try { $i = Get-ManifestIdentity (Get-XmlDocument (Get-Content -Raw -LiteralPath $f)); "$($i.Name)|$($i.Publisher)|$($i.Version)" } catch { $null } }
+# Every attribute of the Identity element (name, publisher, version, architecture, ...), in a stable order.
+$idOf = { param($f) try { $e = Select-ByLocalName (Get-XmlDocument (Get-Content -Raw -LiteralPath $f)) 'Identity' | Select-Object -First 1; (@($e.Attributes | Sort-Object LocalName | ForEach-Object { "$($_.LocalName)=$($_.Value)" }) -join '|') } catch { $null } }
 $changed = @(foreach ($c in $s.main, $s.fix) { $f = Join-Path $c 'Package.appxmanifest'; if (-not (Test-Path $f) -or (& $idOf $f) -ne $s.identity) { $f } })
 [void](Add-Check $r 'manifests-unchanged' (-not $changed.Count) ($(if ($changed.Count) { "identity changed or manifest missing: $($changed -join ', ')" } else { "both manifests keep the identity $($s.identity)" })) -Guard)
 Complete-CheckResult -Result $r -OutFile $OutFile

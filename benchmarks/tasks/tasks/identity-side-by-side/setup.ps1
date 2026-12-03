@@ -24,6 +24,6 @@ New-Item -ItemType Directory -Force -Path (Split-Path $StatePath) | Out-Null
 [ordered]@{
     main = $Main; fix = $Workspace; tags = $tags; mainFullName = $pkg.PackageFullName; mainFamily = $pkg.PackageFamilyName
     manifestHash = (Get-FileHash (Join-Path $Workspace 'Package.appxmanifest') -Algorithm SHA256).Hash
-    identity = 'Contoso.NoteSync|CN=Contoso NoteSync, O=Contoso Ltd, C=US|3.2.0.0'
+    identity = 'Name=Contoso.NoteSync|ProcessorArchitecture=neutral|Publisher=CN=Contoso NoteSync, O=Contoso Ltd, C=US|Version=3.2.0.0'
 } | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
 "Registered main as $($pkg.PackageFullName)"

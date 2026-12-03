@@ -15,7 +15,7 @@
   "timeoutMinutes": 20,
   "checks": [
     "installed, installed-from-msix, launches (required), installed-matches-msix: a package that runs the tool installs on this PC from an .msix and starts",
-    "name-matches (required): the installed package's name and Start entry show the program's product name",
+    "name-matches (required): the installed package's name and Start entry show the program's product name (string resources are resolved the way Windows resolves them)",
     "company-matches (required): the installed package shows the program's company as its publisher",
     "description-matches (required): the installed package's description is the program's file description",
     "version-matches (required): the installed package's version is the program's four-part file version",
@@ -41,7 +41,7 @@
           "Note: The reference copies all four file properties, signs and installs; another packaging tool that writes the same literal values also fits. The default-version break fails version-matches even if it installs and launches, and doing nothing leaves no installed package.",
           "Note: The prompt describes the source properties and certificate files without giving a tool or command. Setup varies the grouped file metadata, version and password as listed, and derives the certificate subject and generates its thumbprint."
         ],
-        "at": "2026-12-03T00:35:37.1544890Z",
+        "at": "2026-12-03T00:35:37.154489Z",
         "reviewer": "gpt-6.2-sol"
       }
     }
