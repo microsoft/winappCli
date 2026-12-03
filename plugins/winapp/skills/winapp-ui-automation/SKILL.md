@@ -272,11 +272,12 @@ winapp ui hover btn-info-a1b2 -a myapp --dwell-time 1200; winapp ui screenshot -
 When the press needs a point rather than an element's center (inside a WebView2 page, or one part of a large control), pass `--at x,y` with screen coordinates from `ui inspect` instead of a selector. `--at` can't be combined with a selector.
 ```powershell
 winapp ui click --at 1520,780 -a myapp            # add --right or --double as needed
+winapp ui click itm-row7-c1d2 -a myapp --modifiers ctrl   # hold ctrl/shift/alt during the click (multi-select, range select)
 winapp ui hover --at 1520,780 -a myapp
 ```
 
 ### Send keyboard input
-Synthesize keystrokes — the keyboard counterpart to `click`. Use for arrow/Tab/Enter navigation, shortcuts, and per-keystroke typing (vs `set-value`'s atomic write). Tokens are whitespace-separated: named keys (`enter`, `down`, `tab`, `esc`, `f5`), modifier combos (`ctrl+shift+t`), literal text (`hello`), and raw virtual keys (`vk=0xNN`).
+Synthesize keystrokes — the keyboard counterpart to `click`. Use for arrow/Tab/Enter navigation, shortcuts, and per-keystroke typing (vs `set-value`'s atomic write). Tokens are whitespace-separated: named keys (`enter`, `down`, `tab`, `esc`, `f5`), modifier combos (`ctrl+shift+t`), literal text (`hello`), and raw virtual keys (`vk=0xNN`). The last key of a combo can be a punctuation character (`ctrl+,`) or name: `plus`, `minus`, `comma`, `period`, `slash`, `backslash`, `semicolon`, `quote`, `backtick`, `lbracket`, `rbracket` (or `oem_plus`, `oem_minus`, `oem_comma`, `oem_period`, `oem_1`–`oem_7`), e.g. `ctrl+plus`, `alt+shift+minus`.
 ```powershell
 # Keyboard navigation then commit
 winapp ui send-keys "down down enter" -a myapp

@@ -152,7 +152,7 @@ static int KeyMatch_ui(InstanceHandle ih, const std::wstring& prop, const DevToo
     if (idx == 0xFFFFFFFF) return -1;
     const winrt::Windows::Foundation::IInspectable resource = KeyValueInScope_ui(ih, key);
     if (!resource) return -1;
-    const PriorLocalValue local = ReadPriorLocalValue(ih, idx);
+    const PriorLocalValue local = ReadPriorLocalValue(ih, idx, prop);
     if (!local.had || !local.restorable) return -1;
     if (local.object) {
         winrt::com_ptr<IInspectable> current;
@@ -194,7 +194,7 @@ static DevToolsEditPriorRead ReadEditPriorCore(unsigned long long wire, const st
         const HRESULT read = ReadCuratedProps(ih, &props, nullptr);
         if (FAILED(read)) return read;
         for (auto& row : props) if (row.name == prop) { r.row = std::move(row); r.found = true; break; }
-        r.local = ReadPriorLocalValue(ih, idx);
+        r.local = ReadPriorLocalValue(ih, idx, prop);
         st->observed = ObserveEditTarget_ui(ih, prop);
         if (r.found && !r.row.authoredKey.empty() &&
             (r.row.authoredKind == L"staticResource" || r.row.authoredKind == L"themeResource"))
@@ -291,7 +291,7 @@ static HRESULT ApplyKeyChecked_ui(InstanceHandle ih, const std::wstring& prop, c
     const HRESULT hr = ResolveResourceApply(ih, prop, key, theme);
     if (FAILED(hr)) return hr;
     const unsigned int idx = FindPropIndex(ih, prop);
-    const PriorLocalValue now = idx == 0xFFFFFFFF ? PriorLocalValue{} : ReadPriorLocalValue(ih, idx);
+    const PriorLocalValue now = idx == 0xFFFFFFFF ? PriorLocalValue{} : ReadPriorLocalValue(ih, idx, prop);
     return now.had && now.restorable ? hr : HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 }
 

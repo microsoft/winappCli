@@ -247,11 +247,10 @@ If the result has `replacedBinding`, say so: the local value replaced a `{Bindin
 or overrode an `x:Bind`, and restarting the app restores it. This does not edit source. `call` is for advertised protocol methods without a
 curated command; it rejects internal methods and requires `--attach` to inject.
 
-For resource-backed brush edits, pass a fixed color to `set-property`, not
-`{ThemeResource key}` or `{StaticResource key}`. To try a key live, use
-`call Resource.assign` or the inspector's resource editor; to change the reference,
-edit XAML and rebuild. See
-[assign a resource or a binding](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/devtools-advanced.md#assign-a-resource-or-a-binding).
+To assign a resource live, pass `'{ThemeResource key}'` or `'{StaticResource key}'`
+as the value, or the bare key with `--resource theme|static`. A missing key fails
+with `resource-not-found` and writes nothing. `--type` forces a literal write. The
+change is in memory only; edit XAML and rebuild to keep it.
 
 Before a binding edit or restore, follow the guide's
 [binding safety and confirmation workflow](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/devtools-advanced.md#capture-and-restore-a-binding).

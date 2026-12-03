@@ -1958,6 +1958,29 @@ and capture-readiness failures.
 
 ---
 
+### ask
+
+```powershell
+winapp ask "how do I add a jump list?"
+winapp ask "WinUI 3 custom title bar drag regions" --json
+```
+
+Search WinUI samples and Microsoft Learn docs together. Results appear in two sections: **WinUI samples** first, then **Docs**, with each doc's title, link, and a short plain-text excerpt. This is a search, not a generated answer. It returns up to three sample groups (up to three scenario IDs each) and three distinct docs, preferring Windows app, Windows App SDK, and WinUI documentation. Excerpts are limited to 400 characters, so open the link to read the full page.
+
+**Ask about one feature at a time, in a few words.** Name the framework and the feature or API, for example `WinUI 3 app notifications unpackaged`. Learn takes longer to search long questions, so a pasted task description usually times out and returns no docs. Run a separate `ask` for each feature instead.
+
+**Privacy:** every question is sent to the public Microsoft Learn service, even when samples match. Do not include secrets or private project text. Use [`find-ui`](#find-ui) to search samples without sending your question to Learn. No Learn sign-in or separately installed MCP server is required.
+
+The sample search uses the same sources and ranking as a default `find-ui` search; Reactor remains excluded. Fetch a sample's full code with `winapp find-ui --id <id>`. Samples can come from the built-in corpus, the local cache, or a GitHub refresh, as described under [`find-ui`](#find-ui).
+
+Learn search has a five-second timeout. If it fails or the machine is offline, `ask` keeps any sample results and says **Docs unavailable**. Shorten the question, or use `find-ui` for samples alone. If sample data is unavailable, docs can still be returned.
+
+**Options:** `--json` emits one object on stdout with `query`, `corpus` when sample data was loaded, `matches` in the same shape as a `find-ui` search, and `docs` containing `{ title, url, excerpt }`. `docsError` or `samplesError` appears when that source failed; an empty array without its error field means the search completed but found no matches. Invalid arguments return `{"error":"..."}`.
+
+**Exit codes:** `0` when either source returns a match, including partial results with an error for the other source; `1` when neither source returns a match or the arguments are invalid.
+
+---
+
 ### find-ui
 
 > [!NOTE]
@@ -2020,7 +2043,7 @@ winapp find-ui --list
 winapp find-ui "navigation view" --refresh
 ```
 
-**Related:** `find-ui` searches WinUI *samples*; use [`find-api`](#find-api) to search the *API surface* (types, members, enums) a project references, and `winapp ui search` to search a *running app's* UI tree.
+**Related:** use [`ask`](#ask) to combine samples with Learn docs, [`find-api`](#find-api) to search the *API surface* (types, members, enums) a project references, and `winapp ui search` to search a *running app's* UI tree.
 
 ---
 
@@ -2052,8 +2075,8 @@ Running `winapp find-api` with no query at all prints a short usage summary and 
 
 **Scopes.** Every answer comes from exactly one scope, reported as `scope` in `--json` and as a note in text output:
 
-- **`project`** - the project in the current directory (or `--project` / `--project-dir`). Covers the Windows SDK, the Windows App SDK, *and* the project's own NuGet packages. The Windows App SDK metadata is the release the project **references**: if the machine has a newer Windows App Runtime installed, `find-api` warns and leaves it out rather than confirming types the project cannot compile against.
-- **`sdk`** - the machine-wide Windows SDK + Windows App SDK metadata, used automatically when the current directory contains **no project and no solution**. This makes `find-api` usable for exploring APIs before any project exists, and needs no network access. It deliberately does **not** include third-party NuGet packages, so a type from (say) the Community Toolkit will not be found in this scope.
+- **`project`** - the project in the current directory (or `--project` / `--project-dir`). Covers the Windows SDK, the Windows App SDK, *and* the project's own NuGet packages. The Windows App SDK metadata is the release the project **references**: if several Windows App Runtimes are installed, `find-api` uses the one from that release. If none matches, it notes which runtime it skipped and answers from the project's NuGet packages, rather than confirming types the project cannot compile against.
+- **`sdk`** - the machine-wide Windows SDK + Windows App SDK metadata, used automatically when the current directory contains **no project and no solution**. It uses the newest stable Windows App Runtime installed, and an experimental runtime only when no stable one is installed. This makes `find-api` usable for exploring APIs before any project exists, and needs no network access. It deliberately does **not** include third-party NuGet packages, so a type from (say) the Community Toolkit will not be found in this scope.
 
 A query from a directory with no project and no solution is *always* answered by the `sdk` scope - never by whichever project happens to be indexed in the shared cache - so results never depend on unrelated global state. Pass `--project sdk` to select the SDK scope explicitly from inside a project, and `winapp find-api refresh --project sdk` to rebuild it after installing a new Windows SDK.
 
