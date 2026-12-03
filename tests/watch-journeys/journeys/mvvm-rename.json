@@ -1,0 +1,40 @@
+{
+  "id": "mvvm-rename",
+  "title": "CommunityToolkit.Mvvm: rename an [ObservableProperty] field that x:Bind uses, only in C# (row 30)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    { "file": "App/TodoBench.csproj", "op": "replace", "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />", "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <PackageReference Include=\"CommunityToolkit.Mvvm\" Version=\"8.4.0\" />" },
+    { "file": "App/Models.cs", "op": "replace", "find": "public sealed partial class Contact\n", "text": "public sealed partial class GoalVm : CommunityToolkit.Mvvm.ComponentModel.ObservableObject\n{\n    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n    private string goal = \"4 sessions\";\n}\n\npublic sealed partial class Contact\n" },
+    { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "    public ContactsVm Vm { get; } = new();", "text": "    public ContactsVm Vm { get; } = new();\n    public GoalVm Goals { get; } = new();" },
+    { "file": "App/ContactsPage.xaml", "op": "replace", "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />\n            <TextBlock x:Name=\"GoalText\" Text=\"{x:Bind Goals.Goal, Mode=OneWay}\" />" }
+  ],
+  "steps": [
+    {
+      "id": "mv-rename-field", "row": 30, "title": "Rename the field only in C# (goal -> target): the XAML still binds Goal, so the app keeps running",
+      "file": "App/Models.cs", "op": "replace", "find": "    private string goal = \"4 sessions\";", "text": "    private string target = \"4 sessions\";",
+      "expect": { "v1": "waiting", "reason": "ContactsPage\\.xaml\\(\\d+(,\\d+)?\\): CS1061: .*'Goal'", "today": "waiting", "stock": "waiting" },
+      "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "4 sessions" } ],
+      "note": "T1-008: B007 restarted for the rude edit (ENC0020) and the rebuild failed on the x:Bind (WMC1110), so no app was left. v1 is waiting, not error: the XAML names code the C# doesn't have, as when markup is saved before its code"
+    },
+    {
+      "id": "mv-rename-back", "row": 30, "title": "Rename it back: nothing to apply, the app is as it was",
+      "file": "App/Models.cs", "op": "replace", "find": "    private string target = \"4 sessions\";", "text": "    private string goal = \"4 sessions\";",
+      "expect": { "v1": "unchanged", "today": "unchanged", "stock": "unchanged" },
+      "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "4 sessions" } ]
+    },
+    {
+      "id": "mv-remove-attribute", "row": 30, "title": "Remove [ObservableProperty] only in C#: Goal is gone, the XAML still binds it, so the app keeps running",
+      "file": "App/Models.cs", "op": "replace", "find": "    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n", "text": "",
+      "expect": { "v1": "waiting", "reason": "ContactsPage\\.xaml\\(\\d+(,\\d+)?\\): CS1061: .*'Goal'", "today": "waiting", "stock": "waiting" },
+      "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "4 sessions" } ]
+    },
+    {
+      "id": "mv-remove-attribute-and-use", "row": 30, "title": "Then the XAML stops using Goal: the restart names Models.cs, not a temp file a source generator wrote",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"{x:Bind Goals.Goal, Mode=OneWay}\"", "text": "Text=\"no goal\"",
+      "expect": { "v1": "restart", "reason": "^Models\\.cs: ENC\\d+: ", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "no goal" } ]
+    }
+  ]
+}
