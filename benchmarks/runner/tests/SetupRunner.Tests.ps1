@@ -263,7 +263,7 @@ Describe 'setup-runner.ps1 steps' {
         $Check = $false; $script:IsElevated = $true
         Invoke-SandboxStep -GetState { 'Enabled' } -HasWsb { $false } 6>$null
         $script:Steps[-1].Status | Should -Be 'FAILED'
-        $script:Steps[-1].Next | Should -Match '24H2'
+        $script:Steps[-1].Next | Should -Match 'Microsoft Store'
         Invoke-SandboxStep -GetState { 'Disabled' } -HasWsb { $false } -Enable { throw 'The requested operation is not supported.' } 6>$null
         $script:Steps[-1].Status | Should -Be 'FAILED'
         $script:Steps[-1].What | Should -Match 'not supported'

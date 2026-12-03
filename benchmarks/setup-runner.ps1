@@ -613,7 +613,8 @@ function Get-SandboxFeatureState {
 
 function Test-WsbAvailable {
     if (Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue) { return $true }
-    return Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\wsb.exe')
+    # The Store version of Windows Sandbox adds wsb as an app execution alias in the user's WindowsApps folder.
+    return (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\wsb.exe')) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\wsb.exe'))
 }
 
 function Get-SandboxRecord {
@@ -645,7 +646,7 @@ function Invoke-SandboxStep {
         Write-Step OK "$what; $(Get-SandboxHowText)"; return
     }
     if ($state -eq 'EnablePending') { Write-Step DRIFT $what -Next 'Windows Sandbox was turned on, but Windows needs a restart. Restart the box, sign in over Remote Desktop, and rerun setup-runner.ps1.'; $script:NeedsRestart = $true; return }
-    if ($state -eq 'Enabled') { Write-Step FAILED "$what (the feature is on, but wsb isn't found)" -Next 'Windows Sandbox needs Windows 11 24H2 or later for wsb. Check winver on this box.'; return }
+    if ($state -eq 'Enabled') { Write-Step FAILED "$what (the feature is on, but wsb isn't found)" -Next 'wsb comes with the Microsoft Store version of Windows Sandbox. Open Windows Sandbox from Start once and close it, then in Microsoft Store > Library choose Get updates. If wsb is still missing, turn on its entry in Settings > Apps > Advanced app settings > App execution aliases. Then rerun setup-runner.ps1.'; return }
     if ($Check -or -not $script:IsElevated) { Write-Step DRIFT $what -Next "Run setup-runner.ps1 -Box $Box in an administrator window; it turns Windows Sandbox on."; return }
     try { & $Enable } catch { Write-Step FAILED "$what ($($_.Exception.Message))" -Next 'Ask your Dev Box admin whether Windows Sandbox (nested virtualization) is allowed on this box.'; return }
     Save-SandboxRecord 'setup-runner'
