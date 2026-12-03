@@ -602,3 +602,22 @@ Describe 'Checker review status' {
         (Get-ScenarioReviewStatus (Write-Demo $both)).Status | Should -Be 'rejected'
     }
 }
+Describe 'Resolve-HarnessCopilot' {
+    BeforeEach {
+        $root = Join-Path $TestDrive ([guid]::NewGuid())
+        $dir = Join-Path $root 'benchmarks\apps\node_modules\@github\copilot-win32-x64'
+        New-Item -ItemType Directory -Force $dir | Out-Null
+    }
+    It 'returns the apps harness copilot.exe when it is the pinned build' {
+        Set-Content (Join-Path $dir 'copilot.exe') 'x'
+        Resolve-HarnessCopilot -RepoRoot $root -Arch x64 -Version '1.0.96' -ReadBinaryVersion { 'Copilot binary version: 1.0.96' } | Should -Be (Join-Path $dir 'copilot.exe')
+    }
+    It 'refuses when the harness packages are not installed' {
+        { Resolve-HarnessCopilot -RepoRoot $root -Arch x64 -Version '1.0.96' -ReadBinaryVersion { 'Copilot binary version: 1.0.96' } } | Should -Throw '*npm ci in benchmarks\apps*'
+    }
+    It 'refuses another build, including a longer version that starts with the pin' {
+        Set-Content (Join-Path $dir 'copilot.exe') 'x'
+        { Resolve-HarnessCopilot -RepoRoot $root -Arch x64 -Version '1.0.96' -ReadBinaryVersion { 'Copilot binary version: 1.0.118-3' } } | Should -Throw '*not the pinned*'
+        { Resolve-HarnessCopilot -RepoRoot $root -Arch x64 -Version '1.0.9' -ReadBinaryVersion { 'Copilot binary version: 1.0.96' } } | Should -Throw '*not the pinned*'
+    }
+}

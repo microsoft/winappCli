@@ -43,6 +43,7 @@ import {
   evaluateKeyboardTraversal,
   evaluateLoaded,
   evaluateOnlyDialog,
+  evaluateExitedBeforeWindow,
   evaluateNativeAot,
   evaluateReady,
   evaluateSourceChecks,
@@ -4723,6 +4724,10 @@ export async function runUiQualityChecks(appPid: string, cwd: string, log: (msg:
     const onlyDialog = evaluateOnlyDialog(windowList);
     if (onlyDialog) return [onlyDialog];
     if (!hwnd) {
+      let alive = true;
+      try { process.kill(Number(appPid), 0); } catch { alive = false; }
+      const exited = evaluateExitedBeforeWindow(false, alive, 10);
+      if (exited) return [exited];
       return [
         na("Q0", "Accessible names on interactive controls", "Main window not found"),
         na("Q1", "Keyboard navigation (Tab moves focus through controls)", "Main window not found"),

@@ -668,4 +668,13 @@ function Unprotect-BenchState {
     } finally { $rsa.Dispose() }
     return @($bad)
 }
+
+# The Copilot calls the guest makes before the agent: install each plugin, then list the skills. Only agent runs use
+# Copilot; checker validation (solve, break, noop) never starts it, so a Copilot problem can't void a checker result.
+function Get-CopilotPreflightCalls {
+    param([Parameter(Mandatory)][string]$Mode, [string[]]$Plugins, [Parameter(Mandatory)][string]$PluginRoot)
+    if ($Mode -ne 'agent') { return }
+    foreach ($p in @($Plugins | Where-Object { $_ })) { [pscustomobject]@{ Name = "install-$p"; Arguments = @('plugin', 'install', (Join-Path $PluginRoot $p)) } }
+    [pscustomobject]@{ Name = 'skill-list'; Arguments = @('skill', 'list', '--json') }
+}
 Export-ModuleMember -Function *

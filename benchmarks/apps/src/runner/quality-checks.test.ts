@@ -6,6 +6,7 @@ import {
   evaluateKeyboardTraversal,
   evaluateLoaded,
   evaluateOnlyDialog,
+  evaluateExitedBeforeWindow,
   evaluateReady,
   evaluateNativeAot,
   evaluateSourceChecks,
@@ -196,4 +197,15 @@ test("an app that shows only an error dialog fails the launch gate and scores 0"
   assert.equal(evaluateOnlyDialog([{ hwnd: 1, title: "Tasks", className: "WinUIDesktopWin32WindowClass" }, { hwnd: 2, title: "Oops", className: "#32770" }]), undefined);
   assert.equal(evaluateOnlyDialog([{ hwnd: 1, title: "Tasks" }]), undefined);
   assert.equal(evaluateOnlyDialog([]), undefined);
+});
+
+test("an app that exits at startup before showing a window fails the launch gate", () => {
+  const gate = evaluateExitedBeforeWindow(false, false, 10);
+  assert.equal(gate?.id, "L1");
+  assert.equal(gate?.kind, "gate");
+  assert.equal(gate?.status, "fail");
+  assert.equal(computeScoreV2({ builds: true, runs: true, checks: [gate!], requirements: [{ status: "pass" }] }).score, 0);
+  // Still running without a window (slow start, tray app) or a window found: not failed here.
+  assert.equal(evaluateExitedBeforeWindow(false, true, 10), undefined);
+  assert.equal(evaluateExitedBeforeWindow(true, false, 10), undefined);
 });

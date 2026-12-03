@@ -295,6 +295,18 @@ export function evaluateOnlyDialog(windows: any[]): QualityCheck | undefined {
     `Only a dialog window: '${String(titled[0].title).slice(0, 120)}'`);
 }
 
+/**
+ * Launch gate L1, crash at startup: `winapp run` returns as soon as the process starts, so an app whose window fails
+ * to load (for example a missing XAML resource) still reports a process id. When no app window appeared while the
+ * harness waited and the process is gone, the app didn't launch. A process still running without a window is left
+ * to launch level 2, so a slow or tray-only start is never failed here.
+ */
+export function evaluateExitedBeforeWindow(windowFound: boolean, processAlive: boolean, waitedSeconds: number): QualityCheck | undefined {
+  if (windowFound || processAlive) return undefined;
+  return check("L1", "Launch: app window, not only a dialog", "gate", "fail",
+    `The app exited within ${waitedSeconds} seconds of starting, without showing a window`);
+}
+
 /** Launch level 3 ("ready"): the scenario's named element appeared. `na` when the scenario defines none. */
 export function evaluateReady(readyElement: string | undefined, found: boolean): QualityCheck {
   const label = "Launch level 3: main screen element appeared";

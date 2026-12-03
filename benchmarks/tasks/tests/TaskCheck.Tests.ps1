@@ -307,3 +307,17 @@ Describe 'Grader state encryption' {
         Test-Path (Join-Path $dir 'task.json') | Should -BeFalse
     }
 }
+
+Describe 'Get-CopilotPreflightCalls' {
+    It 'installs each plugin and lists skills for an agent run, with no version override' {
+        $calls = @(Get-CopilotPreflightCalls -Mode agent -Plugins 'winapp', 'winui' -PluginRoot 'C:\bench\harness\plugins')
+        $calls.Name | Should -Be @('install-winapp', 'install-winui', 'skill-list')
+        $calls[0].Arguments | Should -Be @('plugin', 'install', 'C:\bench\harness\plugins\winapp')
+        $calls.Arguments | Should -Not -Contain '--prefer-version'
+    }
+    It 'runs no Copilot command for checker validation' {
+        foreach ($mode in 'solve', 'break', 'noop') {
+            @(Get-CopilotPreflightCalls -Mode $mode -Plugins 'winapp' -PluginRoot 'C:\p').Count | Should -Be 0
+        }
+    }
+}

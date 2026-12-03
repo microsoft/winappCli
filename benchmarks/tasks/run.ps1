@@ -39,6 +39,7 @@ $resolve = { param($p) [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $p
 # On a benchmark box, build with the benchmark's own pinned .NET (setup-runner.ps1 installs it); the machine-wide .NET
 # may not satisfy global.json. Elsewhere, use whatever dotnet is on PATH.
 Import-Module (Join-Path $PSScriptRoot '..\runner\lib\DevBox.psm1') -Function Get-BenchDotnet, Use-BenchDotnet -Force
+Import-Module (Join-Path $PSScriptRoot '..\runner\lib\BoxProbe.psm1') -Function Get-PinnedCopilotVersion -Force
 $benchHome = $env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench'
 $benchDotnet = Get-BenchDotnet -StateDir $benchHome
 if ($benchDotnet.sdks) { Use-BenchDotnet -Root $benchDotnet.root }
@@ -144,19 +145,17 @@ if (@($running).Count) { throw "A Windows Sandbox is already running ($(@($runni
 # --- Tools cache: Copilot CLI build, winapp, SDK tools, harness apps ----------------------------
 $cache = Join-Path $env:LOCALAPPDATA 'winapp-task-bench\tools'
 New-Item -ItemType Directory -Force $cache | Out-Null
-$copilotExe = (Get-Command copilot -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-$pinned = if ($CopilotVersion) { $CopilotVersion } elseif ($config.copilotVersion) { $config.copilotVersion } else {
-    ((& $copilotExe --version 2>&1 | Out-String) -match '(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)') | Out-Null; $Matches[1].TrimEnd('.')
-}
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$pinned = if ($CopilotVersion) { $CopilotVersion } elseif ($config.copilotVersion) { $config.copilotVersion } else { Get-PinnedCopilotVersion -RepoRoot $repoRoot }
 $arch = Get-HostArchitecture
-$pkgSource = Join-Path $env:LOCALAPPDATA "copilot\pkg\win32-$arch\$pinned"
-if (-not (Test-Path $pkgSource)) { throw "Copilot CLI build $pinned is not on this machine ($pkgSource). Run 'copilot --prefer-version $pinned --version' once, or pass -CopilotVersion." }
-$copilotCache = Join-Path $cache 'copilot'
-$pkgCache = Join-Path $copilotCache "pkg\win32-$arch\$pinned"
-if (-not (Test-Path "$pkgCache\.extraction-complete")) {
-    robocopy $pkgSource $pkgCache /E /XF 'inuse.*.lock' /NFL /NDL /NJH /NJS /NP | Out-Null
+# The sandbox runs the apps harness's pinned copilot.exe, never whatever 'copilot' is on PATH (a launcher or an editor's
+# shim there printed "GitHub Copilot CLI was not found" inside the sandbox). Checker validation doesn't run Copilot.
+$copilotCache = Join-Path $cache "copilot-$pinned"
+New-Item -ItemType Directory -Force $copilotCache | Out-Null
+if (-not $Validate) {
+    $copilotExe = Resolve-HarnessCopilot -RepoRoot $repoRoot -Arch $arch -Version $pinned
+    Copy-Item $copilotExe (Join-Path $copilotCache 'copilot.exe') -Force
 }
-Copy-Item $copilotExe (Join-Path $copilotCache 'copilot.exe') -Force
 
 $winappDir = if ($Winapp -eq 'release') {
     $rel = Join-Path $cache "winapp-$($config.winapp.release)"

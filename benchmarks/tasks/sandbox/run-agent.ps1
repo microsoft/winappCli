@@ -52,18 +52,13 @@ try {
     $env:WINAPP_CLI_UPDATE_CHECK = '0'
     $env:NO_COLOR = '1'
 
-    # --- Copilot CLI: the launcher plus the pinned build, so --prefer-version resolves offline.
-    $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
-    $pkg = "$env:LOCALAPPDATA\copilot\pkg\win32-$arch"
-    New-Item -ItemType Directory -Force $pkg | Out-Null
-    robocopy "$harness\copilot\pkg\win32-$arch" $pkg /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    # --- Copilot CLI: the pinned, self-contained build. Auto-update off, so it never hands off to another version.
     $copilotHome = 'C:\bench-home\copilot'
     New-Item -ItemType Directory -Force $copilotHome | Out-Null
     Set-Content "$copilotHome\config.json" '{"autoUpdate": false}'
     $env:COPILOT_HOME = $copilotHome
     $env:COPILOT_AUTO_UPDATE = 'false'
     $copilot = "$harness\copilot\copilot.exe"
-    $prefix = @('--prefer-version', $run.copilotVersion)
 
     # --- Workspace and task setup.
     $result.phase = 'setup'
@@ -94,13 +89,12 @@ try {
 
     # --- Plugins and preflight.
     $result.phase = 'preflight'
-    foreach ($p in @($run.plugins)) {
-        $r = Invoke-Timed -File $copilot -Arguments ($prefix + @('plugin', 'install', "$harness\plugins\$p")) -WorkingDirectory $ws -Name "install-$p" -TimeoutSeconds 180
-        if ($r.ExitCode -ne 0) { throw "plugin install '$p' exited $($r.ExitCode): $(Get-Content -Raw "$out\install-$p.err")" }
+    $calls = @(Get-CopilotPreflightCalls -Mode $run.mode -Plugins @($run.plugins) -PluginRoot "$harness\plugins")
+    foreach ($call in $calls) {
+        $r = Invoke-Timed -File $copilot -Arguments $call.Arguments -WorkingDirectory $ws -Name $call.Name -TimeoutSeconds 180
+        if ($r.ExitCode -ne 0) { throw "$($call.Name) exited $($r.ExitCode): $(Get-Content -Raw "$out\$($call.Name).err" -ErrorAction SilentlyContinue)" }
     }
-    $r = Invoke-Timed -File $copilot -Arguments ($prefix + @('skill', 'list', '--json')) -WorkingDirectory $ws -Name 'skill-list' -TimeoutSeconds 180
-    if ($r.ExitCode -ne 0) { throw "skill list exited $($r.ExitCode)" }
-    $result.preflight = 'listed'
+    $result.preflight = $calls.Count ? 'listed' : 'skipped'
 
     # --- The agent (or, for checker validation, the reference solution or nothing).
     $result.phase = 'agent'
@@ -120,7 +114,7 @@ try {
                 '--allow-all', '--no-ask-user', '--disable-builtin-mcps', '--no-custom-instructions')
             if ($run.agent) { $agentArgs += @('--agent', $run.agent) }
             if ($run.reasoningEffort) { $agentArgs += @('--reasoning-effort', $run.reasoningEffort) }
-            $r = Invoke-Timed -File $copilot -Arguments ($prefix + $agentArgs) -WorkingDirectory $ws -Name 'agent' -TimeoutSeconds ($run.timeoutMinutes * 60)
+            $r = Invoke-Timed -File $copilot -Arguments $agentArgs -WorkingDirectory $ws -Name 'agent' -TimeoutSeconds ($run.timeoutMinutes * 60)
         }
         { $_ -in 'solve', 'break' } {
             $pw = "C:\Program Files\PowerShell\7\pwsh.exe"

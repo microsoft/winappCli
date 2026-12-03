@@ -616,6 +616,18 @@ function Get-HostArchitecture {
     }
 }
 
-Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
+# The Copilot CLI the sandbox runs: the apps harness's pinned, self-contained copilot.exe (the same binary the apps track
+# uses), so nothing depends on which 'copilot' is on PATH. Throws when it is missing or isn't the pinned build.
+function Resolve-HarnessCopilot {
+    param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][string]$Arch, [Parameter(Mandatory)][string]$Version,
+        [scriptblock]$ReadBinaryVersion = { param($exe) & $exe --binary-version 2>&1 | Out-String })
+    $exe = Join-Path $RepoRoot "benchmarks\apps\node_modules\@github\copilot-win32-$Arch\copilot.exe"
+    if (-not (Test-Path -LiteralPath $exe)) { throw "The pinned Copilot CLI $Version isn't installed ($exe is missing). Run npm ci in benchmarks\apps." }
+    $binary = ((& $ReadBinaryVersion $exe) -replace '\s+', ' ').Trim()
+    if ($binary -notmatch "\b$([regex]::Escape($Version))(?![\w.-])") { throw "$exe reports '$binary', not the pinned Copilot CLI $Version. Run npm ci in benchmarks\apps." }
+    return $exe
+}
+
+Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
 Get-UnsafeActions, Remove-SecretFromFiles, ConvertTo-TrialResult, Get-StatusScore, Get-RunGroupRow, Select-EffectiveRuns, Get-SkillActivation, Get-SkillActivationVerdict, Write-TaskSummary, Format-Rate, Get-AdminApprovalLine, Get-WinappCliNote, Get-TaskPrompt, Test-StoppedForAdmin, Test-AskedForApproval,
 Get-RunInput, Get-PromptAnswerTerms, Get-SanityCheckTasks

@@ -144,11 +144,14 @@ try {
     $t = Invoke-Wsb @('exec', '--id', $sandboxId, '-r', 'System', '-c', "$ps C:\probe\scripts\installer-trust.ps1", '--raw') 300
     if ($t.TimedOut) { Save-Result @{ harnessError = 'trusting package signers timed out'; attempts = @() }; exit 0 }
     Write-Log 'installing and launching (user)'
-    $g = Invoke-Wsb @('exec', '--id', $sandboxId, '-r', 'ExistingLogin', '-c', "$ps C:\probe\scripts\installer-guest.ps1", '--raw') ([Math]::Max(120, ($TimeoutMinutes - 3) * 60))
-    foreach ($f in 'guest.log', 'trust.json') { if (Test-Path "$stage\out\$f") { Copy-Item "$stage\out\$f" (Join-Path $OutDir "installer-$f") -Force } }
+    # The console output is kept so a guest failure is reported with its own error, not only an exit code.
+    $g = Invoke-Wsb @('exec', '--id', $sandboxId, '-r', 'ExistingLogin', '-c', "cmd /c $ps C:\probe\scripts\installer-guest.ps1 > C:\probe\out\guest-console.txt 2>&1", '--raw') ([Math]::Max(120, ($TimeoutMinutes - 3) * 60))
+    foreach ($f in 'guest.log', 'trust.json', 'guest-console.txt') { if (Test-Path "$stage\out\$f") { Copy-Item "$stage\out\$f" (Join-Path $OutDir "installer-$f") -Force } }
     Get-ChildItem "$stage\out" -Filter 'msi-*.log' -ErrorAction SilentlyContinue | Copy-Item -Destination $OutDir -Force
     if (-not (Test-Path "$stage\out\result.json")) {
-        $why = if ($g.TimedOut) { 'the install probe timed out' } else { "the install probe wrote no result (exit $($g.GuestExit)): $($g.Text.Trim())" }
+        $console = ''
+        if (Test-Path "$stage\out\guest-console.txt") { $console = ((Get-Content "$stage\out\guest-console.txt" -Tail 15) -join ' ') -replace '\s+', ' ' }
+        $why = if ($g.TimedOut) { 'the install probe timed out' } else { "the install probe wrote no result (exit $($g.GuestExit)): $($console.Trim())" }
         Save-Result @{ harnessError = $why; attempts = @() }; exit 0
     }
     $res = Get-Content -Raw "$stage\out\result.json" | ConvertFrom-Json
