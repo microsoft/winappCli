@@ -36,6 +36,12 @@ function Split-List([string[]]$Value) { if (-not $Value) { return @() } return @
 
 $config = Get-Content -Raw (Join-Path $PSScriptRoot 'config.json') | ConvertFrom-Json
 $resolve = { param($p) [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $p)) }
+# On a benchmark box, build with the benchmark's own pinned .NET (setup-runner.ps1 installs it); the machine-wide .NET
+# may not satisfy global.json. Elsewhere, use whatever dotnet is on PATH.
+Import-Module (Join-Path $PSScriptRoot '..\runner\lib\DevBox.psm1') -Function Get-BenchDotnet, Use-BenchDotnet -Force
+$benchHome = $env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench'
+$benchDotnet = Get-BenchDotnet -StateDir $benchHome
+if ($benchDotnet.sdks) { Use-BenchDotnet -Root $benchDotnet.root }
 $pluginPaths = [ordered]@{
     winapp = if ($WinAppPlugin) { (Resolve-Path $WinAppPlugin).Path } else { & $resolve $config.plugins.winapp }
     winui  = if ($WinUIPlugin) { (Resolve-Path $WinUIPlugin).Path } else { & $resolve $config.plugins.winui }
@@ -168,13 +174,21 @@ $winappStage = Join-Path $cache 'winapp-current'
 robocopy $winappDir $winappStage /MIR /XF *.pdb /NFL /NDL /NJH /NJS /NP | Out-Null
 $winappVersion = (& (Join-Path $winappStage 'winapp.exe') --version 2>$null | Select-Object -Last 1)
 
+# The Windows SDK Build Tools the checkers use: the version runner-profile.json pins (setup-runner.ps1 puts it in the NuGet
+# cache), else the newest one there. The copy is redone whenever the version changes.
 $sdkCache = Join-Path $cache 'sdk'
-if (-not (Test-Path "$sdkCache\makeappx.exe")) {
-    $nugetRoot = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
-    $bt = Get-ChildItem (Join-Path $nugetRoot 'microsoft.windows.sdk.buildtools') -Directory -ErrorAction SilentlyContinue |
-        ForEach-Object { Get-ChildItem "$($_.FullName)\bin\*\$arch\makeappx.exe" -ErrorAction SilentlyContinue } | Sort-Object FullName -Descending | Select-Object -First 1
-    if (-not $bt) { throw 'Microsoft.Windows.SDK.BuildTools is not in the NuGet cache. Run any winapp packaging command once on this machine.' }
+$btPin = (Get-Content -Raw (Join-Path $PSScriptRoot '..\runner-profile.json') | ConvertFrom-Json).pins.PSObject.Properties['windowsSdkBuildTools']?.Value
+$nugetRoot = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
+$btDirs = @(Get-ChildItem (Join-Path $nugetRoot 'microsoft.windows.sdk.buildtools') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+(\.\d+){1,3}$' } | Sort-Object { [version]$_.Name } -Descending)
+$btDir = @($btPin ? @($btDirs | Where-Object Name -eq $btPin) : $btDirs) | Select-Object -First 1
+if (-not $btDir) { throw "Microsoft.Windows.SDK.BuildTools $btPin is not in the NuGet cache. Run benchmarks\setup-runner.ps1 on this machine (it downloads the pinned version), or run any winapp packaging command once." }
+$bt = Get-ChildItem "$($btDir.FullName)\bin\*\$arch\makeappx.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+if (-not $bt) { throw "Microsoft.Windows.SDK.BuildTools $($btDir.Name) has no $arch makeappx.exe." }
+$btMarker = Join-Path $sdkCache 'buildtools-version.txt'
+if (-not (Test-Path "$sdkCache\makeappx.exe") -or ((Get-Content $btMarker -ErrorAction SilentlyContinue) -ne $btDir.Name)) {
+    if (Test-Path $sdkCache) { Remove-Item $sdkCache -Recurse -Force }
     robocopy $bt.DirectoryName $sdkCache /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    Set-Content $btMarker $btDir.Name
 }
 foreach ($app in 'SimpleApp', 'OrderCalculator') {
     $dest = Join-Path $cache "apps\$app"

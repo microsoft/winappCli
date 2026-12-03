@@ -259,6 +259,33 @@ Describe 'setup-runner.ps1 steps' {
         $script:Steps[-1].What | Should -Match 'turned on by setup-runner.ps1'
     }
 
+    It 'puts the pinned Windows SDK Build Tools in the NuGet cache, and fails when a newer one would win' {
+        $Check = $false
+        $profile = [pscustomobject]@{ pins = [pscustomobject]@{ windowsSdkBuildTools = '10.0.28000.2957' } }
+        $script:bt = @()
+        Invoke-BuildToolsStep -RunnerProfile $profile -GetVersions { $script:bt } -Install { param($v) $script:bt = @($v) } 6>$null
+        $script:Steps[-1].Status | Should -Be 'CHANGED'
+        Invoke-BuildToolsStep -RunnerProfile $profile -GetVersions { @('10.0.28000.2957', '10.0.26100.4188') } -Install { throw 'not needed' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'OK'
+        Invoke-BuildToolsStep -RunnerProfile $profile -GetVersions { @('10.0.28100.1', '10.0.28000.2957') } -Install { throw 'not needed' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'FAILED'
+        $script:Steps[-1].What | Should -Match 'found newer: 10\.0\.28100\.1'
+        $Check = $true
+        Invoke-BuildToolsStep -RunnerProfile $profile -GetVersions { @() } -Install { throw 'never in -Check' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'DRIFT'
+    }
+
+    It 'checks the Windows Sandbox app version against the pin, and fails a mismatch or a missing app' {
+        $profile = [pscustomobject]@{ pins = [pscustomobject]@{ windowsSandbox = '0.8.114.0' } }
+        Invoke-SandboxVersionStep -RunnerProfile $profile -GetVersion { '0.8.114.0' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'OK'
+        Invoke-SandboxVersionStep -RunnerProfile $profile -GetVersion { '0.9.2.0' } 6>$null
+        $script:Steps[-1].Status | Should -Be 'FAILED'
+        $script:Steps[-1].What | Should -Match 'found 0\.9\.2\.0'
+        Invoke-SandboxVersionStep -RunnerProfile $profile -GetVersion { $null } 6>$null
+        $script:Steps[-1].What | Should -Match 'not installed'
+    }
+
     It 'reports a box where Windows Sandbox is on but wsb is missing, or where turning it on is refused' {
         $Check = $false; $script:IsElevated = $true
         Invoke-SandboxStep -GetState { 'Enabled' } -HasWsb { $false } 6>$null

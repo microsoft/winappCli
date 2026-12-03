@@ -636,6 +636,22 @@ function Get-SandboxHowText {
     return 'already on before setup ran (by hand or by the Dev Box image)'
 }
 
+function Get-SandboxAppVersion {
+    $p = Get-AppxPackage -Name 'MicrosoftWindows.WindowsSandbox' -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1
+    return $p ? [string]$p.Version : $null
+}
+
+function Invoke-SandboxVersionStep {
+    # The Store updates Windows Sandbox by itself; a release run needs the version runner-profile.json pins.
+    param($RunnerProfile, [scriptblock]$GetVersion = { Get-SandboxAppVersion })
+    $pin = Get-Prop (Get-Prop $RunnerProfile 'pins') 'windowsSandbox'
+    if (-not $pin) { return }
+    $found = & $GetVersion
+    if ($found -eq $pin) { Write-Step OK "Windows Sandbox app $pin (pinned)"; return }
+    Write-Step FAILED "Windows Sandbox app $pin (pinned; found $(if ($found) { $found } else { 'not installed' }))" `
+        -Next 'Release runs refuse this box until the versions match. If the Store updated Windows Sandbox on every box, update pins.windowsSandbox in runner-profile.json in a pull request; dev runs only warn.'
+}
+
 function Invoke-SandboxStep {
     param([scriptblock]$GetState = { Get-SandboxFeatureState }, [scriptblock]$HasWsb = { Test-WsbAvailable },
         [scriptblock]$Enable = { Enable-WindowsOptionalFeature -Online -FeatureName 'Containers-DisposableClientVM' -All -NoRestart -ErrorAction Stop | Out-Null })
@@ -646,7 +662,7 @@ function Invoke-SandboxStep {
         Write-Step OK "$what; $(Get-SandboxHowText)"; return
     }
     if ($state -eq 'EnablePending') { Write-Step DRIFT $what -Next 'Windows Sandbox was turned on, but Windows needs a restart. Restart the box, sign in over Remote Desktop, and rerun setup-runner.ps1.'; $script:NeedsRestart = $true; return }
-    if ($state -eq 'Enabled') { Write-Step FAILED "$what (the feature is on, but wsb isn't found)" -Next 'wsb comes with the Microsoft Store version of Windows Sandbox. Open Windows Sandbox from Start once and close it, then in Microsoft Store > Library choose Get updates. If wsb is still missing, turn on its entry in Settings > Apps > Advanced app settings > App execution aliases. Then rerun setup-runner.ps1.'; return }
+    if ($state -eq 'Enabled') { Write-Step FAILED "$what (the feature is on, but wsb isn't found)" -Next 'wsb comes with the Microsoft Store version of Windows Sandbox. Open Windows Sandbox from Start once and close it, then in Microsoft Store > Library choose Get updates (it can fail at first and succeed on its own later). Turn on wsb in Settings > Apps > Advanced app settings > App execution aliases. Then open a NEW PowerShell window, check that wsb list --raw works, and rerun setup-runner.ps1 from there.'; return }
     if ($Check -or -not $script:IsElevated) { Write-Step DRIFT $what -Next "Run setup-runner.ps1 -Box $Box in an administrator window; it turns Windows Sandbox on."; return }
     try { & $Enable } catch { Write-Step FAILED "$what ($($_.Exception.Message))" -Next 'Ask your Dev Box admin whether Windows Sandbox (nested virtualization) is allowed on this box.'; return }
     Save-SandboxRecord 'setup-runner'
@@ -754,6 +770,48 @@ function Get-ToolWingetId {
     if ($Pin -and $Pin.wingetId) { return $Pin.wingetId }
     if ($Key -eq 'dotnetSdk' -and $Pin) { return 'Microsoft.DotNet.SDK.' + $Pin.version.Split('.')[0] }
     return $script:ToolCatalog[$Key].WingetId
+}
+
+function Get-BuildToolsVersions {
+    $root = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
+    @(Get-ChildItem (Join-Path $root 'microsoft.windows.sdk.buildtools') -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^\d+(\.\d+){1,3}$' } | Sort-Object { [version]$_.Name } -Descending | ForEach-Object Name)
+}
+
+function Install-BuildToolsPackage([string]$Version) {
+    # A throwaway project that only downloads the package, so NuGet puts it in the cache the normal way.
+    $dir = Join-Path $env:TEMP "winapp-bench-buildtools-$PID"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    try {
+        "<Project Sdk=`"Microsoft.NET.Sdk`"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><PackageDownload Include=`"Microsoft.Windows.SDK.BuildTools`" Version=`"[$Version]`" /></ItemGroup></Project>" |
+            Set-Content (Join-Path $dir 'fetch.csproj') -Encoding utf8NoBOM
+        $dotnet = Join-Path $StateDir 'dotnet\dotnet.exe'
+        if (-not (Test-Path -LiteralPath $dotnet)) { $dotnet = 'dotnet' }
+        & $dotnet restore (Join-Path $dir 'fetch.csproj') --nologo -v q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "dotnet restore of Microsoft.Windows.SDK.BuildTools $Version failed (exit $LASTEXITCODE)" }
+    } finally { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Invoke-BuildToolsStep {
+    <#
+      The Windows SDK Build Tools (makeappx, signtool, makepri) that winapp and the tasks harness use: the newest version in the
+      NuGet cache. Without a pin, winapp downloads whatever is latest the first time a packaging command runs, so boxes drift.
+    #>
+    param($RunnerProfile, [scriptblock]$GetVersions = { Get-BuildToolsVersions }, [scriptblock]$Install = { param($v) Install-BuildToolsPackage $v })
+    $pin = Get-Prop (Get-Prop $RunnerProfile 'pins') 'windowsSdkBuildTools'
+    if (-not $pin) { return }
+    $what = "Windows SDK Build Tools $pin in the NuGet cache, and no newer version"
+    $newer = { @(& $GetVersions | Where-Object { [version]$_ -gt [version]$pin }) }
+    $found = @(& $GetVersions)
+    if ($found -and $found[0] -eq $pin) { Write-Step OK $what; return }
+    if (@(& $newer).Count) {
+        Write-Step FAILED "$what (found newer: $((& $newer) -join ', '))" -Next "winapp would use the newer one. Delete those folders under %USERPROFILE%\.nuget\packages\microsoft.windows.sdk.buildtools, or update pins.windowsSdkBuildTools in a pull request, then rerun setup."
+        return
+    }
+    if ($Check) { Write-Step DRIFT $what -Next "Run setup-runner.ps1 -Box $Box without -Check; it downloads them."; return }
+    try { & $Install $pin } catch { Write-Step FAILED "$what ($($_.Exception.Message))" -Next 'Check that this box can reach nuget.org, then rerun setup.'; return }
+    $after = @(& $GetVersions)
+    if ($after -and $after[0] -eq $pin) { Write-Step CHANGED $what } else { Write-Step FAILED "$what (still $(if ($after) { $after[0] } else { 'missing' }) after downloading)" -Next 'Rerun setup and read the error above.' }
 }
 
 function Invoke-DotnetStep {
@@ -1020,8 +1078,10 @@ function Invoke-SetupRunner {
             -Description 'winapp benchmark: restart run.ps1 if its process exits; write heartbeat.json.')
 
     Invoke-SandboxStep
+    if ($script:Steps[-1].Status -eq 'OK') { Invoke-SandboxVersionStep -RunnerProfile $runnerProfile }
     Invoke-WindowsUpdateSteps
     Invoke-DotnetStep -RunnerProfile $runnerProfile
+    Invoke-BuildToolsStep -RunnerProfile $runnerProfile
     Invoke-PinSteps -RunnerProfile $runnerProfile
     if (Test-Path -LiteralPath $StateDir) { Invoke-BoxJsonStep -Identity $identity -RunnerProfile $runnerProfile }
     else { Write-Step SKIPPED 'box.json (state folder does not exist yet)' }

@@ -62,6 +62,20 @@ function Get-PinnedCopilotVersion {
     return $lock['packages']['node_modules/@github/copilot']['version']
 }
 
+function Get-WindowsSandboxVersion {
+    # The Microsoft Store Windows Sandbox app, which provides wsb. $null when it isn't installed for this user.
+    $p = Get-AppxPackage -Name 'MicrosoftWindows.WindowsSandbox' -ErrorAction SilentlyContinue | Sort-Object Version -Descending | Select-Object -First 1
+    return $p ? [string]$p.Version : $null
+}
+
+function Get-BuildToolsVersion {
+    # The newest Microsoft.Windows.SDK.BuildTools in the NuGet cache: the one winapp and the tasks harness use.
+    $root = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
+    $dirs = @(Get-ChildItem (Join-Path $root 'microsoft.windows.sdk.buildtools') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+(\.\d+){1,3}$' })
+    if (-not $dirs) { return $null }
+    return ($dirs | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
+}
+
 function Get-Fingerprint {
     <#
       Every version a trial depends on, and a hash over them. run.ps1 computes it at preflight and again before
@@ -101,6 +115,8 @@ function Get-Fingerprint {
         # Apps choose their Windows App SDK version when the agent creates them, so it is recorded per app,
         # not pinned per run.
         windowsAppSdk = $null
+        windowsSandbox = Get-WindowsSandboxVersion
+        windowsSdkBuildTools = Get-BuildToolsVersion
     }
     if ($ManagedPolicy) { $fp.managedPolicy = [ordered]@{ idleLockMinutes = $ManagedPolicy.idleLockMinutes; updatePauseBlocked = [bool]$ManagedPolicy.updatePauseBlocked } }
     $copy = [ordered]@{}; foreach ($k in $fp.Keys) { if ($k -ne 'hash') { $copy[$k] = $fp[$k] } }
@@ -348,5 +364,5 @@ function Test-PinnedCopilot {
     $running = & $read '--version'
     return [pscustomobject]@{ Ok = ($binary -match $pin -and $running -match $pin); Binary = $binary; BinaryBefore = $before; Running = $running; Repaired = $repaired }
 }
-Export-ModuleMember -Function Test-SessionLocked, Resolve-DesktopState, Test-PinnedCopilot, Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
+Export-ModuleMember -Function Test-SessionLocked, Resolve-DesktopState, Test-PinnedCopilot, Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-WindowsSandboxVersion, Get-BuildToolsVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
 Get-FreeDiskGb, Get-LeftoverBenchmarkProcesses, Test-ModelAnswers

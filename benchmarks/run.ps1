@@ -286,15 +286,15 @@ foreach ($line in @($managedPolicy ? @(
             ($managedPolicy.updatePauseBlocked ? 'A policy blocks pausing Windows Update, so an update may restart the box mid-run; the run resumes after sign-in.' : $null)) : @()) | Where-Object { $_ }) { $warnings.Add($line) }
 $fingerprint = if ($Runner) {
     $fp = [ordered]@{ hash = $null; winappCommit = $commit; winappVersion = 'test'; plugins = [ordered]@{ winapp = $commit; winui = $commit }; skillsHash = (Get-SkillsHash -RepoRoot $productRoot)
-        copilotCli = $copilotVersion; harness = $harnessCommit; os = $details.osBuild; dotnetSdk = $null; msbuild = $null; windowsAppSdk = $null }
+        copilotCli = $copilotVersion; harness = $harnessCommit; os = $details.osBuild; dotnetSdk = $null; msbuild = $null; windowsAppSdk = $null; windowsSandbox = (Get-WindowsSandboxVersion); windowsSdkBuildTools = (Get-BuildToolsVersion) }
     $fp.hash = Get-Sha256Text (($fp.GetEnumerator() | Where-Object Key -ne 'hash' | ForEach-Object { "$($_.Key)=$($_.Value | ConvertTo-Json -Compress)" }) -join "`n"); $fp
 } else { Get-Fingerprint -RepoRoot $repo -ProductRoot $productRoot -ProductCommit $commit -WinappExe $winappExe -ManagedPolicy $managedPolicy }
 if ($productTag -and $fingerprint.winappVersion -notmatch "^$([regex]::Escape($Release.TrimStart('v')))(\+|$)") {
     & $refuse "winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be the one published for that release."
 }
-foreach ($pin in @('copilotCli')) {
+foreach ($pin in @('copilotCli', 'windowsSandbox', 'windowsSdkBuildTools')) {
     $want = $runnerProfile.pins.$pin
-    if ($want -and $fingerprint.$pin -ne $want) { & $refuse "$pin is $($fingerprint.$pin); runner-profile.json pins $want." }
+    if ($want -and $fingerprint.$pin -ne $want) { & $refuse "$pin is $($fingerprint.$pin ?? 'not installed'); runner-profile.json pins $want. Rerun setup-runner.ps1, which says how to fix it." }
 }
 
 Add-PhaseTime 'setup'

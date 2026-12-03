@@ -129,6 +129,8 @@
         "dotnetSdks": { "description": "Every .NET SDK the trial could use (dotnet --list-sdks).", "type": "array", "items": { "type": "string" } },
         "msbuild": { "type": ["string", "null"] },
         "windowsAppSdk": { "type": ["string", "null"] },
+        "windowsSdkBuildTools": { "description": "Newest Microsoft.Windows.SDK.BuildTools version in the NuGet cache (makeappx, signtool, makepri); null when none.", "type": ["string", "null"] },
+        "windowsSandbox": { "description": "Version of the Microsoft Store Windows Sandbox app (wsb); null when it isn't installed.", "type": ["string", "null"] },
         "managedPolicy": {
           "description": "Corporate policies on the box that limit an unattended run, recorded and never changed: the idle screen lock (minutes; null for none) and whether a policy blocks pausing Windows Update.",
           "type": "object", "additionalProperties": false, "required": ["idleLockMinutes", "updatePauseBlocked"],
