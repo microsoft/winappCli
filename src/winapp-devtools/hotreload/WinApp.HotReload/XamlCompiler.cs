@@ -179,9 +179,11 @@ internal sealed class XamlCompiler : IDisposable
         {
             return StateRemoved;
         }
-        return ReadBuildId(Path.Combine(state, "build.txt")) == _buildId ? null
-            : "another build replaced the XAML hot reload state the running app was built with (a build with EnableXamlHotReloadCodegen, or a second winapp); press Ctrl+R to restart from it";
+        return ReadBuildId(Path.Combine(state, "build.txt")) == _buildId ? null : StateReplacedByBuild;
     }
+
+    public const string StateReplacedByBuild =
+        "another build replaced the XAML hot reload state the running app was built with (a build with EnableXamlHotReloadCodegen, or a second winapp); press Ctrl+R to restart from it";
 
     /// <summary>From the app's compiler references: the package with Microsoft.WinUI.dll ships its XAML compiler in tools\net472.</summary>
     private static string? FindCompiler(IEnumerable<string> compilerArguments) =>

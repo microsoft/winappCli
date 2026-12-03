@@ -1,0 +1,42 @@
+{
+  "id": "failed-check",
+  "title": "A restart whose build check fails leaves the XAML hot reload state alone (row 9)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "steps": [
+    {
+      "id": "fc-add-field", "row": 9, "title": "Add a static field and read it from the page's code: applied",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "public sealed partial class Contact\n", "text": "public static class Counter\n{\n    public static int Count;\n}\n\npublic sealed partial class Contact\n" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        CountText.Text = $\"clicks {_clicks}\";", "text": "        int seen = Counter.Count;\n        CountText.Text = $\"clicks {_clicks}\";" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts" } ]
+    },
+    {
+      "id": "fc-check-fails", "row": 9, "title": "Change the field's type in Models.cs only (a restart), while the page's code still reads an int: the build check fails, the app keeps running",
+      "file": "App/Models.cs", "op": "replace", "find": "    public static int Count;", "text": "    public static string Count = \"\";",
+      "expect": { "v1": "error", "reason": "ContactsPage\\.xaml\\.cs\\(\\d+,\\d+\\): error CS0029", "today": "error", "stock": "error" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts" } ]
+    },
+    {
+      "id": "fc-fixed-and-xaml", "row": 9, "title": "Then the field is put back and the page's XAML changes in the same save: the XAML applies",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "    public static string Count = \"\";", "text": "    public static int Count;" },
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\"", "text": "Text=\"After the check\"" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "After the check" } ],
+      "note": "RW-019: the failed check build had rewritten obj\\...\\XamlHotReload, so this save said \"another build replaced the XAML hot reload state ... press Ctrl+R\". Stock WinUI: XAML changes need a restart by design"
+    },
+    {
+      "id": "fc-save-during-check", "row": 9, "title": "A restart (a class made internal), and the page's XAML saved while its build check runs: one restart with both",
+      "file": "App/Models.cs", "op": "replace", "find": "public static class Counter", "text": "internal static class Counter",
+      "duringCheck": [ { "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"After the check\"", "text": "Text=\"During the check\"" } ],
+      "expect": { "v1": "restart", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "During the check" } ],
+      "note": "RW-019: the passing check build rewrote obj\\...\\XamlHotReload, so the save made during it said \"another build replaced ...\" and the restart was dropped: the app kept the old code and the old XAML"
+    }
+  ]
+}

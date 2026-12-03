@@ -109,9 +109,17 @@ internal sealed class WatchLoop : IDisposable
                 batch.AddRange(retry.Where(f => !batch.Contains(f, StringComparer.OrdinalIgnoreCase)));
                 var clock = Stopwatch.StartNew();
                 SaveResult result;
+                SaveResult? restart = null;
                 while (true)
                 {
                     result = await HandleAsync(save, batch, cancellationToken).ConfigureAwait(false);
+                    // The build check of the restart this batch already needs rewrote the XAML state in obj: a XAML file saved
+                    // while it ran restarts with the rest (checked again, with every file of the batch).
+                    if (restart is not null && result is { Outcome: Outcome.NotApplied, Detail: { } detail } && detail.EndsWith(XamlCompiler.StateReplacedByBuild, StringComparison.Ordinal))
+                    {
+                        result = await save.RestartAsync(restart.Detail!, cancellationToken).ConfigureAwait(false);
+                    }
+                    restart = result.Outcome == Outcome.Restart ? result : restart;
                     if (result.Outcome is not (Outcome.Error or Outcome.Waiting or Outcome.Restart) ||
                         !await MoreChangesAsync(batch, result.Outcome == Outcome.Restart ? QuietBeforeRestart : QuietBeforeFailure, cancellationToken).ConfigureAwait(false))
                     {

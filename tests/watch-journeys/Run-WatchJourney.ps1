@@ -314,6 +314,8 @@ function Invoke-Journey([string]$Name) {
                 if ($step.designTimeBuild -eq 'afterBuild' -and -not $designTime -and ($lines -match '^✅ Built ')) { $designTime = Invoke-DesignTimeBuild -Background }
                 # A key step's edits are saved once its rebuild has built: after the XAML compiler read the files, before the app is back.
                 if ($step.op -eq 'key' -and $step.edits -and -not $edited -and ($lines -match '^✅ Built ')) { Invoke-JourneyEdit -Root $src -Step $step; $edited = $true }
+                # A step's "duringCheck" edits are saved while a restart's build check runs, as a developer saving again would.
+                if ($step.duringCheck -and -not $edited -and ($lines -match '^\[watch\] checking')) { Invoke-JourneyEdit -Root $src -Step @{ edits = $step.duringCheck }; $edited = $true }
                 $result = Get-WatchOutcome -Lines $lines -Exited $process.HasExited -Last:([bool]($step.edits -and $step.delayMs))
                 # An outcome counts once the output has been quiet for a moment: one save can arrive in several batches.
                 $settled = ((Get-Date) - $lastLine).TotalSeconds -ge 1.5

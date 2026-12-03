@@ -82,6 +82,8 @@ an error must be about the files as saved.
   a state in between doesn't count then: the step's outcome is where the last file leaves the app.
 - `"op": "key", "key": "ctrl+r"` presses Ctrl+R instead of saving a file. Its `edits`, if any, are saved the moment the
   rebuild prints `Built`, before the app is back.
+- `duringCheck` (a list of edits) saves those files the moment winapp prints `checking that the app still builds`, as
+  a developer saving again while a restart waits for its build check.
 - `"op": "ctrl-c"` presses Ctrl+C in winapp's console, then runs `winapp run --watch` again. It's `restart` when winapp
   and the app both closed and the new session started; otherwise `stuck`, saying what was left running or why the
   next run failed. The following steps run in the new session.
