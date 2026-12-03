@@ -69,7 +69,6 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
 
     public IReadOnlyList<string> Examples { get; } =
     [
-        "winapp ui record -a <app> --duration-sec 10 -o demo.mp4",
         "winapp ui record <selector> -w <hwnd> --duration-sec 5",
         "winapp ui record -a <app> --cursor --audio --duration-sec 10 -o demo.mp4",
         "winapp ui record -w <hwnd> --padding 40 --background \"#00FF00\" -o green-screen.mp4",
