@@ -19,7 +19,13 @@
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
     },
     {
-      "id": "s3-ctrl-c-after-an-edit", "title": "Ctrl+C after a live edit: the app closes, and the next run starts with the edit built in",
+      "id": "s2b-rude-edit", "row": 31, "title": "A rude edit restarts the app (its build check writes a full build into the watch's temp folder)",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "public sealed partial class ContactsPage", "text": "public partial class ContactsPage",
+      "expect": { "v1": "restart", "today": "restart" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
+    },
+    {
+      "id": "s3-ctrl-c-after-an-edit", "title": "Ctrl+C after a live edit and a rude-edit restart: the app closes, no temp folder is left (RW-020), and the next run starts with the edits built in",
       "op": "ctrl-c",
       "expect": { "v1": "restart", "today": "restart" },
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]

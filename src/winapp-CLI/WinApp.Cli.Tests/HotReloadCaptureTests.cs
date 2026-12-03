@@ -30,4 +30,29 @@ public class HotReloadCaptureTests
             folder.Delete(recursive: true);
         }
     }
+
+    [TestMethod]
+    public void RemoveStale_DeletesOnlyFoldersWhoseWinappIsGone()
+    {
+        // RW-020: a watch that was killed left its folder (a full check build) behind for good.
+        var root = Directory.CreateTempSubdirectory("winapp-hotreload-");
+        try
+        {
+            using var exited = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c exit") { CreateNoWindow = true })!;
+            exited.WaitForExit();
+            var live = root.CreateSubdirectory($"{Environment.ProcessId}-live");
+            var stale = root.CreateSubdirectory($"{exited.Id}-stale");
+            var unknown = root.CreateSubdirectory("0123456789abcdef");
+
+            HotReloadCapture.RemoveStale(root.FullName);
+
+            Assert.IsTrue(live.Exists, "a running watch keeps its folder");
+            Assert.IsFalse(Directory.Exists(stale.FullName), "a gone watch's folder is deleted");
+            Assert.IsTrue(unknown.Exists, "a folder with no owner recorded is left alone");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
 }

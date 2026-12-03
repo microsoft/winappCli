@@ -85,7 +85,7 @@ an error must be about the files as saved.
 - `duringCheck` (a list of edits) saves those files the moment winapp prints `checking that the app still builds`, as
   a developer saving again while a restart waits for its build check.
 - `"op": "ctrl-c"` presses Ctrl+C in winapp's console, then runs `winapp run --watch` again. It's `restart` when winapp
-  and the app both closed and the new session started; otherwise `stuck`, saying what was left running or why the
+  and the app both closed, winapp's `%TEMP%\winapp-hotreload` folder is gone, and the new session started; otherwise `stuck`, saying what was left running or why the
   next run failed. The following steps run in the new session.
 - Checks: `invoke`, `set-value`, `exists`, `absent`, `text-equals`, `text-contains`, `text-stays` (the text is the same 2 s later, so nothing keeps rebuilding it), `text-changes` (the text moves on
   within 2 s, so the UI thread is alive), all through UI Automation by `x:Name` or visible text, `property-equals`

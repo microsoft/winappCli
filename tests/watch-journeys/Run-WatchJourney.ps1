@@ -285,6 +285,8 @@ function Invoke-Journey([string]$Name) {
                 # developer's next 'winapp run --watch'. The following steps run in that new session.
                 $send = "Add-Type -Name C -Namespace W -MemberDefinition '[DllImport(`"kernel32.dll`")] public static extern bool FreeConsole(); [DllImport(`"kernel32.dll`")] public static extern bool AttachConsole(uint p); [DllImport(`"kernel32.dll`")] public static extern bool SetConsoleCtrlHandler(System.IntPtr h, bool a); [DllImport(`"kernel32.dll`")] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);'; " +
                     "[W.C]::FreeConsole() | Out-Null; if ([W.C]::AttachConsole($($process.Id))) { [W.C]::SetConsoleCtrlHandler([IntPtr]::Zero, `$true) | Out-Null; [W.C]::GenerateConsoleCtrlEvent(0, 0) | Out-Null; Start-Sleep -Milliseconds 500 }"
+                # The watch's own folder under %TEMP%\winapp-hotreload is named after its winapp process (RW-020).
+                $winappPid = (Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) and Name='winapp.exe'").ProcessId
                 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($send))
                 Start-Process pwsh -ArgumentList '-NoProfile', '-EncodedCommand', $encoded -WindowStyle Hidden -Wait
                 $stopped = $process.WaitForExit(30000)
@@ -297,6 +299,7 @@ function Invoke-Journey([string]$Name) {
                 while ((Get-Date) -lt $deadline -and -not $process.HasExited -and -not ($next -match 'DevTools attached to the app \(PID')) { Start-Sleep -Milliseconds 500; foreach ($line in Read-NewLines) { $next.Add($line) } }
                 $ready = [bool]($next -match 'DevTools attached to the app \(PID')
                 $why = @(if (-not $stopped) { 'winapp kept running after Ctrl+C' }; if ($left) { "the app (PID $left) kept running after Ctrl+C" }
+                    if ($winappPid -and (Get-ChildItem (Join-Path ([IO.Path]::GetTempPath()) 'winapp-hotreload') -Directory -Filter "$winappPid-*" -EA SilentlyContinue)) { "winapp's %TEMP%\winapp-hotreload folder was left behind" }
                     if (-not $ready) { "the next run didn't start: $((@($next -match '\berror\b|failed') | Select-Object -First 1) -replace '^\s+', '')" })
                 $ctrlC = [pscustomobject]@{ Lines = $next; Result = [pscustomobject]@{ Outcome = $(if ($why) { 'stuck' } else { 'restart' }); Reason = ($(if ($why) { $why } else { 'stopped with Ctrl+C, then winapp run --watch started it again' }) -join '; '); Note = $false; Ready = $ready } }
             }

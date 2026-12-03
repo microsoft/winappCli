@@ -87,7 +87,10 @@ internal sealed class HotReloadCapture : IDisposable
 
     public static HotReloadCapture Create(FileInfo project)
     {
-        var directory = Path.Combine(Path.GetTempPath(), "winapp-hotreload", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), "winapp-hotreload");
+        RemoveStale(root);
+        // Named after this process, so a later watch can tell when the session that owns it is gone.
+        var directory = Path.Combine(root, $"{Environment.ProcessId}-{Guid.NewGuid():N}");
         System.IO.Directory.CreateDirectory(directory);
         var capture = new HotReloadCapture(project, directory);
         File.WriteAllText(capture.TargetsPath, Targets);
@@ -134,11 +137,26 @@ internal sealed class HotReloadCapture : IDisposable
             : null;
     }
 
-    public void Dispose()
+    /// <summary>Deletes the folders of watches whose winapp process is gone (killed before it could delete its own).</summary>
+    internal static void RemoveStale(string root)
+    {
+        var running = System.Diagnostics.Process.GetProcesses().Select(p => p.Id).ToHashSet();
+        foreach (var stale in System.IO.Directory.Exists(root) ? System.IO.Directory.EnumerateDirectories(root, "*-*") : [])
+        {
+            if (int.TryParse(Path.GetFileName(stale).Split('-')[0], out var pid) && !running.Contains(pid))
+            {
+                Delete(stale);
+            }
+        }
+    }
+
+    public void Dispose() => Delete(Directory);
+
+    private static void Delete(string directory)
     {
         try
         {
-            System.IO.Directory.Delete(Directory, recursive: true);
+            System.IO.Directory.Delete(directory, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
