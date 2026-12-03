@@ -304,18 +304,9 @@ internal partial class MsixService
             {
                 identity = identity with { ApplicationId = targetAumid[(targetAumid.IndexOf('!') + 1)..] };
             }
-            var skipResult = preparedAlias?.RequiresRegistration == true ? null : TrySkipRegistration(
-                identity.PackageName, identity.Publisher, identity.ApplicationId,
-                previousManifestBytes, registrationManifest, outputAppXDirectory,
-                clean, taskContext, cancellationToken);
-            if (skipResult is not null)
-            {
-                return skipResult with { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
-            }
-
-            await RegisterLooseLayoutWithoutRemovingExistingAsync(
-                registrationManifest, previousManifestBytes, identity.PackageName, identity.Publisher,
-                clean, taskContext, cancellationToken);
+            await RegisterLooseLayoutWithRollbackAsync(
+                registrationManifest, previousManifestBytes, identity, clean,
+                preparedAlias?.RequiresRegistration == true, taskContext, cancellationToken);
 
             return new MsixIdentityResult(identity.PackageName, identity.Publisher, identity.ApplicationId) { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
         }
@@ -487,18 +478,9 @@ internal partial class MsixService
             {
                 identity = identity with { ApplicationId = targetAumid[(targetAumid.IndexOf('!') + 1)..] };
             }
-            var skipResult = preparedAlias?.RequiresRegistration == true ? null : TrySkipRegistration(
-                identity.PackageName, identity.Publisher, identity.ApplicationId,
-                previousRawManifestBytes, copiedAppxManifestPath, outputAppXDirectory,
-                clean, taskContext, cancellationToken);
-            if (skipResult is not null)
-            {
-                return skipResult with { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
-            }
-
-            await RegisterLooseLayoutWithoutRemovingExistingAsync(
-                copiedAppxManifestPath, previousRawManifestBytes, identity.PackageName, identity.Publisher,
-                clean, taskContext, cancellationToken);
+            await RegisterLooseLayoutWithRollbackAsync(
+                copiedAppxManifestPath, previousRawManifestBytes, identity, clean,
+                preparedAlias?.RequiresRegistration == true, taskContext, cancellationToken);
 
             return new MsixIdentityResult(identity.PackageName, identity.Publisher, identity.ApplicationId) { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
         }
@@ -2660,15 +2642,14 @@ internal partial class MsixService
     }
 
     /// <summary>
-    /// Updates a loose-layout registration without first deleting a working registration. Windows can
-    /// re-register a development package of the same identity in place; if the new registration fails,
-    /// winapp must not have preemptively removed the previous one. --clean retains its remove-first
-    /// behavior because the user explicitly requested that the old app data be cleared.
+    /// Updates a loose-layout registration in place when possible and restores the previous
+    /// registration on a failed move. An explicit clean request removes the registration and app data first.
     /// </summary>
-    private async Task RegisterLooseLayoutWithoutRemovingExistingAsync(
-        FileInfo manifestPath, byte[]? previousManifestBytes, string packageName, string publisher,
-        bool clean, TaskContext taskContext, CancellationToken cancellationToken)
+    private async Task RegisterLooseLayoutWithRollbackAsync(
+        FileInfo manifestPath, byte[]? previousManifestBytes, MsixIdentityResult identity,
+        bool clean, bool requiresRegistration, TaskContext taskContext, CancellationToken cancellationToken)
     {
+        var (packageName, publisher, applicationId) = identity;
         if (clean)
         {
             await UnregisterExistingPackageAsync(
@@ -2677,43 +2658,94 @@ internal partial class MsixService
             return;
         }
 
+        List<DevPackageInfo> FindMatchingRegistrations() => packageRegistrationService.FindDevPackages(packageName)
+            .Where(package => string.Equals(package.Publisher, publisher, StringComparison.Ordinal))
+            .ToList();
+
+        var installed = FindMatchingRegistrations();
+        var layout = manifestPath.Directory!;
+        var layoutPath = DevelopmentIdentityHelper.CanonicalizePath(layout.FullName);
+        var registeredHere = installed.Any(package => IsRegisteredFrom(package, layoutPath));
+        var previousPackage = installed.Count == 1 && installed[0].IsDevelopmentMode ? installed[0] : null;
+        (FileInfo Manifest, string FullName)? removedLayout = null;
+
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!requiresRegistration && TrySkipRegistration(packageName, publisher, applicationId, previousManifestBytes,
+                manifestPath, layout, clean, taskContext, installed, cancellationToken) is not null)
+            {
+                return;
+            }
+
+            // Windows can keep the old install location when the same identity is registered from
+            // another folder. Only move a known development registration, preserving its app data.
+            if (!registeredHere && previousPackage?.InstallLocation is { Length: > 0 } previousLocation)
+            {
+                var previousManifest = await RemovePreviousLooseLayoutAsync(previousPackage, previousLocation, taskContext, cancellationToken);
+                removedLayout = (previousManifest, previousPackage.FullName);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
             await RegisterLooseLayoutPackageAsync(manifestPath, taskContext, cancellationToken);
+
+            if (installed.Count > 0 && !registeredHere &&
+                !FindMatchingRegistrations().Any(package => IsRegisteredFrom(package, layoutPath)))
+            {
+                throw new InvalidOperationException(
+                    $"Windows did not register '{packageName}' from '{manifestPath.DirectoryName}'.");
+            }
         }
         catch (Exception registrationError)
         {
-            // Both staging paths overwrite the canonical manifest before registering. Put back the
-            // previous manifest only when it belongs to the same package identity. This preserves
-            // the old registration's manifest if Windows refuses the new registration. Other staged
-            // files may have changed; do not claim that the whole previous build was restored.
-            var restoredManifest = false;
-            if (previousManifestBytes is not null)
+            if (installed.Count == 0)
             {
-                try
-                {
-                    using var snapshot = new MemoryStream(previousManifestBytes, writable: false);
-                    var previous = AppxManifestDocument.Load(snapshot);
-                    if (string.Equals(previous.IdentityName, packageName, StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(previous.IdentityPublisher, publisher, StringComparison.OrdinalIgnoreCase))
-                    {
-                        await File.WriteAllBytesAsync(manifestPath.FullName, previousManifestBytes, CancellationToken.None);
-                        restoredManifest = true;
-                    }
-                }
-                catch (Exception restoreError)
-                {
-                    var message = "winapp did not unregister the existing package, but could not restore the previous manifest: " +
-                        $"{restoreError.Message}. Check the layout before launching the previous version.";
+                throw;
+            }
 
-                    if (registrationError is not OperationCanceledException)
+            var recovery = "winapp did not unregister the existing package.";
+            var recoveryAction = removedLayout is not null ? "restore the previous registration" : "restore the previous manifest";
+            try
+            {
+                if (removedLayout is { } removed)
+                {
+                    await RegisterLooseLayoutPackageAsync(removed.Manifest, taskContext, CancellationToken.None);
+                    var previousLayoutPath = DevelopmentIdentityHelper.CanonicalizePath(removed.Manifest.DirectoryName!);
+                    if (!FindMatchingRegistrations().Any(package =>
+                        string.Equals(package.FullName, removed.FullName, StringComparison.OrdinalIgnoreCase) &&
+                        IsRegisteredFrom(package, previousLayoutPath)))
                     {
-                        throw new InvalidOperationException($"{registrationError.Message} {message}",
-                            new AggregateException(registrationError, restoreError));
+                        throw new InvalidOperationException($"Windows did not restore '{removed.FullName}' at '{removed.Manifest.DirectoryName}'.");
                     }
-
-                    taskContext.AddStatusMessage($"{UiSymbols.Warning} {message}");
+                    recovery = $"The previous registration was restored from '{removed.Manifest.DirectoryName}'.";
                 }
+                else if (registeredHere)
+                {
+                    if (previousManifestBytes is not null)
+                    {
+                        using var snapshot = new MemoryStream(previousManifestBytes, writable: false);
+                        var previous = AppxManifestDocument.Load(snapshot);
+                        if (string.Equals(previous.IdentityName, packageName, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(previous.IdentityPublisher, publisher, StringComparison.Ordinal))
+                        {
+                            await File.WriteAllBytesAsync(manifestPath.FullName, previousManifestBytes, CancellationToken.None);
+                            recovery += " Its previous layout manifest was restored.";
+                        }
+                    }
+                    recovery += " Other staged files may have changed; rebuild the previous version if it no longer launches.";
+                }
+            }
+            catch (Exception restoreError)
+            {
+                var packageStatus = removedLayout is null ? "winapp did not unregister the existing package. " : "";
+                var message = $"{packageStatus}winapp could not {recoveryAction}: {restoreError.Message}. " +
+                    "Rebuild and run the previous version to recover.";
+                if (registrationError is not OperationCanceledException)
+                {
+                    throw new InvalidOperationException($"{registrationError.Message} {message}",
+                        new AggregateException(registrationError, restoreError));
+                }
+                taskContext.AddStatusMessage($"{UiSymbols.Warning} {message}");
             }
 
             if (registrationError is OperationCanceledException)
@@ -2721,15 +2753,44 @@ internal partial class MsixService
                 throw;
             }
 
-            throw new InvalidOperationException(
-                $"{registrationError.Message} winapp did not unregister the existing package." +
-                (restoredManifest
-                    ? " Its previous layout manifest was restored."
-                    : "") +
-                " Other staged files may have changed; rebuild the previous version if it no longer launches.",
-                registrationError);
+            throw new InvalidOperationException($"{registrationError.Message} {recovery}", registrationError);
         }
     }
+
+    private async Task<FileInfo> RemovePreviousLooseLayoutAsync(
+        DevPackageInfo package, string previousLocation, TaskContext taskContext, CancellationToken cancellationToken)
+    {
+        var manifest = new FileInfo(Path.Join(previousLocation, "AppxManifest.xml"));
+        var previous = AppxManifestDocument.Load(manifest.FullName);
+        // Package full names use Name_Version_Architecture_ResourceId_PublisherId.
+        var fullNameParts = package.FullName.Split('_');
+        if (previous.AllowsExternalContent ||
+            !string.Equals(previous.IdentityName, package.Name, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(previous.IdentityPublisher, package.Publisher, StringComparison.Ordinal) ||
+            !string.Equals(previous.IdentityVersion, package.Version, StringComparison.Ordinal) ||
+            fullNameParts.Length != 5 ||
+            !string.Equals(previous.IdentityProcessorArchitecture ?? "neutral", fullNameParts[2], StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(previous.IdentityResourceId ?? "", fullNameParts[3], StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Cannot move '{package.Name}' from '{previousLocation}' because its previous loose-layout manifest is unavailable.");
+        }
+
+        taskContext.AddDebugMessage($"{UiSymbols.Trash} Moving {package.FullName} from '{previousLocation}'");
+        // Once removal starts, wait for its outcome so cancellation can restore the old registration.
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!await packageRegistrationService.UnregisterByFullNameAsync(package.FullName, preserveAppData: true, CancellationToken.None))
+        {
+            throw new InvalidOperationException(
+                $"Windows refused to move '{package.Name}' from '{previousLocation}'. Close the app and retry.");
+        }
+
+        return manifest;
+    }
+
+    private static bool IsRegisteredFrom(DevPackageInfo package, string canonicalLayoutPath) =>
+        package.IsDevelopmentMode && !string.IsNullOrEmpty(package.InstallLocation) &&
+        string.Equals(DevelopmentIdentityHelper.CanonicalizePath(package.InstallLocation), canonicalLayoutPath, StringComparison.Ordinal);
 
     public async Task RegisterLooseLayoutPackageAsync(FileInfo manifestPath, TaskContext taskContext, CancellationToken cancellationToken = default)
     {

@@ -191,8 +191,6 @@ winapp run ./bin/Debug --debug-output
 
 Use `winapp run` during iterative development — it creates a loose layout package, registers a debug identity, and launches the app in one step. For identity-only registration without loose layout, use `winapp create-debug-identity` instead.
 
-When updating a loose-layout app, `winapp run` tries the new registration before removing the existing same-identity registration. If Windows rejects the update, the previous manifest is restored when possible, but other staged files might have changed; rebuild the last working version if it no longer launches. Use `--clean` only when you intend to remove the previous registration and its app data first.
-
 #### Project mode: `winapp run` on a `.csproj` (.NET / WinUI)
 
 For .NET SDK projects you can point `winapp run` **at the project instead of the build output** — it builds the `.csproj` and launches it in one step, so there's no separate `dotnet build` and no need to know the output path:

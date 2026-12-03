@@ -27,8 +27,7 @@ internal partial class MsixService
     /// returns <c>null</c> and the caller should register the updated layout.
     /// </summary>
     /// <remarks>
-    /// Centralizes the skip-path messaging (default-verbosity status + verbose debug detail)
-    /// so the two call sites in <c>AddLooseLayoutIdentityAsync</c> stay in lockstep.
+    /// Reports the skip only at verbose output so ordinary runs keep their usual output.
     /// </remarks>
     internal MsixIdentityResult? TrySkipRegistration(
         string packageName,
@@ -39,14 +38,15 @@ internal partial class MsixService
         DirectoryInfo outputAppXDirectory,
         bool clean,
         TaskContext taskContext,
-        CancellationToken cancellationToken)
+        IReadOnlyList<DevPackageInfo>? installed = null,
+        CancellationToken cancellationToken = default)
     {
         if (clean)
         {
             return null;
         }
 
-        if (!IsExistingRegistrationUpToDate(packageName, previousManifestBytes, newManifest, outputAppXDirectory, taskContext, cancellationToken))
+        if (!IsExistingRegistrationUpToDate(packageName, previousManifestBytes, newManifest, outputAppXDirectory, taskContext, installed, cancellationToken))
         {
             return null;
         }
@@ -88,6 +88,7 @@ internal partial class MsixService
         FileInfo newManifest,
         DirectoryInfo outputAppXDirectory,
         TaskContext taskContext,
+        IReadOnlyList<DevPackageInfo>? installed = null,
         CancellationToken cancellationToken = default)
     {
         if (previousManifestBytes is null)
@@ -111,41 +112,16 @@ internal partial class MsixService
 
         try
         {
-            var installed = packageRegistrationService.FindDevPackages(packageName);
+            installed ??= packageRegistrationService.FindDevPackages(packageName);
 
             // Only short-circuit when exactly one package is registered with this name.
-            // Zero means a fresh install is needed; more than one means the existing
-            // unregister logic must run to clean up duplicates.
+            // Zero means a fresh install is needed and multiple registrations are ambiguous.
             if (installed.Count != 1)
             {
                 return false;
             }
 
-            var pkg = installed[0];
-
-            if (!pkg.IsDevelopmentMode)
-            {
-                return false;
-            }
-
-            if (string.IsNullOrEmpty(pkg.InstallLocation))
-            {
-                return false;
-            }
-
-            string installedFullPath;
-            string outputFullPath;
-            try
-            {
-                installedFullPath = Path.GetFullPath(pkg.InstallLocation).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                outputFullPath = Path.GetFullPath(outputAppXDirectory.FullName).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            }
-            catch
-            {
-                return false;
-            }
-
-            if (!string.Equals(installedFullPath, outputFullPath, StringComparison.OrdinalIgnoreCase))
+            if (!IsRegisteredFrom(installed[0], DevelopmentIdentityHelper.CanonicalizePath(outputAppXDirectory.FullName)))
             {
                 return false;
             }
