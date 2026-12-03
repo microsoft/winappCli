@@ -172,6 +172,62 @@ public sealed class ProjectContextCommandTelemetryTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task Package_WinUICsproj_EmitsSourceProjectContextEvenWhenValidationFails()
+    {
+        var project = Path.Join(_tempDirectory.FullName, "App.csproj");
+        File.WriteAllText(
+            project,
+            """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>WinExe</OutputType>
+                <UseWinUI>true</UseWinUI>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(
+            GetRequiredService<PackageCommand>(),
+            [project, "--no-sign", "--generate-cert"]);
+
+        Assert.AreEqual(1, exitCode, "--no-sign with --generate-cert fails before the build, after context is emitted.");
+        var context = GetProjectContextEvent();
+        Assert.AreEqual("package", context.Command);
+        Assert.AreEqual("dotnet", context.ProjectFamily);
+        Assert.AreEqual("winui", context.AppFramework);
+        Assert.AreEqual("source-project", context.TargetKind);
+        Assert.AreEqual("resolved-project", context.DetectionSource);
+        Assert.AreEqual("packaged", context.Packaging);
+    }
+
+    [TestMethod]
+    public async Task Package_Vcxproj_EmitsCppSourceProjectContext()
+    {
+        var project = Path.Join(_tempDirectory.FullName, "App.vcxproj");
+        File.WriteAllText(
+            project,
+            """
+            <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+              <PropertyGroup Label="Globals">
+                <UseWinUI>true</UseWinUI>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(
+            GetRequiredService<PackageCommand>(),
+            [project, "--framework", "net8.0"]);
+
+        Assert.AreEqual(1, exitCode, "--framework is rejected for a C++ project before the build, after context is emitted.");
+        var context = GetProjectContextEvent();
+        Assert.AreEqual("package", context.Command);
+        Assert.AreEqual("cpp", context.ProjectFamily);
+        Assert.AreEqual("winui", context.AppFramework);
+        Assert.AreEqual("source-project", context.TargetKind);
+        Assert.AreEqual("packaged", context.Packaging);
+    }
+
+    [TestMethod]
     public async Task NuGetRun_UsesCallerFrameworkAndKeepsFolderExecutionSeparate()
     {
         var output = _tempDirectory.CreateSubdirectory("build-output");
