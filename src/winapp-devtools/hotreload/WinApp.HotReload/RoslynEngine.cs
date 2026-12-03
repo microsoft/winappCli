@@ -22,7 +22,8 @@ internal sealed class RoslynEngine : ICSharpEngine
     // CoreCLR can't add an explicit interface implementation to a loaded type, so it doesn't advertise this. A type
     // that is new in the update (an iterator's state machine) takes one fine, so it is offered on a retry.
     private const string ExplicitInterfaceCapability = "AddExplicitInterfaceImplementation";
-    private const string NewDependencyProperty = " is a new DependencyProperty; it takes effect when the app restarts";
+    private const string RestartsTheApp = "; it takes effect when the app restarts";
+    private const string NewDependencyProperty = " is a new DependencyProperty" + RestartsTheApp;
 
     private readonly ProjectGraph _graph;
     private readonly AgentClient _agent;
@@ -219,13 +220,13 @@ internal sealed class RoslynEngine : ICSharpEngine
             _api.Discard();
             return stale;
         }
-        var notes = await NotesAsync(cancellationToken).ConfigureAwait(false);
-        if (notes.FirstOrDefault(n => n.EndsWith(NewDependencyProperty, StringComparison.Ordinal)) is { } dependencyProperty)
+        var notes = await NotesAsync(change.Files, cancellationToken).ConfigureAwait(false);
+        if (notes.FirstOrDefault(n => n.EndsWith(RestartsTheApp, StringComparison.Ordinal)) is { } restart)
         {
-            // Registered only when the class first loads, which a running app can't do again: whatever uses it (a value,
-            // x:Bind, Binding) would find it missing.
+            // Set up only when the class first loads, which a running app can't do again: whatever uses it (a value,
+            // x:Bind, Binding, generated code) would find it missing.
             _api.Discard();
-            return CSharpResult.Restart(dependencyProperty);
+            return CSharpResult.Restart(restart);
         }
 
         HotReloadResponse response;
@@ -301,7 +302,7 @@ internal sealed class RoslynEngine : ICSharpEngine
     /// What an applied update leaves different from a restart (decision D4): code that already ran doesn't run again.
     /// A new static field keeps its default until a restart; objects that exist keep what their constructor did.
     /// </summary>
-    private async Task<List<string>> NotesAsync(CancellationToken cancellationToken)
+    private async Task<List<string>> NotesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
     {
         var notes = new List<string>();
         var oldProject = _committed.GetProject(_projectId)!;
@@ -346,6 +347,17 @@ internal sealed class RoslynEngine : ICSharpEngine
                         : $"{symbol.Name}'s constructor changed: objects created before this save don't run it again");
                 }
             }
+        }
+        // Code a source generator writes isn't a changed document. A new static field it initializes on a loaded class
+        // (CommunityToolkit.Mvvm's cached PropertyChangedEventArgs) stays null, and the code that uses it throws.
+        var generated = before.SyntaxTrees.Where(t => oldProject.Documents.All(d => !SamePath(d.FilePath, t.FilePath))).GroupBy(t => t.FilePath).ToDictionary(g => g.Key, g => g.First());
+        foreach (var tree in after.SyntaxTrees.Where(t => Project.Documents.All(d => !SamePath(d.FilePath, t.FilePath)) && (!generated.TryGetValue(t.FilePath, out var old) || (!ReferenceEquals(old, t) && old.ToString() != t.ToString()))))
+        {
+            notes.AddRange(tree.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax>()
+                .Where(v => v.Initializer is not null).Select(v => after.GetSemanticModel(tree).GetDeclaredSymbol(v, cancellationToken)).OfType<IFieldSymbol>()
+                .Where(f => f.IsStatic && !f.IsConst && before.GetTypeByMetadataName(f.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "")) is { } type && type.GetMembers(f.Name).IsEmpty)
+                .Select(f => $"{string.Join(", ", files.Select(p => Path.GetRelativePath(_graph.ProjectDirectory, p)))}: the code {Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(tree.FilePath)))} " +
+                    $"writes for this change adds a static value ({f.ContainingType.Name}.{f.Name}) the running app can't set up{RestartsTheApp}"));
         }
         return [.. notes.Distinct()];
 

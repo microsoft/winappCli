@@ -1,0 +1,140 @@
+{
+  "id": "mvvm-toolkit",
+  "title": "CommunityToolkit.Mvvm: [ObservableProperty] edits (row 30)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/TodoBench.csproj",
+      "op": "replace",
+      "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />",
+      "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <PackageReference Include=\"CommunityToolkit.Mvvm\" Version=\"8.4.0\" />"
+    },
+    {
+      "file": "App/Models.cs",
+      "op": "replace",
+      "find": "public sealed partial class Contact\n",
+      "text": "public sealed partial class GoalVm : CommunityToolkit.Mvvm.ComponentModel.ObservableObject\n{\n    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n    private string goal = \"4 sessions\";\n}\n\npublic sealed partial class Contact\n"
+    },
+    {
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "    public ContactsVm Vm { get; } = new();",
+      "text": "    public ContactsVm Vm { get; } = new();\n    public GoalVm Goals { get; } = new();"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />",
+      "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />\n            <TextBlock x:Name=\"GoalText\" Text=\"{x:Bind Goals.Goal, Mode=OneWay}\" />"
+    }
+  ],
+  "steps": [
+    {
+      "id": "mt-existing-default",
+      "row": 30,
+      "title": "Change an existing [ObservableProperty]'s default: it applies with a note (the generated code doesn't change)",
+      "file": "App/Models.cs",
+      "op": "replace",
+      "find": "    private string goal = \"4 sessions\";",
+      "text": "    private string goal = \"5 sessions\";",
+      "expect": {
+        "v1": "live+note",
+        "reason": "goal keeps its old value",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "GoalText",
+          "value": "4 sessions"
+        }
+      ]
+    },
+    {
+      "id": "mt-body-edit",
+      "row": 30,
+      "title": "A method body edit that sets the existing property: it applies and shows",
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "        CountText.Text = $\"clicks {_clicks}\";",
+      "text": "        CountText.Text = $\"clicks {_clicks}\";\n        Goals.Goal = \"6 sessions\";",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "CountButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "GoalText",
+          "value": "6 sessions"
+        }
+      ]
+    },
+    {
+      "id": "mt-add-observable",
+      "row": 30,
+      "title": "Add an [ObservableProperty] with a value and bind it, in one save: it shows the value (a restart; the toolkit's generated static value can't be set up in the running app)",
+      "edits": [
+        {
+          "file": "App/Models.cs",
+          "op": "replace",
+          "find": "    private string goal = \"5 sessions\";",
+          "text": "    private string goal = \"5 sessions\";\n\n    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n    private string summary = \"summary-v1\";"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "            <TextBlock x:Name=\"GoalText\" Text=\"{x:Bind Goals.Goal, Mode=OneWay}\" />",
+          "text": "            <TextBlock x:Name=\"GoalText\" Text=\"{x:Bind Goals.Goal, Mode=OneWay}\" />\n            <TextBlock x:Name=\"SummaryText\" Text=\"{x:Bind Goals.Summary, Mode=OneWay}\" />"
+        }
+      ],
+      "expect": {
+        "v1": "restart",
+        "reason": "^Models\\.cs: the code CommunityToolkit\\.Mvvm\\.SourceGenerators writes for this change adds a static value \\(__KnownINotifyPropertyChang(ed|ing)Args\\.Summary\\)",
+        "today": "restart",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "SummaryText",
+          "value": "summary-v1"
+        }
+      ],
+      "note": "T2-007: B007 said applied, the text was empty even on new pages, and setting Summary threw ArgumentNullException (Parameter 'e'): the generated static PropertyChangedEventArgs stayed null"
+    },
+    {
+      "id": "mt-set-observable",
+      "row": 30,
+      "title": "Then code sets the new property (a method body edit): it applies and shows",
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "        Goals.Goal = \"6 sessions\";",
+      "text": "        Goals.Goal = \"6 sessions\";\n        Goals.Summary = \"summary-v2\";",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "CountButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "SummaryText",
+          "value": "summary-v2"
+        }
+      ]
+    }
+  ]
+}
