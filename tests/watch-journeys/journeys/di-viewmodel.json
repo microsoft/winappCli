@@ -68,7 +68,7 @@
       "op": "replace",
       "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />",
       "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di\" />",
-      "expect": { "v1": "live+note", "today": "applied" },
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "text-equals", "target": "StatusText", "value": "ready-di" }, { "assert": "text-equals", "target": "HabitsText", "value": "habits store clock" } ]
     },
     {
@@ -88,7 +88,7 @@
       "op": "replace",
       "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di\" />",
       "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di2\" />",
-      "expect": { "v1": "live+note", "today": "applied" },
+      "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "text-equals", "target": "StreakText", "value": "streak-v2 store" }, { "assert": "text-equals", "target": "HabitsText", "value": "habits store clock" } ]
     }
   ]

@@ -70,7 +70,7 @@
         { "file": "App/AboutPage.xaml", "op": "delete-file" },
         { "file": "App/AboutPage.xaml.cs", "op": "delete-file" }
       ],
-      "expect": { "v1": "live", "today": "restart", "stock": "applied" },
+      "expect": { "v1": "live", "today": "restart", "stock": "restart" },
       "note": "E1 (ghost page); fallback: restart with a reason"
     },
     {

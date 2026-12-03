@@ -29,7 +29,7 @@
     {
       "id": "shell-csharp-handler-body", "row": 28, "title": "A one-line change inside the shell page's click handler restarts, and the reason says it's the window's content, not in a Frame",
       "file": "App/ShellPage.xaml.cs", "op": "replace", "find": "ShellTitle.Text = \"shell-v1\";", "text": "ShellTitle.Text = \"shell-v2\";",
-      "expect": { "v1": "restart", "reason": "ShellPage is the window's content, not in a Frame", "today": "restart" },
+      "expect": { "v1": "restart", "reason": "ShellPage is the window's content, not in a Frame", "today": "restart", "stock": "applied" },
       "checks": [ { "assert": "invoke", "target": "ShellButton" }, { "assert": "text-equals", "target": "ShellTitle", "value": "shell-v2" } ],
       "note": "T1-006: C# edits to a page that is the window's content are the known E4 gap (brief Q4, not this campaign); before the fix the reason said 'put it in a Page', though it already is one"
     }

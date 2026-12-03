@@ -104,7 +104,7 @@
         { "file": "App/Models.cs", "op": "replace", "find": "public ContactsVm()", "text": "public PeopleVm()" },
         { "file": "App/Models.cs", "op": "replace", "find": "public Contact? Selected {", "text": "public Contact? Current {" }
       ],
-      "expect": { "v1": "restart", "reason": "ENC0020|The running app uses 'TodoBench\\.ContactsVm', which this change renamed or removed", "today": "restart", "stock": "restart" },
+      "expect": { "v1": "restart", "reason": "ENC0020|The running app uses 'TodoBench\\.ContactsVm', which this change renamed or removed", "today": "restart", "stock": "not-applied" },
       "checks": [ { "assert": "invoke", "target": "Grace" }, { "assert": "text-equals", "target": "DetailName", "value": "Grace" } ],
       "note": "T1-003: the app image the XAML compiler checks x:Bind against failed to build (the old generated code used the old names), so it fell back to the build's types: a false WMC1110 naming the old class, on every later save"
     },

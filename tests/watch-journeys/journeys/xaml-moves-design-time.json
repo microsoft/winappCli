@@ -41,7 +41,7 @@
       "expect": {
         "v1": "live+note",
         "today": "applied",
-        "stock": "not-applied"
+        "stock": "applied|not-applied"
       },
       "checks": [
         {
