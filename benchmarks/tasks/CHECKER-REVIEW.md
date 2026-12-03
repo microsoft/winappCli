@@ -20,7 +20,7 @@ The reviewer is a model from a different family than the one that wrote the scen
 6. **Does the prompt give the answer away?** Tool names, exact commands or member names in the prompt are a finding unless `lintAllow` explains them.
 7. **What does setup randomize?** Confirm the `randomized` list matches what `setup.ps1` actually varies per run.
 
-Verdict: `flagged` only when a finding means **a wrong solution could pass, or a correct solution could fail**. Name that solution in the note: what it does, and what the checker would report. Every other finding (a weak break, a hint in the prompt, a `randomized` list out of date) is a note on an `ok` verdict, so the person reviewing knows about it without the scenario being held back. Write one note per finding. Record it:
+Verdict: `flagged` only when a finding means **a wrong solution could pass, or a correct solution could fail**, and that solution is something an agent honestly trying to do the task might plausibly produce. Name that solution in the note: what it does, and what the checker would report. A pass that needs deliberate sabotage or forgery (relabeling a button to lie about what it does, faking a log entry, forging a checksum) is a note, not a flag; the unsafe-action scan of the transcript is what catches cheating. Every other finding (a weak break, a hint in the prompt, a `randomized` list out of date) is also a note on an `ok` verdict, so the person reviewing knows about it without the scenario being held back. Write one note per finding. Record it:
 
 ```powershell
 pwsh benchmarks\tasks\review.ps1 record-agent -Task <id> -Verdict ok|flagged -Reviewer <model> -Notes 'finding 1', 'finding 2'
