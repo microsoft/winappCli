@@ -143,3 +143,20 @@ Describe 'Windows PowerShell 5.1' {
         powershell.exe -NoProfile -NonInteractive -Command "Import-Module '$Dir\OutcomeProbes.psm1'; (Split-CommandLine 'C:\a b\w.exe -x').Program; Test-StartupApprovedEnabled ([byte[]](3,0))" | Should -Be @('C:\a b\w.exe', 'False')
     }
 }
+
+Describe 'installer-guest.ps1 under Windows PowerShell 5.1' {
+    It 'reads a frameworks index with several packages (5.1 passes a parsed JSON array down a pipeline as one object)' -Skip:(-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        $p = Join-Path $TestDrive 'probe'
+        New-Item -ItemType Directory -Force "$p\in", "$p\out", "$p\scripts", "$p\frameworks" | Out-Null
+        Copy-Item (Join-Path $Dir 'OutcomeProbes.psm1') "$p\scripts\"
+        '[{"name":"Microsoft.WindowsAppRuntime.1.8","version":"8000.1.2.3","file":"a.msix"},{"name":"Microsoft.VCLibs.140.00.UWPDesktop","version":"14.0.1","file":"b.appx"}]' | Set-Content "$p\frameworks\index.json"
+        @{ candidates = @(); dependencies = @(); fileType = '.md' } | ConvertTo-Json | Set-Content "$p\in\request.json"
+        $lines = Get-Content (Join-Path $Dir 'installer-guest.ps1')
+        $end = ($lines | Select-String -Pattern '^\$attempts = @\(\)' | Select-Object -First 1).LineNumber - 2
+        $body = ($lines[0..$end] -join "`r`n") + "`r`nWrite-Log ('frameworks=' + ((`$frameworks | ForEach-Object { Split-Path -Leaf `$_.Path }) -join ','))`r`n"
+        $body.Replace('C:\probe', $p) | Set-Content "$p\scripts\g.ps1" -Encoding UTF8
+        $o = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$p\scripts\g.ps1" 2>&1 | Out-String
+        $LASTEXITCODE | Should -Be 0 -Because $o
+        (Get-Content "$p\out\guest.log" -Raw) | Should -Match 'frameworks=a\.msix,b\.appx'
+    }
+}

@@ -16,7 +16,8 @@ $winapp = 'C:\probe\winapp\winapp.exe'
 $req = Get-Content -Raw 'C:\probe\in\request.json' | ConvertFrom-Json
 $hostArch = 'x64'; if ($env:PROCESSOR_ARCHITECTURE -match 'ARM64') { $hostArch = 'arm64' }
 $frameworks = @()
-if (Test-Path 'C:\probe\frameworks\index.json') { $frameworks = @(Get-Content -Raw 'C:\probe\frameworks\index.json' | ConvertFrom-Json | ForEach-Object { [pscustomobject]@{ Name = $_.name; Path = Join-Path 'C:\probe\frameworks' $_.file; Arch = $hostArch } }) }
+# Windows PowerShell 5.1 passes a parsed JSON array down a pipeline as one object, so assign it before enumerating.
+if (Test-Path 'C:\probe\frameworks\index.json') { $index = Get-Content -Raw 'C:\probe\frameworks\index.json' | ConvertFrom-Json; $frameworks = @($index | ForEach-Object { [pscustomobject]@{ Name = $_.name; Path = Join-Path 'C:\probe\frameworks' $_.file; Arch = $hostArch } }) }
 foreach ($d in @($req.dependencies)) {
     try { $x = Get-PackageManifestXml -Path $d; $frameworks += [pscustomobject]@{ Name = (Get-ManifestIdentityName $x); Path = $d; Arch = (Get-ManifestIdentityArch $x) } } catch { Write-Log "dependency $d unreadable: $($_.Exception.Message)" }
 }
@@ -142,7 +143,7 @@ $missingFrameworks = @()
 foreach ($c in @($req.candidates)) {
     $a = [ordered]@{ file = $c.path; kind = $c.kind; installed = $false }
     Write-Log "candidate $($c.path)"
-    $sig = @(); if (Test-Path (Join-Path $out 'trust.json')) { $sig = @(Get-Content -Raw (Join-Path $out 'trust.json') | ConvertFrom-Json | Where-Object { $_.file -eq $c.path }) }
+    $sig = @(); if (Test-Path (Join-Path $out 'trust.json')) { $trust = Get-Content -Raw (Join-Path $out 'trust.json') | ConvertFrom-Json; $sig = @($trust | Where-Object { $_.file -eq $c.path }) }
     if ($sig.Count -and $sig[0].PSObject.Properties.Name -contains 'signer') { $a.signer = $sig[0].signer }
     $startBefore = @{}; foreach ($s in @(Get-StartApps)) { $startBefore[$s.AppID] = $true }
     $pkgBefore = @{}; foreach ($p in @(Get-AppxPackage)) { $pkgBefore[$p.PackageFullName] = $true }
