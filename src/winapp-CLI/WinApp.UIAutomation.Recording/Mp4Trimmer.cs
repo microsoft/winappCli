@@ -52,7 +52,7 @@ internal static unsafe partial class Mp4Trimmer
         void WriteFrame(byte[] frame, long time)
         {
             // The sink writer stalls when one stream runs far ahead of the other, so the sound goes in alongside the frames.
-            while (audioLeft && audio!.Current.Time < time + frameDuration)
+            while (audioLeft && audio is not null && audio.Current.Time < time + frameDuration)
             {
                 encoder.WriteAudio(audio.Current.Pcm, audio.Current.Time, audio.Current.Duration);
                 audioLeft = audio.MoveNext();
@@ -77,9 +77,9 @@ internal static unsafe partial class Mp4Trimmer
             WriteFrame(plan.Apply(pixels), next);
             next += frameDuration;
         }
-        while (audioLeft)
+        while (audioLeft && audio is not null)
         {
-            encoder.WriteAudio(audio!.Current.Pcm, audio.Current.Time, audio.Current.Duration);
+            encoder.WriteAudio(audio.Current.Pcm, audio.Current.Time, audio.Current.Duration);
             audioLeft = audio.MoveNext();
         }
         encoder.Complete();
