@@ -307,6 +307,12 @@ public class DevToolsNegotiationTests
             Assert.AreEqual(longCli, longDocument.RootElement.GetProperty("cliExe").GetString());
             Assert.ThrowsExactly<InvalidOperationException>(() =>
                 XamlDiagnosticsInjector.ValidateTransport("tap.dll", "udk.dll", longLocal));
+            var besideTap = Path.Combine(longDirectory.FullName, "WinApp.DevTools.Native.dll");
+            var beside = DevToolsService.BuildInitializationData(DevToolsAccess.Mutation, null, cliPath: longCli, stagedTapPath: besideTap);
+            using var besideDocument = JsonDocument.Parse(beside);
+            Assert.IsTrue(besideDocument.RootElement.GetProperty("cliBeside").GetBoolean());
+            Assert.IsFalse(besideDocument.RootElement.TryGetProperty("cliExe", out _));
+            XamlDiagnosticsInjector.ValidateTransport("tap.dll", "udk.dll", beside);
             using var context = new GuestCommentContext();
             var identity = new GuestProcessStart(123, 639253078372696999);
             context.Activate(identity, directory.FullName, default);

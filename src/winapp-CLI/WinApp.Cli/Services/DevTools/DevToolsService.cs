@@ -315,7 +315,17 @@ internal sealed class DevToolsService(ILogger<DevToolsService> logger, ICommentP
             }
             else if (!string.IsNullOrEmpty(cliPath) && File.Exists(cliPath))
             {
-                writer.WriteString("cliExe", cliPath);
+                // The engine finds winapp.exe beside itself, so a long install path can't overflow the 259-character transport.
+                if (string.Equals(Path.GetFileName(cliPath), "winapp.exe", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(Path.GetDirectoryName(Path.GetFullPath(cliPath)),
+                        Path.GetDirectoryName(Path.GetFullPath(stagedTapPath)), StringComparison.OrdinalIgnoreCase))
+                {
+                    writer.WriteBoolean("cliBeside", true);
+                }
+                else
+                {
+                    writer.WriteString("cliExe", cliPath);
+                }
             }
 
             writer.WriteEndObject();
