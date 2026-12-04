@@ -140,7 +140,18 @@ function Get-UiaWindows {
     param([Parameter(Mandatory)][int]$ProcessId)
     Initialize-Uia
     $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
-    return @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond))
+    # A window that closes mid-search (the app crashed or closed a popup) makes FindAll throw; search again, and
+    # treat a window that keeps vanishing as gone.
+    for ($try = 1; ; $try++) {
+        try { return @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) }
+        catch {
+            $gone = $_.Exception -is [System.Windows.Automation.ElementNotAvailableException] -or
+                $_.Exception.InnerException -is [System.Windows.Automation.ElementNotAvailableException]
+            if (-not $gone) { throw }
+            if ($try -ge 3) { return @() }
+            Start-Sleep -Milliseconds 200
+        }
+    }
 }
 
 function Get-UiaElements {
