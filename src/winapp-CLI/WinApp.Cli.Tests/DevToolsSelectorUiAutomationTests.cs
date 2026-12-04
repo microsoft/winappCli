@@ -451,6 +451,29 @@ public class DevToolsSelectorUiAutomationTests
         Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure), "so ui wait-for --gone does not report it gone");
     }
 
+    [TestMethod]
+    public async Task StaleReactorSlug_AfterKeyedRowMoves_IsUnknownInsteadOfGone()
+    {
+        const string movedRow = """
+            {"matches":[{"handle":"77","name":"","type":"Microsoft.UI.Xaml.Controls.Border","id":"5d10e2c4a7","depth":7}],
+             "query":"border","appAuthoredOnly":false,"searchedNodes":40,"censusNodes":40,"truncated":false}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", movedRow)
+            .Answer("Reactor.describe", """{"state":"ok","nodes":[],"files":[],"unmapped":0,"truncated":false}""");
+        var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            bridge.FindSingleElementAsync(target, new UiSelector { Query = "border-3fad591266" }, CancellationToken.None));
+
+        Assert.Contains("no longer rendered", failure.Message);
+        Assert.Contains("key=", failure.Message);
+        Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure),
+            "an unresolved generated slug must not let ui wait-for --gone claim the row vanished");
+    }
+
     private const string ReactorNegotiation = """{"protocolVersion":"0","reactor":{"present":true,"agent":"ok"}}""";
 
     [TestMethod]
