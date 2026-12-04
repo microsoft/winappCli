@@ -8,6 +8,7 @@ using WinApp.Cli.ConsoleTasks;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
+using WinApp.Cli.Tools;
 
 namespace WinApp.Cli.Tests;
 
@@ -1016,6 +1017,52 @@ public class PackageCommandTests : BaseCommandTests
         Assert.IsTrue(
             archive.Entries.Any(entry => entry.FullName.Equals("Assets/Logo.png", StringComparison.OrdinalIgnoreCase)),
             "MSIX should include Assets/Logo.png from the input folder");
+    }
+
+    [TestMethod]
+    public async Task CreateMsixPackageAsync_ScaledAssets_KeepsAllScalesInSingleResourcesPri()
+    {
+        var packageDir = new DirectoryInfo(Path.Combine(_tempDirectory.FullName, "ScaledAssetsPriTest"));
+        CreateTestPackageStructure(packageDir);
+        var assetsDir = Path.Combine(packageDir.FullName, "Assets");
+        File.Delete(Path.Combine(assetsDir, "Logo.png"));
+        string[] scales = ["100", "125", "150", "200", "400"];
+        foreach (var scale in scales)
+        {
+            await File.WriteAllTextAsync(Path.Combine(assetsDir, $"Logo.scale-{scale}.png"), $"logo {scale}", TestContext.CancellationToken);
+        }
+
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+
+        var result = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            packageName: "ScaledAssetsPriTest",
+            skipPri: false,
+            autoSign: false,
+            cancellationToken: CancellationToken.None
+        );
+
+        var extractDir = Path.Combine(_tempDirectory.FullName, "ScaledAssetsPriTest_Extracted");
+        ZipFile.ExtractToDirectory(result.MsixPath.FullName, extractDir);
+
+        var splitPris = Directory.GetFiles(extractDir, "resources.*.pri").Select(Path.GetFileName).ToList();
+        Assert.IsEmpty(splitPris, $"A single MSIX should not contain split PRI files: {string.Join(", ", splitPris)}");
+
+        var dumpPath = Path.Combine(_tempDirectory.FullName, "ScaledAssetsPriTest_dump.xml");
+        var buildToolsService = GetRequiredService<IBuildToolsService>();
+        await buildToolsService.RunBuildToolAsync(
+            new MakePriTool(),
+            $@"dump /if ""{Path.Combine(extractDir, "resources.pri")}"" /of ""{dumpPath}"" /dt detailed /o",
+            TestTaskContext,
+            cancellationToken: TestContext.CancellationToken);
+
+        var dump = await File.ReadAllTextAsync(dumpPath, TestContext.CancellationToken);
+        foreach (var scale in scales)
+        {
+            Assert.Contains($@"Assets\Logo.scale-{scale}.png", dump, $"resources.pri should contain the scale-{scale} candidate");
+        }
     }
 
     [TestMethod]
