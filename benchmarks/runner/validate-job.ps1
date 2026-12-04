@@ -44,6 +44,10 @@ foreach ($name in 'NPM_CONFIG_CACHE', 'NPM_CONFIG_PREFIX') {
 
 $results = [System.Collections.Generic.List[object]]::new()
 try {
+    # Build with the benchmark's pinned .NET, as run.ps1 does (tasks\run.ps1 selects it by itself).
+    Import-Module (Join-Path $Repo 'benchmarks\runner\lib\DevBox.psm1') -Function Get-BenchDotnet, Use-BenchDotnet -Force
+    $benchDotnet = Get-BenchDotnet -StateDir ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench')
+    if ($benchDotnet.sdks) { Use-BenchDotnet -Root $benchDotnet.root }
     if ($DelaySeconds -gt 0) { Write-Status 'waiting' "Waiting $DelaySeconds s before the first case"; Start-Sleep -Seconds $DelaySeconds }
     for ($i = 1; $i -le [Math]::Max(1, $Repeat); $i++) {
         $out = Join-Path $RunDir "run-$i"

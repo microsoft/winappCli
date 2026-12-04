@@ -73,6 +73,7 @@ Describe 'Checker validation started remotely' {
         # The real job script, and a stub tasks run.ps1 that records its arguments and ends the way the real one does.
         New-Item -ItemType Directory -Force (Join-Path $FakeRepo 'benchmarks\runner'), (Join-Path $FakeRepo 'benchmarks\tasks') | Out-Null
         Copy-Item (Join-Path $Bench 'runner\validate-job.ps1') (Join-Path $FakeRepo 'benchmarks\runner\validate-job.ps1')
+        Copy-Item (Join-Path $Bench 'runner\lib') (Join-Path $FakeRepo 'benchmarks\runner\lib') -Recurse -Force
         $script:ExitFile = Join-Path $TestDrive 'stub-exit.txt'
         Set-Content (Join-Path $FakeRepo 'benchmarks\tasks\run.ps1') @"
 Set-Content '$((Join-Path $TestDrive 'validate-args.txt'))' (`$args -join ' ')
