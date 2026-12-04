@@ -71,17 +71,11 @@ internal sealed class FakeApiMetadataService : IApiMetadataService
                     Matches = new List<ApiTypeHit> { new() { Display = "Class Test.Ns.Foo", Score = 100 } },
                 },
             };
-        return ApiQueryResult<ApiSearchOutput>.Ok(new ApiSearchOutput
-        {
-            Query = query,
-            Ambiguous = null,
-            Results = results,
-            Scope = AnsweringProjectDir is null ? null : ApiScopeNames.Project,
-            ProjectDir = AnsweringProjectDir,
-        });
+        return ApiQueryResult<ApiSearchOutput>.Ok(new ApiSearchOutput { Query = query, Ambiguous = null, Results = results })
+            with { AnsweringProjectDir = AnsweringProjectDir };
     }
 
-    /// <summary>When set, search results report this directory as the indexed project that answered.</summary>
+    /// <summary>When set, search and members results report this directory as the indexed project that answered.</summary>
     public string? AnsweringProjectDir { get; set; }
 
     public ApiQueryResult<ApiMembersOutput> Members(string fullName, ApiRequestScope scope, string? filter = null, bool includeAll = false)
@@ -93,7 +87,8 @@ internal sealed class FakeApiMetadataService : IApiMetadataService
         MembersTypes.Add(fullName);
         if (fullName == MissingType)
         {
-            return ApiQueryResult<ApiMembersOutput>.NotFound($"Type '{fullName}' was not found.");
+            return ApiQueryResult<ApiMembersOutput>.NotFound($"Type '{fullName}' was not found.")
+                with { AnsweringProjectDir = AnsweringProjectDir };
         }
 
         return ApiQueryResult<ApiMembersOutput>.Ok(new ApiMembersOutput

@@ -103,6 +103,7 @@ internal static class FindApiShared
         Func<T, (int Exit, int Count, bool Found)> summarize)
         where T : class
     {
+        LogProjectContext(result.AnsweringProjectDir);
         if (!result.IsOk)
         {
             FindApiUsageEvent.Log(verb, json, resultCount: 0, found: false);
@@ -112,7 +113,6 @@ internal static class FindApiShared
         T data = result.Data!;
         (int exit, int count, bool found) = summarize(data);
         FindApiUsageEvent.Log(verb, json, count, found);
-        LogProjectContext(data);
 
         if (json)
         {
@@ -129,12 +129,13 @@ internal static class FindApiShared
     private static readonly ProjectContextDetector ProjectContexts = new();
 
     /// <summary>
-    /// Classifies the project whose index answered. The SDK scope and verbs that aren't
-    /// answered by one project (<c>projects</c>, <c>refresh</c>) have no project to describe.
+    /// Classifies the project whose index answered, including a "not found" answer. The SDK
+    /// scope and verbs that aren't answered by one project (<c>projects</c>, <c>refresh</c>)
+    /// have no project to describe.
     /// </summary>
-    private static void LogProjectContext(object data)
+    private static void LogProjectContext(string? projectDir)
     {
-        if (data is IApiScopedOutput { Scope: ApiScopeNames.Project, ProjectDir: { Length: > 0 } projectDir })
+        if (!string.IsNullOrEmpty(projectDir))
         {
             ProjectContextEvent.Log("find-api", () =>
                 ProjectContexts.DetectDirectory(new DirectoryInfo(projectDir), ProjectTargetKind.SourceProject));
@@ -249,10 +250,7 @@ internal static class FindApiShared
         }
 
         FindApiUsageEvent.Log(verb, json, totalCount, allFound);
-        if (ok.Count > 0)
-        {
-            LogProjectContext(ok[0]);
-        }
+        LogProjectContext(results.Select(r => r.Result.AnsweringProjectDir).FirstOrDefault(dir => dir is not null));
 
         if (json)
         {

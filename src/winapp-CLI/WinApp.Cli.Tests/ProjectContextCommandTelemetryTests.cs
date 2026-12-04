@@ -306,6 +306,19 @@ public sealed class ProjectContextCommandTelemetryTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task FindApi_NotFoundInProjectIndex_StillEmitsContext()
+    {
+        CreateWinUIProject();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(
+            GetRequiredService<FindApiCommand>(),
+            ["members", FakeApiMetadataService.MissingType]);
+
+        Assert.AreEqual(1, exitCode);
+        AssertWinUIContext("find-api", "source-project");
+    }
+
+    [TestMethod]
     public async Task NuGetRun_UsesCallerFrameworkAndKeepsFolderExecutionSeparate()
     {
         var output = _tempDirectory.CreateSubdirectory("build-output");
