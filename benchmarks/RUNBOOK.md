@@ -107,6 +107,17 @@ box-3    no heartbeat for 42 min: the box may be stopped, asleep or signed out
 
 To stop every box after its current trial: `pwsh benchmarks\remote.ps1 stop`.
 
+### Validate checkers from your machine
+
+Checker validation (each scenario's reference solution must pass, and its wrong solution and no-op must fail) needs no agent and no credits. Start it on a named box the same way:
+
+```powershell
+pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label hidden -Task winui-hidden-button -Variant overlay
+pwsh benchmarks\remote.ps1 validate -Box box-4 -Suite apps -Label g5 -Only installer-good,g5-name-only
+```
+
+The box checks out this checkout's pushed commit and runs the validation in its desktop session. When it ends, the report appears in `winapp-benchmark\reports\box-N-validate-<label>.md`, with `PASSED` or `FAILED` in its title and a zip of every case's result next to it. Add `-Repeat 2` to run a timing-dependent check twice. `remote.ps1 status` shows the box as busy until it's done.
+
 ## 5. Collect and publish
 
 When all 4 boxes say `done`:

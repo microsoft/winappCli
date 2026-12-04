@@ -11,10 +11,14 @@
     pwsh benchmarks\remote.ps1 start -Dev -Label smoke -Box box-1 -Scenario calc -Model claude-sonnet-5.5 -Trials 1
 .EXAMPLE
     pwsh benchmarks\remote.ps1 collect -Release v0.8.0
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label hidden -Task winui-hidden-button -Variant overlay
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 validate -Box box-4 -Suite apps -Label g5 -Only installer-good,g5-name-only
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate')][string]$Action,
     [string]$Release,
     [switch]$Dev,
     [string]$Label,
@@ -24,6 +28,10 @@ param(
     [string]$Ref,
     [string[]]$Scenario, [string[]]$Model, [string[]]$Setup, [string[]]$Track, [int]$Trials,
     [int]$Boxes = 4,
+    # validate: which checker validation to run on each -Box, without an agent or credits. The report lands in
+    # <control folder>\reports\<box>-validate-<label>.md.
+    [ValidateSet('tasks', 'apps')][string]$Suite,
+    [string[]]$Task, [string]$Variant, [string[]]$Only, [string]$Winapp, [int]$Repeat, [int]$DelaySeconds,
     # The work (OneDrive for Business) folder; $env:OneDrive can point to a personal OneDrive.
     [string]$ControlDir = ($env:OneDriveCommercial ? (Join-Path $env:OneDriveCommercial 'winapp-benchmark') : $null),
     [int]$WaitSeconds = 150
@@ -80,6 +88,18 @@ switch ($Action) {
             $ids[$b] = Send-Command $b 'start' $a
         }
         Wait-Acks $ids
+    }
+    'validate' {
+        if (-not $Suite -or -not $Label) { throw 'Pass -Suite tasks|apps and -Label <name>.' }
+        if (-not $Box) { throw 'Pass -Box: validation runs on the boxes you name.' }
+        if (-not $Ref) {
+            if (@(& git -C $PSScriptRoot status --porcelain --untracked-files=no).Count) { throw 'This checkout has uncommitted changes; the boxes can only run a pushed commit. Commit and push, or pass -Ref.' }
+            $Ref = (& git -C $PSScriptRoot rev-parse HEAD).Trim()
+        }
+        $a = [ordered]@{ suite = $Suite; label = $Label; ref = $Ref }
+        foreach ($k in 'Task', 'Only') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = @($v) } }
+        foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = $v } }
+        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'validate' $a }; Wait-Acks $ids
     }
     'stop' { $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'stop' @{} }; Wait-Acks $ids }
     'status' {

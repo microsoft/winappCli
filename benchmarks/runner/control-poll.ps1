@@ -5,11 +5,12 @@
   this desktop session (a remote shell has no desktop, so trials can't run from one), and copies status back.
 
   Control folder layout (OneDrive by default):
-    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status, args }
+    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate, args }
     boxes\<box>\ack.json       written here: { id, at, ok, message }
     boxes\<box>\status.json    written by run.ps1 while a run is going
     boxes\<box>\heartbeat.json written here every minute
     outbox\*.zip               shard zips written by run.ps1
+    reports\<box>-validate-*   checker validation reports written by validate-job.ps1
 #>
 [CmdletBinding()]
 param([string]$BenchHome = ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench'))
@@ -65,6 +66,17 @@ $cmd = Get-Content -Raw $cmdPath | ConvertFrom-Json
 $ackPath = Join-Path $dir 'ack.json'
 if ((Test-Path $ackPath) -and (Get-Content -Raw $ackPath | ConvertFrom-Json).id -eq $cmd.id) { return }
 
+function Sync-Ref($Id, $CmdArgs) {
+    # Every box runs the same harness commit, the one remote.ps1 was started from.
+    $at = (& git -C $repo rev-parse HEAD 2>$null)
+    if (-not ($CmdArgs.PSObject.Properties['ref'] -and $CmdArgs.ref -and $CmdArgs.ref -ne $at)) { return $true }
+    if (@(& git -C $repo status --porcelain --untracked-files=no).Count) { Send-Ack $Id $false 'The box''s checkout has uncommitted changes; open the box and clean it.'; return $false }
+    & git -C $repo fetch --tags --quiet origin $CmdArgs.ref 2>&1 | Out-Null
+    & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
+    if ($LASTEXITCODE) { Send-Ack $Id $false "Couldn't check out $($CmdArgs.ref) on this box. Is it pushed?"; return $false }
+    return $true
+}
+
 switch ($cmd.action) {
     'status' { Send-Ack $cmd.id $true 'Status refreshed.' }
     'stop' {
@@ -75,15 +87,8 @@ switch ($cmd.action) {
     'start' {
         if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
         $a = $cmd.args
-        # Every box runs the same harness commit, the one remote.ps1 was started from. A release run tests the tag's
-        # published CLI and plugins with that harness; run.ps1 fetches them itself.
-        $at = (& git -C $repo rev-parse HEAD 2>$null)
-        if ($a.PSObject.Properties['ref'] -and $a.ref -and $a.ref -ne $at) {
-            if (@(& git -C $repo status --porcelain --untracked-files=no).Count) { Send-Ack $cmd.id $false 'The box''s checkout has uncommitted changes; open the box and clean it.'; break }
-            & git -C $repo fetch --tags --quiet origin $a.ref 2>&1 | Out-Null
-            & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
-            if ($LASTEXITCODE) { Send-Ack $cmd.id $false "Couldn't check out $($a.ref) on this box. Is it pushed?"; break }
-        }
+        # A release run tests the tag's published CLI and plugins with that harness; run.ps1 fetches them itself.
+        if (-not (Sync-Ref $cmd.id $a)) { break }
         $runArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\run.ps1'))
         if ($a.PSObject.Properties['release'] -and $a.release) { $runArgs += @('-Release', $a.release) } else { $runArgs += @('-Dev', '-Label', $a.label) }
         $runArgs += @('-Shard', $a.shard)
@@ -92,6 +97,22 @@ switch ($cmd.action) {
         # A visible window in this desktop session: trials launch apps here, and a person on the box can watch.
         $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $runArgs -WorkingDirectory $repo -PassThru
         Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
+    }
+    'validate' {
+        if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        $a = $cmd.args
+        if (-not (Sync-Ref $cmd.id $a)) { break }
+        $label = ($a.label -replace '[^\w.-]', '-')
+        $runDir = Join-Path $BenchHome "runs\validate-$label-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
+        $jobArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\runner\validate-job.ps1'),
+            '-Suite', $a.suite, '-Label', $label, '-Repo', $repo, '-RunDir', $runDir, '-ReportDir', (Join-Path $box.controlDir 'reports'), '-Box', $box.box)
+        foreach ($k in 'Task', 'Only') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", ($v -join ',')) } }
+        foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", "$v") } }
+        New-Item -ItemType Directory -Force $runDir | Out-Null
+        # A visible window in this desktop session: validation launches apps and Windows Sandbox here.
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $jobArgs -WorkingDirectory $repo -PassThru
+        [ordered]@{ runId = "validate-$label"; shard = 'validate'; runDir = $runDir; pid = $p.Id } | ConvertTo-Json | Set-Content (Join-Path $BenchHome 'active-run.json') -Encoding utf8NoBOM
+        Send-Ack $cmd.id $true "Started validation $label (pid $($p.Id)); the report goes to reports\$($box.box)-validate-$label.md"
     }
     default { Send-Ack $cmd.id $false "Unknown action '$($cmd.action)'." }
 }

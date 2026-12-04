@@ -67,3 +67,64 @@ Describe 'Remote control through the shared folder' {
         Remove-Item (Join-Path $BoxHome 'active-run.json')
     }
 }
+
+Describe 'Checker validation started remotely' {
+    BeforeAll {
+        # The real job script, and a stub tasks run.ps1 that records its arguments and ends the way the real one does.
+        New-Item -ItemType Directory -Force (Join-Path $FakeRepo 'benchmarks\runner'), (Join-Path $FakeRepo 'benchmarks\tasks') | Out-Null
+        Copy-Item (Join-Path $Bench 'runner\validate-job.ps1') (Join-Path $FakeRepo 'benchmarks\runner\validate-job.ps1')
+        $script:ExitFile = Join-Path $TestDrive 'stub-exit.txt'
+        Set-Content (Join-Path $FakeRepo 'benchmarks\tasks\run.ps1') @"
+Set-Content '$((Join-Path $TestDrive 'validate-args.txt'))' (`$args -join ' ')
+`$out = `$args[[array]::IndexOf(`$args, '-OutDir') + 1]; New-Item -ItemType Directory -Force `$out | Out-Null
+Set-Content (Join-Path `$out 'runs.jsonl') '{"status":"pass"}'
+`$code = [int](Get-Content '$ExitFile')
+if (`$code) { 'Checker validation failed:' } else { 'Checker validation passed: every run matched what it should do (3 runs).' }
+exit `$code
+"@
+        function Wait-Finished([string]$Label) {
+            $deadline = (Get-Date).AddSeconds(60)
+            $report = Join-Path $Control "reports\box-1-validate-$Label.md"
+            while (-not (Test-Path $report) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+            $active = Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json
+            while (-not (Test-Path (Join-Path $active.runDir 'finished.json')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+            return $report
+        }
+    }
+
+    It 'runs the named task validation on the box and puts a report in the control folder' {
+        Set-Content $ExitFile 0
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'hidden', '-Task', 'winui-hidden-button', '-Variant', 'overlay', '-Repeat', '2', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        $report = Wait-Finished 'hidden'
+        Get-Content -Raw $report | Should -Match 'Validation hidden on box-1: PASSED'
+        Get-Content -Raw $report | Should -Match 'Run 2: exit 0'
+        Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt') | Should -Match '-Validate -OutDir .+run-2 -Task winui-hidden-button -Variant overlay'
+        Join-Path $Control 'reports\box-1-validate-hidden-run1.zip' | Should -Exist
+    }
+
+    It 'reports a failed validation as FAILED' {
+        Set-Content $ExitFile 1
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'broken', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        Get-Content -Raw (Wait-Finished 'broken') | Should -Match 'FAILED[\s\S]+Checker validation failed'
+    }
+
+    It 'refuses to start a validation while another job is running' {
+        $runDir = Join-Path $BoxHome 'runs\busy'; New-Item -ItemType Directory -Force $runDir | Out-Null
+        [ordered]@{ runId = 'dev-x'; shard = 1; runDir = $runDir; pid = $PID } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'active-run.json')
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'apps', '-Label', 'g5', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeFalse
+        $ack.message | Should -Match 'Busy'
+        Remove-Item (Join-Path $BoxHome 'active-run.json')
+    }
+
+    It 'needs a suite, a label and the boxes to run on' {
+        Invoke-Remote @('validate', '-Suite', 'tasks', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'Pass -Box'
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'Pass -Suite'
+    }
+}

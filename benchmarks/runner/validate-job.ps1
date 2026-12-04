@@ -1,0 +1,110 @@
+#Requires -Version 7.4
+<#
+  Runs one checker validation on a box, started by control-poll.ps1 for `remote.ps1 validate`. It runs in the box's
+  signed-in desktop session (validation launches apps and Windows Sandbox), writes its log on the box, and copies a
+  short report to the shared control folder, so nobody has to paste an instruction into the box.
+
+  -Suite tasks: benchmarks\tasks\run.ps1 -Validate [-Task ...] [-Variant ...], once per -Repeat.
+  -Suite apps:  npm run validate-checks in benchmarks\apps [--only ...].
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('tasks', 'apps')][string]$Suite,
+    [Parameter(Mandatory)][string]$Label,
+    [Parameter(Mandatory)][string]$Repo,
+    [Parameter(Mandatory)][string]$RunDir,
+    [Parameter(Mandatory)][string]$ReportDir,
+    [Parameter(Mandatory)][string]$Box,
+    [string[]]$Task,
+    [string]$Variant,
+    [string[]]$Only,
+    [string]$Winapp,
+    [int]$Repeat = 1,
+    [int]$DelaySeconds = 0
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+New-Item -ItemType Directory -Force $RunDir, $ReportDir | Out-Null
+$log = Join-Path $RunDir 'validate.log'
+$pwsh = (Get-Process -Id $PID).Path
+$started = Get-Date
+function Write-Status([string]$Phase, [string]$Message) {
+    [ordered]@{ phase = $Phase; runId = "validate-$Label"; shard = 'validate'; done = 0; planned = 0; harnessErrors = 0; retried = 0
+        message = $Message; updatedAt = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $RunDir 'status.json') -Encoding utf8NoBOM
+}
+
+# A per-user npm cache or prefix on a drive this box doesn't have (box 4 had Q:) makes npm fail before it starts.
+# Clear them for this process only; nothing persistent changes.
+$cleared = @()
+foreach ($name in 'NPM_CONFIG_CACHE', 'NPM_CONFIG_PREFIX') {
+    $v = [Environment]::GetEnvironmentVariable($name)
+    if ($v -and $v -match '^([A-Za-z]:)' -and -not (Test-Path "$($Matches[1])\")) { Remove-Item "Env:$name"; $cleared += "$name=$v" }
+}
+
+$results = [System.Collections.Generic.List[object]]::new()
+try {
+    if ($DelaySeconds -gt 0) { Write-Status 'waiting' "Waiting $DelaySeconds s before the first case"; Start-Sleep -Seconds $DelaySeconds }
+    for ($i = 1; $i -le [Math]::Max(1, $Repeat); $i++) {
+        $out = Join-Path $RunDir "run-$i"
+        if ($Suite -eq 'tasks') {
+            $a = @('-NoProfile', '-File', (Join-Path $Repo 'benchmarks\tasks\run.ps1'), '-Validate', '-OutDir', $out)
+            if ($Task) { $a += @('-Task', ($Task -join ',')) }
+            if ($Variant) { $a += @('-Variant', $Variant) }
+            if ($Winapp) { $a += @('-Winapp', $Winapp) }
+            Write-Status 'running' "tasks validation $i of $Repeat"
+            $lines = @(& $pwsh @a 2>&1 | ForEach-Object { "$_" })
+        }
+        else {
+            $dir = $Winapp ? $Winapp : (Join-Path $Repo "artifacts\cli\win-$($env:PROCESSOR_ARCHITECTURE -eq 'ARM64' ? 'arm64' : 'x64')")
+            $a = @('run', 'validate-checks', '--', '--winapp-dir', $dir, '--out', $out)
+            if ($Only) { $a += @('--only', ($Only -join ',')) }
+            Write-Status 'running' "apps validation $i of $Repeat"
+            Push-Location (Join-Path $Repo 'benchmarks\apps')
+            try { $lines = @(& npm.cmd @a 2>&1 | ForEach-Object { "$_" }) } finally { Pop-Location }
+        }
+        $code = $LASTEXITCODE
+        Add-Content $log ("=== run $i ($Suite) exit $code`n" + ($lines -join "`n"))
+        $last = @($lines | Where-Object { $_.Trim() }) | Select-Object -Last 1
+        $results.Add([ordered]@{ run = $i; exit = $code; lastLine = $last; out = $out; tail = @($lines | Select-Object -Last 25) })
+    }
+}
+catch {
+    $results.Add([ordered]@{ run = $results.Count + 1; exit = -1; lastLine = "job failed: $($_.Exception.Message)"; out = $null; tail = @("$_") })
+}
+
+$ok = $results.Count -gt 0 -and -not @($results | Where-Object { $_.exit -ne 0 }).Count
+$commit = (& git -C $Repo rev-parse HEAD 2>$null)
+$report = [System.Text.StringBuilder]::new()
+[void]$report.AppendLine("# Validation $Label on ${Box}: $($ok ? 'PASSED' : 'FAILED')")
+[void]$report.AppendLine()
+[void]$report.AppendLine("Suite $Suite at commit $commit. Started $($started.ToString('o')), took $([int]((Get-Date) - $started).TotalMinutes) min.")
+if ($Task) { [void]$report.AppendLine("Tasks: $($Task -join ', ')$(if ($Variant) { "; variant $Variant" })") }
+if ($Only) { [void]$report.AppendLine("Cases: $($Only -join ', ')") }
+if ($cleared) { [void]$report.AppendLine("Cleared for this process only (drive missing): $($cleared -join '; ')") }
+foreach ($r in $results) {
+    [void]$report.AppendLine()
+    [void]$report.AppendLine("## Run $($r.run): exit $($r.exit)")
+    [void]$report.AppendLine()
+    [void]$report.AppendLine('```text')
+    foreach ($l in $r.tail) { [void]$report.AppendLine($l) }
+    [void]$report.AppendLine('```')
+}
+$name = "$Box-validate-$Label"
+Set-Content (Join-Path $ReportDir "$name.md") $report.ToString() -Encoding utf8NoBOM
+# Full per-case records travel with the report, so the results can be checked without opening the box.
+foreach ($r in $results) {
+    if (-not $r.out -or -not (Test-Path $r.out)) { continue }
+    $files = @(Get-ChildItem $r.out -Recurse -File -Include 'runs.jsonl', 'check.json', 'validation-report.md', 'validation-report.json' -ErrorAction SilentlyContinue)
+    if (-not $files) { continue }
+    $stage = Join-Path $RunDir "stage-$($r.run)"
+    foreach ($f in $files) {
+        $dest = Join-Path $stage ([System.IO.Path]::GetRelativePath($r.out, $f.FullName))
+        New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+        Copy-Item $f.FullName $dest
+    }
+    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $ReportDir "$name-run$($r.run).zip") -Force
+}
+Write-Status ($ok ? 'finished' : 'failed') (@($results | ForEach-Object { "run $($_.run): $($_.lastLine)" }) -join ' | ')
+[ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); ok = $ok; label = $Label } | ConvertTo-Json | Set-Content (Join-Path $RunDir 'finished.json') -Encoding utf8NoBOM
+exit ($ok ? 0 : 1)
