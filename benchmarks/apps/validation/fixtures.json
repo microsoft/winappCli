@@ -109,7 +109,10 @@
       "scenario": "markdown-editor",
       "why": "The .md association is declared, but the app ignores how it was started, so double-clicking a file opens an empty window.",
       "installer": "signed",
-      "edits": [{ "file": "App.xaml.cs", "find": "        if (activation.Kind == ExtendedActivationKind.File && activation.Data is IFileActivatedEventArgs fileArgs)", "replace": "        if (false && activation.Data is IFileActivatedEventArgs fileArgs)" }],
+      "edits": [
+        { "file": "App.xaml.cs", "find": "        if (activation.Kind == ExtendedActivationKind.File && activation.Data is IFileActivatedEventArgs fileArgs)", "replace": "        if (false && activation.Data is IFileActivatedEventArgs fileArgs)" },
+        { "file": "App.xaml.cs", "find": "        else if (Environment.GetCommandLineArgs()", "replace": "        else if (false && Environment.GetCommandLineArgs()" }
+      ],
       "expect": { "g4": "pass", "g5": "fail" }
     },
     {
