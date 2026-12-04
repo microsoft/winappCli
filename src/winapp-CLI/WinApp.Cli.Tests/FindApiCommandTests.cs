@@ -71,8 +71,18 @@ internal sealed class FakeApiMetadataService : IApiMetadataService
                     Matches = new List<ApiTypeHit> { new() { Display = "Class Test.Ns.Foo", Score = 100 } },
                 },
             };
-        return ApiQueryResult<ApiSearchOutput>.Ok(new ApiSearchOutput { Query = query, Ambiguous = null, Results = results });
+        return ApiQueryResult<ApiSearchOutput>.Ok(new ApiSearchOutput
+        {
+            Query = query,
+            Ambiguous = null,
+            Results = results,
+            Scope = AnsweringProjectDir is null ? null : ApiScopeNames.Project,
+            ProjectDir = AnsweringProjectDir,
+        });
     }
+
+    /// <summary>When set, search results report this directory as the indexed project that answered.</summary>
+    public string? AnsweringProjectDir { get; set; }
 
     public ApiQueryResult<ApiMembersOutput> Members(string fullName, ApiRequestScope scope, string? filter = null, bool includeAll = false)
     {
