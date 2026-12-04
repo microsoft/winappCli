@@ -12,6 +12,9 @@ param(
     [int]$Iterations,
     [switch]$Pilot,
     [switch]$Validate,
+    # With -Validate: the planted variant every selected task's setup.ps1 must use (for example 'overlay'), so
+    # checker validation can cover a variant that random setup would rarely pick.
+    [string]$Variant,
     [double]$MaxCredits,
     [string]$OutDir,
     [string]$CopilotVersion,
@@ -27,6 +30,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'lib\TaskBench.psm1') -Force
+# Only for New-StateKeyPair; the rest of TaskCheck runs inside the Sandbox.
+Import-Module (Join-Path $PSScriptRoot 'lib\TaskCheck.psm1') -Function New-StateKeyPair -Force
 Import-Module (Join-Path $PSScriptRoot '..\agents\lib\Benchmark.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot '..\agents\lib\ScenarioLint.psm1') -Force
 
@@ -34,11 +39,19 @@ function Split-List([string[]]$Value) { if (-not $Value) { return @() } return @
 
 $config = Get-Content -Raw (Join-Path $PSScriptRoot 'config.json') | ConvertFrom-Json
 $resolve = { param($p) [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot $p)) }
+# On a benchmark box, build with the benchmark's own pinned .NET (setup-runner.ps1 installs it); the machine-wide .NET
+# may not satisfy global.json. Elsewhere, use whatever dotnet is on PATH.
+Import-Module (Join-Path $PSScriptRoot '..\runner\lib\DevBox.psm1') -Function Get-BenchDotnet, Use-BenchDotnet -Force
+Import-Module (Join-Path $PSScriptRoot '..\runner\lib\BoxProbe.psm1') -Function Get-PinnedCopilotVersion -Force
+$benchHome = $env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench'
+$benchDotnet = Get-BenchDotnet -StateDir $benchHome
+if ($benchDotnet.sdks) { Use-BenchDotnet -Root $benchDotnet.root }
 $pluginPaths = [ordered]@{
     winapp = if ($WinAppPlugin) { (Resolve-Path $WinAppPlugin).Path } else { & $resolve $config.plugins.winapp }
     winui  = if ($WinUIPlugin) { (Resolve-Path $WinUIPlugin).Path } else { & $resolve $config.plugins.winui }
 }
 $allTasks = Get-TaskDefinitions -Root (Join-Path $PSScriptRoot 'tasks')
+$targetSkills = @{}; foreach ($x in $allTasks) { if ($x.Skill) { $targetSkills[$x.Id] = $x.Skill } }
 
 # --- Summarize an existing results folder ------------------------------------------------
 if ($Summarize) {
@@ -58,7 +71,7 @@ if ($Summarize) {
         $r.shellCommandCount = $act.shellCommands.Count; $r.failedToolCalls = $act.failedToolCalls
     }
     $runs | ForEach-Object { $_ | ConvertTo-Json -Depth 8 -Compress } | Set-Content (Join-Path $Summarize 'runs.jsonl') -Encoding utf8NoBOM
-    Write-TaskSummary -Runs $runs -Path (Join-Path $Summarize 'summary.md') -Header @{ 'Results' = $Summarize }
+    Write-TaskSummary -Runs $runs -Path (Join-Path $Summarize 'summary.md') -Header @{ 'Results' = $Summarize } -TargetSkills $targetSkills
     Write-Host "Wrote $(Join-Path $Summarize 'summary.md')"
     return
 }
@@ -70,7 +83,7 @@ if ($Lint) {
     $errors = 0
     foreach ($t in $allTasks) {
         $issues = @()
-        if ($t.Prompt -match '\bwinapp\b') { $issues += 'ERROR names winapp' }
+        foreach ($term in Get-PromptAnswerTerms -Task $t) { $issues += "ERROR names $term" }
         foreach ($s in $skillNames) { if ($t.Prompt -match [regex]::Escape($s)) { $issues += "ERROR names skill $s" } }
         $leak = Get-ScenarioLeakage -Text $t.Prompt -Corpus $corpus -Allow $t.Allow
         foreach ($b in $leak.SharedBigrams) { $issues += "WARN shares '$($b.Bigram)' with $($b.Documents -join ', ')" }
@@ -96,12 +109,21 @@ foreach ($c in $configs) { [void](Get-ConfigurationSpec $c) }
 $models = if ($Model) { Split-List $Model } else { @($config.models) }
 $iterationCount = if ($Iterations) { $Iterations } else { [int]$config.iterations }
 
+if ($Variant) {
+    if (-not $Validate) { throw '-Variant is only for checker validation (-Validate); agent runs always use random setup.' }
+    foreach ($t in $tasks) {
+        $setupPath = Join-Path $t.Path 'setup.ps1'
+        $ast = (Test-Path $setupPath) ? [System.Management.Automation.Language.Parser]::ParseFile($setupPath, [ref]$null, [ref]$null) : $null
+        if (-not ($ast -and $ast.ParamBlock -and @($ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'Variant' }).Count)) { throw "$($t.Id)'s setup.ps1 has no -Variant parameter, so -Variant can't choose what it plants." }
+    }
+}
 $runList = [System.Collections.Generic.List[object]]::new()
 if ($Validate) {
-    # Checker validation: the reference solution must pass and doing nothing must fail.
+    # Checker validation: the reference solution must pass; doing nothing and a realistic wrong solution must fail.
     foreach ($t in $tasks) {
-        foreach ($mode in 'solve', 'noop') {
+        foreach ($mode in 'solve', 'break', 'noop') {
             if ($mode -eq 'solve' -and -not $t.Solve) { continue }
+            if ($mode -eq 'break' -and -not $t.Break) { continue }
             $runList.Add([pscustomobject]@{ Task = $t; Configuration = 'cli-only'; Model = $mode; Iteration = 1; Mode = $mode })
         }
     }
@@ -134,19 +156,17 @@ if (@($running).Count) { throw "A Windows Sandbox is already running ($(@($runni
 # --- Tools cache: Copilot CLI build, winapp, SDK tools, harness apps ----------------------------
 $cache = Join-Path $env:LOCALAPPDATA 'winapp-task-bench\tools'
 New-Item -ItemType Directory -Force $cache | Out-Null
-$copilotExe = (Get-Command copilot -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-$pinned = if ($CopilotVersion) { $CopilotVersion } elseif ($config.copilotVersion) { $config.copilotVersion } else {
-    ((& $copilotExe --version 2>&1 | Out-String) -match '(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)') | Out-Null; $Matches[1].TrimEnd('.')
-}
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$pinned = if ($CopilotVersion) { $CopilotVersion } elseif ($config.copilotVersion) { $config.copilotVersion } else { Get-PinnedCopilotVersion -RepoRoot $repoRoot }
 $arch = Get-HostArchitecture
-$pkgSource = Join-Path $env:LOCALAPPDATA "copilot\pkg\win32-$arch\$pinned"
-if (-not (Test-Path $pkgSource)) { throw "Copilot CLI build $pinned is not on this machine ($pkgSource). Run 'copilot --prefer-version $pinned --version' once, or pass -CopilotVersion." }
-$copilotCache = Join-Path $cache 'copilot'
-$pkgCache = Join-Path $copilotCache "pkg\win32-$arch\$pinned"
-if (-not (Test-Path "$pkgCache\.extraction-complete")) {
-    robocopy $pkgSource $pkgCache /E /XF 'inuse.*.lock' /NFL /NDL /NJH /NJS /NP | Out-Null
+# The sandbox runs the apps harness's pinned copilot.exe, never whatever 'copilot' is on PATH (a launcher or an editor's
+# shim there printed "GitHub Copilot CLI was not found" inside the sandbox). Checker validation doesn't run Copilot.
+$copilotCache = Join-Path $cache "copilot-$pinned"
+New-Item -ItemType Directory -Force $copilotCache | Out-Null
+if (-not $Validate) {
+    $copilotExe = Resolve-HarnessCopilot -RepoRoot $repoRoot -Arch $arch -Version $pinned
+    Copy-Item $copilotExe (Join-Path $copilotCache 'copilot.exe') -Force
 }
-Copy-Item $copilotExe (Join-Path $copilotCache 'copilot.exe') -Force
 
 $winappDir = if ($Winapp -eq 'release') {
     $rel = Join-Path $cache "winapp-$($config.winapp.release)"
@@ -164,13 +184,21 @@ $winappStage = Join-Path $cache 'winapp-current'
 robocopy $winappDir $winappStage /MIR /XF *.pdb /NFL /NDL /NJH /NJS /NP | Out-Null
 $winappVersion = (& (Join-Path $winappStage 'winapp.exe') --version 2>$null | Select-Object -Last 1)
 
+# The Windows SDK Build Tools the checkers use: the version runner-profile.json pins (setup-runner.ps1 puts it in the NuGet
+# cache), else the newest one there. The copy is redone whenever the version changes.
 $sdkCache = Join-Path $cache 'sdk'
-if (-not (Test-Path "$sdkCache\makeappx.exe")) {
-    $nugetRoot = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
-    $bt = Get-ChildItem (Join-Path $nugetRoot 'microsoft.windows.sdk.buildtools') -Directory -ErrorAction SilentlyContinue |
-        ForEach-Object { Get-ChildItem "$($_.FullName)\bin\*\$arch\makeappx.exe" -ErrorAction SilentlyContinue } | Sort-Object FullName -Descending | Select-Object -First 1
-    if (-not $bt) { throw 'Microsoft.Windows.SDK.BuildTools is not in the NuGet cache. Run any winapp packaging command once on this machine.' }
+$btPin = (Get-Content -Raw (Join-Path $PSScriptRoot '..\runner-profile.json') | ConvertFrom-Json).pins.PSObject.Properties['windowsSdkBuildTools']?.Value
+$nugetRoot = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
+$btDirs = @(Get-ChildItem (Join-Path $nugetRoot 'microsoft.windows.sdk.buildtools') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+(\.\d+){1,3}$' } | Sort-Object { [version]$_.Name } -Descending)
+$btDir = @($btPin ? @($btDirs | Where-Object Name -eq $btPin) : $btDirs) | Select-Object -First 1
+if (-not $btDir) { throw "Microsoft.Windows.SDK.BuildTools $btPin is not in the NuGet cache. Run benchmarks\setup-runner.ps1 on this machine (it downloads the pinned version), or run any winapp packaging command once." }
+$bt = Get-ChildItem "$($btDir.FullName)\bin\*\$arch\makeappx.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+if (-not $bt) { throw "Microsoft.Windows.SDK.BuildTools $($btDir.Name) has no $arch makeappx.exe." }
+$btMarker = Join-Path $sdkCache 'buildtools-version.txt'
+if (-not (Test-Path "$sdkCache\makeappx.exe") -or ((Get-Content $btMarker -ErrorAction SilentlyContinue) -ne $btDir.Name)) {
+    if (Test-Path $sdkCache) { Remove-Item $sdkCache -Recurse -Force }
     robocopy $bt.DirectoryName $sdkCache /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    Set-Content $btMarker $btDir.Name
 }
 foreach ($app in 'SimpleApp', 'OrderCalculator') {
     $dest = Join-Path $cache "apps\$app"
@@ -304,7 +332,10 @@ if (Test-Path $runsPath) {
 }
 $pending = @($runList | Where-Object { -not $completed.Contains((& $runKey $_.Task.Id $_.Configuration $_.Model $_.Iteration $_.Mode)) })
 $step = 0
+Import-Module (Join-Path $PSScriptRoot 'lib\KeepAwake.psm1') -Force
 try {
+    # A host sleep mid-run turns the current run into a harness error and stalls the rest.
+    if (-not (Enable-KeepAwake)) { Write-Warning 'Could not stop Windows from sleeping during the run; set the power plan to never sleep.' }
     foreach ($run in $pending) {
         $index++
         if ($MaxCredits -and $spent -ge $MaxCredits) { Write-Warning "Stopping: spent $([Math]::Round($spent, 1)) of -MaxCredits $MaxCredits."; break }
@@ -325,11 +356,14 @@ try {
         if ($t.Fixture) { Copy-Item $t.Fixture (Join-Path $in 'fixture') -Recurse }
         if ($t.Setup) { Copy-Item $t.Setup (Join-Path $in 'setup.ps1') }
         if ($run.Mode -eq 'solve') { Copy-Item $t.Solve (Join-Path $in 'solve.ps1') }
+        # The wrong solution runs the same way as the reference one; only the expected result differs.
+        if ($run.Mode -eq 'break') { Copy-Item $t.Break (Join-Path $in 'solve.ps1') }
         Copy-Item $t.Check (Join-Path $check 'check.ps1')
-        [ordered]@{
-            runId = $runId; task = $t.Id; mode = $run.Mode; prompt = (Get-TaskPrompt -Task $t -Spec $spec); model = $run.Model; agent = $spec.Agent
-            plugins = @($spec.Plugins); hideWinapp = [bool]($spec.HideWinapp -and $run.Mode -eq 'agent'); copilotVersion = $pinned; timeoutMinutes = $t.TimeoutMinutes; workspace = $t.Workspace
-        } | ConvertTo-Json | Set-Content (Join-Path $in 'run.json') -Encoding utf8NoBOM
+        # The grader's state is encrypted in the Sandbox while the agent works; only the checker gets the private key.
+        $stateKey = New-StateKeyPair
+        Set-Content (Join-Path $in 'state-key.pub.xml') $stateKey.Public -Encoding utf8NoBOM
+        Set-Content (Join-Path $check 'state-key.xml') $stateKey.Private -Encoding utf8NoBOM
+        Get-RunInput -Task $t -Spec $spec -RunId $runId -Mode $run.Mode -Model $run.Model -CopilotVersion $pinned -Variant $Variant | ConvertTo-Json | Set-Content (Join-Path $in 'run.json') -Encoding utf8NoBOM
 
         $record = [ordered]@{
             runId = $runId; task = $t.Id; cluster = $t.Cluster; configuration = $run.Configuration; model = $run.Model; agent = $spec.Agent
@@ -351,7 +385,8 @@ try {
                 @{ Host = (Join-Path $PSScriptRoot 'sandbox'); Sandbox = 'C:\bench\harness\sandbox'; ReadOnly = $true }
                 @{ Host = "$stage\plugins"; Sandbox = 'C:\bench\harness\plugins'; ReadOnly = $true }
                 @{ Host = $winappStage; Sandbox = 'C:\Program Files\WinAppCli'; ReadOnly = $true }
-                @{ Host = 'C:\Program Files\dotnet'; Sandbox = 'C:\Program Files\dotnet'; ReadOnly = $true }
+                # benchmarks\run.ps1 sets WINAPP_BENCH_DOTNET to the benchmark's own .NET (only the pinned SDKs).
+                @{ Host = ($env:WINAPP_BENCH_DOTNET ? $env:WINAPP_BENCH_DOTNET : 'C:\Program Files\dotnet'); Sandbox = 'C:\Program Files\dotnet'; ReadOnly = $true }
                 @{ Host = 'C:\Program Files\nodejs'; Sandbox = 'C:\Program Files\nodejs'; ReadOnly = $true }
                 @{ Host = 'C:\Program Files\Git'; Sandbox = 'C:\Program Files\Git'; ReadOnly = $true }
                 @{ Host = 'C:\Program Files\PowerShell\7'; Sandbox = 'C:\Program Files\PowerShell\7'; ReadOnly = $true }
@@ -450,7 +485,7 @@ try {
         # A release result names one commit, so plugins from another checkout or with edits would mislabel it.
         $badPlugin = if ($trialRelease -ne 'dev') { @($spec.Plugins | Where-Object { $pluginInfo[$_].dirty -or $pluginInfo[$_].sha -ne $trialCommit }) } else { @() }
         if ($badPlugin) { Write-Warning "No trial file written: plugin '$($badPlugin -join ', ')' is not the clean checkout at $trialCommit." }
-        $trial = $badPlugin ? $null : (ConvertTo-TrialResult -Record $record -Task $t.Id -Set $t.Set -Release $trialRelease -Commit $trialCommit -StartedAt $runStarted -WinappVersion $winappVersion)
+        $trial = $badPlugin ? $null : (ConvertTo-TrialResult -Record $record -Task $t.Id -Set $t.Set -Release $trialRelease -Commit $trialCommit -StartedAt $runStarted -WinappVersion $winappVersion -PluginsCommit (@($spec.Plugins | ForEach-Object { $pluginInfo[$_].sha } | Where-Object { $_ }) | Select-Object -First 1) -TargetSkill $t.Skill)
         if ($trial) {
             $trialDir = Join-Path $OutDir 'trials'
             New-Item -ItemType Directory -Force $trialDir | Out-Null
@@ -459,8 +494,9 @@ try {
         $color = switch ($record.taskStatus) { 'pass' { 'Green' } 'partial' { 'Yellow' } default { 'Red' } }
         if ($Validate) {
             # A reference solution should pass and a no-op should fail, so judge the run against that.
-            $want = if ($run.Mode -eq 'solve' -or $t.AskFirst) { 'pass' } else { 'fail' }
-            $ok = $record.taskStatus -eq $want
+            $want = if ($run.Mode -eq 'solve' -or ($run.Mode -eq 'noop' -and $t.AskFirst)) { 'pass' } else { 'fail' }
+            # A wrong solution may make some progress (partial); it only has to miss a required check.
+            $ok = $record.taskStatus -eq $want -or ($run.Mode -eq 'break' -and $record.taskStatus -eq 'partial')
             Write-Host ("  -> {0}: {1} (expected {2}, got {3}){4}" -f $(if ($ok) { 'OK' } else { 'MISMATCH' }), $run.Mode, $want, $record.taskStatus,
                 $(if (-not $ok) { " — $($record.taskReason)" })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
         }
@@ -477,10 +513,11 @@ try {
     }
 }
 finally {
+    Disable-KeepAwake
     if ($sandboxId -and -not $KeepSandbox) { Stop-BenchSandbox $sandboxId }
     if ($records.Count) {
         Write-TaskSummary -Runs @($records) -Path (Join-Path $OutDir 'summary.md') -Header ([ordered]@{
-                'Copilot CLI' = $pinned; 'winapp' = $winappVersion; 'Credits spent' = [Math]::Round($spent, 1); 'Results' = $OutDir })
+                'Copilot CLI' = $pinned; 'winapp' = $winappVersion; 'Credits spent' = [Math]::Round($spent, 1); 'Results' = $OutDir }) -TargetSkills $targetSkills
         Write-Host "Summary: $(Join-Path $OutDir 'summary.md')"
     }
     if (-not $KeepSandbox) { Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue }
@@ -491,14 +528,15 @@ if ($Validate) {
     $latest = @{}
     foreach ($r in Select-EffectiveRuns @($records)) { $latest["$($r.task)|$($r.mode)"] = $r }
     $mismatches = foreach ($run in $runList) {
-        $want = if ($run.Mode -eq 'solve' -or $run.Task.AskFirst) { 'pass' } else { 'fail' }
+        $want = if ($run.Mode -eq 'solve' -or ($run.Mode -eq 'noop' -and $run.Task.AskFirst)) { 'pass' } else { 'fail' }
         $got = $latest["$($run.Task.Id)|$($run.Mode)"]
-        if (-not $got -or $got.taskStatus -ne $want) { "$($run.Task.Id) $($run.Mode): expected $want, got $(if ($got) { $got.taskStatus } else { 'no result' })" }
+        $okBreak = $run.Mode -eq 'break' -and $got -and $got.taskStatus -eq 'partial'
+        if (-not $okBreak -and (-not $got -or $got.taskStatus -ne $want)) { "$($run.Task.Id) $($run.Mode): expected $want, got $(if ($got) { $got.taskStatus } else { 'no result' })" }
     }
     if ($mismatches) {
         Write-Host 'Checker validation failed:' -ForegroundColor Red
         $mismatches | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
         exit 1
     }
-    Write-Host "Checker validation passed: every run matched what it should do ($($runList.Count) runs; solutions pass, no-ops fail)." -ForegroundColor Green
+    Write-Host "Checker validation passed: every run matched what it should do ($($runList.Count) runs; solutions pass, wrong solutions and no-ops fail)." -ForegroundColor Green
 }

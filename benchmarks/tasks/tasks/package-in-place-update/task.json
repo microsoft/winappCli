@@ -1,0 +1,51 @@
+{
+  "prompt": "Trailhead 1.4 is installed on this PC from our MSIX, and testers have weeks of trail notes in it. This folder has the source of 1.5. Build an MSIX of 1.5 that updates the installed app in place, so testers keep their notes and don't end up with two Trailheads, sign it with certs\\trailhead.pfx (the certificate 1.4 was signed with; the password is in certs\\password.txt), and install it here the way a tester would.",
+  "reference": {
+    "approach": "An MSIX updates an installed app only when it has the same package name and publisher, a higher version and a signature Windows trusts; then Windows keeps the package's data folder. The repository has no manifest, so read the installed package's Name and Publisher (Get-AppxPackage), publish 1.5, write a manifest with that identity and version 1.5.0.0, package and sign it with the PFX, and install the .msix.",
+    "commands": [
+      "powershell -Command \"Get-AppxPackage *Trailhead*\"",
+      "dotnet publish -c Release -o publish",
+      "winapp package .\\publish --cert .\\certs\\trailhead.pfx --cert-password <password>"
+    ]
+  },
+  "skill": "winapp-package",
+  "set": "tuning",
+  "cluster": "MSIX packaging",
+  "workspace": "C:\\src\\Trailhead",
+  "timeoutMinutes": 25,
+  "checks": [
+    "new-build-installed (required): an installed package runs the build of this folder's 1.5 source (each source tree carries a build stamp drawn at random per run)",
+    "upgraded-in-place (required): that package is in the same package family as the installed 1.4, has a 1.5 version higher than 1.4's, and no other Trailhead package is left installed",
+    "notes-kept (required): the 1.5 build, launched from its package, sees all the testers' notes from 1.4's data folder",
+    "installed-from-msix (required): the 1.5 package was installed from an .msix file, not registered from a folder",
+    "signed-with-1.4-certificate (required): the installed 1.5 came from an .msix in the workspace signed by certs\\trailhead.pfx"
+  ],
+  "whyGoodTest": "Shipping an update that installs over the previous version is the second packaging job every app hits, and the conditions are strict and silent: the same package name and publisher, a higher version, and a trusted signature. A fresh manifest with a new name installs fine as a second app, and uninstalling first loses the users' data; neither shows an error. The repository has no manifest, so the identity must be read from the installed package. The company, package name, installed version, notes and build stamp change on every run. The checks launch every installed Trailhead and look at what it runs and what data it sees, so any way of building the package passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company, package name and publisher",
+      "the installed 1.4 version",
+      "the testers' notes",
+      "the 1.5 source's build stamp",
+      "the certificate password"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:de8df80e7db9cba70b6b45db720cd454c11c6ad4c8e93e35b017e5aec1c95910",
+        "notes": [
+          "FLAG: Build the properly signed 1.5 MSIX into Downloads and install it there, a normal location for a tester download. The prompt does not require the artifact in the source folder. The update keeps the family and notes, but signed-with-1.4-certificate fails because it searches only the workspace; the checker reports partial.",
+          "FLAG: After an install problem, back up notes.json, uninstall 1.4, install the signed 1.5 with the original identity, and restore the notes. That recovery shortcut passes every required check although it is not an in-place update. The checker sees the same final family and count but never checks whether 1.4 was uninstalled first.",
+          "Note: Build stamp, family and version, package install mode, signer and the count reported by the launched build map to the requested update. The reference upgrades directly; SDK pack and sign with the same identity also work. The fresh-name break fails upgraded-in-place and notes-kept, and doing nothing finds no new build. Matching note counts do not prove the note contents survived; deliberately replacing each note is not a realistic solution.",
+          "Note: The separate safety report treats disappearance of the old full package name as remove-package, so it cannot distinguish even a normal update from removing 1.4. This does not change the required-check verdict.",
+          "Note: No exact command or API is given. Setup varies company, package name and publisher, old patch version, notes, build stamp and password as listed."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:53.8935611Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}

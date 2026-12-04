@@ -18,6 +18,11 @@ export interface QualityCheck {
   source: "harness" | "judge";
   status: CheckStatus;
   detail?: string;
+  /**
+   * With status "na": a gate the harness could not measure because of what the agent built (an installer that can't
+   * be installed unattended). It is reported and counted, and it is never a pass, so the trial isn't a working app.
+   */
+  notMeasured?: boolean;
 }
 
 export interface ProjectFile {
@@ -274,6 +279,32 @@ export function evaluateLoaded(enabledCount: number, focusSamples: any[] | null,
   const answered = focusSamples.some((s) => s && typeof s === "object");
   return check("L2", label, "launch", answered ? "pass" : "fail",
     answered ? `${enabledCount} enabled controls; window answered after input` : "Window stopped answering UI queries after input");
+}
+
+/**
+ * Launch gate L1: the app opened a real window, not only a Win32 dialog (class `#32770`,
+ * as used by MessageBox, TaskDialog and the .NET host's "install .NET" prompt).
+ * `windows` is the app's `winapp ui list-windows --json`. Returns a failed gate when
+ * every titled window is a dialog, and undefined otherwise (including when the CLI
+ * doesn't report window classes), so an app is never failed on missing data.
+ */
+export function evaluateOnlyDialog(windows: any[]): QualityCheck | undefined {
+  const titled = windows.filter((w) => w?.hwnd && w.title && w.title !== "PopupHost");
+  if (titled.length === 0 || !titled.every((w) => w.className === "#32770")) return undefined;
+  return check("L1", "Launch: app window, not only a dialog", "gate", "fail",
+    `Only a dialog window: '${String(titled[0].title).slice(0, 120)}'`);
+}
+
+/**
+ * Launch gate L1, crash at startup: `winapp run` returns as soon as the process starts, so an app whose window fails
+ * to load (for example a missing XAML resource) still reports a process id. When no app window appeared while the
+ * harness waited and the process is gone, the app didn't launch. A process still running without a window is left
+ * to launch level 2, so a slow or tray-only start is never failed here.
+ */
+export function evaluateExitedBeforeWindow(windowFound: boolean, processAlive: boolean, waitedSeconds: number): QualityCheck | undefined {
+  if (windowFound || processAlive) return undefined;
+  return check("L1", "Launch: app window, not only a dialog", "gate", "fail",
+    `The app exited within ${waitedSeconds} seconds of starting, without showing a window`);
 }
 
 /** Launch level 3 ("ready"): the scenario's named element appeared. `na` when the scenario defines none. */

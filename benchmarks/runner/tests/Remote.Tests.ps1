@@ -1,0 +1,131 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# remote.ps1 (your machine) and control-poll.ps1 (each box) talk only through the shared control folder. These tests
+# use a temporary control folder and a stub run.ps1, so nothing real starts.
+
+BeforeAll {
+    $script:Bench = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    $script:Pwsh = (Get-Process -Id $PID).Path
+    $script:Control = Join-Path $TestDrive 'control'
+    $script:BoxHome = Join-Path $TestDrive 'box-home'
+    $script:FakeRepo = Join-Path $TestDrive 'repo'
+    New-Item -ItemType Directory -Force $Control, $BoxHome, (Join-Path $FakeRepo 'benchmarks') | Out-Null
+    # Stub run.ps1: records the arguments it was started with.
+    Set-Content (Join-Path $FakeRepo 'benchmarks\run.ps1') "Set-Content '$((Join-Path $TestDrive 'started.txt'))' (`$args -join ' ')"
+    & git -C $FakeRepo init -q; & git -C $FakeRepo -c user.email=t@t -c user.name=t commit -q --allow-empty -m stub
+    $script:FakeHead = (& git -C $FakeRepo rev-parse HEAD).Trim()
+    [ordered]@{ box = 'box-1'; controlDir = $Control; repo = $FakeRepo } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'box.json')
+    function Invoke-Remote([string[]]$A) { & $Pwsh -NoProfile -File (Join-Path $Bench 'remote.ps1') @A -ControlDir $Control -WaitSeconds 0 2>&1 | Out-String }
+    function Invoke-Poll { & $Pwsh -NoProfile -File (Join-Path $Bench 'runner\control-poll.ps1') -BenchHome $BoxHome 2>&1 | Out-String }
+}
+
+# git writes its object files read-only, and Pester can't delete TestDrive with them in it.
+AfterAll { Get-ChildItem $TestDrive -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.IsReadOnly = $false } }
+
+Describe 'Remote control through the shared folder' {
+    It 'writes a heartbeat the remote status can read' {
+        Invoke-Poll | Out-Null
+        Join-Path $Control 'boxes\box-1\heartbeat.json' | Should -Exist
+        Invoke-Remote @('status') | Should -Match 'box-1\s+idle'
+    }
+
+    It 'starts a dev run on the box, in its own desktop session, with the box''s shard' {
+        Invoke-Remote @('start', '-Dev', '-Label', 'smoke', '-Scenario', 'calc', '-Trials', '1', '-Ref', $FakeHead) | Out-Null
+        Join-Path $Control 'boxes\box-1\command.json' | Should -Exist
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        $deadline = (Get-Date).AddSeconds(20)
+        while (-not (Test-Path (Join-Path $TestDrive 'started.txt')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        $started = Get-Content -Raw (Join-Path $TestDrive 'started.txt')
+        $started | Should -Match '-Dev -Label smoke -Shard 1/1 -Scenario calc -Trials 1'
+    }
+
+    It 'answers each command once' {
+        $before = (Get-Item (Join-Path $Control 'boxes\box-1\ack.json')).LastWriteTimeUtc
+        Start-Sleep -Milliseconds 50
+        Invoke-Poll | Out-Null
+        (Get-Item (Join-Path $Control 'boxes\box-1\ack.json')).LastWriteTimeUtc | Should -Be $before
+    }
+
+    It 'refuses a release start unless every box has checked in' {
+        $out = Invoke-Remote @('start', '-Release', 'v0.8.0', '-Ref', $FakeHead)
+        $out | Should -Match 'needs all 4 boxes'
+    }
+
+    It 'stops nothing when no run is going, and says so' {
+        Invoke-Remote @('stop') | Out-Null
+        Invoke-Poll | Out-Null
+        (Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json).message | Should -Match 'No run is going'
+    }
+
+    It 'asks a running shard to stop after its current trial' {
+        $runDir = Join-Path $BoxHome 'runs\dev-x\shard-1'; New-Item -ItemType Directory -Force $runDir | Out-Null
+        [ordered]@{ runId = 'dev-x'; shard = 1; runDir = $runDir; pid = $PID } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'active-run.json')
+        Invoke-Remote @('stop') | Out-Null
+        Invoke-Poll | Out-Null
+        Join-Path $runDir 'stop-request.json' | Should -Exist
+        Remove-Item (Join-Path $BoxHome 'active-run.json')
+    }
+}
+
+Describe 'Checker validation started remotely' {
+    BeforeAll {
+        # The real job script, and a stub tasks run.ps1 that records its arguments and ends the way the real one does.
+        New-Item -ItemType Directory -Force (Join-Path $FakeRepo 'benchmarks\runner'), (Join-Path $FakeRepo 'benchmarks\tasks') | Out-Null
+        Copy-Item (Join-Path $Bench 'runner\validate-job.ps1') (Join-Path $FakeRepo 'benchmarks\runner\validate-job.ps1')
+        Copy-Item (Join-Path $Bench 'runner\lib') (Join-Path $FakeRepo 'benchmarks\runner\lib') -Recurse -Force
+        $script:ExitFile = Join-Path $TestDrive 'stub-exit.txt'
+        Set-Content (Join-Path $FakeRepo 'benchmarks\tasks\run.ps1') @"
+Set-Content '$((Join-Path $TestDrive 'validate-args.txt'))' (`$args -join ' ')
+`$out = `$args[[array]::IndexOf(`$args, '-OutDir') + 1]; New-Item -ItemType Directory -Force `$out | Out-Null
+Set-Content (Join-Path `$out 'runs.jsonl') '{"status":"pass"}'
+`$code = [int](Get-Content '$ExitFile')
+if (`$code) { 'Checker validation failed:' } else { 'Checker validation passed: every run matched what it should do (3 runs).' }
+exit `$code
+"@
+        function Wait-Finished([string]$Label) {
+            $deadline = (Get-Date).AddSeconds(60)
+            $report = Join-Path $Control "reports\box-1-validate-$Label.md"
+            while (-not (Test-Path $report) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+            $active = Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json
+            while (-not (Test-Path (Join-Path $active.runDir 'finished.json')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+            return $report
+        }
+    }
+
+    It 'runs the named task validation on the box and puts a report in the control folder' {
+        Set-Content $ExitFile 0
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'hidden', '-Task', 'winui-hidden-button', '-Variant', 'overlay', '-Repeat', '2', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        $report = Wait-Finished 'hidden'
+        Get-Content -Raw $report | Should -Match 'Validation hidden on box-1: PASSED'
+        Get-Content -Raw $report | Should -Match 'Run 2: exit 0'
+        Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt') | Should -Match '-Validate -OutDir .+run-2 -Task winui-hidden-button -Variant overlay'
+        Join-Path $Control 'reports\box-1-validate-hidden-run1.zip' | Should -Exist
+    }
+
+    It 'reports a failed validation as FAILED' {
+        Set-Content $ExitFile 1
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'broken', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        Get-Content -Raw (Wait-Finished 'broken') | Should -Match 'FAILED[\s\S]+Checker validation failed'
+    }
+
+    It 'refuses to start a validation while another job is running' {
+        $runDir = Join-Path $BoxHome 'runs\busy'; New-Item -ItemType Directory -Force $runDir | Out-Null
+        [ordered]@{ runId = 'dev-x'; shard = 1; runDir = $runDir; pid = $PID } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'active-run.json')
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'apps', '-Label', 'g5', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeFalse
+        $ack.message | Should -Match 'Busy'
+        Remove-Item (Join-Path $BoxHome 'active-run.json')
+    }
+
+    It 'needs a suite, a label and the boxes to run on' {
+        Invoke-Remote @('validate', '-Suite', 'tasks', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'Pass -Box'
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'Pass -Suite'
+    }
+}

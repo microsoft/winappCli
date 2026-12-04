@@ -1,0 +1,118 @@
+#Requires -Version 7.4
+<#
+  Runs every minute on each box, in the signed-in desktop session (scheduled task WinappBench-Control, registered
+  by setup-runner.ps1). Reads commands that remote.ps1 left in the shared control folder, starts or stops runs in
+  this desktop session (a remote shell has no desktop, so trials can't run from one), and copies status back.
+
+  Control folder layout (OneDrive by default):
+    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate, args }
+    boxes\<box>\ack.json       written here: { id, at, ok, message }
+    boxes\<box>\status.json    written by run.ps1 while a run is going
+    boxes\<box>\heartbeat.json written here every minute
+    outbox\*.zip               shard zips written by run.ps1
+    reports\<box>-validate-*   checker validation reports written by validate-job.ps1
+#>
+[CmdletBinding()]
+param([string]$BenchHome = ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench'))
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$boxPath = Join-Path $BenchHome 'box.json'
+if (-not (Test-Path $boxPath)) { return }
+$box = Get-Content -Raw $boxPath | ConvertFrom-Json
+if (-not $box.controlDir -or -not (Test-Path $box.controlDir)) { return }
+$repo = $box.repo
+$dir = Join-Path $box.controlDir "boxes\$($box.box)"
+New-Item -ItemType Directory -Force $dir | Out-Null
+$logPath = Join-Path $BenchHome 'logs\control.log'
+New-Item -ItemType Directory -Force (Split-Path $logPath) | Out-Null
+function Write-Log([string]$t) { Add-Content $logPath "$((Get-Date).ToUniversalTime().ToString('o'))  $t" }
+
+function Get-ActiveRun {
+    $p = Join-Path $BenchHome 'active-run.json'
+    if (-not (Test-Path $p)) { return $null }
+    $a = Get-Content -Raw $p | ConvertFrom-Json
+    $running = [bool](Get-Process -Id $a.pid -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'pwsh' })
+    $finished = Test-Path (Join-Path $a.runDir 'finished.json')
+    $stopped = Test-Path (Join-Path $a.runDir 'stopped.json')
+    [pscustomobject]@{ Info = $a; Running = $running -and -not $finished -and -not $stopped; Finished = $finished }
+}
+
+function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
+    [ordered]@{ id = $Id; at = (Get-Date).ToUniversalTime().ToString('o'); ok = $Ok; message = $Message } | ConvertTo-Json | Set-Content (Join-Path $dir 'ack.json') -Encoding utf8NoBOM
+    Write-Log "ack $Id ok=$Ok $Message"
+}
+
+# --- Heartbeat: proves the box is up and this session is alive, even between runs --------------------------
+$active = Get-ActiveRun
+[ordered]@{
+    box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); commit = (& git -C $repo rev-parse --short HEAD 2>$null)
+    run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool]($active -and $active.Running)
+} | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
+if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
+# Alerts the keeper and watchdog write on the box (for example an expired Azure sign-in), so remote.ps1 status shows them.
+# An alert that cleared on the box (for example a pause that ended) is removed here too.
+foreach ($copy in Get-ChildItem $dir -Filter 'alert-*.txt' -File -ErrorAction SilentlyContinue) {
+    if (-not (Test-Path (Join-Path $BenchHome "alerts\$($copy.Name.Substring(6))"))) { Remove-Item $copy.FullName }
+}
+foreach ($a in Get-ChildItem (Join-Path $BenchHome 'alerts') -Filter *.txt -File -ErrorAction SilentlyContinue) {
+    Copy-Item $a.FullName (Join-Path $dir "alert-$($a.Name)") -Force
+}
+
+# --- One new command at a time ---------------------------------------------------------------------------------
+$cmdPath = Join-Path $dir 'command.json'
+if (-not (Test-Path $cmdPath)) { return }
+$cmd = Get-Content -Raw $cmdPath | ConvertFrom-Json
+$ackPath = Join-Path $dir 'ack.json'
+if ((Test-Path $ackPath) -and (Get-Content -Raw $ackPath | ConvertFrom-Json).id -eq $cmd.id) { return }
+
+function Sync-Ref($Id, $CmdArgs) {
+    # Every box runs the same harness commit, the one remote.ps1 was started from.
+    $at = (& git -C $repo rev-parse HEAD 2>$null)
+    if (-not ($CmdArgs.PSObject.Properties['ref'] -and $CmdArgs.ref -and $CmdArgs.ref -ne $at)) { return $true }
+    if (@(& git -C $repo status --porcelain --untracked-files=no).Count) { Send-Ack $Id $false 'The box''s checkout has uncommitted changes; open the box and clean it.'; return $false }
+    & git -C $repo fetch --tags --quiet origin $CmdArgs.ref 2>&1 | Out-Null
+    & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
+    if ($LASTEXITCODE) { Send-Ack $Id $false "Couldn't check out $($CmdArgs.ref) on this box. Is it pushed?"; return $false }
+    return $true
+}
+
+switch ($cmd.action) {
+    'status' { Send-Ack $cmd.id $true 'Status refreshed.' }
+    'stop' {
+        if (-not $active -or -not $active.Running) { Send-Ack $cmd.id $true 'No run is going.'; break }
+        [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); by = 'remote.ps1' } | ConvertTo-Json | Set-Content (Join-Path $active.Info.runDir 'stop-request.json') -Encoding utf8NoBOM
+        Send-Ack $cmd.id $true "Stop requested; $($active.Info.runId) shard $($active.Info.shard) stops after the current trial."
+    }
+    'start' {
+        if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        $a = $cmd.args
+        # A release run tests the tag's published CLI and plugins with that harness; run.ps1 fetches them itself.
+        if (-not (Sync-Ref $cmd.id $a)) { break }
+        $runArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\run.ps1'))
+        if ($a.PSObject.Properties['release'] -and $a.release) { $runArgs += @('-Release', $a.release) } else { $runArgs += @('-Dev', '-Label', $a.label) }
+        $runArgs += @('-Shard', $a.shard)
+        foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $runArgs += @("-$k", ($v -join ',')) } }
+        if ($a.PSObject.Properties['trials'] -and $a.trials) { $runArgs += @('-Trials', "$($a.trials)") }
+        # A visible window in this desktop session: trials launch apps here, and a person on the box can watch.
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $runArgs -WorkingDirectory $repo -PassThru
+        Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
+    }
+    'validate' {
+        if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        $a = $cmd.args
+        if (-not (Sync-Ref $cmd.id $a)) { break }
+        $label = ($a.label -replace '[^\w.-]', '-')
+        $runDir = Join-Path $BenchHome "runs\validate-$label-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
+        $jobArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\runner\validate-job.ps1'),
+            '-Suite', $a.suite, '-Label', $label, '-Repo', $repo, '-RunDir', $runDir, '-ReportDir', (Join-Path $box.controlDir 'reports'), '-Box', $box.box)
+        foreach ($k in 'Task', 'Only') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", ($v -join ',')) } }
+        foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", "$v") } }
+        New-Item -ItemType Directory -Force $runDir | Out-Null
+        # A visible window in this desktop session: validation launches apps and Windows Sandbox here.
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $jobArgs -WorkingDirectory $repo -PassThru
+        [ordered]@{ runId = "validate-$label"; shard = 'validate'; runDir = $runDir; pid = $p.Id } | ConvertTo-Json | Set-Content (Join-Path $BenchHome 'active-run.json') -Encoding utf8NoBOM
+        Send-Ack $cmd.id $true "Started validation $label (pid $($p.Id)); the report goes to reports\$($box.box)-validate-$label.md"
+    }
+    default { Send-Ack $cmd.id $false "Unknown action '$($cmd.action)'." }
+}

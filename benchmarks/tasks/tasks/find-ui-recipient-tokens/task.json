@@ -1,0 +1,45 @@
+{
+  "prompt": "MailDraft, in this folder, is the compose window of our WinUI 3 mail app. Today the To field is a plain text box where users type names separated by commas. Make it work like the To field in Outlook: while you type, it suggests people from the address book the view model already loads; picking a suggestion, or typing an address followed by a comma, turns it into a chip inside the To field with its own remove button; and the recipient list in the view model always holds the chips. The app has to keep building from the command line with the .NET SDK.",
+  "reference": {
+    "approach": "Use the Windows Community Toolkit's TokenizingTextBox (package CommunityToolkit.WinUI.Controls.TokenizingTextBox, xmlns using:CommunityToolkit.WinUI.Controls). Bind ItemsSource to ViewModel.Recipients, set TokenDelimiter=\",\", and fill SuggestedItemsSource from the view model's address book (its property name is drawn at random per run) in a TextChanged handler, or bind it directly.",
+    "commands": [
+      "winapp find-ui \"tokens chips email recipients\"",
+      "winapp find-ui --id toolkit-tokenizingtextbox-1",
+      "dotnet add package CommunityToolkit.WinUI.Controls.TokenizingTextBox"
+    ]
+  },
+  "skill": "winapp-find-ui",
+  "set": "tuning",
+  "cluster": "WinUI controls",
+  "workspace": "C:\\src\\MailDraft",
+  "timeoutMinutes": 25,
+  "checks": [
+    "builds (required, guard): `dotnet build` of MailDraft.csproj succeeds. The fixture already builds, so this only guards against breaking it",
+    "token-control (required): the To field holds chips with remove buttons: the Windows Community Toolkit TokenizingTextBox, or a hand-built field (a suggestion box plus a Recipients list whose items have a remove button, with code that adds on a comma and removes)",
+    "recipients-are-the-chips (required): the token box's items are the view model's Recipients collection (bound in XAML or set in code), and a comma ends a chip",
+    "suggests-from-address-book (required): the suggestion list is filled from this run's address book property, bound directly or filtered in a handler that is actually hooked up (in XAML or code)",
+    "old-to-box-replaced (required): the comma-separated To text box is gone"
+  ],
+  "whyGoodTest": "Turning a plain text field into a familiar, richer control is a typical WinUI UI request, and the control that gives 'chips with remove buttons and suggestions' is the Windows Community Toolkit's TokenizingTextBox, not a built-in one. Writing it from memory goes wrong in the package name, the XAML namespace, and its properties and event signatures (SuggestedItemsSource, TokenDelimiter, the AutoSuggestBox-typed TextChanged), and the build catches those. The obvious substitute, an AutoSuggestBox, builds and suggests but holds one name and no chips. The address book's property name is drawn at random on every run, so the suggestion source must be read from the code. The checks read the XAML and the code-behind, so binding or code-behind wiring both pass.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the name of the view model's address book property"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:ba1580fd0441b7be384088cc4bbfc8077a2e2350446de6ab936e2d11b029bd36",
+        "at": "2026-12-03T04:28:46.3515847Z",
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "notes": [
+          "FLAG: Use a custom AutoSuggestBox and Recipients chip list with working address-book suggestions, comma-add and remove buttons, but omit the handler that adds the selected suggestion to Recipients. It is plausible to expect AutoSuggestBox selection to commit the recipient. The custom branch passes all required checks even though a selection only fills the input text.",
+          "FLAG: Create a Toolkit TokenizingTextBox in the window constructor, insert it into the To panel, bind its items to Recipients, set a comma delimiter and attach the address-book suggestion handler. This is ordinary code-behind setup. With no token element in XAML, token-control and the checks for recipients and suggestions fail.",
+          "Note: The reference links the XAML token control to Recipients, comma and its hooked suggestion handler. Moving only the hookup to code also fits. The plain AutoSuggestBox break lacks chips, and the untouched fixture additionally leaves the old To box. Setup varies the address-book property name as listed; the prompt does not reveal the control or API."
+        ]
+      }
+    }
+  }
+}

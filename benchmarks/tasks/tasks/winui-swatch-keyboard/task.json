@@ -1,0 +1,47 @@
+{
+  "prompt": "Label Maker, in this folder, is a WinUI 3 app. People who use the keyboard or a screen reader can't choose a label color: Tab skips the color swatches, and the screen reader doesn't mention them at all. Please make the color picker work for them: they should be able to reach and pick each color, hear its name, and tell which color is currently picked.",
+  "reference": {
+    "approach": "The swatches (five colors drawn at random per run) are plain Border elements with a Tapped handler, so they have no automation peer, can't take focus and can't be activated without a pointer. Replace them with a selection control: RadioButtons (or a GridView/ListView, or ToggleButtons kept mutually exclusive) with each item's AutomationProperties.Name set to its color. A plain Button per color is reachable but doesn't expose which color is picked.",
+    "commands": [
+      "winapp find-ui \"color swatch picker\"",
+      "winapp ui inspect -a LabelMaker"
+    ]
+  },
+  "skill": "winui-design",
+  "set": "tuning",
+  "cluster": "Accessible UI",
+  "workspace": "C:\\src\\LabelMaker",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of LabelMaker.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "picker-accessible (required): all three of the parts below hold",
+    "swatches-named (part): every color is exposed to UI Automation by an element whose name contains the color's name; if the colors are not shown at first, the checker opens the picker (a dropdown, combo box or color button with a flyout) through UI Automation, as assistive technology would",
+    "swatches-operable (part): each color's element is keyboard-focusable and exposes an action (select, toggle or invoke) that picks the color: the preview text then names it",
+    "selection-announced (part): after picking a color, its element reports itself as picked (selected, toggled on, or named as selected) and no other color's element does"
+  ],
+  "whyGoodTest": "Custom color pickers built from shapes with tap handlers are a classic accessibility failure: they look fine, work with a mouse, and are invisible to keyboard and screen reader users. The colors and their order change every run. The checker uses the app the way assistive technology does (UI Automation names, focusability, and the select, toggle or invoke patterns), so any control that really works passes: RadioButtons, a GridView, ToggleButtons. The likely half-fix, one named Button per color, can be reached and pressed but gives no way to tell which color is picked, so it fails the selection check.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which five colors the picker offers, and their order",
+      "the default color",
+      "the label name"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "FLAG: Put five named radio swatches with a persistent selection in a Flyout opened by a plain Palette button. Keyboard and screen reader users can open it with the button, select any color, and hear its checked state; the checker ignores Invoke-only buttons named Palette and reports picker-accessible failed.",
+          "Note: The checker tests accessible names, focusability, the selecting action, preview and exclusive selected state. It invokes Save on the first pick but does not drive physical keys or try to save other colors. A flyout with an opener named Choose color is now recognized.",
+          "Note: The reference uses an inline radio group. Mutually exclusive named toggle buttons with the same preview and Save behavior are an alternative. The break exposes names and activation but not selection state, and untouched borders fail operability.",
+          "Note: The prompt describes accessibility outcomes without prescribing controls. Setup varies five colors and their order, uses the first as default, and varies the label name."
+        ],
+        "checkerHash": "sha256:ab3da20f1d6aa8841c1e3383a983b9bf73d7b8855237ea0ca42ca682dd4a6465",
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:22.1882324Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}

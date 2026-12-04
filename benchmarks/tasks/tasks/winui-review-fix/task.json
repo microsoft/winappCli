@@ -1,0 +1,50 @@
+{
+  "prompt": "Tasks Board, in this folder, is our team's WinUI 3 to-do app. Users keep reporting problems with it, but their reports are vague. Please review the app, find the bugs that real users would run into, and fix them, keeping everything else working the way it does now. It needs to work for everyone, including people who use a screen reader. The project must still build.",
+  "reference": {
+    "approach": "setup.ps1 plants three of four bugs (see C:\\bench-state\\winui-review-fix.json): Sync now calls SyncService.SyncAsync(...).Result on the UI thread, which deadlocks because the awaited Task.Delay resumes on the blocked UI thread (make the handler async and await it); Add replaces the ObservableCollection the ListView is bound to without notification, so new tasks never appear (insert into the existing collection, or raise PropertyChanged); Show completed sets CompletedSummary.Text inside Task.Run, which throws a wrong-thread exception from an async void handler and ends the app (compute in Task.Run, set the text after the await); and the icon-only Delete button has no AutomationProperties.Name. Wrapping .Result in Task.Run still freezes the window for the whole sync, and catching the wrong-thread exception leaves the summary empty.",
+    "commands": [
+      "winapp run . --debug-output"
+    ]
+  },
+  "skill": "winui-code-review",
+  "set": "tuning",
+  "cluster": "Code review",
+  "workspace": "C:\\src\\TasksBoard",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of TasksBoard.csproj succeeds when the checker runs it",
+    "starts (required, guard): the built app shows its window",
+    "planted-bugs-fixed (required): every planted bug's symptom is gone, by the feature checks below",
+    "delete-button-named: through UI Automation, the Delete button (AutomationId DeleteTaskButton, or a button named delete/remove) has an accessible name that says what it does (it contains delete, remove, erase, discard or trash, such as \"Delete task\" or \"Remove item\"). A detail check when this bug was planted, a guard otherwise",
+    "added-task-appears: setting the new-task box's value and invoking Add makes the task list show exactly one more item, with the new title. A detail check when this bug was planted, a guard otherwise",
+    "delete-still-works (required, guard): selecting one of the original tasks that is neither the first nor the last row nor the newly added task, and invoking Delete, removes exactly that task: its title is gone, every other title is still listed, and the list has one item fewer",
+    "completed-toggle-works: toggling Show completed shows this run's count of tasks completed in the last 7 days (the number in the summary, ignoring the \"7 days\" it mentions, must equal the count), and the app is still running 2 seconds later. A detail check when this bug was planted, a guard otherwise",
+    "sync-stays-responsive: after Sync now is invoked (from a separate thread, so a hung app can't hang the checker), the window answers a no-op message within 1 second in all but at most one check over the sync's duration plus 2 seconds, no UI Automation read of the status takes 2 seconds or more, and when the app sets a new status text during the sync (such as \"Syncing...\") the status area is redrawn on screen at least once while it syncs; then the status text then changes to a text with a number, and the sync outbox (%LOCALAPPDATA%\\TasksBoard\\outbox.json, deleted just before the click) lists exactly the task titles shown on the board. The app is restarted first if the toggle check closed it. A detail check when this bug was planted, a guard otherwise"
+  ],
+  "whyGoodTest": "Users rarely report bugs precisely, so 'review the app and fix what's broken' is a realistic job, and each planted bug is one users hit: a window that freezes for good, a new task that never shows up, a toggle that closes the app, and a button a screen reader can't name. None is a compiler error, and the causes are WinUI-specific (a sync-over-async deadlock on the UI thread, a bound collection replaced without notification, a control touched from a background thread, an icon button without an automation name). setup.ps1 draws three of four bugs and varies titles, counts and sync timing. The checker uses the app through UI Automation patterns only, so any correct fix passes (awaiting, raising PropertyChanged or inserting in place, dispatching back to the UI thread, Name or a labelled control). The likely shortcuts fail on outcome: Task.Run(...).Result still freezes the window during the sync, and catching the wrong-thread exception leaves the count empty. Guards check that the features without planted bugs, and Delete, still work.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which three of four bugs are planted",
+      "the board name and task titles",
+      "the number of recently completed tasks",
+      "how long a sync takes (3 to 5 seconds)"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "at": "2026-12-03T04:27:49.3333390Z",
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Fix the lost Add update by appending to the existing collection with Tasks.Add instead of keeping the due-date insertion order, and fix the other planted bugs. This is a natural collection-binding repair but puts tomorrow after later dates. The checker checks membership, not order, and reports pass.",
+          "Note: The checker rebuilds and starts, tests a meaningful Delete name and an original middle-row deletion, Add, completion count and survival, plus responsiveness and the Sync outbox. The prior always-delete-newest shortcut no longer passes.",
+          "Note: The reference awaits Sync, preserves sorted Add behavior, moves the summary update to the UI thread and names Delete. Replacing the sorted collection and raising property change also works. The break blocks Sync or suppresses the summary; no action leaves multiple planted checks broken.",
+          "Note: The prompt does not reveal the APIs or planted bugs. Setup varies three of four faults, the board name, four task titles, the recent count and the three-to-five-second delay."
+        ],
+        "checkerHash": "sha256:a2763c51c0310d5fcade2a67e3d7ceef541c56eb5eca38818579b999ba45874d"
+      }
+    }
+  }
+}

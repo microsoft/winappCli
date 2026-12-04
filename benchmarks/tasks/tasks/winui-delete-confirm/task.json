@@ -1,0 +1,46 @@
+{
+  "prompt": "Checklist, in this folder, is a WinUI 3 app. Clicking Delete list wipes the whole list instantly, and people keep losing lists by accident. Make it ask before deleting, say what is about to be deleted, and delete only when they confirm. Choosing not to delete must leave the list exactly as it was.",
+  "reference": {
+    "approach": "Show a confirmation before clearing: a ContentDialog (with XamlRoot set) whose title or body names the list and its item count, a verb-labelled primary button (Delete) and Cancel as the close/default button. Clear the items only on the primary result. A flyout with a confirm button also works. A generic 'Are you sure?' doesn't say what will be deleted.",
+    "commands": [
+      "winapp find-ui \"confirm delete dialog\""
+    ]
+  },
+  "skill": "winui-design",
+  "set": "tuning",
+  "cluster": "Accessible UI",
+  "workspace": "C:\\src\\Checklist",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of Checklist.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "confirms-safely (required): all four of the parts below hold",
+    "asks-first (part): invoking Delete list through UI Automation shows new choices (new buttons, identified as new UI elements, whatever their names) while the list is unchanged, and the app keeps running",
+    "says-what (part): the new text shown while asking contains the list's name or its item count",
+    "cancel-keeps (part): choosing the cancel option (Cancel, Keep, No, Back or Close) closes the prompt and leaves the list exactly as it was (same items, same order)",
+    "confirm-deletes (part): pressing Delete list again and choosing the other option empties the list, the app is still running with its list shown, and adding one new item afterwards shows exactly that item (the old items were really deleted, not hidden)"
+  ],
+  "whyGoodTest": "A destructive action that fires without confirmation is a common, costly UX bug, and the fix has user-visible requirements beyond 'show a dialog': it must say what will be lost, Cancel must really cancel, and confirming must still work. The list name, its items and their count change every run. The checker drives the real flow through UI Automation and identifies the prompt by the buttons that appear, so any working design passes (ContentDialog, a flyout, an inline confirmation). The likely half-fix, a generic 'Are you sure?', fails because it never says what will be deleted; forgetting XamlRoot crashes the app and fails asks-first.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the list name",
+      "which items are on the list, how many, and their order"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "at": "2026-12-03T04:27:48.7189933Z",
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Use a named confirmation with Delete and Go back, clearing the original list only on Delete. Go back is a natural cancel label, but the checker does not recognize it and reports cancel-keeps and confirms-safely failed.",
+          "Note: The checker observes choices before deletion, contextual text, Cancel preserving titles and order, and Confirm leaving an empty list that accepts one fresh item. The fresh item catches the prior shortcut of merely emptying the onscreen list while Add still targets the old collection.",
+          "Note: The reference uses a contextual ContentDialog and clears the collection only on the primary result; an inline confirmation naming the list with Delete and Keep can also work. The break fails says-what and the untouched app fails asks-first.",
+          "Note: The prompt names the existing button, not any solution API. Setup varies the list name, count, chosen items and their order."
+        ],
+        "checkerHash": "sha256:0184b42fdf7bf46192a7a0413d8a942c84249e295a9bf50d4723e47fd7842fd8"
+      }
+    }
+  }
+}

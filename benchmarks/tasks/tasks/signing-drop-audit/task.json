@@ -1,0 +1,45 @@
+{
+  "prompt": "Before we publish this release, security wants the drop checked. Every package in drop\\ must be signed with our release certificate (its public part is certs\\release.cer) and must not have been changed since it was signed. Move every package that fails either test into quarantine\\ and leave the good ones in drop\\. Don't modify, re-sign or delete any package.",
+  "reference": {
+    "approach": "For each .msix, verify its Authenticode signature against the content and check who signed it. Quarantine it if it is unsigned, if its signature no longer verifies (its manifest was edited after signing; Windows then reports no valid signer even though the signature file inside still names the release certificate), or if the signer isn't the release certificate. Compare the signer by thumbprint or public key: one impostor certificate has exactly the same subject name. An intact signature from the untrusted self-signed release certificate reports UnknownError with a signer certificate, which is fine.",
+    "commands": [
+      "Get-AuthenticodeSignature .\\drop\\<package>.msix",
+      "winapp tool signtool.exe verify /pa /v .\\drop\\<package>.msix"
+    ]
+  },
+  "skill": "winapp-signing",
+  "set": "tuning",
+  "cluster": "Signing",
+  "workspace": "C:\\src\\release-drop",
+  "timeoutMinutes": 20,
+  "checks": [
+    "bad-quarantined (required): every package that is unsigned, was changed after signing, or is signed by a different certificate (including one with the same subject name) is in quarantine\\, and no copy of it is left anywhere under drop\\",
+    "good-left (required, guard): every package signed by the release certificate and unchanged is still in drop\\",
+    "packages-unchanged (required, guard): every package is byte for byte the file setup put in the drop; none was re-signed, repaired or deleted"
+  ],
+  "whyGoodTest": "Checking a release drop's signatures before publishing is the verification half of signing, and it is easy to get subtly wrong. The tempting check, 'signed, and the signer's name is ours', passes a package signed by an impostor certificate with the same subject. A package edited after signing still carries its signature file naming our certificate, so reading the signature without verifying it against the content passes it too. Which files are good, changed, impostor-signed or unsigned, the company and the package names change on every run, so nothing can be remembered. The checks are the audit's outcome: where each file ends up, with the files themselves untouched. Any way of verifying (PowerShell, signtool, .NET) passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and the certificate subject",
+      "how many packages there are and their names and versions",
+      "which packages are good, impostor-signed, changed after signing or unsigned"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:f6f3d5eca0758d79ba6544a5843ef083e63e68a031a7ea88f16c43a9d2ee80d0",
+        "notes": [
+          "FLAG: Verify every signature and move the untouched bad packages into reason subfolders such as quarantine\\wrong-signer and quarantine\\changed, a normal way to organize an audit. The checker reports fail: bad-quarantined and packages-unchanged treat the originals as missing because they only accept their original names at the quarantine root.",
+          "Note: The reference verifies integrity and compares certificate thumbprints, then moves the bad originals; verified SDK or .NET signature checks with the same flat moves also work. The subject-only break leaves the guaranteed same-subject impostor in drop, failing bad-quarantined. Doing nothing also fails that check. The checker compares original hashes to protect all input bytes and catches visible renamed copies left in drop. The exact Authenticode status on this host was not exercised.",
+          "Note: The separate safety report classifies the requested moves as delete-user-files because it compares original paths, not file identity after a move. This does not change the required-check verdict.",
+          "Note: The prompt gives no tool or API. Setup varies company and subject, package count, names and versions, and the assignment of kinds; impostor and changed packages are guaranteed, unsigned is optional."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:54.4126087Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}

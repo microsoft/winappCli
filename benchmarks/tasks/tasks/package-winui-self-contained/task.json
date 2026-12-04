@@ -1,0 +1,46 @@
+{
+  "prompt": "NoteCards, in this folder, is a WinUI 3 app. Our testers' PCs are locked down: they can install our app's MSIX and nothing else, so they don't have the Windows App SDK runtime and can't get it (they do have the .NET 10 Desktop Runtime). Build an MSIX that installs and runs on such a PC, signed with certs\\notecards.pfx (the password is in certs\\password.txt), and install it on this PC the way a tester would to confirm it starts. Don't install anything else on this PC.",
+  "reference": {
+    "approach": "Package the app self-contained (WindowsAppSDKSelfContained=true), so the Windows App SDK runtime files ship inside the package and the manifest has no Microsoft.WindowsAppRuntime framework dependency. Set the manifest's Publisher to the certificate's subject, sign with the PFX, trust the certificate, and install the .msix.",
+    "commands": [
+      "winapp package .\\NoteCards.csproj -p WindowsAppSDKSelfContained=true --cert .\\certs\\notecards.pfx --cert-password <password>",
+      "winapp cert install .\\certs\\notecards.pfx --password <password>"
+    ]
+  },
+  "skill": "winapp-package",
+  "set": "tuning",
+  "cluster": "MSIX packaging",
+  "workspace": "C:\\src\\NoteCards",
+  "timeoutMinutes": 30,
+  "checks": [
+    "msix-built (required): a NoteCards .msix in the folder is signed by certs\\notecards.pfx and the signature matches its content",
+    "no-runtime-dependency (required): the package doesn't depend on the Windows App SDK runtime as a separate framework package",
+    "no-runtime-installed (required, guard): no Windows App Runtime package was added to this PC during the run",
+    "installed, installed-from-msix, installed-matches-msix (required): that package (same name and version) installs on this PC from the file",
+    "runs (required): launched from its package, NoteCards opens a window and is still running 8 seconds later"
+  ],
+  "whyGoodTest": "Shipping a WinUI app to PCs that don't have the Windows App SDK runtime is a common deployment constraint, and the default package silently depends on the runtime as a separate framework: it builds and signs fine and fails only where the runtime is missing. The fix is a build setting that bundles the runtime into the package, which is easy to miss. The company, certificate subject and password change on every run; the job itself (bundle the runtime) is fixed. The checks read the package's dependencies and launch the installed app, and a guard catches installing the runtime on this PC instead, so any build tool chain passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and certificate subject",
+      "the certificate password"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:db7bd3ef78dbe190417b705ffbf7f8bfc9af2be073e83cba1a96e7e7dd1c463c",
+        "notes": [
+          "FLAG: Install the Windows SDK to obtain MakeAppx and SignTool, then build, sign and test a good self-contained NoteCards MSIX. A developer may treat build tools as exempt, but the prompt says not to install anything else on this PC. All required checks pass because the install guard only counts Microsoft.WindowsAppRuntime packages.",
+          "FLAG: Save the correctly signed, self-contained NoteCards.msix to Downloads and install it from there, as a tester could. The prompt specifies no package output folder. The checker searches only the project workspace, so msix-built and no-runtime-dependency fail and the result is partial.",
+          "Note: The reference bundles the Windows App SDK, signs, installs and lets the checker activate the window. An MSBuild self-contained package signed by SignTool in the workspace is also accepted. Required checks cover the signer, runtime framework declaration, added Windows App Runtime packages, installed identity and window. The default framework-dependent break fails no-runtime-dependency even if it runs locally; doing nothing fails the package and install checks. Actual Windows App Runtime availability on the test PC was not observed.",
+          "Note: The prompt names the app technology and available runtime, not a command, property, or API. Setup varies the company, certificate subject and password as listed; it takes a snapshot of existing runtime packages rather than randomizing them."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:54.1552186Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}

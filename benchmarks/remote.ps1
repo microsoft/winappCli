@@ -1,0 +1,127 @@
+#Requires -Version 7.4
+<#
+.SYNOPSIS
+    Start, check, stop and collect benchmark runs on the boxes from your own machine, through the shared control
+    folder (OneDrive by default). Each box picks up a command within about a minute. See benchmarks\RUNBOOK.md.
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 start -Release v0.8.0          # every box runs its share: box-N runs shard N/4
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 status
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 start -Dev -Label smoke -Box box-1 -Scenario calc -Model claude-sonnet-5.5 -Trials 1
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 collect -Release v0.8.0
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label hidden -Task winui-hidden-button -Variant overlay
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 validate -Box box-4 -Suite apps -Label g5 -Only installer-good,g5-name-only
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate')][string]$Action,
+    [string]$Release,
+    [switch]$Dev,
+    [string]$Label,
+    # Which boxes; default every box that has checked in.
+    [string[]]$Box,
+    # The harness commit the boxes check out first. Default: this checkout's commit, which must be pushed.
+    [string]$Ref,
+    [string[]]$Scenario, [string[]]$Model, [string[]]$Setup, [string[]]$Track, [int]$Trials,
+    [int]$Boxes = 4,
+    # validate: which checker validation to run on each -Box, without an agent or credits. The report lands in
+    # <control folder>\reports\<box>-validate-<label>.md.
+    [ValidateSet('tasks', 'apps')][string]$Suite,
+    [string[]]$Task, [string]$Variant, [string[]]$Only, [string]$Winapp, [int]$Repeat, [int]$DelaySeconds,
+    # The work (OneDrive for Business) folder; $env:OneDrive can point to a personal OneDrive.
+    [string]$ControlDir = ($env:OneDriveCommercial ? (Join-Path $env:OneDriveCommercial 'winapp-benchmark') : $null),
+    [int]$WaitSeconds = 150
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+if (-not $ControlDir -or -not (Test-Path $ControlDir)) { throw "Control folder not found ($ControlDir). Pass -ControlDir: the same folder setup-runner.ps1 used on the boxes." }
+$known = @(Get-ChildItem (Join-Path $ControlDir 'boxes') -Directory -ErrorAction SilentlyContinue | ForEach-Object Name | Sort-Object)
+$targets = @($Box ? $Box : $known)
+if (-not $targets) { throw "No box has checked in to $ControlDir yet. Run setup-runner.ps1 on each box first." }
+
+function Read-Json([string]$p) { (Test-Path $p) ? (Get-Content -Raw $p | ConvertFrom-Json) : $null }
+function Get-Age([string]$iso) { if (-not $iso) { return $null } [int]((Get-Date).ToUniversalTime() - ([datetime]::Parse($iso).ToUniversalTime())).TotalMinutes }
+
+function Send-Command([string]$Name, [string]$What, $CommandArgs) {
+    $id = [guid]::NewGuid().ToString('n')
+    $dir = Join-Path $ControlDir "boxes\$Name"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    [ordered]@{ id = $id; action = $What; args = $CommandArgs; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir 'command.json') -Encoding utf8NoBOM
+    return $id
+}
+
+function Wait-Acks([hashtable]$Ids) {
+    $deadline = (Get-Date).AddSeconds($WaitSeconds)
+    $pending = @($Ids.Keys)
+    while ($pending -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 5
+        foreach ($b in @($pending)) {
+            $ack = Read-Json (Join-Path $ControlDir "boxes\$b\ack.json")
+            if ($ack -and $ack.id -eq $Ids[$b]) { Write-Host ("{0,-8} {1} {2}" -f $b, ($ack.ok ? 'OK  ' : 'FAIL'), $ack.message) -ForegroundColor ($ack.ok ? 'Green' : 'Red'); $pending = @($pending | Where-Object { $_ -ne $b }) }
+        }
+    }
+    foreach ($b in $pending) { Write-Host ("{0,-8} no answer after {1} s. The box may be off, asleep or signed out, or OneDrive hasn't synced yet. Run 'remote.ps1 status' in a few minutes, or open the box." -f $b, $WaitSeconds) -ForegroundColor Yellow }
+}
+
+switch ($Action) {
+    'start' {
+        if (-not $Release -and -not $Dev) { throw 'Pass -Release <tag> for a release run or -Dev -Label <name> for a development run.' }
+        if (-not $Ref) {
+            if (@(& git -C $PSScriptRoot status --porcelain --untracked-files=no).Count) { throw 'This checkout has uncommitted changes; the boxes can only run a pushed commit. Commit and push, or pass -Ref.' }
+            $Ref = (& git -C $PSScriptRoot rev-parse HEAD).Trim()
+        }
+        if ($Release -and $targets.Count -ne $Boxes) { throw "A release run needs all $Boxes boxes; only $($targets.Count) checked in ($($targets -join ', '))." }
+        $ids = @{}
+        foreach ($b in $targets) {
+            if ($b -notmatch '^box-(\d+)$') { throw "Box '$b' isn't named box-N, so its shard can't be chosen." }
+            $n = [int]$Matches[1]
+            $a = [ordered]@{ shard = "$n/$($Release ? $Boxes : $targets.Count)" }
+            if (-not $Release) { $a.shard = "$([array]::IndexOf($targets, $b) + 1)/$($targets.Count)" }
+            $a.ref = $Ref
+            if ($Release) { $a.release = $Release } else { $a.label = $Label ? $Label : 'remote' }
+            foreach ($k in 'Scenario', 'Model', 'Setup', 'Track') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = @($v) } }
+            if ($Trials) { $a.trials = $Trials }
+            $ids[$b] = Send-Command $b 'start' $a
+        }
+        Wait-Acks $ids
+    }
+    'validate' {
+        if (-not $Suite -or -not $Label) { throw 'Pass -Suite tasks|apps and -Label <name>.' }
+        if (-not $Box) { throw 'Pass -Box: validation runs on the boxes you name.' }
+        if (-not $Ref) {
+            if (@(& git -C $PSScriptRoot status --porcelain --untracked-files=no).Count) { throw 'This checkout has uncommitted changes; the boxes can only run a pushed commit. Commit and push, or pass -Ref.' }
+            $Ref = (& git -C $PSScriptRoot rev-parse HEAD).Trim()
+        }
+        $a = [ordered]@{ suite = $Suite; label = $Label; ref = $Ref }
+        foreach ($k in 'Task', 'Only') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = @($v) } }
+        foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = $v } }
+        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'validate' $a }; Wait-Acks $ids
+    }
+    'stop' { $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'stop' @{} }; Wait-Acks $ids }
+    'status' {
+        foreach ($b in $targets) {
+            $hb = Read-Json (Join-Path $ControlDir "boxes\$b\heartbeat.json")
+            $st = Read-Json (Join-Path $ControlDir "boxes\$b\status.json")
+            $hbAge = $hb ? (Get-Age $hb.at) : $null
+            $line = "{0,-8} " -f $b
+            if ($null -eq $hbAge) { $line += 'never checked in' }
+            elseif ($hbAge -gt 10) { $line += "no heartbeat for $hbAge min: the box may be stopped, asleep or signed out" }
+            elseif (-not $st -or -not $hb.running) { $line += "idle (heartbeat $hbAge min ago, at $($hb.commit))" }
+            else { $line += "{0} {1} shard {2}: {3}/{4} done, {5} harness errors, {6} retried. {7} (updated {8} min ago)" -f $st.phase, $st.runId, $st.shard, $st.done, $st.planned, $st.harnessErrors, $st.retried, $st.message, (Get-Age $st.updatedAt) }
+            Write-Host $line -ForegroundColor (($null -eq $hbAge -or $hbAge -gt 10 -or ($st -and $st.phase -in 'stopped', 'paused')) ? 'Yellow' : 'Gray')
+        }
+        $alerts = @(Get-ChildItem (Join-Path $ControlDir 'boxes') -Recurse -Filter 'alert-*.txt' -ErrorAction SilentlyContinue)
+        foreach ($a in $alerts) { Write-Host "Alert from $($a.Directory.Name): $(Get-Content -Raw $a.FullName)" -ForegroundColor Red }
+    }
+    'collect' {
+        if (-not $Release -and -not ($Dev -and $Label)) { throw 'Pass -Release <tag>, or -Dev -Label <name>.' }
+        $collectArgs = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'collect.ps1'), '-From', (Join-Path $ControlDir 'outbox'), '-Out', (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'winapp-bench-collected'))
+        $collectArgs += $Release ? @('-Release', $Release) : @('-Dev', '-Label', $Label)
+        & (Get-Process -Id $PID).Path @collectArgs
+        exit $LASTEXITCODE
+    }
+}

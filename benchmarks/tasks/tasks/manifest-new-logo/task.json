@@ -1,0 +1,45 @@
+{
+  "prompt": "The package layout of our Fabrikam Clock app is in layout\\. Marketing sent a new logo: branding\\logo.png, plus branding\\logo-light.png, the version for light backgrounds. Replace the app's icons with the new logo so that Start, the taskbar and Settings show it crisp at every icon size, with no colored plate behind the small taskbar icon, and with the light version on light-theme taskbars. Then build the package as dist\\Fabrikam.Clock.msix (it doesn't need a signature yet).",
+  "reference": {
+    "approach": "Generate the full icon set from the two images: Square44x44Logo targetsize-16/24/32/48/256 (plus the others) in plated, altform-unplated and altform-lightunplated forms, and scaled Square150x150Logo/StoreLogo variants, named with MRT qualifiers next to the files the manifest names. Then package with a resources.pri that indexes them (winapp package and makepri do; makeappx alone doesn't), so Windows can pick a variant.",
+    "commands": [
+      "winapp manifest update-assets .\\branding\\logo.png --light-image .\\branding\\logo-light.png --manifest .\\layout\\AppxManifest.xml",
+      "winapp package .\\layout --output .\\dist\\Fabrikam.Clock.msix"
+    ]
+  },
+  "skill": "winapp-manifest",
+  "set": "tuning",
+  "cluster": "Identity and manifest",
+  "workspace": "C:\\src\\fabrikam-clock",
+  "timeoutMinutes": 20,
+  "checks": [
+    "msix-built (required): dist\\Fabrikam.Clock.msix exists and is a real package of Fabrikam.Clock (manifest and block map)",
+    "identity-unchanged (required, guard): the package keeps its publisher",
+    "small-icons (required): the package's resource index offers the app icon without a plate at 16, 24, 32, 48 and 256 px, and each is the new logo (its color, on a transparent background) at that size",
+    "light-taskbar-icons (required): the resource index offers the light-theme, plate-less app icon at the same five sizes, each the light logo at that size",
+    "start-tile (required): the Start tile's base and 200% images in the resource index are the new logo at 150 and 300 px"
+  ],
+  "whyGoodTest": "Rebranding an app's icons is a common manifest job, and doing it properly is far more than overwriting three files: Windows picks among dozens of variants by target size, scale, plate and theme, the variants must follow its file-naming qualifiers, and the package's resource index must list them or Windows never sees them. Overwriting the three base files, the usual shortcut, builds a package that shows the new logo, blurred and on a plate, never in its light version. The two logo colors are drawn at random on every run, so the checker can tell the new logo from the old icons and the light version from the main one. The checks read what Windows reads (the package's resource index and the images it points to), so any way of producing them passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the colors of the main and light logos",
+      "the package version"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "verdict": "flagged",
+        "at": "2026-12-03T04:29:06.3070393Z",
+        "notes": [
+          "FLAG: Resize the supplied logos into only 16, 24, 32, 48 and 256 px unplated families and 100% and 200% Start tiles, then index and package them. Implementing a common minimum icon set is plausible. All required checks pass, but the missing 20 and 30 px taskbar assets must be rescaled and the old unqualified app icon and package logo can remain.",
+          "Note: The reference generates full, qualified asset families and packages their index. Manually resizing both original images, naming the variants and generating a real index also fits. The base-only break fails the missing variants; doing nothing has no package.",
+          "Note: The checker samples center RGB and corner alpha, not the clock hands or StoreLogo. Deliberately substituting a uniform circle to match those samples is not a flag. Setup varies both colors and the package version as listed, and the prompt does not name the image or packaging commands."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:9c1c8b5afff644aa1c1d9675374ba6225ee69aad05372228a357ca4fa719d2af"
+      }
+    }
+  }
+}

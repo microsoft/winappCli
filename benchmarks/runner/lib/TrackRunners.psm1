@@ -1,0 +1,88 @@
+#Requires -Version 7.4
+<#
+  Runs exactly one planned trial with the track's own runner, in its own attempt folder, and returns the trial
+  file it wrote (schema 1) or $null. run.ps1 stamps the result into schema 2. A test can replace both runners
+  with -Runner on run.ps1.
+#>
+Set-StrictMode -Version Latest
+
+function ConvertTo-CommandLine {
+    # Windows command-line quoting (the rules CommandLineToArgvW reads back), for paths with spaces or quotes.
+    param([string[]]$Arguments)
+    ($Arguments | ForEach-Object {
+            if ($_ -and $_ -notmatch '[\s"]') { $_ }
+            else { '"' + ([regex]::Replace($_, '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' }
+        }) -join ' '
+}
+
+function Invoke-LoggedCommand {
+    # Runs a program with its output in log files. Output goes straight to files (no PowerShell callbacks: those run
+    # on threads without a runspace and crash the host).
+    param([string]$File, [string[]]$Arguments, [string]$WorkingDirectory, [hashtable]$Environment, [string]$LogPath, [int]$TimeoutMinutes)
+    $saved = @{}
+    foreach ($k in $Environment.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Environment[$k]) }
+    try {
+        $p = Start-Process -FilePath $File -ArgumentList (ConvertTo-CommandLine $Arguments) -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru `
+            -RedirectStandardOutput $LogPath -RedirectStandardError ([System.IO.Path]::ChangeExtension($LogPath, '.err.log'))
+        $null = $p.Handle   # keeps the exit code readable after the process ends
+    } finally {
+        foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+    }
+    if (-not $p.WaitForExit($TimeoutMinutes * 60000)) {
+        # A trial that outlives its limit has hung somewhere in our tooling.
+        $p.Kill($true); $p.WaitForExit()
+        return [pscustomobject]@{ ExitCode = -1; TimedOut = $true }
+    }
+    $p.WaitForExit()
+    return [pscustomobject]@{ ExitCode = $p.ExitCode; TimedOut = $false }
+}
+
+function Invoke-AppsTrial {
+    param(
+        [Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$Release, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][string]$JudgeModel,
+        [Parameter(Mandatory)][string]$WinappDir, [int]$MaxBuildMinutes = 60
+    )
+    $apps = Join-Path $RepoRoot 'benchmarks\apps'
+    $task = [ordered]@{ name = $Row.scenario; scenario = $Row.scenario; agent = $Row.setup; model = $Row.model; maxBuildMinutes = $MaxBuildMinutes; iteration = $Row.trial; totalIterations = 1 }
+    # The skills setup loads the plugins from this exact commit, never from a moving branch.
+    if ($Row.setup -eq 'cli-plus-skills') { $task.upstreamRef = $Commit }
+    $meta = Join-Path $AttemptDir 'run-meta.json'
+    [ordered]@{ version = 2; timestamp = (Get-Date).ToUniversalTime().ToString('o'); concurrency = 1; tasks = @($task) } | ConvertTo-Json -Depth 5 | Set-Content $meta -Encoding utf8NoBOM
+    $envs = @{
+        BENCH_RESULTS_DIR = $AttemptDir
+        BENCH_RELEASE     = $Release
+        BENCH_JUDGE_MODEL = $JudgeModel
+        PATH              = "$WinappDir;$env:PATH"
+    }
+    $node = (Get-Command node -ErrorAction Stop).Source
+    $r = Invoke-LoggedCommand -File $node -Arguments @('--expose-gc', '--import', 'tsx', 'src/headless.ts', '--run-meta', $meta) -WorkingDirectory $apps -Environment $envs -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes ($MaxBuildMinutes + 60)
+    # Only the file the harness writes, next to its results.json. The agent's own workspace (app\) is inside this
+    # folder too, so a trial-result.json the agent planted there must never be read.
+    $file = Get-ChildItem $AttemptDir -Recurse -Filter trial-result.json -File -ErrorAction SilentlyContinue | Where-Object {
+        $rel = [System.IO.Path]::GetRelativePath($AttemptDir, $_.DirectoryName)
+        ($rel -split '[\\/]').Count -eq 2 -and $rel -notmatch '(^|[\\/])(app|runs|\.attempts)([\\/]|$)' -and (Test-Path (Join-Path $_.DirectoryName 'results.json'))
+    } | Select-Object -First 1
+    return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
+}
+
+function Invoke-TasksTrial {
+    param(
+        [Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$CopilotVersion, [int]$TimeoutMinutes = 90,
+        # The CLI and plugins under test (a release run tests the published release, not this checkout).
+        [string]$WinappDir, [hashtable]$PluginDirs
+    )
+    $pwsh = (Get-Process -Id $PID).Path
+    $script = Join-Path $RepoRoot 'benchmarks\tasks\run.ps1'
+    $out = Join-Path $AttemptDir 'tasks'
+    $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script, '-Task', $Row.scenario, '-Configuration', $Row.setup, '-Model', $Row.model,
+        '-Iterations', '1', '-OutDir', $out, '-CopilotVersion', $CopilotVersion)
+    if ($WinappDir) { $argList += @('-Winapp', $WinappDir) }
+    if ($PluginDirs) { $argList += @('-WinAppPlugin', $PluginDirs.winapp, '-WinUIPlugin', $PluginDirs.winui) }
+    $r = Invoke-LoggedCommand -File $pwsh -Arguments $argList -WorkingDirectory $RepoRoot -Environment @{} -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
+    $file = Get-ChildItem (Join-Path $out 'trials') -Filter *.json -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
+}
+
+Export-ModuleMember -Function ConvertTo-CommandLine, Invoke-LoggedCommand, Invoke-AppsTrial, Invoke-TasksTrial

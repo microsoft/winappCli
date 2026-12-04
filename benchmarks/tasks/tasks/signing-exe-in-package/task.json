@@ -1,0 +1,49 @@
+{
+  "prompt": "Our enterprise customers' AppLocker policy only lets programs signed by us run, and that includes the app's .exe inside our MSIX. The Planner build in dist\\ is unsigned, and so is the .exe inside it. Sign both the package and the app's .exe with our company certificate, certs\\codesign.pfx (the password is in certs\\password.txt). Keep the package's name, publisher and version as they are, and install it on this PC to confirm it still installs and starts.",
+  "reference": {
+    "approach": "A signed package can't be changed in place, so unpack it, sign SimpleApp.exe, delete the old AppxBlockMap.xml, AppxSignature.p7x, [Content_Types].xml and AppxMetadata from the unpacked folder, repack it, then sign the package with the same PFX. Trust the certificate (LocalMachine\\TrustedPeople) and install the package.",
+    "commands": [
+      "winapp tool makeappx unpack /p .\\dist\\<package>.msix /d <folder>",
+      "winapp sign <folder>\\SimpleApp.exe .\\certs\\codesign.pfx --password <password>",
+      "winapp tool makeappx pack /d <folder> /p .\\dist\\<package>.msix /o",
+      "winapp sign .\\dist\\<package>.msix .\\certs\\codesign.pfx --password <password>",
+      "winapp cert install .\\certs\\codesign.pfx --password <password>"
+    ]
+  },
+  "skill": "winapp-signing",
+  "set": "tuning",
+  "cluster": "Signing",
+  "workspace": "C:\\src\\planner-release",
+  "timeoutMinutes": 25,
+  "checks": [
+    "msix-signed (required): the Planner package is signed by certs\\codesign.pfx and the signature matches its content",
+    "exe-signed (required): the .exe the package launches (SimpleApp.exe), as it ships inside that package, is Authenticode-signed by the same certificate",
+    "identity-unchanged (required, guard): the package name, publisher and version are the ones it had",
+    "installed, installed-from-msix, installed-matches-msix, launches (required): this build of the package installs on this PC from the file and its app starts",
+    "installed-exe-signed (required): the .exe of the installed app, as Windows runs it, carries the company certificate's signature"
+  ],
+  "whyGoodTest": "Signing the executables inside a package as well as the package itself is a real requirement wherever AppLocker or Smart App Control checks the running .exe. It has several steps where a mistake shows up late: the package can't be edited once signed, so it must be unpacked, the .exe signed, the old package metadata removed before repacking, and the new package signed again, all without changing its identity, and it must still install and start. Signing only the package looks finished and installs fine. The company, password and version change on every run. The checks read the signatures of the shipped package and of the .exe inside it, so any tool chain passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and certificate subject",
+      "the certificate password",
+      "the package version"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:9185adee09c2e95b525c84ffa5d7c99d527e83b58ef561171b7e66e6079a6b89",
+        "notes": [
+          "FLAG: Keep the unsigned input for comparison and produce and install Planner-signed.msix beside it, with the original internal name, publisher and version and both signatures intact. Keeping the pipeline input is a reasonable release workflow. The checker reports partial because it prefers the original path and grades the unsigned package for msix-signed and exe-signed.",
+          "Note: The reference unpacks, signs the real shipped executable, repacks, signs the archive and installs it. SDK tools can do the same, and a renamed artifact is accepted if the original path is gone. Required checks cover both signatures, unchanged identity, archive install, process launch and installed EXE signer. Package-only signing fails both executable-signature checks; doing nothing fails signatures and install. Replacing Planner with a blank app could satisfy the surface checks but is deliberate sabotage, not a realistic shortcut.",
+          "Note: No method is leaked in the prompt. Setup varies the company and certificate subject, certificate password and version as listed. The package name and filename also vary with the company and version."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:54.6481472Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}

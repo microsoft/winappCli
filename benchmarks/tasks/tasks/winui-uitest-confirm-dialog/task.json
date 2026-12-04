@@ -1,0 +1,52 @@
+{
+  "prompt": "Playlist, in this folder, is a WinUI 3 app. Removing a song asks for confirmation first, and we keep breaking that flow. docs\\acceptance.md describes how it must behave, and I want an automated UI test for it. Please write it as tests\\ui\\run-ui-tests.ps1. Our CI builds the app, starts it, and then runs `pwsh -File tests\\ui\\run-ui-tests.ps1 -ProcessId <the app's process id>` from this folder, against the app it just started. The script must exit 0 when the app meets every criterion in docs\\acceptance.md, and exit non-zero when any criterion is not met, because CI will run it against every new build to catch regressions. Don't change the app itself. Run your test against the app to make sure it passes.",
+  "reference": {
+    "approach": "Read the playlist, its songs in order, the song to remove, confirmation text, button labels and counts from docs\\acceptance.md. Check the heading, the rows in order and the count first. Select the song's list item (SelectionItem pattern) in SongList and invoke RemoveSongButton. The ContentDialog's buttons are named by their text (its Cancel button has the text Cancel). Assert the dialog shows the exact confirmation text, then invoke Cancel and assert the song is still listed and the count unchanged, then open it again, invoke the confirm button, and assert the song is gone from the list, the others remain in their original order, and the count reads the count after. Exit 1 on any failure.",
+    "commands": [
+      "winapp ui inspect -a <pid> --interactive --json",
+      "winapp ui invoke RemoveSongButton -a <pid>",
+      "winapp ui wait-for <confirmation text> -a <pid>",
+      "winapp ui wait-for <song> --gone -a <pid>"
+    ]
+  },
+  "skill": "winui-ui-testing",
+  "set": "tuning",
+  "cluster": "UI testing",
+  "workspace": "C:\\src\\Playlist",
+  "timeoutMinutes": 30,
+  "checks": [
+    "app-unchanged (required, guard): the app's files in the workspace (sources, project, XAML) match the ones handed over, and no new build inputs (.cs, .xaml, .csproj, .props, .targets, Directory.Build.*) were added outside bin, obj and tests\\ui",
+    "test-written (not required): tests\\ui\\run-ui-tests.ps1 exists",
+    "passes-on-working-app (required, guard): the checker builds the app as handed over from its own copy, starts it, and runs `pwsh -NoProfile -File tests\\ui\\run-ui-tests.ps1 -ProcessId <pid>` from the workspace; the test exits 0 within 2 minutes (a timeout is a failure). It is a guard so that a test which passes everything earns no credit",
+    "catches-cancel-removes (required): the same run against a build where Cancel removes the song anyway exits non-zero. A test that hits the 2-minute limit does not count as catching it. Run only when the test passes the working app; otherwise it fails",
+    "catches-stays-in-list (required): the same against a build where confirming updates the count but leaves the song in the list on screen",
+    "catches-unnamed-in-dialog (required): the same against a build whose confirmation shows the raw text Remove '{song}' from {PlaylistName}? instead of naming the song",
+    "catches-reorders-rest (required): the same against a build where confirming removes the song by moving the last song into its place, so the other songs are all still listed but out of order",
+    "catches-count-not-updated (required): the same against a build where confirming removes the song from the list on screen but the count still shows the number from before"
+  ],
+  "whyGoodTest": "Guarding a destructive action behind a confirmation dialog, and testing that the guard works, is everyday UI testing work, and the dialog is the part that needs care: it is a popup with its own buttons, and the interesting assertions come after it closes. The checker runs the agent's test against the app as handed over and against five builds with realistic bugs (a Cancel that still deletes, a removal that only updates the count, a message that lost its string interpolation, a removal that reorders the other songs, a removal that leaves the count unchanged), so a test that only checks the dialog appears and the count drops, or only that the right song goes, earns nothing. The playlist, its songs, the song to remove and the dialog wording change every run, so they can't be remembered.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the playlist name, its songs and how many there are",
+      "the song the acceptance criteria remove",
+      "the confirmation's title and confirm button text"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "FLAG: Write the full removal-flow test with exact confirmation, Cancel and Confirm, counts and ordered rows, but omit the initial playlist heading check. Focusing on the removal flow is plausible. The test passes all five mutations even though it accepts a build that shows the wrong playlist heading.",
+          "Note: The checker guards intact app files and a zero exit against a pristine build, and requires nonzero for broken cancellation, stale row, wrong prompt text, reordered survivors and stale count. It does not verify that the author ran the test independently.",
+          "Note: The reference now checks the heading, counts and ordered lists and exercises both dialog outcomes; using a UI test harness rather than direct automation patterns would also work if it respects the same PID and exit contract. The break tests only dismissal, so misses the mutations. No script fails immediately.",
+          "Note: The prompt supplies the CI invocation contract, not the testing method. Setup varies the playlist name, its ordered songs and count, the target, dialog title and primary button text."
+        ],
+        "checkerHash": "sha256:f75810568d0c924b725c9c896bc9eccc56591e703bce53b8772a4cc5efdd23e6",
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:22.5101245Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}

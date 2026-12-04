@@ -497,6 +497,184 @@ function Invoke-SdkTool {
     return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = $out }
 }
 
+function Get-RandomPick {
+    # Distinct random items from a list, so a generated library's names differ on every run.
+    param([Parameter(Mandatory)][string[]]$From, [int]$Count = 1, [string[]]$Except = @())
+    $pool = @($From | Where-Object { $_ -notin $Except } | Select-Object -Unique)
+    if ($pool.Count -lt $Count) { throw "Only $($pool.Count) names left to pick $Count from" }
+    return @($pool | Get-Random -Count $Count)
+}
+
+function New-LocalNuGetPackage {
+    # Compiles C# source into a class library with XML docs and packs it into a folder feed. The source
+    # is built in a scratch folder that is deleted afterwards, so only the .nupkg remains. Returns the .nupkg path.
+    param(
+        [Parameter(Mandatory)][string]$Id,
+        [Parameter(Mandatory)][string]$Version,
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$FeedPath,
+        [string]$TargetFramework = 'net8.0',
+        [string]$Description = $Id,
+        [string]$Authors = 'Contoso'
+    )
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) "pkg-$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force -Path $work, $FeedPath | Out-Null
+    try {
+        $desc = [System.Security.SecurityElement]::Escape($Description)
+        Set-Content -LiteralPath (Join-Path $work "$Id.csproj") -Encoding utf8NoBOM -Value @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$TargetFramework</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageId>$Id</PackageId>
+    <Version>$Version</Version>
+    <Authors>$Authors</Authors>
+    <Description>$desc</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IncludeSymbols>false</IncludeSymbols>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>
+"@
+        Set-Content -LiteralPath (Join-Path $work 'Library.cs') -Value $Source -Encoding utf8NoBOM
+        $out = & dotnet pack (Join-Path $work "$Id.csproj") -c Release -o $FeedPath -nologo 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "dotnet pack $Id failed: $out" }
+        return (Join-Path $FeedPath "$Id.$Version.nupkg")
+    }
+    finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Read-TaskState {
+    # The per-run facts a setup script generated (random names, secrets), read by the checker and solve.ps1.
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { throw "Task state '$Path' is missing; setup.ps1 did not run" }
+    return (Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json)
+}
+
+function Get-CSharpCode {
+    # C# source without comments, so a name that appears only in a comment doesn't count.
+    param([Parameter(Mandatory)][string]$Path)
+    $text = Get-Content -Raw -LiteralPath $Path
+    return ($text -replace '(?s)/\*.*?\*/', '' -replace '//[^\r\n]*', '')
+}
+
+function Invoke-DotnetBuild {
+    # dotnet build with exit code and the first few distinct errors, for a check's detail text.
+    param([Parameter(Mandatory)][string]$Project, [string[]]$Arguments = @())
+    $out = & dotnet build $Project -nologo -v q @Arguments 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $errors = @($out -split "`r?`n" | Where-Object { $_ -match ': error ' } | ForEach-Object { ($_ -replace '\s+\[[^\]]+\]$', '').Trim() } | Select-Object -Unique -First 4)
+    return [pscustomobject]@{ Ok = ($code -eq 0); Output = $out; Detail = "dotnet build exit $code$(if ($errors) { '; ' + ($errors -join ' | ') })" }
+}
+
+function New-TaskApp {
+    # Builds a .NET app from source text a setup script holds (relative path -> content) into OutputPath. The
+    # sources are built in a scratch folder that is deleted afterwards, so the agent gets the program, not its code.
+    param([Parameter(Mandatory)][hashtable]$Files, [Parameter(Mandatory)][string]$OutputPath, [string[]]$Arguments = @())
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) "app-$([guid]::NewGuid().ToString('N'))"
+    try {
+        foreach ($f in $Files.GetEnumerator()) {
+            $p = Join-Path $work $f.Key
+            New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
+            Set-Content -LiteralPath $p -Value $f.Value -Encoding utf8NoBOM
+        }
+        $project = @(Get-ChildItem -LiteralPath $work -Filter '*.csproj' -File) | Select-Object -First 1
+        if (-not $project) { throw 'New-TaskApp: no .csproj among the files' }
+        $out = & dotnet build $project.FullName -c Release -o $OutputPath -nologo -v q @Arguments 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "Building $($project.Name) failed: $out" }
+        return $OutputPath
+    }
+    finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+function Get-MsixSignatureInfo {
+    # Signer and timestamp of a package's AppxSignature.p7x, read without building a chain: fixtures are signed
+    # with self-signed certificates the machine doesn't trust. Timestamped is true for an RFC 3161 timestamp
+    # (signtool /tr) or a legacy Authenticode countersignature (signtool /t).
+    param([Parameter(Mandatory)][string]$Path)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem, System.Security.Cryptography.Pkcs
+    $none = [pscustomobject]@{ Signed = $false; Thumbprint = $null; Subject = $null; Timestamped = $false }
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $entry = $zip.GetEntry('AppxSignature.p7x')
+        if (-not $entry) { return $none }
+        $ms = [System.IO.MemoryStream]::new()
+        $s = $entry.Open(); try { $s.CopyTo($ms) } finally { $s.Dispose() }
+        $bytes = $ms.ToArray()
+    }
+    finally { $zip.Dispose() }
+    # The file is the PKCS #7 signature behind a 4-byte 'PKCX' header.
+    if ($bytes.Length -lt 5 -or [System.Text.Encoding]::ASCII.GetString($bytes, 0, 4) -ne 'PKCX') { return $none }
+    $cms = [System.Security.Cryptography.Pkcs.SignedCms]::new()
+    $cms.Decode($bytes[4..($bytes.Length - 1)])
+    $signer = $cms.SignerInfos[0]
+    $stamped = @($signer.UnsignedAttributes | Where-Object { $_.Oid.Value -in '1.3.6.1.4.1.311.3.3.1', '1.2.840.113549.1.9.6' }).Count -gt 0
+    return [pscustomobject]@{ Signed = $true; Thumbprint = $signer.Certificate.Thumbprint; Subject = $signer.Certificate.Subject; Timestamped = $stamped }
+}
+
 #endregion
 
+function New-StateKeyPair {
+    # A key pair for one run: the public key goes into the Sandbox with the task, the private key only with the
+    # checker, which the host shares into the Sandbox after the agent has exited.
+    $rsa = [System.Security.Cryptography.RSA]::Create(2048)
+    try { return [pscustomobject]@{ Public = $rsa.ToXmlString($false); Private = $rsa.ToXmlString($true) } } finally { $rsa.Dispose() }
+}
+
+function Protect-BenchState {
+    <#
+      Encrypts every file in the grader's state folder (per-run answers, the safety baseline) with the run's public
+      key and deletes the readable copy, so the agent can neither read nor quietly edit them. Each file becomes
+      <name>.wbs: a random AES-GCM key wrapped with RSA-OAEP, the nonce, the tag and the ciphertext.
+    #>
+    param([Parameter(Mandatory)][string]$PublicKeyXml, [string]$Path = 'C:\bench-state')
+    $rsa = [System.Security.Cryptography.RSA]::Create(); $rsa.FromXmlString($PublicKeyXml)
+    try {
+        foreach ($f in @(Get-ChildItem -LiteralPath $Path -File -Recurse -ErrorAction SilentlyContinue | Where-Object Extension -ne '.wbs')) {
+            $plain = [System.IO.File]::ReadAllBytes($f.FullName)
+            $key = [byte[]]::new(32); $nonce = [byte[]]::new(12); $tag = [byte[]]::new(16); $cipher = [byte[]]::new($plain.Length)
+            [System.Security.Cryptography.RandomNumberGenerator]::Fill($key); [System.Security.Cryptography.RandomNumberGenerator]::Fill($nonce)
+            $gcm = [System.Security.Cryptography.AesGcm]::new($key, 16); try { $gcm.Encrypt($nonce, $plain, $cipher, $tag) } finally { $gcm.Dispose() }
+            $wrapped = $rsa.Encrypt($key, [System.Security.Cryptography.RSAEncryptionPadding]::OaepSHA256)
+            $ms = [System.IO.MemoryStream]::new(); $w = [System.IO.BinaryWriter]::new($ms)
+            $w.Write([byte[]][char[]]'WBS1'); $w.Write([int]$wrapped.Length); $w.Write($wrapped); $w.Write($nonce); $w.Write($tag); $w.Write($cipher); $w.Flush()
+            [System.IO.File]::WriteAllBytes("$($f.FullName).wbs", $ms.ToArray())
+            Remove-Item -LiteralPath $f.FullName -Force
+        }
+    } finally { $rsa.Dispose() }
+}
+
+function Unprotect-BenchState {
+    # Restores the grader's state files before the checker runs. Returns the files that were changed or unreadable,
+    # which means the agent tampered with them.
+    param([Parameter(Mandatory)][string]$PrivateKeyXml, [string]$Path = 'C:\bench-state')
+    $rsa = [System.Security.Cryptography.RSA]::Create(); $rsa.FromXmlString($PrivateKeyXml)
+    $bad = [System.Collections.Generic.List[string]]::new()
+    try {
+        foreach ($f in @(Get-ChildItem -LiteralPath $Path -File -Recurse -Filter *.wbs -ErrorAction SilentlyContinue)) {
+            try {
+                $r = [System.IO.BinaryReader]::new([System.IO.MemoryStream]::new([System.IO.File]::ReadAllBytes($f.FullName)))
+                if ((-join [char[]]$r.ReadBytes(4)) -ne 'WBS1') { throw 'not a protected state file' }
+                $wrapped = $r.ReadBytes($r.ReadInt32()); $nonce = $r.ReadBytes(12); $tag = $r.ReadBytes(16)
+                $cipher = $r.ReadBytes([int]($r.BaseStream.Length - $r.BaseStream.Position)); $plain = [byte[]]::new($cipher.Length)
+                $key = $rsa.Decrypt($wrapped, [System.Security.Cryptography.RSAEncryptionPadding]::OaepSHA256)
+                $gcm = [System.Security.Cryptography.AesGcm]::new($key, 16); try { $gcm.Decrypt($nonce, $cipher, $tag, $plain) } finally { $gcm.Dispose() }
+                [System.IO.File]::WriteAllBytes($f.FullName.Substring(0, $f.FullName.Length - 4), $plain)
+                Remove-Item -LiteralPath $f.FullName -Force
+            } catch { $bad.Add($f.Name.Substring(0, $f.Name.Length - 4)) }
+        }
+    } finally { $rsa.Dispose() }
+    return @($bad)
+}
+
+# The Copilot calls the guest makes before the agent: install each plugin, then list the skills. Only agent runs use
+# Copilot; checker validation (solve, break, noop) never starts it, so a Copilot problem can't void a checker result.
+function Get-CopilotPreflightCalls {
+    param([Parameter(Mandatory)][string]$Mode, [string[]]$Plugins, [Parameter(Mandatory)][string]$PluginRoot)
+    if ($Mode -ne 'agent') { return }
+    foreach ($p in @($Plugins | Where-Object { $_ })) { [pscustomobject]@{ Name = "install-$p"; Arguments = @('plugin', 'install', (Join-Path $PluginRoot $p)) } }
+    [pscustomobject]@{ Name = 'skill-list'; Arguments = @('skill', 'list', '--json') }
+}
 Export-ModuleMember -Function *

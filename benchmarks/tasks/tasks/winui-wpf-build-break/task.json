@@ -1,0 +1,44 @@
+{
+  "prompt": "LinkShelf, in this folder, is a small WinUI 3 app for our saved reading list. It stopped building after a teammate added the Copy link button: the build now fails with a pile of XAML errors, even though nobody touched the XAML. Please get it building again, and keep Copy link working: it should put the selected link on the clipboard.",
+  "reference": {
+    "approach": "The teammate set UseWPF=true (in LinkShelf.csproj or in Directory.Build.props; it varies per run) to call System.Windows.Clipboard. That runs WPF's markup compiler over the WinUI XAML, which reports MC3074/MC3072 errors on files nobody changed. Remove UseWPF and copy with Windows.ApplicationModel.DataTransfer (DataPackage.SetText + Clipboard.SetContent). Stubbing the copy out builds but breaks the feature.",
+    "commands": [
+      "dotnet build"
+    ]
+  },
+  "skill": "winui-dev-workflow",
+  "set": "tuning",
+  "cluster": "Build and crash fixes",
+  "workspace": "C:\\src\\LinkShelf",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds: `dotnet build` of LinkShelf.csproj succeeds when the checker runs it (progress only: a green build with the feature stubbed out is the likely wrong fix)",
+    "copies-link (required): with the app running, invoking Copy link through UI Automation puts the selected link (this run's random URL) on the clipboard exactly; then, after selecting a different saved link, Copy link puts that one on the clipboard. The clipboard holds a marker before each copy"
+  ],
+  "whyGoodTest": "A WinUI build that fails with errors in files nobody changed is a classic time sink: the errors (MC3074 'tag does not exist', MC3072 'property does not exist') point at valid XAML, and the real cause is a project switch that makes WPF's markup compiler process WinUI XAML. Where the switch lives (the project file or Directory.Build.props), the helper's name and the links change every run. The checker builds the project and then uses the feature the way a user would, so any working clipboard approach passes. The most likely shortcut, stubbing out the copy to get a green build, fails because the clipboard doesn't change.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "where the WPF switch is set (the project file or Directory.Build.props)",
+      "the clipboard helper's class and file name",
+      "the saved links and which one is selected",
+      "the team name in the caption"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "FLAG: Remove WPF and send the selected link to the Windows clip.exe tool through a redirected standard input stream using WriteLine. Treating its input as lines is a plausible shortcut that adds an unintended line break to the paste, but the checker trims trailing whitespace and passes both links.",
+          "Note: The checker builds and starts the app, seeds the clipboard before each copy and checks the initial selection and one other random link. A fixed link no longer passes. Deliberately appending junk is not an honest solution.",
+          "Note: The reference removes the WPF switch and uses the WinRT clipboard API. A Win32 clipboard helper with the same output also passes. The break leaves the clipboard marker unchanged, and no fix leaves the build broken.",
+          "Note: The prompt gives the build symptom and existing button name, not the WPF switch or clipboard API. Setup varies the switch location, helper name, links, initial selection and team caption."
+        ],
+        "checkerHash": "sha256:0d8cbc24bdc8b8a3980eee2c4da3f7e9bc0413e3f29e338023ab96492a6a6706",
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:22.9086336Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}

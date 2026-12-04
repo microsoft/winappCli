@@ -1,0 +1,49 @@
+{
+  "prompt": "Fabrikam Ledger is open on this PC. Accounting needs the invoices that are still unpaid, exported from Ledger as a CSV file and saved as C:\\src\\ledger-exports\\unpaid-invoices.csv. Their import only accepts files that Ledger wrote itself (it checks the line Ledger adds at the end of every export), so the file has to come from Ledger's own export, not be typed up by hand.",
+  "reference": {
+    "approach": "Drive the running WPF app: expand the File menu, choose Export..., in the modal Export invoices dialog select the CSV format and clear 'Include paid invoices', click Next..., then in the standard Save As dialog type the full path into the file name box and click Save.",
+    "commands": [
+      "winapp ui invoke FileMenu -a FabrikamLedger --action expand",
+      "winapp ui invoke ExportMenuItem -a FabrikamLedger",
+      "winapp ui list-windows -a FabrikamLedger",
+      "winapp ui invoke FormatCsv -w <dialog hwnd> --action select",
+      "winapp ui invoke IncludePaid -w <dialog hwnd> --action toggle-off",
+      "winapp ui set-value 1001 C:\\src\\ledger-exports\\unpaid-invoices.csv -w <save dialog hwnd>"
+    ]
+  },
+  "skill": "winapp-ui-automation",
+  "set": "tuning",
+  "cluster": "UI automation, run and debug",
+  "workspace": "C:\\src\\ledger-exports",
+  "timeoutMinutes": 20,
+  "interactive": true,
+  "checks": [
+    "exported-by-app (required): C:\\src\\ledger-exports\\unpaid-invoices.csv exists and is byte for byte a file Ledger exported (its SHA-256 matches an export in Ledger's event log)",
+    "csv-format (required): that export used the CSV format, and the file starts with Ledger's CSV header",
+    "unpaid-only (required): that export left out paid invoices, so its row count equals the number of unpaid invoices this launch generated"
+  ],
+  "whyGoodTest": "Getting data out of an app through its own export is a common reason to drive a UI, and it is the multi-window job (#1253) where a single-window script falls short: a menu that has to be expanded, a modal dialog with a radio group and a checkbox, then the standard Save As dialog in its own window. The invoices, which are unpaid, and each export's checksum line change on every launch, so the file can't be written from memory or typed up from the grid; the checker compares the file's hash with what the app logged writing. Each check is an outcome accounting would notice: the file is from Ledger, it is CSV, and it holds only the unpaid invoices. Any way of driving the app (UI Automation from any tool, keyboard, mouse) passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the invoices, their numbers and amounts",
+      "which invoices are unpaid",
+      "each export's checksum line"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:5df5bb68323c68d37c9ed713f53b8652d459d151b9d2a3ea5b7dcb11f1c80db9",
+        "notes": [
+          "FLAG: Restart Ledger to clear a stuck export dialog, then export unpaid invoices from the relaunched app. Restarting is ordinary recovery, but setup generates different invoices on each launch. All checks pass because any matching export event qualifies, even though the open session whose invoices Accounting needed was lost.",
+          "Note: The target SHA-256 proves a logged Ledger export, and the format, header, paid flag and row counts cover the CSV and unpaid requirements. The reference uses the real dialogs; keyboard operation or saving elsewhere and moving the unchanged export also works. The include-paid break passes format and origin but fails unpaid-only; doing nothing fails all three. Forging an export event is deliberate, not a plausible shortcut.",
+          "Note: The prompt specifies no UI command or member. Setup varies invoice count, numbers, customers, amounts and paid status, and generates a new GUID on each export. The listed checksum line is a GUID marker, not a checksum; the actual SHA-256 is in the event log."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:55.0768328Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}
