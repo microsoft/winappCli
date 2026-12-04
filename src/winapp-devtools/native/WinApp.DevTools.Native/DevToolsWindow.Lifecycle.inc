@@ -19,6 +19,7 @@ static void ResetCommentsViewState()
     g_commentRows.clear();
     g_commentRowLive.clear();
     g_selectedCommentId.clear();
+    g_selectedCommentWire = 0;
     g_inspectorView = InspectorView::Tree;
 }
 

@@ -40,6 +40,12 @@ static std::vector<CommentPaneItem> g_commentItems;
 static std::vector<int> g_commentRowItem;   // row index -> item index
 static std::vector<char> g_commentRowLive;
 static std::wstring g_selectedCommentId;
+// The element the clicked comment selected. The card stays marked only while that element is still selected.
+static InstanceHandle g_selectedCommentWire = 0;
+static bool CommentSelected(const std::wstring& id)
+{
+    return !g_selectedCommentId.empty() && id == g_selectedCommentId && g_selectedCommentWire == g_selWire;
+}
 static void* g_commentRepeater = nullptr;
 static void* g_commentsOffNoteTb = nullptr;
 static void* g_commentsOffNoteUi = nullptr;
@@ -56,7 +62,7 @@ static void UpdateCommentSelection()
         try {
             const auto row = TreeObject<DevToolsX::FrameworkElement>(element);
             const std::wstring n = std::to_wstring(i);
-            const bool selected = g_commentRows[i].id == g_selectedCommentId;
+            const bool selected = CommentSelected(g_commentRows[i].id);
             if (const auto button = row.FindName(L"K" + n).try_as<DevToolsXC::Button>())
                 DevToolsXA::AutomationProperties::SetItemStatus(button, selected ? L"Selected" : L"");
             if (const auto outline = row.FindName(L"S" + n).try_as<DevToolsX::UIElement>())
@@ -82,7 +88,6 @@ static void GoToComment(size_t idx)
     if (idx >= g_commentRows.size()) return;
     const DevToolsWindowComment c = g_commentRows[idx];
     g_selectedCommentId = c.id;
-    UpdateCommentSelection();
     SetStatusText(L"");
 
     InstanceHandle wire = (g_anchorWireFn && !c.anchor.empty()) ? g_anchorWireFn(c.anchor.c_str()) : 0;
@@ -90,8 +95,12 @@ static void GoToComment(size_t idx)
         // SelectCause::Comment, not the default: this path must never write the "Just my XAML" filter, whose
         // toggle is not even on screen in this mode. SelectNodeByWire reports the collision instead.
         SelectNodeByWire(wire, SelectCause::Comment);
+        g_selectedCommentWire = g_selWire;
+        UpdateCommentSelection();
         return;
     }
+    g_selectedCommentWire = g_selWire;
+    UpdateCommentSelection();
     SetStatusText(L"That element isn't on this screen right now. " +
                   std::wstring(c.file.empty() ? L"This comment has no source file."
                                               : L"Its actions are on the row."));
@@ -250,7 +259,7 @@ static std::wstring BuildCommentRowMarkup(size_t idx, const DevToolsWindowCommen
 
     m += L"<Button x:Name=\"K" + i + L"\" HorizontalAlignment=\"Stretch\""
          L" HorizontalContentAlignment=\"Stretch\" Padding=\"8,4\" Background=\"Transparent\" BorderThickness=\"0\""
-         L" AutomationProperties.ItemStatus=\"" + (c.id == g_selectedCommentId ? L"Selected" : L"") + L"\""
+         L" AutomationProperties.ItemStatus=\"" + (CommentSelected(c.id) ? L"Selected" : L"") + L"\""
          L" AutomationProperties.AutomationId=\"Comment" + i + L"\"";
     m += L" AutomationProperties.Name=\"" + DevToolsXmlEscape(CommentRowAccessibleName(c, live, done), true) + L"\"";
     const std::wstring absent = DevToolsCommentText::AbsentLabel(!c.anchor.empty());
@@ -315,7 +324,7 @@ static std::wstring BuildCommentRowMarkup(size_t idx, const DevToolsWindowCommen
     m += L"</StackPanel>";
     m += L"</Grid></Border><Border x:Name=\"S" + i + L"\" CornerRadius=\"8\" BorderThickness=\"2\""
          L" BorderBrush=\"{ThemeResource AccentFillColorDefaultBrush}\" IsHitTestVisible=\"False\""
-         L" Visibility=\"" + (c.id == g_selectedCommentId ? L"Visible" : L"Collapsed") + L"\"/></Grid>";
+         L" Visibility=\"" + (CommentSelected(c.id) ? L"Visible" : L"Collapsed") + L"\"/></Grid>";
     return m;
 }
 
