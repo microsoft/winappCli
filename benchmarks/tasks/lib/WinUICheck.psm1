@@ -141,12 +141,15 @@ function Get-UiaWindows {
     Initialize-Uia
     $cond = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $ProcessId)
     # A window that closes mid-search (the app crashed or closed a popup) makes FindAll throw; search again, and
-    # treat a window that keeps vanishing as gone.
+    # treat a window that keeps vanishing as gone. A search that times out because the app's UI thread is blocked
+    # finds nothing: callers see no answer, which is what a frozen app gives a user.
     for ($try = 1; ; $try++) {
         try { return @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) }
         catch {
-            $gone = $_.Exception -is [System.Windows.Automation.ElementNotAvailableException] -or
-                $_.Exception.InnerException -is [System.Windows.Automation.ElementNotAvailableException]
+            $ex = $_.Exception; $inner = $ex.InnerException
+            if ($ex -is [System.TimeoutException] -or $inner -is [System.TimeoutException]) { return @() }
+            $gone = $ex -is [System.Windows.Automation.ElementNotAvailableException] -or
+                $inner -is [System.Windows.Automation.ElementNotAvailableException]
             if (-not $gone) { throw }
             if ($try -ge 3) { return @() }
             Start-Sleep -Milliseconds 200

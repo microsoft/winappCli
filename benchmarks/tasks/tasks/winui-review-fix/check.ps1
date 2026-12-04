@@ -174,7 +174,8 @@ if ($alive -or (Restart-App)) {
         # Invoke on another thread: a handler that blocks the UI thread would also block this call.
         # A window blocked inside Task.Run(...).Result still answers the no-op message (the wait pumps sent messages),
         # so the freeze is also measured by whether the status area is redrawn on screen while it syncs. The hung flag
-        # and the PrintWindow capture are recorded in facts for review; they don't decide the result.        $raised = Set-WindowAbove -Hwnd $app.Hwnd
+        # and the PrintWindow capture are recorded in facts for review; they don't decide the result.
+        $raised = Set-WindowAbove -Hwnd $app.Hwnd
         Start-Sleep -Milliseconds 300
         $area = $status.Element.Current.BoundingRectangle
         $screenBefore = Get-ScreenAreaHash $area
