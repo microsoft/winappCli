@@ -41,7 +41,9 @@ public sealed record TextInput(string Text) : KeyAction;
 /// <item>Named keys: <c>down</c>, <c>enter</c>, <c>tab</c>, <c>esc</c>, <c>f5</c> …</item>
 /// <item>Modifier combos: <c>ctrl+shift+t</c>, <c>alt+f4</c>, and screen-reader commands such as
 /// <c>ctrl+capslock+f12</c>. The last key of a combo can also be a single character (<c>ctrl+,</c>) or a
-/// punctuation key name (<c>ctrl+plus</c>, <c>alt+shift+minus</c>, <c>ctrl+oem_comma</c>).</item>
+/// punctuation key name (<c>ctrl+plus</c>, <c>alt+shift+minus</c>, <c>ctrl+oem_comma</c>). A character typed
+/// with Shift on the current layout also holds Shift (<c>ctrl+?</c> is Ctrl+Shift+/ on US); uppercase letters
+/// and digits never do (<c>ctrl+A</c> is Ctrl+A).</item>
 /// <item>Raw virtual keys: <c>vk=0x42</c> or <c>vk=66</c></item>
 /// <item>Explicit literal text: <c>text=enter</c> types the word "enter" instead of pressing Enter.</item>
 /// <item>Anything else is treated as literal text and typed character by character.</item>
@@ -64,6 +66,7 @@ public static class KeyStringParser
         ["insert"] = VkInsert, ["ins"] = VkInsert,
     };
 
+    private const ushort VkShift = 0x10;
     private const ushort VkCapsLock = 0x14;
     private const ushort VkInsert = 0x2D;
 
@@ -131,7 +134,13 @@ public static class KeyStringParser
     /// </summary>
     /// <exception cref="FormatException">A token uses the <c>vk=</c> form with an invalid value, or an
     /// unknown modifier/key name was used inside a <c>+</c> combo.</exception>
-    public static IReadOnlyList<KeyAction> Parse(string keys)
+    public static IReadOnlyList<KeyAction> Parse(string keys) => Parse(keys, global::Windows.Win32.PInvoke.VkKeyScan);
+
+    /// <remarks>
+    /// Takes the character-to-key mapping (normally <c>VkKeyScan</c>, which follows the active keyboard
+    /// layout) so tests can supply a fixed layout without touching process-wide state.
+    /// </remarks>
+    internal static IReadOnlyList<KeyAction> Parse(string keys, Func<char, short> vkKeyScan)
     {
         if (string.IsNullOrWhiteSpace(keys))
         {
@@ -155,7 +164,7 @@ public static class KeyStringParser
             // Modifier combo, e.g. ctrl+shift+t. Only treated as a chord when the leading segments
             // are real modifiers, so literal tokens that merely contain '+' (e.g. "C++", "a+b") are
             // typed as text instead of throwing. (A bare "+" main key is written as ctrl+plus.)
-            if (TryParseChord(token, out var chord))
+            if (TryParseChord(token, vkKeyScan, out var chord))
             {
                 actions.Add(chord);
                 continue;
@@ -202,7 +211,7 @@ public static class KeyStringParser
     /// backslash-escape decoding. The command-level counterpart to the per-token <c>text=</c> escape
     /// (exposed as <c>--verbatim</c>), for when the whole payload is literal text that would otherwise
     /// be read as keys — e.g. typing the word <c>enter</c>, the phrase <c>down down enter</c>, or text
-    /// with exact internal spacing that <see cref="Parse"/> would collapse.
+    /// with exact internal spacing that <see cref="Parse(string)"/> would collapse.
     /// </summary>
     /// <exception cref="FormatException">The string is null or empty.</exception>
     public static IReadOnlyList<KeyAction> ParseVerbatim(string keys)
@@ -280,7 +289,7 @@ public static class KeyStringParser
     /// token clearly *is* a modifier combo but is malformed or names an unknown modifier or main key
     /// (e.g. <c>ctrl++a</c>, <c>ctrl+a+b</c>, <c>ctrl+bogus</c>).
     /// </summary>
-    private static bool TryParseChord(string token, out KeyChord chord)
+    private static bool TryParseChord(string token, Func<char, short> vkKeyScan, out KeyChord chord)
     {
         chord = null!;
 
@@ -333,11 +342,17 @@ public static class KeyStringParser
         }
 
         var mainKey = parts[^1];
-        if (!TryResolveKey(mainKey, out var vk, out var extended))
+        if (!TryResolveKey(mainKey, token, vkKeyScan, out var vk, out var extended, out var needsShift))
         {
             throw new FormatException(
                 $"Unknown key '{mainKey}' in '{token}'. {UnknownKeyHint(mainKey, token)}" +
                 "Use a named key (enter, down, f5), a punctuation key name (plus, comma, slash), a single character, or vk=0xNN.");
+        }
+
+        // A character typed with Shift on this layout (ctrl+? is Ctrl+Shift+/ on US) needs Shift held too.
+        if (needsShift && !modifiers.Contains(VkShift))
+        {
+            modifiers.Add(VkShift);
         }
 
         chord = new KeyChord(modifiers, vk, extended);
@@ -361,8 +376,10 @@ public static class KeyStringParser
         return string.Empty;
     }
 
-    private static bool TryResolveKey(string name, out ushort vk, out bool extended)
+    private static bool TryResolveKey(
+        string name, string token, Func<char, short> vkKeyScan, out ushort vk, out bool extended, out bool needsShift)
     {
+        needsShift = false;
         if (TryParseVk(name, out vk))
         {
             extended = IsExtendedVk(vk);
@@ -382,14 +399,29 @@ public static class KeyStringParser
             return true;
         }
 
-        // Single character: map to its virtual key via the active keyboard layout.
+        // Single character: map to its virtual key via the active keyboard layout. The high byte of the
+        // VkKeyScan result says which modifiers the layout needs for the character (1 Shift, 2 Ctrl, 4 Alt).
         if (name.Length == 1)
         {
-            short scan = global::Windows.Win32.PInvoke.VkKeyScan(name[0]);
+            char c = name[0];
+            short scan = vkKeyScan(c);
             if (scan != -1)
             {
+                int required = (scan >> 8) & 0xFF;
                 vk = (ushort)(scan & 0xFF);
+                if ((required & ~0x1) != 0)
+                {
+                    throw new FormatException(
+                        $"'{c}' needs AltGr (or another modifier besides Shift) on this keyboard layout, so it can't be the key in '{token}'. " +
+                        $"Use vk=0x{vk:X2} (the key that types '{c}') with the modifiers you want, or text={c} to type it.");
+                }
+
                 extended = false;
+
+                // Uppercase letters and digits never add Shift: ctrl+A is Ctrl+A, and ctrl+1 stays Ctrl+1 on
+                // layouts such as French AZERTY, where the top-row digits are typed with Shift. Letters without
+                // case (e.g. Thai) keep the Shift their layout needs.
+                needsShift = !char.IsUpper(c) && !char.IsAsciiDigit(c) && (required & 0x1) != 0;
                 return true;
             }
         }
