@@ -42,7 +42,9 @@ write "Nothing to verify live: <why>" and stop.
 
 Both builds come from the **Build and Package** workflow. Use the PR head's run
 for AFTER and the latest successful push to `main` for BEFORE. If the caller
-already downloaded the artifacts, use those instead.
+already downloaded the artifacts, use those instead. On a throwaway VM, always
+download on the host and copy the folders in: the VM runs the PR's code, so it
+must hold no GitHub token or other reusable secret.
 
 ```powershell
 $repo = 'microsoft/winappCli'
@@ -82,7 +84,9 @@ alias, and package identity. Only one winapp MSIX can be installed at a time,
 so install BEFORE, run its flows, then replace it with AFTER.
 
 - **Throwaway VM:** the only place to install it unattended, because the
-  artifact's `install.ps1` comes from the PR and runs as administrator. From an
+  artifact's `install.ps1` comes from the PR and runs as administrator. The VM
+  holds no GitHub token or other reusable secret; the builds were copied in
+  from outside (step 2). From an
   elevated PowerShell, remove existing packages first so the installer doesn't
   stop to ask, then run the artifact's `install.ps1` with the package for this
   architecture. It trusts the build's self-signed certificate and installs the

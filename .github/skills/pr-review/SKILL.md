@@ -304,7 +304,8 @@ step above still applies, with these changes.
 - **Run the PR's code only when the caller says it may**, for example because a
   maintainer approved running this head commit. CI having run is not that
   approval: GitHub runs CI for returning contributors' fork PRs without asking.
-  Run it only on a throwaway VM whose GitHub token can't write to the repo.
+  Run it only on a throwaway VM that holds no GitHub token or other reusable
+  secret: the caller downloads the builds outside the VM and copies them in.
   Otherwise review statically and say why under **Not run in a real app**.
 - **Validate with the CI build, not a source build.** Use
   [pr-verify](../pr-verify/SKILL.md) for step 5's live run, with the `main` and
