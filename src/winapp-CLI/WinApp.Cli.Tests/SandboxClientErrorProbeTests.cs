@@ -93,16 +93,43 @@ public class SandboxClientErrorProbeTests
     [TestMethod]
     public void Classify_RecognizesRendererOnlyWithKnownSessionPage()
     {
-        SandboxClientErrorProbe.Control[] page =
+        Assert.AreEqual(SandboxClientSurface.Session,
+            SandboxClientErrorProbe.Classify(Shell(renderer: true), SessionPage(), renderer: true));
+        Assert.AreEqual(SandboxClientSurface.Unknown,
+            SandboxClientErrorProbe.Classify(Shell(renderer: true), SessionPage(), renderer: false));
+    }
+
+    [TestMethod]
+    public void Classify_ViewerMenuOrTooltipOpen_IsStillASession()
+    {
+        // Opening the viewer's "Windows Sandbox options" menu adds two owned popup windows.
+        SandboxClientErrorProbe.Control popup = new("Microsoft.UI.Content.PopupWindowSiteBridge", "PopupHost", 50033, "");
+        Assert.AreEqual(SandboxClientSurface.Session,
+            SandboxClientErrorProbe.Classify([popup, popup, .. Shell(renderer: true)], SessionPage(), renderer: true));
+        Assert.AreEqual(SandboxClientSurface.Unknown,
+            SandboxClientErrorProbe.Classify([popup, .. Shell(renderer: true)], SessionPage(), renderer: false));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Classify_FullScreenViewer_IsASessionOnlyWithRenderer(bool connectionBarShown)
+    {
+        SandboxClientErrorProbe.Control[] shell =
         [
-            new("Image", "", 50006, "TitleBarIcon"),
-            new("TextBlock", "", 50020, "TitleTextBlock"),
-            new("Button", "", 50000, "SandboxOptions"),
+            .. connectionBarShown ? new[] { new SandboxClientErrorProbe.Control("BBarWindowClass", "BBar", 50033, "") } : [],
+            new("AtlAxWin", "", 50033, ""),
+            new("InputNonClientPointerSource", "", 50033, ""),
+            new("Microsoft.UI.Content.DesktopChildSiteBridge", "", 50033, ""),
         ];
         Assert.AreEqual(SandboxClientSurface.Session,
-            SandboxClientErrorProbe.Classify(Shell(renderer: true), page, renderer: true));
+            SandboxClientErrorProbe.Classify(shell, [], renderer: true));
         Assert.AreEqual(SandboxClientSurface.Unknown,
-            SandboxClientErrorProbe.Classify(Shell(renderer: true), page, renderer: false));
+            SandboxClientErrorProbe.Classify(shell, [], renderer: false));
+        Assert.AreEqual(SandboxClientSurface.Unknown,
+            SandboxClientErrorProbe.Classify(shell, SessionPage(), renderer: true));
+        Assert.AreEqual(SandboxClientSurface.Unknown,
+            SandboxClientErrorProbe.Classify(shell, ErrorPage(), renderer: true));
     }
 
     [TestMethod]
@@ -159,6 +186,48 @@ public class SandboxClientErrorProbeTests
                 _ => throw new AssertFailedException("Unverifiable identities must not be queried.")));
     }
 
+    [TestMethod]
+    public void Classify_LostConnectionPage_IsADeadWindow()
+    {
+        // Shown by a viewer after another viewer took its session over. It no longer shows the
+        // guest, so it must neither count as the user's window nor make window selection ambiguous.
+        Assert.AreEqual(SandboxClientSurface.TerminalError,
+            SandboxClientErrorProbe.Classify(Shell(), LostConnectionPage(), renderer: false));
+
+        // Read from a live viewer: once the connection is lost, its title bar leaves the tree and
+        // the warning glyph reads with no name.
+        SandboxClientErrorProbe.Control[] shellWithoutTitleBar = [.. Shell().Where(control => control.AutomationId != "TitleBar")];
+        var page = LostConnectionPage();
+        page[4] = page[4] with { Name = "" };
+        Assert.AreEqual(SandboxClientSurface.TerminalError,
+            SandboxClientErrorProbe.Classify(shellWithoutTitleBar, page, renderer: false));
+
+        // Still showing the guest: not dead, whatever the page says.
+        Assert.AreEqual(SandboxClientSurface.Unknown,
+            SandboxClientErrorProbe.Classify(Shell(renderer: true), LostConnectionPage(), renderer: true));
+    }
+
+    [TestMethod]
+    public void LostConnectionPage_PartialOrIncompleteRead_IsNotEnough()
+    {
+        Assert.IsFalse(SandboxClientErrorProbe.IsLostConnection(LostConnectionPage(), complete: false));
+        var page = LostConnectionPage();
+        foreach (var omitted in Enumerable.Range(0, page.Length))
+        {
+            Assert.IsFalse(SandboxClientErrorProbe.IsLostConnection(
+                page.Where((_, index) => index != omitted).ToArray(), complete: true));
+        }
+    }
+
+    private static SandboxClientErrorProbe.Control[] LostConnectionPage() =>
+    [
+        new("TextBlock", "localized title", 50020, ""),
+        new("TextBlock", "localized body", 50020, ""),
+        new("Button", "localized reconnect", 50000, ""),
+        new("Button", "localized close", 50000, ""),
+        new("TextBlock", "\uE7BA", 50020, "", IsControlElement: false),
+    ];
+
     private static SandboxClientErrorProbe.Control[] Shell(bool renderer = false) =>
     [
         new("InputNonClientPointerSource", "", 50033, ""),
@@ -166,6 +235,13 @@ public class SandboxClientErrorProbeTests
         new("Microsoft.UI.Content.DesktopChildSiteBridge", "", 50033, ""),
         new("", "", 50037, "TitleBar"),
         .. renderer ? new[] { new SandboxClientErrorProbe.Control("AtlAxWin", "", 50033, "") } : [],
+    ];
+
+    private static SandboxClientErrorProbe.Control[] SessionPage() =>
+    [
+        new("Image", "", 50006, "TitleBarIcon"),
+        new("TextBlock", "", 50020, "TitleTextBlock"),
+        new("Button", "", 50000, "SandboxOptions"),
     ];
 
     internal static SandboxClientErrorProbe.Control[] ErrorPage(string glyph = "\uE783") =>

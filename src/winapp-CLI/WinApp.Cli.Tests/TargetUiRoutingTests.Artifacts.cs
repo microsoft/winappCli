@@ -65,6 +65,25 @@ public partial class TargetUiRoutingTests
     }
 
     [TestMethod]
+    [DataRow(new[] { "ui", "record", "--on", "sandbox", "-a", "app", "--audio" }, DisplayName = "trailing bare --audio")]
+    [DataRow(new[] { "ui", "record", "--audio", "--on", "sandbox", "-a", "app" }, DisplayName = "bare --audio before another option")]
+    public void Rewrite_BareAudioOnATarget_RecordsEverythingTheTargetPlays(string[] arguments)
+    {
+        var routed = Rewrite(arguments);
+        var audio = routed.Arguments.IndexOf("--audio");
+        Assert.AreEqual("system", routed.Arguments[audio + 1]);
+        Assert.AreEqual(1, routed.Arguments.Count(argument => argument == "--audio"));
+    }
+
+    [TestMethod]
+    public void Rewrite_ExplicitAppAudioOnATarget_IsKept()
+    {
+        var routed = Rewrite(["ui", "record", "--on", "sandbox", "-a", "app", "--audio", "app"]);
+        Assert.AreEqual("app", routed.Arguments[routed.Arguments.IndexOf("--audio") + 1]);
+        Assert.IsFalse(routed.Arguments.Contains("system"));
+    }
+
+    [TestMethod]
     public void Rewrite_RecordingFlags_KeepOverwriteExplicitAndHonorFalse()
     {
         var routed = Rewrite(["ui", "record", "--overwrite", "--frames", "-o", "take.mp4"]);
@@ -158,6 +177,20 @@ public partial class TargetUiRoutingTests
             Path.Join(recovery, "take.frames", "manifest.json"), TestContext.CancellationToken));
         Assert.AreEqual(Path.Join(recovery, "take.mp4"),
             manifest.RootElement.GetProperty("video").GetProperty("path").GetString());
+    }
+
+    [TestMethod]
+    public void Relay_StreamsTheDesktopNoticeButHoldsOtherDiagnostics()
+    {
+        var artifact = RecordingArtifact("notice.mp4");
+        using var errors = new StringWriter();
+        var relay = new ExecutionTargetUiRouter.ArtifactErrorRelay(errors, artifact);
+
+        relay.Write(Encoding.UTF8.GetBytes($"{UiRecordCommand.DesktopNoticePrefix}, and anything they bring on screen may appear in the video.\n"));
+        relay.Write(Encoding.UTF8.GetBytes("Recorded 10 frames\n"));
+
+        Assert.StartsWith(UiRecordCommand.DesktopNoticePrefix, errors.ToString(), "the warning must reach the host while it records");
+        Assert.DoesNotContain("Recorded 10 frames", errors.ToString());
     }
 
     [TestMethod]

@@ -117,6 +117,13 @@ internal interface IWindowsSandboxWindowController
     /// </summary>
     SandboxClientStatus EnsureClientReady(SandboxClientWindow? remembered, TargetDesktopUse use) =>
         InspectClient(remembered);
+
+    /// <summary>
+    /// Whether the user's desktop has a Sandbox window that is, or may still become, a working view
+    /// of the Sandbox. A window showing a terminal error, such as a lost connection, does not count.
+    /// </summary>
+    /// <remarks>Defaults to true so test doubles never trigger a reconnect they did not script.</remarks>
+    bool HasUsableClient() => true;
 }
 
 /// <summary>Controls only the remote-session window the current connect actually created.</summary>
@@ -157,16 +164,21 @@ internal sealed class WindowsSandboxWindowController : IWindowsSandboxWindowCont
     }
 
     /// <summary>Creates a controller that routes foreground changes through the shared service.</summary>
+    /// <remarks>
+    /// Every operation runs on the user's desktop, even when winapp itself was started on a private
+    /// desktop by an agent tool: that is where the Sandbox window is opened, and the only place the
+    /// user can see it.
+    /// </remarks>
     public WindowsSandboxWindowController(IDesktopForegroundService foregroundService)
         : this(
-            ListLiveClients,
-            (client, foreground) => PlaceBehindForeground(
+            () => UserDesktop.Run(ListLiveClients),
+            (client, foreground) => UserDesktop.Run(() => PlaceBehindForeground(
                 new HWND(client.Handle),
                 foreground,
-                foregroundService),
-            handle => PInvoke.IsIconic(new HWND(handle)),
-            PInvoke.GetForegroundWindow,
-            IsOnAnyMonitor)
+                foregroundService)),
+            handle => UserDesktop.Run(() => (bool)PInvoke.IsIconic(new HWND(handle))),
+            () => UserDesktop.Run(PInvoke.GetForegroundWindow),
+            handle => UserDesktop.Run(() => IsOnAnyMonitor(handle)))
     {
     }
 
@@ -367,6 +379,28 @@ internal sealed class WindowsSandboxWindowController : IWindowsSandboxWindowCont
         window.StartTicksUtc == ownership.StartTicksUtc;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A window whose surface cannot be classified yet, typically one still connecting, counts as
+    /// present. Counting only verified sessions would let two commands that arrive together each open
+    /// a window, and each new window takes the session from the one before it.
+    /// <para>
+    /// An unclassified window is read once more before it counts. This is usually the first UI
+    /// Automation call in the process, and a cold start can exceed the probe's time budget, which
+    /// reads a dead window as unknown. A window that is really still connecting stays unknown.
+    /// </para>
+    /// </remarks>
+    public bool HasUsableClient()
+    {
+        var live = _listClients();
+        if (live.Any(candidate => candidate.Surface == SandboxClientSurface.Unknown))
+        {
+            live = _listClients();
+        }
+
+        return live.Any(candidate => candidate.Surface != SandboxClientSurface.TerminalError);
+    }
+
+    /// <inheritdoc/>
     public SandboxClientWindow ResolveClient(SandboxClientWindow? remembered) =>
         ResolveCandidates(remembered, _listClients());
 
@@ -528,11 +562,8 @@ internal sealed class WindowsSandboxWindowController : IWindowsSandboxWindowCont
         {
             throw ExecutionTargetException.Create(
                 ExecutionTargetErrorCodes.NoInteractiveSession,
-                "No usable Windows Sandbox window is open on this machine, so there is nothing to capture.",
-                userAction:
-                    "Check existing Sandbox windows for errors. If none shows a connected desktop, " +
-                    "reconnect the existing Sandbox, then retry.",
-                example: "winapp target screenshot sandbox -o .\\sandbox.png");
+                "No Windows Sandbox window is open on your desktop, so winapp cannot capture or send input to it.",
+                userAction: SandboxWindowRecovery.UserAction);
         }
 
         throw ExecutionTargetException.Create(
@@ -590,18 +621,47 @@ internal sealed class WindowsSandboxWindowController : IWindowsSandboxWindowCont
     {
         try
         {
-            process.Refresh();
-            if (process.HasExited || process.MainWindowHandle == 0)
+            var handle = process.HasExited ? 0 : FindViewerWindow(process.Id);
+            if (handle == 0)
             {
                 return null;
             }
 
-            return new SandboxClientWindow(process.MainWindowHandle, process.Id, TryReadStartTicks(process));
+            return new SandboxClientWindow(handle, process.Id, TryReadStartTicks(process));
         }
         catch (InvalidOperationException ex)
         {
             Trace.TraceWarning($"Sandbox client exited while reading its window identity: {ex.Message}");
             return null;
+        }
+    }
+
+    /// <summary>The client's visible viewer window, or 0 when it has none.</summary>
+    /// <remarks>
+    /// Not <see cref="Process.MainWindowHandle"/>, which is the first visible unowned window of the
+    /// process in z-order. When the viewer shows a tooltip, such as on its full-screen connection
+    /// bar, Windows gives it an unowned drop-shadow window above the viewer, so that property
+    /// returns the shadow.
+    /// </remarks>
+    private static unsafe nint FindViewerWindow(int processId)
+    {
+        var window = HWND.Null;
+        while (true)
+        {
+            window = PInvoke.FindWindowEx(HWND.Null, window, SandboxClientErrorProbe.ViewerWindowClass, null);
+            if (window.IsNull)
+            {
+                return 0;
+            }
+
+            uint windowProcessId = 0;
+            _ = PInvoke.GetWindowThreadProcessId(window, &windowProcessId);
+            if (windowProcessId == (uint)processId &&
+                PInvoke.IsWindowVisible(window) &&
+                PInvoke.GetWindow(window, GET_WINDOW_CMD.GW_OWNER).IsNull)
+            {
+                return (nint)window.Value;
+            }
         }
     }
 

@@ -4,7 +4,7 @@
 
 // Group a curated property into one of four inspector sections so the pane reads by concern instead of one
 // long list. Unknown properties fall into "Other". Pure name lookup (0 ABI); the grouping is presentation-only
-// and never reorders the editable-index assignment (see BuildPropsFragment).
+// and never reorders the editable-index assignment (see BuildEditMap).
 static int PropGroupIndex(const std::wstring& n)
 {
     static const wchar_t* layout[] = { L"Width", L"Height", L"Margin", L"Padding", L"HorizontalAlignment",
@@ -479,18 +479,18 @@ static std::wstring BuildLayoutSection(const DevToolsWindowLayout& L, const std:
     return m;
 }
 
-static std::wstring BuildLayoutPanel(const DevToolsWindowLayout* layout, const std::vector<DevToolsCardRow>& rows)
+// The Layout tab: UpdatePaneSections fills the body with BuildLayoutSection, or shows the line below for an element
+// without a layout.
+static std::wstring BuildLayoutPanel()
 {
     std::wstring m = L"<StackPanel x:Name=\"DetailLayoutPanel\" Visibility=\"" +
         std::wstring(g_detailLayoutSelected ? L"Visible" : L"Collapsed") +
         L"\" AutomationProperties.AutomationId=\"WinAppDevToolsLayoutPanel\">";
     m += L"<StackPanel x:Name=\"LayoutSectionBody\""
-         L" AutomationProperties.AutomationId=\"WinAppDevToolsSizeSpacingBody\">";
-    if (layout && (layout->haveDesired || layout->haveRender || layout->haveOffset))
-        m += BuildLayoutSection(*layout, rows);
-    else
-        m += L"<TextBlock Text=\"Layout information is not available for this element.\" TextWrapping=\"Wrap\""
-             DT_FG_SECONDARY L"/>";
-    m += L"</StackPanel></StackPanel>";
+         L" AutomationProperties.AutomationId=\"WinAppDevToolsSizeSpacingBody\"/>";
+    m += L"<TextBlock x:Name=\"LayoutUnavailable\" Visibility=\"Collapsed\""
+         L" Text=\"Layout information is not available for this element.\" TextWrapping=\"Wrap\""
+         DT_FG_SECONDARY L"/>";
+    m += L"</StackPanel>";
     return m;
 }

@@ -83,9 +83,9 @@ winapp config unset run.devtools      # back to the default, on
 
 If DevTools can't start in a run where you didn't pass `--devtools`, the app runs
 without it and winapp says why; with `--devtools on` or `headless`, that's an error.
-For a known WPF-only or Windows Forms-only project, `--devtools on` or `headless`
-fails before launch: DevTools requires WinUI 3. Use `winapp run . --devtools off`
-to run it without DevTools. Apps that host WinUI alongside another framework and
+For a known WPF-only or Windows Forms-only project, or a build-output folder that
+isn't a WinUI 3 app, `--devtools on` or `headless` fails before launch: DevTools
+requires WinUI 3. Use `winapp run . --devtools off` to run it without DevTools. Apps that host WinUI alongside another framework and
 targets whose framework isn't known are still checked when DevTools attaches.
 
 With `--devtools on` or `headless`, `run` checks the required DevTools engine before
@@ -177,6 +177,11 @@ If it matches more than one element across those two identities, the command
 fails and lists selectors to use instead. When more than one app has DevTools,
 add `-a <pid, name or title>`.
 
+`winapp devtools get-property MyText FontSize` can show `26 [Default or inherited]`.
+WinUI does not distinguish the default font size from an inherited one in this case.
+The value is the effective font size; the label does not identify which parent supplied it.
+In JSON, `source` carries this label while `valueSource` remains the runtime's `Default`.
+
 `inspect` and `search` show where each element is declared, such as
 `MainWindow.xaml:37`, when DevTools can confirm it against your source. They show your
 own XAML and Reactor code; add `--all` for framework and control-template elements. `search` matches
@@ -209,10 +214,20 @@ edit your source and are gone when the app restarts. Setting a bound property re
 its binding until you restart the app; the output warns you. `diagnose-binding` shows
 what a binding resolves to; add `--json` for every observation.
 
-For a brush, pass a fixed color, such as
-`winapp devtools set-property SaveButton Background '#FF0067C0'`.
-The CLI does not create `{ThemeResource key}` or `{StaticResource key}` references.
-To change the reference permanently, edit the XAML and rebuild the app.
+To use a resource instead of a fixed value, pass it the way you would write it in
+XAML, or pass the key with `--resource theme|static`:
+
+```powershell
+winapp devtools set-property SaveButton Background '{ThemeResource AccentFillColorDefaultBrush}'
+winapp devtools set-property SaveButton Style AccentButtonStyle --resource static
+```
+
+A `{ThemeResource}` value follows light and dark theme changes, and `get-property`
+shows the key you assigned, for example
+`Foreground: #E4000000 [DevTools ThemeResource TextFillColorPrimaryBrush]`. If the key isn't found
+from the element, its parents or the app, nothing is written and the command fails
+with `resource-not-found`. To write text such as `{ThemeResource X}` literally, add
+`--type`. To change the reference permanently, edit the XAML and rebuild the app.
 
 In the inspector, choose **ThemeResource** or **StaticResource** in the property's
 kind list to try a resource on the running app. Type a key, such as `BBAccentBrush`;

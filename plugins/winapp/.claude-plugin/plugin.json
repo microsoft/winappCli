@@ -9,6 +9,7 @@
   "homepage": "https://github.com/microsoft/WinAppCli",
   "repository": "https://github.com/microsoft/WinAppCli",
   "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
   "keywords": [
     "windows",
     "msix",

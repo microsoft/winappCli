@@ -87,6 +87,21 @@ Example:
 - **Why it matters:** documented automation stops before initialization.
 - **Smallest fix:** skip the package-update loop when the value is `none`.
 
+### Building a change
+
+Fix the user-visible problem in the linked issue with the smallest change that
+solves it. Judge against that problem, not against how the task or kickoff asks
+you to build it.
+
+- Don't add a command, flag, option, enum value, config key, `--json` field,
+  network lookup, or new service unless the problem needs it. If the task asks
+  for more, ask the human first and say what the smaller version would be.
+- When the issue lists alternatives, pick the smallest one that solves it.
+
+Example: "a second `winapp package --generate-cert` fails with Access is
+denied" -> replace the file, or say why it couldn't and what to do next. Don't
+add an `--if-exists` mode.
+
 ### Pull requests and issues
 
 Ask before opening a PR or filing an issue unless the user asked for one.
@@ -133,6 +148,13 @@ Only these block a merge:
   it would leak signing keys or secrets or run code on other people's machines.
 - A new public command with no tests.
 
+A defect that needs two or more unusual conditions doesn't block: a Windows
+API failing that normally succeeds, a device lost mid-run, two runs racing, a
+value at the option's limit, or a hand-crafted file layout. File a follow-up
+issue instead of fixing it in this PR. Data loss and in-scope security issues
+still block. A condition the feature exists to handle isn't unusual: for an
+audio recorder, unplugging headphones mid-recording is normal use.
+
 Everything else is optional and must be labeled as optional. Reviews must not
 ask for new commands, flags, config keys, output fields, or abstractions unless
 they fix a blocking defect.
@@ -146,7 +168,12 @@ comments.
   "Fixed in <commit>: <what changes for the user>." The diff shows the rest, so
   don't restate it or list the tests and code you touched.
 - For anything else, reply in one line ("Not changing in this PR: <reason>")
-  and resolve the thread. Do not implement it.
+  and resolve the thread. Do not implement it. This includes bot nits, such as
+  Copilot test-style comments and github-code-quality notes, that don't fail
+  the build.
+- Batch all fixes into one push. Run the full `pr-review` once per PR; after
+  later pushes, run only its blocking-only delta check (did the fixes work, did
+  anything new break).
 - Don't post progress, status, or "here's what I did" comments. Update the PR
   body instead.
 - Stop and ask a human before a fix adds a public command, flag, config key, or
@@ -313,10 +340,13 @@ concluding a failure is environmental.
 
 ## Update affected user-facing documentation
 
-Docs are not always needed. Most bug fixes, refactors, and internal changes
-need none. Update docs only when a user would otherwise get stuck or do the
-wrong thing: a new or changed command, flag, default, workflow, or an error they
-must act on. If you're unsure, ask.
+Update docs or skills only when a reader's action changes or existing text
+becomes false: a new or changed command, option, default, or `--json` field, a
+documented example that now gives a different result, or a skill step an agent
+would now get wrong. A clearer error or warning that prints its own next step
+needs no docs. Most bug fixes, refactors, and internal changes need none. State
+each fact once, on its canonical page, and link to it elsewhere. If you're
+unsure, ask.
 
 When you do change a page, read the whole page first, the way a user would.
 Then:
@@ -329,9 +359,10 @@ Then:
   PR is a sign that people append instead of edit.
 - Prefer one short example over a paragraph of explanation.
 
-If the `Docs Update Check` workflow fails and no docs are needed, add the
-`docs-not-needed` label (or ask a maintainer to). Don't write docs only to pass
-the check.
+The `Docs Update Check` workflow fails when a PR adds, removes, or changes a
+command, option, or argument declaration (or `winapp.example.yaml`) without a
+docs or skill change. If no docs are needed, add the `docs-not-needed` label (or
+ask a maintainer to). Don't write docs only to pass the check.
 
 Update only the surfaces that teach or expose the changed behavior. Never use
 documentation to explain internal implementation details or review history.
@@ -388,24 +419,41 @@ Each sample under `samples/` has a self-contained **Pester 5.x** test file (`tes
 
 ### CI integration
 
-`Build and Package` builds both CLI architectures and all packages together
-with `-SkipTests -SkipDocs`. Keep full git history in `build-artifacts` so the
-build number is calculated correctly. It uploads packages, then starts the full
-test suite, documentation validation, UI E2E, and (on PRs and merge queue runs) sample tests as
-independent jobs. The test suite uses `-OnlyTests -UseExistingArtifacts`; it must
-not republish or delete the downloaded CLI and NuGet packages.
-CI runs `-TestSuite Cli -CliShard 1`, `-TestSuite Cli -CliShard 2`,
+`Build and Package` publishes each CLI architecture and builds each DevTools engine
+on its own runner (`build-parts`, `build-cli.ps1 -Stage Cli|Engine -Architecture`).
+`build-artifacts` then combines them and creates every package (`-Stage Package`).
+The default `-Stage All` still does everything in one run. Keep full git history in
+these jobs so they all calculate the same build number and version. After the
+packages are uploaded, the test suite, documentation validation, UI E2E, and (on PRs
+and merge queue runs) sample tests start as independent jobs. The test suite uses
+`-OnlyTests -UseExistingArtifacts`; it must not republish or delete the downloaded
+CLI and NuGet packages.
+
+PRs and merge groups that change only Markdown files in `docs\` or the repo root skip
+every build and test lane and run only the docs port tests (`docs-tests`).
+`docs\npm-usage.md` is checked by npm tests, and other files in `docs\` (such as
+`winui-sample-index.schema.json`) are read by CLI tests, so changing them runs everything.
+
+The ADO pipelines restore only from the internal `pde-oss_Internal` feed, which refuses most
+nuget.org versions until they are about 7 days old. When a PR or merge group changes restore
+inputs (`*.csproj`, `*.props`, `*.targets`, `nuget.config`), the `package-age`
+job restores at the base and head commits and fails if the change adds a package version, direct
+or transitive, published to nuget.org less than 7 days ago. Run it locally with
+`.\scripts\test-package-age.ps1 -BaseRef origin/main`.
+
+CI runs `-TestSuite Cli -CliShard 1`, `-CliShard 2`, `-CliShard 4`,
 `-TestSuite Auxiliary`, and `-TestSuite UIAutomation` on separate runners, never
 concurrently in one workspace. Together with the native integration shard below,
 they cover the default `All` suite.
 Auxiliary owns Node unit tests, analyzer tests/stand-down, and both Pester suites.
-Both CLI shards prepare the Node CLI needed by integration tests, but do not
+All three CLI lanes prepare the Node CLI needed by integration tests, but do not
 rerun Node unit tests.
 
-`validate-devtools` verifies the downloaded engine payload, runs the native
+`validate-devtools` starts without waiting for the build. It runs the native
 security/ABI/protocol and inspector tests in a separate output directory, and
-runs managed binding/startup-hook contracts on .NET 8 and 10. It never overwrites
-`artifacts\cli`. The real native-element capture lifetime gate remains in the
+runs managed binding/startup-hook contracts on .NET 8 and 10. It never writes
+`artifacts\cli`; `validate-docs` checks the shipped engine payload in the downloaded
+CLI. The real native-element capture lifetime gate remains in the
 interactive UI job. Both jobs are required by `build-and-package`.
 
 `scripts\test-managed-devtools.ps1` runs the headless managed contracts with a
@@ -414,9 +462,10 @@ the desktop lifetime gate. Restore, build, discovery and execution each retain
 bounded phase logs under `artifacts\TestResults\devtools`. The validation job
 uploads partial results even on failure or cancellation.
 
-`scripts\test-cli-shard.ps1` partitions the CLI suite into three disjoint sets:
+`scripts\test-cli-shard.ps1` partitions the CLI suite into four disjoint sets:
 native integration tests (shard 3, in `validate-devtools` after its fixture build),
-then package-command tests (shard 1) and all remaining tests (shard 2).
+package-command and perf-fixture tests (shard 1), end-to-end tests and the slowest
+one-at-a-time classes (shard 4), and all remaining tests (shard 2).
 The native lane sets `WINAPP_NATIVE_TEST_FIXTURE` to its freshly built dispatcher
 fixture; ordinary artifact-reuse lanes do not build or require native test fixtures.
 New tests always enter one shard. Each invocation requires at least one executed test,
@@ -436,7 +485,8 @@ how `winapp run` or `winapp package` build .NET projects; see its README.
 
 Keep `build-and-package` and `test-samples-result` as top-level aggregate check
 names for branch protection. They must fail on failures, cancellations, and
-unexpected skips, not just test failures. Metrics join package artifacts with
+unexpected skips, not just test failures. `metrics` only reports, so
+`build-and-package` does not wait for it. Metrics join package artifacts with
 the validation job's TRX and coverage reports; never report zero tests just
 because the packages were uploaded first. Publish combined test results even
 when validation fails on main, but promote metrics to the main baseline only
@@ -488,7 +538,7 @@ read the command definitions under `src\winapp-CLI\WinApp.Cli\Commands\`.
 
 - **Adding a new CLI command**: Implement in C# under `Commands/`, register in `HostBuilderExtensions.cs`, inject into `WinAppRootCommand`, update `src/winapp-npm/cli.js` if needed.
 - **Changing command descriptions**: Edit the description string in the command's constructor.
-- **Changing CLI commands/workflows**: Update the relevant hand-written skill in `plugins/winapp/skills/` if its workflow, examples, or troubleshooting changed.
+- **Changing CLI commands/workflows**: Update the relevant hand-written skill in `plugins/winapp/skills/` only if an agent following it would now do the wrong thing.
 - **After C# CLI changes**: Run `cd src/winapp-npm && npm run build` to update npm package binaries.
 - **Updating package versions**: Edit `winapp.example.yaml`.
 

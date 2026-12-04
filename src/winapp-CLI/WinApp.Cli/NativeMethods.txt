@@ -71,6 +71,9 @@ GetMonitorInfo
 MONITORINFO
 GetWindowRect
 GetWindowThreadProcessId
+FindWindowEx
+GetWindow
+IsWindowVisible
 SHOW_WINDOW_CMD
 MiniDumpWriteDump
 MINIDUMP_TYPE
@@ -115,6 +118,7 @@ GetProcessWindowStation
 GetUserObjectInformation
 USER_OBJECT_INFORMATION_INDEX
 OpenInputDesktop
+GetThreadDesktop
 CloseDesktop
 DESKTOP_ACCESS_FLAGS
 CreateToolhelp32Snapshot
