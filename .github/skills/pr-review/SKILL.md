@@ -301,8 +301,10 @@ step above still applies, with these changes.
   `main`) is non-blocking; say what shows that. A merge conflict with the base
   branch is must fix: the PR can't merge until it's resolved. Name the
   conflicting files if the input lists them.
-- **Run the PR's code only when the caller says it may**, for example because CI
-  already ran for that head commit, which means a maintainer approved the run.
+- **Run the PR's code only when the caller says it may**, for example because a
+  maintainer approved running this head commit. CI having run is not that
+  approval: GitHub runs CI for returning contributors' fork PRs without asking.
+  Run it only on a throwaway VM whose GitHub token can't write to the repo.
   Otherwise review statically and say why under **Not run in a real app**.
 - **Validate with the CI build, not a source build.** Use
   [pr-verify](../pr-verify/SKILL.md) for step 5's live run, with the `main` and
