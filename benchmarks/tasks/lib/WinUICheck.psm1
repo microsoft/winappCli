@@ -135,6 +135,18 @@ function ConvertTo-UiaRecord {
     }
 }
 
+function Get-UiaErrorKind {
+    # 'timeout' when UI Automation gave up waiting on the app (0x80131505, COR_E_TIMEOUT), 'gone' when the element's
+    # window closed, otherwise $null. The UI Automation client wraps these in different exception types, so the whole
+    # inner-exception chain is checked.
+    param([Parameter(Mandatory)][System.Exception]$Exception)
+    Initialize-Uia
+    $chain = @(); for ($e = $Exception; $e; $e = $e.InnerException) { $chain += $e }
+    if (@($chain | Where-Object { $_ -is [System.TimeoutException] -or $_.HResult -eq -2146233083 }).Count) { return 'timeout' }
+    if (@($chain | Where-Object { $_ -is [System.Windows.Automation.ElementNotAvailableException] }).Count) { return 'gone' }
+    return $null
+}
+
 function Get-UiaWindows {
     # Top-level UI Automation windows of a process (the main window and any separate popup windows).
     param([Parameter(Mandatory)][int]$ProcessId)
@@ -146,11 +158,9 @@ function Get-UiaWindows {
     for ($try = 1; ; $try++) {
         try { return @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) }
         catch {
-            $ex = $_.Exception; $inner = $ex.InnerException
-            if ($ex -is [System.TimeoutException] -or $inner -is [System.TimeoutException]) { return @() }
-            $gone = $ex -is [System.Windows.Automation.ElementNotAvailableException] -or
-                $inner -is [System.Windows.Automation.ElementNotAvailableException]
-            if (-not $gone) { throw }
+            $kind = Get-UiaErrorKind $_.Exception
+            if ($kind -eq 'timeout') { return @() }
+            if ($kind -ne 'gone') { throw }
             if ($try -ge 3) { return @() }
             Start-Sleep -Milliseconds 200
         }

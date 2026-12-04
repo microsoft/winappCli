@@ -83,3 +83,18 @@ Describe 'Screen and z-order helpers' {
         Get-LastUiaHit | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Get-UiaErrorKind' {
+    It 'treats a UI Automation timeout as no answer however it is wrapped' {
+        # As FindAll threw it against a frozen app on a box: a COM error 0x80131505 inside PowerShell's wrapper.
+        $timeout = [System.Management.Automation.MethodInvocationException]::new('Exception calling "FindAll" with "2" argument(s)', [System.Runtime.InteropServices.COMException]::new('Operation timed out.', -2146233083))
+        Get-UiaErrorKind $timeout | Should -Be 'timeout'
+        Get-UiaErrorKind ([System.TimeoutException]::new()) | Should -Be 'timeout'
+    }
+    It 'recognizes a closed window and leaves other errors alone' {
+        Initialize-Uia
+        $gone = [System.Management.Automation.MethodInvocationException]::new('x', [System.Windows.Automation.ElementNotAvailableException]::new())
+        Get-UiaErrorKind $gone | Should -Be 'gone'
+        Get-UiaErrorKind ([System.InvalidOperationException]::new('other')) | Should -BeNullOrEmpty
+    }
+}
