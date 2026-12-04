@@ -86,7 +86,15 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
             HelpName = "pfx",
             Description = "Path to signing certificate (will auto-sign if provided)"
         };
-        CertOption.AcceptExistingOnly();
+        CertOption.Validators.Add(result =>
+        {
+            var cert = result.GetValueOrDefault<FileInfo>();
+            if (cert is not null && !cert.Exists)
+            {
+                result.AddError(
+                    $"Certificate file not found: '{cert}'. Create one with 'winapp cert generate --output \"{cert}\"', remove --cert and use --generate-cert, or remove --cert and use --no-sign for an unsigned package.");
+            }
+        });
         CertPasswordOption = new Option<string>("--cert-password")
         {
             HelpName = "password",
