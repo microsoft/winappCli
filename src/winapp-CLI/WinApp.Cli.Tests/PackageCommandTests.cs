@@ -4,10 +4,12 @@
 using System.IO.Compression;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using WinApp.Cli.ConsoleTasks;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
+using WinApp.Cli.Tools;
 
 namespace WinApp.Cli.Tests;
 
@@ -1016,6 +1018,58 @@ public class PackageCommandTests : BaseCommandTests
         Assert.IsTrue(
             archive.Entries.Any(entry => entry.FullName.Equals("Assets/Logo.png", StringComparison.OrdinalIgnoreCase)),
             "MSIX should include Assets/Logo.png from the input folder");
+    }
+
+    [TestMethod]
+    public async Task CreateMsixPackageAsync_LocalizedDisplayName_IndexesReswStrings()
+    {
+        var packageDir = _tempDirectory.CreateSubdirectory("LocalizedName");
+        CreateTestPackageStructure(packageDir);
+        var manifest = StandardTestManifestContent
+            .Replace("<DisplayName>Test Package</DisplayName>", "<DisplayName>ms-resource:AppName</DisplayName>", StringComparison.Ordinal)
+            .Replace("DisplayName=\"Test App\"", "DisplayName=\"ms-resource:AppName\"", StringComparison.Ordinal)
+            .Replace("<Applications>", "<Resources><Resource Language=\"en-US\" /><Resource Language=\"fr-FR\" /></Resources><Applications>", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(Path.Combine(packageDir.FullName, "AppxManifest.xml"), manifest, TestContext.CancellationToken);
+        foreach (var (language, value) in new[] { ("en-US", "PRI Test"), ("fr-FR", "Test PRI") })
+        {
+            var strings = packageDir.CreateSubdirectory(Path.Combine("Strings", language));
+            await File.WriteAllTextAsync(Path.Combine(strings.FullName, "Resources.resw"),
+                $"""<root><data name="AppName" xml:space="preserve"><value>{value}</value></data></root>""",
+                TestContext.CancellationToken);
+        }
+
+        var result = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            skipPri: false,
+            autoSign: false,
+            cancellationToken: TestContext.CancellationToken);
+
+        var extractDir = _tempDirectory.CreateSubdirectory("extracted");
+        ZipFile.ExtractToDirectory(result.MsixPath.FullName, extractDir.FullName);
+        var priPath = Path.Combine(extractDir.FullName, "resources.pri");
+        var dumpPath = Path.Combine(_tempDirectory.FullName, "dump.xml");
+        await _buildToolsService.RunBuildToolAsync(new MakePriTool(),
+            $"""dump /if "{priPath}" /of "{dumpPath}" /dt detailed""",
+            TestTaskContext, cancellationToken: TestContext.CancellationToken);
+        var dump = XDocument.Load(dumpPath);
+        var appName = dump.Descendants("NamedResource").SingleOrDefault(resource =>
+            (string?)resource.Attribute("uri") == "ms-resource://TestPackage/Resources/AppName");
+        Assert.IsNotNull(appName, "The packaged PRI must contain the localized display name, not just logo paths.");
+        var candidates = appName.Elements("Candidate").ToArray();
+        Assert.HasCount(2, candidates);
+        foreach (var (language, value) in new[] { ("en-US", "PRI Test"), ("fr-FR", "Test PRI") })
+        {
+            Assert.IsTrue(candidates.Any(candidate => candidate.Element("Value")?.Value == value &&
+                candidate.Descendants("Qualifier").Any(qualifier =>
+                    (string?)qualifier.Attribute("name") == "Language" &&
+                    string.Equals((string?)qualifier.Attribute("value"), language, StringComparison.OrdinalIgnoreCase))),
+                $"The packaged PRI must preserve the {language} display name. Resource: {appName}");
+        }
+        Assert.IsTrue(dump.Descendants("NamedResource").Any(resource =>
+            (string?)resource.Attribute("uri") == "ms-resource://TestPackage/Files/Assets/Logo.png"),
+            "Adding strings must preserve image indexing.");
     }
 
     [TestMethod]
