@@ -48,11 +48,16 @@ public class PriServiceTests
 
     private const string BasePriConfig = @"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>
 <resources targetOsVersion=""10.0.0"" majorVersion=""1"">
+  <packaging>
+    <autoResourcePackage qualifier=""Language"" />
+    <autoResourcePackage qualifier=""Scale"" />
+  </packaging>
   <index root=""\"" startIndexAt=""\"">
     <default>
       <qualifier name=""Language"" value=""en-US"" />
     </default>
     <indexer-config type=""folder"" qualifierDelimiter=""."" />
+    <indexer-config type=""resw"" convertDotsToSlashes=""true"" initialPath="""" />
     <indexer-config type=""PRI"" />
   </index>
 </resources>";
@@ -85,6 +90,31 @@ public class PriServiceTests
         Assert.Contains("Assets\\Icon.ico", resfiles);
         Assert.IsFalse(resfiles.Contains("readme.txt", StringComparison.Ordinal));
         Assert.IsFalse(resfiles.Contains("app.dll", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task CreatePriConfigAsync_DiscoversLocalizedStringsWithoutManifestFileReferences()
+    {
+        _buildTools.Handler = (_, _) =>
+        {
+            File.WriteAllText(Path.Combine(_packageDir.FullName, "priconfig.xml"), BasePriConfig);
+            return ("", "");
+        };
+        var english = _packageDir.CreateSubdirectory("Strings\\en-US");
+        var french = _packageDir.CreateSubdirectory("Strings\\fr-FR");
+        File.WriteAllText(Path.Combine(english.FullName, "Resources.resw"), "<root />");
+        File.WriteAllText(Path.Combine(french.FullName, "Resources.RESW"), "<root />");
+        File.WriteAllText(Path.Combine(french.FullName, "readme.txt"), "not a resource");
+
+        await _service.CreatePriConfigAsync(_packageDir, _taskContext, ["Assets\\Logo.png"]);
+
+        var resfiles = await File.ReadAllLinesAsync(Path.Combine(_packageDir.FullName, "pri.resfiles"));
+        Assert.AreSequenceEqual(
+        [
+            "Assets\\Logo.png",
+            "Strings\\en-US\\Resources.resw",
+            "Strings\\fr-FR\\Resources.RESW",
+        ], resfiles);
     }
 
     [TestMethod]
