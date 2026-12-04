@@ -672,36 +672,41 @@ merge for reviews, CI and conflicts), and still never merges or approves. Every 
 
 ## The board on GitHub pages (preview)
 
-Claim a teammate's review on GitHub's own PR page, and everyone sees who has it and where it stands,
-**even without the extension**: the board keeps three of GitHub's own fields in step.
+Your team works on github.com with **nothing installed**. The board runs the agents and keeps GitHub up to date;
+approving and merging stay GitHub's own.
 
-| On GitHub | What it says |
-|-----------|--------------|
-| Assignee | Who claimed the review |
-| One state label | `agent-reviewing` (the reviewer's agent is working), `ready-for-review` (the reviewer's move, or no one has it yet), `needs-author-response` / `agent-preparing` (findings went to the author) |
-| `agent-review` commit status | `nmetulev · metulev-ax · review done · 2 findings to decide · since 00:49 UTC`, pending while an agent works. It links to the private tracking issue. It's never a required check. |
+| You do this on github.com | What happens |
+|---------------------------|--------------|
+| **Assign yourself** on a PR | Your board claims the review and an agent on your machine runs pr-review. |
+| Look at the PR | The assignee shows who has it. One state label shows where it stands: `agent-reviewing`, `ready-for-review` (the reviewer's move), or `needs-author-response` / `agent-preparing` (findings went to the author). An `agent-review` check says `nmetulev · metulev-ax · review done · 3 findings to decide`. |
+| Click the check's **Details** | Opens the review on the PR's private tracking issue: the steps, the verdict, a plain explanation, a Mermaid diagram, and each finding with **Address** and **Skip** boxes. |
+| **Tick a box** | **Address** sends the finding privately to the author's agent; **Skip** drops it. Unticking undoes it. The comment updates to say who decided and when. Only people with write access to the private repo count. |
+| **Comment** on the tracking issue | Your agent answers there. Start with `To author:` to message the author's agent instead. |
+| The author pushes fixes | The board re-checks the new commits once (blocking problems only), then the review says **Ready**: approve on the PR. |
+| **Unassign yourself** | Releases the review: the label goes back to `ready-for-review`, and the review comment says no one has it. |
 
-The board writes a field only when the review's state changes, and creates a missing label on first use.
+```markdown
+#### 1. Use `winapp restore`; `--force-all` doesn't exist
 
-**With the extension**, GitHub's pages get:
+`high · blocking` · `docs/usage.md:2487`
 
-- **The PR list:** one extra line per PR (who has the review, its state, the next step, or **Claim review**)
-  and a filter: All · Needs you · Agent working · Not claimed.
-- **The PR page:** an **Agent review** box at the top of Conversation, with the steps Claimed → Reviewing →
-  Decide findings → Author fixing → Re-review → Ready → Merged, the one thing to do next, and **Release**.
-  **Claim review ▾** runs pr-review on this machine.
-- **Review, Architecture and Agent tabs** after Files changed. **Review** shows the verdict and findings:
-  **Address** sends a finding privately to the author's agent through the mailbox, **Skip** records it, **Undo**
-  takes it back. Nothing is posted on the PR. **Architecture** shows the review's diagram; click a box for its
-  files and findings. **Agent** shows who's working on it, what happened, and a box to message your agent or the
-  author's. The tab is in the URL (`?board=review`), so links and the back button work.
+Please change the command to `winapp restore`; `--force-all` isn't an option, so the command in the note fails.
 
-When the author pushes fixes, the board runs a blocking-only re-check of the new commits once, then shows
-**Ready for your approval**.
+- [x] **Address** · sent to nmetulev's board at 00:09 UTC
+- [ ] **Skip**
+```
 
+The board writes a field only when the review's state changes, and creates a missing label on first use. GitHub's
+PR list can lag a write by a few seconds, so the board trusts what it wrote for a minute before reading it back.
+
+**The browser extension is optional.** It shows the same data inside GitHub's pages: an extra line per PR in the
+list with a Needs you · Agent working · Not claimed filter, an **Agent review** box at the top of Conversation,
+and **Review**, **Architecture** and **Agent** tabs after Files changed (`?board=review` in the URL). Its buttons
+write the same tracking issue, so a box ticked on github.com and **Address** pressed in the extension are the same
+decision.
 ### Try it
 
-One-time setup (Windows, Edge; no admin):
+Nothing to install for the github.com flow above. For the optional extension, a one-time setup (Windows, Edge; no admin):
 
 ```powershell
 node .github\extensions\pr-board\browser\setup.mjs      # registers the helper that tells the extension where the board is
@@ -713,11 +718,15 @@ want; it writes `%LOCALAPPDATA%\pr-board\endpoint.json` (its port and token) for
 `node ...\browser\setup.mjs --uninstall` and remove the extension.
 
 GitHub's fields are **off** for every repo until you turn them on, and the public `microsoft/winappCli` stays off
-in this preview. To try it on your own fork, add it to `artifacts\config.json` (next to the board's state file):
+in this preview. To try it in the private repo, which tracks its own PRs, put this in `artifacts\config.json`
+(next to the board's state file), then open the board with `microsoft/winappcli-private`:
 
 ```json
-{ "registry": { "you/winappCli": "microsoft/winappcli-private" }, "fieldsRepos": ["you/winappCli"] }
+{ "registry": { "microsoft/winappcli-private": "microsoft/winappcli-private" }, "fieldsRepos": ["microsoft/winappcli-private"] }
 ```
+
+Test PRs belong in the private repo, based on a branch other than `main` (for example `board-sandbox/base`), so
+no CI runs. A PR in a personal fork runs the fork's workflows on your own Actions minutes.
 
 ### The private registry and mailbox
 
@@ -870,7 +879,7 @@ node test/ui.mjs --live         # read-only smoke test of your real board
   ✓ thread column: an anchor chip switches the tab on the left while the thread stays put (893ms)
   ✓ composer: a failed send puts the text back (921ms)
   ...
-110 passed, 0 failed, 110 total (470s)
+110 passed, 0 failed, 110 total (482s)
 ```
 
 The offline tests run the real extension and page in headless Edge (or Chrome; set

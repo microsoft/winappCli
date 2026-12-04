@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 // draft review, review/post/merge buttons, and a thread with the hosting agent.
 import { createServer } from "node:http";
 import { readFileSync, existsSync, statSync, watchFile, unwatchFile } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joinSession, createCanvas, CanvasError } from "@github/copilot-sdk/extension";
@@ -311,7 +311,7 @@ class Board {
                 const linkedIssues = Object.entries(state.issues).filter(([, v]) => v.linkedPr === card.number || (v.branch && v.branch === r?.raw?.headRefName)).map(([k]) => Number(k));
                 const keepReady = !!(card.local?.sync?.agentMerge?.enabled || card.local?.monitorPending?.enable);
                 return { ...out, lifecycle: true, keepReady, readiness: r?.raw ? computeReadiness(r.raw, card.local || {}, { linkedIssues, keepReady }) : null, readinessError: r?.error || null };
-            }) : [], buildIssueCards(this.issues || [], freshAll(state.issues), this.data?.viewer || null)),
+            }) : [], buildIssueCards((this.issues || []).filter((i) => !(i.labels || []).some((l) => l === reg.LABEL || l === reg.INDEX_LABEL)), freshAll(state.issues), this.data?.viewer || null)),
             streams: streamer.forRepo(this.repo),
             error: this.error,
             fetchedAt: this.fetchedAt ? new Date(this.fetchedAt).toISOString() : null,
@@ -1033,8 +1033,9 @@ async function publishRegistry(repo) {
         } catch (e) { b.registryError = e.message; }
     }
 }
-// Read the tracking issues of items with a session here (every 5 s while watched, else every 60 s; unchanged
-// issues answer 304) and deliver the mailbox comments addressed to them.
+// Read the tracking issues of items with a session or a claimed review here (every 5 s while watched, 10 s for a
+// claimed review, else every 60 s; unchanged issues answer 304). Deliver the mailbox comments addressed to them,
+// plain comments (questions typed on github.com), and boxes ticked on the review comment.
 async function pollMailbox(repo) {
     const priv = reg.registryFor(repo), b = board(repo);
     if (!priv || !b.data) return;
@@ -1042,14 +1043,19 @@ async function pollMailbox(repo) {
     for (const [kind, c] of registryItems(b)) {
         const issue = tracking[c.number];
         const w = isWatched(repo, kind, c.number);
-        if (!issue || (!c.local?.session?.id && !w)) continue;
+        const claim = kind === "pr" ? c.local?.v2?.claim : null;
+        if (!issue || (!c.local?.session?.id && !w && !claim)) continue;
         const pk = watchKey(repo, kind, c.number);
-        if (Date.now() - (lastPoll.get(pk) || 0) < (w ? 5_000 : 60_000)) continue;
+        if (Date.now() - (lastPoll.get(pk) || 0) < (w ? 5_000 : claim ? Number(process.env.PR_BOARD_CLAIM_POLL_MS) || 10_000 : 60_000)) continue;
         lastPoll.set(pk, Date.now());
         let comments;
         try { ({ comments } = await reg.issueComments(priv, issue)); } catch { continue; }
+        const rcId = c.local?.v2?.reviewComment?.id;
         for (const cm of comments) {
-            const mail = reg.parseMailbox(cm);
+            if (claim && cm.id === rcId) { await applyTicks(repo, priv, c, cm).catch(() => {}); continue; }
+            let mail = reg.parseMailbox(cm) || v2.plainMail(cm, claim?.by || null);
+            // A plain question goes to whoever has the review now, so one typed before the claim isn't for this board.
+            if (mail?.plain && mail.toKind === "user" && Date.parse(mail.at) < Date.parse(claim.at)) mail = null;
             if (mail) await deliverMail(repo, priv, issue, kind, c, mail).catch((e) => updateItem(repo, kind, c.number, (s) => note(s, `Couldn't deliver a mailbox message from @${mail.from}: ${e.message}`)));
         }
     }
@@ -1114,6 +1120,7 @@ async function registryView(repo, kind, n) {
     const handled = readState(repo).meta.registry?.handled || {};
     const messages = [
         ...comments.map(reg.parseMailbox).filter(Boolean).map((m) => ({ kind: "mail", who: m.from, to: m.to.length > 12 ? (sessions.find((s) => s.id === m.to)?.name || m.to.slice(0, 8)) : m.to, text: m.text, at: m.at, url: m.url, delivered: m.rocket > 0 || handled[m.commentId]?.why === "delivered" })),
+        ...comments.filter((c) => !/^\s*<!--\s*board:/.test(c.body || "")).map((c) => ({ kind: "mail", who: c.user, to: /^\s*(?:to author|@author)\s*:/i.test(c.body) ? "the author's agent" : "the reviewer's agent", text: c.body.replace(/^\s*(?:to author|@author)\s*:\s*/i, ""), at: c.at, url: c.url, delivered: c.rocket > 0 || handled[c.id]?.why === "delivered" })),
         ...comments.map(reg.parseReply).filter(Boolean).map((r) => ({ kind: "reply", who: (r.text.match(/^\*\*Reply from `?([^`*]+)`?\*\*/) || [])[1] || r.author, text: r.text.replace(/^\*\*Reply[^\n]*\n+/, ""), at: r.at, url: r.url })),
     ].sort((a, b) => String(a.at).localeCompare(String(b.at)));
     return { configured: true, priv, issue: { number: issue, url: `https://github.com/${priv}/issues/${issue}` }, sessions, messages, machine: reg.machineName() };
@@ -1161,10 +1168,37 @@ async function writeFields(repo, card, want) {
     return writes;
 }
 
-// Where each claimed review stands: note phase changes, re-check new commits once per head, and sync the fields.
+// Where each claimed review stands: note phase changes, re-check new commits once per head, sync the fields and
+// the review comment on the tracking issue. With fields on, assigning yourself on github.com claims the review
+// and unassigning releases it, so nothing needs the extension.
+// GitHub's PR list can lag a write by a few seconds, so a read this soon after the board's own write isn't trusted.
+const settleMs = () => (process.env.PR_BOARD_FIELDS_SETTLE_MS ? Number(process.env.PR_BOARD_FIELDS_SETTLE_MS) : 60_000);
+let v2Syncing = false;
 async function syncV2(repo) {
     const b = board(repo);
-    if (!b.data) return;
+    if (!b.data || v2Syncing) return;
+    v2Syncing = true;
+    try { await syncV2Once(repo, b); } finally { v2Syncing = false; }
+}
+async function syncV2Once(repo, b) {
+    const viewer = b.data.viewer;
+    const fieldsOn = canWriteFields(repo);
+    const claims = [], releases = [];
+    for (const c of b.snapshot().cards) {
+        if (c.section === "merged") continue;
+        const l = c.local || {};
+        if (fieldsOn && !l.v2?.claim) {
+            // The first time the board sees a PR it notes who's assigned, so only a new self-assignment is a claim.
+            const now = (seen(b, c, l).assignees || []).map((a) => a.toLowerCase());
+            if (!l.v2?.assigneesSeen) updatePr(repo, c.number, (s) => { s.v2 = { ...(s.v2 || {}), assigneesSeen: now }; });
+            else if (now.includes(viewer.toLowerCase()) && !l.v2.assigneesSeen.includes(viewer.toLowerCase()) && !c.isDraft) claims.push(c.number);
+            else if (!now.includes(viewer.toLowerCase()) && l.v2.assigneesSeen.includes(viewer.toLowerCase())) updatePr(repo, c.number, (s) => { s.v2.assigneesSeen = now; });
+        }
+        if (fieldsOn && l.v2?.claim && Date.parse(l.v2.fieldsAt || 0) + settleMs() < (b.dataAt || 0) && l.v2.fields?.assignee
+            && !(c.assignees || []).some((a) => a.toLowerCase() === l.v2.claim.by.toLowerCase())) releases.push(c.number);
+    }
+    for (const n of claims) await v2Claim(repo, n, null, { via: "assigned yourself on GitHub" }).catch((e) => updatePr(repo, n, (s) => note(s, `Couldn't claim after you assigned yourself: ${e.message}`)));
+    for (const n of releases) await v2Release(repo, n, { via: "unassigned on GitHub" }).catch(() => {});
     for (const c of b.snapshot().cards) {
         if (!c.local?.v2?.claim) continue;
         let local = c.local;
@@ -1179,8 +1213,49 @@ async function syncV2(repo) {
             updatePr(repo, c.number, (s) => { s.v2.recheckHead = c.headSha; s.agent = { status: "running", kind: "review", outcome: "Re-checking the new commits", updatedAt: nowIso() }; });
             await send(rerunReviewPrompt(c, repo, c.headSha), repo, c.number, { quiet: true }).catch(() => {});
         }
-        await writeFields(repo, c, view.fields).catch((e) => updatePr(repo, c.number, (s) => { if (s.v2.fieldsError !== e.message) note(s, `Couldn't update GitHub's fields: ${e.message}`); s.v2.fieldsError = e.message; }));
+        await publishReviewComment(repo, c, local, view).catch((e) => updatePr(repo, c.number, (s) => { if (s.v2.reviewError !== e.message) note(s, `Couldn't update the review comment: ${e.message}`); s.v2.reviewError = e.message; }));
+        local = freshLocal(readState(repo).prs[String(c.number)]);
+        const fields = view.fields && local.v2?.reviewComment?.url && view.fields.status ? { ...view.fields, status: { ...view.fields.status, url: local.v2.reviewComment.url } } : view.fields;
+        await writeFields(repo, c, fields).catch((e) => updatePr(repo, c.number, (s) => { if (s.v2.fieldsError !== e.message) note(s, `Couldn't update GitHub's fields: ${e.message}`); s.v2.fieldsError = e.message; }));
     }
+}
+
+// The review on github.com: one comment on the tracking issue, rewritten when what it says changes. If someone
+// ticked a box the board hasn't applied yet, it waits for that first, so it never overwrites a tick.
+async function publishReviewComment(repo, c, local, view, { released = null } = {}) {
+    const priv = reg.registryFor(repo);
+    const issue = readState(repo).meta.registry?.tracking?.[c.number];
+    if (!priv || !issue || !local.review) return;
+    const body = v2.reviewCommentBody({ repo, card: c, local, view, viewer: board(repo).data?.viewer, explainer: local.explainer?.eli5 || null, released });
+    const hash = createHash("sha1").update(body).digest("hex");
+    const rc = local.v2?.reviewComment;
+    if (rc?.hash === hash) return;
+    let id = rc?.id || null, url = rc?.url || null;
+    if (id) {
+        const cur = (await reg.issueComments(priv, issue)).comments.find((x) => x.id === id);
+        if (cur && !rc.force && v2.tickChanges(cur.body, local.v2?.decisions || {}).length) return;
+        if (!cur) id = null;
+    }
+    if (id) await reg.editComment(priv, id, body);
+    else ({ id, url } = await reg.postComment(priv, issue, body));
+    reg.forgetComments(priv, issue);
+    updatePr(repo, c.number, (s) => { s.v2 = { ...(s.v2 || {}), reviewComment: { id, url, hash, at: nowIso() }, reviewError: null }; });
+}
+
+// Boxes ticked on github.com: apply them as decisions, by whoever ticked them (they need write access).
+async function applyTicks(repo, priv, c, cm) {
+    const l = c.local || {};
+    const changes = v2.tickChanges(cm.body, l.v2?.decisions || {});
+    if (!changes.length) return;
+    const viewer = board(repo).data?.viewer || "";
+    const who = (await reg.commentEditor(cm.nodeId).catch(() => null))?.login || null;
+    if (!who || (who.toLowerCase() !== viewer.toLowerCase() && !(await reg.canWrite(priv, who)))) {
+        updatePr(repo, c.number, (s) => { note(s, `Ignored a ticked box on the review comment${who ? ` by @${who}: they don't have write access to ${priv}` : ""}`); if (s.v2?.reviewComment) s.v2.reviewComment = { ...s.v2.reviewComment, hash: null, force: true }; });
+        return;
+    }
+    for (const ch of changes) await v2Finding(repo, c.number, ch.id, ch.decision, { by: who, sync: false }).catch((e) => updatePr(repo, c.number, (s) => note(s, `Couldn't apply @${who}'s ${ch.decision} on ${ch.id}: ${e.message}`)));
+    await syncV2(repo).catch(() => {});
+    board(repo).broadcast();
 }
 
 // This board's comment in the private index: the reviews it claimed, re-written on change (at most every 30 s)
@@ -1239,7 +1314,7 @@ async function sendMail(repo, card, to, text, fromName) {
     return { ...r, priv, issue: issue.number };
 }
 
-async function v2Claim(repo, n, machine) {
+async function v2Claim(repo, n, machine, { via = null } = {}) {
     const { b, card, local } = await v2Card(repo, n);
     const here = reg.machineName();
     if (machine && machine !== here) throw httpError(409, `This board runs on ${here}. To review on ${machine}, claim it from that machine.`);
@@ -1253,30 +1328,34 @@ async function v2Claim(repo, n, machine) {
         s.v2 = { ...(s.v2 || {}), claim: { by: b.data.viewer, machine: here, at }, decisions: {}, phase: null, phaseAt: { reviewing: at }, trackingUrl: tracking?.url || null, decidedHead: null, recheckHead: null, authorAgent: null };
         if (!s.tracked) s.tracked = "reviewer";
         s.role = "reviewer";
-        addHistory(s, `You claimed the review on ${here}`);
+        s.v2.assigneesSeen = [...new Set([...(s.v2.assigneesSeen || []), b.data.viewer.toLowerCase()])];
+        addHistory(s, `You claimed the review on ${here}${via ? ` (${via})` : ""}`);
     });
     const reviewHead = local.prReview?.headSha || local.review?.headSha;
-    if (!local.review || !sameCommit(reviewHead, card.headSha)) {
+    // One full pr-review per PR; a later head needs only the blocking-only re-check, which the board runs by itself.
+    if (!local.review || !(sameCommit(reviewHead, card.headSha) || sameCommit(local.deltaCheck?.headSha, card.headSha))) {
         await runCardAction({ repo, pr: n, action: "review", force: false }).catch((e) => updatePr(repo, n, (s) => note(s, `The review didn't start: ${e.message}`)));
     }
     await syncV2(repo).catch(() => {});
     b.broadcast();
     return { ok: true, machine: here };
 }
-async function v2Release(repo, n) {
+async function v2Release(repo, n, { via = null } = {}) {
     const { b, card, local } = await v2Card(repo, n);
     if (!local.v2?.claim) return { ok: true, already: true };
     const writes = await writeFields(repo, card, v2.releasedFields(card, b.data.viewer, local.v2.trackingUrl)).catch((e) => { throw httpError(502, `Couldn't clear GitHub's fields: ${e.message}`); });
+    // The review comment stays on the tracking issue, without the task list, saying no one has the review now.
+    await publishReviewComment(repo, card, { ...local, v2: { ...local.v2, decisions: {} } }, null, { released: b.data.viewer }).catch(() => {});
     updatePr(repo, n, (s) => {
-        s.v2 = { fields: s.v2.fields, fieldsKey: s.v2.fieldsKey, trackingUrl: s.v2.trackingUrl };
+        s.v2 = { fields: s.v2.fields, fieldsKey: s.v2.fieldsKey, fieldsAt: s.v2.fieldsAt, trackingUrl: s.v2.trackingUrl, reviewComment: s.v2.reviewComment, assigneesSeen: (s.v2.assigneesSeen || []).filter((a) => a !== b.data.viewer.toLowerCase()) };
         if (s.role === "reviewer") s.role = null;
         if (s.agent?.status === "running") s.agent = null;
-        addHistory(s, "You released the review");
+        addHistory(s, `You released the review${via ? ` (${via})` : ""}`);
     });
     b.broadcast();
     return { ok: true, writes };
 }
-async function v2Finding(repo, n, id, decision) {
+async function v2Finding(repo, n, id, decision, { by = null, sync = true } = {}) {
     const { b, card, local } = await v2Card(repo, n);
     if (!local.v2?.claim) throw httpError(409, "Claim the review first.");
     const f = v2.openFindings(local.review).find((x) => x.id === id);
@@ -1286,10 +1365,10 @@ async function v2Finding(repo, n, id, decision) {
     if (decision === "address") {
         const t = await authorTarget(repo, card, local);
         sent = await sendMail(repo, card, t.to, v2.addressText(repo, card, f, b.data.viewer), `${card.author}'s agent`);
-        rec = { d: "address", at: nowIso(), to: t.to, toLabel: t.label, commentId: sent.id, url: sent.url };
+        rec = { d: "address", at: nowIso(), by: by || b.data.viewer, to: t.to, toLabel: t.label, commentId: sent.id, url: sent.url };
         updatePr(repo, n, (s) => { s.v2.authorAgent = t.agent; });
     } else if (decision === "skip") {
-        rec = { d: "skip", at: nowIso() };
+        rec = { d: "skip", at: nowIso(), by: by || b.data.viewer };
     } else if (decision === "undo") {
         if (prev?.d === "address" && prev.commentId) {
             // Not picked up yet: take the message back. Already delivered: tell the author's agent to drop it.
@@ -1306,21 +1385,27 @@ async function v2Finding(repo, n, id, decision) {
         s.v2.decisions = d;
         const open = v2.openFindings(s.review).filter((x) => !d[x.id]).length;
         s.v2.decidedHead = open ? null : card.headSha;
-        addHistory(s, rec?.d === "address" ? `You sent "${f.title}" to ${rec.toLabel}` : rec?.d === "skip" ? `You skipped "${f.title}"` : `You undid your decision on "${f.title}"`);
+        const who = by && by.toLowerCase() !== b.data.viewer.toLowerCase() ? `@${by}` : "You";
+        const where = by ? " on GitHub" : "";
+        addHistory(s, rec?.d === "address" ? `${who} sent "${f.title}" to ${rec.toLabel}${where}` : rec?.d === "skip" ? `${who} skipped "${f.title}"${where}` : `${who} undid the decision on "${f.title}"${where}`);
     });
-    await syncV2(repo).catch(() => {});
-    b.broadcast();
+    if (sync) { await syncV2(repo).catch(() => {}); b.broadcast(); }
     return { ok: true, sent: sent ? { url: sent.url, to: rec.toLabel } : null };
 }
 async function v2Message(repo, n, to, text) {
     text = String(text || "").trim();
     if (!text) throw httpError(400, "Type a message first.");
     if (text.length > MAX_MESSAGE) throw httpError(413, `Keep messages under ${MAX_MESSAGE} characters.`);
-    if (to !== "author") return sendMessage({ repo, pr: n, text });
     const { b, card, local } = await v2Card(repo, n);
-    const t = await authorTarget(repo, card, local);
-    const r = await sendMail(repo, card, t.to, text, `${card.author}'s agent`);
-    updatePr(repo, n, (s) => addMessage(s, "user", `To ${t.label}: ${text}`, `@${b.data.viewer} via ${shortRepo(r.priv)}#${r.issue}`));
+    // Without a private registry there's no issue to share: talk to the session directly.
+    if (!reg.registryFor(repo)) {
+        if (to === "author") throw httpError(400, `${repo} has no private registry, so there's no mailbox to reach the author's agent.`);
+        return sendMessage({ repo, pr: n, text });
+    }
+    // Everything goes through the tracking issue, the same as typing it on github.com.
+    const t = to === "author" ? await authorTarget(repo, card, local) : { to: `user:${b.data.viewer}`, label: "your agent" };
+    const r = await sendMail(repo, card, t.to, text, to === "author" ? `${card.author}'s agent` : "your agent");
+    if (to === "author") updatePr(repo, n, (s) => addMessage(s, "user", `To ${t.label}: ${text}`, `@${b.data.viewer} via ${shortRepo(r.priv)}#${r.issue}`));
     b.broadcast();
     return { ok: true, url: r.url, to: t.label };
 }
@@ -1348,7 +1433,7 @@ function indexEntryFor(boards, repo, n, viewer, here) {
 // GitHub's fields as they are now: the board's own last write wins over a snapshot read before it.
 function seen(b, card, local) {
     const f = local.v2?.fields, at = Date.parse(local.v2?.fieldsAt || "");
-    if (!f || !(at > (b.dataAt || 0))) return card;
+    if (!f || !(at + settleMs() > (b.dataAt || 0))) return card;
     const states = new Set(["agent-reviewing", "ready-for-review", "needs-author-response", "agent-preparing", "agent-blocked"]);
     return { ...card, assignees: f.assignee ? [f.assignee] : (card.assignees || []).filter((a) => a !== local.v2?.claim?.by && a !== b.data?.viewer), labels: [...(card.labels || []).filter((l) => !states.has(l)), ...(f.label ? [f.label] : [])] };
 }
@@ -1397,7 +1482,7 @@ async function v2Item(repo, n) {
             findings: (review.findings || []).map((f) => ({ id: f.id, title: f.title, category: f.category, severity: f.severity, blocking: isBlockingFinding(f), status: f.status || "open", description: f.description || "", recommendation: f.recommendation || "", files: f.files || [], diagramRefs: f.diagramRefs || [], decision: dec[f.id] ? { d: dec[f.id].d, at: dec[f.id].at, to: dec[f.id].toLabel || null, url: dec[f.id].url || null } : null })),
             diagrams: (review.diagrams || []).filter((d) => d.kind !== "sequence").map((d) => ({ id: d.id, title: d.title, description: d.description || "", groups: d.groups || [], nodes: d.nodes || [], edges: d.edges || [] })),
         },
-        sessions: reg2?.sessions || [], messages: reg2?.messages || [], trackingUrl: reg2?.issue?.url || local.v2?.trackingUrl || null,
+        sessions: reg2?.sessions || [], messages: reg2?.messages || [], trackingUrl: reg2?.issue?.url || local.v2?.trackingUrl || null, reviewCommentUrl: local.v2?.reviewComment?.url || null,
         log: merged.slice(-40),
         machines: machinesFrom(boards, viewer, here),
     };

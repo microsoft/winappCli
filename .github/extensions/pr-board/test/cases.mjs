@@ -1894,7 +1894,7 @@ export function register(test) {
         assert.equal(await page.eval(`document.getElementById('overview').scrollTop`), 350, "the list scrolled");
     });
 
-    test("v2 on GitHub pages: claiming a review keeps GitHub's assignee, state label and agent-review status in step, Address goes through the private mailbox, and Release clears it", async (ctx) => {
+    test("v2 on GitHub pages: with nothing installed, assigning yourself claims, ticking boxes on the tracking issue's review comment decides findings, a comment asks the agent, and GitHub's assignee, label and agent-review check stay in step; the extension writes the same", async (ctx) => {
         const PRIV = "contoso/widgets-private";
         const regMod = await import("../registry.mjs");
         const fieldsMod = await import("../fields.mjs");
@@ -1926,7 +1926,7 @@ export function register(test) {
             assert.ok(path.startsWith(`repos/${PRIV}/`), `a registry call went outside the private repo: ${path}`);
             const rest = path.slice(PRIV.length + 7);
             const ok = (b) => `HTTP/2.0 200 OK\n\n${JSON.stringify(b)}`;
-            const json = (c) => ({ id: c.id, user: { login: "me" }, created_at: c.at, updated_at: c.at, html_url: `https://github.com/${PRIV}/issues/${c.issue}#issuecomment-${c.id}`, body: c.body, reactions: { eyes: 0, rocket: 0 } });
+            const json = (c) => ({ id: c.id, node_id: `IC_${c.id}`, user: { login: c.user || "me" }, created_at: c.at, updated_at: c.at, html_url: `https://github.com/${PRIV}/issues/${c.issue}#issuecomment-${c.id}`, body: c.body, reactions: { eyes: 0, rocket: 0 } });
             if (method === "GET" && rest.startsWith("issues?labels=")) return ok(priv.issues.map((i) => ({ number: i.number, title: i.title, html_url: i.url })));
             if (method === "POST" && rest === "labels") return ok({});
             if (method === "POST" && rest === "issues") { const i = { number: priv.issues.length + 1, title: f.title, url: `https://github.com/${PRIV}/issues/${priv.issues.length + 1}` }; priv.issues.push(i); return ok({ number: i.number, title: i.title, html_url: i.url }); }
@@ -1934,14 +1934,21 @@ export function register(test) {
             if (m && method === "GET") return ok(priv.comments.filter((c) => c.issue === Number(m[1])).map(json));
             if (m && method === "POST") { const c = { id: priv.nextId++, issue: Number(m[1]), at: new Date().toISOString(), body: f.body }; priv.comments.push(c); return ok(json(c)); }
             m = rest.match(/^issues\/comments\/(\d+)/);
-            if (m && method === "PATCH") { priv.comments.find((c) => c.id === Number(m[1])).body = f.body; return ok({}); }
+            if (m && method === "PATCH") { const c = priv.comments.find((x) => x.id === Number(m[1])); c.body = f.body; c.editor = "me"; return ok({}); }
             if (m && method === "DELETE") { priv.comments = priv.comments.filter((c) => c.id !== Number(m[1])); return ok({}); }
             if (m) return ok({});
-            if (rest.startsWith("collaborators/")) return ok({ permission: "admin" });
+            if (rest.startsWith("collaborators/")) return ok({ permission: { me: "admin", zed: "write" }[decodeURIComponent(rest.split("/")[1])] || "read" });
             throw new Error(`fake: unhandled ${method} ${path}`);
         };
+        // Who last edited a comment (a ticked box), from GraphQL.
+        const editorOf = (args) => {
+            const id = Number(args.find((x) => x.startsWith("id=IC_")).slice(6));
+            const c = priv.comments.find((x) => x.id === id);
+            return `HTTP/2.0 200 OK\n\n${JSON.stringify({ data: { node: { editor: c?.editor ? { login: c.editor } : null, lastEditedAt: new Date().toISOString() } } })}`;
+        };
         const own = globalThis.__prBoardGh;
-        globalThis.__prBoardGh = (args) => (args[0] === "api" && args.some((x) => x.startsWith(`repos/${REPO}/`) || x.includes(PRIV)) && args.some((x) => x === "-X" || x.includes(PRIV)) ? Promise.resolve().then(() => handle(args)) : own(args));
+        globalThis.__prBoardGh = (args) => (args.includes("graphql") && args.some((x) => x.startsWith("id=IC_")) ? Promise.resolve().then(() => editorOf(args))
+            : args[0] === "api" && args.some((x) => x.startsWith(`repos/${REPO}/`) || x.includes(PRIV)) && args.some((x) => x === "-X" || x.includes(PRIV)) ? Promise.resolve().then(() => handle(args)) : own(args));
         regMod.configureRegistry({ [REPO]: PRIV });
         const token = new URL(ctx.board.url).searchParams.get("t");
         const v2api = async (method, path, body) => {
@@ -1964,7 +1971,7 @@ export function register(test) {
             assert.match(pr.statuses.at(-1).description, /^me · .+ · review done · 2 findings to decide · since \d\d:\d\d UTC$/);
             assert.equal(pr.statuses.at(-1).context, "agent-review");
             assert.equal(pr.statuses.at(-1).state, "success");
-            assert.match(pr.statuses.at(-1).target_url, /widgets-private\/issues\/\d+$/, "the status links to the private tracking issue");
+            assert.match(pr.statuses.at(-1).target_url, /widgets-private\/issues\/\d+#issuecomment-\d+$/, "the status links to the review on the private tracking issue");
             assert.ok(!ctx.host.sends.some((s) => /Follow the repository's `\.github\/skills\/pr-review`/.test(s.prompt)), "re-ran a review that's already on the head");
             item = (await v2api("GET", `/api/v2/item?repo=${REPO}&n=104`)).body;
             assert.equal(item.view.phase, "decide");
@@ -1984,8 +1991,32 @@ export function register(test) {
             // Undo before bob's board picks it up takes the message back.
             await v2api("POST", "/api/v2/finding", { id: "f1", decision: "undo" });
             assert.ok(!priv.comments.includes(mail), "the undone message is still in the mailbox");
-            await v2api("POST", "/api/v2/finding", { id: "f1", decision: "address" });
+            // B2. The same review on github.com, with nothing installed: one comment on the tracking issue, with the
+            // verdict, a Mermaid diagram and the findings as a task list.
+            const rc = () => priv.comments.find((c) => c.body.startsWith("<!-- board:review "));
+            await until(() => rc() && /- \[ \] \*\*Address\*\* <!-- f1:address -->/.test(rc().body), "the review comment");
+            assert.match(rc().body, /## 🤖 Agent review of widgets#104: Request changes · medium risk/);
+            assert.match(rc().body, /\*\*Your move:\*\* Decide 2 findings/);
+            assert.match(rc().body, /```mermaid\nflowchart LR\n {4}n_n1\["RefreshTimer"\]:::added/);
+            assert.match(pr.statuses.at(-1).target_url, /issuecomment-\d+$/, "the check's Details link opens the review comment");
+            // zed (write access) ticks Address on github.com: the board sends it to bob, as if pressed in the extension.
+            process.env.PR_BOARD_CLAIM_POLL_MS = "200";
+            const c1 = rc();
+            c1.body = c1.body.replace("- [ ] **Address** <!-- f1:address -->", "- [x] **Address** <!-- f1:address -->");
+            c1.editor = "zed";
+            await until(() => priv.comments.some((c) => c.body.startsWith("<!-- board:mailbox to=user:bob -->")), "zed's Address to reach bob's mailbox");
+            await until(() => /- \[x\] \*\*Address\*\* · sent to bob's board by @zed at \d\d:\d\d UTC <!-- f1:address -->/.test(rc().body), "the comment to show zed's decision");
+            assert.equal(priv.comments.filter((c) => c.body.startsWith("<!-- board:mailbox to=user:bob -->")).length, 1, "a tick was applied twice");
+            // A tick by someone without write access is ignored and put back.
             await v2api("POST", "/api/v2/finding", { id: "f2", decision: "skip" });
+            await until(() => /- \[x\] \*\*Skip\*\* · skipped by @me/.test(rc().body), "the extension's Skip on the comment");
+            const c2 = rc();
+            c2.body = c2.body.replace(/- \[x\] \*\*Skip\*\*[^\n]*<!-- f2:skip -->/, "- [ ] **Skip** <!-- f2:skip -->");
+            c2.editor = "mallory";
+            await until(() => /- \[x\] \*\*Skip\*\*/.test(rc().body), "mallory's untick to be put back");
+            // A plain comment on the issue is a question for the reviewer's agent.
+            priv.comments.push({ id: priv.nextId++, issue: priv.issues.find((i) => i.title.startsWith("widgets#104"))?.number, user: "zed", at: new Date().toISOString(), body: "Does the lock matter on mobile?" });
+            await until(() => ctx.host.sends.some((s) => /Does the lock matter on mobile\?/.test(s.prompt) && /\[from @zed via widgets-private#\d+ — teammate message/.test(s.prompt)), "zed's question to reach the session");
             await until(() => pr.labels.includes("needs-author-response"), "needs-author-response");
             assert.deepEqual(pr.labels, ["needs-author-response"], "more than one state label");
             item = (await v2api("GET", `/api/v2/item?repo=${REPO}&n=104`)).body;
@@ -2009,7 +2040,22 @@ export function register(test) {
             assert.match(pr.statuses.at(-1).description, /^no one is reviewing · released by me$/);
             item = (await v2api("GET", `/api/v2/item?repo=${REPO}&n=104`)).body;
             assert.equal(item.view.phase, "unclaimed", "the board's older GitHub snapshot still shows the claim");
+            assert.match(rc().body, /\*\*No one is reviewing this now\*\* \(released by @me\)/);
+            assert.ok(!/- \[[ x]\] \*\*Address\*\*/.test(rc().body), "a released review still has boxes to tick");
+            // E. Assigning yourself on github.com claims the review; unassigning releases it.
+            process.env.PR_BOARD_FIELDS_SETTLE_MS = "0";
+            await until(() => JSON.parse(fs.readFileSync(ctx.board.stateFile, "utf8")).prs["103"]?.v2?.assigneesSeen, "the board to note who's assigned to #103");
+            ctx.world.prs.find((p) => p.number === 103).assignees = ["me"];
+            await ctx.board.refresh();
+            await until(() => JSON.parse(fs.readFileSync(ctx.board.stateFile, "utf8")).prs["103"]?.v2?.claim, "the self-assignment to claim #103");
+            assert.ok(fieldWrites.some((w) => w.startsWith("POST issues/103/labels")), fieldWrites.join(", "));
+            ctx.world.prs.find((p) => p.number === 103).assignees = [];
+            await sleep(50);
+            await ctx.board.refresh();
+            await until(() => !JSON.parse(fs.readFileSync(ctx.board.stateFile, "utf8")).prs["103"]?.v2?.claim, "unassigning to release #103");
         } finally {
+            delete process.env.PR_BOARD_CLAIM_POLL_MS;
+            delete process.env.PR_BOARD_FIELDS_SETTLE_MS;
             globalThis.__prBoardGh = own;
             regMod.configureRegistry(null);
             fieldsMod.configureFields([]);

@@ -20,7 +20,9 @@ export const LABEL = "board:tracking";
 
 // Every write goes through here: only to a configured private registry, never to the public repo itself.
 function assertRegistry(priv) {
-    if (!priv || !Object.values(map).includes(priv) || Object.keys(map).includes(priv.toLowerCase())) throw new Error(`Refusing to write outside the private registry (${priv})`);
+    // A repo can be its own registry (a private repo tracks its own PRs); a public repo with a separate registry never is.
+    const own = map[String(priv || "").toLowerCase()];
+    if (!priv || !Object.values(map).includes(priv) || (own && own.toLowerCase() !== priv.toLowerCase())) throw new Error(`Refusing to write outside the private registry (${priv})`);
 }
 
 // `gh api -i`: status, headers and JSON body. A 304 makes gh exit 1, but it's an answer, not an error.
@@ -103,11 +105,18 @@ export async function issueComments(priv, issue) {
     const hit = etags.get(key);
     const r = await ghRaw([`repos/${priv}/issues/${issue}/comments?per_page=100`, ...(hit?.etag ? ["-H", `If-None-Match: ${hit.etag}`] : [])]);
     if (r.status === 304 && hit) return { changed: false, comments: hit.comments };
-    const comments = (r.body || []).map((c) => ({ id: c.id, user: c.user?.login, at: c.created_at, updatedAt: c.updated_at, url: c.html_url, body: c.body || "", eyes: c.reactions?.eyes || 0, rocket: c.reactions?.rocket || 0 }));
+    const comments = (r.body || []).map((c) => ({ id: c.id, user: c.user?.login, at: c.created_at, updatedAt: c.updated_at, url: c.html_url, body: c.body || "", eyes: c.reactions?.eyes || 0, rocket: c.reactions?.rocket || 0, nodeId: c.node_id || null }));
     etags.set(key, { etag: r.headers.etag || null, comments });
     return { changed: true, comments };
 }
 export const forgetComments = (priv, issue) => etags.delete(`${priv}#${issue}`);
+// Who last edited a comment (GitHub's REST API only says who wrote it). Ticking a task-list box is an edit.
+export async function commentEditor(nodeId) {
+    if (!nodeId) return null;
+    const r = await ghRaw(["graphql", "-f", "query=query($id: ID!) { node(id: $id) { ... on IssueComment { editor { login } lastEditedAt } } }", "-f", `id=${nodeId}`]);
+    const n = r.body?.data?.node;
+    return n ? { login: n.editor?.login || null, at: n.lastEditedAt || null } : null;
+}
 
 export async function postComment(priv, issue, body) {
     assertRegistry(priv);

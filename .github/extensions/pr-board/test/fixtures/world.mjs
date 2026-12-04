@@ -63,7 +63,7 @@ export function createWorld({ now = Date.now(), repo = REPO } = {}) {
     const listJson = (p) => ({
         number: p.number, title: p.title, url: url("pull", p.number), author: { login: p.author, is_bot: false }, isDraft: p.isDraft, additions: 40, deletions: 12, changedFiles: 3,
         reviewDecision: p.reviewDecision, mergeStateStatus: "BLOCKED", mergeable: "MERGEABLE", statusCheckRollup: p.checks, latestReviews: p.reviews,
-        reviewRequests: p.requested.map((login) => ({ __typename: "User", login })), labels: p.labels.map((name) => ({ name })), updatedAt: ago(p.updated), createdAt: ago(p.created),
+        reviewRequests: p.requested.map((login) => ({ __typename: "User", login })), labels: p.labels.map((name) => ({ name })), assignees: (p.assignees || []).map((login) => ({ login })), updatedAt: ago(p.updated), createdAt: ago(p.created),
         autoMergeRequest: p.autoMerge || null, baseRefName: "main", body: p.body, headRefOid: (p.head || HEAD[p.number]),
     });
     const activityNode = (p) => ({

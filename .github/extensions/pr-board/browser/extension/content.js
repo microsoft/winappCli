@@ -210,14 +210,14 @@
     return `<section class="Box">
       <div class="summary"><div class="verdict"><h2>${esc(VERDICT[r.verdict] || "Review")}</h2>${risk ? `<span class="prb-Label ${risk[0]}">${risk[1]}</span>` : ""}</div>
         ${md(r.summary)}
-        <div class="by">${av(d.viewer, 16)} ${v.mine ? `Your agent on ${esc(v.claim.machine)}` : "The board's agent"}${r.headSha ? ` · commit <span class="mono">${esc(r.headSha.slice(0, 7))}</span>` : ""}${r.reviewedAt ? ` · ${rel(r.reviewedAt)}` : ""}</div></div>
+        <div class="by">${av(d.viewer, 16)} ${v.mine ? `Your agent on ${esc(v.claim.machine)}` : "The board's agent"}${r.headSha ? ` · commit <span class="mono">${esc(r.headSha.slice(0, 7))}</span>` : ""}${r.reviewedAt ? ` · ${rel(r.reviewedAt)}` : ""}${d.reviewCommentUrl ? ` · <a href="${esc(d.reviewCommentUrl)}" target="_blank" rel="noopener">${ic("link-external")} Same review on GitHub</a>` : ""}</div></div>
       ${r.eli5 ? `<details class="fold"><summary><span class="chev">${ic("chevron-right")}</span> Explain it simply <span class="hint">for anyone new to this code</span></summary><div class="inner">${md(r.eli5)}</div></details>` : ""}
       ${r.whatChanged || (r.components || []).length ? `<details class="fold"><summary><span class="chev">${ic("chevron-right")}</span> What changed <span class="hint">${r.components.length ? plural(r.components.length, "area") : "since you last looked"}</span></summary><div class="inner">
         ${r.whatChanged ? md(r.whatChanged) : ""}${r.components.length ? `<ul>${r.components.map((c) => `<li><b>${esc(c.name)}</b>${c.role ? `: ${esc(c.role)}` : ""}</li>`).join("")}</ul>` : ""}</div></details>` : ""}
     </section>
     <div class="find-head"><h2>Findings</h2><span class="Counter">${list.length}</span><span class="spacer"></span><span class="muted" style="font-size:12px">${list.length ? toDecide ? `${toDecide} to decide` : "All decided" : "Nothing to fix"}</span></div>
     ${list.map((f) => findingHtml(d, f)).join("")}
-    <p class="note">Address sends the finding to the author's agent through the private mailbox. Skip records your decision. Nothing is posted on the PR.</p>
+    <p class="note">Address sends the finding to the author's agent through the private mailbox. Skip records your decision. Nothing is posted on the PR. ${d.reviewCommentUrl ? `Teammates without the extension decide the same findings by ticking boxes in <a href="${esc(d.reviewCommentUrl)}" target="_blank" rel="noopener">the review on the tracking issue</a>.` : ""}</p>
     ${ui.err ? `<div class="err" role="alert">${esc(ui.err)}</div>` : ""}`;
   }
 
@@ -300,7 +300,7 @@
           <span>${to === "author" ? "Goes to their private mailbox, marked as from you." : ""}</span></div>
         <label class="sr" for="prb-msg">Message</label>
         <textarea id="prb-msg" placeholder="Ask a question or give direction…">${esc(ui.draft)}</textarea>
-        <div class="cf"><span>${ic("info")} ${d.trackingUrl ? "Seen by the team in the private registry" : "Stays on this machine"}</span><span class="spacer"></span><button class="btn btn-primary btn-sm" type="submit" ${ui.busy === "send" ? "disabled" : ""}>${ui.busy === "send" ? "Sending…" : "Send"}</button></div>
+        <div class="cf"><span>${ic("info")} ${d.trackingUrl ? `Posted on <a href="${esc(d.trackingUrl)}" target="_blank" rel="noopener">the tracking issue</a>; a comment there works the same` : "Stays on this machine"}</span><span class="spacer"></span><button class="btn btn-primary btn-sm" type="submit" ${ui.busy === "send" ? "disabled" : ""}>${ui.busy === "send" ? "Sending…" : "Send"}</button></div>
       </form>${ui.err ? `<div class="err" role="alert">${esc(ui.err)}</div>` : ""}`;
   }
 
