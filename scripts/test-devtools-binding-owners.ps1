@@ -491,6 +491,15 @@ try {
             $filter = Invoke-Cli @('ui', 'get-value', 'TreeFilter', '-w', $settingsWindow)
             Check ($filter.text -eq 'NarrowCommentProbe') 'Settings and Comments navigation preserve the tree filter'
             $null = Invoke-Cli @('ui', 'set-value', 'TreeFilter', '', '-w', $settingsWindow)
+            # An inspector already showing Visual tree must switch too. Using the rail first leaves focus on its
+            # Visual tree item, which the window gives back when More > Settings brings it forward.
+            $null = Invoke-Cli @('ui', 'invoke', 'ViewTabTree', '-w', $settingsWindow, '--action', 'select')
+            $null = Invoke-Cli @('ui', 'focus', '-w', $window)
+            Open-ToolbarMenu More
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsOpenSettings', '-a', $app)
+            Start-Sleep -Milliseconds 1500
+            Check ((Invoke-Cli @('ui', 'get-property', 'ViewTabSettings', '-w', $settingsWindow, '-p', 'IsSelected')).properties.IsSelected -eq $true) 'More > Settings switches a visible Visual tree inspector to Settings'
+            $null = Invoke-Cli @('ui', 'invoke', 'ViewTabTree', '-w', $settingsWindow, '--action', 'select')
             $null = Invoke-Cli @('devtools', 'call', 'Window.close', '-a', $app)
             $null = Invoke-Cli @('ui', 'focus', '-w', $window)
             $toolbarNodes = @((Inspect-WithChrome).windows | ForEach-Object { Nodes $_.elements } | Where-Object { -not $_.isOffscreen })

@@ -64,7 +64,15 @@ void DevToolsWindow_ShowComments()
 
 void DevToolsWindow_ShowSettings()
 {
-    if (DevToolsWindow_IsOpen()) SetInspectorView(InspectorView::Settings);
+    if (!DevToolsWindow_IsOpen()) return;
+    SetInspectorView(InspectorView::Settings);
+    // The rail selects the item that has focus, and activating the window gives focus back to the rail item that had
+    // it before. Focus Settings so that restore doesn't switch back to Visual tree or Comments.
+    try {
+        if (const auto& tab = g_shell.settingsTab) tab.Focus(DevToolsX::FocusState::Programmatic);
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"route1.settings focus failed hr=0x%08X", e.code().value);
+    }
 }
 
 bool DevToolsWindow_RevealWithoutFocus()
