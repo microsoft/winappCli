@@ -499,7 +499,12 @@ try {
             $null = Invoke-Cli @('ui', 'invoke', 'DevToolsOpenSettings', '-a', $app)
             Start-Sleep -Milliseconds 1500
             Check ((Invoke-Cli @('ui', 'get-property', 'ViewTabSettings', '-w', $settingsWindow, '-p', 'IsSelected')).properties.IsSelected -eq $true) 'More > Settings switches a visible Visual tree inspector to Settings'
-            $null = Invoke-Cli @('ui', 'invoke', 'ViewTabTree', '-w', $settingsWindow, '--action', 'select')
+            # Selecting an element from Settings shows it in Visual tree, and bringing the inspector forward keeps it there.
+            $null = Invoke-Cli @('devtools', 'call', 'Selection.select', "handle=$($other.handle)", '-a', $app)
+            $null = Invoke-Cli @('ui', 'wait-for', 'ViewTabTree', '-w', $settingsWindow, '-p', 'IsSelected', '--value', 'True', '-t', '3000')
+            $null = Invoke-Cli @('ui', 'focus', '-w', $settingsWindow)
+            Start-Sleep -Milliseconds 1000
+            Check ((Invoke-Cli @('ui', 'get-property', 'ViewTabTree', '-w', $settingsWindow, '-p', 'IsSelected')).properties.IsSelected -eq $true) 'an element selected from Settings stays in Visual tree when the inspector is activated'
             $null = Invoke-Cli @('devtools', 'call', 'Window.close', '-a', $app)
             $null = Invoke-Cli @('ui', 'focus', '-w', $window)
             $toolbarNodes = @((Inspect-WithChrome).windows | ForEach-Object { Nodes $_.elements } | Where-Object { -not $_.isOffscreen })

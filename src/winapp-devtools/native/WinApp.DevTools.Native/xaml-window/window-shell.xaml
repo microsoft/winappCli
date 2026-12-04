@@ -30,9 +30,11 @@
   <!-- The side rail switches the left panel between the visual tree and the comments list, and leaves room
        for more tools. NavigationView's content area is the one card: in LeftCompact mode the control draws
        its border, corner and fill, so the panes inside have none of their own. -->
+  <!-- Selection doesn't follow focus: the window gives focus back to a rail item when it's activated, which would switch
+       the view away from the one a pick or the toolbar chose. Enter or Space selects the focused item. -->
   <NavigationView x:Name="InspectorNav" Grid.Row="1" PaneDisplayMode="LeftCompact" Margin="0,8,0,0"
                   IsPaneToggleButtonVisible="False" IsBackButtonVisible="Collapsed" IsSettingsVisible="True"
-                  AlwaysShowHeader="False" IsTitleBarAutoPaddingEnabled="False" SelectionFollowsFocus="Enabled"
+                  AlwaysShowHeader="False" IsTitleBarAutoPaddingEnabled="False"
                   AutomationProperties.Name="Inspector view"
                   AutomationProperties.AutomationId="WinAppDevToolsInspectorView">
     <NavigationView.MenuItems>
