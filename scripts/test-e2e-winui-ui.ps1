@@ -503,13 +503,16 @@ if (-not $devPid) {
         Assert-WinappSuccess "$selectedId reports selected" @("ui", "wait-for", $selectedId, "-w", $inspectorHwnd, "-p", "IsSelected", "--value", "True", "-t", "3000") | Out-Null
         Assert-WinappSuccess "$otherId reports unselected" @("ui", "wait-for", $otherId, "-w", $inspectorHwnd, "-p", "IsSelected", "--value", "False", "-t", "3000") | Out-Null
     }
-    # The rail selects the item that has keyboard focus, so Down on Visual tree opens Comments.
-    Assert-WinappSuccess "Down arrow on the rail selects Comments" @("ui", "send-keys", "down", "--target", "ViewTabTree", "-w", $inspectorHwnd, "--via", "send-input") | Out-Null
+    # Arrow keys move focus along the rail; Enter selects the focused item.
+    Assert-WinappSuccess "Down arrow on the rail moves to Comments" @("ui", "send-keys", "down", "--target", "ViewTabTree", "-w", $inspectorHwnd, "--via", "send-input") | Out-Null
+    Assert-WinappSuccess "focus alone leaves Visual tree selected" @("ui", "wait-for", "ViewTabTree", "-w", $inspectorHwnd, "-p", "IsSelected", "--value", "True", "-t", "3000") | Out-Null
+    Assert-WinappSuccess "Enter selects Comments" @("ui", "send-keys", "enter", "-w", $inspectorHwnd, "--via", "send-input") | Out-Null
     Assert-WinappSuccess "keyboard-selected Comments reports selected" @("ui", "wait-for", "ViewTabComments", "-w", $inspectorHwnd, "-p", "IsSelected", "--value", "True", "-t", "3000") | Out-Null
     # Finish the refresh before navigating: F5 can pump input while rebuilding the hidden tree.
     Assert-WinappSuccess "F5 rebuilds the tree while Comments hides it" @("ui", "send-keys", "f5", "-w", $inspectorHwnd, "--via", "send-input") | Out-Null
     Assert-WinappSuccess "Comments stays selected after refreshing" @("ui", "wait-for", "ViewTabComments", "-w", $inspectorHwnd, "-p", "IsSelected", "--value", "True", "-t", "3000") | Out-Null
-    Assert-WinappSuccess "Up arrow returns to Visual tree" @("ui", "send-keys", "up", "--target", "ViewTabComments", "-w", $inspectorHwnd, "--via", "send-input") | Out-Null
+    Assert-WinappSuccess "Up arrow moves back to Visual tree" @("ui", "send-keys", "up", "--target", "ViewTabComments", "-w", $inspectorHwnd, "--via", "send-input") | Out-Null
+    Assert-WinappSuccess "Enter selects Visual tree" @("ui", "send-keys", "enter", "-w", $inspectorHwnd, "--via", "send-input") | Out-Null
     Assert-WinappSuccess "keyboard-selected Visual tree reports selected" @("ui", "wait-for", "ViewTabTree", "-w", $inspectorHwnd, "-p", "IsSelected", "--value", "True", "-t", "3000") | Out-Null
     Assert-WinappSuccess "tree rebuilt while hidden keeps its accessible name" @("ui", "wait-for", "WinAppDevToolsTree", "-w", $inspectorHwnd, "-p", "Name", "--value", "UI Elements", "-t", "3000") | Out-Null
     Assert-WinappSuccess "tree rebuilt while hidden names its rows" @("ui", "wait-for", "TreeNode0", "-w", $inspectorHwnd, "-p", "ControlType", "--value", "TreeItem", "-t", "3000") | Out-Null
