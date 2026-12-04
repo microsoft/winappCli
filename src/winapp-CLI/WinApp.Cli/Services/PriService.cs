@@ -191,6 +191,12 @@ internal partial class PriService(
             var resourcesNode = xmlDoc.SelectSingleNode("/resources");
             if (resourcesNode != null)
             {
+                // The layout is packed as one MSIX, so every candidate must stay in resources.pri.
+                // makepri's default <packaging> splits scales/languages into resources.*.pri files
+                // meant for separate resource packages, which a single MSIX never gets.
+                var packagingNode = resourcesNode.SelectSingleNode("packaging");
+                packagingNode?.ParentNode?.RemoveChild(packagingNode);
+
                 var indexNode = resourcesNode.SelectSingleNode("index");
                 if (indexNode != null)
                 {
