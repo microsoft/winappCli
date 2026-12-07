@@ -30,7 +30,10 @@ To sign with a development certificate, create one whose subject matches your ma
 
 ```powershell
 winapp cert generate --manifest .\Package.appxmanifest --if-exists overwrite
+# If SignTool or winapp sign failed, sign the package again:
 winapp sign .\MyApp.msix .\devcert.pfx
+# If winapp pack failed, it didn't create the package, so package again:
+winapp pack .\build --cert .\devcert.pfx
 ```
 
 To sign with a certificate you were given, such as one from your company, print its subject. Set the manifest's `Publisher` to exactly that value, then package again, because the manifest is inside the package:
@@ -77,7 +80,9 @@ error 0x800B0109: The root certificate of the signature in the app package or bu
 
 The package is signed with a certificate this machine doesn't trust, such as a development certificate from `winapp cert generate` or Visual Studio. A development certificate isn't trusted anywhere until someone adds it to a machine's trusted certificates.
 
-Trust the certificate, then install the package again. Run this in a terminal opened as administrator, because it changes trust for every user on the machine:
+Only trust a certificate that you created, or one from someone you'd let install software on this machine. Windows then accepts every package that certificate signs, for every user. If someone else sent you the package, ask them for one signed with a certificate your machine already trusts.
+
+To trust your certificate, run this in a terminal opened as administrator, then install the package again:
 
 ```powershell
 winapp cert install .\devcert.pfx
@@ -108,7 +113,7 @@ winapp run .
 To install your package on other machines that don't have the Windows App Runtime, include the runtime in the package instead:
 
 ```powershell
-winapp pack .\MyApp.csproj --self-contained
+winapp pack .\MyApp.csproj --self-contained --cert .\devcert.pfx
 ```
 
 WinApp CLI installs only these frameworks. If the message names a different framework, install that framework package, then try again.
@@ -121,27 +126,33 @@ WinApp CLI installs only these frameworks. If the message names a different fram
 Deployment failed with HRESULT: 0x80073CFB, The provided package is already installed, and reinstallation of the package was blocked. Check the AppXDeployment-Server event log for details.
 ```
 
-`winapp run` checks for this before it registers the app, and prints:
+Windows already has a package with this identity, so it won't put a different build in its place. The fix depends on what you were doing.
+
+**You ran `winapp run`, then installed your `.msix`.** The development registration that `winapp run` created is in the way. Remove it with the same input you passed to `winapp run`, then install the package again:
+
+```powershell
+winapp unregister .
+```
+
+**You installed a rebuilt `.msix` over an earlier install.** The new package has the same version but different contents. Increase the `Version` in your `Package.appxmanifest`, run `winapp pack` again, and install the new package. Updating this way keeps the app's data.
+
+**`winapp run` stopped before it registered your app,** with an error that includes:
 
 ```text
 A package with the same identity ('Contoso.MyApp_1.0.0.0_x64__xjc22cdt3aty6') is already installed as a non-development-mode package at 'C:\Program Files\WindowsApps\Contoso.MyApp_1.0.0.0_x64__xjc22cdt3aty6'.
 ```
 
-A copy of the app that was installed from an `.msix` file or the Microsoft Store has the same identity as the build you're registering, so the build can't be registered over it.
-
-To keep the installed copy, register your build under its own identity. WinApp CLI derives a separate package name from your project's path:
+A copy of the app installed from an `.msix` file or the Microsoft Store has the same identity as your build. To keep that copy, register your build under its own identity. WinApp CLI derives a separate package name from your project's path:
 
 ```powershell
 winapp run . --unique-identity
 ```
 
-This works for packaged apps with one application that don't register protocols, file types, COM servers, or other extensions. For details, see [Unique identity for parallel checkouts](usage.md#unique-identity-for-parallel-checkouts).
-
-To replace the installed copy instead, uninstall it from **Settings > Apps > Installed apps**, then run `winapp run .` again. Uninstalling it deletes that copy's app data.
+This works for packaged apps with one application that don't register protocols, file types, COM servers, or other extensions. For details, see [Unique identity for parallel checkouts](usage.md#unique-identity-for-parallel-checkouts). To replace the installed copy instead, uninstall it from **Settings > Apps > Installed apps**, then run `winapp run .` again. Uninstalling it deletes that copy's app data.
 
 ## Developer Mode is not enabled on this machine
 
-`winapp run` and `winapp create-debug-identity` print:
+`winapp run` and `winapp create-debug-identity` stop with an error that includes:
 
 ```text
 Developer Mode is not enabled on this machine. Please enable Developer Mode and try again.
