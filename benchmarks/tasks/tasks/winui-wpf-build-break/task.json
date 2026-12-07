@@ -38,6 +38,13 @@
         "reviewer": "gpt-6.2-sol",
         "at": "2026-12-03T04:28:22.9086336Z",
         "verdict": "flagged"
+      },
+      "human": {
+        "verdict": "ok",
+        "checkerHash": "sha256:0d8cbc24bdc8b8a3980eee2c4da3f7e9bc0413e3f29e338023ab96492a6a6706",
+        "by": "jaylyn",
+        "at": "2026-12-07T15:13:35.6414759Z",
+        "notes": "Known limit: the checker trims the trailing newline of clip.exe's WriteLine."
       }
     }
   }

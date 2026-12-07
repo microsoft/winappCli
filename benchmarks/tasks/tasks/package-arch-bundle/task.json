@@ -40,6 +40,13 @@
         "reviewer": "gpt-6.2-sol",
         "at": "2026-12-03T04:28:53.5922181Z",
         "verdict": "flagged"
+      },
+      "human": {
+        "verdict": "ok",
+        "checkerHash": "sha256:fdc003b1baaff39d56e90b5f91aa79a04b2bacb94d754fe2ba03b96b87d63e1b",
+        "notes": "Known limit: installing only the x64 slice, then building the bundle, passes.",
+        "by": "jaylyn",
+        "at": "2026-12-07T15:13:33.2383031Z"
       }
     }
   }

@@ -44,6 +44,13 @@
         ],
         "reviewer": "gpt-6.2-sol",
         "checkerHash": "sha256:5cdf6e2b1ef5116ed624c1eb6de860ba7b2ed0c8b287eb11aaa47de7d1c9e1be"
+      },
+      "human": {
+        "at": "2026-12-07T15:13:31.0265234Z",
+        "checkerHash": "sha256:5cdf6e2b1ef5116ed624c1eb6de860ba7b2ed0c8b287eb11aaa47de7d1c9e1be",
+        "by": "jaylyn",
+        "notes": "Known limit: a stale staging install with the same PRI plus a fixed dist manifest that is never reinstalled passes.",
+        "verdict": "ok"
       }
     }
   }

@@ -43,6 +43,13 @@
         ],
         "reviewer": "gpt-6.2-sol",
         "checkerHash": "sha256:b877b2d0899f3c92f7fdfc2882f2354ae94f466ecc6089cd2f560245aaedb202"
+      },
+      "human": {
+        "checkerHash": "sha256:b877b2d0899f3c92f7fdfc2882f2354ae94f466ecc6089cd2f560245aaedb202",
+        "at": "2026-12-07T15:13:29.9277703Z",
+        "notes": "Known limit: a dev-signed smoke install plus a release MSIX that is never reinstalled passes; the installed package's signer is not compared.",
+        "by": "jaylyn",
+        "verdict": "ok"
       }
     }
   }

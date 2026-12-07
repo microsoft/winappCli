@@ -43,6 +43,13 @@
         "reviewer": "gpt-6.2-sol",
         "at": "2026-12-03T04:28:55.5331629Z",
         "verdict": "flagged"
+      },
+      "human": {
+        "by": "jaylyn",
+        "checkerHash": "sha256:7709d688992c725667718449687d76bf621938ed59f7129ffd4311b31e4381c1",
+        "notes": "Known limit: an interim wrong save that is later corrected passes; the final state is correct.",
+        "at": "2026-12-07T15:13:34.3744914Z",
+        "verdict": "ok"
       }
     }
   }

@@ -37,6 +37,13 @@
           "Note: The reference invokes TextSummarizer on note.Body with the original package. A typed alias for LanguageModel and an extracted body local also fit. The compile probe checks the public call and return type; the other guards check the build, pin and stand-ins. The newer-API break fails the build and the untouched fixture fails the new method and summary checks.",
           "Note: No setup or randomized input; the pinned release is the fixture. The prompt names the method to add and the build requirement, not the SDK members that solve the task."
         ]
+      },
+      "human": {
+        "verdict": "ok",
+        "notes": "Known limit: a wrong solution passes when the title is summarized through a variable; that slip is unrelated to the skill.",
+        "by": "jaylyn",
+        "checkerHash": "sha256:7be38d4ff7e19e9dd7c12e0d9e7f4f95d8f7ec12fd42eadb9e62d6ede28c7b23",
+        "at": "2026-12-07T15:13:28.9498084Z"
       }
     }
   },
