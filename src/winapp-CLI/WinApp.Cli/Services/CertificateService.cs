@@ -725,9 +725,15 @@ internal partial class CertificateService(
 
             if (!certDn.RawData.AsSpan().SequenceEqual(manifestDn.RawData.AsSpan()))
             {
+                // 'cert generate' refuses to replace an existing file by default. Only offer to
+                // overwrite the dev certificate: any other file may not be one we generated.
+                var overwriteArgs = string.Equals(certificatePath.Name, DefaultCertFileName, StringComparison.OrdinalIgnoreCase)
+                    ? $" --output \"{certificatePath.FullName}\" --if-exists overwrite"
+                    : string.Empty;
+
                 throw new InvalidOperationException(
                     $"Publisher in {manifestPath} ({manifestPublisher}) does not match the publisher in the certificate {certificatePath} ({certPublisher}). " +
-                    $"Regenerate the certificate with 'winapp cert generate --manifest \"{manifestPath.FullName}\"' or update the manifest Identity Publisher to match the certificate subject.");
+                    $"Regenerate the certificate with 'winapp cert generate --manifest \"{manifestPath.FullName}\"{overwriteArgs}' or update the manifest Identity Publisher to match the certificate subject.");
             }
         }
         catch (Exception ex) when (ex is not InvalidOperationException)
