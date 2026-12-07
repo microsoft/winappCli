@@ -71,6 +71,8 @@ Describe 'Remote control through the shared folder' {
 
 Describe 'Checker validation started remotely' {
     BeforeAll {
+        # Pester empties TestDrive between Describe blocks, so the box checks in again, as a real box does every minute.
+        Invoke-Poll | Out-Null
         # The real job script, and a stub tasks run.ps1 that records its arguments and ends the way the real one does.
         New-Item -ItemType Directory -Force (Join-Path $FakeRepo 'benchmarks\runner'), (Join-Path $FakeRepo 'benchmarks\tasks') | Out-Null
         Copy-Item (Join-Path $Bench 'runner\validate-job.ps1') (Join-Path $FakeRepo 'benchmarks\runner\validate-job.ps1')
@@ -145,5 +147,10 @@ exit `$code
 
     It 'refuses agent runs without a credit cap' {
         Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'x', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-Ref', $FakeHead) | Should -Match 'MaxCredits'
+    }
+
+    It 'splits a comma list of boxes and refuses a box that never checked in' {
+        Invoke-Remote @('validate', '-Box', 'box-1,box-9', '-Suite', 'tasks', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'No box named box-9'
+        Join-Path $Control 'boxes\box-1,box-9' | Should -Not -Exist
     }
 }

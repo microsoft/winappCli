@@ -46,6 +46,11 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (-not $ControlDir -or -not (Test-Path $ControlDir)) { throw "Control folder not found ($ControlDir). Pass -ControlDir: the same folder setup-runner.ps1 used on the boxes." }
 $known = @(Get-ChildItem (Join-Path $ControlDir 'boxes') -Directory -ErrorAction SilentlyContinue | ForEach-Object Name | Sort-Object)
+# `pwsh -File remote.ps1 -Box box-1,box-2` passes one string, not a list; split comma lists so both forms work.
+function Split-List([string[]]$Value) { @($Value | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ }) }
+foreach ($n in 'Box', 'Task', 'Setup', 'Model', 'Scenario', 'Track', 'Only') { $v = Get-Variable $n -ValueOnly; if ($v) { Set-Variable $n (Split-List $v) } }
+$unknownBox = @($Box | Where-Object { $_ -notin $known })
+if ($Box -and $unknownBox -and $Action -ne 'status') { throw "No box named $($unknownBox -join ', ') has checked in to $ControlDir. Known: $($known -join ', ')" }
 $targets = @($Box ? $Box : $known)
 if (-not $targets) { throw "No box has checked in to $ControlDir yet. Run setup-runner.ps1 on each box first." }
 
