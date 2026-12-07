@@ -95,6 +95,8 @@ Describe 'Checker validation started remotely' {
 Set-Content '$((Join-Path $TestDrive 'validate-args.txt'))' (`$args -join ' ')
 `$out = `$args[[array]::IndexOf(`$args, '-OutDir') + 1]; New-Item -ItemType Directory -Force `$out | Out-Null
 Set-Content (Join-Path `$out 'runs.jsonl') '{"status":"pass"}'
+'[1/2] 001-a'; '  -> pass in 1.0 min, 2.5 credits'; Start-Sleep -Seconds 2
+Copy-Item (Join-Path (Split-Path `$out) 'status.json') '$((Join-Path $TestDrive 'mid-status.json'))' -ErrorAction SilentlyContinue
 `$code = [int](Get-Content '$ExitFile')
 if (`$code) { 'Checker validation failed:' } else { 'Checker validation passed: every run matched what it should do (3 runs).' }
 exit `$code
@@ -156,6 +158,8 @@ exit `$code
         $started = Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt')
         $started | Should -Not -Match '-Validate'
         $started | Should -Match '-Task find-api-secret-store,find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Iterations 3 -MaxCredits 200'
+        # While the runs go, status.json says how many trials are done and the credits so far.
+        (Get-Content -Raw (Join-Path $TestDrive 'mid-status.json') | ConvertFrom-Json).message | Should -Match '1 of 2 trials done, 2.5 credits, last: pass'
     }
 
     It 'refuses agent runs without a credit cap' {

@@ -66,8 +66,20 @@ try {
             $a = @('-NoProfile', '-File', (Join-Path $Repo 'benchmarks\tasks\run.ps1'), '-OutDir', $out, '-Task', ($Task -join ','),
                 '-Configuration', ($Configuration -join ','), '-Model', ($Model -join ','), '-Iterations', "$Iterations", '-MaxCredits', "$MaxCredits")
             if ($Winapp) { $a += @('-Winapp', $Winapp) }
-            Write-Status 'running' "agent runs: $($Task.Count) tasks x $($Configuration -join '+') x $($Model -join '+') x $Iterations"
-            $lines = @(& $pwsh @a 2>&1 | ForEach-Object { "$_" })
+            $plan = "agent runs: $($Task.Count) tasks x $($Configuration -join '+') x $($Model -join '+') x $Iterations"
+            Write-Status 'running' $plan
+            # Stream run.ps1's output so status.json shows live progress: "[n/N] <run>" starts a trial, "-> <result>, x credits" ends it.
+            $progress = @{ total = 0; started = 0; done = 0; credits = 0.0; last = '' }
+            $lines = @(& $pwsh @a 2>&1 | ForEach-Object {
+                    $line = "$_"
+                    if ($line -match '^\[(\d+)/(\d+)\]') { $progress.started = [int]$Matches[1]; $progress.total = [int]$Matches[2] }
+                    elseif ($line -match '^\s*->\s*(\w+)') {
+                        $progress.done++; $progress.last = $Matches[1]
+                        if ($line -match '([\d.]+) credits') { $progress.credits += [double]$Matches[1] }
+                        Write-Status 'running' ("$plan | $($progress.done) of $($progress.total) trials done, {0:0.#} credits, last: $($progress.last)" -f $progress.credits)
+                    }
+                    $line
+                })
         }
         elseif ($Suite -eq 'tasks') {
             $a = @('-NoProfile', '-File', (Join-Path $Repo 'benchmarks\tasks\run.ps1'), '-Validate', '-OutDir', $out)
