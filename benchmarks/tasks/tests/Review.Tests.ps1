@@ -37,5 +37,10 @@ Describe 'review.ps1' {
         # Changing a checker after review closes the gate again.
         Set-Content (Join-Path $root 'a\check.ps1') 'return @{ changed = $true }'
         (Invoke-Review @('gate')).Out | Should -Match 'a: stale'
+        # At the review-round limit the owner accepts the validated checker; a later change makes it stale again.
+        (Invoke-Review @('record-limit', '-Task', 'a', '-By', 'jaylyn', '-Notes', 'validation passed')).Code | Should -Be 0
+        (Invoke-Review @('gate')).Code | Should -Be 0
+        Set-Content (Join-Path $root 'a\check.ps1') 'return @{ changed = 2 }'
+        (Invoke-Review @('gate')).Out | Should -Match 'a: stale'
     }
 }

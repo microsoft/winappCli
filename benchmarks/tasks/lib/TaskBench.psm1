@@ -93,6 +93,9 @@ function Get-ScenarioReviewStatus {
     $review = ($s -and $s.PSObject.Properties['review']) ? $s.review : $null
     $agent = ($review -and $review.PSObject.Properties['agent']) ? $review.agent : $null
     $human = ($review -and $review.PSObject.Properties['human']) ? $review.human : $null
+    # After the last allowed review round, the owner accepts the checker that passed validation (review.ps1 record-limit).
+    $limit = ($review -and $review.PSObject.Properties['roundLimit']) ? $review.roundLimit : $null
+    if ($limit -and $limit.checkerHash -eq (Get-CheckerHash $Task)) { return [pscustomobject]@{ Status = 'ok'; Reason = "Review-round limit reached; accepted by $($limit.by) after checker validation." } }
     if (-not $agent) { return [pscustomobject]@{ Status = 'missing'; Reason = 'No agent review yet.' } }
     if ($agent.checkerHash -ne (Get-CheckerHash $Task)) { return [pscustomobject]@{ Status = 'stale'; Reason = 'The task changed after the agent reviewed it.' } }
     $needsHuman = $agent.verdict -eq 'flagged' -or $Task.Id -in $Sampled

@@ -12,11 +12,13 @@
 .EXAMPLE
     pwsh benchmarks\tasks\review.ps1 record-human -Task identity-toast-click -Verdict ok -By jaylyn
 .EXAMPLE
+    pwsh benchmarks\tasks\review.ps1 record-limit -Task find-ui-title-bar -By jaylyn -Notes 'Third round; accepted after checker validation passed (reports\box-4-validate-x.md)'
+.EXAMPLE
     pwsh benchmarks\tasks\review.ps1 gate
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('status', 'record-agent', 'draw', 'record-human', 'gate')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('status', 'record-agent', 'draw', 'record-human', 'record-limit', 'gate')][string]$Action,
     [string]$Task,
     [ValidateSet('ok', 'flagged', 'reject')][string]$Verdict,
     # The model that reviewed (record-agent), or who reviewed (record-human).
@@ -86,6 +88,13 @@ switch ($Action) {
         $t = Get-One $Task
         Save-Review $t 'human' ([ordered]@{ by = $By; at = (Get-Date).ToUniversalTime().ToString('o'); verdict = $Verdict; notes = ($Notes -join ' '); checkerHash = (Get-CheckerHash $t) })
         Write-Host "Recorded $By's review of $Task ($Verdict)."
+    }
+    'record-limit' {
+        # The review-round limit was reached: the owner accepts the current checker after checker validation, with no further agent review.
+        if (-not $Task -or -not $By -or -not $Notes) { throw 'record-limit needs -Task, -By (who decided) and -Notes (which validation passed).' }
+        $t = Get-One $Task
+        Save-Review $t 'roundLimit' ([ordered]@{ by = $By; at = (Get-Date).ToUniversalTime().ToString('o'); notes = ($Notes -join ' '); checkerHash = (Get-CheckerHash $t) })
+        Write-Host "Recorded that the review-round limit was reached for $Task (accepted by $By)."
     }
     'gate' {
         # Before wave 1: every scenario's checker review must be done and current.

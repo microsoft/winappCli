@@ -39,6 +39,13 @@
           "Note: The requested fix recognizes code-created TokenizingTextBox and rejects custom fields with no add in a selection or submit handler, but does not check that the selected-item branch adds. The reference uses the Toolkit XAML field, and a code-created field with the same settings and hooked handler also fits.",
           "Note: The build, old-box check and static recipient and suggestion checks cover the requested To field. The AutoSuggestBox-only break and untouched fixture both lack chips; setup varies the address-book property as listed, and the prompt does not give away the control."
         ]
+      },
+      "human": {
+        "verdict": "ok",
+        "notes": "Known limit accepted: a QuerySubmitted handler that adds a chip only for typed text (ChosenSuggestion null) passes, although choosing an address-book suggestion makes no chip.",
+        "checkerHash": "sha256:066c31ecbf4e04e1f45e1a982a84d821e7ef2ea1c90b9a46720451a2ab19ab9a",
+        "by": "jaylyn",
+        "at": "2026-12-07T22:00:56.9953622Z"
       }
     }
   }
