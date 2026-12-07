@@ -83,6 +83,18 @@ public class KeyboardInputTests
     }
 
     [TestMethod]
+    public void BuildSendInputBatch_TextNeedingLayoutSpecificModifier_FallsBackToUnicode()
+    {
+        // Canadian Multilingual Standard types '²' with vk 0x32 plus modifier bit 0x08, which SendInput can't
+        // synthesize; dropping the bit would type '2'.
+        var inputs = KeyboardInput.BuildSendInputBatch([new TextInput("²")], ch => ch == '²' ? (short)0x0832 : (short)-1);
+
+        Assert.AreEqual(2, inputs.Length);
+        AssertUnicode(inputs[0], '²', keyUp: false);
+        AssertUnicode(inputs[1], '²', keyUp: true);
+    }
+
+    [TestMethod]
     public void Send_PostMessage_EmitsExactKeyAndCharMessages()
     {
         var posted = new List<(uint Message, nuint WParam, nint LParam)>();

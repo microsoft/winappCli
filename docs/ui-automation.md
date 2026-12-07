@@ -618,23 +618,35 @@ winapp ui record -a myapp --frames --duration-sec 10 --fps 10 --output evidence.
 # Stop an unbounded recording through stdin
 "" | winapp ui record -a myapp --json --output capture.mp4
 
-# Include screen overlays and popups
-winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-popups.mp4
+# Include overlays from other processes (foregrounds the window)
+winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-overlays.mp4
 
 # Show the mouse pointer and a ring at each click
 winapp ui record -a myapp --cursor --duration-sec 10 --output demo.mp4
+
+# Also record the app's sound
+winapp ui record -a myapp --audio --duration-sec 10 --output with-sound.mp4
+
+# Framed demo: 40 pixels of dark space around the window
+winapp ui record -a myapp --padding 40 --background "#1e1e1e" --output framed.mp4
+
+# Green screen: remove the green border in a video editor
+winapp ui record -a myapp --padding 40 --background "#00FF00" --output green-screen.mp4
 ```
 
 **Options:**
 - `--duration-sec N` — Record for N seconds. Default 0 records until stopped.
 - `--fps N` — Target frames per second (default 15).
 - `--max-edge N` — Downscale so the longest edge is at most N pixels (0 = no downscale).
-- `--capture-screen` — Capture from the screen DC (includes overlays/popups; foregrounds the window).
+- `--capture-screen` — Capture from the screen DC (includes overlays from other processes; foregrounds the window). Not needed for the app's own menus and flyouts.
 - `--output <path>` — Output MP4 path. Defaults to `recording-<timestamp>-<guid>.mp4`.
 - `--overwrite` — Replace existing recording outputs after the new take finishes. Without it, existing outputs are rejected.
 - `--frames` — Write timestamped JPEG evidence to `<output-name>.frames`. Supports 1-30 fps and `--max-edge` 64-4096 (default 1280). Frame data is capped at 1 GiB; the MP4 continues if the cap is reached.
 - `--cursor` — Draw the mouse pointer into the video, as the user sees it, with a short colored ring where each click happens (yellow for left, blue for right, purple for other buttons). Off by default.
 - `--no-click-highlight` — With `--cursor`, draw the pointer but no click rings.
+- `--audio [app|system]` — Also record sound into the MP4. See [Recording sound](#recording-sound).
+- `--padding auto|<px>` — Empty space around the window for menus and flyouts that reach past its edge. `auto` (default) adds space only when a popup needs it; a number keeps that many pixels on every side; `0` records only the window. See [Menus and flyouts in recordings](#menus-and-flyouts-in-recordings).
+- `--background <color>` — Color of that empty space: `#RRGGBB`, or `black` (default), `white`, `green`, `blue`, `magenta`. To key it out in a video editor, use a color the app doesn't use, such as `#00FF00`. Video compression softens the edge of the key slightly.
 
 **Agent-readable frame artifacts:**
 
@@ -677,10 +689,41 @@ recordings and whole-desktop capture.
 **Capture modes** (reported in the JSON `mode` field):
 - `wgc` — Windows Graphics Capture (default; works while the window is occluded). See [Menus and flyouts in recordings](#menus-and-flyouts-in-recordings).
 - `printwindow` — GDI PrintWindow (fallback when WGC is unavailable on this system/session or rejects a directly selected menu or tooltip; re-run with `--capture-screen` to use screen DC instead).
-- `screen` — Screen DC via `--capture-screen` (includes overlays/popups; brings the window to the foreground).
+- `screen` — Screen DC via `--capture-screen` (includes overlays from other processes; brings the window to the foreground).
 
 The mode describes the selected window's capture backend. A WGC window recording remains
 `wgc` when an included menu or tooltip uses PrintWindow.
+
+#### Recording sound
+
+```powershell
+winapp ui record -a myapp --audio --duration-sec 10 --output with-sound.mp4
+winapp ui record -a myapp --audio system --duration-sec 10 --output with-narrator.mp4
+winapp ui record --on sandbox -a myapp --audio --duration-sec 10 --output sandbox.mp4
+```
+
+`--audio` adds an AAC track (48 kHz stereo) to the same MP4, in sync with the video. Without it,
+recordings have no sound. Its value is optional, so put a selector before `--audio`, not right
+after it: `winapp ui record btn-save-1234 -a myapp --audio`.
+
+| You pass | What's recorded |
+|----------|-----------------|
+| `--audio` or `--audio app` | Only the target app and its child processes. Needs Windows 10 build 20348 or Windows 11. |
+| `--audio system` | Everything this machine plays: Narrator, notifications, music, and other apps. |
+| `--audio` with `--on sandbox` | Everything the Sandbox plays, including Narrator, and nothing from your PC. |
+
+Narrator runs in its own process, so use `--audio system` (or the Sandbox default) to hear it.
+When nothing plays, the track is silence for those moments, so it always lasts as long as the video.
+
+With `--json`, the result has an `audio` object:
+
+```json
+"audio": { "mode": "system", "codec": "aac", "sampleRate": 48000, "channels": 2, "bitrate": 192000, "durationMs": 10000, "peakLevel": 0.96 }
+```
+
+`peakLevel` is the loudest moment, from 0 to 1. A `peakLevel` of 0 means nothing was heard, and
+`warnings` says so. If the sound can't be recorded at all (no playback device, or Windows too old
+for `app`), the command fails with `audio_unavailable` and a `recoveryHint`, and writes no video.
 
 #### Menus and flyouts in recordings
 
@@ -693,9 +736,16 @@ look like part of the app. Recordings draw these popups over the selected window
 whenever they are open. No flag is needed.
 
 - Only visible popups that belong to the selected window and its process are included.
-- The recording keeps the selected window's size, so the part of a flyout that extends past the
-  window's edge is cut off. To record that popup in full, find its HWND with
-  `winapp ui list-windows` and record it with `-w <hwnd>`.
+- If a popup reaches past the window's edge, it is recorded in full and the video is one size from start
+  to end. When the recording stops, winapp cuts it once to the window plus every popup that reached past
+  it, so it takes a few extra seconds per minute of recording. If no popup reached past the window, the
+  video is exactly the window and there's no extra step. A popup more than 400 pixels past the
+  window is cut off, and the result's `warnings` says so.
+- With `--padding <px>`, every frame has that many pixels of empty space on every side instead, and
+  popups beyond it are cut off. `--padding 0` records only the window.
+- `--background <color>` sets the color of the empty space, black by default.
+- Sandbox recordings (`--on sandbox`) default to `--padding 0`; see
+  [Screenshots and recordings](sandbox-execution.md#screenshots-and-recordings).
 - If Windows refuses to capture a popup directly, winapp renders it with PrintWindow instead. It then
   appears as a plain rectangle, without rounded corners or transparency.
 - If a popup can't be captured, the recording continues without it and the result's `warnings`
@@ -706,8 +756,8 @@ whenever they are open. No flag is needed.
 Screenshots show the same popups as separate labeled panels instead; see [screenshot](#screenshot).
 
 **JSON output (`--json`):**
-- **stdout:** Final recording result, including cadence, stop reason, optional `frameArtifacts`, warnings, and `desktopNotice` when other commands could use the desktop while it recorded.
-- **stderr:** One JSON object per line: a `recording-started` event after the first frame (with the same `desktopNotice`), followed by an error if recording later fails. Frame paths are included only when frame output is active.
+- **stdout:** Final recording result, including cadence, stop reason, optional `frameArtifacts` and `audio`, warnings, and `desktopNotice` when other commands could use the desktop while it recorded.
+- **stderr:** One JSON object per line: a `recording-started` event after the first frame (with the same `desktopNotice`, and `audio` when sound is recorded), followed by an error if recording later fails. Frame paths are included only when frame output is active.
 
 **Error codes:**
 - `element_not_found` — The selector did not match.
@@ -716,6 +766,7 @@ Screenshots show the same popups as separate labeled panels instead; see [screen
 - `output_exists` — A recording output already exists and cannot be replaced under the requested options.
 - `frame_output_failed` — Neither artifact could be preserved after frame output failed.
 - `partial_output` — Only one artifact completed; inspect `partialOutput` and `recoveryHint`.
+- `audio_unavailable` — `--audio` was given but the sound can't be recorded; no video was written. Follow `recoveryHint`.
 
 An element selector records that element's region from the window it is drawn in. For an item in a
 menu, flyout, tooltip, or teaching tip that opens in its own popup window, the recording shows the

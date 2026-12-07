@@ -271,6 +271,10 @@ winapp target record sandbox --duration-sec 20 --frames -o .\sandbox.mp4
 
 Outputs land on the **host**, including when you omit `-o`. Screenshots default to
 `screenshot.png`; recordings use `recording-<timestamp>-<guid>.mp4`.
+`ui record --on sandbox` records only the window (`--padding 0`), so menus that reach past its
+edge are cut off. Pass `--padding auto` to include them; a long recording stopped with Ctrl+C
+can then be cut short, because a menu adds a few seconds of processing per minute after stop,
+and Sandbox gives a stopped recording only 5 seconds to finish. Use `--duration-sec` with it.
 For recordings, `--frames` also delivers the `<output-name>.frames` directory containing
 JPEGs, `frames.ndjson`, and `manifest.json`. Results report host paths. Target recordings
 run in the guest; their host files become available after recording finishes and delivery completes.
@@ -295,6 +299,18 @@ An existing MP4 or paired `.frames` directory is rejected by default. Use a new 
 `--overwrite` to replace them after the new take finishes. Previous frame bundles are
 retained as `<output-name>.frames.previous-<id>`, including when the replacement omits
 `--frames`. A failed capture leaves the old recording intact.
+
+To hear Narrator (or anything else the Sandbox plays) alongside the video, add `--audio`.
+In the Sandbox it records the Sandbox's own sound, never your PC's:
+
+```powershell
+winapp target record sandbox --audio --duration-sec 20 -o .\narrator.mp4
+winapp ui record --on sandbox -a MyApp --audio --duration-sec 20 -o .\app.mp4
+```
+
+Start Narrator from the Sandbox desktop itself (for example Ctrl+Win+Enter). Narrator
+started through `winapp target exec` stops when that command ends. See
+[Recording sound](ui-automation.md#recording-sound) for the result fields.
 
 Prefer a positive `--duration-sec` for scripts and agents. The npm `uiRecord` and
 `targetRecord` helpers require `durationSec`; their abort signal cancels forcefully,

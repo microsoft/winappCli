@@ -39,9 +39,11 @@ winapp run . --detach --json
 ```
 For UI testing, see `winui-ui-testing`, which chooses the execution target itself.
 
+When different worktrees need to run copies of the same packaged app side by side, run `winapp run . --unique-identity --detach --json` in each worktree. The separate package identities let each worktree redeploy its own copy.
+
 Ordinary `winapp run` uses the build/JIT path, **even with `-c Release`**; it does not validate Native AOT. Use an explicit `.csproj` when project selection is ambiguous; see `winapp run --help` for options.
 
-**If build fails:** Read all errors, batch-fix them in one pass, then rerun the same command.
+**If build fails:** Read all errors. For CS1061, CS0117 or CS0246 errors involving Windows/WinRT APIs, load `winapp-find-api` and look up the missing members or types against the project's restored references before editing. Batch the lookups and fixes, then rerun the same command.
 
 ### Native AOT Publish Runs
 
@@ -71,7 +73,7 @@ Run attached with `--debug-output` and **invoke it with `mode: "async"`**, then 
 | Error | Fix |
 |-------|-----|
 | Developer Mode not enabled | Settings → System → For developers → On |
-| CS0234/CS0246 missing type | Add `using` or `dotnet add package` |
+| CS0234/CS0246 missing Windows/WinRT type | Load `winapp-find-api` to verify the type and its owning namespace/package, then add a `using` or package if needed |
 | NETSDK1136 platform required | Target a Windows TFM (for example `net10.0-windows10.0.26100.0`); use `-f <windows-tfm>` when the project already multi-targets |
 | XLS0414 XAML type not found | Add `xmlns` declaration |
 | XDG0062 binding path missing | Check `x:Bind` property exists on ViewModel |
