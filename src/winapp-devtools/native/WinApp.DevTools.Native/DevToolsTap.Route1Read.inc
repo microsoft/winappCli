@@ -1003,15 +1003,23 @@ static bool PublishProtocolSelection(unsigned long long wire, const std::wstring
 
 static void OnOverlayFocused(InstanceHandle h) {
     unsigned long long wire;
-    { AcquireSRWLockShared(&g_censusLock); wire = PackWire_nolock(h); ReleaseSRWLockShared(&g_censusLock); }
+    std::wstring type, name;
+    {
+        CensusSharedLock lock;
+        wire = PackWire_nolock(h);
+        if (const auto it = g_type.find(h); it != g_type.end()) type = it->second;
+        name = NameOf_nolock(h);
+    }
     if (!wire) return;
 
     g_lastPickHandle.store(wire, std::memory_order_relaxed);
     unsigned long long gen = g_lastPickGen.fetch_add(1, std::memory_order_release) + 1;
     if (DevToolsWindow_IsOpen()) DevToolsWindow_OnFocusChanged(wire);
 
+    // Type and x:Name let a client label the event without another round trip.
     std::wstring params = L"{\"generation\":" + std::to_wstring(gen) +
-                          L",\"handle\":\"" + std::to_wstring(wire) + L"\"}";
+                          L",\"handle\":\"" + std::to_wstring(wire) + L"\",\"type\":\"" + DevToolsJsonEscape(type) +
+                          L"\",\"name\":\"" + DevToolsJsonEscape(name) + L"\"}";
     DevToolsEvents_Broadcast(DevToolsDomain_Focus, DevToolsRpcEvent(L"Focus.changed", params, L"null"),
                         DevToolsCoalesce_KeepNewest, L"changed");
 }

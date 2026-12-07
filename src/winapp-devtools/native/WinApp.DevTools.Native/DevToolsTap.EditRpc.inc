@@ -284,6 +284,30 @@ static DevToolsReadProp ReadEditedRow_ui(InstanceHandle ih, const std::wstring& 
     return {};
 }
 
+// The XAML (Local) value a protocol HotReload.setProperty first replaced, per element and property. Writing that
+// value back drops the DevTools mark, so Property.get credits XAML again. The in-app window's writes are not tracked.
+static std::map<std::pair<unsigned long long, std::wstring>, std::wstring> g_protocolOriginals; // UI thread only
+
+static void ProtocolOriginal_ui(InstanceHandle h, const std::wstring& prop, bool afterWrite)
+{
+    unsigned long long wire = 0;
+    { CensusSharedLock lock; wire = PackWire_nolock(h); }
+    if (!wire) return;
+    const auto key = std::make_pair(wire, prop);
+    const auto found = g_protocolOriginals.find(key);
+    if (!afterWrite && found != g_protocolOriginals.end()) return;
+    if (afterWrite && found == g_protocolOriginals.end()) return;
+    const DevToolsReadProp row = ReadEditedRow_ui(h, prop);
+    if (row.name.empty() || !row.valueState.empty() || row.redacted) return;
+    if (!afterWrite) {
+        if (row.source != L"Local" || row.value.empty()) return;
+        if (g_protocolOriginals.size() >= kMaxSessionEdits) g_protocolOriginals.clear();
+        g_protocolOriginals.emplace(key, row.value);
+    } else if (row.value == found->second) {
+        DevToolsBindingRow_ForgetLiveWrite(wire, prop);
+        g_protocolOriginals.erase(found);
+    }
+}
 // UI thread. Assigns `key` and confirms it took: ResolveResource answers S_OK for an unknown key, and a TwoWay
 // binding left in place takes the value through to the app's data without holding it, so neither counts.
 static HRESULT ApplyKeyChecked_ui(InstanceHandle ih, const std::wstring& prop, const std::wstring& key, bool theme)
@@ -372,7 +396,10 @@ static DevToolsRollback RollBackEdit(unsigned long long wire, const std::wstring
         case DevToolsPriorKind::Resource:
             out.restored = EditStepOnUi(wire, [wire, prop, prior](InstanceHandle ih) {
                 const HRESULT hr = ApplyKeyChecked_ui(ih, prop, prior.key, prior.theme);
-                if (SUCCEEDED(hr)) SessionEditNoteResource_ui(ih, wire, prop, prior.key, prior.theme, ReadEditedRow_ui(ih, prop).value);
+                if (SUCCEEDED(hr)) {
+                    DevToolsBindingRow_NoteLiveResourceWrite(wire, prop, prior.theme, prior.key);
+                    SessionEditNoteResource_ui(ih, wire, prop, prior.key, prior.theme, ReadEditedRow_ui(ih, prop).value);
+                }
                 return hr;
             });
             break;
@@ -512,16 +539,17 @@ static std::wstring RpcResourceAssign(DevToolsConn* conn, const std::wstring& id
 
     // A key written over a binding that is left in place goes through it into the app's data, so clear it first.
     const bool clearFirst = prior.kind == DevToolsPriorKind::Binding || prior.kind == DevToolsPriorKind::InstalledBinding;
-    struct Outcome { bool applied = false, kept = false; DevToolsReadProp after; const wchar_t* error = nullptr; std::wstring misfit; };
+    struct Outcome { bool applied = false, kept = false; DevToolsReadProp after; const wchar_t* error = nullptr;
+                     std::wstring misfit, propType; };
     auto out = std::make_shared<Outcome>();
     bool completed = false;
-    const std::wstring propType = before.type;
-    const HRESULT hr = RunOnUiThread([wire, prop, key, theme, clearFirst, propType, out]() -> HRESULT {
+    const HRESULT hr = RunOnUiThread([wire, prop, key, theme, clearFirst, out]() -> HRESULT {
         InstanceHandle ih = 0;
         { CensusSharedLock lock; if (!ResolveWire_nolock(wire, &ih, &out->error)) return E_INVALIDARG; }
-        if (FindPropIndex(ih, prop) == 0xFFFFFFFF || !WindowElementCurrent_ui(ih)) return E_INVALIDARG;
+        if (FindPropIndex(ih, prop, &out->propType) == 0xFFFFFFFF || !WindowElementCurrent_ui(ih)) return E_INVALIDARG;
         // The runtime stores a value of the wrong type into a number or struct property as garbage and reports success.
-        if (const std::wstring want = DevToolsResourceKeys_TypeFamily(propType); DevToolsResourceKeys_TakesValueType(want)) {
+        // Checked against the declared type: an Object property holding a number still takes a string.
+        if (const std::wstring want = DevToolsResourceKeys_TypeFamily(out->propType); DevToolsResourceKeys_TakesValueType(want)) {
             const auto value = KeyValueInScope_ui(ih, key);
             if (value) {
                 const std::wstring type = DevToolsResourceKeys_ValueType(value);
@@ -533,7 +561,8 @@ static std::wstring RpcResourceAssign(DevToolsConn* conn, const std::wstring& id
         ClearOriginatedError();
         if (FAILED(applied)) return S_OK;
         out->applied = true;
-        DevToolsBindingRow_ForgetLiveWrite(wire, prop);
+        // Marked like set-property --resource: Property.get shows the key, and the shared resource's members stay read-only.
+        DevToolsBindingRow_NoteLiveResourceWrite(wire, prop, theme, key);
         out->after = ReadEditedRow_ui(ih, prop);
         SessionEditNoteResource_ui(ih, wire, prop, key, theme, out->after.value);
         return S_OK;
@@ -554,7 +583,7 @@ static std::wstring RpcResourceAssign(DevToolsConn* conn, const std::wstring& id
     if (!out->misfit.empty()) {
         ReleaseHeldOriginal(wire, prop, prior);
         return DevToolsRpcError(id, DevToolsErr::NotFound, L"Resource '" + key + L"' is a " + out->misfit + L", which " + prop +
-            L" (" + DevToolsResourceKeys_TypeFamily(propType) + L") can't take, so nothing was changed. Resource.list shows "
+            L" (" + DevToolsResourceKeys_TypeFamily(out->propType) + L") can't take, so nothing was changed. Resource.list shows "
             L"the keys that fit.", L"resource-not-found",
             L"\"key\":\"" + DevToolsJsonEscape(key) + L"\",\"prop\":\"" + DevToolsJsonEscape(prop) + L"\",\"restored\":true");
     }

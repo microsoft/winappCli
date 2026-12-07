@@ -1373,6 +1373,12 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
     check(result && result->GetString(L"after")==L"from Greeting" && result->GetString(L"before")==L"Hello" &&
         result->GetString(L"kind")==L"staticResource" && !result->Find(L"previousKind"),
         "a key the app has is assigned by name, reporting the value before and after");
+    {
+        std::wstring kind, assignedKey;
+        check(DevToolsBindingRow_LiveResource(std::stoull(handle), L"Text", &kind, &assignedKey) &&
+            kind==L"staticResource" && assignedKey==L"Greeting",
+            "the assignment is recorded as a DevTools resource, as set-property --resource records it");
+    }
     const DevToolsJson* undoList=result ? result->Find(L"undo") : nullptr;
     const DevToolsJson* undo=undoList && undoList->type==DevToolsJsonType::Array && undoList->arr.size()==1 ? &undoList->arr[0] : nullptr;
     check(undo && undo->GetString(L"method")==L"HotReload.setProperty" && undo->Find(L"params") &&
@@ -1440,6 +1446,23 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
     check(unknown.Find(L"error") && unknown.Find(L"error")->Find(L"data") &&
         unknown.Find(L"error")->Find(L"data")->GetString(L"token")==L"unknown-property",
         "and refuses a property the element does not have");
+    {
+        // Writing the XAML value back over the wire makes the property read as XAML again, not as a DevTools edit.
+        tree.local=true; tree.bound=false; diagnostics.text.text=L"Authored";
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        DevToolsBindingRow_ForgetLiveWrite(std::stoull(handle), L"Text");
+        g_protocolOriginals.clear();
+        auto write=[&](const wchar_t* text){
+            HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"HotReload.setProperty\","
+                L"\"params\":{\"handle\":\""+handle+L"\",\"prop\":\"Text\",\"type\":\"String\",\"value\":\""+text+L"\"}}"));
+        };
+        write(L"Edited");
+        const bool marked=DevToolsBindingRow_WasWrittenLive(std::stoull(handle), L"Text");
+        write(L"Authored");
+        check(marked && !DevToolsBindingRow_WasWrittenLive(std::stoull(handle), L"Text") && diagnostics.text.text==L"Authored",
+            "a protocol write that puts the XAML value back drops the DevTools mark, so the property reads as XAML");
+        g_protocolOriginals.clear();
+    }
     { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
     g_testEnqueueUiOperation=nullptr; g_dispatcher=nullptr;
     g_slots.clear(); g_freeSlots.clear(); g_ihToSlot.clear(); g_nameOf.clear(); g_type.clear();
@@ -2184,6 +2207,21 @@ static void CheckCommentAndSurfaceEvents(const std::function<void(bool,const cha
     const auto both = readThrough("fourth");
     check(both.find("\"method\":\"Surface.changed\"") != std::string::npos && both.find("\"method\":\"Focus.changed\"") != std::string::npos,
           "a queued Surface.changed and Focus.changed are both delivered, neither replaces the other");
+
+    // Focus.changed names what took focus, so a client can label it without another call.
+    const unsigned long long lastPick = g_lastPickHandle.load();
+    AcquireSRWLockExclusive(&g_censusLock);
+    g_type[7301] = L"Microsoft.UI.Xaml.Controls.ComboBoxItem"; g_nameOf[7301] = L"ItemB"; MintSlot_nolock(7301);
+    ReleaseSRWLockExclusive(&g_censusLock);
+    OnOverlayFocused(7301);
+    const auto focused = readThrough("fifth");
+    check(focused.find("\"type\":\"Microsoft.UI.Xaml.Controls.ComboBoxItem\"") != std::string::npos &&
+          focused.find("\"name\":\"ItemB\"") != std::string::npos,
+          "Focus.changed carries the focused element's type and x:Name");
+    AcquireSRWLockExclusive(&g_censusLock);
+    g_type.erase(7301); g_nameOf.erase(7301); FreeSlot_nolock(7301);
+    ReleaseSRWLockExclusive(&g_censusLock);
+    g_lastPickHandle.store(lastPick);
     DevToolsEvents_Unregister(conn);
     CloseHandle(client);
     CloseHandle(server);
