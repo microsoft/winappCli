@@ -310,7 +310,15 @@ static void ProtocolOriginal_ui(InstanceHandle h, const std::wstring& prop, bool
     const auto found = g_protocolOriginals.find(key);
     if (!afterWrite && found != g_protocolOriginals.end()) return;
     if (afterWrite && found == g_protocolOriginals.end()) return;
-    const DevToolsReadProp row = ReadEditedRow_ui(h, prop);
+    // A single-property read skips the XAML source, so the first one reads the element in full to see the literal.
+    DevToolsReadProp row;
+    if (afterWrite) {
+        row = ReadEditedRow_ui(h, prop);
+    } else {
+        std::vector<DevToolsReadProp> props;
+        ReadCuratedProps(h, &props, nullptr);
+        for (auto& r : props) if (r.name == prop) { row = std::move(r); break; }
+    }
     if (row.name.empty() || !row.valueState.empty() || row.redacted) return;
     if (!afterWrite) {
         if (!ProtocolOriginalEligible(row)) return;
