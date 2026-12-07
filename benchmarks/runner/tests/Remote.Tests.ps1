@@ -80,6 +80,7 @@ Describe 'Checker validation started remotely' {
         $script:ExitFile = Join-Path $TestDrive 'stub-exit.txt'
         Set-Content (Join-Path $FakeRepo 'benchmarks\tasks\run.ps1') @"
 Set-Content '$((Join-Path $TestDrive 'validate-args.txt'))' (`$args -join ' ')
+Set-Content '$((Join-Path $TestDrive 'token-seen.txt'))' ([string]`$env:COPILOT_GITHUB_TOKEN)
 `$out = `$args[[array]::IndexOf(`$args, '-OutDir') + 1]; New-Item -ItemType Directory -Force `$out | Out-Null
 Set-Content (Join-Path `$out 'runs.jsonl') '{"status":"pass"}'
 `$code = [int](Get-Content '$ExitFile')
@@ -134,6 +135,10 @@ exit `$code
 
     It 'starts calibration agent runs with every setting it was given, and reports the runs' {
         Set-Content $ExitFile 0
+        # The box's saved token (DPAPI, this user only) reaches the run; the test process has none of its own.
+        ConvertTo-SecureString 'ghp_test_token_0123456789abcdef' -AsPlainText -Force | ConvertFrom-SecureString | Set-Content (Join-Path $BoxHome 'copilot-token.dpapi')
+        $saved = @{ home = $env:WINAPP_BENCH_HOME; token = $env:COPILOT_GITHUB_TOKEN; gh = $env:GH_TOKEN }
+        $env:WINAPP_BENCH_HOME = $BoxHome; $env:COPILOT_GITHUB_TOKEN = $null; $env:GH_TOKEN = $null
         Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'find-api-secret-store,find-ui-title-bar', '-Setup', 'barebones,cli-only', '-Model', 'claude-sonnet-5.5', '-Trials', '3', '-MaxCredits', '200', '-Ref', $FakeHead) | Out-Null
         Invoke-Poll | Out-Null
         $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
@@ -143,6 +148,8 @@ exit `$code
         $started = Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt')
         $started | Should -Not -Match '-Validate'
         $started | Should -Match '-Task find-api-secret-store,find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Iterations 3 -MaxCredits 200'
+        (Get-Content -Raw (Join-Path $TestDrive 'token-seen.txt')).Trim() | Should -Be 'ghp_test_token_0123456789abcdef'
+        $env:WINAPP_BENCH_HOME = $saved.home; $env:COPILOT_GITHUB_TOKEN = $saved.token; $env:GH_TOKEN = $saved.gh
     }
 
     It 'refuses agent runs without a credit cap' {

@@ -118,6 +118,14 @@ pwsh benchmarks\remote.ps1 validate -Box box-4 -Suite apps -Label g5 -Only insta
 
 The box checks out this checkout's pushed commit and runs the validation in its desktop session. When it ends, the report appears in `winapp-benchmark\reports\box-N-validate-<label>.md`, with `PASSED` or `FAILED` in its title and a zip of every case's result next to it. Add `-Repeat 2` to run a timing-dependent check twice. `remote.ps1 status` shows the box as busy until it's done.
 
+`remote.ps1 tasks` starts headroom calibration runs of the tasks benchmark the same way; they use an agent and spend credits, so every setting is required, including a credit cap:
+
+```powershell
+pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1a-sonnet -Task find-api-pinned-ai-summary,manifest-new-logo -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 430
+```
+
+These runs need a GitHub token for Copilot inside Windows Sandbox. Save it once per box, signed in as the benchmark user: `pwsh benchmarks\runner\save-copilot-token.ps1`. It asks for the token without showing it and stores it encrypted for that Windows user only. Use a fine-grained personal access token with only the "Copilot Requests" permission and a short expiry.
+
 ## 5. Collect and publish
 
 When all 4 boxes say `done`:

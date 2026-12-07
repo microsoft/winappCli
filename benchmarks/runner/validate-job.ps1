@@ -61,6 +61,13 @@ try {
     for ($i = 1; $i -le [Math]::Max(1, $Repeat); $i++) {
         $out = Join-Path $RunDir "run-$i"
         if ($Suite -eq 'tasks-run') {
+            # Copilot runs inside Windows Sandbox and needs a token; a box keeps one saved by runner\save-copilot-token.ps1,
+            # encrypted for this Windows user. It goes to this process's environment only and is never written to the log.
+            if (-not $env:COPILOT_GITHUB_TOKEN -and -not $env:GH_TOKEN) {
+                $saved = Join-Path ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench') 'copilot-token.dpapi'
+                if (-not (Test-Path $saved)) { throw "No GitHub token for Copilot in the Sandbox: run benchmarks\runner\save-copilot-token.ps1 once on this box." }
+                $env:COPILOT_GITHUB_TOKEN = [Net.NetworkCredential]::new('', ((Get-Content -Raw $saved).Trim() | ConvertTo-SecureString)).Password
+            }
             # One output folder for every repeat, so run.ps1 resumes instead of starting over.
             $out = Join-Path $RunDir 'runs'
             $a = @('-NoProfile', '-File', (Join-Path $Repo 'benchmarks\tasks\run.ps1'), '-OutDir', $out, '-Task', ($Task -join ','),
