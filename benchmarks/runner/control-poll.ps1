@@ -45,12 +45,13 @@ function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
 
 # --- Heartbeat: proves the box is up and this session is alive, even between runs --------------------------
 $active = Get-ActiveRun
+# Where this user's Copilot CLI sign-in comes from (for example credential-manager or gh-cli), for runs that pass it into
+# Windows Sandbox; $null when there is none. Only the source name is written, never the token.
+$signInSource = & { try { Import-Module (Join-Path $repo 'benchmarks\tasks\lib\TaskBench.psm1') -Function Get-CopilotSignIn, Read-GenericCredential -Force; (Get-CopilotSignIn).Source } catch { $null } }
 [ordered]@{
     box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); commit = (& git -C $repo rev-parse --short HEAD 2>$null)
     run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool]($active -and $active.Running)
-    # Whether this user has a usable Copilot CLI sign-in for calls that run Copilot in Windows Sandbox (true or false only;
-    # the token itself is never written).
-    copilotSignIn = [bool](& { try { Import-Module (Join-Path $repo 'benchmarks\tasks\lib\TaskBench.psm1') -Function Get-CopilotSignInToken, Read-GenericCredential -Force; Get-CopilotSignInToken } catch { $null } })
+    copilotSignIn = [bool]$signInSource; copilotSignInSource = $signInSource
 } | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
 if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
 # Alerts the keeper and watchdog write on the box (for example an expired Azure sign-in), so remote.ps1 status shows them.

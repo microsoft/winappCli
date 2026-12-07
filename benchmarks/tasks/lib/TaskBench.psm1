@@ -632,19 +632,50 @@ function Resolve-HarnessCopilot {
     return $exe
 }
 
-# The GitHub token of the Copilot CLI sign-in on this machine, for runs that pass a token into Windows Sandbox.
-# Copilot CLI records who is signed in (host and login) in ~\.copilot\config.json (lastLoggedInUser) and keeps the
-# token in Windows Credential Manager as a generic credential named "copilot-cli/<host>:<login>". Returns $null when no
-# sign-in is found. The token is only returned to the caller; nothing here prints or logs it.
-function Get-CopilotSignInToken {
-    param([string]$ConfigPath = (Join-Path $HOME '.copilot\config.json'), [scriptblock]$ReadCredential)
-    if (-not (Test-Path -LiteralPath $ConfigPath)) { return $null }
-    try { $user = (Get-Content -Raw -LiteralPath $ConfigPath | ConvertFrom-Json).lastLoggedInUser } catch { return $null }
-    if (-not $user -or -not $user.PSObject.Properties['host'] -or -not $user.PSObject.Properties['login'] -or -not $user.host -or -not $user.login) { return $null }
-    $target = "copilot-cli/$($user.host):$($user.login)"
-    if (-not $ReadCredential) { $ReadCredential = { param($t) Read-GenericCredential -Target $t } }
-    $token = & $ReadCredential $target
-    return ([string]::IsNullOrWhiteSpace($token) ? $null : $token)
+# The GitHub token Copilot CLI on this machine signs in with, for runs that pass a token into Windows Sandbox. Follows
+# Copilot CLI's documented order: COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN, the /login token in Windows Credential
+# Manager ("copilot-cli/<host>:<login>", user from lastLoggedInUser in ~\.copilot\config.json), a /login token stored in
+# plain text in that config.json, then GitHub CLI's token (gh auth token). Returns { Token; Source }; Token and Source are
+# $null when nothing is found. Source names where the token came from, never the token itself.
+function Get-CopilotSignIn {
+    param(
+        [System.Collections.IDictionary]$Environment,
+        [string]$ConfigPath = (Join-Path $HOME '.copilot\config.json'),
+        [scriptblock]$ReadCredential,
+        [scriptblock]$GhToken
+    )
+    $found = { param($t, $s) [pscustomobject]@{ Token = $t; Source = $s } }
+    foreach ($name in 'COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN') {
+        $v = if ($Environment) { $Environment[$name] } else { [Environment]::GetEnvironmentVariable($name) }
+        if (-not [string]::IsNullOrWhiteSpace($v)) { return & $found $v $name }
+    }
+    $config = $null
+    if (Test-Path -LiteralPath $ConfigPath) { try { $config = Get-Content -Raw -LiteralPath $ConfigPath | ConvertFrom-Json } catch { } }
+    $user = $config ? $config.PSObject.Properties['lastLoggedInUser']?.Value : $null
+    if ($user -and $user.PSObject.Properties['host'] -and $user.PSObject.Properties['login'] -and $user.host -and $user.login) {
+        if (-not $ReadCredential) { $ReadCredential = { param($t) Read-GenericCredential -Target $t } }
+        $v = & $ReadCredential "copilot-cli/$($user.host):$($user.login)"
+        if (-not [string]::IsNullOrWhiteSpace($v)) { return & $found $v 'credential-manager' }
+    }
+    if ($config) {
+        # Without a usable keychain, /login keeps the token in config.json; find it by its GitHub token prefix.
+        $stack = [System.Collections.Generic.Stack[object]]::new(); $stack.Push($config)
+        while ($stack.Count) {
+            $o = $stack.Pop()
+            if ($o -is [string]) { if ($o -match '^(gho_|ghu_|github_pat_)[A-Za-z0-9_]{20,}$') { return & $found $o 'config-plaintext' } }
+            elseif ($o -is [System.Collections.IEnumerable]) { foreach ($i in $o) { $stack.Push($i) } }
+            elseif ($o -is [pscustomobject]) { foreach ($p in $o.PSObject.Properties) { $stack.Push($p.Value) } }
+        }
+    }
+    if (-not $GhToken) {
+        $GhToken = {
+            $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($gh) { $out = & $gh.Source auth token --hostname github.com 2>$null; if ($LASTEXITCODE -eq 0) { "$out".Trim() } }
+        }
+    }
+    $v = try { & $GhToken } catch { $null }
+    if (-not [string]::IsNullOrWhiteSpace($v)) { return & $found "$v".Trim() 'gh-cli' }
+    return & $found $null $null
 }
 
 function Read-GenericCredential {
@@ -675,6 +706,6 @@ public static extern void CredFree(System.IntPtr buffer);
     finally { [WinappBench.Cred]::CredFree($ptr) }
 }
 
-Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignInToken, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
+Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
 Get-UnsafeActions, Remove-SecretFromFiles, ConvertTo-TrialResult, Get-StatusScore, Get-RunGroupRow, Select-EffectiveRuns, Get-SkillActivation, Get-SkillActivationVerdict, Write-TaskSummary, Format-Rate, Get-AdminApprovalLine, Get-WinappCliNote, Get-TaskPrompt, Test-StoppedForAdmin, Test-AskedForApproval,
 Get-RunInput, Get-PromptAnswerTerms, Get-SanityCheckTasks

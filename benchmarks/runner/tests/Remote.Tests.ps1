@@ -34,10 +34,11 @@ Describe 'Remote control through the shared folder' {
         (Get-Content -Raw $hb | ConvertFrom-Json).copilotSignIn | Should -BeFalse
         # A stand-in for the harness module that finds a sign-in.
         $lib = Join-Path $FakeRepo 'benchmarks\tasks\lib'; New-Item -ItemType Directory -Force $lib | Out-Null
-        Set-Content (Join-Path $lib 'TaskBench.psm1') "function Get-CopilotSignInToken { 'gho_stand_in_secret' }
+        Set-Content (Join-Path $lib 'TaskBench.psm1') "function Get-CopilotSignIn { [pscustomobject]@{ Token = 'gho_stand_in_secret'; Source = 'gh-cli' } }
 function Read-GenericCredential { }"
         Invoke-Poll | Out-Null
         (Get-Content -Raw $hb | ConvertFrom-Json).copilotSignIn | Should -BeTrue
+        (Get-Content -Raw $hb | ConvertFrom-Json).copilotSignInSource | Should -Be 'gh-cli'
         Get-Content -Raw $hb | Should -Not -Match 'gho_stand_in_secret'
         Remove-Item (Join-Path $lib 'TaskBench.psm1')
     }
