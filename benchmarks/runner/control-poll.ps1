@@ -66,6 +66,12 @@ $cmd = Get-Content -Raw $cmdPath | ConvertFrom-Json
 $ackPath = Join-Path $dir 'ack.json'
 if ((Test-Path $ackPath) -and (Get-Content -Raw $ackPath | ConvertFrom-Json).id -eq $cmd.id) { return }
 
+# Start-Process doesn't quote its arguments, so a path with spaces (the work OneDrive folder is
+# "OneDrive - Microsoft") would split into several. Quote each argument that needs it.
+function Join-CommandLine([string[]]$Arguments) {
+    ($Arguments | ForEach-Object { ($_ -match '[\s"]' -or $_ -eq '') ? ('"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"') : $_ }) -join ' '
+}
+
 function Sync-Ref($Id, $CmdArgs) {
     # Every box runs the same harness commit, the one remote.ps1 was started from.
     $at = (& git -C $repo rev-parse HEAD 2>$null)
@@ -95,7 +101,7 @@ switch ($cmd.action) {
         foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $runArgs += @("-$k", ($v -join ',')) } }
         if ($a.PSObject.Properties['trials'] -and $a.trials) { $runArgs += @('-Trials', "$($a.trials)") }
         # A visible window in this desktop session: trials launch apps here, and a person on the box can watch.
-        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $runArgs -WorkingDirectory $repo -PassThru
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $runArgs) -WorkingDirectory $repo -PassThru
         Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
     }
     'validate' {
@@ -110,7 +116,7 @@ switch ($cmd.action) {
         foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", "$v") } }
         New-Item -ItemType Directory -Force $runDir | Out-Null
         # A visible window in this desktop session: validation launches apps and Windows Sandbox here.
-        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $jobArgs -WorkingDirectory $repo -PassThru
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -PassThru
         [ordered]@{ runId = "validate-$label"; shard = 'validate'; runDir = $runDir; pid = $p.Id } | ConvertTo-Json | Set-Content (Join-Path $BenchHome 'active-run.json') -Encoding utf8NoBOM
         Send-Ack $cmd.id $true "Started validation $label (pid $($p.Id)); the report goes to reports\$($box.box)-validate-$label.md"
     }

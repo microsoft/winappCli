@@ -5,7 +5,8 @@
 BeforeAll {
     $script:Bench = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     $script:Pwsh = (Get-Process -Id $PID).Path
-    $script:Control = Join-Path $TestDrive 'control'
+    # Spaces in the path, like the real work OneDrive folder ("OneDrive - Microsoft").
+    $script:Control = Join-Path $TestDrive 'OneDrive - Contoso\control'
     $script:BoxHome = Join-Path $TestDrive 'box-home'
     $script:FakeRepo = Join-Path $TestDrive 'repo'
     New-Item -ItemType Directory -Force $Control, $BoxHome, (Join-Path $FakeRepo 'benchmarks') | Out-Null
