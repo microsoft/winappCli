@@ -48,6 +48,8 @@ $active = Get-ActiveRun
 [ordered]@{
     box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); commit = (& git -C $repo rev-parse --short HEAD 2>$null)
     run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool]($active -and $active.Running)
+    # Whether save-copilot-token.ps1 has stored the Sandbox token, and when; the token itself is never read here.
+    copilotTokenSaved = (Test-Path (Join-Path $BenchHome 'copilot-token.dpapi')); copilotTokenSavedAt = (Test-Path (Join-Path $BenchHome 'copilot-token.dpapi')) ? (Get-Item (Join-Path $BenchHome 'copilot-token.dpapi')).LastWriteTimeUtc.ToString('o') : $null
 } | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
 if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
 # Alerts the keeper and watchdog write on the box (for example an expired Azure sign-in), so remote.ps1 status shows them.

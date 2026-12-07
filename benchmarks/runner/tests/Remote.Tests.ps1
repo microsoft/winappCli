@@ -29,6 +29,16 @@ Describe 'Remote control through the shared folder' {
         Invoke-Remote @('status') | Should -Match 'box-1\s+idle'
     }
 
+    It 'says in the heartbeat whether the Sandbox token is saved, without the token' {
+        $hb = Join-Path $Control 'boxes\box-1\heartbeat.json'
+        (Get-Content -Raw $hb | ConvertFrom-Json).copilotTokenSaved | Should -BeFalse
+        Set-Content (Join-Path $BoxHome 'copilot-token.dpapi') 'encrypted-secret-stand-in'
+        Invoke-Poll | Out-Null
+        (Get-Content -Raw $hb | ConvertFrom-Json).copilotTokenSaved | Should -BeTrue
+        Get-Content -Raw $hb | Should -Not -Match 'encrypted-secret-stand-in'
+        Remove-Item (Join-Path $BoxHome 'copilot-token.dpapi')
+    }
+
     It 'starts a dev run on the box, in its own desktop session, with the box''s shard' {
         Invoke-Remote @('start', '-Dev', '-Label', 'smoke', '-Scenario', 'calc', '-Trials', '1', '-Ref', $FakeHead) | Out-Null
         Join-Path $Control 'boxes\box-1\command.json' | Should -Exist
