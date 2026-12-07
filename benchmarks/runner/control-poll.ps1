@@ -38,6 +38,24 @@ function Get-ActiveRun {
     [pscustomobject]@{ Info = $a; Running = $running -and -not $finished -and -not $stopped; Finished = $finished }
 }
 
+function Get-LeftoverWork {
+    # Benchmark work that is alive on this box right now, whatever active-run.json says: a run.ps1 (apps or tasks), a
+    # validation job or a Windows Sandbox. A job's wrapper can end while its run.ps1 keeps going, and two runs on one box
+    # would share the Sandbox and the CPU. Names only; returns an empty list when the box is free.
+    $found = [System.Collections.Generic.List[string]]::new()
+    $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
+        if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) { $found.Add("$($Matches[0]) (pid $($p.ProcessId))") }
+    }
+    $wsb = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($wsb) {
+        try { $ids = @((& $wsb.Source list --raw 2>$null | ConvertFrom-Json).WindowsSandboxEnvironments | ForEach-Object Id); if ($ids) { $found.Add("Windows Sandbox $($ids -join ', ')") } } catch { }
+    }
+    # Tests stand in for a leftover process this way.
+    if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $found.Add($env:WINAPP_BENCH_FAKE_LEFTOVER) }
+    return , $found.ToArray()
+}
+
 function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
     [ordered]@{ id = $Id; at = (Get-Date).ToUniversalTime().ToString('o'); ok = $Ok; message = $Message } | ConvertTo-Json | Set-Content (Join-Path $dir 'ack.json') -Encoding utf8NoBOM
     Write-Log "ack $Id ok=$Ok $Message"
@@ -45,6 +63,7 @@ function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
 
 # --- Heartbeat: proves the box is up and this session is alive, even between runs --------------------------
 $active = Get-ActiveRun
+$leftover = Get-LeftoverWork
 # Where this user's Copilot CLI sign-in comes from (for example credential-manager or gh-cli), for runs that pass it into
 # Windows Sandbox; $null when there is none. Only the source name is written, never the token.
 $signInSource = $null; $signInWhyNot = $null
@@ -55,7 +74,7 @@ try {
 } catch { }
 [ordered]@{
     box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); commit = (& git -C $repo rev-parse --short HEAD 2>$null)
-    run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool]($active -and $active.Running)
+    run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool](($active -and $active.Running) -or $leftover.Count); busyWith = $leftover
     copilotSignIn = [bool]$signInSource; copilotSignInSource = $signInSource; copilotSignInDiagnosis = $signInWhyNot
 } | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
 if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
@@ -101,6 +120,7 @@ switch ($cmd.action) {
     }
     'start' {
         if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        if ($leftover.Count) { Send-Ack $cmd.id $false "Busy: still running from an earlier job: $($leftover -join '; '). Try again when it ends."; break }
         $a = $cmd.args
         # A release run tests the tag's published CLI and plugins with that harness; run.ps1 fetches them itself.
         if (-not (Sync-Ref $cmd.id $a)) { break }
@@ -117,6 +137,7 @@ switch ($cmd.action) {
     # credit cap are all given.
     { $_ -in 'validate', 'tasks' } {
         if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        if ($leftover.Count) { Send-Ack $cmd.id $false "Busy: still running from an earlier job: $($leftover -join '; '). Try again when it ends."; break }
         $a = $cmd.args
         if (-not (Sync-Ref $cmd.id $a)) { break }
         $label = ($a.label -replace '[^\w.-]', '-')

@@ -179,6 +179,20 @@ exit `$code
         Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt') | Should -Match ([regex]::Escape((Join-Path $first 'runs')))
     }
 
+    It 'refuses new work while a leftover run.ps1 or Sandbox from an earlier job is alive, and says so in the heartbeat' {
+        $env:WINAPP_BENCH_FAKE_LEFTOVER = 'benchmarks\tasks\run.ps1 (pid 4242)'
+        try {
+            Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w9', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Resume', '-Ref', $FakeHead) | Out-Null
+            Invoke-Poll | Out-Null
+            $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+            $ack.ok | Should -BeFalse
+            $ack.message | Should -Match 'still running from an earlier job: benchmarks\\tasks\\run\.ps1 \(pid 4242\)'
+            $hb = Get-Content -Raw (Join-Path $Control 'boxes\box-1\heartbeat.json') | ConvertFrom-Json
+            $hb.running | Should -BeTrue
+            @($hb.busyWith) | Should -Contain 'benchmarks\tasks\run.ps1 (pid 4242)'
+        } finally { Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER }
+    }
+
     It 'refuses agent runs without a credit cap' {
         Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'x', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-Ref', $FakeHead) | Should -Match 'MaxCredits'
     }
