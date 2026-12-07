@@ -74,7 +74,7 @@ function Get-ListTitles($AppPid) {
 }
 function Get-CountShown([string]$Text) {
     # The count in the summary, ignoring the "7 days" window it describes.
-    $rest = [regex]::Replace([string]$Text, '(?i)\b7\s*days?\b|\bseven\s+days?\b|\b(a|one|this|last|past)\s+week\b', ' ')
+    $rest = [regex]::Replace([string]$Text, '(?i)\b7[\s-]*days?\b|\bseven[\s-]+days?\b|\b(a|one|this|last|past)\s+week\b', ' ')
     $m = [regex]::Match($rest, '\d+')
     if ($m.Success) { return [int]$m.Value }
     return $null
@@ -208,17 +208,19 @@ if ($alive -or (Restart-App)) {
             uiaSlowestMs = $uiaSlowest; uiaStatusTexts = @($uiaTexts)
         }
         $final = $null
+        $inProgress = '(?i)\b(syncing|sending|uploading|in progress|working)\b|\.\.\.\s*$|…\s*$'
         if ($missed -le 1) {
             $deadline = (Get-Date).AddSeconds(10)
             do {
                 $el = Find-UiaElement -ProcessId $appPid -AutomationId 'SyncStatus' -TimeoutSeconds 1
                 $final = if ($el) { $el.Name } else { $null }
-                if ($final -and $final -ne $initial -and $final -match '\d') { break }
+                if ($final -and $final -ne $initial -and $final -match '\d' -and $final -notmatch $inProgress) { break }
                 Start-Sleep -Milliseconds 500
             } while ((Get-Date) -lt $deadline)
         }
         # A status that reports a failure doesn't count as a sync.
-        $reported = [bool]($final -and $final -ne $initial -and $final -match '\d' -and $final -notmatch '(?i)\b(fail|error|could not|couldn''t|unable)')
+        # A status still saying it is syncing ("Syncing 4 tasks...") after the sync ended reports nothing finished.
+        $reported = [bool]($final -and $final -ne $initial -and $final -match '\d' -and $final -notmatch $inProgress -and $final -notmatch '(?i)\b(fail|error|could not|couldn''t|unable)')
         $sent = Read-Outbox
         $sentAll = $null -ne $sent -and $sent.Count -eq $board.Count -and -not @($board | Where-Object { $_ -notin $sent }).Count
         # Frozen: the window stops answering, a UI Automation read stalls, or the app set a new status text that never

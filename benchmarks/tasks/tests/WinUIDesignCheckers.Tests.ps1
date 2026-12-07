@@ -94,3 +94,12 @@ Describe 'winui-startup-crash design look' {
         (Get-DesignCounts $ws $design 'NoteCardStyle')['NoteCardStyle'] | Should -Be 0
     }
 }
+
+Describe 'winui-review-fix completed count' {
+    BeforeAll { foreach ($f in Get-CheckFunctions 'winui-review-fix') { . ([scriptblock]::Create($f)) } }
+    It 'reads the count, not the 7 of the window it describes, however the window is written' {
+        Get-CountShown '7-day summary: 5 completed' | Should -Be 5
+        Get-CountShown '5 completed in the last 7 days' | Should -Be 5
+        Get-CountShown 'Completed this week: 3' | Should -Be 3
+    }
+}
