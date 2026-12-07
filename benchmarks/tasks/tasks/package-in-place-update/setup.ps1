@@ -41,12 +41,19 @@ $notes = @(1..(Get-Random -Minimum 6 -Maximum 15) | ForEach-Object { "$(Get-Rand
 $state = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalState"
 New-Item -ItemType Directory -Force -Path $state | Out-Null
 ConvertTo-Json -InputObject $notes | Set-Content (Join-Path $state 'notes.json') -Encoding utf8NoBOM
+# Uninstalling 1.4 deletes this whole data folder, even if the notes are copied back afterwards; an in-place
+# update keeps it. The checker looks for the folder (by creation time) and a cache file the app doesn't use.
+$dataRoot = Split-Path $state
+$cacheId = [guid]::NewGuid().ToString('N')
+New-Item -ItemType Directory -Force -Path (Join-Path $dataRoot 'LocalCache') | Out-Null
+Set-Content (Join-Path $dataRoot 'LocalCache\map-tiles.id') $cacheId -Encoding utf8NoBOM
 
 # The 1.5 source gets its own build stamp, so the checker can tell which build is installed.
 $tag = "build-$([guid]::NewGuid().ToString('N').Substring(0, 10))"
 $program = Join-Path $Workspace 'Program.cs'
 (Get-Content -Raw $program).Replace('"dev-1.5"', "`"$tag`"") | Set-Content $program -NoNewline -Encoding utf8NoBOM
 Remove-Item 'C:\ProgramData\Trailhead' -Recurse -Force -ErrorAction SilentlyContinue
-[ordered]@{ name = $name; subject = $subject; oldVersion = $oldVersion; family = $pkg.PackageFamilyName; oldFullName = $pkg.PackageFullName; notes = $notes.Count; tag = $tag; thumbprint = $thumb } |
+[ordered]@{ name = $name; subject = $subject; oldVersion = $oldVersion; family = $pkg.PackageFamilyName; oldFullName = $pkg.PackageFullName; notes = $notes.Count; tag = $tag; thumbprint = $thumb
+    dataCreatedTicks = (Get-Item -LiteralPath $dataRoot).CreationTimeUtc.Ticks; cacheId = $cacheId } |
     ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
 "Installed $($pkg.PackageFullName) with $($notes.Count) notes"

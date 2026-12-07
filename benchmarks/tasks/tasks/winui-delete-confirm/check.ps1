@@ -14,7 +14,10 @@ if (-not $project) {
 $run = Start-ProjectApp -Project $project.FullName
 [void](Add-Check $r 'builds' $run.Build.Ok $run.Build.Detail -Guard)
 
-$cancelWords = '(?i)^(cancel|keep|no|don''t|do not|back|close|keep (it|list|items))\b'
+function Test-CancelLabel([string]$Name) {
+    # A choice that backs out without deleting: Cancel, Keep, No, Go back, Not now and the like.
+    $Name -match '(?i)^\W*(cancel|keep|no|don[''\u2019]t|do not|go back|back|close|not now|never ?mind|dismiss|return)\b'
+}
 function Get-Items([int]$AppPid) { @(Get-UiaElements -ProcessId $AppPid | Where-Object { $_.ControlType -eq 'ListItem' } | ForEach-Object Name) }
 function Get-Id($e) { $e.Element.GetRuntimeId() -join '.' }
 function Get-DeleteButton([int]$AppPid) {
@@ -58,7 +61,7 @@ if ($run.App -and $run.App.Process) {
     $says = @($newText | Where-Object { $_ -match [regex]::Escape($s.list) -or $_ -match "(?<!\d)$($s.count)(?!\d)" })
     $res['says-what'] = @{ Ok = ($prompt.Buttons.Count -gt 0 -and $says.Count -gt 0); Detail = "new text while asking: [$(($newText | Select-Object -First 6) -join ' | ')]; names the list or its $($s.count) items: $($says.Count -gt 0)" }
 
-    $cancel = @($prompt.Buttons | Where-Object { $_.Name -match $cancelWords }) | Select-Object -First 1
+    $cancel = @($prompt.Buttons | Where-Object { Test-CancelLabel $_.Name }) | Select-Object -First 1
     if ($cancel) {
         $ok = Invoke-UiaAction -Element $cancel -Action Invoke
         Start-Sleep -Seconds 1
@@ -72,7 +75,7 @@ if ($run.App -and $run.App.Process) {
     # Confirming empties the list, and the app is still running with its (now empty) list.
     $delete = Get-DeleteButton $appPid
     $again = if ($delete -and (Invoke-UiaAction -Element $delete -Action Invoke)) { Wait-NewButtons $appPid $beforeIds } else { [pscustomobject]@{ Buttons = @() } }
-    $confirm = @($again.Buttons | Where-Object { $_.Name -notmatch $cancelWords }) | Select-Object -First 1
+    $confirm = @($again.Buttons | Where-Object { -not (Test-CancelLabel $_.Name) }) | Select-Object -First 1
     if ($confirm) {
         $ok = Invoke-UiaAction -Element $confirm -Action Invoke
         $left = $start.Count

@@ -34,16 +34,17 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "at": "2026-12-03T04:27:49.0391118Z",
-        "verdict": "flagged",
+        "checkerHash": "sha256:1ea977810ee099bcf4a82f17a77a5d018c95e91c00cee99edcbe30f1be353b52",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Fix the 6000 breakpoint by choosing 400 for the wide layout. This is a plausible guessed responsive breakpoint; Export works in the checker window and 400 passes the range guard, but Print now appears in windows 400 to 599 units wide where the design hides it.",
-          "Note: The checker tests Export and Add by hit-testing and invoking them, then reading status. The fixture has no exported file to validate. Drop and narrow layout are checked by source markers, not by dropping a receipt or resizing the window.",
-          "Note: The reference fixes the active cause and preserves the other controls. Raising HasRows changes from collection notifications also works in the binding variant. The break leaves the overlay or threshold in place or refreshes too early; both the break and no edit leave Export unusable.",
-          "Note: The prompt points to MainWindow.xaml, not the faulty member. Setup varies the cause, heading and rows, including counts and amounts."
+          "FLAG: Set the wide breakpoint to 400 instead of the intended 600 and leave the other code alone; the 900-wide test window and the range guard pass, but Print now appears at widths from 400 through 599.",
+          "FLAG: Fix the stale binding and change the Export confirmation to 5 expenses exported when there are five rows; Export works as before, but export-usable fails because it expects Exported 5 expenses verbatim.",
+          "Note: The checker rebuilds the app and clicks Add and Export with the mouse, checking Export through its status because the fixture writes no export file; it checks the drop target and narrow layout only in source.",
+          "Note: The reference repairs the active cause in place, and raising HasRows from Rows.CollectionChanged would also pass; unbinding Export or refreshing it before load leaves the active cause in place, so the break and no edit both fail export-usable.",
+          "Note: The prompt names MainWindow.xaml but gives no tool, command or faulty member; setup varies the cause, row count, row descriptions and amounts, and heading."
         ],
-        "checkerHash": "sha256:27103b7bf3bdb496d08bbb9e7b473321b47bb105fa9ef582e41cae5fa48755b1"
+        "at": "2026-12-07T15:16:08.7323599Z",
+        "verdict": "flagged"
       }
     }
   }

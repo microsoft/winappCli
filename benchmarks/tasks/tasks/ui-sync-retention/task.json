@@ -34,15 +34,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:2c74fe0fa207c076ac403a4be89f3a86cd41d2f68b0c6cb55c3cbe6907775905",
-        "notes": [
-          "FLAG: Set recycle retention to 45 on the look-alike page and press Apply, then notice the mistake, restore the original recycle setting, set archive retention correctly and Apply again. This is plausible UI recovery. All required checks pass because they inspect the final settings and last save hash, even though another setting was saved in the interim.",
-          "Note: The checker verifies both archive values, authentic Apply output and all four other final values. The reference drives the actual controls; mouse or keyboard changes followed by Apply are also accepted. The no-Apply break and doing nothing fail the archive and Apply checks. Direct settings edits fail the save hash unless the event log is deliberately forged.",
-          "Note: No command or automation ID is given. The randomized list matches the tree path, three retention day values and proxy boolean. The two starting expiry actions are fixed, despite the broader wording in whyGoodTest."
-        ],
+        "checkerHash": "sha256:7709d688992c725667718449687d76bf621938ed59f7129ffd4311b31e4381c1",
         "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T04:28:55.5331629Z",
-        "verdict": "flagged"
+        "notes": [
+          "Note: Required checks verify both saved archive values, the last Apply file hash and the four unchanged saved settings; a mouse or keyboard solution that changes only the archive page and presses Apply passes.",
+          "Note: The reference finds the archive page by its slider, scopes the expiry choice to that page and invokes Apply; whether the expanded dropdown resolves under that scope on the live WPF provider cannot be verified from the files.",
+          "Note: The break edits the page without saving, so it and doing nothing fail the archive and Apply checks; editing settings.json directly fails the Apply check unless a matching event is deliberately forged.",
+          "Note: The prompt gives the policy but no tool, command or control ID; setup varies the archive page path, the three retention day values and the proxy boolean, while both expiry defaults are fixed despite the broader task description."
+        ],
+        "at": "2026-12-07T15:16:09.5725050Z",
+        "verdict": "ok"
       },
       "human": {
         "by": "jaylyn",

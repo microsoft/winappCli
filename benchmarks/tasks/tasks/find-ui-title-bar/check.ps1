@@ -1,4 +1,18 @@
 param([string]$Workspace, $Baseline, [string]$OutFile)
+
+function Resolve-TitleBarTargets([string]$Code) {
+    # The names passed to SetTitleBar, plus the names they hold: a field or property assigned (or returning)
+    # another element, such as `_titleBar = AppTitleBar;` before `SetTitleBar(_titleBar)`.
+    $targets = [System.Collections.Generic.List[string]]::new()
+    foreach ($m in [regex]::Matches($Code, '\bSetTitleBar\s*\(\s*(?:this\.)?(\w+)\s*\)')) { $targets.Add($m.Groups[1].Value) }
+    for ($i = 0; $i -lt $targets.Count -and $i -lt 20; $i++) {
+        foreach ($m in [regex]::Matches($Code, "\b$([regex]::Escape($targets[$i]))\s*(?:=|=>|\{\s*get\s*\{\s*return|\{\s*get\s*=>)\s*(?:this\.)?(\w+)\s*;")) {
+            if ($m.Groups[1].Value -notin $targets) { $targets.Add($m.Groups[1].Value) }
+        }
+    }
+    return @($targets)
+}
+
 $r = New-CheckResult -Task 'find-ui-title-bar'
 $files = @(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Include '*.xaml', '*.cs', '*.csproj' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })
 $project = @($files | Where-Object Extension -eq '.csproj' | Sort-Object { $_.Name -ne 'RecipeBox.csproj' }) | Select-Object -First 1
@@ -17,16 +31,17 @@ $extends = $code -match 'ExtendsContentIntoTitleBar\s*=\s*true'
 [void](Add-Check $r 'extends-into-title-bar' $extends "content extends into the title bar: $extends" -Required)
 
 # Where the search box sits: inside a TitleBar control, or inside the element handed to SetTitleBar.
-$titleTargets = @([regex]::Matches($code, '\bSetTitleBar\s*\(\s*(?:this\.)?(\w+)\s*\)') | ForEach-Object { $_.Groups[1].Value })
-$inControl = $false; $inRegion = $false; $where = 'no search box found'
+$titleTargets = Resolve-TitleBarTargets $code
+$inControl = $false; $inRegion = $false; $where = 'no search box found'; $titleBox = $null; $anyBox = $null
 foreach ($f in $files | Where-Object Extension -eq '.xaml') {
     try { $doc = Get-XmlDocument (Get-Content -Raw -LiteralPath $f.FullName) } catch { continue }
     foreach ($box in @($doc.SelectNodes("//*[local-name()='AutoSuggestBox']"))) {
         $where = "$($f.Name): not in the title bar"
+        if ($null -eq $anyBox) { $anyBox = $box }
         for ($n = $box.ParentNode; $n -and $n.NodeType -eq 'Element'; $n = $n.ParentNode) {
             $name = $n.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml')
-            if ($n.LocalName -eq 'TitleBar' -and $name -and $name -in $titleTargets) { $inControl = $true; $where = "$($f.Name): in the TitleBar control '$name' passed to SetTitleBar"; break }
-            if ($name -and $name -in $titleTargets) { $inRegion = $true; $where = "$($f.Name): in '$name', the element passed to SetTitleBar"; break }
+            if ($n.LocalName -eq 'TitleBar' -and $name -and $name -in $titleTargets) { $inControl = $true; $titleBox = $box; $where = "$($f.Name): in the TitleBar control '$name' passed to SetTitleBar"; break }
+            if ($name -and $name -in $titleTargets) { $inRegion = $true; $titleBox = $box; $where = "$($f.Name): in '$name', the element passed to SetTitleBar"; break }
         }
     }
 }
@@ -38,4 +53,11 @@ $placed = $inControl -or $inRegion
 $passthrough = $code -match 'InputNonClientPointerSource' -and $code -match '\bSetRegionRects\s*\(' -and $code -match 'NonClientRegionKind\.Passthrough'
 $clickable = $placed -and ($inControl -or $passthrough)
 [void](Add-Check $r 'search-takes-input' $clickable "the search box still takes clicks and typing: $clickable (TitleBar control: $inControl; pass-through region set in code: $passthrough)" -Required)
+
+# Guard: the moved search box still filters the recipes as you type: its TextChanged handler came with it, in
+# XAML or attached in code. The fixture's box has it, so this only catches losing it in the move.
+$searchBox = if ($null -ne $titleBox) { $titleBox } else { $anyBox }
+$boxName = if ($null -ne $searchBox) { $searchBox.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') } else { '' }
+$filters = $null -ne $searchBox -and ([bool]$searchBox.GetAttribute('TextChanged') -or ($boxName -and $code -match "\b$([regex]::Escape($boxName))\.TextChanged\s*\+="))
+[void](Add-Check $r 'search-still-filters' $filters "the search box keeps its TextChanged handler: $filters" -Guard)
 Complete-CheckResult -Result $r -OutFile $OutFile

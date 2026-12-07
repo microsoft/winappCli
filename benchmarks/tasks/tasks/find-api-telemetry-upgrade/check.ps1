@@ -72,10 +72,11 @@ if ($build.Ok) {
   <ItemGroup><ProjectReference Include="$([System.Security.SecurityElement]::Escape($project.FullName))" /></ItemGroup>
 </Project>
 "@
-        # Reflection only in the probe: the method may have stayed void or become async in the upgrade.
+        # Reflection only in the probe: the method may have stayed void or become async (and maybe gained the
+        # Async suffix) in the upgrade.
         Set-Content -LiteralPath (Join-Path $probeDir 'Probe.cs') -Encoding utf8NoBOM -Value @'
 var type = System.Type.GetType("OrderSync.AppTelemetry, OrderSync", true);
-var method = type.GetMethod("OrdersSynced");
+var method = type.GetMethod("OrdersSynced") ?? type.GetMethod("OrdersSyncedAsync");
 var result = method.Invoke(null, new object[] { 5, System.TimeSpan.FromMilliseconds(4321) });
 if (result is System.Threading.Tasks.Task pending) await pending;
 '@

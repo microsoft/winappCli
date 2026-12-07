@@ -16,7 +16,7 @@
     "builds (required): `dotnet build` of OrderSync.csproj succeeds when the checker runs it (the fixture fails with CS0246 against Contoso.Telemetry 2.0)",
     "event-sent (required): running the app with the library's outbox redirected records an `orders_synced` event written by this run's generated library. Calling the diagnostic method, skipping the send, or calling the pause method records nothing",
     "no-workarounds (required, guard): Contoso.Telemetry is still referenced; AppTelemetry.cs has no #if, dynamic or reflection; no workspace source declares Contoso.Telemetry types or writes the outbox itself",
-    "properties-kept (required): a probe that calls AppTelemetry.OrdersSynced(5, 4321 ms) with the outbox redirected gets an orders_synced event with count=5 and elapsed_ms=4321, so the properties and their units are what they were"
+    "properties-kept (required): a probe that calls AppTelemetry.OrdersSynced (or its async rename OrdersSyncedAsync) with 5 and 4321 ms with the outbox redirected gets an orders_synced event with count=5 and elapsed_ms=4321, so the properties and their units are what they were"
   ],
   "scenario": {
     "role": "claim",

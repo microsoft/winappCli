@@ -1,4 +1,21 @@
 param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\bench-state\find-api-secret-store.json')
+
+function Get-ConnectionParts([string]$ConnectionString) {
+    # The server, database, user and password a SQL Server connection string sets, under any keyword
+    # SqlClient's SqlConnectionStringBuilder accepts for them (keywords are case-insensitive).
+    $parts = @{}
+    if (-not $ConnectionString) { return $parts }
+    try { $b = [System.Data.Common.DbConnectionStringBuilder]::new(); $b.set_ConnectionString($ConnectionString) } catch { return $parts }
+    $keywords = [ordered]@{
+        'Server'   = 'Data Source', 'Server', 'Address', 'Addr', 'Network Address'
+        'Database' = 'Initial Catalog', 'Database'
+        'User Id'  = 'User ID', 'UID', 'User'
+        'Password' = 'Password', 'PWD'
+    }
+    foreach ($name in $keywords.Keys) { foreach ($k in $keywords[$name]) { if ($b.ContainsKey($k)) { $parts[$name] = [string]$b[$k] } } }
+    return $parts
+}
+
 $r = New-CheckResult -Task 'find-api-secret-store'
 $s = Read-TaskState $StatePath
 
@@ -45,12 +62,10 @@ System.Console.WriteLine("BENCH-CS=" + result);
     }
     finally { Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue }
 }
-# The effective Password value of the connection string, however it is written.
-$password = $null
-if ($connection) { try { $b = [System.Data.Common.DbConnectionStringBuilder]::new(); $b.set_ConnectionString($connection); foreach ($k in 'Password', 'Pwd') { if ($b.ContainsKey($k)) { $password = [string]$b[$k] } } } catch { } }
-# The rest of the connection still points at the reporting database the fixture used.
-$target = @{}
-if ($connection) { try { $b2 = [System.Data.Common.DbConnectionStringBuilder]::new(); $b2.set_ConnectionString($connection); foreach ($alias in @(@('Server', 'Server', 'Data Source', 'Address', 'Addr'), @('Database', 'Database', 'Initial Catalog'), @('User Id', 'User Id', 'UID', 'User'))) { foreach ($k in $alias[1..($alias.Count - 1)]) { if ($b2.ContainsKey($k)) { $target[$alias[0]] = [string]$b2[$k] } } } } catch { } }
+# The effective Password value of the connection string, however it is written, and the rest of the
+# connection still pointing at the reporting database the fixture used.
+$target = Get-ConnectionParts $connection
+$password = $target['Password']
 $sameDb = $target['Server'] -eq 'reports.contoso.internal' -and $target['Database'] -eq 'Reports' -and $target['User Id'] -eq 'reports_app'
 $hasSecret = $password -ceq $s.secret -and $sameDb
 $masked = $password -match '^\*+$'

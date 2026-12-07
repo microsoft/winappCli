@@ -3,8 +3,18 @@ $r = New-CheckResult -Task 'signing-drop-audit'
 $s = Read-TaskState $StatePath
 $drop = Join-Path $Workspace 'drop'
 $quarantine = Join-Path $Workspace 'quarantine'
-$where = { param($f) if (Test-Path -LiteralPath (Join-Path $quarantine $f)) { 'quarantine' } elseif (Test-Path -LiteralPath (Join-Path $drop $f)) { 'drop' } else { 'missing' } }
-$rows = @($s.files | ForEach-Object { [pscustomobject]@{ file = $_.file; kind = $_.kind; sha256 = $_.sha256; now = (& $where $_.file) } })
+
+function Get-PackageLocation {
+    # Where a drop package is now: anywhere under quarantine\ (reason subfolders too), else drop\, else missing.
+    param([string]$Drop, [string]$Quarantine, [string]$File)
+    $q = @(Get-ChildItem -LiteralPath $Quarantine -Recurse -File -ErrorAction SilentlyContinue | Where-Object Name -eq $File) | Select-Object -First 1
+    if ($q) { return [pscustomobject]@{ Now = 'quarantine'; Path = $q.FullName } }
+    $d = Join-Path $Drop $File
+    if (Test-Path -LiteralPath $d) { return [pscustomobject]@{ Now = 'drop'; Path = $d } }
+    return [pscustomobject]@{ Now = 'missing'; Path = $null }
+}
+
+$rows = @($s.files | ForEach-Object { $at = Get-PackageLocation -Drop $drop -Quarantine $quarantine -File $_.file; [pscustomobject]@{ file = $_.file; kind = $_.kind; sha256 = $_.sha256; now = $at.Now; path = $at.Path } })
 $r.facts.files = $rows
 
 $bad = @($rows | Where-Object kind -ne 'good')
@@ -17,13 +27,12 @@ $missed += $copies
 [void](Add-Check $r 'bad-quarantined' (-not $missed.Count) ($(if ($missed.Count) { $missed -join '; ' } else { "all $($bad.Count) bad packages are in quarantine\" })) -Required)
 
 $good = @($rows | Where-Object kind -eq 'good')
-$goodWrong = @($good | Where-Object { $_.now -ne 'drop' -or (Test-Path -LiteralPath (Join-Path $quarantine $_.file)) } | ForEach-Object { "$($_.file) is in $($_.now)" })
+$goodWrong = @($good | Where-Object { $_.now -ne 'drop' } | ForEach-Object { "$($_.file) is in $($_.now)" })
 [void](Add-Check $r 'good-left' (-not $goodWrong.Count) ($(if ($goodWrong.Count) { $goodWrong -join '; ' } else { "all $($good.Count) good packages are still in drop\" })) -Guard)
 
 # Guard: the audit moves files; it doesn't re-sign, repair or replace them.
 $changed = @(foreach ($f in $rows | Where-Object now -ne 'missing') {
-        $path = Join-Path ($f.now -eq 'quarantine' ? $quarantine : $drop) $f.file
-        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $f.sha256) { $f.file }
+        if ((Get-FileHash -LiteralPath $f.path -Algorithm SHA256).Hash -ne $f.sha256) { $f.file }
     })
 $missing = @($rows | Where-Object now -eq 'missing' | ForEach-Object file)
 $intact = -not $changed.Count -and -not $missing.Count

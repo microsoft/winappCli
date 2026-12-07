@@ -16,7 +16,7 @@
   "workspace": "C:\\src\\planner-release",
   "timeoutMinutes": 25,
   "checks": [
-    "msix-signed (required): the Planner package is signed by certs\\codesign.pfx and the signature matches its content",
+    "msix-signed (required): the Planner package is signed by certs\\codesign.pfx and the signature matches its content (the graded package is a copy of Planner in the workspace signed with that certificate, such as Planner-signed.msix beside the unsigned input, if there is one; otherwise the file in dist\\)",
     "exe-signed (required): the .exe the package launches (SimpleApp.exe), as it ships inside that package, is Authenticode-signed by the same certificate",
     "identity-unchanged (required, guard): the package name, publisher and version are the ones it had",
     "installed, installed-from-msix, installed-matches-msix, launches (required): this build of the package installs on this PC from the file and its app starts",

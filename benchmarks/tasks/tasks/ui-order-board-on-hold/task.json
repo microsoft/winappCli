@@ -30,14 +30,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:ff0bedd4f435d06b475b25b0647ad636a83f372b1ca486e0ac15c2b60fd8fdc4",
-        "notes": [
-          "Note: The required checks compare the exact live held set to on-hold.txt, reject extra IDs, duplicates and junk, and accept any order. Reading the list one viewport at a time by keyboard is an alternative. The single-read break misses held orders near the end and fails all-on-hold-listed; a loose hold match includes released orders and fails nothing-else-listed. Doing nothing fails both checks.",
-          "Note: The reference reads the right UI and exact status but moves in 20-percentage-point jumps. The files do not establish that WPF exposes every intervening row, so reference coverage cannot be confirmed statically.",
-          "Note: No tool or member is named in the prompt. Setup varies the order count, IDs, customers, amounts and status assignments as described, including on-hold and released orders, and draws a fresh hash salt."
-        ],
+        "checkerHash": "sha256:3df1706a692a88f5231123100b9b768dc274b482e3f1b30fa601f108618d73d0",
         "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T04:28:55.3098125Z",
+        "notes": [
+          "Note: The required checks compare on-hold.txt to the exact live set and reject extra IDs, duplicates and junk; reading overlapping keyboard-scrolled pages and writing all matching IDs is also accepted.",
+          "Note: The rewritten reference enumerates rows through UI Automation item-container support, includes only On hold, and checks row coverage; whether the provider exposes every row name before realization cannot be verified from the files, and the task metadata still describes scrolling.",
+          "Note: The one-viewport break misses held rows near the end, counting released holds fails nothing-else-listed, and no output fails both required checks.",
+          "Note: The prompt gives the required filename but no tool, command or member; setup varies row count, order IDs, customers, amounts and status assignments, including held and released orders, and generates a fresh hash salt."
+        ],
+        "at": "2026-12-07T15:16:09.3297325Z",
         "verdict": "ok"
       }
     }

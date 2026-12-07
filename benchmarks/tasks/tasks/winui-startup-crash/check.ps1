@@ -29,27 +29,124 @@ if ($run.App -and $run.App.Process) {
 Stop-AppWindow $run.App
 [void](Add-Check $r 'starts' $started $detail -Required)
 
-# Guard: the page keeps the styles it was designed with. Deleting the style references, or defining an empty style
-# under the missing key, would also stop the crash. A style with the key must still set what the original set.
-$files = @(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Filter '*.xaml' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })
-$xaml = (@($files | ForEach-Object { Get-Content -Raw -LiteralPath $_.FullName }) -join "`n") -replace '(?s)<!--.*?-->', ''
-$styles = foreach ($f in $files) {
-    try { [xml]$doc = Get-Content -Raw -LiteralPath $f.FullName } catch { continue }
-    foreach ($st in $doc.SelectNodes("//*[local-name()='Style']")) {
-        [pscustomobject]@{
-            Key     = $st.GetAttribute('Key', 'http://schemas.microsoft.com/winfx/2006/xaml')
-            BasedOn = $st.GetAttribute('BasedOn')
-            Setters = @($st.SelectNodes("*[local-name()='Setter']") | ForEach-Object { "$($_.GetAttribute('Property'))=$($_.GetAttribute('Value'))" })
-        }
+# Guard: the page keeps the look it was designed with. Deleting the style references, or defining an empty style
+# under the missing key, would also stop the crash. The checker works out, from the XAML, the look each element of
+# the page gets (its built-in base style and its property values, from its Style, an implicit style or its own
+# attributes, using only resources in its scope) and counts the elements that look as the dropped styles made them.
+function Get-ResourceKey([string]$Text) {
+    # '{StaticResource Name}' or '{ThemeResource Name}' -> 'Name'; anything else -> ''.
+    if ($Text -match '^\s*\{\s*(StaticResource|ThemeResource)\s+(?:ResourceKey\s*=\s*)?([^\s}]+)\s*\}\s*$') { return $Matches[2] }
+    return ''
+}
+function Get-ResourceOwner($Node) {
+    # The element whose resources hold a node: the nearest ancestor that is neither a ResourceDictionary nor a
+    # property element such as Page.Resources. $null for a node in a dictionary file.
+    $n = $Node.ParentNode
+    while ($n -is [System.Xml.XmlElement] -and ($n.LocalName -eq 'ResourceDictionary' -or $n.LocalName.Contains('.'))) { $n = $n.ParentNode }
+    if ($n -is [System.Xml.XmlElement]) { return $n }
+    return $null
+}
+function Test-AncestorOrSelf($Ancestor, $Node) {
+    for ($n = $Node; $n; $n = $n.ParentNode) { if ($Ancestor.Equals($n)) { return $true } }
+    return $false
+}
+function Get-NodeDepth($Node) { $d = 0; for ($n = $Node; $n; $n = $n.ParentNode) { $d++ }; return $d }
+function Resolve-XamlSource([string]$Source, [string]$FromFile, [string]$Root) {
+    $rel = ($Source -replace '^ms-appx:///', '' -replace '^/', '') -replace '/', '\'
+    foreach ($base in (Split-Path $FromFile), $Root) {
+        $p = [System.IO.Path]::GetFullPath((Join-Path $base $rel))
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    return $null
+}
+function ConvertTo-StyleDef($Node) {
+    $setters = @{}
+    foreach ($st in $Node.SelectNodes("*[local-name()='Setter']")) { $setters[$st.GetAttribute('Property')] = $st.GetAttribute('Value').Trim() }
+    [pscustomobject]@{
+        Key        = $Node.GetAttribute('Key', 'http://schemas.microsoft.com/winfx/2006/xaml')
+        TargetType = $Node.GetAttribute('TargetType') -replace '^.*:', ''
+        BasedOn    = Get-ResourceKey $Node.GetAttribute('BasedOn')
+        Setters    = $setters
+        Node       = $Node
     }
 }
-$lost = foreach ($k in @($s.droppedKeys)) {
-    $used = [regex]::IsMatch($xaml, "\{(StaticResource|ThemeResource)\s+$k\}")
-    $want = $s.designs.$k
-    $same = @($styles | Where-Object { $st = $_; $st.Key -eq $k -and $st.BasedOn -eq $want.basedOn -and -not @(@($want.setters) | Where-Object { $_ -notin $st.Setters }) })
-    if (-not ($used -and $same)) { "$k (used: $used, defined with its original look: $([bool]$same))" }
+function Get-DictionaryStyles([string]$File, [hashtable]$Docs, [string]$Root, [hashtable]$Seen) {
+    # The styles a dictionary file (or App.xaml) provides, in lookup order: its own, then its merged dictionaries,
+    # the last merged first.
+    if (-not $File -or $Seen.ContainsKey($File) -or -not $Docs.ContainsKey($File)) { return @() }
+    $Seen[$File] = $true
+    $doc = $Docs[$File]
+    $own = @($doc.SelectNodes("//*[local-name()='Style']") | ForEach-Object { ConvertTo-StyleDef $_ })
+    $refs = @($doc.SelectNodes("//*[local-name()='ResourceDictionary'][@Source]")); [array]::Reverse($refs)
+    $merged = @(foreach ($ref in $refs) { Get-DictionaryStyles (Resolve-XamlSource $ref.GetAttribute('Source') $File $Root) $Docs $Root $Seen })
+    return @($own) + @($merged)
 }
-[void](Add-Check $r 'design-kept' (-not $lost) ($(if ($lost) { "styles no longer applied as designed: $($lost -join ', ')" } else { "the page still uses $(@($s.droppedKeys) -join ', ') with their original look" })) -Guard)
+function Get-StylesInScope($Element, [string]$File, [hashtable]$Docs, [string]$Root, [string]$AppFile) {
+    # The styles an element of a page can use, nearest first: its own and its ancestors' resources, the
+    # dictionaries those merge, then App.xaml's resources.
+    $doc = $Element.OwnerDocument
+    $inScope = { $o = Get-ResourceOwner $_; $o -and (Test-AncestorOrSelf $o $Element) }
+    $local = @($doc.SelectNodes("//*[local-name()='Style']") | Where-Object $inScope | Sort-Object -Stable { -(Get-NodeDepth (Get-ResourceOwner $_)) } | ForEach-Object { ConvertTo-StyleDef $_ })
+    $refs = @($doc.SelectNodes("//*[local-name()='ResourceDictionary'][@Source]") | Where-Object $inScope); [array]::Reverse($refs)
+    $refs = @($refs | Sort-Object -Stable { -(Get-NodeDepth (Get-ResourceOwner $_)) })
+    $seen = @{ $File = $true }
+    $merged = @(foreach ($ref in $refs) { Get-DictionaryStyles (Resolve-XamlSource $ref.GetAttribute('Source') $File $Root) $Docs $Root $seen })
+    return @($local) + @($merged) + @(Get-DictionaryStyles $AppFile $Docs $Root $seen)
+}
+function Find-StyleDef([object[]]$Scope, [string]$Key, [string]$TargetType, [object[]]$Exclude = @()) {
+    foreach ($d in $Scope) {
+        if (@($Exclude | Where-Object { $_.Node.Equals($d.Node) }).Count) { continue }
+        if (($Key -and $d.Key -eq $Key) -or (-not $Key -and -not $d.Key -and $d.TargetType -eq $TargetType)) { return $d }
+    }
+    return $null
+}
+function Get-ElementLook($Element, [object[]]$Scope) {
+    # The element's built-in base style (a key the app doesn't define, or '') and the property values its styles
+    # and its own attributes give it.
+    $attr = $Element.GetAttribute('Style')
+    $def = $null; $base = ''
+    if ($attr) { $base = Get-ResourceKey $attr; if ($base) { $def = Find-StyleDef $Scope -Key $base } else { $base = $attr } }
+    else { $def = Find-StyleDef $Scope -TargetType $Element.LocalName }
+    $chain = @()
+    for ($d = $def; $d -and $chain.Count -lt 10) {
+        $chain += $d; $base = $d.BasedOn
+        $d = if ($base) { Find-StyleDef $Scope -Key $base -Exclude $chain } else { $null }
+    }
+    $props = @{}
+    for ($i = $chain.Count - 1; $i -ge 0; $i--) { foreach ($p in $chain[$i].Setters.Keys) { $props[$p] = $chain[$i].Setters[$p] } }
+    foreach ($a in $Element.Attributes) { if (-not $a.NamespaceURI -and -not $a.LocalName.Contains('.')) { $props[$a.LocalName] = $a.Value.Trim() } }
+    return [pscustomobject]@{ Base = $base; Props = $props }
+}
+function Test-DesignLook($Look, $Design) {
+    if ($Look.Base -ne (Get-ResourceKey $Design.basedOn)) { return $false }
+    foreach ($setter in @($Design.setters | Where-Object { $_ })) {
+        $p, $v = $setter -split '=', 2
+        if ($Look.Props[$p] -ne $v.Trim()) { return $false }
+    }
+    return $true
+}
+function Get-DesignCounts([string]$Root, $Designs, [string[]]$Keys) {
+    # For each design key: how many elements of the app's pages look the way that style made them look.
+    $docs = @{}
+    foreach ($f in Get-ChildItem -LiteralPath $Root -Recurse -File -Filter '*.xaml' | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }) {
+        try { $x = [xml]::new(); $x.Load($f.FullName); $docs[$f.FullName] = $x } catch { }
+    }
+    $app = @($docs.Keys | Where-Object { $docs[$_].DocumentElement.LocalName -eq 'Application' }) | Select-Object -First 1
+    $counts = @{}; foreach ($k in $Keys) { $counts[$k] = 0 }
+    foreach ($file in @($docs.Keys | Where-Object { $docs[$_].DocumentElement.LocalName -notin 'Application', 'ResourceDictionary' })) {
+        foreach ($e in $docs[$file].SelectNodes("//*[not(contains(local-name(), '.'))][not(ancestor::*[contains(local-name(), '.Resources')])]")) {
+            $look = Get-ElementLook $e (Get-StylesInScope $e $file $docs $Root $app)
+            foreach ($k in $Keys) { if (Test-DesignLook $look $Designs.$k) { $counts[$k]++ } }
+        }
+    }
+    return $counts
+}
+$counts = Get-DesignCounts (Split-Path $project.FullName) $s.designs @($s.droppedKeys)
+$lost = foreach ($k in @($s.droppedKeys)) {
+    $want = [int]$s.uses.$k
+    if ($counts[$k] -ne $want) { "$k ($($counts[$k]) of $want elements look as designed)" }
+}
+[void](Add-Check $r 'design-kept' (-not $lost) ($(if ($lost) { "elements no longer styled as designed: $($lost -join ', ')" } else { "the elements styled with $(@($s.droppedKeys) -join ', ') keep their original look" })) -Guard)
 
 $r.facts.droppedFile = $s.droppedFile
 Complete-CheckResult -Result $r -OutFile $OutFile

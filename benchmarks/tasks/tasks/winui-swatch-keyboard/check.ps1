@@ -20,12 +20,15 @@ function Get-Swatch([object[]]$Elements, [string]$Color) {
     @($Elements | Where-Object { $_.Name -match "(?i)\b$Color\b" -and $_.ControlType -notin 'Text', 'Edit', 'Window', 'Document' -and $_.AutomationId -ne 'PreviewText' -and 'ExpandCollapse' -notin $_.Patterns } |
             Sort-Object { -not ('SelectionItem' -in $_.Patterns -or 'Toggle' -in $_.Patterns) }) | Select-Object -First 1
 }
+function Test-PickerOpener($e) {
+    # A dropdown, a combo box, or a keyboard-reachable button named for colors, swatches or a palette (it opens a flyout).
+    ('ExpandCollapse' -in $e.Patterns -and $e.ControlType -in 'Button', 'SplitButton', 'ComboBox', 'MenuItem') -or
+    ($e.ControlType -eq 'Button' -and $e.Name -match '(?i)colou?r|swatch|palette' -and 'Invoke' -in $e.Patterns -and $e.IsKeyboardFocusable)
+}
 function Open-Picker([int]$AppPid) {
     # A picker may show its colors only when opened from the keyboard: a dropdown, a combo box, or a color button
     # with a flyout. Open it the way assistive technology does.
-    $openers = @(Get-UiaElements -ProcessId $AppPid | Where-Object {
-            ('ExpandCollapse' -in $_.Patterns -and $_.ControlType -in 'Button', 'SplitButton', 'ComboBox', 'MenuItem') -or
-            ($_.ControlType -eq 'Button' -and $_.Name -match '(?i)colou?r|swatch' -and 'Invoke' -in $_.Patterns) })
+    $openers = @(Get-UiaElements -ProcessId $AppPid | Where-Object { Test-PickerOpener $_ })
     foreach ($o in $openers) {
         if ('ExpandCollapse' -in $o.Patterns) { [void](Invoke-UiaAction -Element $o -Action Expand) } else { [void](Invoke-UiaAction -Element $o -Action Invoke) }
         Start-Sleep -Milliseconds 800

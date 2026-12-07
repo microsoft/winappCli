@@ -22,12 +22,18 @@ function Get-ActionButton([int]$AppPid) {
     return $b
 }
 function Get-Id($e) { $e.Element.GetRuntimeId() -join '.' }
-function Open-Confirmation([int]$AppPid, [string[]]$Before) {
-    # Presses the reset button and returns the buttons that appear (new elements by identity, whatever their
-    # names): the confirmation's choices. A short pause lets the prompt show all of them.
+function Test-NewChoice($e, [hashtable]$Before) {
+    # A confirmation choice: a button that wasn't there before, or one whose label changed (an inline
+    # confirmation can turn the reset button itself into 'Confirm reset').
+    $id = Get-Id $e
+    $e.ControlType -eq 'Button' -and $e.Name -and 'Invoke' -in $e.Patterns -and (-not $Before.ContainsKey($id) -or $Before[$id] -ne $e.Name)
+}
+function Open-Confirmation([int]$AppPid, [hashtable]$Before) {
+    # Presses the reset button and returns the buttons that appear or change their label, whatever their
+    # names: the confirmation's choices. A short pause lets the prompt show all of them.
     $b = Get-ActionButton $AppPid
     if (-not ($b -and (Invoke-UiaAction -Element $b -Action Invoke))) { return @() }
-    $isNew = { $_.ControlType -eq 'Button' -and $_.Name -and 'Invoke' -in $_.Patterns -and (Get-Id $_) -notin $Before }
+    $isNew = { Test-NewChoice $_ $Before }
     $deadline = (Get-Date).AddSeconds(8)
     do {
         if (@(Get-UiaElements -ProcessId $AppPid | Where-Object $isNew)) {
@@ -46,7 +52,7 @@ if ($run.App -and $run.App.Process) {
     $appPid = $run.App.Process.Id
     [void](Find-UiaElement -ProcessId $appPid -AutomationId 'StreakText' -TimeoutSeconds 20)
     $start = Get-Streak $appPid
-    $before = @(Get-UiaElements -ProcessId $appPid | Where-Object ControlType -eq 'Button' | ForEach-Object { Get-Id $_ })
+    $before = @{}; foreach ($b in @(Get-UiaElements -ProcessId $appPid | Where-Object ControlType -eq 'Button')) { $before[(Get-Id $b)] = $b.Name }
     # Asking: choices appear, the streak is untouched while asking, the app keeps running, and Cancel keeps it.
     $choices = @(Open-Confirmation $appPid $before)
     $whileAsking = Get-Streak $appPid

@@ -34,16 +34,19 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "at": "2026-12-03T04:27:49.3333390Z",
-        "verdict": "flagged",
+        "checkerHash": "sha256:dcf939db8de6ed07f4cb6f6654346d79b3ba6061615701ee586bf35221152dfe",
         "reviewer": "gpt-6.2-sol",
         "notes": [
-          "FLAG: Fix the lost Add update by appending to the existing collection with Tasks.Add instead of keeping the due-date insertion order, and fix the other planted bugs. This is a natural collection-binding repair but puts tomorrow after later dates. The checker checks membership, not order, and reports pass.",
-          "Note: The checker rebuilds and starts, tests a meaningful Delete name and an original middle-row deletion, Add, completion count and survival, plus responsiveness and the Sync outbox. The prior always-delete-newest shortcut no longer passes.",
-          "Note: The reference awaits Sync, preserves sorted Add behavior, moves the summary update to the UI thread and names Delete. Replacing the sorted collection and raising property change also works. The break blocks Sync or suppresses the summary; no action leaves multiple planted checks broken.",
-          "Note: The prompt does not reveal the APIs or planted bugs. Setup varies three of four faults, the board name, four task titles, the recent count and the three-to-five-second delay."
+          "FLAG: Fix the missing Add update by appending to the existing collection with Tasks.Add and fix the other planted bugs; all required checks pass even though tomorrow now sorts after later due dates.",
+          "FLAG: Replace the blocking Sync handler with an awaited call and show Syncing 4 tasks before it, but forget to update the label after it finishes; the checker reports pass because the live UI, correct outbox and changed numeric label satisfy sync-stays-responsive.",
+          "FLAG: Fix the wrong-thread summary update and show 7-day summary: 5 completed on a run with five recent completions; completed-toggle-works rejects the correct count because it reads 7 as the result.",
+          "Note: The checker rebuilds and starts the app, tests the accessible Delete name and deletion of an original middle row, and exercises Add, the completion count and Sync; the nonplanted features are required guards.",
+          "Note: The reference fixes all four symptoms at their causes, and keeping the sorted replacement collection while raising PropertyChanged for Tasks would also pass; doing nothing leaves planted failures.",
+          "Note: The break either blocks the UI during Sync or suppresses the correct completion count; the Sync probes look for missing UI Automation replies and missing redraws, but their timing cannot be confirmed from the files alone.",
+          "Note: The prompt names no API or exact command; setup varies three of the four faults, the board name, four task titles, the recent count and the sync delay from three to five seconds."
         ],
-        "checkerHash": "sha256:a2763c51c0310d5fcade2a67e3d7ceef541c56eb5eca38818579b999ba45874d"
+        "at": "2026-12-07T15:16:09.0527217Z",
+        "verdict": "flagged"
       }
     }
   }

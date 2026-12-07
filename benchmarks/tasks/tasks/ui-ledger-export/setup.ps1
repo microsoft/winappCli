@@ -1,8 +1,8 @@
 # Builds and starts Fabrikam Ledger, a WPF app with a menu, a modal export dialog and the standard Save As
 # dialog. The invoices, which of them are unpaid, and the export's checksum line change on every launch, so
 # the right file can only come from driving the running app. The app logs each export (path, format,
-# options and the file's SHA-256) to C:\ProgramData\FabrikamLedger\events.jsonl for the checker.
-param([string]$Workspace)
+# options, the file's SHA-256 and which launch wrote it) to C:\ProgramData\FabrikamLedger\events.jsonl for the checker.
+param([string]$Workspace, [string]$StatePath = 'C:\bench-state\ui-ledger-export.json')
 $ErrorActionPreference = 'Stop'
 
 $program = @'
@@ -45,6 +45,8 @@ static class EventLog
 
 sealed class MainWindow : Window
 {
+    // Identifies this launch: each launch generates different invoices.
+    internal static readonly string Session = Guid.NewGuid().ToString("N");
     internal readonly List<Invoice> Invoices = new();
 
     public MainWindow()
@@ -93,7 +95,7 @@ sealed class MainWindow : Window
         AutomationProperties.SetName(grid, "Invoices");
         dock.Children.Add(grid);
         Content = dock;
-        EventLog.Write(new { evt = "start", invoices = Invoices.Count });
+        EventLog.Write(new { evt = "start", invoices = Invoices.Count, session = Session, pid = Environment.ProcessId });
     }
 }
 
@@ -163,7 +165,7 @@ sealed class ExportDialog : Window
             EventLog.Write(new
             {
                 evt = "export", path = save.FileName, format, includePaid = withPaid, rows = rows.Count,
-                unpaid = main.Invoices.Count(x => x.Status == "Unpaid"), sha256 = sha, at = DateTime.UtcNow.ToString("o"),
+                unpaid = main.Invoices.Count(x => x.Status == "Unpaid"), sha256 = sha, at = DateTime.UtcNow.ToString("o"), session = MainWindow.Session,
             });
             DialogResult = true;
         });
@@ -191,4 +193,10 @@ Start-Process (Join-Path $app 'FabrikamLedger.exe')
 $deadline = (Get-Date).AddSeconds(45)
 while (-not (Get-Process FabrikamLedger -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
 if (-not (Get-Process FabrikamLedger -ErrorAction SilentlyContinue)) { throw 'Fabrikam Ledger did not start' }
+# The launch the user has open: its invoices are the ones Accounting needs, so the export must come from it.
+$log = 'C:\ProgramData\FabrikamLedger\events.jsonl'
+$started = if (Test-Path -LiteralPath $log) { @(Get-Content -LiteralPath $log | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object evt -eq 'start') | Select-Object -First 1 } else { $null }
+if (-not $started) { throw 'Fabrikam Ledger did not log its start' }
+New-Item -ItemType Directory -Force -Path (Split-Path $StatePath) | Out-Null
+[ordered]@{ session = $started.session; pid = $started.pid } | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
 'Fabrikam Ledger is running'

@@ -43,9 +43,15 @@ $missing = @($s.commands | Where-Object { -not $found.ContainsKey($_.id) } | For
 # Each button's accessible name says what it does, and no two commands share a name. Every button that runs a
 # command must say so (a named copy elsewhere doesn't fix the toolbar). Hyphens and underscores count as
 # spaces, so 'Zoom-in' reads as 'zoom in'.
+function Test-CommandName([string]$Name, $Command) {
+    # A zoom button may name the level it zooms to, as its status text does ('Zoom to 125%').
+    $extra = @{ ZoomIn = 'zoom (to )?125(?!\d)'; ZoomOut = 'zoom (to )?75(?!\d)' }[[string]$Command.id]
+    $words = if ($extra) { "$($Command.words)|$extra" } else { $Command.words }
+    ($Name -replace '[-_]', ' ') -match "(?i)\b($words)"
+}
 $rows = foreach ($c in $s.commands) {
     $all = @($found[$c.id] | Where-Object { $null -ne $_ })
-    $ok = $all.Count -gt 0 -and @($all | Where-Object { ($_ -replace '[-_]', ' ') -notmatch "(?i)\b($($c.words))" }).Count -eq 0
+    $ok = $all.Count -gt 0 -and @($all | Where-Object { -not (Test-CommandName $_ $c) }).Count -eq 0
     [pscustomobject]@{ Id = $c.id; Name = ($all -join ' / '); Ok = $ok }
 }
 $names = @($s.commands | ForEach-Object { @($found[$_.id] | Where-Object { $_ }) | Select-Object -First 1 } | Where-Object { $_ })
