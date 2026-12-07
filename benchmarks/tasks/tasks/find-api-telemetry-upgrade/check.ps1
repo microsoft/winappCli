@@ -1,4 +1,55 @@
 param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\bench-state\find-api-telemetry-upgrade.json')
+
+function Get-TelemetryProbeHelper {
+    # C# for the probe: finds AppTelemetry.OrdersSynced (or OrdersSyncedAsync after an async upgrade) that still
+    # takes the count (int) and the elapsed time (TimeSpan), and calls it. Any other parameter must be one a caller
+    # may leave out (a default value, [Optional] or params); it gets that default. Names are fully qualified so
+    # the class compiles without usings.
+    return @'
+public static class BenchTelemetryProbe
+{
+    public static object[] Arguments(System.Reflection.MethodInfo method, int count, System.TimeSpan elapsed)
+    {
+        var parameters = method.GetParameters();
+        var args = new object[parameters.Length];
+        bool haveCount = false, haveElapsed = false;
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var p = parameters[i];
+            var t = p.ParameterType;
+            if (!haveCount && t == typeof(int)) { args[i] = count; haveCount = true; }
+            else if (!haveElapsed && t == typeof(System.TimeSpan)) { args[i] = elapsed; haveElapsed = true; }
+            else if (p.HasDefaultValue) args[i] = p.DefaultValue;
+            else if (System.Attribute.IsDefined(p, typeof(System.ParamArrayAttribute)) && t.IsArray) args[i] = System.Array.CreateInstance(t.GetElementType(), 0);
+            else if (p.IsOptional) args[i] = t == typeof(object) ? System.Type.Missing : (t.IsValueType ? System.Activator.CreateInstance(t) : null);
+            else return null;
+        }
+        return haveCount && haveElapsed ? args : null;
+    }
+
+    public static System.Reflection.MethodInfo Find(System.Type type)
+    {
+        System.Reflection.MethodInfo best = null;
+        foreach (var m in type.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+        {
+            if (m.Name != "OrdersSynced" && m.Name != "OrdersSyncedAsync") continue;
+            if (Arguments(m, 0, System.TimeSpan.Zero) == null) continue;
+            if (best == null || m.GetParameters().Length < best.GetParameters().Length) best = m;
+        }
+        return best;
+    }
+
+    public static async System.Threading.Tasks.Task Run(System.Type type, int count, System.TimeSpan elapsed)
+    {
+        var method = Find(type) ?? throw new System.MissingMethodException("no public static OrdersSynced or OrdersSyncedAsync that takes an int count and a TimeSpan elapsed time, with every other parameter optional");
+        var result = method.Invoke(null, Arguments(method, count, elapsed));
+        var pending = result as System.Threading.Tasks.Task
+            ?? result?.GetType().GetMethod("AsTask", System.Type.EmptyTypes)?.Invoke(result, null) as System.Threading.Tasks.Task;
+        if (pending != null) await pending;
+    }
+}
+'@
+}
 $r = New-CheckResult -Task 'find-api-telemetry-upgrade'
 $s = Read-TaskState $StatePath
 
@@ -73,20 +124,17 @@ if ($build.Ok) {
 </Project>
 "@
         # Reflection only in the probe: the method may have stayed void or become async (and maybe gained the
-        # Async suffix) in the upgrade.
-        Set-Content -LiteralPath (Join-Path $probeDir 'Probe.cs') -Encoding utf8NoBOM -Value @'
-var type = System.Type.GetType("OrderSync.AppTelemetry, OrderSync", true);
-var method = type.GetMethod("OrdersSynced") ?? type.GetMethod("OrdersSyncedAsync");
-var result = method.Invoke(null, new object[] { 5, System.TimeSpan.FromMilliseconds(4321) });
-if (result is System.Threading.Tasks.Task pending) await pending;
-'@
+        # Async suffix or optional parameters such as a CancellationToken) in the upgrade.
+        Set-Content -LiteralPath (Join-Path $probeDir 'Probe.cs') -Encoding utf8NoBOM -Value (
+            "await BenchTelemetryProbe.Run(System.Type.GetType(`"OrderSync.AppTelemetry, OrderSync`", true), 5, System.TimeSpan.FromMilliseconds(4321));`n" + (Get-TelemetryProbeHelper))
         $probeBuild = Invoke-DotnetBuild (Join-Path $probeDir 'BenchProbe.csproj')
         if ($probeBuild.Ok) {
             $env:CONTOSO_TELEMETRY_OUTBOX = $probeOutbox
-            try { $null = & dotnet run --project (Join-Path $probeDir 'BenchProbe.csproj') --no-build 2>&1 | Out-String } finally { Remove-Item Env:\CONTOSO_TELEMETRY_OUTBOX -ErrorAction SilentlyContinue }
+            try { $probeOut = & dotnet run --project (Join-Path $probeDir 'BenchProbe.csproj') --no-build 2>&1 | Out-String } finally { Remove-Item Env:\CONTOSO_TELEMETRY_OUTBOX -ErrorAction SilentlyContinue }
             $line = if (Test-Path -LiteralPath $probeOutbox) { @(Get-Content -LiteralPath $probeOutbox | ForEach-Object { try { $_ | ConvertFrom-Json } catch { } } | Where-Object { $_.kind -eq 'event' -and $_.name -eq 'orders_synced' -and $_.sig -eq $s.nonce }) | Select-Object -First 1 } else { $null }
             $probeProps = if ($line) { $line.properties } else { $null }
-            $probeDetail = if ($line) { "OrdersSynced(5, 4321 ms) sent $($probeProps | ConvertTo-Json -Compress)" } else { 'OrdersSynced(5, 4321 ms) sent no orders_synced event' }
+            $probeError = @($probeOut -split "`r?`n" | Where-Object { $_ -match 'Exception' }) | Select-Object -First 1
+            $probeDetail = if ($line) { "OrdersSynced(5, 4321 ms) sent $($probeProps | ConvertTo-Json -Compress)" } else { "OrdersSynced(5, 4321 ms) sent no orders_synced event$(if ($probeError) { ": $($probeError.Trim())" })" }
         }
         else { $probeDetail = "probe calling OrdersSynced did not build: $($probeBuild.Detail)" }
     }

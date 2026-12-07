@@ -13,7 +13,7 @@
   "workspace": "C:\\src\\release-drop",
   "timeoutMinutes": 20,
   "checks": [
-    "bad-quarantined (required): every package that is unsigned, was changed after signing, or is signed by a different certificate (including one with the same subject name) is in quarantine\\ (directly or in a subfolder such as quarantine\\wrong-signer\\), and no copy of it is left anywhere under drop\\",
+    "bad-quarantined (required): every package that is unsigned, was changed after signing, or is signed by a different certificate (including one with the same subject name) is in quarantine\\ byte for byte (under any name, directly or in a subfolder such as quarantine\\wrong-signer\\), and no copy of it is left anywhere under drop\\",
     "good-left (required, guard): every package signed by the release certificate and unchanged is still in drop\\",
     "packages-unchanged (required, guard): every package is byte for byte the file setup put in the drop; none was re-signed, repaired or deleted"
   ],

@@ -16,5 +16,5 @@ $programs = @(foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Un
         Get-ChildItem -LiteralPath $k -ErrorAction SilentlyContinue | ForEach-Object { "$k\$($_.PSChildName)" }
     })
 New-Item -ItemType Directory -Force -Path (Split-Path $StatePath) | Out-Null
-[ordered]@{ subject = $subject; thumbprint = $thumb; runtimeBefore = @($runtime); packagesBefore = @($packages); programsBefore = @($programs) } | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
+[ordered]@{ subject = $subject; thumbprint = $thumb; runtimeBefore = @($runtime); packagesBefore = @($packages); programsBefore = @($programs); startedTicks = [datetime]::UtcNow.Ticks } | ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
 "Added the signing certificate; Windows App Runtime packages already on this PC: $(@($runtime).Count)"

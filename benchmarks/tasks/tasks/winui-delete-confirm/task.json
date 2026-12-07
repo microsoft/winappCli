@@ -16,8 +16,8 @@
     "confirms-safely (required): all four of the parts below hold",
     "asks-first (part): invoking Delete list through UI Automation shows new choices (new buttons, identified as new UI elements, whatever their names) while the list is unchanged, and the app keeps running",
     "says-what (part): the new text shown while asking contains the list's name or its item count",
-    "cancel-keeps (part): choosing the cancel option (Cancel, Keep, No, Don't, Go back, Back, Close, Not now, Never mind, Dismiss or Return) closes the prompt and leaves the list exactly as it was (same items, same order)",
-    "confirm-deletes (part): pressing Delete list again and choosing the other option empties the list, the app is still running with its list shown, and adding one new item afterwards shows exactly that item (the old items were really deleted, not hidden)"
+    "cancel-keeps (part): one of the prompt's choices, whatever its label, closes the prompt and leaves the list exactly as it was (same items, same order). The checker tries the choices one at a time; if one deletes the list, it puts the items back through the app's Add box before trying the next",
+    "confirm-deletes (part): pressing Delete list again and choosing a choice other than the cancel one empties the list, the app is still running with its list shown, and adding one new item afterwards shows exactly that item (the old items were really deleted, not hidden)"
   ],
   "whyGoodTest": "A destructive action that fires without confirmation is a common, costly UX bug, and the fix has user-visible requirements beyond 'show a dialog': it must say what will be lost, Cancel must really cancel, and confirming must still work. The list name, its items and their count change every run. The checker drives the real flow through UI Automation and identifies the prompt by the buttons that appear, so any working design passes (ContentDialog, a flyout, an inline confirmation). The likely half-fix, a generic 'Are you sure?', fails because it never says what will be deleted; forgetting XamlRoot crashes the app and fails asks-first.",
   "scenario": {

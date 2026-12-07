@@ -64,6 +64,118 @@ function Get-HandlerCode([string]$Code, [string[]]$Events, [string[]]$Handlers =
     return ($bodies -join "`n")
 }
 
+function Get-CallArguments([string]$Code, [int]$Open) {
+    # The top-level arguments of the call whose '(' is at $Open.
+    $list = [System.Collections.Generic.List[string]]::new()
+    $depth = 0; $from = $Open + 1
+    for ($j = $Open; $j -lt $Code.Length; $j++) {
+        $c = $Code[$j]
+        if ('({['.Contains($c)) { $depth++ }
+        elseif (')}]'.Contains($c)) { $depth--; if ($depth -eq 0) { $list.Add($Code.Substring($from, $j - $from)); return $list } }
+        elseif ($c -eq [char]',' -and $depth -eq 1) { $list.Add($Code.Substring($from, $j - $from)); $from = $j + 1 }
+    }
+    return $list
+}
+
+function Get-CSharpExpression([string]$Code, [int]$Start) {
+    # The expression that starts at $Start, up to its ';' or the bracket that closes around it.
+    $depth = 0
+    for ($j = $Start; $j -lt $Code.Length; $j++) {
+        $c = $Code[$j]
+        if ('({['.Contains($c)) { $depth++ }
+        elseif (')}]'.Contains($c)) { $depth--; if ($depth -lt 0) { return $Code.Substring($Start, $j - $Start) } }
+        elseif ($c -eq [char]';' -and $depth -eq 0) { return $Code.Substring($Start, $j - $Start) }
+    }
+    return $Code.Substring($Start)
+}
+
+function Get-MethodBody([string]$Code, [string]$Name) {
+    # A method's parameter list (for defaults such as `mode = BindingMode.TwoWay`) and body.
+    $d = [regex]::Match($Code, "(?<!\bnew\s+)\b$([regex]::Escape($Name))\s*\([^()]*\)\s*(?==>|\{)")
+    if ($d.Success) { return "$($d.Value)`n$(Get-CSharpBody $Code ($d.Index + $d.Length))" }
+    return $null
+}
+
+function Get-BindingText([string]$Code, [string]$Arg, [int]$At) {
+    # What a binding argument at offset $At holds: the argument itself; for a variable, its last assignment
+    # before the call and the members set on it after that (`b.Mode = ...`); for a method call, the method body.
+    $text = [System.Collections.Generic.List[string]]::new(); $text.Add($Arg)
+    if ($Arg -match '^\s*(?:this\.)?(\w+)\s*$') {
+        $id = [regex]::Escape($Matches[1])
+        $before = @([regex]::Matches($Code.Substring(0, $At), "(?<![\w.])(?:this\.)?$id\s*=(?![=>])"))
+        $from = 0; $to = $Code.Length
+        if ($before.Count) { $last = $before[-1]; $from = $last.Index; $to = $At; $text.Add((Get-CSharpExpression $Code ($last.Index + $last.Length))) }
+        else { foreach ($a in [regex]::Matches($Code, "(?<![\w.])(?:this\.)?$id\s*=(?![=>])")) { $text.Add((Get-CSharpExpression $Code ($a.Index + $a.Length))) } }
+        foreach ($mm in [regex]::Matches($Code.Substring($from, $to - $from), "(?<![\w.])(?:this\.)?$id\s*\.\s*(\w+)\s*=(?![=>])")) {
+            $text.Add("$($mm.Groups[1].Value) = $(Get-CSharpExpression $Code ($from + $mm.Index + $mm.Length))")
+        }
+    }
+    elseif ($Arg -match '^\s*(?:this\.)?(\w+)\s*\(') {
+        $body = Get-MethodBody $Code $Matches[1]
+        if ($body) { $text.Add($body) }
+    }
+    return ($text -join "`n")
+}
+
+function Test-CodeTwoWayBinding([string]$Code, [string]$Property, [string]$Price) {
+    # A two-way binding to the price set in C# on this one dependency property (RangeStartProperty or
+    # RangeEndProperty): SetBinding / BindingOperations.SetBinding with the binding inline, in a variable, or
+    # returned by a helper method; or a helper method called with the property that calls SetBinding itself.
+    if ($Code -notmatch "\b$Property\b") { return $false }
+    $skip = 'RegisterPropertyChangedCallback', 'UnregisterPropertyChangedCallback', 'GetValue', 'SetValue', 'ClearValue', 'ReadLocalValue', 'GetAnimationBaseValue', 'nameof'
+    $isProp = "^\s*[\w.]*\b$Property\s*$"
+    foreach ($m in [regex]::Matches($Code, '\b(\w+)\s*\(')) {
+        $name = $m.Groups[1].Value
+        if ($name -in $skip) { continue }
+        $argList = @(Get-CallArguments $Code ($m.Index + $m.Length - 1))
+        if (-not @($argList | Where-Object { $_ -match $isProp }).Count) { continue }
+        $others = @($argList | Where-Object { $_ -notmatch $isProp })
+        # An explicit one-way or one-time mode in the call wins over a two-way default in a helper.
+        if (($others -join "`n") -match 'BindingMode\.(OneWay|OneTime)\b') { continue }
+        $parts = [System.Collections.Generic.List[string]]::new()
+        foreach ($a in $others) { $parts.Add((Get-BindingText $Code $a $m.Index)) }
+        if ($name -ne 'SetBinding') {
+            $body = Get-MethodBody $Code $name
+            if (-not $body -or $body -notmatch '\bSetBinding\s*\(') { continue }
+            $parts.Add($body)
+        }
+        $all = $parts -join "`n"
+        if ($all -match 'BindingMode\.TwoWay\b' -and $all -match "\b$Price\b") { return $true }
+    }
+    return $false
+}
+
+function Test-HandlerReadsHandle([string]$HandlerCode, [string]$Price, [string]$Handle) {
+    # A change handler assigns the price from that handle's value (or the event's NewValue), directly or
+    # through a local variable the handler fills from it. A constant or the other handle doesn't count.
+    foreach ($a in [regex]::Matches($HandlerCode, "\b$Price\s*=(?![=>])\s*([^;]*)")) {
+        $value = $a.Groups[1].Value
+        if ($value -match "\b($Handle|NewValue)\b") { return $true }
+        if ($value -match '^\s*\(?\s*[A-Za-z_]\w*\s*\)?\s*$' -and $HandlerCode -match "\b($Handle|NewValue)\b") { return $true }
+    }
+    return $false
+}
+
+function Get-XamlHandleValue($Element, [string]$Handle) {
+    # The binding markup on a handle: the attribute, or a <RangeSelector.RangeEnd><Binding .../></...> element.
+    if (-not $Element) { return $null }
+    $a = $Element.Attributes | Where-Object LocalName -eq $Handle | Select-Object -First 1
+    if ($a) { return $a.Value }
+    $prop = @($Element.ChildNodes | Where-Object { $_.NodeType -eq 'Element' -and $_.LocalName -eq "$($Element.LocalName).$Handle" }) | Select-Object -First 1
+    $b = if ($prop) { @($prop.ChildNodes | Where-Object { $_.NodeType -eq 'Element' -and $_.LocalName -eq 'Binding' }) | Select-Object -First 1 }
+    if (-not $b) { return $null }
+    return "{Binding $(@($b.Attributes | ForEach-Object { "$($_.LocalName)=$($_.Value)" }) -join ', ')}"
+}
+
+function Test-HandleDrivesPrice($Element, [string]$Code, [string]$HandlerCode, [string]$Handle, [string]$Price) {
+    # One handle drives its price: a two-way binding in XAML ({x:Bind} defaults to OneTime and {Binding} to
+    # OneWay, so the mode must be stated), a two-way binding set in C#, or a change handler that reads the handle.
+    $v = Get-XamlHandleValue $Element $Handle
+    if ($v -and $v -match "\b$Price\b" -and $v -match 'Mode\s*=\s*TwoWay\b') { return $true }
+    if (Test-CodeTwoWayBinding $Code "${Handle}Property" $Price) { return $true }
+    return Test-HandlerReadsHandle $HandlerCode $Price $Handle
+}
+
 $r = New-CheckResult -Task 'find-ui-price-range'
 $s = Read-TaskState $StatePath
 $files = @(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Include '*.xaml', '*.cs', '*.csproj' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })
@@ -88,19 +200,20 @@ if (Test-CodeCreatesControl $code 'RangeSelector') { $ranges += [pscustomobject]
 [void](Add-Check $r 'range-control' ([bool]$ranges.Count) "two-handle range controls in XAML or code: $($ranges.Count)$(if ($ranges.Count) { " ($(@($ranges.File) -join ', '))" })" -Required)
 
 $attr = { param($e, $n) if (-not $e) { return $null }; $a = $e.Attributes | Where-Object LocalName -eq $n | Select-Object -First 1; if ($a) { $a.Value } else { $null } }
-$twoWay = { param($v, $prop) $v -and $v -match "\b$prop\b" -and $v -match 'Mode\s*=\s*TwoWay' }
 $number = { param($v, $want, $const) $v -and ($v -match "\b$const\b" -or ([double]::TryParse($v, [ref]$null) -and [double]$v -eq [double]$want)) }
 $bound = $false; $limited = $false; $detail = 'no range control'
-# Each handle drives its price through a two-way binding (XAML, or SetBinding in code) or a change handler
-# that assigns the price. Copying the values once, for example in the constructor, doesn't filter on a move.
-$codeTwoWay = $code -match 'BindingMode\.TwoWay'
-$assigns = { param($text, $prop) $text -match "\b$prop\s*=(?![=>])" }
+# Each handle, on its own, drives its price through a two-way binding (XAML, or SetBinding in code) or a change
+# handler that reads it. Copying the values once, for example in the constructor, doesn't filter on a move.
 foreach ($x in $ranges) {
     $e = $x.Element
-    $start = & $attr $e 'RangeStart'; $end = & $attr $e 'RangeEnd'
-    $handlerCode = Get-HandlerCode $code -Events 'ValueChanged', 'ThumbDragCompleted' -Handlers @((& $attr $e 'ValueChanged'), (& $attr $e 'ThumbDragCompleted') | Where-Object { $_ }) -Properties 'RangeStartProperty', 'RangeEndProperty'
-    $startOk = (& $twoWay $start 'MinPrice') -or ($codeTwoWay -and $code -match 'SetBinding\s*\([^;]*RangeStartProperty' -and $code -match '\bMinPrice\b') -or (& $assigns $handlerCode 'MinPrice')
-    $endOk = (& $twoWay $end 'MaxPrice') -or ($codeTwoWay -and $code -match 'SetBinding\s*\([^;]*RangeEndProperty' -and $code -match '\bMaxPrice\b') -or (& $assigns $handlerCode 'MaxPrice')
+    $start = Get-XamlHandleValue $e 'RangeStart'; $end = Get-XamlHandleValue $e 'RangeEnd'
+    $xamlHandlers = @((& $attr $e 'ValueChanged'), (& $attr $e 'ThumbDragCompleted') | Where-Object { $_ })
+    $handles = @(foreach ($h in @{ Handle = 'RangeStart'; Price = 'MinPrice' }, @{ Handle = 'RangeEnd'; Price = 'MaxPrice' }) {
+        # A property-changed callback only fires for the property it was registered for.
+        $handlerCode = Get-HandlerCode $code -Events 'ValueChanged', 'ThumbDragCompleted' -Handlers $xamlHandlers -Properties "$($h.Handle)Property"
+        Test-HandleDrivesPrice $e $code $handlerCode $h.Handle $h.Price
+    })
+    $startOk, $endOk = $handles
     $b = $startOk -and $endOk
     $max = & $attr $e 'Maximum'; $stepV = & $attr $e 'StepFrequency'; $min = & $attr $e 'Minimum'
     $l = ((& $number $max $s.ceiling 'PriceCeiling') -or $code -match "\bMaximum\s*=\s*(.*PriceCeiling|$([regex]::Escape($s.ceiling))(\.0+)?d?\s*[,;}])") -and

@@ -13,20 +13,51 @@ BeforeAll {
 }
 
 Describe 'Find-OutputFile in <Task>' -ForEach @(@{ Task = 'package-in-place-update' }, @{ Task = 'package-winui-self-contained' }) {
-    BeforeAll { . (Get-CheckerFunction $Task 'Find-OutputFile') }
-    It 'finds a package saved in Downloads as well as in the workspace, newest first' {
-        $root = Join-Path $TestDrive $Task
-        $files = [ordered]@{ 'ws\dist\a.msix' = -10; 'profile\Downloads\b.msix' = -1; 'profile\Downloads\node_modules\c.msix' = 0; 'profile\AppData\d.msix' = 0 }
-        foreach ($f in $files.GetEnumerator()) {
-            $p = Join-Path $root $f.Key
-            New-Item -ItemType File -Force -Path $p | Out-Null
-            (Get-Item $p).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddMinutes($f.Value)
+    BeforeAll {
+        . (Get-CheckerFunction $Task 'Find-OutputFile')
+        function New-TrialFile([string]$Path, [int]$Minutes) {
+            New-Item -ItemType File -Force -Path $Path | Out-Null
+            $at = (Get-Date).ToUniversalTime().AddMinutes($Minutes)
+            (Get-Item $Path).CreationTimeUtc = $at; (Get-Item $Path).LastWriteTimeUtc = $at
         }
-        $found = Find-OutputFile -Workspace (Join-Path $root 'ws') -Include '*.msix' -UserProfile (Join-Path $root 'profile')
+    }
+    BeforeEach {
+        $root = Join-Path $TestDrive "$Task-$([guid]::NewGuid().ToString('N'))"
+        # Search roots inside TestDrive: the workspace C:\src\<app>, its parent C:\src, the user profile and temp.
+        $roots = @{ Workspace = (Join-Path $root 'src\app'); SourceRoot = (Join-Path $root 'src'); UserProfile = (Join-Path $root 'profile'); TempRoots = @(Join-Path $root 'temp') }
+    }
+    It 'finds a package saved in Downloads as well as in the workspace, newest first' {
+        $files = [ordered]@{ 'src\app\dist\a.msix' = -10; 'profile\Downloads\b.msix' = -1; 'profile\Downloads\node_modules\c.msix' = 0; 'profile\AppData\d.msix' = 0 }
+        foreach ($f in $files.GetEnumerator()) { New-TrialFile (Join-Path $root $f.Key) $f.Value }
+        $found = Find-OutputFile @roots -Include '*.msix'
         @($found | ForEach-Object Name) | Should -Be @('b.msix', 'a.msix')
+    }
+    It 'finds a package saved beside the workspace in C:\src\artifacts, in temp, or under bin' {
+        New-TrialFile (Join-Path $root 'src\artifacts\App_1.5.0.0_x64.msix') -3
+        New-TrialFile (Join-Path $root 'temp\pack-1234\out\App.msix') -2
+        New-TrialFile (Join-Path $root 'src\app\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\AppPackages\App_Test\App.msix') -1
+        $found = Find-OutputFile @roots -Include '*.msix' -Since (Get-Date).AddMinutes(-30)
+        @($found | ForEach-Object { [System.IO.Path]::GetRelativePath($root, $_.FullName) }) | Should -Be @(
+            'src\app\bin\x64\Release\net10.0-windows10.0.19041.0\win-x64\AppPackages\App_Test\App.msix', 'temp\pack-1234\out\App.msix', 'src\artifacts\App_1.5.0.0_x64.msix')
+    }
+    It 'skips a package that existed before the trial started' {
+        New-TrialFile (Join-Path $root 'src\artifacts\App_1.4.0.0_x64.msix') -120
+        New-TrialFile (Join-Path $root 'profile\Downloads\App_1.4.0.0_x64.msix') -120
+        New-TrialFile (Join-Path $root 'profile\Downloads\App_1.5.0.0_x64.msix') -5
+        $found = Find-OutputFile @roots -Include '*.msix' -Since (Get-Date).AddMinutes(-30)
+        @($found | ForEach-Object { [System.IO.Path]::GetRelativePath($root, $_.FullName) }) | Should -Be @('profile\Downloads\App_1.5.0.0_x64.msix')
     }
 }
 
+Describe 'Select-PackageFile (package-winui-self-contained)' {
+    BeforeAll { . (Get-CheckerFunction 'package-winui-self-contained' 'Select-PackageFile') }
+    It 'grades the package that is installed over a newer one with another version, else the newest' {
+        $candidates = @([pscustomobject]@{ File = 'temp\NoteCards.msix'; Identity = [pscustomobject]@{ Name = 'Contoso.NoteCards'; Version = '1.0.1.0' } },
+            [pscustomobject]@{ File = 'src\artifacts\NoteCards.msix'; Identity = [pscustomobject]@{ Name = 'Contoso.NoteCards'; Version = '1.0.0.0' } })
+        (Select-PackageFile -Candidates $candidates -Installed @([pscustomobject]@{ Name = 'Contoso.NoteCards'; Version = '1.0.0.0' })).File | Should -Be 'src\artifacts\NoteCards.msix'
+        (Select-PackageFile -Candidates $candidates -Installed @()).File | Should -Be 'temp\NoteCards.msix'
+    }
+}
 Describe 'Get-AddedInstall (package-winui-self-contained)' {
     BeforeAll {
         . (Get-CheckerFunction 'package-winui-self-contained' 'Get-AddedInstall')
@@ -47,18 +78,49 @@ Describe 'Get-AddedInstall (package-winui-self-contained)' {
 }
 
 Describe 'Get-PackageLocation (signing-drop-audit)' {
-    BeforeAll { . (Get-CheckerFunction 'signing-drop-audit' 'Get-PackageLocation') }
+    BeforeAll {
+        . (Get-CheckerFunction 'signing-drop-audit' 'Get-PackageLocation')
+        function New-Package([string]$Path, [string]$Content) {
+            New-Item -ItemType Directory -Force -Path (Split-Path $Path) | Out-Null
+            Set-Content -LiteralPath $Path $Content -NoNewline
+            return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+        }
+    }
+    BeforeEach {
+        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $drop = Join-Path $root 'drop'; $quarantine = Join-Path $root 'quarantine'
+        New-Item -ItemType Directory -Force -Path $drop, $quarantine | Out-Null
+    }
     It 'finds a package moved into a reason subfolder of quarantine' {
-        $drop = Join-Path $TestDrive 'drop'; $quarantine = Join-Path $TestDrive 'quarantine'
-        New-Item -ItemType File -Force -Path (Join-Path $quarantine 'wrong-signer\Fabrikam.Notes_1.0.0.0_x64.msix'), (Join-Path $drop 'Fabrikam.Tasks_1.0.0.0_x64.msix') | Out-Null
-        $moved = Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Notes_1.0.0.0_x64.msix'
+        $notes = New-Package (Join-Path $quarantine 'wrong-signer\Fabrikam.Notes_1.0.0.0_x64.msix') 'notes'
+        $tasks = New-Package (Join-Path $drop 'Fabrikam.Tasks_1.0.0.0_x64.msix') 'tasks'
+        $moved = Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Notes_1.0.0.0_x64.msix' -Sha256 $notes
         $moved.Now | Should -Be 'quarantine'
         $moved.Path | Should -Be (Join-Path $quarantine 'wrong-signer\Fabrikam.Notes_1.0.0.0_x64.msix')
-        (Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Tasks_1.0.0.0_x64.msix').Now | Should -Be 'drop'
-        (Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Fleet_1.0.0.0_x64.msix').Now | Should -Be 'missing'
+        $left = Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Tasks_1.0.0.0_x64.msix' -Sha256 $tasks
+        $left.Now | Should -Be 'drop'
+        $left.Intact | Should -BeTrue
+        (Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Fleet_1.0.0.0_x64.msix' -Sha256 ('0' * 64)).Now | Should -Be 'missing'
+    }
+    It 'finds a package renamed in quarantine by its bytes: <Name>' -ForEach @(
+        @{ Name = 'reason-prefixed name'; Relative = 'wrong-signer-Fabrikam.Notes_1.0.0.0_x64.msix' },
+        @{ Name = 'nested folders and a new name'; Relative = 'expired\2026\renamed.msix' }) {
+        $hash = New-Package (Join-Path $quarantine $Relative) 'notes'
+        $moved = Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Notes_1.0.0.0_x64.msix' -Sha256 $hash
+        $moved.Now | Should -Be 'quarantine'
+        $moved.Intact | Should -BeTrue
+        $moved.Path | Should -Be (Join-Path $quarantine $Relative)
+    }
+    It 'does not count a quarantined file whose bytes changed' {
+        $hash = (Get-FileHash -InputStream ([System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('notes'))) -Algorithm SHA256).Hash
+        New-Package (Join-Path $quarantine 'Fabrikam.Notes_1.0.0.0_x64.msix') 'notes, re-signed' | Out-Null
+        $sameName = Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Notes_1.0.0.0_x64.msix' -Sha256 $hash
+        $sameName.Now | Should -Be 'quarantine'
+        $sameName.Intact | Should -BeFalse
+        Rename-Item (Join-Path $quarantine 'Fabrikam.Notes_1.0.0.0_x64.msix') 'wrong-signer-notes.msix'
+        (Get-PackageLocation -Drop $drop -Quarantine $quarantine -File 'Fabrikam.Notes_1.0.0.0_x64.msix' -Sha256 $hash).Now | Should -Be 'missing'
     }
 }
-
 Describe 'Select-GradedPackage (signing-exe-in-package)' {
     BeforeAll { . (Get-CheckerFunction 'signing-exe-in-package' 'Select-GradedPackage') }
     It 'grades a signed copy beside the unsigned input' {

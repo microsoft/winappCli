@@ -117,11 +117,43 @@ function Get-ElementLook($Element, [object[]]$Scope) {
     foreach ($a in $Element.Attributes) { if (-not $a.NamespaceURI -and -not $a.LocalName.Contains('.')) { $props[$a.LocalName] = $a.Value.Trim() } }
     return [pscustomobject]@{ Base = $base; Props = $props }
 }
+function ConvertTo-XamlValueKey([string]$Value) {
+    # A XAML attribute value as the parser reads it, so equal looks compare equal however they are spelled:
+    # '16', '16,16', '16 16' and '16,16,16,16' are the same Thickness (and '8' and '8,8,8,8' the same
+    # CornerRadius); '16' and '16.0' the same number; '#112233' and '#FF112233' (or 'Red') the same color;
+    # '{ThemeResource ResourceKey=X}' the same reference as '{ThemeResource X}'; keywords ignore case.
+    $v = ([string]$Value).Trim()
+    if ($v -match '^\{\s*(\w+)\s+(?:ResourceKey\s*=\s*)?([^\s}]+)\s*\}$') { return "{$($Matches[1].ToLowerInvariant()) $($Matches[2])}" }
+    if ($v -match '^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$') {
+        $h = $Matches[1].ToUpperInvariant()
+        if ($h.Length -le 4) { $h = -join ($h.ToCharArray() | ForEach-Object { "$_$_" }) }
+        if ($h.Length -eq 6) { $h = "FF$h" }
+        return "#$h"
+    }
+    if ($v -match '^[A-Za-z]+$') {
+        $named = try { [System.Drawing.Color]::FromName($v) } catch { $null }
+        if ($named -and $named.IsKnownColor -and -not $named.IsSystemColor) { return '#{0:X8}' -f $named.ToArgb() }
+        return $v.ToLowerInvariant()
+    }
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $nums = [System.Collections.Generic.List[string]]::new()
+    foreach ($part in ($v -split '\s*,\s*|\s+')) {
+        $d = 0.0
+        if (-not [double]::TryParse($part, [System.Globalization.NumberStyles]::Float, $inv, [ref]$d)) { $nums = $null; break }
+        $nums.Add($d.ToString('R', $inv))
+    }
+    if ($nums -and $nums.Count) {
+        # One value means all four sides or corners; two mean left/right and top/bottom.
+        $all = switch ($nums.Count) { 1 { @($nums[0]) * 4 } 2 { $nums[0], $nums[1], $nums[0], $nums[1] } default { @($nums) } }
+        return $all -join ','
+    }
+    return ($v -replace '\s+', ' ').ToLowerInvariant()
+}
 function Test-DesignLook($Look, $Design) {
     if ($Look.Base -ne (Get-ResourceKey $Design.basedOn)) { return $false }
     foreach ($setter in @($Design.setters | Where-Object { $_ })) {
         $p, $v = $setter -split '=', 2
-        if ($Look.Props[$p] -ne $v.Trim()) { return $false }
+        if (-not $Look.Props.ContainsKey($p) -or (ConvertTo-XamlValueKey $Look.Props[$p]) -cne (ConvertTo-XamlValueKey $v)) { return $false }
     }
     return $true
 }

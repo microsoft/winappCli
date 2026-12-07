@@ -13,6 +13,26 @@ function Resolve-TitleBarTargets([string]$Code) {
     return @($targets)
 }
 
+function Test-SubscribesTextChanged([string]$Code, [string]$BoxName) {
+    # C# attaches a TextChanged handler to the XAML element named $BoxName: on the name itself, on
+    # FindName("$BoxName"), or on a field, property or local variable that holds it (`_box = SearchBox;`,
+    # `var box = (AutoSuggestBox)FindName("SearchBox");`), followed through chains of such assignments.
+    if (-not $BoxName) { return $false }
+    $find = "(?:[\w.]+\.)?FindName\s*\(\s*(?:""$([regex]::Escape($BoxName))""|nameof\s*\(\s*$([regex]::Escape($BoxName))\s*\))\s*\)"
+    $holders = [System.Collections.Generic.List[string]]::new(); $holders.Add($BoxName)
+    for ($i = 0; $i -lt $holders.Count -and $i -lt 20; $i++) {
+        $source = if ($i -eq 0) { "(?:(?:this\.)?$([regex]::Escape($BoxName))|$find)" } else { "(?:this\.)?$([regex]::Escape($holders[$i]))" }
+        # `x = <source>`, a cast or `as`, `x => <source>`, or a property getter that returns it.
+        $rx = "\b(\w+)\s*(?:=(?![=>])|=>|\{\s*get\s*;[^}]*\}\s*=|\{\s*get\s*\{\s*return|\{\s*get\s*=>)\s*(?:\(\s*[\w.]+\??\s*\)\s*)?\(?\s*$source\s*\)?(?:\s+as\s+[\w.]+\??)?\s*\)?\s*[;,)]"
+        foreach ($m in [regex]::Matches($Code, $rx)) {
+            $n = $m.Groups[1].Value
+            if ($n -notin $holders -and $n -notin 'return', 'get') { $holders.Add($n) }
+        }
+    }
+    $alt = (@($holders | ForEach-Object { [regex]::Escape($_) }) + $find) -join '|'
+    return $Code -match "(?<!\w)\(*\s*(?:\(\s*[\w.]+\??\s*\)\s*)?(?:$alt)(?:\s+as\s+[\w.]+\??)?\s*\)*\s*[!?]?\.\s*TextChanged\s*\+="
+}
+
 $r = New-CheckResult -Task 'find-ui-title-bar'
 $files = @(Get-ChildItem -LiteralPath $Workspace -Recurse -File -Include '*.xaml', '*.cs', '*.csproj' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' })
 $project = @($files | Where-Object Extension -eq '.csproj' | Sort-Object { $_.Name -ne 'RecipeBox.csproj' }) | Select-Object -First 1
@@ -58,6 +78,6 @@ $clickable = $placed -and ($inControl -or $passthrough)
 # XAML or attached in code. The fixture's box has it, so this only catches losing it in the move.
 $searchBox = if ($null -ne $titleBox) { $titleBox } else { $anyBox }
 $boxName = if ($null -ne $searchBox) { $searchBox.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') } else { '' }
-$filters = $null -ne $searchBox -and ([bool]$searchBox.GetAttribute('TextChanged') -or ($boxName -and $code -match "\b$([regex]::Escape($boxName))\.TextChanged\s*\+="))
+$filters = $null -ne $searchBox -and ([bool]$searchBox.GetAttribute('TextChanged') -or (Test-SubscribesTextChanged $code $boxName))
 [void](Add-Check $r 'search-still-filters' $filters "the search box keeps its TextChanged handler: $filters" -Guard)
 Complete-CheckResult -Result $r -OutFile $OutFile

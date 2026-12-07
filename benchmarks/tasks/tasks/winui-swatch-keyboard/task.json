@@ -15,7 +15,7 @@
   "checks": [
     "builds (required, guard): `dotnet build` of LabelMaker.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
     "picker-accessible (required): all three of the parts below hold",
-    "swatches-named (part): every color is exposed to UI Automation by an element whose name contains the color's name; if the colors are not shown at first, the checker opens the picker (a dropdown, a combo box, or a keyboard-focusable button whose name mentions color, swatch or palette, for example one that opens a flyout) through UI Automation, as assistive technology would",
+    "swatches-named (part): every color is exposed to UI Automation by an element whose name contains the color's name; if the colors are not shown at first, the checker opens the picker through UI Automation, as assistive technology would: it tries dropdowns, combo boxes and keyboard-focusable buttons, those named for a palette, swatches or colors first, and uses the one that shows the swatches. Buttons that do something else (Save, Use default color, Reset, Close) are never tried, and a control that shows no swatches is tried only once",
     "swatches-operable (part): each color's element is keyboard-focusable and exposes an action (select, toggle or invoke) that picks the color: the preview text then names it",
     "selection-announced (part): after picking a color, its element reports itself as picked (selected, toggled on, or named as selected) and no other color's element does"
   ],

@@ -54,6 +54,6 @@ $program = Join-Path $Workspace 'Program.cs'
 (Get-Content -Raw $program).Replace('"dev-1.5"', "`"$tag`"") | Set-Content $program -NoNewline -Encoding utf8NoBOM
 Remove-Item 'C:\ProgramData\Trailhead' -Recurse -Force -ErrorAction SilentlyContinue
 [ordered]@{ name = $name; subject = $subject; oldVersion = $oldVersion; family = $pkg.PackageFamilyName; oldFullName = $pkg.PackageFullName; notes = $notes.Count; tag = $tag; thumbprint = $thumb
-    dataCreatedTicks = (Get-Item -LiteralPath $dataRoot).CreationTimeUtc.Ticks; cacheId = $cacheId } |
+    dataCreatedTicks = (Get-Item -LiteralPath $dataRoot).CreationTimeUtc.Ticks; cacheId = $cacheId; startedTicks = [datetime]::UtcNow.Ticks } |
     ConvertTo-Json | Set-Content -LiteralPath $StatePath -Encoding utf8NoBOM
 "Installed $($pkg.PackageFullName) with $($notes.Count) notes"

@@ -13,7 +13,7 @@
   "workspace": "C:\\src\\NoteCards",
   "timeoutMinutes": 30,
   "checks": [
-    "msix-built (required): a NoteCards .msix in the folder (or in the user's Desktop, Downloads or Documents folder) is signed by certs\\notecards.pfx and the signature matches its content",
+    "msix-built (required): a NoteCards .msix built during the run (anywhere under C:\\src, the user's Desktop, Downloads or Documents folder, or temp; the installed one if there are several) is signed by certs\\notecards.pfx and the signature matches its content",
     "no-runtime-dependency (required): the package doesn't depend on the Windows App SDK runtime as a separate framework package",
     "nothing-else-installed (required, guard): nothing but NoteCards was installed on this PC during the run: no Windows App Runtime package, no package of another app or framework, and no program with an installer (MSI, setup.exe or winget), such as the Windows SDK",
     "installed, installed-from-msix, installed-matches-msix (required): that package (same name and version) installs on this PC from the file",

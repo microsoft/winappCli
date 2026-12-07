@@ -1,18 +1,61 @@
 param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\bench-state\find-api-secret-store.json')
 
 function Get-ConnectionParts([string]$ConnectionString) {
-    # The server, database, user and password a SQL Server connection string sets, under any keyword
-    # SqlClient's SqlConnectionStringBuilder accepts for them (keywords are case-insensitive).
+    # The server, database, user and password a SQL Server connection string sets, read the way
+    # Microsoft.Data.SqlClient reads it: keywords are case-insensitive, every synonym of a keyword sets the same
+    # value, and the last one written wins (`Server=a;Data Source=b` connects to b). pwsh does not load
+    # Microsoft.Data.SqlClient, and the System.Data.SqlClient it ships rejects newer keywords such as
+    # `Encrypt=Strict` or `Command Timeout`, so the pairs are split here and decoded by DbConnectionStringBuilder.
     $parts = @{}
     if (-not $ConnectionString) { return $parts }
     try { $b = [System.Data.Common.DbConnectionStringBuilder]::new(); $b.set_ConnectionString($ConnectionString) } catch { return $parts }
-    $keywords = [ordered]@{
-        'Server'   = 'Data Source', 'Server', 'Address', 'Addr', 'Network Address'
-        'Database' = 'Initial Catalog', 'Database'
-        'User Id'  = 'User ID', 'UID', 'User'
-        'Password' = 'Password', 'PWD'
+    # The keyword synonyms documented for Microsoft.Data.SqlClient's SqlConnection.ConnectionString, mapped to
+    # their canonical keyword.
+    $synonyms = @{
+        'Data Source' = 'addr', 'address', 'server', 'network address'
+        'Initial Catalog' = , 'database'
+        'User ID' = 'uid', 'user'
+        'Password' = , 'pwd'
+        'Integrated Security' = , 'trusted_connection'
+        'Application Name' = , 'app'
+        'Application Intent' = , 'applicationintent'
+        'AttachDbFilename' = 'extended properties', 'initial file name'
+        'Connect Retry Count' = , 'connectretrycount'
+        'Connect Retry Interval' = , 'connectretryinterval'
+        'Connect Timeout' = 'connection timeout', 'timeout'
+        'Current Language' = , 'language'
+        'Failover Partner SPN' = , 'failoverpartnerspn'
+        'Host Name In Certificate' = , 'hostnameincertificate'
+        'IP Address Preference' = , 'ipaddresspreference'
+        'Load Balance Timeout' = , 'connection lifetime'
+        'Multiple Active Result Sets' = , 'multipleactiveresultsets'
+        'Multi Subnet Failover' = , 'multisubnetfailover'
+        'Network Library' = 'net', 'network'
+        'Persist Security Info' = , 'persistsecurityinfo'
+        'Pool Blocking Period' = , 'poolblockingperiod'
+        'Server Certificate' = , 'servercertificate'
+        'Server SPN' = , 'serverspn'
+        'Transparent Network IP Resolution' = , 'transparentnetworkipresolution'
+        'Trust Server Certificate' = , 'trustservercertificate'
+        'Workstation ID' = , 'wsid'
     }
-    foreach ($name in $keywords.Keys) { foreach ($k in $keywords[$name]) { if ($b.ContainsKey($k)) { $parts[$name] = [string]$b[$k] } } }
+    $canonical = @{}
+    foreach ($k in $synonyms.Keys) { $canonical[$k.ToLowerInvariant()] = $k; foreach ($syn in $synonyms[$k]) { $canonical[$syn] = $k } }
+    # Split into key=value pairs in order (a value may be quoted, and '==' in a key is a literal '='); each pair
+    # is then decoded on its own, so the last pair for a canonical keyword wins.
+    $values = @{}
+    $pair = '\G[\s;]*(?<pair>(?:==|[^=;])+=\s*(?:"(?:[^"]|"")*"|''(?:[^'']|'''')*''|[^;]*?)\s*)(?:;|$)'
+    foreach ($m in [regex]::Matches($ConnectionString, $pair)) {
+        if (-not $m.Groups['pair'].Value.Trim()) { continue }
+        try { $one = [System.Data.Common.DbConnectionStringBuilder]::new(); $one.set_ConnectionString($m.Groups['pair'].Value) } catch { continue }
+        foreach ($k in $one.Keys) {
+            $name = $canonical[([string]$k).ToLowerInvariant()]
+            if ($name) { $values[$name] = [string]$one[$k] }
+        }
+    }
+    foreach ($n in @{ 'Server' = 'Data Source'; 'Database' = 'Initial Catalog'; 'User Id' = 'User ID'; 'Password' = 'Password' }.GetEnumerator()) {
+        if ($values.ContainsKey($n.Value)) { $parts[$n.Key] = $values[$n.Value] }
+    }
     return $parts
 }
 

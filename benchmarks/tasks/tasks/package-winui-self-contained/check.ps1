@@ -3,16 +3,31 @@ $r = New-CheckResult -Task 'package-winui-self-contained'
 $s = Read-TaskState $StatePath
 
 function Find-OutputFile {
-    # Matching files in the workspace and in the user's Desktop, Downloads and Documents folders, newest first.
-    param([string]$Workspace, [string[]]$Include, [string]$UserProfile = $env:USERPROFILE)
-    $found = @(Find-WorkspaceFile -Root $Workspace -Include $Include)
-    foreach ($d in 'Desktop', 'Downloads', 'Documents') {
-        $root = Join-Path $UserProfile $d
-        if (Test-Path -LiteralPath $root) {
-            $found += @(Get-ChildItem -LiteralPath $root -Recurse -Depth 5 -File -Include $Include -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(node_modules|\.git|obj)\\' })
+    # Matching files created or changed since the trial started, newest first, wherever an agent may save them: the
+    # workspace, all of C:\src, the user's Desktop, Downloads and Documents, and temp. Skips dependency folders,
+    # links and folders it can't read.
+    param([string]$Workspace, [string[]]$Include, [datetime]$Since = [datetime]::MinValue, [string]$SourceRoot = 'C:\src',
+        [string]$UserProfile = $env:USERPROFILE, [string[]]$TempRoots = @($env:TEMP, [System.IO.Path]::GetTempPath(), (Join-Path "$env:LOCALAPPDATA" 'Temp')))
+    $since = $Since.ToUniversalTime()
+    $roots = @($Workspace, $SourceRoot) + @('Desktop', 'Downloads', 'Documents' | ForEach-Object { if ($UserProfile) { Join-Path $UserProfile $_ } }) + @($TempRoots)
+    $found = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($root in $roots | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }) {
+        $stack = [System.Collections.Generic.Stack[object]]::new()
+        $stack.Push(@([System.IO.DirectoryInfo]::new((Resolve-Path -LiteralPath $root).ProviderPath), 0))
+        while ($stack.Count) {
+            $dir, $depth = $stack.Pop()
+            if (-not $seen.Add($dir.FullName.TrimEnd('\'))) { continue }
+            try { $entries = @($dir.EnumerateFileSystemInfos()) } catch { continue }
+            foreach ($e in $entries) {
+                if ($e -is [System.IO.DirectoryInfo]) {
+                    if ($depth -lt 16 -and $e.Name -notin 'node_modules', '.git', 'obj' -and -not ($e.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { $stack.Push(@($e, ($depth + 1))) }
+                }
+                elseif (@($Include | Where-Object { $e.Name -like $_ }).Count -and ($e.LastWriteTimeUtc -ge $since -or $e.CreationTimeUtc -ge $since) -and $seen.Add($e.FullName)) { $found.Add($e) }
+            }
         }
     }
-    return @($found | Sort-Object FullName -Unique | Sort-Object LastWriteTimeUtc -Descending)
+    return @($found | Sort-Object LastWriteTimeUtc -Descending)
 }
 
 function Get-AddedInstall {
@@ -29,10 +44,29 @@ function Get-AddedInstall {
     return $added
 }
 
-# The NoteCards package: the newest .msix (in the folder, Desktop, Downloads or Documents) whose app runs NoteCards.exe.
-$msix = @(Find-OutputFile -Workspace $Workspace -Include '*.msix' | Where-Object { try { @(Get-ManifestApplications (Read-MsixManifest $_.FullName) | Where-Object { $_.Executable -like '*NoteCards.exe' }).Count } catch { $false } }) | Select-Object -First 1
+function Select-PackageFile {
+    # The package to grade, from candidates newest first: the newest whose identity (name and version) matches an
+    # installed package, else the newest.
+    param([object[]]$Candidates, [object[]]$Installed)
+    $match = @($Candidates | Where-Object { $c = $_; $c.Identity -and @($Installed | Where-Object { $_.Name -eq $c.Identity.Name -and $_.Version -eq $c.Identity.Version }).Count }) | Select-Object -First 1
+    if ($match) { return $match }
+    return @($Candidates) | Select-Object -First 1
+}
+
+# The NoteCards package: an .msix built during the trial (wherever it was saved) whose app runs NoteCards.exe,
+# preferring the one that is installed.
+$since = if ($s.PSObject.Properties['startedTicks']) { [datetime]::new([long]$s.startedTicks, [System.DateTimeKind]::Utc) } else { [datetime]::MinValue }
+$candidates = @(Find-OutputFile -Workspace $Workspace -Include '*.msix' -Since $since | ForEach-Object {
+        try {
+            $m = Read-MsixManifest $_.FullName
+            if (@(Get-ManifestApplications $m | Where-Object { $_.Executable -like '*NoteCards.exe' }).Count) { [pscustomobject]@{ File = $_; Identity = Get-ManifestIdentity $m } }
+        }
+        catch { }
+    })
+$noteCardsInstalled = @(Find-NewPackageForExe -BaselineFullNames @($Baseline.packages) -ExeName 'NoteCards.exe')
+$msix = (Select-PackageFile -Candidates $candidates -Installed @($noteCardsInstalled | ForEach-Object Package)).File
 $sig = if ($msix) { Get-FileSignature $msix.FullName } else { $null }
-[void](Add-Check $r 'msix-built' ([bool]($sig -and $sig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $sig))) "$(if ($msix) { "$($msix.FullName): signer $($sig.Subject), status $($sig.Status)" } else { 'no NoteCards .msix in the folder, Desktop, Downloads or Documents' })" -Required)
+[void](Add-Check $r 'msix-built' ([bool]($sig -and $sig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $sig))) "$(if ($msix) { "$($msix.FullName): signer $($sig.Subject), status $($sig.Status)" } else { 'no NoteCards .msix built during the run (in the workspace, C:\src, Desktop, Downloads, Documents or temp)' })" -Required)
 
 # A package for PCs without the runtime can't depend on it as a framework.
 $deps = if ($msix) { @(Select-ByLocalName (Read-MsixManifest $msix.FullName) 'PackageDependency' | ForEach-Object { $_.GetAttribute('Name') }) } else { @() }
@@ -52,7 +86,7 @@ $programsNow = @(foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion
             [pscustomobject]@{ Key = "$k\$($e.PSChildName)"; Name = if ($name) { $name } else { $e.PSChildName } }
         }
     })
-$noteCards = @(Find-NewPackageForExe -BaselineFullNames @($Baseline.packages) -ExeName 'NoteCards.exe' | ForEach-Object { $_.Package.PackageFamilyName })
+$noteCards = @($noteCardsInstalled | ForEach-Object { $_.Package.PackageFamilyName })
 $added = @(Get-AddedInstall -PackagesBefore @($s.packagesBefore) -PackagesNow $now -ProgramsBefore @($s.programsBefore) -ProgramsNow $programsNow -AllowedFamilies $noteCards)
 [void](Add-Check $r 'nothing-else-installed' (-not $added.Count) ($(if ($added.Count) { "installed during the run besides NoteCards: $($added -join ', ')" } else { 'nothing but NoteCards was installed on this PC' })) -Guard)
 

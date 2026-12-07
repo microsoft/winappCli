@@ -19,6 +19,68 @@ Describe 'find-api-secret-store connection string' {
         $p['User Id'] | Should -Be 'reports_app'
         $p['Password'] | Should -Be 's3cret'
     }
+    It 'lets the last synonym win, as SqlClient does' {
+        $p = Get-ConnectionParts 'Server=staging.contoso.internal;Database=Reports;User Id=reports_app;Password=s3cret;Data Source=reports.contoso.internal'
+        $p['Server'] | Should -Be 'reports.contoso.internal'
+        $p = Get-ConnectionParts 'Data Source=reports.contoso.internal;Initial Catalog=Reports;UID=reports_app;PWD=s3cret;Addr=staging.contoso.internal'
+        $p['Server'] | Should -Be 'staging.contoso.internal'
+        $p = Get-ConnectionParts 'server=staging;DATABASE=Staging;Initial Catalog=Reports;User=old;User ID=reports_app;Password=old;pwd=s3cret;Address=reports.contoso.internal'
+        $p['Server'] | Should -Be 'reports.contoso.internal'
+        $p['Database'] | Should -Be 'Reports'
+        $p['User Id'] | Should -Be 'reports_app'
+        $p['Password'] | Should -Be 's3cret'
+    }
+    It 'reads quoted values and keywords the pwsh System.Data.SqlClient rejects' {
+        $p = Get-ConnectionParts 'Server=a;Database=Reports;UID=reports_app;Password="p;w""d";Encrypt=Strict;Command Timeout=30;Network Address=reports.contoso.internal'
+        $p['Server'] | Should -Be 'reports.contoso.internal'
+        $p['Password'] | Should -Be 'p;w"d'
+    }
+}
+
+Describe 'find-api-telemetry-upgrade probe' {
+    BeforeAll {
+        . (Get-CheckFunctions 'find-api-telemetry-upgrade')
+        $script:ns = "Probe$([guid]::NewGuid().ToString('N'))"
+        Add-Type -TypeDefinition @"
+namespace $script:ns {
+$(Get-TelemetryProbeHelper)
+public enum Priority { Low, High }
+public static class Calls { public static string Last; }
+public static class ReviewerExample {
+    public static async System.Threading.Tasks.Task OrdersSyncedAsync(int count, System.TimeSpan elapsed, System.Threading.CancellationToken token = default)
+    { await System.Threading.Tasks.Task.Yield(); Calls.Last = count + "/" + elapsed.TotalMilliseconds + "/" + token.CanBeCanceled; }
+}
+public static class OtherOptionals {
+    public static System.Threading.Tasks.ValueTask OrdersSynced(int count, System.TimeSpan elapsed, string source = "sync", Priority priority = Priority.High, int? batch = null, params string[] tags)
+    { Calls.Last = count + "/" + elapsed.TotalMilliseconds + "/" + source + "/" + priority + "/" + (batch == null) + "/" + tags.Length; return default; }
+}
+public static class Reordered {
+    public static void OrdersSynced(System.TimeSpan elapsed, int count, int retries = 2) { Calls.Last = count + "/" + elapsed.TotalMilliseconds + "/" + retries; }
+}
+public static class RequiredExtra {
+    public static void OrdersSynced(int count, System.TimeSpan elapsed, string source) { Calls.Last = "called"; }
+}
+public static class LostElapsed {
+    public static void OrdersSynced(int count, double elapsedMs = 0) { Calls.Last = "called"; }
+}
+}
+"@
+        function Invoke-Probe([string]$Fake) {
+            ([type]"$script:ns.Calls")::Last = $null
+            $null = ([type]"$script:ns.BenchTelemetryProbe")::Run([type]"$script:ns.$Fake", 5, [TimeSpan]::FromMilliseconds(4321)).GetAwaiter().GetResult()
+            return ([type]"$script:ns.Calls")::Last
+        }
+    }
+    It 'fills extra optional parameters with their defaults' {
+        Invoke-Probe 'ReviewerExample' | Should -Be '5/4321/False'
+        Invoke-Probe 'OtherOptionals' | Should -Be '5/4321/sync/High/True/0'
+        Invoke-Probe 'Reordered' | Should -Be '5/4321/2'
+    }
+    It 'still requires the count and the elapsed time, and nothing else' {
+        ([type]"$script:ns.BenchTelemetryProbe")::Find([type]"$script:ns.RequiredExtra") | Should -BeNullOrEmpty
+        ([type]"$script:ns.BenchTelemetryProbe")::Find([type]"$script:ns.LostElapsed") | Should -BeNullOrEmpty
+        { Invoke-Probe 'RequiredExtra' } | Should -Throw '*OrdersSynced*'
+    }
 }
 
 Describe 'find-ui-price-range code' {
@@ -46,6 +108,71 @@ Describe 'find-ui-price-range code' {
         $callback = 'range.RegisterPropertyChangedCallback(RangeSelector.RangeEndProperty, (s, dp) => ViewModel.MaxPrice = range.RangeEnd);'
         Get-HandlerCode $callback -Events 'ValueChanged' -Properties 'RangeEndProperty' | Should -Match '\bMaxPrice\s*='
     }
+    It 'requires a two-way code binding on each handle separately' {
+        $reviewer = @'
+var range = new RangeSelector { Minimum = 0, Maximum = FilterViewModel.PriceCeiling, StepFrequency = FilterViewModel.PriceStep };
+range.SetBinding(RangeSelector.RangeStartProperty, new Binding { Source = ViewModel, Path = new PropertyPath(nameof(FilterViewModel.MinPrice)), Mode = BindingMode.TwoWay });
+range.SetBinding(RangeSelector.RangeEndProperty, new Binding { Source = ViewModel, Path = new PropertyPath(nameof(FilterViewModel.MaxPrice)), Mode = BindingMode.OneWay });
+'@
+        Test-HandleDrivesPrice $null $reviewer '' 'RangeStart' 'MinPrice' | Should -BeTrue
+        Test-HandleDrivesPrice $null $reviewer '' 'RangeEnd' 'MaxPrice' | Should -BeFalse
+        Test-HandleDrivesPrice $null $reviewer.Replace('BindingMode.OneWay', 'BindingMode.TwoWay') '' 'RangeEnd' 'MaxPrice' | Should -BeTrue
+
+        $noMode = $reviewer.Replace(', Mode = BindingMode.OneWay', '')
+        Test-HandleDrivesPrice $null $noMode '' 'RangeEnd' 'MaxPrice' | Should -BeFalse
+
+        $variables = @'
+var start = new Binding { Source = ViewModel, Path = new PropertyPath("MinPrice") };
+start.Mode = BindingMode.TwoWay;
+PriceRange.SetBinding(RangeSelector.RangeStartProperty, start);
+var end = new Binding { Source = ViewModel, Path = new PropertyPath("MaxPrice") };
+BindingOperations.SetBinding(PriceRange, RangeSelector.RangeEndProperty, end);
+'@
+        Test-HandleDrivesPrice $null $variables '' 'RangeStart' 'MinPrice' | Should -BeTrue
+        Test-HandleDrivesPrice $null $variables '' 'RangeEnd' 'MaxPrice' | Should -BeFalse
+        $modeSetLater = $variables.Replace('var end = new Binding { Source = ViewModel, Path = new PropertyPath("MaxPrice") };', 'var end = new Binding { Source = ViewModel, Path = new PropertyPath("MaxPrice") }; end.Mode = BindingMode.TwoWay;')
+        Test-HandleDrivesPrice $null $modeSetLater '' 'RangeEnd' 'MaxPrice' | Should -BeTrue
+
+        $helper = @'
+Bind(RangeSelector.RangeStartProperty, nameof(FilterViewModel.MinPrice));
+Bind(RangeSelector.RangeEndProperty, nameof(FilterViewModel.MaxPrice), BindingMode.OneWay);
+private void Bind(DependencyProperty property, string path, BindingMode mode = BindingMode.TwoWay) =>
+    PriceRange.SetBinding(property, new Binding { Source = ViewModel, Path = new PropertyPath(path), Mode = mode });
+'@
+        Test-HandleDrivesPrice $null $helper '' 'RangeStart' 'MinPrice' | Should -BeTrue
+        Test-HandleDrivesPrice $null $helper '' 'RangeEnd' 'MaxPrice' | Should -BeFalse
+    }
+    It 'requires a two-way XAML binding on each handle separately' {
+        $doc = [xml]@'
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
+  <toolkit:RangeSelector RangeStart="{x:Bind ViewModel.MinPrice, Mode=TwoWay}" RangeEnd="{x:Bind ViewModel.MaxPrice}" />
+  <toolkit:RangeSelector RangeStart="{Binding MinPrice, Mode=TwoWay}" RangeEnd="{Binding MaxPrice, Mode=OneWay}" />
+  <toolkit:RangeSelector RangeStart="{Binding MinPrice, Mode=TwoWay}">
+    <toolkit:RangeSelector.RangeEnd><Binding Path="MaxPrice" Mode="TwoWay" /></toolkit:RangeSelector.RangeEnd>
+  </toolkit:RangeSelector>
+</Grid>
+'@
+        $xBindNoMode, $bindingOneWay, $propertyElement = @($doc.DocumentElement.ChildNodes)
+        Test-HandleDrivesPrice $xBindNoMode '' '' 'RangeStart' 'MinPrice' | Should -BeTrue
+        Test-HandleDrivesPrice $xBindNoMode '' '' 'RangeEnd' 'MaxPrice' | Should -BeFalse
+        Test-HandleDrivesPrice $bindingOneWay '' '' 'RangeEnd' 'MaxPrice' | Should -BeFalse
+        Test-HandleDrivesPrice $propertyElement '' '' 'RangeEnd' 'MaxPrice' | Should -BeTrue
+    }
+    It 'requires a change handler that reads each handle' {
+        $both = 'private void OnRangeChanged(object sender, RangeChangedEventArgs e) { ViewModel.MinPrice = PriceRange.RangeStart; ViewModel.MaxPrice = PriceRange.RangeEnd; }'
+        Test-HandleDrivesPrice $null '' $both 'RangeEnd' 'MaxPrice' | Should -BeTrue
+        $onlyStart = 'private void OnRangeChanged(object sender, RangeChangedEventArgs e) { ViewModel.MinPrice = PriceRange.RangeStart; }'
+        Test-HandleDrivesPrice $null '' $onlyStart 'RangeStart' 'MinPrice' | Should -BeTrue
+        Test-HandleDrivesPrice $null '' $onlyStart 'RangeEnd' 'MaxPrice' | Should -BeFalse
+        $wrongHandle = 'private void OnRangeChanged(object sender, RangeChangedEventArgs e) { ViewModel.MinPrice = PriceRange.RangeStart; ViewModel.MaxPrice = FilterViewModel.PriceCeiling; }'
+        Test-HandleDrivesPrice $null '' $wrongHandle 'RangeEnd' 'MaxPrice' | Should -BeFalse
+        $local = 'private void OnRangeChanged(object sender, RangeChangedEventArgs e) { var (low, high) = (PriceRange.RangeStart, PriceRange.RangeEnd); ViewModel.MinPrice = low; ViewModel.MaxPrice = high; }'
+        Test-HandleDrivesPrice $null '' $local 'RangeEnd' 'MaxPrice' | Should -BeTrue
+
+        # A change callback registered for RangeStartProperty doesn't run when the right handle moves.
+        $startCallback = 'range.RegisterPropertyChangedCallback(RangeSelector.RangeStartProperty, (s, dp) => { ViewModel.MinPrice = range.RangeStart; ViewModel.MaxPrice = range.RangeEnd; });'
+        Test-HandleDrivesPrice $null $startCallback (Get-HandlerCode $startCallback -Events 'ValueChanged' -Properties 'RangeEndProperty') 'RangeEnd' 'MaxPrice' | Should -BeFalse
+    }
 }
 
 Describe 'find-ui-recipient-tokens code' {
@@ -68,5 +195,18 @@ Describe 'find-ui-title-bar SetTitleBar targets' {
         Resolve-TitleBarTargets "_titleBar = AppTitleBar;`nSetTitleBar(_titleBar);" | Should -Contain 'AppTitleBar'
         Resolve-TitleBarTargets "private UIElement TitleElement => AppTitleBar;`nSetTitleBar(TitleElement);" | Should -Contain 'AppTitleBar'
         Resolve-TitleBarTargets 'SetTitleBar(AppTitleBar);' | Should -Be @('AppTitleBar')
+    }
+    It 'follows a field or local variable that holds the search box to its TextChanged subscription' {
+        Test-SubscribesTextChanged "_searchBox = SearchBox;`n_searchBox.TextChanged += SearchBox_TextChanged;" 'SearchBox' | Should -BeTrue
+        Test-SubscribesTextChanged "var box = (AutoSuggestBox)FindName(`"SearchBox`");`nbox.TextChanged += OnSearch;" 'SearchBox' | Should -BeTrue
+        Test-SubscribesTextChanged "AutoSuggestBox input = this.SearchBox;`nvar alias = input;`nalias.TextChanged += (s, e) => Filter(s.Text);" 'SearchBox' | Should -BeTrue
+        Test-SubscribesTextChanged "private AutoSuggestBox Search => SearchBox;`nthis.Search.TextChanged += OnSearch;" 'SearchBox' | Should -BeTrue
+        Test-SubscribesTextChanged "(FindName(nameof(SearchBox)) as AutoSuggestBox)!.TextChanged += OnSearch;" 'SearchBox' | Should -BeTrue
+        Test-SubscribesTextChanged 'SearchBox.TextChanged += OnSearch;' 'SearchBox' | Should -BeTrue
+    }
+    It 'does not count a subscription on another element' {
+        Test-SubscribesTextChanged "_other = OtherBox;`n_other.TextChanged += OnSearch;" 'SearchBox' | Should -BeFalse
+        Test-SubscribesTextChanged "_searchBox = SearchBox;`n_searchBox.QuerySubmitted += OnSearch;" 'SearchBox' | Should -BeFalse
+        Test-SubscribesTextChanged "_box = SearchBoxHeader;`n_box.TextChanged += OnSearch;" 'SearchBox' | Should -BeFalse
     }
 }

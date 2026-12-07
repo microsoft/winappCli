@@ -43,11 +43,31 @@ $missing = @($s.commands | Where-Object { -not $found.ContainsKey($_.id) } | For
 # Each button's accessible name says what it does, and no two commands share a name. Every button that runs a
 # command must say so (a named copy elsewhere doesn't fix the toolbar). Hyphens and underscores count as
 # spaces, so 'Zoom-in' reads as 'zoom in'.
+function Test-ZoomName([string]$Name, [string]$Direction) {
+    # Whether a name describes zooming in ('Zoom in', 'Increase zoom', 'Magnify', 'Zoom +', 'Set zoom level to
+    # 125%') or out ('Zoom out', 'Shrink', 'Zoom -', 'Zoom to 75%'). A name that says both, or neither, is neither.
+    $t = $Name.ToLowerInvariant() -replace '[\u2212\u2013]', '-'
+    $scale = '(zoom|magnif|level|scale|size|view)'
+    $in = $t -match '\bzoom(ing|ed)?[\s_-]*in\b|magnif|enlarg|\b(bigger|larger|increase[sd]?|grow|expand)\b|\bscale\s*up\b|\bzoom\s*\+|\+\s*zoom|\bzoom\s*plus\b' -or
+    ($t -match '(?<![\d.])125\s*%?(?![\d.])' -and $t -match $scale)
+    $out = $t -match '\bzoom(ing|ed)?[\s_]*out\b|\bzoom-out\b|\bshrink|\b(smaller|decrease[sd]?|reduce[sd]?|minif)|\bscale\s*down\b|\bzoom\s*-(\s|$)|(^|\s)-\s*zoom|\bzoom\s*minus\b' -or
+    ($t -match '(?<![\d.])75\s*%?(?![\d.])' -and $t -match $scale)
+    if ($Direction -eq 'In') { return [bool]($in -and -not $out) }
+    return [bool]($out -and -not $in)
+}
 function Test-CommandName([string]$Name, $Command) {
-    # A zoom button may name the level it zooms to, as its status text does ('Zoom to 125%').
-    $extra = @{ ZoomIn = 'zoom (to )?125(?!\d)'; ZoomOut = 'zoom (to )?75(?!\d)' }[[string]$Command.id]
-    $words = if ($extra) { "$($Command.words)|$extra" } else { $Command.words }
-    ($Name -replace '[-_]', ' ') -match "(?i)\b($words)"
+    # Whether a button's accessible name says what its command does. Glyphs, 'Button' and empty names never do.
+    $words = @{
+        Bold = 'bold'; Italic = 'italic'; Underline = 'underlin'; Undo = 'undo|undone|revert'; Redo = 'redo|redone|reapply'
+        Save = 'save'; Print = 'print'; Share = 'share|send to'; Find = 'find|search|look ?up|locate'; Pin = 'pin'
+        Attach = 'attach|add (a )?file|insert (a )?file|paper ?clip'; Image = 'image|picture|photo|graphic'; Bullets = 'bullet|list'
+    }
+    $id = [string]$Command.id
+    if ($Name -notmatch '\p{L}' -or $Name -match '(?i)^\W*button\W*$') { return $false }
+    if ($id -eq 'ZoomIn') { return Test-ZoomName $Name 'In' }
+    if ($id -eq 'ZoomOut') { return Test-ZoomName $Name 'Out' }
+    $pattern = if ($words.ContainsKey($id)) { "$($words[$id])|$($Command.words)" } else { $Command.words }
+    ($Name -replace '[-_]', ' ') -match "(?i)\b($pattern)"
 }
 $rows = foreach ($c in $s.commands) {
     $all = @($found[$c.id] | Where-Object { $null -ne $_ })
