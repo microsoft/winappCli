@@ -157,12 +157,20 @@ jobs:
         steps.check.outputs.skip != 'true' &&
         matrix.sample == 'flutter-app'
       shell: pwsh
-      # Installed from the Flutter repo instead of subosito/flutter-action: that action calls
-      # actions/cache by tag, which the org's "actions must be pinned to a full SHA" rule rejects.
+      # Pinned to one release's commit, like actions are pinned to a full SHA (org rule), so builds
+      # are repeatable. To update, change both values to a stable tag and the commit it points to.
+      env:
+        FLUTTER_VERSION: '3.50.2'
+        FLUTTER_COMMIT: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
       run: |
         $flutterRoot = Join-Path $env:RUNNER_TEMP 'flutter'
-        git -c core.longpaths=true clone --depth 1 --branch stable https://github.com/flutter/flutter.git $flutterRoot
-        if ($LASTEXITCODE -ne 0) { throw "Cloning the Flutter stable channel failed" }
+        git init --quiet $flutterRoot
+        git -C $flutterRoot -c core.longpaths=true fetch --quiet --depth 1 https://github.com/flutter/flutter.git $env:FLUTTER_COMMIT
+        if ($LASTEXITCODE -ne 0) { throw "Fetching Flutter $env:FLUTTER_VERSION ($env:FLUTTER_COMMIT) failed" }
+        git -C $flutterRoot -c core.longpaths=true checkout --quiet FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "Checking out Flutter $env:FLUTTER_VERSION failed" }
+        # The Flutter tool reads its version from a git tag, which a commit fetch doesn't bring.
+        git -C $flutterRoot tag $env:FLUTTER_VERSION
         $flutterBin = Join-Path $flutterRoot 'bin'
         & (Join-Path $flutterBin 'flutter.bat') --version
         if ($LASTEXITCODE -ne 0) { throw "flutter --version failed" }
