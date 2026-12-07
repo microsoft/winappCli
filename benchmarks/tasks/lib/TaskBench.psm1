@@ -642,6 +642,7 @@ function Get-CopilotSignIn {
         [System.Collections.IDictionary]$Environment,
         [string]$ConfigPath = (Join-Path ($env:COPILOT_HOME ? $env:COPILOT_HOME : (Join-Path $HOME '.copilot')) 'config.json'),
         [scriptblock]$ReadCredential,
+        [scriptblock]$ListCredentials,
         [scriptblock]$GhToken
     )
     $found = { param($t, $s) [pscustomobject]@{ Token = $t; Source = $s } }
@@ -654,8 +655,15 @@ function Get-CopilotSignIn {
     $user = $config ? $config.PSObject.Properties['lastLoggedInUser']?.Value : $null
     if ($user -and $user.PSObject.Properties['host'] -and $user.PSObject.Properties['login'] -and $user.host -and $user.login) {
         if (-not $ReadCredential) { $ReadCredential = { param($t) Read-GenericCredential -Target $t } }
-        $v = & $ReadCredential "copilot-cli/$($user.host):$($user.login)"
-        if (-not [string]::IsNullOrWhiteSpace($v)) { return & $found $v 'credential-manager' }
+        if (-not $ListCredentials) { $ListCredentials = { Get-CredentialTargets } }
+        # The entry's name depends on the Copilot CLI version: "copilot-cli/<host>:<login>" (newer) or
+        # "<host>:<login>.copilot-cli" and "<host>:<login>:github.copilot-cli" (1.0.96). Try each; accept only a GitHub token.
+        $id = "$($user.host):$($user.login)"
+        $names = @("copilot-cli/$id", "$id.copilot-cli") + @(& $ListCredentials | Where-Object { $_ -and $_.Contains($id) -and $_ -match 'copilot-cli' })
+        foreach ($n in ($names | Select-Object -Unique)) {
+            $v = & $ReadCredential $n
+            if ($v -and $v -match '^(gh[opsu]_|github_pat_)[A-Za-z0-9_]{20,}$') { return & $found $v 'credential-manager' }
+        }
     }
     if ($config) {
         # Without a usable keychain, /login keeps the token in config.json; find it by its GitHub token prefix.

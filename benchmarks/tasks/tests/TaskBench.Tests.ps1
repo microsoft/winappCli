@@ -651,16 +651,20 @@ Describe 'Copilot sign-in for the Sandbox' {
     It 'finds the token in Copilot CLI''s own order, and nothing without a sign-in' {
         $cfg = Join-Path $TestDrive 'config.json'
         '{"lastLoggedInUser":{"host":"https://github.com","login":"octo"},"loggedInUsers":[]}' | Set-Content $cfg
-        $noEnv = @{}; $noGh = { $null }
+        $noEnv = @{}; $noGh = { $null }; $noList = { @() }
         $asked = [System.Collections.Generic.List[string]]::new()
-        $s = Get-CopilotSignIn -Environment $noEnv -ConfigPath $cfg -ReadCredential { param($t) $asked.Add($t); 'gho_cred' } -GhToken { 'gho_gh' }
-        $s.Token | Should -Be 'gho_cred'; $s.Source | Should -Be 'credential-manager'
+        $s = Get-CopilotSignIn -Environment $noEnv -ConfigPath $cfg -ReadCredential { param($t) $asked.Add($t); 'gho_0123456789abcdefghij0123' } -ListCredentials $noList -GhToken { 'gho_gh' }
+        $s.Token | Should -Be 'gho_0123456789abcdefghij0123'; $s.Source | Should -Be 'credential-manager'
         $asked | Should -Be 'copilot-cli/https://github.com:octo'
+        # Copilot CLI 1.0.96 names the entry differently; a value that isn't a GitHub token is skipped.
+        $store = @{ 'https://github.com:octo:github.copilot-cli' = 'gho_older0123456789abcdefghij'; 'https://github.com:octo.copilot-cli' = '{"not":"a token"}' }
+        $s = Get-CopilotSignIn -Environment $noEnv -ConfigPath $cfg -ReadCredential { param($t) $store[$t] } -ListCredentials { $store.Keys + 'other' } -GhToken $noGh
+        $s.Token | Should -Be 'gho_older0123456789abcdefghij'; $s.Source | Should -Be 'credential-manager'
         $s = Get-CopilotSignIn -Environment @{ GH_TOKEN = 'gho_env' } -ConfigPath $cfg -ReadCredential { param($t) 'gho_cred' } -GhToken $noGh
         $s.Source | Should -Be 'GH_TOKEN'; $s.Token | Should -Be 'gho_env'
         # No keychain entry: a /login token kept in config.json, then GitHub CLI's token.
         '{"lastLoggedInUser":{"host":"https://github.com","login":"octo"},"tokens":{"https://github.com:octo":"gho_0123456789abcdefghij0123"}}' | Set-Content $cfg
-        (Get-CopilotSignIn -Environment $noEnv -ConfigPath $cfg -ReadCredential { param($t) $null } -GhToken $noGh).Source | Should -Be 'config-plaintext'
+        (Get-CopilotSignIn -Environment $noEnv -ConfigPath $cfg -ReadCredential { param($t) $null } -ListCredentials $noList -GhToken $noGh).Source | Should -Be 'config-plaintext'
         '{"loggedInUsers":[]}' | Set-Content $cfg
         $s = Get-CopilotSignIn -Environment $noEnv -ConfigPath $cfg -ReadCredential { param($t) 'gho_cred' } -GhToken { "gho_gh`n" }
         $s.Source | Should -Be 'gh-cli'; $s.Token | Should -Be 'gho_gh'
