@@ -161,6 +161,9 @@ internal partial class PriService(
 
         priResourceCandidates = [.. priResourceCandidates
             .Where(path => MrtAssetHelper.PriIncludedExtensions.Contains(Path.GetExtension(path)))
+            // String resources are referenced by key (ms-resource:), not by manifest file paths.
+            .Concat(packageDir.EnumerateFiles("*.resw", SearchOption.AllDirectories)
+                .Select(file => Path.GetRelativePath(packageDir.FullName, file.FullName)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)];
 
@@ -191,6 +194,10 @@ internal partial class PriService(
             var resourcesNode = xmlDoc.SelectSingleNode("/resources");
             if (resourcesNode != null)
             {
+                // This layout is packed as one MSIX, not separate language resource packages.
+                var languagePackagingNode = resourcesNode.SelectSingleNode("packaging/autoResourcePackage[@qualifier='Language']");
+                languagePackagingNode?.ParentNode?.RemoveChild(languagePackagingNode);
+
                 var indexNode = resourcesNode.SelectSingleNode("index");
                 if (indexNode != null)
                 {

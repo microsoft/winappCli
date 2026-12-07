@@ -423,6 +423,105 @@ public class KeyStringParserTests
         Assert.AreEqual(0x41, chord.Vk);
     }
 
+    // Fixed layouts so these tests don't depend on the machine's keyboard. Values are VkKeyScan results:
+    // low byte = virtual key, high byte = modifiers the layout needs (1 Shift, 2 Ctrl, 4 Alt).
+    private static short UsLayout(char c) => c switch
+    {
+        'a' => 0x0041, 'A' => 0x0141,
+        '/' => 0x00BF, '?' => 0x01BF,
+        ';' => 0x00BA, ':' => 0x01BA,
+        '[' => 0x00DB, '{' => 0x01DB,
+        '-' => 0x00BD, '_' => 0x01BD,
+        _ => -1,
+    };
+
+    private static short GermanLayout(char c) => c switch
+    {
+        '?' => 0x01DB, // Shift+ß
+        '@' => 0x0651, // AltGr (Ctrl+Alt) + Q
+        _ => -1,
+    };
+
+    // French AZERTY types the top-row digits with Shift.
+    private static short FrenchLayout(char c) => c == '1' ? (short)0x0131 : (short)-1;
+
+    // Turkish F puts dotless 'I' on Shift+0x49 and dotted 'i' on a different key (0xDB).
+    private static short TurkishFLayout(char c) => c switch
+    {
+        'I' => 0x0149,
+        'i' => 0x00DB,
+        _ => -1,
+    };
+
+    [TestMethod]
+    [DataRow("ctrl+?", (ushort)0xBF)]
+    [DataRow("ctrl+:", (ushort)0xBA)]
+    [DataRow("ctrl+{", (ushort)0xDB)]
+    [DataRow("ctrl+_", (ushort)0xBD)]
+    public void Parse_ShiftedCharacterMainKey_AddsShift(string token, ushort expectedVk)
+    {
+        var chord = (KeyChord)KeyStringParser.Parse(token, UsLayout).Single();
+        Assert.AreEqual(expectedVk, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    public void Parse_ShiftedCharacterWithExplicitShift_HoldsShiftOnce()
+    {
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+shift+?", UsLayout).Single();
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    public void Parse_UppercaseLetterMainKey_DoesNotAddShift()
+    {
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+A", UsLayout).Single();
+        Assert.AreEqual(0x41, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    public void Parse_UppercaseLetterMainKey_UsesTheLetterTypedKey()
+    {
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+I", TurkishFLayout).Single();
+        Assert.AreEqual(0x49, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    public void Parse_CaselessLetterTypedWithShift_AddsShift()
+    {
+        // Thai Kedmanee types 'ษ' with Shift+K; without Shift it would be the unshifted K letter instead.
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+ษ", c => c == 'ษ' ? (short)0x014B : (short)-1).Single();
+        Assert.AreEqual(0x4B, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    public void Parse_DigitTypedWithShift_DoesNotAddShift()
+    {
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+1", FrenchLayout).Single();
+        Assert.AreEqual(0x31, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    public void Parse_ShiftedCharacter_FollowsKeyboardLayout()
+    {
+        var chord = (KeyChord)KeyStringParser.Parse("ctrl+?", GermanLayout).Single();
+        Assert.AreEqual(0xDB, chord.Vk);
+        Assert.AreSequenceEqual(new ushort[] { 0x11, 0x10 }, chord.Modifiers.ToArray());
+    }
+
+    [TestMethod]
+    public void Parse_AltGrCharacterMainKey_ThrowsWithHint()
+    {
+        var ex = Assert.ThrowsExactly<FormatException>(() => KeyStringParser.Parse("ctrl+@", GermanLayout));
+        Assert.Contains("AltGr", ex.Message);
+        Assert.Contains("text=@", ex.Message);
+        Assert.Contains("vk=0x51", ex.Message);
+    }
+
     [TestMethod]
     public void Parse_ExtraWhitespaceBetweenTokens_IsIgnored()
     {

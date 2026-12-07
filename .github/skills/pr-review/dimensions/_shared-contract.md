@@ -26,7 +26,10 @@ Then one block per finding:
 
 Always emit `Validation: static-only`; the orchestrator promotes it only after a
 real reproduction. Define unavoidable jargon on first use. If you cannot provide
-a concrete `Show me`, lower confidence or drop the finding.
+a concrete `Show me`, lower confidence or drop the finding. For UI findings,
+`Show me` names every step a user takes: which window is active, where focus
+is, and what is clicked or pressed in which window. The orchestrator reproduces
+exactly those steps.
 
 End with a `## What I checked` section, one bullet per area inspected. This is
 internal evidence for consolidation, not a user-visible coverage table.
@@ -56,7 +59,27 @@ Drop it if:
   Style, naming, and formatting are never findings.
 
 **Never drop** an in-scope security issue (see the threat model in
-`security.md`), data loss, a crash, wrong output, or a broken install. This bar removes polish and speculation, not defects.
+`security.md`), data loss, a crash, wrong output, or a broken install. This bar
+removes polish and speculation, not defects.
+
+**Likelihood bar.** A defect that needs two or more unusual conditions is at
+most `medium`: a Windows API failing that normally succeeds, a device or
+monitor changing mid-run, two runs racing, a value at the option's limit, a
+library caller skipping CLI validation, or a hand-crafted file layout. Its
+smallest fix is "follow-up issue", not a change in this PR. In-scope security
+issues follow `security.md` instead, and data loss keeps its severity. A
+condition the feature exists to handle is not unusual: for a recorder,
+unplugging headphones mid-recording is normal use.
+
+Dismiss a finding as "by design" only if you can quote the PR, its issue, or the
+docs saying so.
+
+**Pre-existing.** Call a defect pre-existing only if the PR adds no new way to
+trigger it. If the PR adds a view, focus source, caller, or entry point that
+reaches an old defect, it is this PR's bug at full severity, because users now
+hit it through the new path. For example, an old control that resets its
+selection on focus is pre-existing until a PR puts it in a new panel the user
+tabs into; from then on it is that PR's bug.
 
 **There is no quota, and zero findings is a good result.** Two precise findings
 beat eight thorough ones. Never invent one to avoid an empty report.
@@ -92,8 +115,13 @@ recommend speculative generality.
 |---|---|
 | critical | Breaks users, corrupts data, leaks secrets, or blocks release |
 | high | Real bug, in-scope security issue, real UX defect, or a new public command with no tests |
-| medium | Worth fixing, not a blocker |
+| medium | Worth fixing, not a blocker; includes defects behind the likelihood bar |
 | low | Only if the improvement is concrete and actionable |
+
+A view that switches away from what the user just picked is wrong output, so it
+is at least `high`. For example: the user selects an element in the DevTools
+inspector, and the panel snaps back to Settings because the navigation list
+selects whatever item receives focus.
 
 Confidence is **high** when cause and effect are both visible in the diff,
 **medium** when one half is inferred from repo context you read, **low** when the
