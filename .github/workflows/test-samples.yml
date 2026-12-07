@@ -156,9 +156,18 @@ jobs:
       if: >-
         steps.check.outputs.skip != 'true' &&
         matrix.sample == 'flutter-app'
-      uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-      with:
-        channel: stable
+      shell: pwsh
+      # Installed from the Flutter repo instead of subosito/flutter-action: that action calls
+      # actions/cache by tag, which the org's "actions must be pinned to a full SHA" rule rejects.
+      run: |
+        $flutterRoot = Join-Path $env:RUNNER_TEMP 'flutter'
+        git -c core.longpaths=true clone --depth 1 --branch stable https://github.com/flutter/flutter.git $flutterRoot
+        if ($LASTEXITCODE -ne 0) { throw "Cloning the Flutter stable channel failed" }
+        $flutterBin = Join-Path $flutterRoot 'bin'
+        & (Join-Path $flutterBin 'flutter.bat') --version
+        if ($LASTEXITCODE -ne 0) { throw "flutter --version failed" }
+        Add-Content -Path $env:GITHUB_PATH -Value $flutterBin
+        Add-Content -Path $env:GITHUB_ENV -Value "FLUTTER_ROOT=$flutterRoot"
 
     - name: Setup Rust
       if: >-
