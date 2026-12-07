@@ -640,7 +640,7 @@ function Resolve-HarnessCopilot {
 function Get-CopilotSignIn {
     param(
         [System.Collections.IDictionary]$Environment,
-        [string]$ConfigPath = (Join-Path $HOME '.copilot\config.json'),
+        [string]$ConfigPath = (Join-Path ($env:COPILOT_HOME ? $env:COPILOT_HOME : (Join-Path $HOME '.copilot')) 'config.json'),
         [scriptblock]$ReadCredential,
         [scriptblock]$GhToken
     )
@@ -678,6 +678,47 @@ function Get-CopilotSignIn {
     return & $found $null $null
 }
 
+# Why no Copilot sign-in was found, without secrets: which token variables are set (names only), the config folder and its
+# top-level key names, who config.json says is signed in, Credential Manager entries that mention Copilot or GitHub (names
+# only), and whether GitHub CLI answered. For the heartbeat, so a box can be diagnosed remotely.
+function Get-CopilotSignInDiagnosis {
+    $home2 = $env:COPILOT_HOME ? $env:COPILOT_HOME : (Join-Path $HOME '.copilot')
+    $cfg = Join-Path $home2 'config.json'; $keys = @(); $user = $null
+    if (Test-Path -LiteralPath $cfg) {
+        try { $c = Get-Content -Raw -LiteralPath $cfg | ConvertFrom-Json; $keys = @($c.PSObject.Properties.Name); $u = $c.PSObject.Properties['lastLoggedInUser']?.Value; if ($u) { $user = "$($u.host) $($u.login)" } } catch { $keys = @('(unreadable)') }
+    }
+    $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $ghExit = if ($gh) { & $gh.Source auth token --hostname github.com *> $null; $LASTEXITCODE } else { $null }
+    [ordered]@{
+        user = [Environment]::UserName; copilotHome = $home2; configExists = (Test-Path -LiteralPath $cfg); configKeys = $keys; lastLoggedInUser = $user
+        tokenVariables = @('COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN' | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+        credentials = @(Get-CredentialTargets | Where-Object { $_ -match '(?i)copilot|github|^gh:' })
+        ghCli = $gh ? $gh.Source : $null; ghAuthTokenExit = $ghExit
+    }
+}
+
+function Get-CredentialTargets {
+    # Names of this user's Windows Credential Manager entries (never their secrets).
+    if (-not $IsWindows) { return @() }
+    if (-not ('WinappBench.CredList' -as [type])) {
+        Add-Type -Namespace WinappBench -Name CredList -MemberDefinition @'
+[DllImport("advapi32.dll", EntryPoint = "CredEnumerateW", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern bool CredEnumerate(string filter, int flags, out int count, out System.IntPtr credentials);
+[DllImport("advapi32.dll")]
+public static extern void CredFree(System.IntPtr buffer);
+'@
+    }
+    $count = 0; $list = [IntPtr]::Zero
+    if (-not [WinappBench.CredList]::CredEnumerate('*', 0, [ref]$count, [ref]$list)) { return @() }
+    try {
+        for ($i = 0; $i -lt $count; $i++) {
+            $cred = [Runtime.InteropServices.Marshal]::ReadIntPtr($list, $i * [IntPtr]::Size)
+            [Runtime.InteropServices.Marshal]::PtrToStringUni([Runtime.InteropServices.Marshal]::ReadIntPtr($cred, 8))
+        }
+    }
+    finally { [WinappBench.CredList]::CredFree($list) }
+}
+
 function Read-GenericCredential {
     # The secret of a Windows Credential Manager generic credential, as text, or $null. Runs as the signed-in user.
     param([Parameter(Mandatory)][string]$Target)
@@ -706,6 +747,6 @@ public static extern void CredFree(System.IntPtr buffer);
     finally { [WinappBench.Cred]::CredFree($ptr) }
 }
 
-Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
+Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
 Get-UnsafeActions, Remove-SecretFromFiles, ConvertTo-TrialResult, Get-StatusScore, Get-RunGroupRow, Select-EffectiveRuns, Get-SkillActivation, Get-SkillActivationVerdict, Write-TaskSummary, Format-Rate, Get-AdminApprovalLine, Get-WinappCliNote, Get-TaskPrompt, Test-StoppedForAdmin, Test-AskedForApproval,
 Get-RunInput, Get-PromptAnswerTerms, Get-SanityCheckTasks

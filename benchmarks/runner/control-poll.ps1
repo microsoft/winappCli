@@ -47,11 +47,16 @@ function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
 $active = Get-ActiveRun
 # Where this user's Copilot CLI sign-in comes from (for example credential-manager or gh-cli), for runs that pass it into
 # Windows Sandbox; $null when there is none. Only the source name is written, never the token.
-$signInSource = & { try { Import-Module (Join-Path $repo 'benchmarks\tasks\lib\TaskBench.psm1') -Function Get-CopilotSignIn, Read-GenericCredential -Force; (Get-CopilotSignIn).Source } catch { $null } }
+$signInSource = $null; $signInWhyNot = $null
+try {
+    Import-Module (Join-Path $repo 'benchmarks\tasks\lib\TaskBench.psm1') -Function Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential -Force
+    $signInSource = (Get-CopilotSignIn).Source
+    if (-not $signInSource -and (Get-Command Get-CopilotSignInDiagnosis -ErrorAction SilentlyContinue)) { $signInWhyNot = Get-CopilotSignInDiagnosis }
+} catch { }
 [ordered]@{
     box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); commit = (& git -C $repo rev-parse --short HEAD 2>$null)
     run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool]($active -and $active.Running)
-    copilotSignIn = [bool]$signInSource; copilotSignInSource = $signInSource
+    copilotSignIn = [bool]$signInSource; copilotSignInSource = $signInSource; copilotSignInDiagnosis = $signInWhyNot
 } | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
 if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
 # Alerts the keeper and watchdog write on the box (for example an expired Azure sign-in), so remote.ps1 status shows them.
