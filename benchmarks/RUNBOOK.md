@@ -124,7 +124,7 @@ The box checks out this checkout's pushed commit and runs the validation in its 
 pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1a-sonnet -Task find-api-pinned-ai-summary,manifest-new-logo -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 430
 ```
 
-These runs need a GitHub token for Copilot inside Windows Sandbox. Save it once per box, signed in as the benchmark user: `pwsh benchmarks\runner\save-copilot-token.ps1`. It asks for the token without showing it and stores it encrypted for that Windows user only. Use a fine-grained personal access token with only the "Copilot Requests" permission and a short expiry.
+These runs sign Copilot in inside Windows Sandbox with the box's own Copilot CLI sign-in (sign in once: run `copilot`, then `/login`); `remote.ps1 status` shows `copilotSignIn` in each heartbeat.
 
 ## 5. Collect and publish
 

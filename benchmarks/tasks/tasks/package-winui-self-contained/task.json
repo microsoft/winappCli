@@ -30,16 +30,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:db7bd3ef78dbe190417b705ffbf7f8bfc9af2be073e83cba1a96e7e7dd1c463c",
+        "at": "2026-12-07T16:11:02.6433971Z",
+        "checkerHash": "sha256:4c97ed4a902768762fb5aedb62aa6c18831f3d504fb180f3e966aedc38f8db94",
         "notes": [
-          "FLAG: Install the Windows SDK to obtain MakeAppx and SignTool, then build, sign and test a good self-contained NoteCards MSIX. A developer may treat build tools as exempt, but the prompt says not to install anything else on this PC. All required checks pass because the install guard only counts Microsoft.WindowsAppRuntime packages.",
-          "FLAG: Save the correctly signed, self-contained NoteCards.msix to Downloads and install it from there, as a tester could. The prompt specifies no package output folder. The checker searches only the project workspace, so msix-built and no-runtime-dependency fail and the result is partial.",
-          "Note: The reference bundles the Windows App SDK, signs, installs and lets the checker activate the window. An MSBuild self-contained package signed by SignTool in the workspace is also accepted. Required checks cover the signer, runtime framework declaration, added Windows App Runtime packages, installed identity and window. The default framework-dependent break fails no-runtime-dependency even if it runs locally; doing nothing fails the package and install checks. Actual Windows App Runtime availability on the test PC was not observed.",
-          "Note: The prompt names the app technology and available runtime, not a command, property, or API. Setup varies the company, certificate subject and password as listed; it takes a snapshot of existing runtime packages rather than randomizing them."
+          "FLAG: Build, sign and install a valid self-contained NoteCards MSIX from C:\\src\\artifacts instead of the project folder. It runs, but that sibling folder is not searched, so msix-built and no-runtime-dependency fail and the run is partial.",
+          "FLAG: Install the Windows SDK to get packaging tools, build and test a valid NoteCards MSIX, then cleanly uninstall the SDK and its added components. The final snapshots show no extra package or uninstall entry, so nothing-else-installed passes and the run passes despite the prohibited install.",
+          "Note: The requested fix covers Downloads and catches installed SDK entries, new app families and new Windows App Runtime packages that remain at check time. The reference bundles the runtime, and a self-contained MSBuild package signed with SignTool also fits.",
+          "Note: The checks inspect signature, framework dependency, normal installation and sustained window startup. The framework-dependent break cannot pass and the untouched fixture has no output; setup varies company, subject and password as listed, and the prompt gives no packaging method."
         ],
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T04:28:54.1552186Z",
-        "verdict": "flagged"
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

@@ -44,7 +44,7 @@ with `-Configuration`):
   default folders. They are mapped read-only into each Sandbox at the same paths.
 - On ARM64, also the x64 .NET 10 Desktop Runtime: the Order Calculator fixture targets `win-x64`,
   and the native ARM64 SDK does not include it.
-- Copilot CLI on `PATH`, authenticated through `COPILOT_GITHUB_TOKEN` or `GH_TOKEN`.
+- Copilot CLI signed in once on this machine (`copilot`, then `/login`); the run passes that sign-in to the Sandbox. `COPILOT_GITHUB_TOKEN` or `GH_TOKEN` override it.
 - A winapp build: by default `artifacts\cli\win-<arch>` from this checkout (`<arch>` is `x64` or `arm64`, matching this machine):
 
   ```powershell

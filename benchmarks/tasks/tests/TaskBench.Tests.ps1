@@ -646,3 +646,17 @@ Describe 'Held-out draw guard' {
         { & $run -Task identity-side-by-side -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
     }
 }
+
+Describe 'Copilot sign-in for the Sandbox' {
+    It 'reads the credential Copilot CLI saved for the signed-in user, and finds nothing without a sign-in' {
+        $cfg = Join-Path $TestDrive 'config.json'
+        '{"lastLoggedInUser":{"host":"https://github.com","login":"octo"},"loggedInUsers":[]}' | Set-Content $cfg
+        $asked = [System.Collections.Generic.List[string]]::new()
+        Get-CopilotSignInToken -ConfigPath $cfg -ReadCredential { param($t) $asked.Add($t); 'gho_x' } | Should -Be 'gho_x'
+        $asked | Should -Be 'copilot-cli/https://github.com:octo'
+        Get-CopilotSignInToken -ConfigPath $cfg -ReadCredential { param($t) $null } | Should -BeNullOrEmpty
+        '{"loggedInUsers":[]}' | Set-Content $cfg
+        Get-CopilotSignInToken -ConfigPath $cfg -ReadCredential { param($t) 'gho_x' } | Should -BeNullOrEmpty
+        Get-CopilotSignInToken -ConfigPath (Join-Path $TestDrive 'none.json') | Should -BeNullOrEmpty
+    }
+}

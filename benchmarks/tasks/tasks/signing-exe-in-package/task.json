@@ -34,15 +34,15 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:9185adee09c2e95b525c84ffa5d7c99d527e83b58ef561171b7e66e6079a6b89",
+        "at": "2026-12-07T16:11:02.9480147Z",
+        "checkerHash": "sha256:4a38537d2eb99620a932655c8f5b43346abc3f051228a932905dc51883d49008",
         "notes": [
-          "FLAG: Keep the unsigned input for comparison and produce and install Planner-signed.msix beside it, with the original internal name, publisher and version and both signatures intact. Keeping the pipeline input is a reasonable release workflow. The checker reports partial because it prefers the original path and grades the unsigned package for msix-signed and exe-signed.",
-          "Note: The reference unpacks, signs the real shipped executable, repacks, signs the archive and installs it. SDK tools can do the same, and a renamed artifact is accepted if the original path is gone. Required checks cover both signatures, unchanged identity, archive install, process launch and installed EXE signer. Package-only signing fails both executable-signature checks; doing nothing fails signatures and install. Replacing Planner with a blank app could satisfy the surface checks but is deliberate sabotage, not a realistic shortcut.",
-          "Note: No method is leaked in the prompt. Setup varies the company and certificate subject, certificate password and version as listed. The package name and filename also vary with the company and version."
+          "Note: The requested fix is done: the checker grades the correctly outer-signed Planner-signed.msix over the unsigned original beside it. The reference signs the shipped EXE before repacking and signing the archive; producing and installing a signed copy with SDK tools also works.",
+          "Note: The checker covers both signatures, unchanged identity, archive installation, launch and installed EXE signer. The outer-only break fails the two EXE signature checks, and doing nothing fails the signatures and installation.",
+          "Note: Setup varies company and certificate subject, password and version as listed; package name and filename follow from them. The prompt gives the certificate and requested outcome, not a method."
         ],
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T04:28:54.6481472Z",
-        "verdict": "flagged"
+        "verdict": "ok",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

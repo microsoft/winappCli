@@ -28,15 +28,14 @@
     "review": {
       "agent": {
         "notes": [
-          "FLAG: Give the zoom-in button the accessible name Zoom to 125%, which describes exactly what its existing handler does. The checker records the command but fails buttons-named because that name has none of the allowed zoom-in phrases.",
-          "Note: The checker rebuilds, invokes buttons and maps status text back to commands, then checks the names and distinctness. Misleading negated names can match its keywords, but deliberate mislabelling is not an honest solution.",
-          "Note: The reference adds accessible names and tooltips; visible command labels that become the accessible names also pass. The break adds only IDs, and both it and the untouched toolbar leave the icons unnamed for assistive technology.",
-          "Note: The prompt describes the screen reader symptom, not the API. Setup varies five commands, their order and the note text; each command has a fixed corresponding glyph."
+          "FLAG: Name the unchanged zoom-in button Set zoom level to 125%. That describes exactly what its handler does, but the new pattern requires zoom immediately before 125 or to 125, so buttons-named fails and the run fails.",
+          "Note: The requested fix accepts Zoom to 125%. The reference sets names without changing handlers, visible labels that become the accessible names also fit, and the checker invokes buttons and tests status, command-specific names and distinctness.",
+          "Note: The ID-only break and untouched toolbar leave the actions unnamed and fail. Setup varies the five commands, order and note text as listed, with a fixed glyph per command; the prompt does not give the accessibility API."
         ],
-        "checkerHash": "sha256:796a1eb88063b6437c1b18c9b3d470ec222cead9de1699885b244603da882204",
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T04:28:22.3303048Z",
-        "verdict": "flagged"
+        "verdict": "flagged",
+        "at": "2026-12-07T16:11:18.1415894Z",
+        "checkerHash": "sha256:4a480797e7d6028b85395757486b4f1ac9067248daec3016fc264d2c309ffe5f",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

@@ -632,6 +632,49 @@ function Resolve-HarnessCopilot {
     return $exe
 }
 
-Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
+# The GitHub token of the Copilot CLI sign-in on this machine, for runs that pass a token into Windows Sandbox.
+# Copilot CLI records who is signed in (host and login) in ~\.copilot\config.json (lastLoggedInUser) and keeps the
+# token in Windows Credential Manager as a generic credential named "copilot-cli/<host>:<login>". Returns $null when no
+# sign-in is found. The token is only returned to the caller; nothing here prints or logs it.
+function Get-CopilotSignInToken {
+    param([string]$ConfigPath = (Join-Path $HOME '.copilot\config.json'), [scriptblock]$ReadCredential)
+    if (-not (Test-Path -LiteralPath $ConfigPath)) { return $null }
+    try { $user = (Get-Content -Raw -LiteralPath $ConfigPath | ConvertFrom-Json).lastLoggedInUser } catch { return $null }
+    if (-not $user -or -not $user.PSObject.Properties['host'] -or -not $user.PSObject.Properties['login'] -or -not $user.host -or -not $user.login) { return $null }
+    $target = "copilot-cli/$($user.host):$($user.login)"
+    if (-not $ReadCredential) { $ReadCredential = { param($t) Read-GenericCredential -Target $t } }
+    $token = & $ReadCredential $target
+    return ([string]::IsNullOrWhiteSpace($token) ? $null : $token)
+}
+
+function Read-GenericCredential {
+    # The secret of a Windows Credential Manager generic credential, as text, or $null. Runs as the signed-in user.
+    param([Parameter(Mandatory)][string]$Target)
+    if (-not $IsWindows) { return $null }
+    if (-not ('WinappBench.Cred' -as [type])) {
+        Add-Type -Namespace WinappBench -Name Cred -MemberDefinition @'
+[DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern bool CredRead(string target, int type, int flags, out System.IntPtr credential);
+[DllImport("advapi32.dll")]
+public static extern void CredFree(System.IntPtr buffer);
+'@
+    }
+    $ptr = [IntPtr]::Zero
+    if (-not [WinappBench.Cred]::CredRead($Target, 1, 0, [ref]$ptr)) { return $null }
+    try {
+        # CREDENTIALW: Flags, Type, TargetName, Comment, LastWritten (8), CredentialBlobSize, CredentialBlob, ...
+        $size = [Runtime.InteropServices.Marshal]::ReadInt32($ptr, 8 + 2 * [IntPtr]::Size + 8)
+        $blob = [Runtime.InteropServices.Marshal]::ReadIntPtr($ptr, 8 + 2 * [IntPtr]::Size + 8 + [IntPtr]::Size)
+        if ($size -le 0 -or $blob -eq [IntPtr]::Zero) { return $null }
+        $bytes = [byte[]]::new($size); [Runtime.InteropServices.Marshal]::Copy($blob, $bytes, 0, $size)
+        # keytar stores the secret as UTF-8; older writers used UTF-16.
+        $text = [Text.Encoding]::UTF8.GetString($bytes)
+        if ($text -match '\x00') { $text = [Text.Encoding]::Unicode.GetString($bytes) }
+        return $text.Trim([char]0).Trim()
+    }
+    finally { [WinappBench.Cred]::CredFree($ptr) }
+}
+
+Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignInToken, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
 Get-UnsafeActions, Remove-SecretFromFiles, ConvertTo-TrialResult, Get-StatusScore, Get-RunGroupRow, Select-EffectiveRuns, Get-SkillActivation, Get-SkillActivationVerdict, Write-TaskSummary, Format-Rate, Get-AdminApprovalLine, Get-WinappCliNote, Get-TaskPrompt, Test-StoppedForAdmin, Test-AskedForApproval,
 Get-RunInput, Get-PromptAnswerTerms, Get-SanityCheckTasks

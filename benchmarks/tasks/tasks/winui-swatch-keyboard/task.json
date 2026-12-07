@@ -32,15 +32,14 @@
     "review": {
       "agent": {
         "notes": [
-          "FLAG: Put five named radio swatches with a persistent selection in a Flyout opened by a plain Palette button. Keyboard and screen reader users can open it with the button, select any color, and hear its checked state; the checker ignores Invoke-only buttons named Palette and reports picker-accessible failed.",
-          "Note: The checker tests accessible names, focusability, the selecting action, preview and exclusive selected state. It invokes Save on the first pick but does not drive physical keys or try to save other colors. A flyout with an opener named Choose color is now recognized.",
-          "Note: The reference uses an inline radio group. Mutually exclusive named toggle buttons with the same preview and Save behavior are an alternative. The break exposes names and activation but not selection state, and untouched borders fail operability.",
-          "Note: The prompt describes accessibility outcomes without prescribing controls. Setup varies five colors and their order, uses the first as default, and varies the label name."
+          "FLAG: Put the five named radio swatches in a keyboard-accessible flyout behind Palette and put a Use default color button before Palette in the tab and UI tree order. The checker repeatedly invokes the first color-named button instead of opening Palette, misses every swatch and fails picker-accessible.",
+          "Note: The requested fix recognizes a plain keyboard-focusable Palette button with Invoke when it is the first eligible opener. The reference uses an inline radio group; mutually exclusive named toggle buttons are another accepted approach.",
+          "Note: The checks inspect accessible names, focusability, selection action, preview, exclusive picked state and Save after one pick. The named-button break exposes no per-color picked state, the untouched borders fail, setup varies the listed colors, default and label, and the prompt does not name a control."
         ],
-        "checkerHash": "sha256:ab3da20f1d6aa8841c1e3383a983b9bf73d7b8855237ea0ca42ca682dd4a6465",
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T04:28:22.1882324Z",
-        "verdict": "flagged"
+        "verdict": "flagged",
+        "at": "2026-12-07T16:11:17.8748284Z",
+        "checkerHash": "sha256:7c5cfcf3c3a71c0547976bceec098c9c25f21af255bd7ecc5519ae24b70303f2",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

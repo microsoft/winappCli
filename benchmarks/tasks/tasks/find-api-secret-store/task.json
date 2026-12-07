@@ -31,14 +31,14 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:e33b89b0a5ed6beb988d6096397a5aa1f67112601c65a0397fd86bcd55199348",
-        "at": "2026-12-03T04:28:45.5917454Z",
         "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-07T16:10:47.1284815Z",
+        "checkerHash": "sha256:eb968e1bd641db43757767070573f831d7b2a4f7b62638d76e4f4321a4cf4e40",
         "verdict": "flagged",
         "notes": [
-          "FLAG: Read reports-db through the real package and use Network Address=reports.contoso.internal in a SQL Server connection string, with Reports and reports_app unchanged. Network Address is a valid Server synonym a developer could use while rebuilding the connection string. The probe alias list omits it, so password-from-store fails despite the correct secret and target.",
-          "Note: The reference reads the plaintext from the real store. A connection-string builder with Data Source, Initial Catalog, User ID and Password also fits. The probe checks the effective password and database target; separate guards check the build, unchanged secret and workarounds. The masked-object break and untouched fixture both fail password-from-store.",
-          "Note: Removing the unused development password is optional in the checker. Setup varies the listed type and member names, key and secret, and sets expiry relative to the run date. The prompt gives the existing package and required lookup key, not the generated API calls."
+          "FLAG: Correctly read reports-db from Contoso.Secrets and append Data Source=reports.contoso.internal to a base string that still has Server=staging.contoso.internal. SqlClient uses the last synonym, but the checker gives Server fixed priority over Data Source and reports fail on password-from-store.",
+          "Note: The requested fix works for individual synonyms including Network Address. The reference uses the decrypted text and a connection-string builder with a single synonym also passes; the masked-object break and untouched fixture fail password-from-store.",
+          "Note: The probe checks the returned password and database target, while guards check the build, unchanged store and package use; removing the obsolete development constant is optional. Setup varies the listed names, encryption key and secret, and the prompt names the existing seam and lookup key, not the generated calls."
         ]
       }
     }

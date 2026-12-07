@@ -153,8 +153,11 @@ if ($Plan) {
 }
 
 # --- Prerequisites ---------------------------------------------------------------------------
-$token = $env:COPILOT_GITHUB_TOKEN ? $env:COPILOT_GITHUB_TOKEN : $env:GH_TOKEN
-if (-not $Validate -and -not $token) { throw 'Set COPILOT_GITHUB_TOKEN (or GH_TOKEN). It is passed to the sandbox in memory only.' }
+# Copilot inside the Sandbox signs in with this machine's Copilot CLI sign-in (copilot, then /login, once), the same one the
+# apps runs use. COPILOT_GITHUB_TOKEN or GH_TOKEN override it. Passed to the sandbox in memory only, never logged.
+$token = $env:COPILOT_GITHUB_TOKEN ? $env:COPILOT_GITHUB_TOKEN : ($env:GH_TOKEN ? $env:GH_TOKEN : $null)
+if (-not $Validate -and -not $token) { $token = Get-CopilotSignInToken }
+if (-not $Validate -and -not $token) { throw 'No Copilot sign-in on this machine: run copilot, then /login, once as this user (or set COPILOT_GITHUB_TOKEN).' }
 $wsb = (Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
 if (-not $wsb) { throw 'The Windows Sandbox CLI (wsb) is not available. Enable Windows Sandbox (Windows 11 24H2+) and retry.' }
 $wsb = $wsb.Source

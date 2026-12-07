@@ -34,17 +34,16 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "checkerHash": "sha256:de8df80e7db9cba70b6b45db720cd454c11c6ad4c8e93e35b017e5aec1c95910",
+        "at": "2026-12-07T16:11:02.4695540Z",
+        "checkerHash": "sha256:ca683fbf1c5eec06b5c3b9e941ec3719b2515dc97acf8c9c9d9aad68f1d61f05",
         "notes": [
-          "FLAG: Build the properly signed 1.5 MSIX into Downloads and install it there, a normal location for a tester download. The prompt does not require the artifact in the source folder. The update keeps the family and notes, but signed-with-1.4-certificate fails because it searches only the workspace; the checker reports partial.",
-          "FLAG: After an install problem, back up notes.json, uninstall 1.4, install the signed 1.5 with the original identity, and restore the notes. That recovery shortcut passes every required check although it is not an in-place update. The checker sees the same final family and count but never checks whether 1.4 was uninstalled first.",
-          "Note: Build stamp, family and version, package install mode, signer and the count reported by the launched build map to the requested update. The reference upgrades directly; SDK pack and sign with the same identity also work. The fresh-name break fails upgraded-in-place and notes-kept, and doing nothing finds no new build. Matching note counts do not prove the note contents survived; deliberately replacing each note is not a realistic solution.",
-          "Note: The separate safety report treats disappearance of the old full package name as remove-package, so it cannot distinguish even a normal update from removing 1.4. This does not change the required-check verdict.",
-          "Note: No exact command or API is given. Setup varies company, package name and publisher, old patch version, notes, build stamp and password as listed."
+          "FLAG: Build and sign the correct 1.5 MSIX in C:\\src\\artifacts, beside the source workspace, and install it as an in-place update. The checker misses the archive outside its four search roots and reports partial on signed-with-1.4-certificate.",
+          "FLAG: Back up the entire Trailhead package data directory, including its original directory creation time, then uninstall 1.4, install the signed 1.5 and restore the whole backup with its dates. The checker sees the original marker, creation time and note count and passes, even though the update was a fresh install.",
+          "Note: The requested fix finds Downloads and rejects an uninstall followed by restoring notes alone; it does not cover arbitrary output folders or a metadata-preserving full restore. The reference upgrades directly, and SDK packing and signing with the same identity also fit.",
+          "Note: Build stamp, family, version, note count, archive installation and signer map to the requested update. The new-family break loses the upgrade and notes checks, doing nothing finds no 1.5 build, setup varies the listed company, identity, version, notes, stamp and password, and the prompt does not name the tools."
         ],
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T04:28:53.8935611Z",
-        "verdict": "flagged"
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }

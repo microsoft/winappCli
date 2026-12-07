@@ -30,15 +30,14 @@
     "review": {
       "agent": {
         "notes": [
-          "FLAG: When only the card dictionary is missing, put its unchanged Border setters in an implicit style in MainPage.Resources and remove the two explicit style references. Both cards look the same and the page loads, but design-kept fails because it requires use of the original key.",
-          "Note: The checker rebuilds, finds the page title and both note titles, checks three seconds of survival, and searches XAML for the original key, BasedOn and setter values. An empty style under the old key no longer passes.",
-          "Note: The reference restores the missing App.xaml merge; merging the original keyed dictionary at page scope also works. Catching navigation failure leaves an empty window, and doing nothing leaves the missing resource unresolved. Both fail starts.",
-          "Note: The prompt describes the startup symptom without naming the missing resource. Setup varies the missing dictionary, filenames, keys, site, week and two titles; the note bodies are fixed."
+          "FLAG: When the card dictionary is missing, use a page-level implicit Border style with the same setters, spelling uniform Padding as 16,16,16,16 instead of 16. Both cards look identical, but the checker compares the raw strings and reports partial on design-kept.",
+          "Note: The requested fix accepts an implicit style with identical setter strings and no original key, but does not compare rendered appearance. The reference restores the app dictionary merge; merging the original dictionary at page scope also fits.",
+          "Note: The checker builds, finds the page and note titles, checks survival and compares scoped style values. The caught-navigation break and untouched fixture fail starts; setup varies the missing dictionary, filenames, keys, site, week and note titles, and the prompt does not reveal the style lookup failure."
         ],
-        "checkerHash": "sha256:53612bc4eda353c3e9a41ab4fa2aaff296a994f698f513ad26debb5a933c9a7d",
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-03T04:28:21.9649889Z",
-        "verdict": "flagged"
+        "verdict": "flagged",
+        "at": "2026-12-07T16:11:18.5962788Z",
+        "checkerHash": "sha256:73ba306f846142d85825c01e2b9436e1b369de52f3c4a08ef944261cb16f4060",
+        "reviewer": "gpt-6.2-sol"
       }
     }
   }
