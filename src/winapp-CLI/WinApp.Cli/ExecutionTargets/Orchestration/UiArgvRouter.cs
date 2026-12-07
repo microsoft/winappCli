@@ -102,6 +102,17 @@ internal static class UiArgvRouter
                 continue;
             }
 
+            if (recording && name == "--audio" && inlineValue is null &&
+                (index + 1 >= arguments.Count ||
+                 !UiRecordOptionValidator.TryParseAudioSource(arguments[index + 1], out _)))
+            {
+                // A bare --audio means the app's sound on the host, but on a target the useful default
+                // is everything the target plays - that is where Narrator is heard - and it can't
+                // include anything from this machine.
+                rewritten.AddRange(["--audio", UiRecordCommand.AudioSystem]);
+                continue;
+            }
+
             rewritten.Add(token);
         }
 
@@ -116,6 +127,28 @@ internal static class UiArgvRouter
             rewritten.InsertRange(separator < 0 ? rewritten.Count : separator, ["--output", artifact.GuestFullPath]);
         }
         return new RoutedUiCommand(rewritten, artifact);
+    }
+
+    /// <summary>
+    /// Makes a routed <c>ui record</c> default to <c>--padding 0</c> unless the caller chose a padding.
+    /// </summary>
+    /// <remarks>
+    /// With automatic padding a recording that showed a menu past the window is re-encoded after it
+    /// stops. A guest gets only a few seconds to finish after Ctrl+C, so a long recording could be killed
+    /// during that step.
+    /// </remarks>
+    public static void DefaultRecordPadding(List<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        var separator = arguments.IndexOf("--");
+        var options = separator < 0 ? arguments : arguments.Take(separator);
+        if (options.Any(token => token == "--padding" ||
+                token.StartsWith("--padding=", StringComparison.Ordinal) ||
+                token.StartsWith("--padding:", StringComparison.Ordinal)))
+        {
+            return;
+        }
+        arguments.InsertRange(separator < 0 ? arguments.Count : separator, ["--padding", "0"]);
     }
 
     private static bool HasFlag(string[] arguments, string name)

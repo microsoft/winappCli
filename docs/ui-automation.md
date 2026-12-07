@@ -618,23 +618,35 @@ winapp ui record -a myapp --frames --duration-sec 10 --fps 10 --output evidence.
 # Stop an unbounded recording through stdin
 "" | winapp ui record -a myapp --json --output capture.mp4
 
-# Include screen overlays and popups
-winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-popups.mp4
+# Include overlays from other processes (foregrounds the window)
+winapp ui record -a myapp --capture-screen --duration-sec 5 --output with-overlays.mp4
 
 # Show the mouse pointer and a ring at each click
 winapp ui record -a myapp --cursor --duration-sec 10 --output demo.mp4
+
+# Also record the app's sound
+winapp ui record -a myapp --audio --duration-sec 10 --output with-sound.mp4
+
+# Framed demo: 40 pixels of dark space around the window
+winapp ui record -a myapp --padding 40 --background "#1e1e1e" --output framed.mp4
+
+# Green screen: remove the green border in a video editor
+winapp ui record -a myapp --padding 40 --background "#00FF00" --output green-screen.mp4
 ```
 
 **Options:**
 - `--duration-sec N` — Record for N seconds. Default 0 records until stopped.
 - `--fps N` — Target frames per second (default 15).
 - `--max-edge N` — Downscale so the longest edge is at most N pixels (0 = no downscale).
-- `--capture-screen` — Capture from the screen DC (includes overlays/popups; foregrounds the window).
+- `--capture-screen` — Capture from the screen DC (includes overlays from other processes; foregrounds the window). Not needed for the app's own menus and flyouts.
 - `--output <path>` — Output MP4 path. Defaults to `recording-<timestamp>-<guid>.mp4`.
 - `--overwrite` — Replace existing recording outputs after the new take finishes. Without it, existing outputs are rejected.
 - `--frames` — Write timestamped JPEG evidence to `<output-name>.frames`. Supports 1-30 fps and `--max-edge` 64-4096 (default 1280). Frame data is capped at 1 GiB; the MP4 continues if the cap is reached.
 - `--cursor` — Draw the mouse pointer into the video, as the user sees it, with a short colored ring where each click happens (yellow for left, blue for right, purple for other buttons). Off by default.
 - `--no-click-highlight` — With `--cursor`, draw the pointer but no click rings.
+- `--audio [app|system]` — Also record sound into the MP4. See [Recording sound](#recording-sound).
+- `--padding auto|<px>` — Empty space around the window for menus and flyouts that reach past its edge. `auto` (default) adds space only when a popup needs it; a number keeps that many pixels on every side; `0` records only the window. See [Menus and flyouts in recordings](#menus-and-flyouts-in-recordings).
+- `--background <color>` — Color of that empty space: `#RRGGBB`, or `black` (default), `white`, `green`, `blue`, `magenta`. To key it out in a video editor, use a color the app doesn't use, such as `#00FF00`. Video compression softens the edge of the key slightly.
 
 **Agent-readable frame artifacts:**
 
@@ -677,10 +689,41 @@ recordings and whole-desktop capture.
 **Capture modes** (reported in the JSON `mode` field):
 - `wgc` — Windows Graphics Capture (default; works while the window is occluded). See [Menus and flyouts in recordings](#menus-and-flyouts-in-recordings).
 - `printwindow` — GDI PrintWindow (fallback when WGC is unavailable on this system/session or rejects a directly selected menu or tooltip; re-run with `--capture-screen` to use screen DC instead).
-- `screen` — Screen DC via `--capture-screen` (includes overlays/popups; brings the window to the foreground).
+- `screen` — Screen DC via `--capture-screen` (includes overlays from other processes; brings the window to the foreground).
 
 The mode describes the selected window's capture backend. A WGC window recording remains
 `wgc` when an included menu or tooltip uses PrintWindow.
+
+#### Recording sound
+
+```powershell
+winapp ui record -a myapp --audio --duration-sec 10 --output with-sound.mp4
+winapp ui record -a myapp --audio system --duration-sec 10 --output with-narrator.mp4
+winapp ui record --on sandbox -a myapp --audio --duration-sec 10 --output sandbox.mp4
+```
+
+`--audio` adds an AAC track (48 kHz stereo) to the same MP4, in sync with the video. Without it,
+recordings have no sound. Its value is optional, so put a selector before `--audio`, not right
+after it: `winapp ui record btn-save-1234 -a myapp --audio`.
+
+| You pass | What's recorded |
+|----------|-----------------|
+| `--audio` or `--audio app` | Only the target app and its child processes. Needs Windows 10 build 20348 or Windows 11. |
+| `--audio system` | Everything this machine plays: Narrator, notifications, music, and other apps. |
+| `--audio` with `--on sandbox` | Everything the Sandbox plays, including Narrator, and nothing from your PC. |
+
+Narrator runs in its own process, so use `--audio system` (or the Sandbox default) to hear it.
+When nothing plays, the track is silence for those moments, so it always lasts as long as the video.
+
+With `--json`, the result has an `audio` object:
+
+```json
+"audio": { "mode": "system", "codec": "aac", "sampleRate": 48000, "channels": 2, "bitrate": 192000, "durationMs": 10000, "peakLevel": 0.96 }
+```
+
+`peakLevel` is the loudest moment, from 0 to 1. A `peakLevel` of 0 means nothing was heard, and
+`warnings` says so. If the sound can't be recorded at all (no playback device, or Windows too old
+for `app`), the command fails with `audio_unavailable` and a `recoveryHint`, and writes no video.
 
 #### Menus and flyouts in recordings
 
@@ -693,9 +736,16 @@ look like part of the app. Recordings draw these popups over the selected window
 whenever they are open. No flag is needed.
 
 - Only visible popups that belong to the selected window and its process are included.
-- The recording keeps the selected window's size, so the part of a flyout that extends past the
-  window's edge is cut off. To record that popup in full, find its HWND with
-  `winapp ui list-windows` and record it with `-w <hwnd>`.
+- If a popup reaches past the window's edge, it is recorded in full and the video is one size from start
+  to end. When the recording stops, winapp cuts it once to the window plus every popup that reached past
+  it, so it takes a few extra seconds per minute of recording. If no popup reached past the window, the
+  video is exactly the window and there's no extra step. A popup more than 400 pixels past the
+  window is cut off, and the result's `warnings` says so.
+- With `--padding <px>`, every frame has that many pixels of empty space on every side instead, and
+  popups beyond it are cut off. `--padding 0` records only the window.
+- `--background <color>` sets the color of the empty space, black by default.
+- Sandbox recordings (`--on sandbox`) default to `--padding 0`; see
+  [Screenshots and recordings](sandbox-execution.md#screenshots-and-recordings).
 - If Windows refuses to capture a popup directly, winapp renders it with PrintWindow instead. It then
   appears as a plain rectangle, without rounded corners or transparency.
 - If a popup can't be captured, the recording continues without it and the result's `warnings`
@@ -706,8 +756,8 @@ whenever they are open. No flag is needed.
 Screenshots show the same popups as separate labeled panels instead; see [screenshot](#screenshot).
 
 **JSON output (`--json`):**
-- **stdout:** Final recording result, including cadence, stop reason, optional `frameArtifacts`, warnings, and `desktopNotice` when other commands could use the desktop while it recorded.
-- **stderr:** One JSON object per line: a `recording-started` event after the first frame (with the same `desktopNotice`), followed by an error if recording later fails. Frame paths are included only when frame output is active.
+- **stdout:** Final recording result, including cadence, stop reason, optional `frameArtifacts` and `audio`, warnings, and `desktopNotice` when other commands could use the desktop while it recorded.
+- **stderr:** One JSON object per line: a `recording-started` event after the first frame (with the same `desktopNotice`, and `audio` when sound is recorded), followed by an error if recording later fails. Frame paths are included only when frame output is active.
 
 **Error codes:**
 - `element_not_found` — The selector did not match.
@@ -716,6 +766,7 @@ Screenshots show the same popups as separate labeled panels instead; see [screen
 - `output_exists` — A recording output already exists and cannot be replaced under the requested options.
 - `frame_output_failed` — Neither artifact could be preserved after frame output failed.
 - `partial_output` — Only one artifact completed; inspect `partialOutput` and `recoveryHint`.
+- `audio_unavailable` — `--audio` was given but the sound can't be recorded; no video was written. Follow `recoveryHint`.
 
 An element selector records that element's region from the window it is drawn in. For an item in a
 menu, flyout, tooltip, or teaching tip that opens in its own popup window, the recording shows the
@@ -783,12 +834,14 @@ winapp ui click btn-column1-a3f2 -a myapp              # single click by slug
 winapp ui click "Column1" -a myapp                      # single click by text search
 winapp ui click btn-column1-a3f2 -a myapp --double      # double-click
 winapp ui click btn-column1-a3f2 -a myapp --right       # right-click
+winapp ui click itm-row7-c1d2 -a myapp --modifiers ctrl # ctrl+click to add a row to the selection
 winapp ui click --at 1520,780 -a myapp                  # click a screen point instead of an element
 ```
 
 **Options:**
 - `--at <x,y>` — Click this screen point (same space `winapp ui inspect` reports) instead of an element's center. Use it inside a WebView2 page, or to press one part of a control, such as the header line of an expanded tree row. It can't be combined with a selector or with `--root`/`--type`/`--class-name`. A point outside the target window still gets clicked, with a warning (`warnings[]` in `--json`).
 - `--double` / `--right` — Double-click or right-click. Both work with `--at`.
+- `--modifiers <keys>` — Hold `ctrl`, `shift`, and/or `alt` during the click, for example `--modifiers ctrl` to add to a selection or `--modifiers shift` to select a range. Combine keys with `,` or `+` (`ctrl+shift`). The keys are released when the click finishes. Works with `--double`, `--right`, and `--at`.
 
 > Like the other input-injecting verbs, `click` brings the target to the foreground and **fails fast** (`no_interactive_desktop` on a locked/secure desktop, `foreground_not_target` if focus couldn't be transferred) rather than clicking the wrong window. It also **re-resolves the element just before the button-down**: after positioning the cursor it does one final position check, so a continuously moving/animating target fails with **`target_moved`** instead of reporting success after the click landed on empty space — a reported success means the target was still in place when the button went down. With `--at` there is no element to re-check, so the point is used as-is.
 
@@ -892,6 +945,7 @@ winapp ui send-keys "Hello world" --target txt-name-a1b2 -a myapp  # focus a fie
 winapp ui send-keys "text=down text=down text=enter" -a myapp  # type the words, don't press the keys
 winapp ui send-keys "down down enter" -a myapp --verbatim      # same, but type the whole argument literally
 winapp ui send-keys "alt+f4" -a myapp                          # close window via accelerator
+winapp ui send-keys "ctrl+plus ctrl+minus" -a myapp --via send-input  # zoom in, then out (punctuation key names)
 winapp ui send-keys "vk=0x5D" -a myapp                         # a key with no friendly name (Apps/Menu key)
 winapp ui send-keys "ctrl+shift+t" -a myapp --via send-input   # use OS-wide injection instead of PostMessage
 winapp ui send-keys "win+shift+v" -a myapp --via send-input --allow-system-keys  # opt in to drive a global hotkey
@@ -902,6 +956,7 @@ winapp ui send-keys "ctrl+capslock+f12" -a myapp --via send-input  # Narrator co
 - **Named keys** — `enter`/`return`, `tab`, `esc`/`escape`, `space`, `backspace`, `delete`/`del`, `insert`, `home`, `end`, `pageup`/`pgup`, `pagedown`/`pgdn`, `up`/`down`/`left`/`right`, `f1`–`f16`, `apps`, `printscreen`, `capslock`.
 - **Sequences** — multiple tokens are pressed in order: `down down enter`.
 - **Modifier combos** — `ctrl`, `shift`, `alt`, `win` joined with `+`: `ctrl+shift+t`, `alt+f4`. A token that starts with a modifier but has an unknown segment before the last one (`ctrl+a+b`) is an error; use `text=` or `--verbatim` to type it.
+- **Punctuation in combos** — the last key of a combo can be a single character (`ctrl+,`, `ctrl+/`) or a punctuation key name: `plus`, `minus`, `comma`, `period`, `slash`, `backslash`, `semicolon`, `quote`, `backtick`, `lbracket`, `rbracket`. The VK names `oem_plus`, `oem_minus`, `oem_comma`, `oem_period`, and `oem_1`–`oem_7` also work. Use a name for `+`, which can't follow another `+`: `alt+shift+plus`, not `alt+shift++`. Names refer to the key's position on a US keyboard (`plus` is the `=`/`+` key). Outside a combo these words are typed as text.
 - **Screen-reader commands** — hold `capslock` or `insert` (alias `ins`), the Narrator, NVDA, and JAWS key: `ctrl+capslock+f12` toggles Narrator developer mode. Requires `--via send-input`, because screen readers don't receive posted keys. If no screen reader is running, holding `capslock` turns Caps Lock on or off and the command warns; hold `insert` to avoid this.
 - **Literal text** — any token that isn't a known key is typed character by character: `hello`. Adjacent literal words keep the space between them, so a quoted phrase like `"Hello world"` is typed verbatim (the space is preserved); a literal that merely contains `+` such as `C++` or `a+b` is typed as text, not parsed as a combo.
 - **Explicit literal escape** — prefix a token with `text=` to type it verbatim even when it collides with a key or modifier name: `text=enter` types the word "enter" instead of pressing Enter, and `text=ctrl+a` types the literal string. Mirrors the `vk=` escape; the escaped value still coalesces with adjacent literal words (`text=down low` → "down low"). Because tokens are whitespace-split (and adjacent literals re-join with a single space), use **backslash escapes inside a `text=` value** to type whitespace that wouldn't otherwise survive: `\s` → space, `\t` → tab, `\n` → newline, `\r` → newline, `\\` → literal backslash. `\n`, `\r`, and `\r\n` each insert a single line break (an Enter / `VK_RETURN`), so `text=line1\nline2` and `text=line1\r\nline2` both type one newline. So `text=a\s\sb` types "a  b" (double space), and `text=\shi` keeps a leading space. An unrecognised escape (e.g. `\x`) is left verbatim.

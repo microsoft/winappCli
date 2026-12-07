@@ -513,7 +513,12 @@ static ResourceLookup FindResourceInScope_ui(InstanceHandle h, const std::wstrin
         if (g_testResourceLookup) {
             const auto found = g_testResourceLookup(h, key);
             if (value) *value = found;
-            if (valueType && found) *valueType = winrt::get_class_name(found);
+            if (valueType && found) {
+                std::wstring type(winrt::get_class_name(found));
+                const std::wstring boxed = L"Windows.Foundation.IReference`1<";
+                if (type.starts_with(boxed) && type.back() == L'>') type = type.substr(boxed.size(), type.size() - boxed.size() - 1);
+                *valueType = type;
+            }
             return found ? ResourceLookup::Found : ResourceLookup::NotFound;
         }
 #endif
@@ -694,6 +699,28 @@ static HRESULT ResolveResourceApply(InstanceHandle h, const std::wstring& prop, 
     return hr;
 }
 
+static const HRESULT kResourceWrongType = HRESULT_FROM_WIN32(ERROR_INVALID_DATATYPE);
+
+// Refuse known incompatible objects before ResolveResource, which can disturb later theme resolution on failure.
+static bool ResourceTypeKnownMismatch(const std::wstring& resourceType, bool resourceIsBrush, const std::wstring& propType)
+{
+    if (resourceType.empty() && !resourceIsBrush) return false;
+    const auto family = [](const std::wstring& type) {
+        const std::wstring s = DevToolsRead_ShortTypeName(type);
+        return s.size() >= 5 && s.compare(s.size() - 5, 5, L"Brush") == 0 ? std::wstring(L"Brush") : s;
+    };
+    const std::wstring a = resourceIsBrush ? std::wstring(L"Brush") : family(resourceType), b = family(propType);
+    if (b == L"Brush") return a != L"Brush" && a != L"Color";
+    // WinUI accepts a FontFamily on a number property but stores a meaningless tiny value.
+    if (a == L"String" && b == L"FontFamily") return false;
+    static const std::set<std::wstring> objects{ L"Brush", L"Style", L"DataTemplate", L"ControlTemplate",
+        L"ItemsPanelTemplate", L"FontFamily" };
+    static const std::set<std::wstring> known{ L"Brush", L"Style", L"DataTemplate", L"ControlTemplate",
+        L"ItemsPanelTemplate", L"Double", L"Thickness", L"Color", L"CornerRadius", L"Boolean", L"FontWeight",
+        L"GridLength", L"FontFamily", L"String" };
+    return a != b && known.count(a) && known.count(b) && (objects.count(a) || objects.count(b));
+}
+
 // Assign {ThemeResource key} or {StaticResource key} to a property. UI thread. A key that is not in the element's
 // scope is refused before anything is written, because a failed lookup can clear the property. If the runtime still
 // rejects the assignment, the previous value is put back, as SetLiteral does.
@@ -705,7 +732,8 @@ static HRESULT AssignResource(InstanceHandle h, const std::wstring& prop, const 
 #ifdef WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
     if (g_testResourceAssignment) return g_testResourceAssignment(h, prop, key, asTheme, error);
 #endif
-    const unsigned int idx = FindPropIndex(h, prop);
+    std::wstring propType;
+    const unsigned int idx = FindPropIndex(h, prop, &propType);
     if (idx == 0xFFFFFFFF) { Log(L"setres: '%s' not found on %llu", prop.c_str(), h); return E_INVALIDARG; }
     const std::wstring markup = std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}";
     std::wstring valueType;
@@ -721,6 +749,12 @@ static HRESULT AssignResource(InstanceHandle h, const std::wstring& prop, const 
         if (error) *error = L"property-write-failed|DevTools could not read resource '" + key +
             L"' to verify the assignment. " + prop + L" was not changed.";
         return kResourceLookupFailed;
+    }
+    const bool valueIsBrush = expected && static_cast<bool>(expected.try_as<DevToolsXM::Brush>());
+    if (ResourceTypeKnownMismatch(valueType, valueIsBrush, propType)) {
+        if (error) *error = L"property-write-failed|Resource '" + key + L"' is a " + DevToolsRead_ShortTypeName(valueType) +
+                            L", which can't be assigned to " + prop + L". " + prop + L" was not changed.";
+        return kResourceWrongType;
     }
     const PriorLocalValue prior = ReadPriorLocalValue(h, idx, prop);
     if (!prior.resourceRestorable && !force) {

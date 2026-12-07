@@ -199,6 +199,8 @@ Each template's canonical short name is the first alias `dotnet new` lists for i
 - Installs or updates the official WinUI template pack (`Microsoft.WindowsAppSDK.WinUI.CSharp.Templates`) on demand
 - Enumerates the available templates from the installed pack and delegates scaffolding to `dotnet new <short-name>`
 
+If the template's NuGet packages don't restore, the project is still created and `winapp new` exits 0, like `dotnet new`. It prints ⚠️ with the NuGet errors instead of ✅, and `--json` output adds `"Restore": { "Errors": [{ "Code", "Message" }] }`. `Restore` is left out when restore succeeded.
+
 WinUI app templates already include Windows packaging and identity (`Package.appxmanifest`), so no separate `winapp init` step is required. For app templates, use `winapp run` to build and launch the app. The `winui-lib` template produces a class library to reference from an app project (it has no app manifest). The `winui-unittest` template is a **packaged MSTest app whose tests run when the app is launched** (`winapp run`) — not via `dotnet test`. `winapp new` scaffolds against your installed .NET SDK's target framework and prints the appropriate next step for the template you choose.
 
 Pass the global `--verbose` (`-v`) flag to echo every underlying `dotnet` invocation (pack query, update check, install, `dotnet new list`, scaffold) along with its full output — useful for diagnosing template-pack or scaffolding issues.
@@ -337,7 +339,8 @@ winapp pack <input-folder> [input-folder...] [options]
 - `--manifest <path>` - Path to manifest file (`Package.appxmanifest` preferred, `appxmanifest.xml` also supported; default: auto-detect)
 - `--cert <path>` - Path to signing certificate (enables auto-signing)
 - `--cert-password <password>` - Certificate password (default: "password")
-- `--generate-cert` - Generate a new development certificate
+- `--generate-cert` - Generate a new development certificate next to the package (`<name>_cert.pfx`)
+- `--if-exists <overwrite|skip|error>` - What `--generate-cert` does when that `.pfx` already exists: `overwrite` (default) replaces it, `skip` signs with the existing certificate, `error` stops. Only valid with `--generate-cert`
 - `--no-sign` - Deliver the package unsigned, overriding any project signing configuration (e.g. for Store submission or an external signing pipeline). Cannot be combined with `--cert` or `--generate-cert`.
 - `--install-cert` - Install certificate to machine
 - `--publisher <name>` - Publisher for certificate generation. Accepts a full X.500 distinguished name or a bare name (automatically wrapped as `CN=<name>`)
@@ -1946,15 +1949,39 @@ Record the guest desktop to H.264 MP4. Host video and frame files arrive after
 recording finishes; JSON and the frame manifest describe any scaling or padding.
 
 ```powershell
-winapp target record <target> [-o <host-path>] [--duration-sec <n>] [--fps <n>] [--max-edge <px>] [--frames] [--overwrite] [--json]
+winapp target record <target> [-o <host-path>] [--duration-sec <n>] [--fps <n>] [--max-edge <px>] [--frames] [--overwrite] [--audio [system]] [--json]
 winapp target record sandbox -o .\sandbox.mp4 --duration-sec 20 --fps 15
 ```
 
-Uses the duration, frame, overwrite, and result options of [`ui record`](#ui-record),
-but captures the desktop rather than one app. Prefer a positive `--duration-sec` for
+Uses the duration, frame, overwrite, audio, and result options of [`ui record`](#ui-record),
+but captures the desktop rather than one app. `--audio` records everything the target plays,
+such as Narrator. Prefer a positive `--duration-sec` for
 unattended CLI use; the npm helper requires `durationSec`. See
 [Sandbox capture](sandbox-execution.md#screenshots-and-recordings) for partial evidence
 and capture-readiness failures.
+
+---
+
+### ask
+
+```powershell
+winapp ask "how do I add a jump list?"
+winapp ask "WinUI 3 custom title bar drag regions" --json
+```
+
+Search WinUI samples and Microsoft Learn docs together. Results appear in two sections: **WinUI samples** first, then **Docs**, with each doc's title, link, and a short plain-text excerpt. This is a search, not a generated answer. It returns up to three sample groups (up to three scenario IDs each) and three distinct docs, preferring Windows app, Windows App SDK, and WinUI documentation. Excerpts are limited to 400 characters, so open the link to read the full page.
+
+**Ask about one feature at a time, in a few words.** Name the framework and the feature or API, for example `WinUI 3 app notifications unpackaged`. Learn takes longer to search long questions, so a pasted task description usually times out and returns no docs. Run a separate `ask` for each feature instead.
+
+**Privacy:** every question is sent to the public Microsoft Learn service, even when samples match. Do not include secrets or private project text. Use [`find-ui`](#find-ui) to search samples without sending your question to Learn. No Learn sign-in or separately installed MCP server is required.
+
+The sample search uses the same sources and ranking as a default `find-ui` search; Reactor remains excluded. Fetch a sample's full code with `winapp find-ui --id <id>`. Samples can come from the built-in corpus, the local cache, or a GitHub refresh, as described under [`find-ui`](#find-ui).
+
+Learn search has a five-second timeout. If it fails or the machine is offline, `ask` keeps any sample results and says **Docs unavailable**. Shorten the question, or use `find-ui` for samples alone. If sample data is unavailable, docs can still be returned.
+
+**Options:** `--json` emits one object on stdout with `query`, `corpus` when sample data was loaded, `matches` in the same shape as a `find-ui` search, and `docs` containing `{ title, url, excerpt }`. `docsError` or `samplesError` appears when that source failed; an empty array without its error field means the search completed but found no matches. Invalid arguments return `{"error":"..."}`.
+
+**Exit codes:** `0` when either source returns a match, including partial results with an error for the other source; `1` when neither source returns a match or the arguments are invalid.
 
 ---
 
@@ -2020,7 +2047,7 @@ winapp find-ui --list
 winapp find-ui "navigation view" --refresh
 ```
 
-**Related:** `find-ui` searches WinUI *samples*; use [`find-api`](#find-api) to search the *API surface* (types, members, enums) a project references, and `winapp ui search` to search a *running app's* UI tree.
+**Related:** use [`ask`](#ask) to combine samples with Learn docs, [`find-api`](#find-api) to search the *API surface* (types, members, enums) a project references, and `winapp ui search` to search a *running app's* UI tree.
 
 ---
 
@@ -2451,22 +2478,28 @@ winapp ui record -a "My App" btn-save-1234 -o button.mp4
 
 # Keep an agent-readable timeline alongside the MP4
 winapp ui record -a Calculator --frames --duration-sec 10 --fps 10 -o evidence.mp4
+
+# Also record the app's sound
+winapp ui record -a "My App" --audio --duration-sec 10 -o with-sound.mp4
 ```
 
 **Record options:**
 - `--duration-sec <n>` - Recording length in seconds. `0` records until Ctrl+C (default `0`).
 - `--fps <n>` - Frames per second to capture (default `15`).
 - `--max-edge <px>` - Downscale so the longest edge is at most this many pixels (`0` = no downscale).
-- `--capture-screen` - Capture from the screen so overlays/popups are included (may capture occluding windows).
+- `--capture-screen` - Capture from the screen so overlays from other processes are included (may capture occluding windows). The app's own menus and flyouts are recorded without it.
 - `-o, --output <path>` - Output `.mp4` path (defaults to `recording-<timestamp>-<guid>.mp4`).
 - `--overwrite` - Replace existing recording outputs after the new take finishes; existing outputs are rejected by default. Previous frame bundles are retained. See [Recording output recovery](ui-automation.md#record).
 - `--frames` - Write timestamped JPEGs, `frames.ndjson`, and `manifest.json` to `<output-name>.frames`. Supports 1-30 fps and `--max-edge` 64-4096 (default 1280), with a 1 GiB frame-data cap.
 - `--cursor` - Draw the mouse pointer into the video, with a short ring where each click happens. With `--frames`, `frames.ndjson` also records the pointer position and clicks.
 - `--no-click-highlight` - With `--cursor`, draw the pointer but no click rings.
+- `--audio [app|system]` - Also record sound into the MP4 as an AAC track. `app` (the default) records only the target app and its child processes. `system` records everything the machine plays, including Narrator. With `--on sandbox` the default is `system`, which is only the Sandbox's sound. See [Recording sound](ui-automation.md#recording-sound).
+- `--padding auto|<px>` - Empty space around the window for menus and flyouts that reach past its edge: `auto` (default) adds it only when a popup needs it, a number keeps that many pixels on every side, `0` records only the window.
+- `--background <color>` - Color of that empty space: `#RRGGBB` or `black` (default), `white`, `green`, `blue`, `magenta`. Use `#00FF00` to key it out in a video editor.
 
 With `--json`, the final result includes the output path, dimensions, codec, capture mode, cadence,
-stop reason, optional `frameArtifacts`, warnings, and `desktopNotice` when other commands could use
-the desktop during the recording.
+stop reason, optional `frameArtifacts` and `audio`, warnings, and `desktopNotice` when other commands
+could use the desktop during the recording.
 
 Other `winapp ui` commands can drive the app while it records. With no `WINAPP_UI_WORKFLOW_ID`,
 the recording gives the desktop back after its first frame, so any workflow's activity may appear
@@ -2474,7 +2507,7 @@ in the video. Set the same id on the recording and the commands it should captur
 them, to keep other workflows waiting until it ends. See
 [Coordinating concurrent UI workflows](ui-automation.md#coordinating-concurrent-ui-workflows).
 
-Recordings draw open menus, flyouts and tooltips in place; see
-[Menus and flyouts in recordings](ui-automation.md#menus-and-flyouts-in-recordings).
+Recordings draw open menus, flyouts and tooltips in place, in full even when they reach past the
+window's edge; see [Menus and flyouts in recordings](ui-automation.md#menus-and-flyouts-in-recordings).
 
 For full documentation, see [docs/ui-automation.md](ui-automation.md).

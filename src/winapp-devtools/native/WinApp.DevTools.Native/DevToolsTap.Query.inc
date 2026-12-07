@@ -458,7 +458,8 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
                     ? SetLiteral(match.raw, request.property, type, request.value, &detail)
                     : AssignResource(match.raw, request.property, request.value, request.resource == L"theme", &detail, request.force);
                 status = SUCCEEDED(written) ? L"applied"
-                    : written == kResourceNotInScope || written == kResourceWriteUnsafe || written == kResourceLookupFailed
+                    : written == kResourceNotInScope || written == kResourceWrongType ||
+                      written == kResourceWriteUnsafe || written == kResourceLookupFailed
                         ? L"not-applied" : L"indeterminate";
                 if (FAILED(written)) failure = detail.empty() ? HrStr(written) : detail;
                 TapQueryRow observed{match.raw, match.node, {}, {}};
