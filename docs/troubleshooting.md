@@ -149,7 +149,15 @@ Developer Mode is not enabled on this machine. Please enable Developer Mode and 
 
 Both commands register your app from a folder on disk instead of installing a signed package. Windows allows that only when Developer Mode is on.
 
-Turn on Developer Mode in **Settings > System > For developers**, then run the command again. When you set up a project, [`winapp init`](usage.md#init) asks whether to turn it on, unless you pass `--use-defaults`. Turning it on requires administrator approval. To learn what Developer Mode changes on your machine, see [Developer Mode](security.md#developer-mode).
+Turn on Developer Mode, then run the command again. This command opens the setting on any version of Windows:
+
+```powershell
+start ms-settings:developers
+```
+
+On Windows 11 25H2 and later, Developer Mode is in the **For developers** section of **Settings > System > Advanced**. On earlier versions, it's on the **For developers** page in Settings.
+
+When you set up a project, [`winapp init`](usage.md#init) asks whether to turn it on, unless you pass `--use-defaults`. Turning it on requires administrator approval. To learn what Developer Mode changes on your machine, see [Developer Mode](security.md#developer-mode).
 
 ## 0x80040154: Class not registered when a Windows App SDK app starts
 
