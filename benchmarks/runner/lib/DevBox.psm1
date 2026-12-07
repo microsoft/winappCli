@@ -556,7 +556,7 @@ function Compare-RunnerProfile {
 function Get-ActiveRun {
     <#
       The run named in C:\winapp-bench\active-run.json (written by run.ps1: runDir, pid, startedAt), or $null.
-      stopped is true when the run directory holds stopped.json (a person stopped it on purpose).
+      stopped is true when the run directory holds stopped.json (a person stopped it on purpose); finished when it holds finished.json.
     #>
     param([string]$StateDir = $script:DefaultStateDir)
     $path = Join-Path $StateDir 'active-run.json'
@@ -570,6 +570,8 @@ function Get-ActiveRun {
         pid       = if ($null -ne $runPid) { [int]$runPid } else { $null }
         startedAt = ConvertTo-UtcDate (Get-Prop $raw 'startedAt')
         stopped   = Test-Path -LiteralPath (Join-Path $runDir 'stopped.json')
+        finished  = Test-Path -LiteralPath (Join-Path $runDir 'finished.json')
+        runId     = Get-Prop $raw 'runId'
     }
 }
 

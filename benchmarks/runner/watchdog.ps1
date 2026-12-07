@@ -54,6 +54,9 @@ function Get-WatchdogDecision {
     param($Run, [bool]$ProcessAlive, [datetime[]]$RecentRestarts = @(), [datetime]$Now = [datetime]::UtcNow)
     if (-not $Run) { return [pscustomobject]@{ action = 'none'; reason = 'No run is active.' } }
     if ($Run.stopped) { return [pscustomobject]@{ action = 'none'; reason = 'The run was stopped on purpose (stopped.json).' } }
+    if ($Run.PSObject.Properties['finished'] -and $Run.finished) { return [pscustomobject]@{ action = 'none'; reason = 'The run finished (finished.json).' } }
+    # Validation and calibration jobs started by remote.ps1 aren't resumable; their report says how they ended.
+    if ($Run.PSObject.Properties['runId'] -and "$($Run.runId)" -like 'validate-*') { return [pscustomobject]@{ action = 'none'; reason = "$($Run.runId) is a remote.ps1 job; it is never restarted." } }
     if ($ProcessAlive) { return [pscustomobject]@{ action = 'none'; reason = "run.ps1 is running (pid $($Run.pid))." } }
     $last = @($RecentRestarts | Sort-Object -Descending) | Select-Object -First 1
     if ($last -and ($Now - $last) -lt $script:RestartCooldown) {

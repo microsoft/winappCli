@@ -106,6 +106,8 @@ Describe 'Watchdog' {
         (Get-WatchdogDecision -Run ([pscustomobject]@{ runDir = 'x'; pid = 1; startedAt = $null; stopped = $true }) -ProcessAlive $false -Now $Now).action | Should -Be 'none'
         (Get-WatchdogDecision -Run $run -ProcessAlive $true -Now $Now).action | Should -Be 'none'
         (Get-WatchdogDecision -Run $run -ProcessAlive $false -Now $Now).action | Should -Be 'restart'
+        (Get-WatchdogDecision -Run ([pscustomobject]@{ runDir = 'x'; pid = 1; startedAt = $null; stopped = $false; finished = $true; runId = 'r' }) -ProcessAlive $false -Now $Now).action | Should -Be 'none'
+        (Get-WatchdogDecision -Run ([pscustomobject]@{ runDir = 'x'; pid = 1; startedAt = $null; stopped = $false; finished = $false; runId = 'validate-wave1a' }) -ProcessAlive $false -Now $Now).action | Should -Be 'none'
         (Get-WatchdogDecision -Run $run -ProcessAlive $false -RecentRestarts @($Now.AddMinutes(-4)) -Now $Now).action | Should -Be 'wait'
         (Get-WatchdogDecision -Run $run -ProcessAlive $false -RecentRestarts @($Now.AddMinutes(-50), $Now.AddMinutes(-35), $Now.AddMinutes(-20)) -Now $Now).action | Should -Be 'give-up'
     }
