@@ -636,3 +636,13 @@ Describe 'Validation variants' {
         { & $run -Validate -Task winui-hidden-button -Variant overlay -Plan 6>$null } | Should -Not -Throw
     }
 }
+
+Describe 'Held-out draw guard' {
+    It 'refuses CLI + skills on a claimed skill''s scenarios until its held-out draw, but allows calibration setups' {
+        $run = Join-Path $PSScriptRoot '..\run.ps1'
+        { & $run -Task find-api-secret-store -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Throw '*held-out draw for winapp-find-api*'
+        { & $run -Task find-api-secret-store -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
+        # A skill without a claim (winapp-identity) isn't held back.
+        { & $run -Task identity-side-by-side -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
+    }
+}

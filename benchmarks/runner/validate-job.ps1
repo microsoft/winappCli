@@ -6,10 +6,12 @@
 
   -Suite tasks: benchmarks\tasks\run.ps1 -Validate [-Task ...] [-Variant ...], once per -Repeat.
   -Suite apps:  npm run validate-checks in benchmarks\apps [--only ...].
+  -Suite tasks-run: agent runs (headroom calibration) with benchmarks\tasks\run.ps1. These spend credits, so the
+                    tasks, setups, models, trials and a credit cap must all be given; nothing defaults.
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('tasks', 'apps')][string]$Suite,
+    [Parameter(Mandatory)][ValidateSet('tasks', 'apps', 'tasks-run')][string]$Suite,
     [Parameter(Mandatory)][string]$Label,
     [Parameter(Mandatory)][string]$Repo,
     [Parameter(Mandatory)][string]$RunDir,
@@ -20,10 +22,17 @@ param(
     [string[]]$Only,
     [string]$Winapp,
     [int]$Repeat = 1,
-    [int]$DelaySeconds = 0
+    [int]$DelaySeconds = 0,
+    [string[]]$Configuration,
+    [string[]]$Model,
+    [int]$Iterations,
+    [double]$MaxCredits
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($Suite -eq 'tasks-run' -and (-not $Configuration -or -not $Model -or -not $Iterations -or -not $MaxCredits -or -not $Task)) {
+    throw 'An agent run needs -Task, -Configuration, -Model, -Iterations and -MaxCredits; none of them default.'
+}
 
 New-Item -ItemType Directory -Force $RunDir, $ReportDir | Out-Null
 $log = Join-Path $RunDir 'validate.log'
@@ -51,7 +60,16 @@ try {
     if ($DelaySeconds -gt 0) { Write-Status 'waiting' "Waiting $DelaySeconds s before the first case"; Start-Sleep -Seconds $DelaySeconds }
     for ($i = 1; $i -le [Math]::Max(1, $Repeat); $i++) {
         $out = Join-Path $RunDir "run-$i"
-        if ($Suite -eq 'tasks') {
+        if ($Suite -eq 'tasks-run') {
+            # One output folder for every repeat, so run.ps1 resumes instead of starting over.
+            $out = Join-Path $RunDir 'runs'
+            $a = @('-NoProfile', '-File', (Join-Path $Repo 'benchmarks\tasks\run.ps1'), '-OutDir', $out, '-Task', ($Task -join ','),
+                '-Configuration', ($Configuration -join ','), '-Model', ($Model -join ','), '-Iterations', "$Iterations", '-MaxCredits', "$MaxCredits")
+            if ($Winapp) { $a += @('-Winapp', $Winapp) }
+            Write-Status 'running' "agent runs: $($Task.Count) tasks x $($Configuration -join '+') x $($Model -join '+') x $Iterations"
+            $lines = @(& $pwsh @a 2>&1 | ForEach-Object { "$_" })
+        }
+        elseif ($Suite -eq 'tasks') {
             $a = @('-NoProfile', '-File', (Join-Path $Repo 'benchmarks\tasks\run.ps1'), '-Validate', '-OutDir', $out)
             if ($Task) { $a += @('-Task', ($Task -join ',')) }
             if ($Variant) { $a += @('-Variant', $Variant) }
@@ -86,6 +104,18 @@ $report = [System.Text.StringBuilder]::new()
 if ($Task) { [void]$report.AppendLine("Tasks: $($Task -join ', ')$(if ($Variant) { "; variant $Variant" })") }
 if ($Only) { [void]$report.AppendLine("Cases: $($Only -join ', ')") }
 if ($cleared) { [void]$report.AppendLine("Cleared for this process only (drive missing): $($cleared -join '; ')") }
+if ($Suite -eq 'tasks-run') {
+    $runsPath = Join-Path $RunDir 'runs\runs.jsonl'
+    $recs = (Test-Path $runsPath) ? @(Get-Content $runsPath | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) : @()
+    # A record that ended early can lack fields; read them without tripping strict mode.
+    function Get-Field($r, [string]$n) { $r.PSObject.Properties[$n]?.Value }
+    $credits = [Math]::Round((@($recs | ForEach-Object { Get-Field $_ 'aiCredits' } | Where-Object { $null -ne $_ } | ForEach-Object { [double]$_ }) | Measure-Object -Sum).Sum, 1)
+    [void]$report.AppendLine("Runs recorded: $($recs.Count); measured credits: $credits (cap $MaxCredits). Setups: $($Configuration -join ', '); models: $($Model -join ', '); trials: $Iterations.")
+    foreach ($g in @($recs | Group-Object { "$(Get-Field $_ 'configuration') | $(Get-Field $_ 'model')" } | Sort-Object Name)) {
+        $pass = @($g.Group | Where-Object { (Get-Field $_ 'taskStatus') -eq 'pass' }).Count
+        [void]$report.AppendLine("- $($g.Name): $pass of $($g.Count) passed")
+    }
+}
 foreach ($r in $results) {
     [void]$report.AppendLine()
     [void]$report.AppendLine("## Run $($r.run): exit $($r.exit)")

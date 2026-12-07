@@ -118,6 +118,14 @@ if ($Variant) {
     }
 }
 $runList = [System.Collections.Generic.List[object]]::new()
+# A claimed skill's held-out scenarios are drawn before any run that loads the skills, so no one can choose them after
+# seeing how the skills did. Until the draw (held-out-draw.json), CLI + skills runs on that skill's scenarios are refused.
+if (-not $Validate -and 'cli-plus-skills' -in $configs) {
+    $drawPath = Join-Path $PSScriptRoot 'held-out-draw.json'
+    $drawn = (Test-Path $drawPath) ? @((Get-Content -Raw $drawPath | ConvertFrom-Json).PSObject.Properties.Name) : @()
+    $undrawn = @($tasks | Where-Object { $_.Skill -and $_.Skill -in @($config.claimSkills) -and $_.Skill -notin $drawn })
+    if ($undrawn) { throw "CLI + skills can't run on $(@($undrawn.Id) -join ', ') yet: the held-out draw for $(@($undrawn.Skill | Sort-Object -Unique) -join ', ') hasn't happened (tasks\held-out-draw.json). Run only barebones and cli-only for headroom calibration." }
+}
 if ($Validate) {
     # Checker validation: the reference solution must pass; doing nothing and a realistic wrong solution must fail.
     foreach ($t in $tasks) {

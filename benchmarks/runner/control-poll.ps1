@@ -5,7 +5,7 @@
   this desktop session (a remote shell has no desktop, so trials can't run from one), and copies status back.
 
   Control folder layout (OneDrive by default):
-    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate, args }
+    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate|tasks, args }
     boxes\<box>\ack.json       written here: { id, at, ok, message }
     boxes\<box>\status.json    written by run.ps1 while a run is going
     boxes\<box>\heartbeat.json written here every minute
@@ -104,16 +104,19 @@ switch ($cmd.action) {
         $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $runArgs) -WorkingDirectory $repo -PassThru
         Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
     }
-    'validate' {
+    # 'tasks' runs agents (headroom calibration); validate-job.ps1 refuses it unless tasks, setups, models, trials and a
+    # credit cap are all given.
+    { $_ -in 'validate', 'tasks' } {
         if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
         $a = $cmd.args
         if (-not (Sync-Ref $cmd.id $a)) { break }
         $label = ($a.label -replace '[^\w.-]', '-')
+        if ($cmd.action -eq 'tasks') { $a | Add-Member -Force suite 'tasks-run' }
         $runDir = Join-Path $BenchHome "runs\validate-$label-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
         $jobArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\runner\validate-job.ps1'),
             '-Suite', $a.suite, '-Label', $label, '-Repo', $repo, '-RunDir', $runDir, '-ReportDir', (Join-Path $box.controlDir 'reports'), '-Box', $box.box)
-        foreach ($k in 'Task', 'Only') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", ($v -join ',')) } }
-        foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", "$v") } }
+        foreach ($k in 'Task', 'Only', 'Configuration', 'Model') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", ($v -join ',')) } }
+        foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds', 'Iterations', 'MaxCredits') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", "$v") } }
         New-Item -ItemType Directory -Force $runDir | Out-Null
         # A visible window in this desktop session: validation launches apps and Windows Sandbox here.
         $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -PassThru

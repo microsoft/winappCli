@@ -129,4 +129,21 @@ exit `$code
         Invoke-Remote @('validate', '-Suite', 'tasks', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'Pass -Box'
         Invoke-Remote @('validate', '-Box', 'box-1', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'Pass -Suite'
     }
+
+    It 'starts calibration agent runs with every setting it was given, and reports the runs' {
+        Set-Content $ExitFile 0
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'find-api-secret-store,find-ui-title-bar', '-Setup', 'barebones,cli-only', '-Model', 'claude-sonnet-5.5', '-Trials', '3', '-MaxCredits', '200', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        $report = Get-Content -Raw (Wait-Finished 'w1')
+        $report | Should -Match 'Runs recorded: 1'
+        $started = Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt')
+        $started | Should -Not -Match '-Validate'
+        $started | Should -Match '-Task find-api-secret-store,find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Iterations 3 -MaxCredits 200'
+    }
+
+    It 'refuses agent runs without a credit cap' {
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'x', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-Ref', $FakeHead) | Should -Match 'MaxCredits'
+    }
 }

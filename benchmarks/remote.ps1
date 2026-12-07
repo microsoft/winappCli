@@ -15,10 +15,12 @@
     pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label hidden -Task winui-hidden-button -Variant overlay
 .EXAMPLE
     pwsh benchmarks\remote.ps1 validate -Box box-4 -Suite apps -Label g5 -Only installer-good,g5-name-only
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1-sonnet -Task find-api-secret-store -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 200
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks')][string]$Action,
     [string]$Release,
     [switch]$Dev,
     [string]$Label,
@@ -32,6 +34,10 @@ param(
     # <control folder>\reports\<box>-validate-<label>.md.
     [ValidateSet('tasks', 'apps')][string]$Suite,
     [string[]]$Task, [string]$Variant, [string[]]$Only, [string]$Winapp, [int]$Repeat, [int]$DelaySeconds,
+    # tasks: agent runs of benchmarks\tasks\run.ps1 (headroom calibration) on each -Box, with -Task, -Setup (tasks setups,
+    # for example barebones,cli-only), -Model, -Trials and -MaxCredits all required. The report lands in
+    # <control folder>\reports\<box>-validate-<label>.md with measured credits and pass counts.
+    [double]$MaxCredits,
     # The work (OneDrive for Business) folder; $env:OneDrive can point to a personal OneDrive.
     [string]$ControlDir = ($env:OneDriveCommercial ? (Join-Path $env:OneDriveCommercial 'winapp-benchmark') : $null),
     [int]$WaitSeconds = 150
@@ -100,6 +106,17 @@ switch ($Action) {
         foreach ($k in 'Task', 'Only') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = @($v) } }
         foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = $v } }
         $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'validate' $a }; Wait-Acks $ids
+    }
+    'tasks' {
+        if (-not $Box -or -not $Label -or -not $Task -or -not $Setup -or -not $Model -or -not $Trials -or -not $MaxCredits) { throw 'Agent runs spend credits, so pass all of -Box, -Label, -Task, -Setup, -Model, -Trials and -MaxCredits.' }
+        if (-not $Ref) {
+            if (@(& git -C $PSScriptRoot status --porcelain --untracked-files=no).Count) { throw 'This checkout has uncommitted changes; the boxes can only run a pushed commit. Commit and push, or pass -Ref.' }
+            $Ref = (& git -C $PSScriptRoot rev-parse HEAD).Trim()
+        }
+        $a = [ordered]@{ label = $Label; ref = $Ref; task = @($Task); configuration = @($Setup); model = @($Model); iterations = $Trials; maxcredits = $MaxCredits }
+        if ($Winapp) { $a.winapp = $Winapp }
+        if ($DelaySeconds) { $a.delayseconds = $DelaySeconds }
+        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'tasks' $a }; Wait-Acks $ids
     }
     'stop' { $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'stop' @{} }; Wait-Acks $ids }
     'status' {
