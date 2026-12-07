@@ -38,6 +38,9 @@ param(
     # for example barebones,cli-only), -Model, -Trials and -MaxCredits all required. The report lands in
     # <control folder>\reports\<box>-validate-<label>.md with measured credits and pass counts.
     [double]$MaxCredits,
+    # tasks: continue the newest earlier job with the same -Label on that box instead of starting over; trials it
+    # already recorded are kept and not paid for again. -MaxCredits still counts the credits already spent.
+    [switch]$Resume,
     # The work (OneDrive for Business) folder; $env:OneDrive can point to a personal OneDrive.
     [string]$ControlDir = ($env:OneDriveCommercial ? (Join-Path $env:OneDriveCommercial 'winapp-benchmark') : $null),
     [int]$WaitSeconds = 150
@@ -121,6 +124,7 @@ switch ($Action) {
         $a = [ordered]@{ label = $Label; ref = $Ref; task = @($Task); configuration = @($Setup); model = @($Model); iterations = $Trials; maxcredits = $MaxCredits }
         if ($Winapp) { $a.winapp = $Winapp }
         if ($DelaySeconds) { $a.delayseconds = $DelaySeconds }
+        if ($Resume) { $a.resume = $true }
         $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'tasks' $a }; Wait-Acks $ids
     }
     'stop' { $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'stop' @{} }; Wait-Acks $ids }

@@ -41,8 +41,13 @@ $log = Join-Path $RunDir 'validate.log'
 $pwsh = (Get-Process -Id $PID).Path
 $started = Get-Date
 function Write-Status([string]$Phase, [string]$Message) {
-    [ordered]@{ phase = $Phase; runId = "validate-$Label"; shard = 'validate'; done = 0; planned = 0; harnessErrors = 0; retried = 0
-        message = $Message; updatedAt = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $RunDir 'status.json') -Encoding utf8NoBOM
+    # Best effort: the control task copies status.json every minute, so a write can briefly find it locked. A status
+    # update must never end the job, so retry a few times and then give up quietly.
+    $json = [ordered]@{ phase = $Phase; runId = "validate-$Label"; shard = 'validate'; done = 0; planned = 0; harnessErrors = 0; retried = 0
+        message = $Message; updatedAt = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json
+    for ($try = 1; $try -le 5; $try++) {
+        try { [IO.File]::WriteAllText((Join-Path $RunDir 'status.json'), $json); return } catch { Start-Sleep -Milliseconds 200 }
+    }
 }
 
 # A per-user npm cache or prefix on a drive this box doesn't have (box 4 had Q:) makes npm fail before it starts.

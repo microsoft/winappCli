@@ -122,6 +122,12 @@ switch ($cmd.action) {
         $label = ($a.label -replace '[^\w.-]', '-')
         if ($cmd.action -eq 'tasks') { $a | Add-Member -Force suite 'tasks-run' }
         $runDir = Join-Path $BenchHome "runs\validate-$label-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
+        if ($cmd.action -eq 'tasks' -and $a.PSObject.Properties['resume'] -and $a.resume) {
+            # Continue the newest earlier job with this label: tasks run.ps1 skips the trials its runs.jsonl already has.
+            $prev = Get-ChildItem (Join-Path $BenchHome 'runs') -Directory -Filter "validate-$label-*" -ErrorAction SilentlyContinue |
+                Where-Object { Test-Path (Join-Path $_.FullName 'runs\runs.jsonl') } | Sort-Object Name -Descending | Select-Object -First 1
+            if ($prev) { $runDir = $prev.FullName; Remove-Item (Join-Path $runDir 'finished.json') -ErrorAction SilentlyContinue }
+        }
         $jobArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\runner\validate-job.ps1'),
             '-Suite', $a.suite, '-Label', $label, '-Repo', $repo, '-RunDir', $runDir, '-ReportDir', (Join-Path $box.controlDir 'reports'), '-Box', $box.box)
         foreach ($k in 'Task', 'Only', 'Configuration', 'Model') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", ($v -join ',')) } }
