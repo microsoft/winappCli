@@ -159,7 +159,7 @@ exit `$code
         $started | Should -Not -Match '-Validate'
         $started | Should -Match '-Task find-api-secret-store,find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Iterations 3 -MaxCredits 200'
         # While the runs go, status.json says how many trials are done and the credits so far.
-        (Get-Content -Raw (Join-Path $TestDrive 'mid-status.json') | ConvertFrom-Json).message | Should -Match '1 of 2 trials done, 2.5 credits, last: pass'
+        (Get-Content -Raw (Join-Path $TestDrive 'mid-status.json') | ConvertFrom-Json).message | Should -Match '^agent runs: 2 tasks x barebones\+cli-only .+1 of 2 trials done, 2.5 credits, last: pass'
     }
 
     It 'refuses agent runs without a credit cap' {

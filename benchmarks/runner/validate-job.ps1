@@ -30,6 +30,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+# Lists arrive from the control task as one comma-joined string each; split them so counts and messages are right.
+$Task = @($Task -split ',' | Where-Object { $_ }); $Configuration = @($Configuration -split ',' | Where-Object { $_ }); $Model = @($Model -split ',' | Where-Object { $_ })
 if ($Suite -eq 'tasks-run' -and (-not $Configuration -or -not $Model -or -not $Iterations -or -not $MaxCredits -or -not $Task)) {
     throw 'An agent run needs -Task, -Configuration, -Model, -Iterations and -MaxCredits; none of them default.'
 }
