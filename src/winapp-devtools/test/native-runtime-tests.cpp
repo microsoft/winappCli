@@ -1452,6 +1452,7 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
         { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
         DevToolsBindingRow_ForgetLiveWrite(std::stoull(handle), L"Text");
         g_protocolOriginals.clear();
+        g_testAuthoredLiteral=true;
         auto write=[&](const wchar_t* text){
             HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"HotReload.setProperty\","
                 L"\"params\":{\"handle\":\""+handle+L"\",\"prop\":\"Text\",\"type\":\"String\",\"value\":\""+text+L"\"}}"));
@@ -1462,6 +1463,13 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
         check(marked && !DevToolsBindingRow_WasWrittenLive(std::stoull(handle), L"Text") && diagnostics.text.text==L"Authored",
             "a protocol write that puts the XAML value back drops the DevTools mark, so the property reads as XAML");
         g_protocolOriginals.clear();
+        g_testAuthoredLiteral=false;
+        DevToolsReadProp themed; themed.name=L"Text"; themed.source=L"Local"; themed.value=L"Caption";
+        themed.authoredKind=L"themeResource";
+        DevToolsReadProp literal=themed; literal.authoredKind=L"literal";
+        DevToolsReadProp unknownSource=themed; unknownSource.authoredKind.clear();
+        check(ProtocolOriginalEligible(literal) && !ProtocolOriginalEligible(themed) && !ProtocolOriginalEligible(unknownSource),
+            "only a XAML literal is remembered; writing a ThemeResource's current text back keeps the DevTools mark");
     }
     { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
     g_testEnqueueUiOperation=nullptr; g_dispatcher=nullptr;

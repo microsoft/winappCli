@@ -287,6 +287,19 @@ static DevToolsReadProp ReadEditedRow_ui(InstanceHandle ih, const std::wstring& 
 // The XAML (Local) value a protocol HotReload.setProperty first replaced, per element and property. Writing that
 // value back drops the DevTools mark, so Property.get credits XAML again. The in-app window's writes are not tracked.
 static std::map<std::pair<unsigned long long, std::wstring>, std::wstring> g_protocolOriginals; // UI thread only
+#ifdef WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+static bool g_testAuthoredLiteral = false; // the headless tests have no XAML source to classify
+#endif
+
+// Only a XAML literal: writing a resource's or x:Bind's current text back would not restore the link.
+static bool ProtocolOriginalEligible(const DevToolsReadProp& row)
+{
+    bool literal = row.authoredKind == L"literal";
+#ifdef WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+    literal = literal || (g_testAuthoredLiteral && row.authoredKind.empty());
+#endif
+    return literal && row.source == L"Local" && !row.value.empty() && row.valueState.empty() && !row.redacted;
+}
 
 static void ProtocolOriginal_ui(InstanceHandle h, const std::wstring& prop, bool afterWrite)
 {
@@ -300,7 +313,7 @@ static void ProtocolOriginal_ui(InstanceHandle h, const std::wstring& prop, bool
     const DevToolsReadProp row = ReadEditedRow_ui(h, prop);
     if (row.name.empty() || !row.valueState.empty() || row.redacted) return;
     if (!afterWrite) {
-        if (row.source != L"Local" || row.value.empty()) return;
+        if (!ProtocolOriginalEligible(row)) return;
         if (g_protocolOriginals.size() >= kMaxSessionEdits) g_protocolOriginals.clear();
         g_protocolOriginals.emplace(key, row.value);
     } else if (row.value == found->second) {
@@ -514,19 +527,23 @@ static std::wstring RpcResourceAssign(DevToolsConn* conn, const std::wstring& id
     // A failed lookup clears the property. With no saved copy of the binding it could not be put back, so only try
     // a key found in the element's dictionaries (no managed agent, as in a C++ app, or a binding it could not save).
     if (prior.kind == DevToolsPriorKind::Binding && !prior.captured) {
-        struct Keys { DevToolsResourceKeyList list; std::wstring type; };
+        struct Keys { DevToolsResourceKeyList list; std::wstring type; bool anyFits = false; };
         auto keys = std::make_shared<Keys>();
         bool scanned = false;
-        const HRESULT scanHr = RunOnUiThread([wire, prop, keys]() -> HRESULT {
+        const HRESULT scanHr = RunOnUiThread([wire, prop, key, keys]() -> HRESULT {
             InstanceHandle ih = 0; const wchar_t* e = nullptr;
             { CensusSharedLock lock; if (!ResolveWire_nolock(wire, &ih, &e)) return E_INVALIDARG; }
             CollectResourceKeys_ui(ih, prop, &keys->list, &keys->type, /*scannedOnly*/ true);
+            // The scan filters by the binding's current value; a property declared Object takes any key in scope.
+            std::wstring declared;
+            FindPropIndex(ih, prop, &declared);
+            keys->anyFits = DevToolsResourceKeys_TypeFamily(declared) == L"Object" && KeyValueInScope_ui(ih, key);
             return S_OK;
         }, &scanned);
         if (!scanned || FAILED(scanHr))
             return DevToolsRpcError(id, DevToolsErr::NotOnDispatcher, L"The app's UI thread did not answer.", L"ui-thread",
                                     L"\"hresult\":\"" + HrStr(scanHr) + L"\"");
-        if (std::find(keys->list.keys.begin(), keys->list.keys.end(), key) == keys->list.keys.end()) {
+        if (!keys->anyFits && std::find(keys->list.keys.begin(), keys->list.keys.end(), key) == keys->list.keys.end()) {
             const std::wstring why = DevToolsResourceKeys_TypeFamily(keys->type).empty()
                 ? L"DevTools can't tell what type of value " + prop + L" takes, so it can't confirm that resource '" + key + L"' fits"
                 : L"DevTools did not find resource '" + key + L"' among the keys in scope for " + prop;
