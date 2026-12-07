@@ -567,6 +567,7 @@ $TocLabels = [ordered]@{
     "ui-automation.md"                           = "UI Automation"
     "sandbox-execution.md"                       = "Windows Sandbox execution"
     "security.md"                                = "Security guidance"
+    "troubleshooting.md"                         = "Troubleshooting"
     "guides/index.md"                            = "Framework guides"
     "guides/winui.md"                            = "WinUI"
     "guides/dotnet.md"                           = ".NET / WPF / WinForms"
@@ -666,6 +667,7 @@ $tocTree = @(
     (New-TocNode "ui-automation.md")
     (New-TocNode "sandbox-execution.md")
     (New-TocNode "security.md")
+    (New-TocNode "troubleshooting.md")
     (New-TocNode "guides/index.md" -Expanded @(
         (New-TocNode "guides/winui.md")
         (New-TocNode "guides/dotnet.md")

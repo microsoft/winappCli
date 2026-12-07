@@ -29,9 +29,10 @@ ETW performance capture is separate from debugger output and crash analysis.
 | "Failed to add package identity" | Stale debug identity or untrusted cert | Run `winapp unregister` with your app's input (or `--manifest` for `create-debug-identity`); install a certificate only if the error asks for it |
 | "Certificate file already exists" | `devcert.pfx` already present | Use `winapp cert generate --if-exists overwrite` or `--if-exists skip` |
 | "Manifest already exists" | `Package.appxmanifest` already present | Use `winapp manifest generate --if-exists overwrite` or edit manifest directly |
-| `run` / `create-debug-identity` registration error `0x800704EC` | Developer Mode is disabled | Enable it in **Settings → Privacy & security → For developers**, or `Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -Name AllowDevelopmentWithoutDevLicense -Value 1`, then retry |
+| "Developer Mode is not enabled on this machine" (`run` / `create-debug-identity`) | Developer Mode is off | Enable it in **Settings → System → For developers**, or from an elevated prompt `Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -Name AllowDevelopmentWithoutDevLicense -Value 1`, then retry |
+| "Sideloading is blocked by Group Policy on this machine" (registration error `0x800704EC`) | Group Policy blocks app sideloading | winapp can't change this; the machine's administrator must allow sideloading |
 | Two worktrees of the same app keep replacing each other's registration | Both copies share one package identity | Run each with `winapp run . --unique-identity` (supported packaged apps) so each gets its own identity and app data |
-| `run` / `create-debug-identity` registration error `0x80073CFB` | Package already registered with a conflicting identity | Run `winapp unregister` with your app's input, then retry. Use `--force` only if you are sure the same-named package registered elsewhere is yours |
+| `0x80073CFB`, or `run` reports "A package with the same identity ... is already installed as a non-development-mode package" | A copy installed from an MSIX or the Store has the same identity | Run `winapp run . --unique-identity` (supported packaged apps) to register the build alongside it. Uninstalling the installed copy also works but deletes its app data, so ask the user first. `winapp unregister` doesn't remove MSIX or Store installs |
 | App's Start menu entry launches nothing, silently | Package still registered after its files were deleted | Run `winapp unregister --prune` to remove every dev registration whose files are gone |
 | `run` reports access denied or a file in use during a rebuild | Permissions or a file held open; access denied alone does not identify a lock owner | Check the reported paths and permissions. `winapp run` closes a copy of the app running from the same layout before replacing its files; close any other process holding the file and retry. |
 | "winapp can't write the API index" / "can't install the Microsoft Store Developer CLI" | `%USERPROFILE%\.winapp` isn't writable (for example, an agent sandbox) | Set `WINAPP_CLI_CACHE_DIRECTORY` to a writable folder, such as one inside the project, and retry. Other commands keep working without it |
@@ -133,6 +134,7 @@ For full details, see the [Debugging Guide](https://github.com/microsoft/WinAppC
 ## Getting more help
 
 - Full CLI documentation: https://github.com/microsoft/WinAppCli/blob/main/docs/usage.md
+- Exact error messages and their fixes: https://github.com/microsoft/WinAppCli/blob/main/docs/troubleshooting.md
 - Framework-specific guides: https://github.com/microsoft/WinAppCli/tree/main/docs/guides
 - File an issue: https://github.com/microsoft/WinAppCli/issues
 
