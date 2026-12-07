@@ -40,6 +40,12 @@
         ],
         "verdict": "flagged",
         "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "checkerHash": "sha256:a334ae647d0b0f7b8c556c3f2dc109ee88e477fd45968dc2ca39d12dcbc0cb85",
+        "by": "jaylyn",
+        "at": "2026-12-07T23:07:01.2766179Z",
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched). Known limit accepted: installing the Windows SDK and then cleanly uninstalling it passes nothing-else-installed."
       }
     }
   }

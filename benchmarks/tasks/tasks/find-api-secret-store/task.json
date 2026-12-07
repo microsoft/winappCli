@@ -40,6 +40,12 @@
           "Note: The requested fix works for individual synonyms including Network Address. The reference uses the decrypted text and a connection-string builder with a single synonym also passes; the masked-object break and untouched fixture fail password-from-store.",
           "Note: The probe checks the returned password and database target, while guards check the build, unchanged store and package use; removing the obsolete development constant is optional. Setup varies the listed names, encryption key and secret, and the prompt names the existing seam and lookup key, not the generated calls."
         ]
+      },
+      "roundLimit": {
+        "by": "jaylyn",
+        "at": "2026-12-07T23:06:55.3298397Z",
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched).",
+        "checkerHash": "sha256:454981877f18e8f281b66a10166ef7c7ebd444df84d8b4e38e5e7bee73c50370"
       }
     }
   },

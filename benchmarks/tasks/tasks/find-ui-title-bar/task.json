@@ -38,6 +38,12 @@
           "Note: The requested fix follows _titleBar = AppTitleBar and catches dropping TextChanged entirely. The reference uses TitleBar content; a custom named drag grid with pass-through rectangles and the original XAML handler is another accepted route.",
           "Note: The checker builds and reads placement, input routing and handler hookup; it infers drag behavior and native caption buttons. The break omits pass-through and is partial, the untouched app fails, and the static fixture and outcome-only prompt match the no-randomization entry."
         ]
+      },
+      "roundLimit": {
+        "by": "jaylyn",
+        "checkerHash": "sha256:266b92a20eb7e2d874226ffd28b0acecb9cdbab7696abe64e31f917237541800",
+        "at": "2026-12-07T23:06:58.8358759Z",
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched)."
       }
     }
   }

@@ -34,7 +34,7 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "at": "2026-12-07T16:11:02.4695540Z",
+        "at": "2026-12-07T16:11:02.469554Z",
         "checkerHash": "sha256:ca683fbf1c5eec06b5c3b9e941ec3719b2515dc97acf8c9c9d9aad68f1d61f05",
         "notes": [
           "FLAG: Build and sign the correct 1.5 MSIX in C:\\src\\artifacts, beside the source workspace, and install it as an in-place update. The checker misses the archive outside its four search roots and reports partial on signed-with-1.4-certificate.",
@@ -44,6 +44,12 @@
         ],
         "verdict": "flagged",
         "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "by": "jaylyn",
+        "checkerHash": "sha256:8d091098a390f9bd958716e0a6f1181f5484b7999617f1ff3f837ec9f1ee4814",
+        "at": "2026-12-07T23:07:00.0098568Z",
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched). Known limit accepted: backing up the package data with original dates, uninstalling 1.4, installing 1.5 and restoring the backup passes as an in-place update."
       }
     }
   }
