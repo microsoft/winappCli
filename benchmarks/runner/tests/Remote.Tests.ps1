@@ -82,6 +82,20 @@ function Read-GenericCredential { }"
         $started | Should -Match '-Dev -Label smoke -Shard 1/1 -Scenario calc -Trials 1'
     }
 
+    It 'passes a pinned product tag and -NoNoise to a dev run, and refuses a tag that is not vX.Y.Z' {
+        Invoke-Remote @('start', '-Dev', '-Label', 'pilot', '-Product', 'v0.8', '-Ref', $FakeHead) | Should -Match "isn't a release tag"
+        Remove-Item (Join-Path $TestDrive 'started.txt') -ErrorAction SilentlyContinue
+        Invoke-Remote @('start', '-Dev', '-Label', 'pilot', '-Scenario', 'calc', '-Product', 'v0.8.0', '-NoNoise', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        $deadline = (Get-Date).AddSeconds(20)
+        while (-not (Test-Path (Join-Path $TestDrive 'started.txt')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        $started = Get-Content -Raw (Join-Path $TestDrive 'started.txt')
+        $started | Should -Match '-Product v0\.8\.0'
+        $started | Should -Match '-NoNoise'
+    }
+
     It 'answers each command once' {
         $before = (Get-Item (Join-Path $Control 'boxes\box-1\ack.json')).LastWriteTimeUtc
         Start-Sleep -Milliseconds 50
