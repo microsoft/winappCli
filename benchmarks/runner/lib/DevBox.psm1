@@ -542,6 +542,8 @@ function Compare-RunnerProfile {
             same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box is a $h; release runs need $w." }; unknown = 'VM size' }
         @{ label = 'Image name'; want = Get-Prop $RunnerProfile 'image.name'; have = Get-Prop $Machine 'image'
             same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box uses image $h; release runs need $w." }; unknown = 'image name' }
+        @{ label = 'Windows build'; want = Get-Prop $RunnerProfile 'pins.windowsBuild'; have = Get-Prop $Machine 'osBuild'
+            same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box runs Windows build $h; release runs need $w (every box must be on the same build)." }; unknown = 'Windows build' }
     )
     foreach ($c in $checks) {
         if (& $isEmpty $c.want) { $notes.Add("$($c.label) is not pinned yet."); continue }
