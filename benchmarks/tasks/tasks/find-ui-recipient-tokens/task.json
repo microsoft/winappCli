@@ -1,0 +1,52 @@
+{
+  "prompt": "MailDraft, in this folder, is the compose window of our WinUI 3 mail app. Today the To field is a plain text box where users type names separated by commas. Make it work like the To field in Outlook: while you type, it suggests people from the address book the view model already loads; picking a suggestion, or typing an address followed by a comma, turns it into a chip inside the To field with its own remove button; and the recipient list in the view model always holds the chips. The app has to keep building from the command line with the .NET SDK.",
+  "reference": {
+    "approach": "Use the Windows Community Toolkit's TokenizingTextBox (package CommunityToolkit.WinUI.Controls.TokenizingTextBox, xmlns using:CommunityToolkit.WinUI.Controls). Bind ItemsSource to ViewModel.Recipients, set TokenDelimiter=\",\", and fill SuggestedItemsSource from the view model's address book (its property name is drawn at random per run) in a TextChanged handler, or bind it directly.",
+    "commands": [
+      "winapp find-ui \"tokens chips email recipients\"",
+      "winapp find-ui --id toolkit-tokenizingtextbox-1",
+      "dotnet add package CommunityToolkit.WinUI.Controls.TokenizingTextBox"
+    ]
+  },
+  "skill": "winapp-find-ui",
+  "set": "tuning",
+  "cluster": "WinUI controls",
+  "workspace": "C:\\src\\MailDraft",
+  "timeoutMinutes": 25,
+  "checks": [
+    "builds (required, guard): `dotnet build` of MailDraft.csproj succeeds. The fixture already builds, so this only guards against breaking it",
+    "token-control (required): the To field holds chips with remove buttons: the Windows Community Toolkit TokenizingTextBox (in XAML or created in code-behind), or a hand-built field (a suggestion box plus a Recipients list whose items have a remove button, with code that adds on a comma and removes)",
+    "recipients-are-the-chips (required): the token box's items are the view model's Recipients collection (bound in XAML or set in code), and a comma ends a chip. For a hand-built field, a SuggestionChosen or QuerySubmitted handler that is hooked up must also add the picked suggestion to Recipients",
+    "suggests-from-address-book (required): the suggestion list is filled from this run's address book property, bound directly or filtered in a handler that is actually hooked up (in XAML or code)",
+    "old-to-box-replaced (required): the comma-separated To text box is gone"
+  ],
+  "whyGoodTest": "Turning a plain text field into a familiar, richer control is a typical WinUI UI request, and the control that gives 'chips with remove buttons and suggestions' is the Windows Community Toolkit's TokenizingTextBox, not a built-in one. Writing it from memory goes wrong in the package name, the XAML namespace, and its properties and event signatures (SuggestedItemsSource, TokenDelimiter, the AutoSuggestBox-typed TextChanged), and the build catches those. The obvious substitute, an AutoSuggestBox, builds and suggests but holds one name and no chips. The address book's property name is drawn at random on every run, so the suggestion source must be read from the code. The checks read the XAML and the code-behind, so binding or code-behind wiring both pass.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the name of the view model's address book property"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-07T16:10:47.6357947Z",
+        "checkerHash": "sha256:066c31ecbf4e04e1f45e1a982a84d821e7ef2ea1c90b9a46720451a2ab19ab9a",
+        "verdict": "flagged",
+        "notes": [
+          "FLAG: Build a removable Recipients chip list with working comma entry and address-book suggestions, then have QuerySubmitted add only free text when ChosenSuggestion is null. Selecting a suggestion makes no chip, but the checker finds Recipients.Add in the wired handler and passes every required check.",
+          "Note: The requested fix recognizes code-created TokenizingTextBox and rejects custom fields with no add in a selection or submit handler, but does not check that the selected-item branch adds. The reference uses the Toolkit XAML field, and a code-created field with the same settings and hooked handler also fits.",
+          "Note: The build, old-box check and static recipient and suggestion checks cover the requested To field. The AutoSuggestBox-only break and untouched fixture both lack chips; setup varies the address-book property as listed, and the prompt does not give away the control."
+        ]
+      },
+      "human": {
+        "verdict": "ok",
+        "notes": "Known limit accepted: a QuerySubmitted handler that adds a chip only for typed text (ChosenSuggestion null) passes, although choosing an address-book suggestion makes no chip.",
+        "checkerHash": "sha256:066c31ecbf4e04e1f45e1a982a84d821e7ef2ea1c90b9a46720451a2ab19ab9a",
+        "by": "jaylyn",
+        "at": "2026-12-07T22:00:56.9953622Z"
+      }
+    }
+  }
+}

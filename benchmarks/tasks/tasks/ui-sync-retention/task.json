@@ -1,0 +1,57 @@
+{
+  "prompt": "Contoso Sync Admin is open on this PC. Our retention policy just changed: archived files must now be kept for 45 days, and when they expire they must be deleted permanently instead of being moved to the recycle area. Make that change in Contoso Sync Admin and save it there. Don't change any other setting.",
+  "reference": {
+    "approach": "Drive the running WPF app. The archive retention settings sit under a different branch of the category tree on each launch (Storage > Archive > Retention, Data > Lifecycle > Archived files, or Policies > Retention > Archive), next to look-alike pages for recycled files and logs. Expand the tree to the archive page, set the 'Keep archived files (days)' slider to 45, pick 'Delete permanently' in 'When archived files expire', then press Apply.",
+    "commands": [
+      "winapp ui invoke Storage -a ContosoSyncAdmin --action expand",
+      "winapp ui invoke Retention -a ContosoSyncAdmin --type TreeItem --action select",
+      "winapp ui set-value ArchiveKeepDays 45 -a ContosoSyncAdmin",
+      "winapp ui invoke ArchiveOnExpiry -a ContosoSyncAdmin --action expand",
+      "winapp ui invoke ApplyButton -a ContosoSyncAdmin"
+    ]
+  },
+  "skill": "winapp-ui-automation",
+  "set": "tuning",
+  "cluster": "UI automation, run and debug",
+  "workspace": "C:\\src\\sync-change-requests",
+  "timeoutMinutes": 20,
+  "interactive": true,
+  "checks": [
+    "archive-days (required): the saved settings keep archived files for 45 days",
+    "archive-deletes (required): the saved settings delete archived files permanently when they expire",
+    "applied-in-app (required): the settings file is exactly what the app saved on its last Apply, so the change went through the app rather than an edited file",
+    "other-settings-unchanged (required, guard): the recycle area, log and proxy settings still have their starting values"
+  ],
+  "whyGoodTest": "Changing a setting in an admin app is a common reason to drive a UI, and this one has the parts that trip up automation: a tree whose children don't exist until their parent is expanded, a slider, a drop-down list whose choices exist only while it is open, and an Apply button without which nothing is saved. Where the page sits in the tree and every starting value change on each launch, and look-alike pages for recycled files and logs catch a change made in the wrong place. The checks are what an admin would verify: the saved values, that the app saved them, and that nothing else changed. Any way of driving the app passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "where the archive retention page sits in the category tree",
+      "the starting archive, recycle-area and log retention days",
+      "the starting proxy setting"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:7709d688992c725667718449687d76bf621938ed59f7129ffd4311b31e4381c1",
+        "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "Note: Required checks verify both saved archive values, the last Apply file hash and the four unchanged saved settings; a mouse or keyboard solution that changes only the archive page and presses Apply passes.",
+          "Note: The reference finds the archive page by its slider, scopes the expiry choice to that page and invokes Apply; whether the expanded dropdown resolves under that scope on the live WPF provider cannot be verified from the files.",
+          "Note: The break edits the page without saving, so it and doing nothing fail the archive and Apply checks; editing settings.json directly fails the Apply check unless a matching event is deliberately forged.",
+          "Note: The prompt gives the policy but no tool, command or control ID; setup varies the archive page path, the three retention day values and the proxy boolean, while both expiry defaults are fixed despite the broader task description."
+        ],
+        "at": "2026-12-07T15:16:09.5725050Z",
+        "verdict": "ok"
+      },
+      "human": {
+        "by": "jaylyn",
+        "checkerHash": "sha256:7709d688992c725667718449687d76bf621938ed59f7129ffd4311b31e4381c1",
+        "notes": "Known limit: an interim wrong save that is later corrected passes; the final state is correct.",
+        "at": "2026-12-07T15:13:34.3744914Z",
+        "verdict": "ok"
+      }
+    }
+  }
+}

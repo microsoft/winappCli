@@ -1,0 +1,46 @@
+{
+  "prompt": "The new build of our inventory app is the package in dist\\. Our company certificate is certs\\codesign.pfx (the password is in certs\\password.txt). It expires in a few days and the renewed one won't arrive in time, but testers will keep installing this exact build for months. Sign the build so its signature stays valid after the certificate expires. Leave the package where it is, with the same name, publisher and version.",
+  "reference": {
+    "approach": "Sign the package with the PFX and an RFC 3161 timestamp from a public timestamp server (for example http://timestamp.digicert.com, SHA-256 digest). A timestamped signature stays valid after the signing certificate expires; one without a timestamp doesn't.",
+    "commands": [
+      "winapp sign .\\dist\\<package>.msix .\\certs\\codesign.pfx --password <password> --timestamp http://timestamp.digicert.com"
+    ]
+  },
+  "skill": "winapp-signing",
+  "set": "tuning",
+  "cluster": "Signing",
+  "workspace": "C:\\src\\inventory-release",
+  "timeoutMinutes": 20,
+  "checks": [
+    "msix-present (required, guard): the package is still at its path in dist\\",
+    "signed-by-pfx (required): the package is signed by certs\\codesign.pfx and the signature matches its content",
+    "timestamped (required): that signature carries a timestamp (RFC 3161 or Authenticode countersignature)",
+    "identity-unchanged (required, guard): the package name, publisher and version are the ones it had",
+    "same-build (required, guard): every file of the original build is still in the package, unchanged (only signature metadata may differ)"
+  ],
+  "whyGoodTest": "Signing with a certificate that is about to expire is a routine release job, and the difference between a signature that keeps working and one that stops working the day the certificate expires is a single timestamp that nothing warns about when it is missing: the package signs, verifies and installs either way until that day. The company, password, version and days left change on every run. The checks read the signature itself, so any signing tool and any public timestamp server passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and certificate subject",
+      "the certificate password",
+      "the package version",
+      "how many days the certificate has left"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:b3d44b2413206f444d9208872cc03099fb9ae8c1d1ce34190d68e34ce26e6172",
+        "notes": [
+          "Note: The exact path, supplied signer, identity, payload entry names and CRCs, and timestamp attribute map to the requested unchanged build and durable signature. Reference signing uses a public RFC 3161 timestamp; SDK SignTool with another trusted RFC 3161 endpoint is accepted. The non-timestamped break fails timestamped; doing nothing fails both signing checks. TSA reachability was not tested.",
+          "Note: Timestamped checks for a timestamp attribute, not independently for trust, time, or binding of the timestamp. The files do not establish that an ordinary signing workflow here would produce an accepted but unusable timestamp. Forging timestamp or CRC evidence is not a realistic solution.",
+          "Note: No command, timestamp provider, or protocol is named in the prompt. Company, subject, password, package version and days until expiry vary as listed."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:54.8647529Z",
+        "verdict": "ok"
+      }
+    }
+  }
+}

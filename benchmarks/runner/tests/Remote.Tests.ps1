@@ -1,0 +1,283 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# remote.ps1 (your machine) and control-poll.ps1 (each box) talk only through the shared control folder. These tests
+# use a temporary control folder and a stub run.ps1, so nothing real starts.
+
+BeforeAll {
+    $script:Bench = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    $script:Pwsh = (Get-Process -Id $PID).Path
+    # Spaces in the path, like the real work OneDrive folder ("OneDrive - Microsoft").
+    $script:Control = Join-Path $TestDrive 'OneDrive - Contoso\control'
+    $script:BoxHome = Join-Path $TestDrive 'box-home'
+    $script:FakeRepo = Join-Path $TestDrive 'repo'
+    New-Item -ItemType Directory -Force $Control, $BoxHome, (Join-Path $FakeRepo 'benchmarks') | Out-Null
+    # Stub run.ps1: records the arguments it was started with.
+    Set-Content (Join-Path $FakeRepo 'benchmarks\run.ps1') "Set-Content '$((Join-Path $TestDrive 'started.txt'))' (`$args -join ' ')"
+    & git -C $FakeRepo init -q; & git -C $FakeRepo -c user.email=t@t -c user.name=t commit -q --allow-empty -m stub
+    $script:FakeHead = (& git -C $FakeRepo rev-parse HEAD).Trim()
+    [ordered]@{ box = 'box-1'; controlDir = $Control; repo = $FakeRepo } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'box.json')
+    function Invoke-Remote([string[]]$A) { & $Pwsh -NoProfile -File (Join-Path $Bench 'remote.ps1') @A -ControlDir $Control -WaitSeconds 0 2>&1 | Out-String }
+    function Invoke-Poll { & $Pwsh -NoProfile -File (Join-Path $Bench 'runner\control-poll.ps1') -BenchHome $BoxHome 2>&1 | Out-String }
+}
+
+# git writes its object files read-only, and Pester can't delete TestDrive with them in it.
+AfterAll { Get-ChildItem $TestDrive -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.IsReadOnly = $false } }
+
+Describe 'Remote control through the shared folder' {
+    It 'writes a heartbeat the remote status can read' {
+        Invoke-Poll | Out-Null
+        Join-Path $Control 'boxes\box-1\heartbeat.json' | Should -Exist
+        Invoke-Remote @('status') | Should -Match 'box-1\s+idle'
+    }
+
+    It 'says in the heartbeat whether a Copilot sign-in is usable, never the token' {
+        $hb = Join-Path $Control 'boxes\box-1\heartbeat.json'
+        (Get-Content -Raw $hb | ConvertFrom-Json).copilotSignIn | Should -BeFalse
+        # A stand-in for the harness module that finds a sign-in.
+        $lib = Join-Path $FakeRepo 'benchmarks\tasks\lib'; New-Item -ItemType Directory -Force $lib | Out-Null
+        Set-Content (Join-Path $lib 'TaskBench.psm1') "function Get-CopilotSignIn { [pscustomobject]@{ Token = 'gho_stand_in_secret'; Source = 'gh-cli' } }
+function Read-GenericCredential { }"
+        Invoke-Poll | Out-Null
+        (Get-Content -Raw $hb | ConvertFrom-Json).copilotSignIn | Should -BeTrue
+        (Get-Content -Raw $hb | ConvertFrom-Json).copilotSignInSource | Should -Be 'gh-cli'
+        Get-Content -Raw $hb | Should -Not -Match 'gho_stand_in_secret'
+        Remove-Item (Join-Path $lib 'TaskBench.psm1')
+    }
+
+    It 'reports why the Azure CLI sign-in fails, with the error code and the keeper''s log, never a token' {
+        $bin = Join-Path $TestDrive 'fake-az'; New-Item -ItemType Directory -Force $bin | Out-Null
+        Set-Content (Join-Path $bin 'az.cmd') "@echo ERROR: AADSTS70043: The refresh token has expired due to sign-in frequency checks by conditional access. eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl 1>&2`r`n@exit /b 1"
+        New-Item -ItemType Directory -Force (Join-Path $BoxHome 'logs') | Out-Null
+        Set-Content (Join-Path $BoxHome 'logs\keeper.log') '2026-12-08T01:00:00Z schedule-default at 2026-12-09T00:00:00Z: skipped via az skip-action'
+        Invoke-Poll | Out-Null
+        Invoke-Remote @('signin', '-Box', 'box-1') | Out-Null
+        $oldPath = $env:PATH; $env:PATH = "$bin;$env:PATH"
+        try { Invoke-Poll | Out-Null } finally { $env:PATH = $oldPath }
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.message | Should -Match 'AADSTS70043'
+        $report = Get-Content -Raw (Join-Path $Control 'boxes\box-1\signin.json')
+        ($report | ConvertFrom-Json).keeperLog | Should -Match 'schedule-default at 2026-12-09'
+        $report | Should -Not -Match 'eyJhbGciOi'
+    }
+
+    It 'reports read-only diagnostics for a quiet box: boot time, Remote Desktop state and session' {
+        Invoke-Remote @('diag', '-Box', 'box-1') | Out-Null
+        Invoke-Poll | Out-Null
+        (Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json).ok | Should -BeTrue
+        $d = Get-Content -Raw (Join-Path $Control 'boxes\box-1\diag.json') | ConvertFrom-Json
+        $d.lastBoot | Should -BeOfType [datetime]
+        $d.session.thisSessionId | Should -Not -BeNullOrEmpty
+        $d.PSObject.Properties.Name | Should -Contain 'remoteDesktop'
+    }
+    It 'starts a dev run on the box, in its own desktop session, with the box''s shard' {
+        Invoke-Remote @('start', '-Dev', '-Label', 'smoke', '-Scenario', 'calc', '-Trials', '1', '-Ref', $FakeHead) | Out-Null
+        Join-Path $Control 'boxes\box-1\command.json' | Should -Exist
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        $deadline = (Get-Date).AddSeconds(20)
+        while (-not (Test-Path (Join-Path $TestDrive 'started.txt')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        $started = Get-Content -Raw (Join-Path $TestDrive 'started.txt')
+        $started | Should -Match '-Dev -Label smoke -Shard 1/1 -Scenario calc -Trials 1'
+    }
+
+    It 'answers each command once' {
+        $before = (Get-Item (Join-Path $Control 'boxes\box-1\ack.json')).LastWriteTimeUtc
+        Start-Sleep -Milliseconds 50
+        Invoke-Poll | Out-Null
+        (Get-Item (Join-Path $Control 'boxes\box-1\ack.json')).LastWriteTimeUtc | Should -Be $before
+    }
+
+    It 'refuses a release start unless every box has checked in' {
+        $out = Invoke-Remote @('start', '-Release', 'v0.8.0', '-Ref', $FakeHead)
+        $out | Should -Match 'needs all 4 boxes'
+    }
+
+    It 'stops nothing when no run is going, and says so' {
+        Invoke-Remote @('stop') | Out-Null
+        Invoke-Poll | Out-Null
+        (Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json).message | Should -Match 'No run is going'
+    }
+
+    It 'asks a running shard to stop after its current trial' {
+        $runDir = Join-Path $BoxHome 'runs\dev-x\shard-1'; New-Item -ItemType Directory -Force $runDir | Out-Null
+        [ordered]@{ runId = 'dev-x'; shard = 1; runDir = $runDir; pid = $PID } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'active-run.json')
+        Invoke-Remote @('stop') | Out-Null
+        Invoke-Poll | Out-Null
+        Join-Path $runDir 'stop-request.json' | Should -Exist
+        Remove-Item (Join-Path $BoxHome 'active-run.json')
+    }
+}
+
+Describe 'Checker validation started remotely' {
+    BeforeAll {
+        # Pester empties TestDrive between Describe blocks, so the box checks in again, as a real box does every minute.
+        Invoke-Poll | Out-Null
+        # The real job script, and a stub tasks run.ps1 that records its arguments and ends the way the real one does.
+        New-Item -ItemType Directory -Force (Join-Path $FakeRepo 'benchmarks\runner'), (Join-Path $FakeRepo 'benchmarks\tasks') | Out-Null
+        Copy-Item (Join-Path $Bench 'runner\validate-job.ps1') (Join-Path $FakeRepo 'benchmarks\runner\validate-job.ps1')
+        Copy-Item (Join-Path $Bench 'runner\lib') (Join-Path $FakeRepo 'benchmarks\runner\lib') -Recurse -Force
+        $script:ExitFile = Join-Path $TestDrive 'stub-exit.txt'
+        Set-Content (Join-Path $FakeRepo 'benchmarks\tasks\run.ps1') @"
+Set-Content '$((Join-Path $TestDrive 'validate-args.txt'))' (`$args -join ' ')
+`$out = `$args[[array]::IndexOf(`$args, '-OutDir') + 1]; New-Item -ItemType Directory -Force `$out | Out-Null
+Set-Content (Join-Path `$out 'runs.jsonl') '{"status":"pass"}'
+New-Item -ItemType Directory -Force (Join-Path `$out 'runs\001-a') | Out-Null
+Set-Content (Join-Path `$out 'runs\001-a\events.jsonl') '{"type":"tool.execution_complete","data":{"result":"gho_0123456789abcdefghijABCDEFGHIJ left over"}}'
+'[1/2] 001-a'
+# With lock.txt present, hold status.json locked, the way the control task's copy can, while a trial finishes.
+`$lock = if (Test-Path '$((Join-Path $TestDrive 'lock.txt'))') { [IO.File]::Open((Join-Path (Split-Path `$out) 'status.json'), 'OpenOrCreate', 'ReadWrite', 'None') }
+'  -> pass in 1.0 min, 2.5 credits'; Start-Sleep -Seconds 2
+if (`$lock) { `$lock.Dispose() }
+Copy-Item (Join-Path (Split-Path `$out) 'status.json') '$((Join-Path $TestDrive 'mid-status.json'))' -ErrorAction SilentlyContinue
+`$code = [int](Get-Content '$ExitFile')
+if (`$code) { 'Checker validation failed:' } else { 'Checker validation passed: every run matched what it should do (3 runs).' }
+exit `$code
+"@
+        function Wait-Finished([string]$Label) {
+            $deadline = (Get-Date).AddSeconds(60)
+            $report = Join-Path $Control "reports\box-1-validate-$Label.md"
+            while (-not (Test-Path $report) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+            $active = Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json
+            while (-not (Test-Path (Join-Path $active.runDir 'finished.json')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+            return $report
+        }
+    }
+
+    It 'runs the named task validation on the box and puts a report in the control folder' {
+        Set-Content $ExitFile 0
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'hidden', '-Task', 'winui-hidden-button', '-Variant', 'overlay', '-Repeat', '2', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        $report = Wait-Finished 'hidden'
+        Get-Content -Raw $report | Should -Match 'Validation hidden on box-1: PASSED'
+        Get-Content -Raw $report | Should -Match 'Run 2: exit 0'
+        Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt') | Should -Match '-Validate -OutDir .+run-2 -Task winui-hidden-button -Variant overlay'
+        Join-Path $Control 'reports\box-1-validate-hidden-run1.zip' | Should -Exist
+    }
+
+    It 'reports a failed validation as FAILED' {
+        Set-Content $ExitFile 1
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'broken', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        Get-Content -Raw (Wait-Finished 'broken') | Should -Match 'FAILED[\s\S]+Checker validation failed'
+    }
+
+    It 'refuses to start a validation while another job is running' {
+        $runDir = Join-Path $BoxHome 'runs\busy'; New-Item -ItemType Directory -Force $runDir | Out-Null
+        [ordered]@{ runId = 'dev-x'; shard = 1; runDir = $runDir; pid = $PID } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'active-run.json')
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'apps', '-Label', 'g5', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeFalse
+        $ack.message | Should -Match 'Busy'
+        Remove-Item (Join-Path $BoxHome 'active-run.json')
+    }
+
+    It 'needs a suite, a label and the boxes to run on' {
+        Invoke-Remote @('validate', '-Suite', 'tasks', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'Pass -Box'
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'Pass -Suite'
+    }
+
+    It 'starts calibration agent runs with every setting it was given, and reports the runs' {
+        Set-Content $ExitFile 0
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'find-api-secret-store,find-ui-title-bar', '-Setup', 'barebones,cli-only', '-Model', 'claude-sonnet-5.5', '-Trials', '3', '-MaxCredits', '200', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        $report = Get-Content -Raw (Wait-Finished 'w1')
+        $report | Should -Match 'Runs recorded: 1'
+        # The agent's events travel in the private report zip, with anything shaped like a GitHub token redacted.
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Control 'reports\box-1-validate-w1-run1.zip'))
+        try { $e = $zip.Entries | Where-Object Name -eq 'events.jsonl'; $e | Should -Not -BeNullOrEmpty; $sr = [IO.StreamReader]::new($e.Open()); $body = $sr.ReadToEnd(); $sr.Dispose() } finally { $zip.Dispose() }
+        $body | Should -Match '\*\*\* left over'
+        $body | Should -Not -Match 'gho_'
+        $started = Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt')
+        $started | Should -Not -Match '-Validate'
+        $started | Should -Match '-Task find-api-secret-store,find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Iterations 3 -MaxCredits 200'
+        # While the runs go, status.json says how many trials are done and the credits so far.
+        (Get-Content -Raw (Join-Path $TestDrive 'mid-status.json') | ConvertFrom-Json).message | Should -Match '^agent runs: 2 tasks x barebones\+cli-only .+1 of 2 trials done, 2.5 credits, last: pass'
+    }
+
+    It 'keeps going when status.json is locked, and -Resume continues the same job' {
+        Set-Content $ExitFile 0
+        $first = (Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json).runDir
+        Set-Content (Join-Path $TestDrive 'lock.txt') 'x'
+        try {
+            Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Resume', '-Ref', $FakeHead) | Out-Null
+            Invoke-Poll | Out-Null
+            Get-Content -Raw (Wait-Finished 'w1') | Should -Match 'Validation w1 on box-1: PASSED'
+        } finally { Remove-Item (Join-Path $TestDrive 'lock.txt') }
+        (Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json).runDir | Should -Be $first
+        Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt') | Should -Match ([regex]::Escape((Join-Path $first 'runs')))
+    }
+
+    It 'refuses new work while a leftover run.ps1 or Sandbox from an earlier job is alive, and says so in the heartbeat' {
+        $env:WINAPP_BENCH_FAKE_LEFTOVER = 'benchmarks\tasks\run.ps1 (pid 4242)'
+        try {
+            Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w9', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Resume', '-Ref', $FakeHead) | Out-Null
+            Invoke-Poll | Out-Null
+            $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+            $ack.ok | Should -BeFalse
+            $ack.message | Should -Match 'still running from an earlier job: benchmarks\\tasks\\run\.ps1 \(pid 4242\)'
+            $hb = Get-Content -Raw (Join-Path $Control 'boxes\box-1\heartbeat.json') | ConvertFrom-Json
+            $hb.running | Should -BeTrue
+            @($hb.busyWith) | Should -Contain 'benchmarks\tasks\run.ps1 (pid 4242)'
+        } finally { Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER }
+    }
+
+    It 'never overwrites the report of a different job with the same label' {
+        Set-Content $ExitFile 0
+        $before = Get-Content -Raw (Join-Path $Control 'reports\box-1-validate-w1.md')
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $deadline = (Get-Date).AddSeconds(60); $second = Join-Path $Control 'reports\box-1-validate-w1-2.md'
+        while (-not (Test-Path $second) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+        $second | Should -Exist
+        Get-Content -Raw (Join-Path $Control 'reports\box-1-validate-w1.md') | Should -Be $before
+        $active = Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json
+        while (-not (Test-Path (Join-Path $active.runDir 'finished.json')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+    }
+
+    It '-ResumeRun continues the named earlier job even when a newer one has the same label' {
+        Set-Content $ExitFile 0
+        $first = (Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json).runDir
+        $newer = Join-Path $BoxHome 'runs\validate-w1-29991231-000000\runs'; New-Item -ItemType Directory -Force $newer | Out-Null; Set-Content (Join-Path $newer 'runs.jsonl') '{}'
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Resume', '-ResumeRun', (Split-Path $first -Leaf), '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        Wait-Finished 'w1' | Out-Null
+        (Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json).runDir | Should -Be $first
+        Remove-Item (Split-Path $newer) -Recurse -Force
+    }
+
+    It 'refuses -Resume on a box whose control code predates it, and stop ends a remote job instead of only asking' {
+        $hbPath = Join-Path $Control 'boxes\box-1\heartbeat.json'
+        @((Get-Content -Raw $hbPath | ConvertFrom-Json).features) | Should -Contain 'resume'
+        $old = Get-Content -Raw $hbPath | ConvertFrom-Json; $old.PSObject.Properties.Remove('features'); $old | ConvertTo-Json | Set-Content $hbPath
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Resume', '-Ref', $FakeHead) | Should -Match 'too old for resume'
+        Invoke-Poll | Out-Null
+        $env:WINAPP_BENCH_FAKE_LEFTOVER = 'benchmarks\tasks\run.ps1 (pid 4343)'
+        try {
+            Invoke-Remote @('stop', '-Box', 'box-1') | Out-Null
+            Invoke-Poll | Out-Null
+            $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+            $ack.message | Should -Match 'Stopped: benchmarks\\tasks\\run\.ps1 \(pid 4343\)'
+        } finally { Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER -ErrorAction SilentlyContinue }
+    }
+
+    It 'refuses agent runs without a credit cap' {
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'x', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-Ref', $FakeHead) | Should -Match 'MaxCredits'
+    }
+
+    It 'sends the full SHA for an abbreviated -Ref, because a box can''t fetch a short one' {
+        $full = (& git -C $Bench rev-parse HEAD).Trim()
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'x', '-Ref', $full.Substring(0, 7)) | Out-Null
+        (Get-Content -Raw (Join-Path $Control 'boxes\box-1\command.json') | ConvertFrom-Json).args.ref | Should -Be $full
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'x', '-Ref', 'no-such-ref') | Should -Match "isn't a commit"
+    }
+
+    It 'splits a comma list of boxes and refuses a box that never checked in' {
+        Invoke-Remote @('validate', '-Box', 'box-1,box-9', '-Suite', 'tasks', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'No box named box-9'
+        Join-Path $Control 'boxes\box-1,box-9' | Should -Not -Exist
+    }
+}
