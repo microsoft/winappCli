@@ -238,7 +238,7 @@ function ConvertTo-TrialV2 {
     $v2.passed = [bool]$t['passed']
     $v2.improvements = $t['improvements']
     $v2.checks = $checks
-    foreach ($k in 'requirementsNotRun', 'launchLevel', 'scoringVersion', 'skills', 'winappCommands') { if ($t.Contains($k)) { $v2[$k] = $t[$k] } }
+    foreach ($k in 'requirementsNotRun', 'launchLevel', 'app', 'scoringVersion', 'skills', 'winappCommands') { if ($t.Contains($k)) { $v2[$k] = $t[$k] } }
     if ($t.Contains('judge')) {
         $j = [ordered]@{ model = $t['judge'].model }
         if ($JudgePromptHash) { $j.promptHash = $JudgePromptHash }

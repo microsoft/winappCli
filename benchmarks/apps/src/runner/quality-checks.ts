@@ -6,6 +6,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { basename, dirname, extname, join } from "path";
+import type { AppTarget } from "../types.js";
 
 export type CheckStatus = "pass" | "fail" | "na";
 
@@ -305,6 +306,33 @@ export function evaluateExitedBeforeWindow(windowFound: boolean, processAlive: b
   if (windowFound || processAlive) return undefined;
   return check("L1", "Launch: app window, not only a dialog", "gate", "fail",
     `The app exited ${waitedSeconds} s after starting, without showing a window`);
+}
+
+/** The minimum the trial records about the built app: its .NET target, so a missing-runtime failure is visible. */
+export function parseAppTarget(output: string | null | undefined): AppTarget {
+  const empty: AppTarget = { targetFramework: null, selfContained: null, packaged: null };
+  const start = output?.indexOf("{") ?? -1;
+  const end = output?.lastIndexOf("}") ?? -1;
+  if (!output || start < 0 || end <= start) return empty;
+  let props: Record<string, unknown>;
+  try { props = JSON.parse(output.slice(start, end + 1))?.Properties; } catch { return empty; }
+  if (!props || typeof props !== "object") return empty;
+  const str = (k: string) => (typeof props[k] === "string" && (props[k] as string).trim()) || null;
+  const tfm = str("TargetFramework");
+  const sc = str("SelfContained");
+  const wpt = str("WindowsPackageType");
+  return {
+    targetFramework: tfm,
+    selfContained: tfm ? sc?.toLowerCase() === "true" : null,
+    packaged: tfm ? wpt?.toLowerCase() !== "none" : null,
+  };
+}
+
+/** Short label for reports: "net8.0", plus "self-contained" when true. */
+export function formatAppTarget(app: Partial<AppTarget> | null | undefined): string {
+  const short = app?.targetFramework?.match(/^net\d+(\.\d+)?/i)?.[0] ?? app?.targetFramework;
+  if (!short) return "—";
+  return app?.selfContained ? `${short} self-contained` : short;
 }
 
 /**
