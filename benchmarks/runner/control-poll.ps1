@@ -43,6 +43,8 @@ function Get-LeftoverWork {
     # validation job or a Windows Sandbox. A job's wrapper can end while its run.ps1 keeps going, and two runs on one box
     # would share the Sandbox and the CPU. Names only; returns an empty list when the box is free.
     $found = [System.Collections.Generic.List[string]]::new()
+    # Tests set WINAPP_BENCH_TEST_ISOLATED so the real machine's processes and Sandboxes are never counted (or stopped).
+    if ($env:WINAPP_BENCH_TEST_ISOLATED) { if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $found.Add($env:WINAPP_BENCH_FAKE_LEFTOVER) }; return , $found.ToArray() }
     $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
         if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) { $found.Add("$($Matches[0]) (pid $($p.ProcessId))") }
@@ -61,6 +63,7 @@ function Stop-BenchWork {
     # it ended. Tests replace the actual stopping through WINAPP_BENCH_FAKE_LEFTOVER (nothing real to stop).
     $ended = [System.Collections.Generic.List[string]]::new()
     if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $ended.Add($env:WINAPP_BENCH_FAKE_LEFTOVER); Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER; return , $ended.ToArray() }
+    if ($env:WINAPP_BENCH_TEST_ISOLATED) { return , $ended.ToArray() }
     $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
         if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) {
@@ -110,6 +113,7 @@ function Get-BoxDiagnostics {
             termService = "$((Get-Service TermService -ErrorAction Stop).Status)"
             listening3389 = [bool]@(Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue).Count
             fDenyTSConnections = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop).fDenyTSConnections } }
+        winappProducts = & $try { @(Get-ChildItem (Join-Path $BenchHome 'product') -Directory -ErrorAction Stop | ForEach-Object { $exe = Join-Path $_.FullName 'winapp.exe'; [ordered]@{ folder = $_.Name; winappExe = Test-Path $exe; version = (Test-Path $exe) ? (Get-Item $exe).VersionInfo.ProductVersion : $null } }) }
         session = & $try { [ordered]@{
             thisSessionId = (Get-Process -Id $PID).SessionId
             consoleSessionId = [WinappBench.Wts]::WTSGetActiveConsoleSessionId()

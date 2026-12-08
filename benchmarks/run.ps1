@@ -194,6 +194,8 @@ $details = if ($haveDevBox) { Get-MachineDetails } else {
 }
 $profileCheck = if ($haveDevBox) { Compare-RunnerProfile -Profile $runnerProfile -Machine $details } else { [pscustomobject]@{ matches = $false; mismatches = @('DevBox.psm1 is missing, so the box could not be compared with runner-profile.json.') } }
 foreach ($m in @($profileCheck.mismatches)) { & $refuse $m }
+# A box marked as changed by hand (for example Hyper-V left on after the vmlab test) differs from the other boxes.
+if ($box -and $box.PSObject.Properties['hyperV'] -and $box.hyperV) { & $refuse "Hyper-V is on on this box ($($box.hyperV)); the other boxes don't have it, so it can't run a release shard. Turn it off and remove hyperV from box.json." }
 $machine = [ordered]@{
     box = $box ? $box.box : 'unconfigured'; shard = $shardNo; cpu = $details.cpu; cores = $details.cores; memoryGb = $details.memoryGb; osBuild = $details.osBuild
     region = $details.region; vmSize = $details.PSObject.Properties['vmSize']?.Value; image = $details.image; imageVersion = $details.imageVersion; setupHash = $box ? $box.setupHash : $null
