@@ -10,6 +10,8 @@
 .EXAMPLE
     pwsh benchmarks\remote.ps1 start -Dev -Label smoke -Box box-1 -Scenario calc -Model claude-sonnet-5.5 -Trials 1
 .EXAMPLE
+    pwsh benchmarks\remote.ps1 start -Dev -Label pilot -Box box-1 -Product v0.8.0 -NoNoise   # test a published tag, no noise runs
+.EXAMPLE
     pwsh benchmarks\remote.ps1 collect -Release v0.8.0
 .EXAMPLE
     pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label hidden -Task winui-hidden-button -Variant overlay
@@ -29,6 +31,8 @@ param(
     # The harness commit the boxes check out first. Default: this checkout's commit, which must be pushed.
     [string]$Ref,
     [string[]]$Scenario, [string[]]$Model, [string[]]$Setup, [string[]]$Track, [int]$Trials,
+    # start, dev runs only: the published winapp tag to test (run.ps1 -Product), and skip the noise runs (run.ps1 -NoNoise).
+    [string]$Product, [switch]$NoNoise,
     [int]$Boxes = 4,
     # validate: which checker validation to run on each -Box, without an agent or credits. The report lands in
     # <control folder>\reports\<box>-validate-<label>.md.
@@ -104,11 +108,15 @@ if ($Ref -and $Ref -notmatch '^[0-9a-f]{40}$') {
 switch ($Action) {
     'start' {
         if (-not $Release -and -not $Dev) { throw 'Pass -Release <tag> for a release run or -Dev -Label <name> for a development run.' }
+        if ($Product -and $Release) { throw 'Drop -Product: a release run tests its own tag.' }
+        if ($Product -and $Product -notmatch '^v\d+\.\d+\.\d+$') { throw "-Product $Product isn't a release tag like v0.8.0." }
         if (-not $Ref) {
             if (@(& git -C $PSScriptRoot status --porcelain --untracked-files=no).Count) { throw 'This checkout has uncommitted changes; the boxes can only run a pushed commit. Commit and push, or pass -Ref.' }
             $Ref = (& git -C $PSScriptRoot rev-parse HEAD).Trim()
         }
         if ($Release -and $targets.Count -ne $Boxes) { throw "A release run needs all $Boxes boxes; only $($targets.Count) checked in ($($targets -join ', '))." }
+        # An older box would silently drop these and test the wrong CLI and plugins.
+        if ($Product -or $NoNoise) { Assert-BoxFeature $targets 'product-pin' }
         $ids = @{}
         foreach ($b in $targets) {
             if ($b -notmatch '^box-(\d+)$') { throw "Box '$b' isn't named box-N, so its shard can't be chosen." }
@@ -119,6 +127,8 @@ switch ($Action) {
             if ($Release) { $a.release = $Release } else { $a.label = $Label ? $Label : 'remote' }
             foreach ($k in 'Scenario', 'Model', 'Setup', 'Track') { $v = Get-Variable $k -ValueOnly; if ($v) { $a[$k.ToLower()] = @($v) } }
             if ($Trials) { $a.trials = $Trials }
+            if ($Product) { $a.product = $Product }
+            if ($NoNoise) { $a.nonoise = $true }
             $ids[$b] = Send-Command $b 'start' $a
         }
         Wait-Acks $ids
