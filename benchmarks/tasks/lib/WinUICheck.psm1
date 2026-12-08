@@ -33,7 +33,8 @@ function Get-BuildOutputExe {
 
 function Start-AppWindow {
     # Starts an app and waits for its main window. Returns the process (or $null), the window handle,
-    # and a detail string. An app that exits first reports its exit code.
+    # and a detail string. An app that exits first reports its exit code. A dialog (#32770), such as
+    # an error message box, isn't the app's window, so the wait goes on.
     param(
         [Parameter(Mandatory)][string]$Exe,
         [int]$TimeoutSeconds = 90,
@@ -48,14 +49,18 @@ function Start-AppWindow {
     foreach ($k in $Environment.Keys) { $psi.Environment[$k] = [string]$Environment[$k] }
     $p = [System.Diagnostics.Process]::Start($psi)
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $sawDialog = $false
     while ((Get-Date) -lt $deadline) {
         if ($p.HasExited) { return [pscustomobject]@{ Process = $null; Hwnd = [IntPtr]::Zero; Detail = "the app exited with code 0x$('{0:X8}' -f $p.ExitCode) before showing a window" } }
         $p.Refresh()
-        if ($p.MainWindowHandle -ne [IntPtr]::Zero) { return [pscustomobject]@{ Process = $p; Hwnd = $p.MainWindowHandle; Detail = "window shown after $([int]($TimeoutSeconds - ($deadline - (Get-Date)).TotalSeconds)) s" } }
+        $windows = Get-TopLevelWindows
+        $r = Resolve-LaunchOutcome -ProcessIds @($p.Id) -Windows $windows
+        if ($r -and $r.Outcome -eq 'window') { return [pscustomobject]@{ Process = $p; Hwnd = $r.Hwnd; Detail = "window shown after $([int]($TimeoutSeconds - ($deadline - (Get-Date)).TotalSeconds)) s" } }
+        if (@($windows | Where-Object { $_.ProcessId -eq $p.Id -and $_.Visible -and $_.ClassName -eq '#32770' })) { $sawDialog = $true }
         Start-Sleep -Milliseconds 500
     }
     try { $p.Kill($true) } catch { }
-    return [pscustomobject]@{ Process = $null; Hwnd = [IntPtr]::Zero; Detail = "no window within $TimeoutSeconds s" }
+    return [pscustomobject]@{ Process = $null; Hwnd = [IntPtr]::Zero; Detail = "no window within $TimeoutSeconds s$(if ($sawDialog) { ' (only a dialog box)' })" }
 }
 
 function Stop-AppWindow {

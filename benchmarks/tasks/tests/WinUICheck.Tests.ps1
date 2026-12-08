@@ -32,6 +32,12 @@ Describe 'Start-AppWindow' {
         $r.Process | Should -BeNullOrEmpty
         $r.Detail | Should -Match 'exited with code 0x00000003'
     }
+    It 'reads the top-level windows with their class and owner' {
+        $w = @(Get-TopLevelWindows)
+        $w.Count | Should -BeGreaterThan 0
+        $w[0].PSObject.Properties.Name | Should -Contain 'ClassName'
+        $w[0].PSObject.Properties.Name | Should -Contain 'HasOwner'
+    }
 }
 
 Describe 'Find-AppProject' {

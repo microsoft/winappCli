@@ -125,6 +125,8 @@ Set-Content '$((Join-Path $TestDrive 'validate-args.txt'))' (`$args -join ' ')
 Set-Content (Join-Path `$out 'runs.jsonl') '{"status":"pass"}'
 New-Item -ItemType Directory -Force (Join-Path `$out 'runs\001-a') | Out-Null
 Set-Content (Join-Path `$out 'runs\001-a\events.jsonl') '{"type":"tool.execution_complete","data":{"result":"gho_0123456789abcdefghijABCDEFGHIJ left over"}}'
+foreach (`$f in 'run-x\calc\results.json', 'run-x\calc\validation-run.log', 'run-x\calc\launch-output.txt', 'run-x\calc\.attempts\results.json', 'run-x\calc\app\results.json', 'run-x\calc\bin\Debug\validation-run.log', 'run-x\calc\obj\launch-output.txt', 'run-x\calc\node_modules\p\results.json') {
+    New-Item -ItemType Directory -Force (Split-Path (Join-Path `$out `$f)) | Out-Null; Set-Content (Join-Path `$out `$f) 'x' }
 '[1/2] 001-a'
 # With lock.txt present, hold status.json locked, the way the control task's copy can, while a trial finishes.
 `$lock = if (Test-Path '$((Join-Path $TestDrive 'lock.txt'))') { [IO.File]::Open((Join-Path (Split-Path `$out) 'status.json'), 'OpenOrCreate', 'ReadWrite', 'None') }
@@ -156,6 +158,10 @@ exit `$code
         Get-Content -Raw $report | Should -Match 'Run 2: exit 0'
         Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt') | Should -Match '-Validate -OutDir .+run-2 -Task winui-hidden-button -Variant overlay'
         Join-Path $Control 'reports\box-1-validate-hidden-run1.zip' | Should -Exist
+        # Each app fixture's results and log come back; build output and packages stay on the box.
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Control 'reports\box-1-validate-hidden-run1.zip'))
+        try { $names = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' } | Where-Object { $_ -like 'run-x/*' } | Sort-Object) } finally { $zip.Dispose() }
+        $names | Should -Be @('run-x/calc/.attempts/results.json', 'run-x/calc/launch-output.txt', 'run-x/calc/results.json', 'run-x/calc/validation-run.log')
     }
 
     It 'reports a failed validation as FAILED' {
