@@ -80,7 +80,7 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag', 'product-pin')
 
 function Get-BoxDiagnostics {
     # Read-only facts for "why did a box go quiet": boot time, pending restart, recent updates and installs, shutdown
