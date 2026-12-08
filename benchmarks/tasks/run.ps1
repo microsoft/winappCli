@@ -333,7 +333,14 @@ $sandboxId = $null
 $completed = [System.Collections.Generic.HashSet[string]]::new()
 $runKey = { param($task, $config, $model, $iteration, $mode) "$task|$config|$model|$iteration|$mode" }
 if (Test-Path $runsPath) {
+    $backfilled = 0
     foreach ($prior in Get-Content $runsPath | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) {
+        # A trial killed at its timeout has no session.shutdown; recover its real cost from the per-call usage records.
+        $priorEvents = Join-Path $OutDir "runs\$($prior.runId)\events.jsonl"
+        if ($prior.mode -eq 'agent' -and $null -eq $prior.aiCredits -and (Test-Path $priorEvents)) {
+            $pev = Read-SessionEvents -Path $priorEvents
+            if ($null -ne $pev.aiCredits) { $prior.aiCredits = $pev.aiCredits; $prior.nanoAiu = $pev.nanoAiu; $prior | Add-Member -Force creditsSource $pev.creditsSource; $backfilled++ }
+        }
         $records.Add($prior)
         if ($null -ne $prior.aiCredits) { $measured.Add([double]$prior.aiCredits); $spent += [double]$prior.aiCredits }
         $n = [int]($prior.runId -replace '^(\d+)-.*$', '$1')
@@ -343,6 +350,10 @@ if (Test-Path $runsPath) {
     # Agent runs that recorded no credit count are charged an estimate, as when they first ran.
     $unmeasured = @($records | Where-Object { $_.mode -eq 'agent' -and $null -eq $_.aiCredits }).Count
     if ($unmeasured) { $spent += $unmeasured * ($measured.Count ? ($measured | Measure-Object -Average).Average : [double]$config.creditsPerRunEstimate) }
+    if ($backfilled) {
+        $records | ForEach-Object { $_ | ConvertTo-Json -Depth 8 -Compress } | Set-Content $runsPath -Encoding utf8NoBOM
+        Write-Host "Recovered the measured credits of $backfilled timed-out run(s) from their usage records."
+    }
     if ($records.Count) { Write-Host "Resuming: $($completed.Count) runs already recorded, $([Math]::Round($spent, 1)) credits spent." }
 }
 $pending = @($runList | Where-Object { -not $completed.Contains((& $runKey $_.Task.Id $_.Configuration $_.Model $_.Iteration $_.Mode)) })
@@ -448,7 +459,7 @@ try {
         $events = Join-Path $runOut 'events.jsonl'
         $ev = Read-SessionEvents -Path ((Test-Path $events) ? $events : '')
         $act = Read-ToolActivity -Path ((Test-Path $events) ? $events : '')
-        $record.aiCredits = $ev.aiCredits; $record.nanoAiu = $ev.nanoAiu; $record.premiumRequests = $ev.premiumRequests; $record.tokens = $ev.tokens
+        $record.aiCredits = $ev.aiCredits; $record.nanoAiu = $ev.nanoAiu; $record | Add-Member -Force creditsSource $ev.creditsSource; $record.premiumRequests = $ev.premiumRequests; $record.tokens = $ev.tokens
         $record.modelTurns = $ev.modelTurns; $record.toolCalls = $ev.toolCalls; $record.selectedAgent = $ev.selectedAgent
         $record.skillsLoaded = @($ev.skillsInvoked | ForEach-Object { Get-BareSkillName $_.name } | Select-Object -Unique)
         $record.skillContextTokensApprox = $ev.skillContextTokensApprox; $record.skillRepeatDeliveries = $ev.skillRepeatDeliveries

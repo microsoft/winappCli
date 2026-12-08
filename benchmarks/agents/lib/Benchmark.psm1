@@ -338,6 +338,10 @@ function Read-SessionEvents {
         # Exact credits, in nano-AIU, as session.shutdown reports them (aiCredits is rounded).
         nanoAiu                = $null
         premiumRequests        = $null
+        # Where aiCredits came from: 'shutdown' (session.shutdown's total) or 'usage-records' (the sum of each model call's
+        # session.usage_record, used when the session was killed before shutdown, for example at a timeout). The sum matches
+        # shutdown's total exactly when both exist; a call cut off mid-response may be missing, so it can be a slight undercount.
+        creditsSource          = $null
         modelTurns             = $null
         toolCalls              = $null
         toolCallsByName        = [ordered]@{}
@@ -372,6 +376,7 @@ function Read-SessionEvents {
 
     $turns = 0
     $tools = 0
+    $recordNano = 0L; $recordCount = 0
     $usage = $null
     $toolNames = @{}
     $toolCommands = @{}
@@ -477,9 +482,13 @@ function Read-SessionEvents {
                     if ($toolCommands.ContainsKey($id)) { $deniedCommandText.Add($toolCommands[$id]) }
                 }
             }
+            'session.usage_record' {
+                $cu = ($data.usage -is [System.Collections.IDictionary]) ? $data.usage.copilotUsage : $null
+                if ($cu -is [System.Collections.IDictionary] -and $null -ne $cu.totalNanoAiu) { $recordNano += [int64]$cu.totalNanoAiu; $recordCount++ }
+            }
             'session.shutdown' {
                 $r.sessionShutdown = $true
-                if ($data.ContainsKey('totalNanoAiu') -and $null -ne $data.totalNanoAiu) { $r.aiCredits = [Math]::Round([double]$data.totalNanoAiu / 1e9, 3); $r.nanoAiu = [int64]$data.totalNanoAiu }
+                if ($data.ContainsKey('totalNanoAiu') -and $null -ne $data.totalNanoAiu) { $r.aiCredits = [Math]::Round([double]$data.totalNanoAiu / 1e9, 3); $r.nanoAiu = [int64]$data.totalNanoAiu; $r.creditsSource = 'shutdown' }
                 if ($data.ContainsKey('totalPremiumRequests')) { $r.premiumRequests = $data.totalPremiumRequests }
                 if ($data.ContainsKey('totalApiDurationMs') -and $null -ne $data.totalApiDurationMs) { $r.apiDurationMs = [int64]$data.totalApiDurationMs }
                 if ($data.ContainsKey('modelMetrics') -and $data.modelMetrics -is [System.Collections.IDictionary] -and $data.modelMetrics.Count -gt 0) {
@@ -499,6 +508,7 @@ function Read-SessionEvents {
         }
     }
 
+    if ($null -eq $r.aiCredits -and $recordCount -gt 0) { $r.aiCredits = [Math]::Round([double]$recordNano / 1e9, 3); $r.nanoAiu = $recordNano; $r.creditsSource = 'usage-records' }
     if ($r.eventCount -gt 0) {
         $r.finalResponse = $lastMessage
         $r.modelTurns = $turns
