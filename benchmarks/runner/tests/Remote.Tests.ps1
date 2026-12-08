@@ -69,6 +69,9 @@ function Read-GenericCredential { }"
         $d.lastBoot | Should -BeOfType [datetime]
         $d.session.thisSessionId | Should -Not -BeNullOrEmpty
         $d.PSObject.Properties.Name | Should -Contain 'remoteDesktop'
+        # This box home has no benchmark .NET, so the entry names its folder and lists nothing.
+        $d.benchDotnet.root | Should -Be (Join-Path $BoxHome 'dotnet')
+        @($d.benchDotnet.runtimes).Count | Should -Be 0
     }
     It 'starts a dev run on the box, in its own desktop session, with the box''s shard' {
         Invoke-Remote @('start', '-Dev', '-Label', 'smoke', '-Scenario', 'calc', '-Trials', '1', '-Ref', $FakeHead) | Out-Null
