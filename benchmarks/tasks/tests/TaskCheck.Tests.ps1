@@ -169,6 +169,49 @@ Describe 'MSIX install vs loose registration' {
     }
 }
 
+Describe 'Launch outcome' {
+    BeforeAll {
+        function New-Win([int]$ProcessId, [string]$Class = 'WinUIDesktopWin32WindowClass', [bool]$Visible = $true, [bool]$HasOwner = $false) {
+            [pscustomobject]@{ Hwnd = [IntPtr]($ProcessId * 10); ProcessId = $ProcessId; ClassName = $Class; Visible = $Visible; HasOwner = $HasOwner }
+        }
+    }
+    It 'fails an app that crashed before showing a window, even with a crash dialog from another process' {
+        (Resolve-LaunchOutcome -ProcessIds @() -Windows @(New-Win 99 '#32770')).Outcome | Should -Be 'exited'
+    }
+    It 'does not count a dialog, a hidden window or an owned window as the app window' {
+        $wins = @((New-Win 10 '#32770'), (New-Win 10 -Visible $false), (New-Win 10 -HasOwner $true))
+        Resolve-LaunchOutcome -ProcessIds @(10) -Windows $wins | Should -BeNullOrEmpty
+        (Resolve-LaunchOutcome -ProcessIds @(10) -Windows $wins -AtDeadline).Outcome | Should -Be 'running-no-window'
+    }
+    It 'passes a real window of one of the app processes' {
+        $r = Resolve-LaunchOutcome -ProcessIds @(10, 11) -Windows @((New-Win 99), (New-Win 11))
+        $r.Outcome | Should -Be 'window'
+        $r.ProcessId | Should -Be 11
+    }
+    It 'passes an app still running without a window at the deadline' {
+        (Resolve-LaunchOutcome -ProcessIds @(10) -Windows @() -AtDeadline).Outcome | Should -Be 'running-no-window'
+    }
+    It 'reports an app that exits after starting, and Wait-AppProcess returns nothing for it' {
+        # A renamed copy of cmd.exe, started hidden, so nothing else on the machine shares its name.
+        $exe = Join-Path $TestDrive 'benchquit.exe'
+        Copy-Item "$env:SystemRoot\System32\cmd.exe" $exe
+        $start = {
+            $psi = [System.Diagnostics.ProcessStartInfo]::new($exe, '/c ping -n 3 127.0.0.1 >nul & exit 3')
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+            [void][System.Diagnostics.Process]::Start($psi)
+        }
+        & $start
+        $r = Wait-AppLaunch -Name 'benchquit' -UnderPath $TestDrive -TimeoutSeconds 10 -SettleSeconds 20
+        $r.Outcome | Should -Be 'exited'
+        $r.Detail | Should -Match 'exited \d+ s after starting, without a window'
+        & $start
+        Wait-AppProcess -Name 'benchquit' -UnderPath $TestDrive -TimeoutSeconds 10 | Should -BeNullOrEmpty
+    }
+    It 'reports an app that never started' {
+        (Wait-AppLaunch -Name 'benchnever' -UnderPath $TestDrive -TimeoutSeconds 1).Outcome | Should -Be 'not-started'
+    }
+}
+
 Describe 'Compare-CertificateSnapshot' {
     It 'reports certificates added and removed per store' {
         $before = @([pscustomobject]@{ Store = 'LocalMachine\Root'; Thumbprint = 'A'; Subject = 'CN=A' })

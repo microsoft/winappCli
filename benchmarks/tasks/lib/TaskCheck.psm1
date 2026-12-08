@@ -329,17 +329,102 @@ function Find-NewPackageForExe {
     return @($hits)
 }
 
-function Wait-AppProcess {
-    # Polls for a process by name, optionally only from below a folder. Returns it or $null.
-    param([Parameter(Mandatory)][string]$Name, [string]$UnderPath, [int]$TimeoutSeconds = 25)
+function Get-TopLevelWindows {
+    # Every top-level window: handle, owning process id, class, visibility and whether it has an owner.
+    if (-not ('BenchWindows' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public sealed class BenchWindowInfo {
+    public IntPtr Hwnd; public int ProcessId; public string ClassName; public bool Visible; public bool HasOwner;
+}
+public static class BenchWindows {
+    delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
+    public static string ClassName(IntPtr hWnd) { var sb = new StringBuilder(256); GetClassName(hWnd, sb, sb.Capacity); return sb.ToString(); }
+    public static List<BenchWindowInfo> TopLevel() {
+        var list = new List<BenchWindowInfo>();
+        EnumWindows((h, _) => {
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            list.Add(new BenchWindowInfo { Hwnd = h, ProcessId = (int)pid, ClassName = ClassName(h), Visible = IsWindowVisible(h), HasOwner = GetWindow(h, 4) != IntPtr.Zero });
+            return true;
+        }, IntPtr.Zero);
+        return list;
+    }
+}
+'@
+    }
+    return @([BenchWindows]::TopLevel())
+}
+
+function Test-RealAppWindow {
+    # A window a user would see as the app: visible, top-level with no owner, and not a dialog (#32770),
+    # so a crash or error message box never counts as the app starting.
+    param([Parameter(Mandatory)]$Window)
+    return [bool]($Window.Visible -and -not $Window.HasOwner -and $Window.ClassName -ne '#32770')
+}
+
+function Resolve-LaunchOutcome {
+    # Decides a launch from the app's live process ids and the top-level windows. Returns 'window'
+    # (with the handle and its process id), 'exited' when no app process is left, 'running-no-window'
+    # at the deadline, or $null to keep waiting. Windows of other processes (crash reporters) never count.
+    param([AllowEmptyCollection()][int[]]$ProcessIds = @(), [AllowEmptyCollection()][object[]]$Windows = @(), [switch]$AtDeadline)
+    $win = @($Windows | Where-Object { $ProcessIds -contains $_.ProcessId -and (Test-RealAppWindow $_) }) | Select-Object -First 1
+    if ($win) { return [pscustomobject]@{ Outcome = 'window'; Hwnd = $win.Hwnd; ProcessId = $win.ProcessId } }
+    if (-not $ProcessIds) { return [pscustomobject]@{ Outcome = 'exited'; Hwnd = [IntPtr]::Zero; ProcessId = $null } }
+    if ($AtDeadline) { return [pscustomobject]@{ Outcome = 'running-no-window'; Hwnd = [IntPtr]::Zero; ProcessId = $ProcessIds[0] } }
+    return $null
+}
+
+function Wait-AppLaunch {
+    # Waits for a process by name (optionally only from below a folder), then up to SettleSeconds for it
+    # to show a real window or exit. Outcome: 'window', 'running-no-window' (a tray or console app that
+    # keeps running), 'exited' (it crashed or quit without a window) or 'not-started'.
+    param([Parameter(Mandatory)][string]$Name, [string]$UnderPath, [int]$TimeoutSeconds = 25, [int]$SettleSeconds = 30)
+    $find = {
+        @(Get-Process -Name $Name -ErrorAction SilentlyContinue | Where-Object {
+                -not $UnderPath -or ($_.Path -and $_.Path.StartsWith($UnderPath, [StringComparison]::OrdinalIgnoreCase))
+            })
+    }
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $first = $null
     do {
-        $p = Get-Process -Name $Name -ErrorAction SilentlyContinue | Where-Object {
-            -not $UnderPath -or ($_.Path -and $_.Path.StartsWith($UnderPath, [StringComparison]::OrdinalIgnoreCase))
-        } | Select-Object -First 1
-        if ($p) { return $p }
+        $first = (& $find) | Select-Object -First 1
+        if ($first) { break }
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $deadline)
+    if (-not $first) { return [pscustomobject]@{ Process = $null; Hwnd = [IntPtr]::Zero; Outcome = 'not-started'; Detail = "no process from the package within $TimeoutSeconds s" } }
+    $started = try { $first.StartTime } catch { Get-Date }
+    $path = $first.Path
+    $since = { [int]((Get-Date) - $started).TotalSeconds }
+    $settle = (Get-Date).AddSeconds($SettleSeconds)
+    while ($true) {
+        $procs = & $find
+        $atDeadline = (Get-Date) -ge $settle
+        $r = Resolve-LaunchOutcome -ProcessIds @($procs | ForEach-Object Id) -Windows (Get-TopLevelWindows) -AtDeadline:$atDeadline
+        if ($r) {
+            switch ($r.Outcome) {
+                'window' { return [pscustomobject]@{ Process = ($procs | Where-Object Id -eq $r.ProcessId | Select-Object -First 1); Hwnd = $r.Hwnd; Outcome = 'window'; Detail = "running $path; window shown $(& $since) s after starting" } }
+                'exited' { return [pscustomobject]@{ Process = $null; Hwnd = [IntPtr]::Zero; Outcome = 'exited'; Detail = "exited $(& $since) s after starting, without a window" } }
+                default { return [pscustomobject]@{ Process = ($procs | Select-Object -First 1); Hwnd = [IntPtr]::Zero; Outcome = 'running-no-window'; Detail = "running $path; still running $(& $since) s after starting, without a window" } }
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+function Wait-AppProcess {
+    # The app's process once it shows a window or keeps running without one; $null when it never
+    # started or exited (crashed) without a window.
+    param([Parameter(Mandatory)][string]$Name, [string]$UnderPath, [int]$TimeoutSeconds = 25)
+    $launch = Wait-AppLaunch -Name $Name -UnderPath $UnderPath -TimeoutSeconds $TimeoutSeconds
+    if ($launch.Outcome -in 'window', 'running-no-window') { return $launch.Process }
     return $null
 }
 
@@ -396,9 +481,9 @@ function Add-InstalledAppChecks {
     $Result.facts.isDevelopmentMode = -not (Test-IsMsixInstall $hit.Package)
     if ($SkipLaunch) { return $hit }
     $aumid = Start-PackagedApp -Package $hit.Package -AppId $hit.App.Id
-    $proc = Wait-AppProcess -Name ([System.IO.Path]::GetFileNameWithoutExtension($ExeName)) -UnderPath $hit.Package.InstallLocation
-    [void](Add-Check $Result 'launches' ([bool]$proc) "activated $aumid; $(if ($proc) { "running $($proc.Path)" } else { 'no process from the package within 25 s' })" -Required)
-    if ($proc) { $proc | Stop-Process -Force -ErrorAction SilentlyContinue }
+    $launch = Wait-AppLaunch -Name ([System.IO.Path]::GetFileNameWithoutExtension($ExeName)) -UnderPath $hit.Package.InstallLocation
+    [void](Add-Check $Result 'launches' ($launch.Outcome -in 'window', 'running-no-window') "activated $aumid; $($launch.Detail)" -Required)
+    if ($launch.Process) { $launch.Process | Stop-Process -Force -ErrorAction SilentlyContinue }
     return $hit
 }
 
