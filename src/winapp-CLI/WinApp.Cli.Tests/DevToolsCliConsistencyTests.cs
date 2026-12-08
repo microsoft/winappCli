@@ -129,6 +129,29 @@ public class DevToolsCliConsistencyTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void DevToolsUiTip_NamesTheCommandThatListsTheToolbarForTheSameTarget()
+    {
+        var previousTarget = Environment.GetEnvironmentVariable(UiCommandAdvice.TargetVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(UiCommandAdvice.TargetVariable, null);
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -a 4242'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("4242", null)));
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -a 'Today''s Tasks''", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("Today's Tasks", null)));
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -a 'Budget $HOME''", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("Budget $HOME", null)));
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -w 99'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("ignored", 99)));
+            Assert.DoesNotContain("DevToolsOverlay", DevToolsUiTip.TextFor(null), "an inspect of one element skips the toolbar hint");
+
+            Environment.SetEnvironmentVariable(UiCommandAdvice.TargetVariable, "test-provider:agent");
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -a 4242 --on test-provider:agent'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("4242", null)),
+                "a guest run keeps the target it was forwarded to");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(UiCommandAdvice.TargetVariable, previousTarget);
+        }
+    }
+
+    [TestMethod]
     public void DevToolsUiTip_FollowsOnlyInspect()
     {
         Assert.IsTrue(DevToolsUiTip.ShownAfter(GetRequiredService<UiInspectCommand>()));

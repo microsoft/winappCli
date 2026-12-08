@@ -118,6 +118,60 @@ In a property's resource-key editor, type part of a key, then click a suggestion
 or choose it with **Down arrow** and **Enter**. Choosing fills the field without
 changing the app. Press **Enter** again or select **Apply** to assign the resource.
 
+### Drive the toolbar with `winapp ui`
+
+`winapp ui inspect` and `winapp ui search` describe your app, so they leave the toolbar
+out unless you search for one of its exact AutomationIds. List it, then act on it by
+AutomationId instead of screen position:
+
+```powershell
+winapp ui inspect DevToolsOverlay -a <app> -i
+winapp ui invoke DevToolsToolbarExpand -a <app>       # open the collapsed toolbar
+winapp ui invoke DevToolsToolbarOpenWindow -a <app>   # open the DevTools window
+```
+
+| Control | AutomationId |
+|---|---|
+| Collapsed toolbar (**DevTools**) | `DevToolsToolbarExpand` |
+| **Select element** | `DevToolsToolbarPick` |
+| **Comments** (`--action expand` opens its menu) | `DevToolsToolbarComments` |
+| **Layout adorners** | `DevToolsToolbarLayout` |
+| **Switch app theme** | `DevToolsToolbarTheme` |
+| **Highlight updates** ([Reactor apps](devtools-reactor.md) only) | `DevToolsToolbarHighlightUpdates` |
+| **Open DevTools window** | `DevToolsToolbarOpenWindow` |
+| **⋯** | `DevToolsToolbarMore` |
+| Comments menu: **Open comments list**, **Show comment markers** | `DevToolsCommentsMenuOpenList`, `DevToolsCommentsMenuShowMarkers` |
+| **⋯** menu: **Hide toolbar**, **Keep toolbar open** | `DevToolsMenuHideToolbar`, `DevToolsMenuKeepToolbarOpen` |
+| **⋯** menu: **Start DevTools by default**, **Show toolbar** | `DevToolsMenuStartByDefault`, `DevToolsMenuShowToolbar` |
+
+Toolbar buttons exist only while the toolbar is open, and menu items only while their
+menu is open. If `winapp ui` can't find one, open it first:
+
+- Collapsed toolbar: `winapp ui invoke DevToolsToolbarExpand -a <app>`.
+- **⋯** menu: `winapp ui invoke DevToolsToolbarMore -a <app>`.
+- Comments menu: `winapp ui invoke DevToolsToolbarComments -a <app> --action expand`. A plain
+  `invoke` turns on **Comments** mode instead of opening the menu.
+- Hidden toolbar (after **Hide toolbar**): press **Ctrl+Shift+F12**, or run
+  `winapp devtools call Overlay.show -a <app>`.
+
+### DevTools in other UI Automation tools
+
+While DevTools is attached, its toolbar is part of your app's UI Automation tree. Only
+`winapp ui` leaves it out. Accessibility Insights, Narrator, FlaUI, Appium and WinAppDriver
+all see it, so a UI test that counts buttons or walks the whole tree can find extra
+elements. For your own UI tests, launch the app without DevTools:
+
+```powershell
+winapp run . --devtools off             # one run
+winapp config set run.devtools off      # every run for your user account
+```
+
+DevTools already stays off in CI (when `CI` is set). Otherwise, skip the `DevToolsOverlay`
+pane and any element whose AutomationId starts with `DevToolsToolbar`, `DevToolsMenu` or
+`DevToolsCommentsMenu` (the toolbar's open menus are separate popups outside that pane).
+DevTools is added when `winapp run` or `dotnet run` launches your app. It isn't part of
+your app's package, so the apps you ship never contain it.
+
 ## Review comments with an agent
 
 ```powershell
