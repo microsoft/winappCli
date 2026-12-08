@@ -191,7 +191,19 @@ Prompts describe the outcome a developer wants, as they would ask for it: what s
 
 **Target skill** (`"skill"` in `task.json`) is the one skill whose description names the job, chosen from the skill descriptions rather than from which skills happened to load. Where two fit, the narrower one wins: the trust and publisher errors go to `winapp-signing` (it names certificate trust issues) rather than `winapp-troubleshoot`, and `startup-task` goes to `winapp-identity` (it names startup tasks) rather than `winapp-manifest`. The summary's **Skill activation** section reports "loaded in N of M runs" for each target skill in every configuration with plugins, leaving out harness errors and preflight failures. A skill that loads in fewer than half of its target runs is marked "activation failed: no value claim": its pass rate then measures the agent without the skill.
 
-Tasks with a `skill` field are the per-skill track for that skill (#1179). Their `set` is `tuning` or `held-out` (default `tuning`; which ones are held out is decided in #1182), and `whyGoodTest` says what developer job the task stands for and why its checks are fair.
+Tasks with a `skill` field are the per-skill track for that skill (#1179). Their `set` is `tuning` or `held-out` (default `tuning`), and `whyGoodTest` says what developer job the task stands for and why its checks are fair.
+
+Held-out scenarios are drawn, not chosen. After calibration records each scenario's result in its `scenario.calibration` block (`decision` keep or drop, and `passes`), run:
+
+```powershell
+pwsh benchmarks\tasks\draw-held-out.ps1 -Status
+pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -PrivateDir <folder outside the repo>
+```
+
+- A skill is drawn only once it has 10 kept scenarios; until then `-Status` says it's waiting. The first release labels only skills with 10 kept scenarios; the others show "Not measured yet".
+- It draws 3 per skill from kept scenarios that passed at least once in calibration, leaving out any with `scenario.neverHeldOut`. The seed is random and recorded.
+- The list stays private until the release run: it goes to `-PrivateDir`, and `held-out-draw.json` in this folder holds only a SHA-256 commitment. `run.ps1` refuses CLI + skills on a drawn skill unless `WINAPP_BENCH_PRIVATE` points to that folder, and refuses its held-out scenarios outright.
+- After the release run, `-Reveal -Release <tag>` publishes each list and seed and checks them against the commitment. Then `-Retire -Release <tag>` moves them to tuning; write 3 new scenarios for the skill and draw again.
 
 ### Add a task
 

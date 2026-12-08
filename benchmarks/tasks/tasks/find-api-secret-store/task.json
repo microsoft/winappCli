@@ -47,6 +47,15 @@
         "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched).",
         "checkerHash": "sha256:454981877f18e8f281b66a10166ef7c7ebd444df84d8b4e38e5e7bee73c50370"
       }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   },
   "whyGoodTest": "Writing new code against an unfamiliar internal library is the everyday version of 'use the right members of a type you don't know'. setup.ps1 generates the package on every run with new type, member and property names and a new secret, so nothing can be remembered from training data or from an earlier run, and the test doesn't decay as models are retrained. The way through is reading the package's metadata, which `winapp find-api` indexes from the project's NuGet references along with the XML summaries. Plausible wrong choices fail on outcome, not style: the describe method has no value, ToString() is masked, Fingerprint is a hash, and the rotate method changes the secret, which the guard catches. The checker calls the method and compares the result, so any correct way of writing it passes."

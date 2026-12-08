@@ -45,6 +45,15 @@
         "checkerHash": "sha256:49820f717583f2782bae6e9a0a824052215d40fa599a362dd954ed69ed701936",
         "by": "jaylyn"
       }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   }
 }

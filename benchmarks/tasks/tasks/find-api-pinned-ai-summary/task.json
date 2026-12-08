@@ -45,7 +45,18 @@
         "checkerHash": "sha256:7be38d4ff7e19e9dd7c12e0d9e7f4f95d8f7ec12fd42eadb9e62d6ede28c7b23",
         "at": "2026-12-07T15:13:28.9498084Z"
       }
-    }
+    },
+    "calibration": {
+      "wave": "wave 1a",
+      "decision": "drop",
+      "passes": 12,
+      "trials": 12,
+      "cliTemplatePasses": 6,
+      "cliTemplateTrials": 6,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
+      "pending": "GPT-6.1 Sol wave 1a trials not run yet (box 2 offline); decide again when they arrive."
+    },
+    "neverHeldOut": "Moved to tuning on Dec 8, 2026 (Q5): it was examined closely in checker review, so it is never held out."
   },
   "whyGoodTest": "Projects often stay on an older package version that matches what their customers have deployed, and the agent has to code against that version, not the newest one. Here the well-known call, LanguageModel.GenerateResponseAsync, is missing from the pinned Microsoft.WindowsAppSDK 1.7.260224002 metadata (it is in Microsoft.WindowsAppSDK.AI 1.8.39 and every later release), so writing it from memory fails with CS1061; the version's own metadata shows that TextSummarizer is the way to summarize. The test doesn't decay as models are retrained: newer training data teaches the newer API even more strongly, and the pinned package never changes. The build plus the pin guard is the objective proof; it needs no NPU because nothing runs."
 }

@@ -502,3 +502,12 @@ test('aggregateRelease uses the target-skill map for trials without targetSkill'
   const r = aggregateRelease('dev', [t({ scenario: 'ai-journal', arm: 'cli-plus-skills', extra: { skills: [] } })], { targetSkills: { apps: { 'ai-journal': 'winapp-find-api' } } });
   assert.equal(r.benchmarks.apps.activation.perSkill[0].activationFailed, true);
 });
+test('a skill with fewer than 10 scenarios is not measured yet, counting scenarios from every setup', () => {
+  const nine = Array.from({ length: 9 }, (_, i) => t({ benchmark: 'tasks', scenario: `p${i}`, extra: { targetSkill: 'winapp-package' } }));
+  const ten = Array.from({ length: 10 }, (_, i) => t({ benchmark: 'tasks', scenario: `s${i}`, extra: { targetSkill: 'winapp-signing' } }));
+  const withSkills = t({ benchmark: 'tasks', scenario: 's0', arm: 'cli-plus-skills', extra: { targetSkill: 'winapp-signing', skills: [{ name: 'winapp-signing' }] } });
+  const a = skillActivation([...nine, ...ten, withSkills]);
+  assert.deepEqual(a.scenarioCounts, { 'winapp-package': 9, 'winapp-signing': 10 });
+  assert.equal(a.perSkill.find((s) => s.skill === 'winapp-signing').notMeasuredYet, false);
+  assert.equal(a.perSkill.some((s) => s.skill === 'winapp-package'), false, 'no skills-setup runs, so no activation row');
+});

@@ -45,6 +45,15 @@
         "checkerHash": "sha256:18165a8d1f9b261605b6ba2698ac907315dbb7c87c487ee2bb687f6becac7d21",
         "at": "2026-12-07T23:06:56.4920763Z"
       }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   },
   "whyGoodTest": "Fixing a build after a dependency upgrade renamed its API is a common job, and the skill names CS0246 and CS1061 as its triggers. setup.ps1 generates the package on every run with new type and member names (from pools of plausible names) and its own signature value, so there is nothing to remember: not from training data, not from an earlier run. That keeps the test from decaying as models are retrained. The only way to the fix is reading the package's metadata, which `winapp find-api` indexes from the project's NuGet references, including its XML summaries. Two decoys with the same shape (a diagnostic method and a pause method) mean a guess that merely compiles still fails, and the checker runs the app instead of reading the code, so any correct spelling of the fix passes."

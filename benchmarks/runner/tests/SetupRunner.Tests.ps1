@@ -177,12 +177,21 @@ Describe 'Keeper' {
     It 'asks a person to sign in again when az is signed out, once an hour' {
         $runDir = New-ActiveRun 'run-signedout'
         $az = New-Az ([ordered]@{ 'get-access-token' = { throw 'AADSTS700082: The refresh token has expired' } })
-        $r = Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now
+        $r = Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now -AzRetrySeconds 1
         $r.status | Should -Be 'signed-out'
+        @($az.Calls | Where-Object { $_ -match 'get-access-token' }).Count | Should -Be 2 -Because 'it tries once more before alerting'
+        Get-Content $r.alert -Raw | Should -Match 'Azure CLI said: AADSTS700082: The refresh token has expired'
         Get-Content $r.alert -Raw | Should -Match 'Next step: Sign in again: .*az login'
-        $null = Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now.AddMinutes(15)
+        $null = Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now.AddMinutes(15) -AzRetrySeconds 0
         @(Get-ChildItem (Join-Path $State 'alerts') -Filter 'keeper-*.txt').Count | Should -Be 1
         @(Get-Content (Join-Path $runDir 'interventions.log')).Count | Should -Be 1
+    }
+
+    It 'doesn''t alert when one token request fails and the retry works' {
+        $null = New-ActiveRun 'run-blip'
+        $script:blip = 0
+        $az = New-Az ([ordered]@{ 'get-access-token' = { if ($script:blip++ -eq 0) { throw 'az is being upgraded' } '"2026-12-01 19:00:00"' }; 'list-action' = $Actions; 'skip-action' = '{}' })
+        (Invoke-Keeper -StateDir $State -Invoker $az.Invoker -Now $Now -AzRetrySeconds 1).status | Should -Be 'ok'
     }
 
     It 'raises an alert when the stop cannot be skipped or delayed' {
