@@ -200,6 +200,10 @@ function Join-CommandLine([string[]]$Arguments) {
     ($Arguments | ForEach-Object { ($_ -match '[\s"]' -or $_ -eq '') ? ('"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"') : $_ }) -join ' '
 }
 
+# Job windows are visible on a box, where a person may watch them. Tests (and any machine that isn't a benchmark box)
+# set WINAPP_BENCH_HIDE_WINDOWS or WINAPP_BENCH_TEST_ISOLATED, so no window opens and takes the focus.
+$jobWindow = ($env:WINAPP_BENCH_HIDE_WINDOWS -or $env:WINAPP_BENCH_TEST_ISOLATED) ? 'Hidden' : 'Normal'
+
 function Sync-Ref($Id, $CmdArgs) {
     # Every box runs the same harness commit, the one remote.ps1 was started from.
     $at = (& git -C $repo rev-parse HEAD 2>$null)
@@ -250,7 +254,7 @@ switch ($cmd.action) {
         foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $runArgs += @("-$k", ($v -join ',')) } }
         if ($a.PSObject.Properties['trials'] -and $a.trials) { $runArgs += @('-Trials', "$($a.trials)") }
         # A visible window in this desktop session: trials launch apps here, and a person on the box can watch.
-        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $runArgs) -WorkingDirectory $repo -PassThru
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $runArgs) -WorkingDirectory $repo -WindowStyle $jobWindow -PassThru
         Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
     }
     # 'tasks' runs agents (headroom calibration); validate-job.ps1 refuses it unless tasks, setups, models, trials and a
@@ -279,7 +283,7 @@ switch ($cmd.action) {
         foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds', 'Iterations', 'MaxCredits') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", "$v") } }
         New-Item -ItemType Directory -Force $runDir | Out-Null
         # A visible window in this desktop session: validation launches apps and Windows Sandbox here.
-        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -PassThru
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -WindowStyle $jobWindow -PassThru
         [ordered]@{ runId = "validate-$label"; shard = 'validate'; runDir = $runDir; pid = $p.Id } | ConvertTo-Json | Set-Content (Join-Path $BenchHome 'active-run.json') -Encoding utf8NoBOM
         Send-Ack $cmd.id $true "Started validation $label (pid $($p.Id)); the report goes to reports\$($box.box)-validate-$label.md"
     }
