@@ -35,8 +35,9 @@ param(
     [string[]]$Scenario, [string[]]$Model, [string[]]$Setup, [string[]]$Track, [int]$Trials,
     # start, dev runs only: the published winapp tag to test (run.ps1 -Product), and skip the noise runs (run.ps1 -NoNoise).
     [string]$Product, [switch]$NoNoise,
-    # export: which shard of the run on -Box to export (default 1).
-    [int]$Shard = 1,
+    # export: which shard of the run on -Box to export (default 1); -IncludeLogs adds agent and judge logs (session-logs-dir,
+    # events.jsonl) for an internal investigation. reports\ is private.
+    [int]$Shard = 1, [switch]$IncludeLogs,
     [int]$Boxes = 4,
     # validate: which checker validation to run on each -Box, without an agent or credits. The report lands in
     # <control folder>\reports\<box>-validate-<label>.md.
@@ -189,7 +190,8 @@ switch ($Action) {
         else { throw 'Pass -Release <tag>, or -Dev -Label <name>.' }
         if ($Shard -lt 1) { throw '-Shard must be 1 or more.' }
         Assert-BoxFeature $targets 'export'
-        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'export' ([ordered]@{ runId = $runId; shard = $Shard }) }; Wait-Acks $ids
+        $exportArgs = [ordered]@{ runId = $runId; shard = $Shard }; if ($IncludeLogs) { $exportArgs.includelogs = $true }
+        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'export' $exportArgs }; Wait-Acks $ids
     }
     'status' {
         foreach ($b in $targets) {

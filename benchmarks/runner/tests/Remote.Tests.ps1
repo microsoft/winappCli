@@ -317,7 +317,7 @@ Describe 'Exporting a run shard remotely' {
         Copy-Item (Join-Path $Bench 'export-results.ps1') (Join-Path $FakeRepo 'benchmarks\export-results.ps1') -Force
         Remove-Item (Join-Path $BoxHome 'active-run.json') -ErrorAction SilentlyContinue
         $shard = Join-Path $BoxHome 'runs\dev-pilot\shard-1'
-        foreach ($f in 'attempts\row-1-1\results.json', 'attempts\row-1-1\app\results.json', 'attempts\row-1-1\app\App.csproj', 'trials\x.json', 'shard-manifest.json', 'plan.json', 'interventions.log') {
+        foreach ($f in 'attempts\row-1-1\results.json', 'attempts\row-1-1\events.jsonl', 'attempts\row-1-1\app\results.json', 'attempts\row-1-1\app\App.csproj', 'trials\x.json', 'shard-manifest.json', 'plan.json', 'interventions.log') {
             New-Item -ItemType Directory -Force (Split-Path (Join-Path $shard $f)) | Out-Null; Set-Content (Join-Path $shard $f) '{}' }
         function Send-Raw($CmdArgs) {
             [ordered]@{ id = [guid]::NewGuid().ToString('n'); action = 'export'; args = $CmdArgs; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $Control 'boxes\box-1\command.json')
@@ -335,6 +335,11 @@ Describe 'Exporting a run shard remotely' {
         $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Control 'reports\box-1-export-dev-pilot-shard-1.zip'))
         try { $names = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' } | Sort-Object) } finally { $zip.Dispose() }
         $names | Should -Be @('attempts/row-1-1/results.json', 'interventions.log', 'plan.json', 'shard-manifest.json', 'trials/x.json')
+        Invoke-Remote @('export', '-Box', 'box-1', '-Dev', '-Label', 'pilot', '-IncludeLogs') | Out-Null
+        Invoke-Poll | Out-Null
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Control 'reports\box-1-export-dev-pilot-shard-1.zip'))
+        try { $names = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }) } finally { $zip.Dispose() }
+        $names | Should -Contain 'attempts/row-1-1/events.jsonl'
     }
 
     It 'refuses a shard that is not on the box' {

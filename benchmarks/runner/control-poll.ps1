@@ -320,7 +320,8 @@ switch ($cmd.action) {
         $zipPath = Join-Path $BenchHome "out\$runId-shard-$shardNo-export.zip"
         try {
             # export-results.ps1 takes result files and top-level *.log (interventions.log); add the shard's run records.
-            & (Join-Path $repo 'benchmarks\export-results.ps1') -Path $shardDir -Out $zipPath 6>$null | Out-Null
+            $includeLogs = [bool]($cmd.args.PSObject.Properties['includelogs'] -and $cmd.args.includelogs)
+            & (Join-Path $repo 'benchmarks\export-results.ps1') -Path $shardDir -Out $zipPath -IncludeLogs:$includeLogs 6>$null | Out-Null
             Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
             $zip = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Update)
             try {
