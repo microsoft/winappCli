@@ -80,11 +80,11 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag')
 
 function Get-BoxDiagnostics {
     # Read-only facts for "why did a box go quiet": boot time, pending restart, recent updates and installs, shutdown
-    # events, Remote Desktop state and which Windows session this control task runs in. Each part fails on its own.
+    # events, Remote Desktop state, Hyper-V state and which Windows session this control task runs in. Each part fails on its own.
     $since = (Get-Date).AddHours(-24)
     $try = { param([scriptblock]$s) try { & $s } catch { "could not read: $($_.Exception.Message)" } }
     $events = { param([string]$Log, $Filter, [int]$Max = 40)
@@ -102,6 +102,12 @@ function Get-BoxDiagnostics {
             $r = [ordered]@{}; foreach ($k in $rebootKeys.Keys) { $r[$k] = Test-Path $rebootKeys[$k] }
             $r.pendingFileRenames = [bool](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue)
             $r }
+        hyperV = & $try { [ordered]@{
+            feature = & $try { $f = Get-CimInstance Win32_OptionalFeature -Filter "Name='Microsoft-Hyper-V-All'" -ErrorAction Stop
+                if (-not $f) { 'Absent' } else { switch ([int]$f.InstallState) { 1 { 'Enabled' } 2 { 'Disabled' } 3 { 'Absent' } default { "Unknown ($($f.InstallState))" } } } }
+            vmms = & $try { $s = Get-Service vmms -ErrorAction SilentlyContinue; $s ? "$($s.Status)" : 'missing' }
+            defaultSwitch = [bool](Get-NetAdapter -Name 'vEthernet (Default Switch)' -ErrorAction SilentlyContinue)
+            restartPending = [ordered]@{ componentServicing = Test-Path $rebootKeys.componentServicing; windowsUpdate = Test-Path $rebootKeys.windowsUpdate } } }
         shutdownEvents = & $try { & $events 'System' @{ Id = 1074, 1076, 6005, 6006, 6008, 41 } }
         windowsUpdate = & $try { & $events 'System' @{ ProviderName = 'Microsoft-Windows-WindowsUpdateClient' } }
         updateHistory = & $try {

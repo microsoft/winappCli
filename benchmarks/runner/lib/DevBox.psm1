@@ -469,6 +469,13 @@ function Get-LocalHardware {
     }
 }
 
+function Get-HyperVState {
+    # The Microsoft-Hyper-V-All optional feature as Enabled, Disabled or Absent ($null when unreadable). Needs no elevation.
+    try { $f = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='Microsoft-Hyper-V-All'" -ErrorAction Stop } catch { return $null }
+    if (-not $f) { return 'Absent' }
+    switch ([int]$f.InstallState) { 1 { 'Enabled' } 2 { 'Disabled' } 3 { 'Absent' } default { $null } }
+}
+
 function Get-ImdsCompute {
     <#
       This VM's region, size and image from the Azure Instance Metadata Service, which every Azure VM (Dev Boxes
@@ -513,6 +520,7 @@ function Get-MachineDetails {
         project      = Get-Prop $Identity 'project'
         image        = ($imds -and $imds.image) ? $imds.image : (Get-Prop $Identity 'image.name')
         imageVersion = ($imds -and $imds.imageVersion) ? $imds.imageVersion : (Get-Prop $Identity 'image.version')
+        hyperV       = Get-HyperVState
     }
 }
 
@@ -544,6 +552,8 @@ function Compare-RunnerProfile {
             same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box uses image $h; release runs need $w." }; unknown = 'image name' }
         @{ label = 'Windows build'; want = Get-Prop $RunnerProfile 'pins.windowsBuild'; have = Get-Prop $Machine 'osBuild'
             same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box runs Windows build $h; release runs need $w (every box must be on the same build)." }; unknown = 'Windows build' }
+        @{ label = 'Hyper-V'; want = Get-Prop $RunnerProfile 'pins.hyperV'; have = Get-Prop $Machine 'hyperV'
+            same = { param($a, $b) "$a" -eq "$b" }; say = { param($h, $w) "This box has Hyper-V $h; the other boxes have it $w, so release runs refuse it until it matches." }; unknown = 'Hyper-V state' }
     )
     foreach ($c in $checks) {
         if (& $isEmpty $c.want) { $notes.Add("$($c.label) is not pinned yet."); continue }
