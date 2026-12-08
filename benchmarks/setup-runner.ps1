@@ -833,8 +833,7 @@ function Invoke-DotnetStep {
             $root = Join-Path $StateDir 'dotnet'
             # Start clean so nothing but the pinned SDKs is in it.
             if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
-            $installer = Join-Path $env:TEMP 'dotnet-install.ps1'
-            Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $installer -UseBasicParsing
+            $installer = Get-DotnetInstaller
             foreach ($v in $pins) {
                 & $script:Pwsh -NoProfile -ExecutionPolicy Bypass -File $installer -Version $v -InstallDir $root -Architecture x64 -NoPath
                 if ($LASTEXITCODE -ne 0) { throw "dotnet-install.ps1 -Version $v failed (exit $LASTEXITCODE)" }
@@ -845,6 +844,38 @@ function Invoke-DotnetStep {
         -Next "Rerun setup-runner.ps1 -Box $Box as administrator; it downloads the SDK with dotnet-install.ps1 from https://dot.net."
     $machine = @(Get-DotnetSdkVersion)
     if ($machine) { Write-Host "    The machine-wide .NET has $($machine -join ', '); runs don't use it." }
+}
+
+function Get-DotnetInstaller {
+    $installer = Join-Path $env:TEMP 'dotnet-install.ps1'
+    Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $installer -UseBasicParsing
+    return $installer
+}
+
+function Install-DotnetRuntime {
+    # One Windows desktop runtime (it includes Microsoft.NETCore.App) into the benchmark's .NET.
+    param([string]$Installer, [string]$Version, [string]$Root)
+    & $script:Pwsh -NoProfile -ExecutionPolicy Bypass -File $Installer -Runtime windowsdesktop -Version $Version -InstallDir $Root -Architecture x64 -NoPath
+    if ($LASTEXITCODE -ne 0) { throw "dotnet-install.ps1 -Runtime windowsdesktop -Version $Version failed (exit $LASTEXITCODE)" }
+}
+
+function Invoke-DotnetRuntimeStep {
+    <#
+      The benchmark's .NET also holds each Windows desktop runtime runner-profile.json pins (pins.dotnetRuntimes), so an
+      app built for .NET 8, 9 or 10 without a bundled runtime can launch. Runs after Invoke-DotnetStep, which starts clean.
+    #>
+    param($RunnerProfile)
+    $pins = @(Get-Prop $RunnerProfile 'pins.dotnetRuntimes' | Where-Object { $_ })
+    if (-not $pins) { return }
+    $root = Join-Path $StateDir 'dotnet'
+    Invoke-Step -What ".NET desktop runtimes $(($pins | Sort-Object) -join ', ') for the benchmark at $root" `
+        -Test { -not @($pins | Where-Object { $_ -notin @((Get-BenchDotnet -StateDir $StateDir).runtimes) }) } `
+        -Apply {
+            $missing = @($pins | Where-Object { $_ -notin @((Get-BenchDotnet -StateDir $StateDir).runtimes) })
+            $installer = Get-DotnetInstaller
+            foreach ($v in $missing) { Install-DotnetRuntime -Installer $installer -Version $v -Root $root }
+        } `
+        -Next "Rerun setup-runner.ps1 -Box $Box as administrator; it downloads the runtimes with dotnet-install.ps1 from https://dot.net."
 }
 
 function Invoke-CopilotPinStep {
@@ -1081,6 +1112,7 @@ function Invoke-SetupRunner {
     if ($script:Steps[-1].Status -eq 'OK') { Invoke-SandboxVersionStep -RunnerProfile $runnerProfile }
     Invoke-WindowsUpdateSteps
     Invoke-DotnetStep -RunnerProfile $runnerProfile
+    Invoke-DotnetRuntimeStep -RunnerProfile $runnerProfile
     Invoke-BuildToolsStep -RunnerProfile $runnerProfile
     Invoke-PinSteps -RunnerProfile $runnerProfile
     if (Test-Path -LiteralPath $StateDir) { Invoke-BoxJsonStep -Identity $identity -RunnerProfile $runnerProfile }

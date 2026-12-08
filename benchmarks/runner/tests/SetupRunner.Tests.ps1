@@ -477,6 +477,22 @@ Describe 'Lock settings an earlier setup turned off' {
     }
 }
 
+Describe '.NET desktop runtimes for the benchmark' {
+    It 'installs only the pinned .NET desktop runtimes the benchmark''s .NET lacks' {
+        $Check = $false
+        $script:Steps.Clear()
+        $script:have = @('10.0.15')
+        Mock Get-BenchDotnet { [pscustomobject]@{ root = 'x'; exe = 'x'; sdks = @('10.0.404'); runtimes = $script:have } }
+        Mock Get-DotnetInstaller { 'dotnet-install.ps1' }
+        Mock Install-DotnetRuntime { $script:have += $Version }
+        Invoke-DotnetRuntimeStep -RunnerProfile ([pscustomobject]@{ pins = [pscustomobject]@{ dotnetRuntimes = @('8.0.34', '9.0.23', '10.0.15') } }) 6>$null
+        Should -Invoke Install-DotnetRuntime -Times 2 -Exactly
+        Should -Invoke Install-DotnetRuntime -Times 1 -Exactly -ParameterFilter { $Version -eq '8.0.34' }
+        Should -Invoke Install-DotnetRuntime -Times 1 -Exactly -ParameterFilter { $Version -eq '9.0.23' }
+        $script:Steps[-1].Status | Should -Be 'CHANGED'
+    }
+}
+
 Describe 'Copilot CLI pin' {
     It 'runner-profile.json pins the same Copilot CLI the harness installs, so trials and the fingerprint agree' {
         $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
