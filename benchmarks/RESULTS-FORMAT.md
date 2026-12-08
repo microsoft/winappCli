@@ -55,6 +55,8 @@ Schema 2 keeps the schema 1 fields below, except that `arm` is now `setup` and `
 | `usage.judgeNanoAiu` | Credits the judge used, kept apart from the agent's |
 | `fingerprint` | Every pinned version (the tested winapp commit and version, plugin commits, the harness commit that measured them, skill names and descriptions, Copilot CLI, harness, Windows, .NET SDK, MSBuild, and the box's managed policy limits: idle-lock minutes and whether update pausing is blocked) and a hash over them |
 | `machine` | The box: id (`box-1`), shard, CPU model, cores, memory, Windows build, region, VM size, image and version, setup script hash, and whether it matched `runner-profile.json`. No host or account names |
+| `machine.dotnetRuntimes` | The .NET desktop runtimes (`Microsoft.WindowsDesktop.App`) in the benchmark's own .NET install, which `runner-profile.json` pins as `pins.dotnetRuntimes` |
+| `app` | Optional, `apps` only. How the agent built the app: `targetFramework` (for example `net8.0-windows10.0.19041.0`), `selfContained` and `packaged`; each is `null` when the harness could not tell |
 
 ## Schema 1 (runs 2 and 3)
 

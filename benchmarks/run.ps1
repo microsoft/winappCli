@@ -218,6 +218,9 @@ if ($benchDotnet -and $benchDotnet.sdks.Count) {
     if ((($benchDotnet.sdks | Sort-Object) -join ', ') -ne (($sdkPins | Sort-Object) -join ', ')) {
         & $refuse "The benchmark's .NET has SDKs $($benchDotnet.sdks -join ', '); runner-profile.json pins $($sdkPins -join ', '). Rerun setup-runner.ps1."
     }
+    $machine.dotnetRuntimes = @($benchDotnet.runtimes)
+    $runtimeGap = Get-DotnetRuntimeMismatch -Have $benchDotnet.runtimes -Pins @($runnerProfile.pins.PSObject.Properties['dotnetRuntimes']?.Value)
+    if ($runtimeGap) { & $refuse $runtimeGap }
 } elseif (-not $Runner) {
     & $refuse "The benchmark's .NET install ($BenchHome\dotnet) is missing, so trials would use whatever SDKs the machine has. Rerun setup-runner.ps1 as administrator."
 }
@@ -508,6 +511,7 @@ foreach ($row in $mine) {
         $desk = Stop-DesktopSampler -Job $sampler -OutPath (Join-Path $attemptDir 'desktop-samples.json')
         if ($desk.lockedSamples) { Add-Intervention "Row $($row.row): the Windows lock screen showed in $($desk.lockedSamples) of $($desk.samples) samples during the trial (longest idle $($desk.maxIdleSeconds) s)." }
         $v1 = if ($result -and $result.TrialPath -and (Test-Path $result.TrialPath)) { Get-Content -Raw $result.TrialPath | ConvertFrom-Json -AsHashtable } else { $null }
+        if ($v1 -and $result.PSObject.Properties['App'] -and $result.App -and -not $v1.Contains('app')) { $v1['app'] = $result.App }
         if (-not $v1) {
             # The runner exited without a trial file (crash, worker exit, kill): a harness error, never a result.
             $why = ${result}?.TimedOut ? 'runner killed after its time limit' : "no trial file (runner exited $(${result}?.ExitCode))"

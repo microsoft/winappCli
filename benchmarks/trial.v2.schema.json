@@ -49,6 +49,15 @@
     "checks": { "type": "array", "items": { "$ref": "#/definitions/check" } },
     "requirementsNotRun": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
     "launchLevel": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "app": {
+      "description": "apps only: how the agent built the app, from the apps harness's results.json.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "targetFramework": { "type": ["string", "null"] },
+        "selfContained": { "type": ["boolean", "null"] },
+        "packaged": { "type": ["boolean", "null"] }
+      }
+    },
     "scoringVersion": { "type": "integer", "minimum": 1 },
     "judge": {
       "type": "object", "additionalProperties": false, "required": ["model", "designScore"],
@@ -155,6 +164,7 @@
         "setupHash": { "description": "SHA-256 of the setup-runner.ps1 that configured the box.", "type": ["string", "null"] },
         "hyperV": { "description": "State of the Microsoft-Hyper-V-All Windows feature: Enabled, Disabled or Absent; null when unreadable.", "type": ["string", "null"] },
         "notes": { "description": "Hand-written notes about the box from its box.json, shown as warnings and not enforced.", "type": "array", "items": { "type": "string" } },
+        "dotnetRuntimes": { "description": "Microsoft.WindowsDesktop.App versions in the benchmark's own .NET install.", "type": "array", "items": { "type": "string" } },
         "profile": {
           "description": "Result of comparing the box with benchmarks/runner-profile.json.",
           "type": "object", "additionalProperties": false, "required": ["matches", "mismatches"],

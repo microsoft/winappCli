@@ -132,6 +132,20 @@ Describe 'ConvertTo-TrialV2' {
         $t.planHash | Should -Be $p.planHash
     }
 
+    It 'carries how the agent built the app, and the box''s .NET runtimes, into a trial that matches the schema' {
+        $p = New-SmallPlan; $row = $p.rows | Where-Object { $_.copy -eq 1 } | Select-Object -First 1
+        $base = New-V2Trial $p $row
+        $machine = $base.machine | ConvertTo-Json -Depth 5 | ConvertFrom-Json -AsHashtable; $machine.dotnetRuntimes = @('8.0.34', '9.0.23', '10.0.15')
+        $v1 = [ordered]@{ scenario = $row.scenario; model = $row.model; trial = $row.trial; arm = $row.setup; startedAt = '2027-01-12T10:31:00Z'; outcome = 'valid'; passed = $true
+            improvements = [ordered]@{ met = 0; total = 0 }; checks = @(); usage = [ordered]@{ tokens = [ordered]@{ input = 1; output = 2; cacheRead = 3 }; nanoAiu = 1; wallClockMs = 1 }
+            app = [ordered]@{ targetFramework = 'net8.0-windows10.0.19041.0'; selfContained = $false; packaged = $null } }
+        $t = ConvertTo-TrialV2 -Trial $v1 -Plan $p -Row $row -Attempt 1 -Fingerprint $base.fingerprint -Machine $machine -Categories $Categories -ScenarioVersion $base.scenarioVersion
+        $t.app.targetFramework | Should -Be 'net8.0-windows10.0.19041.0'
+        Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 | Should -BeTrue
+        $t.app.extra = 1
+        Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 -ErrorAction SilentlyContinue | Should -BeFalse
+    }
+
     It 'makes packaging an outcome in a scenario whose prompt asks for it' {
         Get-CheckCategory -CheckId 'p3' -Scenario 'native-aot-photo-library' -Categories $Categories | Should -Be 'outcome-when-asked'
         Get-CheckCategory -CheckId 'p3' -Scenario 'calc' -Categories $Categories | Should -Be 'technique'
