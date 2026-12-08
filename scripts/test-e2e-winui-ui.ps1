@@ -495,7 +495,8 @@ if (-not $devPid) {
     # not by screen position.
     Assert-WinappSuccess "toolbar chip opens the toolbar" @("ui", "invoke", "DevToolsProtoRailL", "-a", "$devPid") | Out-Null
     $toolbarSearch = Invoke-Winapp @("ui", "search", "DevToolsProtoMore", "-a", "$devPid")
-    if ($toolbarSearch.ExitCode -eq 0 -and $toolbarSearch.Output -match "DevToolsProtoMore Button") {
+    # Match the element's name: colored output puts escape codes between the AutomationId and its type.
+    if ($toolbarSearch.ExitCode -eq 0 -and $toolbarSearch.Output -match '"More options"') {
         Write-TestPass "search finds a toolbar button by its exact AutomationId"
     } else {
         Write-TestFail "search finds a toolbar button by its exact AutomationId" "Exit $($toolbarSearch.ExitCode): $($toolbarSearch.Output)"
@@ -509,7 +510,7 @@ if (-not $devPid) {
     Assert-WinappSuccess "Hide toolbar menu item invoked" @("ui", "invoke", "DevToolsHideToolbar", "-a", "$devPid") | Out-Null
     Assert-WinappSuccess "Hide toolbar hides the toolbar" @("ui", "wait-for", "DevToolsProtoPill", "-a", "$devPid", "--gone", "-t", "3000") | Out-Null
     Assert-WinappSuccess "Overlay.show brings the toolbar back" @("devtools", "call", "Overlay.show", "-a", "$devPid") | Out-Null
-    if ((Invoke-Winapp @("ui", "search", "DevToolsProtoInspect", "-a", "$devPid")).Output -notmatch "DevToolsProtoInspect Button") {
+    if ((Invoke-Winapp @("ui", "search", "DevToolsProtoInspect", "-a", "$devPid")).Output -notmatch '"Open DevTools window"') {
         Assert-WinappSuccess "toolbar chip reopens the toolbar" @("ui", "invoke", "DevToolsProtoRailL", "-a", "$devPid") | Out-Null
     }
     Assert-WinappSuccess "toolbar Open DevTools is back" @("ui", "wait-for", "DevToolsProtoInspect", "-a", "$devPid", "-t", "3000") | Out-Null
