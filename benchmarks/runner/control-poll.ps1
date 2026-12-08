@@ -77,7 +77,45 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag')
+
+function Get-BoxDiagnostics {
+    # Read-only facts for "why did a box go quiet": boot time, pending restart, recent updates and installs, shutdown
+    # events, Remote Desktop state and which Windows session this control task runs in. Each part fails on its own.
+    $since = (Get-Date).AddHours(-24)
+    $try = { param([scriptblock]$s) try { & $s } catch { "could not read: $($_.Exception.Message)" } }
+    $events = { param([string]$Log, $Filter, [int]$Max = 40)
+        @(Get-WinEvent -FilterHashtable (@{ LogName = $Log; StartTime = $since } + $Filter) -MaxEvents $Max -ErrorAction Stop |
+            ForEach-Object { [ordered]@{ at = $_.TimeCreated.ToUniversalTime().ToString('o'); id = $_.Id; provider = $_.ProviderName; message = ("$($_.Message)" -replace '\s+', ' ').Substring(0, [Math]::Min(300, "$($_.Message)".Length)) } }) }
+    Add-Type -Namespace WinappBench -Name Wts -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();' -ErrorAction SilentlyContinue
+    $rebootKeys = [ordered]@{
+        componentServicing = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+        windowsUpdate      = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+    }
+    [ordered]@{
+        box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o')
+        lastBoot = & $try { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o') }
+        rebootPending = & $try {
+            $r = [ordered]@{}; foreach ($k in $rebootKeys.Keys) { $r[$k] = Test-Path $rebootKeys[$k] }
+            $r.pendingFileRenames = [bool](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue)
+            $r }
+        shutdownEvents = & $try { & $events 'System' @{ Id = 1074, 1076, 6005, 6006, 6008, 41 } }
+        windowsUpdate = & $try { & $events 'System' @{ ProviderName = 'Microsoft-Windows-WindowsUpdateClient' } }
+        updateHistory = & $try {
+            $s = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); $n = $s.GetTotalHistoryCount()
+            @($s.QueryHistory(0, [Math]::Min($n, 30)) | Where-Object { $_.Date -ge $since.ToUniversalTime() } | ForEach-Object { [ordered]@{ at = $_.Date.ToString('o'); result = $_.ResultCode; title = $_.Title } }) }
+        intune = & $try { & $events 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin' @{} 30 }
+        installs = & $try { & $events 'Application' @{ ProviderName = 'MsiInstaller'; Id = 1033, 1034, 11707, 11724 } }
+        remoteDesktop = & $try { [ordered]@{
+            termService = "$((Get-Service TermService -ErrorAction Stop).Status)"
+            listening3389 = [bool]@(Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue).Count
+            fDenyTSConnections = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop).fDenyTSConnections } }
+        session = & $try { [ordered]@{
+            thisSessionId = (Get-Process -Id $PID).SessionId
+            consoleSessionId = [WinappBench.Wts]::WTSGetActiveConsoleSessionId()
+            sessions = @(& query.exe session 2>&1 | ForEach-Object { "$_".TrimEnd() }) } }
+    }
+}
 
 function Get-AzSignInReport {
     # Why the keeper can't skip the nightly stop, without touching the desktop or printing a token: whether az can still get
@@ -170,6 +208,11 @@ function Sync-Ref($Id, $CmdArgs) {
 
 switch ($cmd.action) {
     'status' { Send-Ack $cmd.id $true 'Status refreshed.' }
+    'diag' {
+        # Read-only and desktop-free, so it is safe while a run is going.
+        Get-BoxDiagnostics | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $dir 'diag.json') -Encoding utf8NoBOM
+        Send-Ack $cmd.id $true 'Diagnostics written to diag.json.'
+    }
     'signin' {
         # Read-only and desktop-free, so it is safe while a run is going.
         $report = Get-AzSignInReport

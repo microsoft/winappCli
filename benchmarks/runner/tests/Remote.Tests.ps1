@@ -58,6 +58,16 @@ function Read-GenericCredential { }"
         ($report | ConvertFrom-Json).keeperLog | Should -Match 'schedule-default at 2026-12-09'
         $report | Should -Not -Match 'eyJhbGciOi'
     }
+
+    It 'reports read-only diagnostics for a quiet box: boot time, Remote Desktop state and session' {
+        Invoke-Remote @('diag', '-Box', 'box-1') | Out-Null
+        Invoke-Poll | Out-Null
+        (Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json).ok | Should -BeTrue
+        $d = Get-Content -Raw (Join-Path $Control 'boxes\box-1\diag.json') | ConvertFrom-Json
+        $d.lastBoot | Should -BeOfType [datetime]
+        $d.session.thisSessionId | Should -Not -BeNullOrEmpty
+        $d.PSObject.Properties.Name | Should -Contain 'remoteDesktop'
+    }
     It 'starts a dev run on the box, in its own desktop session, with the box''s shard' {
         Invoke-Remote @('start', '-Dev', '-Label', 'smoke', '-Scenario', 'calc', '-Trials', '1', '-Ref', $FakeHead) | Out-Null
         Join-Path $Control 'boxes\box-1\command.json' | Should -Exist

@@ -20,7 +20,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks', 'signin')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks', 'signin', 'diag')][string]$Action,
     [string]$Release,
     [switch]$Dev,
     [string]$Label,
@@ -153,6 +153,12 @@ switch ($Action) {
         # boxes\<box>\signin.json. Safe while a run is going.
         Assert-BoxFeature $targets 'signin-check'
         $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'signin' @{} }; Wait-Acks $ids
+    }
+    'diag' {
+        # Read-only: boot time, pending restart, recent updates, shutdown events, Remote Desktop state and session, in
+        # boxes\<box>\diag.json. Safe while a run is going.
+        Assert-BoxFeature $targets 'diag'
+        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'diag' @{} }; Wait-Acks $ids
     }
     'status' {
         foreach ($b in $targets) {
