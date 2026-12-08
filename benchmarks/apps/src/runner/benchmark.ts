@@ -44,6 +44,7 @@ import {
   evaluateLoaded,
   launchWaitStep,
   parseAppTarget,
+  parseJudgeNanoAiu,
   evaluateNativeAot,
   evaluateReady,
   evaluateSourceChecks,
@@ -4972,6 +4973,13 @@ function saveResults(
     ...((entry as any)._winuiAnalyzer ? { winui_analyzer: (entry as any)._winuiAnalyzer } : {}),
     // The app's .NET target, so a failure from a missing runtime is visible.
     ...((entry as any)._app ? { app: (entry as any)._app } : {}),
+    // The judge's credits; revalidation writes its judge log next to results.json.
+    judge_usage: (() => {
+      const file = original !== undefined ? join(trialDir, "validation-events.jsonl") : join(trialDir, "session-logs-dir", "validation-events.jsonl");
+      let nanoAiu: number | null = null;
+      try { if (existsSync(file)) nanoAiu = parseJudgeNanoAiu(readFileSync(file, "utf-8")); } catch {}
+      return nanoAiu === null ? null : { nanoAiu };
+    })(),
     ...(buildErrors ? { build_errors: buildErrors } : {}),
   };
   if ((entry as any)._setupScriptResults) {
