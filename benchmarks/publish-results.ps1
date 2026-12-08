@@ -79,7 +79,7 @@ $trials = @(Get-ChildItem (Join-Path $stage 'trials') -Recurse -Filter *.json -F
             file = [IO.Path]::GetRelativePath($stage, $_.FullName).Replace('\', '/')
             planRow = $t.planRow; track = $t.track; scenario = $t.scenario; set = $t.set; setup = $t.setup; model = $t.model; trial = $t.trial; copy = $t.copy
             outcome = $t.outcome; passed = $t.passed; improvements = $t.improvements; attempt = $t.attempt
-            nanoAiu = $t.usage.nanoAiu; wallClockMs = $t.usage.wallClockMs; box = $t.machine.box
+            nanoAiu = $t.usage.nanoAiu; judgeNanoAiu = $t.usage.PSObject.Properties['judgeNanoAiu']?.Value; wallClockMs = $t.usage.wallClockMs; box = $t.machine.box
         }
     } | Sort-Object { $_.planRow })
 [ordered]@{

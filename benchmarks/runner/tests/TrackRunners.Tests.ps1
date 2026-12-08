@@ -36,3 +36,15 @@ Describe 'Get-AppsTrialApp' {
         $app.selfContained | Should -BeFalse
     }
 }
+
+Describe 'Get-AppsJudgeNanoAiu' {
+    It 'reads the judge''s credits from results.json, and gives $null when they are missing or null' {
+        $dir = Join-Path $TestDrive 'judge'; New-Item -ItemType Directory -Force $dir | Out-Null
+        $trial = Join-Path $dir 'trial-result.json'; Set-Content $trial '{}'
+        Get-AppsJudgeNanoAiu -TrialPath $trial | Should -BeNullOrEmpty
+        '{"judge_usage":{"nanoAiu":null}}' | Set-Content (Join-Path $dir 'results.json')
+        Get-AppsJudgeNanoAiu -TrialPath $trial | Should -BeNullOrEmpty
+        '{"judge_usage":{"nanoAiu":1250000000}}' | Set-Content (Join-Path $dir 'results.json')
+        Get-AppsJudgeNanoAiu -TrialPath $trial | Should -Be 1250000000
+    }
+}
