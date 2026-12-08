@@ -6,6 +6,7 @@ using System.Diagnostics;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using WinApp.Cli.Commands;
+using WinApp.Cli.Helpers;
 
 namespace WinApp.Cli.Services.DevTools;
 
@@ -20,7 +21,7 @@ internal static class DevToolsUiTip
     // A null target leaves out the toolbar hint, for an inspect of one element rather than the whole window.
     internal static string TextFor(string? target) =>
         "Tip: this app has WinUI DevTools attached. 'winapp devtools --help' can read and change its XAML live." +
-        (target is null ? "" : $" Its in-app toolbar, when shown, is left out of this tree; 'winapp ui inspect DevToolsOverlay {target}' lists it.");
+        (target is null ? "" : $" Its in-app toolbar, when shown, is left out of this tree; '{UiCommandAdvice.Command($"inspect DevToolsOverlay {target}")}' lists it.");
 
     public static void WriteIfApplies(ParseResult parseResult, TextWriter error)
     {
@@ -58,7 +59,7 @@ internal static class DevToolsUiTip
     internal static bool ShownAfter(Command command) => command is UiInspectCommand;
 
     internal static string TargetArguments(string? app, long? window) =>
-        window is > 0 ? $"-w {window}" : int.TryParse(app, out _) ? $"-a {app}" : $"-a \"{app}\"";
+        window is > 0 ? $"-w {window}" : $"-a {UiCommandAdvice.QuoteSelector(app!)}";
 
     internal static bool Applies(string? app, long? window, IReadOnlyList<int> devToolsPids,
         Func<long, int?> windowProcess, Func<int, (string Name, string Title)?> describe)
