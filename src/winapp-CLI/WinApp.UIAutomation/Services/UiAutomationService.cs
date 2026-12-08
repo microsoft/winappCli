@@ -180,7 +180,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         return results;
     }
 
-    /// <summary>The root of WinUI DevTools' in-app toolbar and markers, which inspect and search leave out.</summary>
+    /// <summary>The root of WinUI DevTools' in-app toolbar and markers, which inspect and search leave out unless a search names one of its AutomationIds exactly.</summary>
     internal const string DevToolsChromeAutomationId = "DevToolsOverlay";
 
     private static bool IsDevToolsChrome(IUIAutomationElement element) =>
@@ -546,10 +546,11 @@ internal sealed partial class UiAutomationService : IUiAutomation
 
         if (selector.Query is not null)
         {
+            // An exact AutomationId names the element the caller wants, so it is reported even in the DevTools chrome.
             var exactMatches = FindExactAutomationIdMatches(root, selector.Query, maxResults, ct);
-            var found = WithoutDevToolsChrome(root, exactMatches.Count > 0
+            var found = exactMatches.Count > 0
                 ? exactMatches
-                : FindPreferredQueryMatches(root, selector, maxResults, ct));
+                : WithoutDevToolsChrome(root, FindPreferredQueryMatches(root, selector, maxResults, ct));
             foreach (var el in found)
             {
                 var uiEl = ToUiElement(el, "", ref nextElementId);
@@ -586,9 +587,9 @@ internal sealed partial class UiAutomationService : IUiAutomation
                     {
                         var remaining = maxResults - mainResults.Count;
                         var exactMatches = FindExactAutomationIdMatches(windowRoot, selector.Query, remaining, ct);
-                        var windowFound = WithoutDevToolsChrome(windowRoot, exactMatches.Count > 0
+                        var windowFound = exactMatches.Count > 0
                             ? exactMatches
-                            : FindPreferredQueryMatches(windowRoot, selector, remaining, ct));
+                            : WithoutDevToolsChrome(windowRoot, FindPreferredQueryMatches(windowRoot, selector, remaining, ct));
                         foreach (var el in windowFound)
                         {
                             var uiEl = ToUiElement(el, "", ref nextElementId);

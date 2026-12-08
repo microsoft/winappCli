@@ -11,13 +11,16 @@ namespace WinApp.Cli.Services.DevTools;
 
 /// <summary>
 /// One stderr line after a <c>winapp ui inspect</c> of an app that already has the DevTools agent: an agent
-/// that only knows UI automation otherwise never learns it could read and change the app's XAML live. Only
-/// <c>inspect</c> says it, because repeating it on every click and search costs a long session tokens.
+/// that only knows UI automation otherwise never learns it could read and change the app's XAML live, or that the
+/// in-app toolbar it sees on screen is left out of the tree it just printed. Only <c>inspect</c> says it, because
+/// repeating it on every click and search costs a long session tokens.
 /// </summary>
 internal static class DevToolsUiTip
 {
-    internal const string Text =
-        "Tip: this app has WinUI DevTools attached. 'winapp devtools --help' can read and change its XAML live.";
+    // A null target leaves out the toolbar hint, for an inspect of one element rather than the whole window.
+    internal static string TextFor(string? target) =>
+        "Tip: this app has WinUI DevTools attached. 'winapp devtools --help' can read and change its XAML live." +
+        (target is null ? "" : $" Its in-app toolbar, when shown, is left out of this tree; 'winapp ui inspect DevToolsOverlay {target}' lists it.");
 
     public static void WriteIfApplies(ParseResult parseResult, TextWriter error)
     {
@@ -40,7 +43,10 @@ internal static class DevToolsUiTip
             var pids = DevToolsPipeDiscovery.EnumerateInjectedPids();
             if (Applies(app, window, pids, WindowProcess, Describe))
             {
-                error.WriteLine(Text);
+                var selector = command.Arguments.Contains(SharedUiOptions.SelectorArgument)
+                    ? parseResult.GetValue(SharedUiOptions.SelectorArgument)
+                    : null;
+                error.WriteLine(TextFor(string.IsNullOrWhiteSpace(selector) ? TargetArguments(app, window) : null));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -50,6 +56,9 @@ internal static class DevToolsUiTip
     }
 
     internal static bool ShownAfter(Command command) => command is UiInspectCommand;
+
+    internal static string TargetArguments(string? app, long? window) =>
+        window is > 0 ? $"-w {window}" : app!.Contains(' ') ? $"-a \"{app}\"" : $"-a {app}";
 
     internal static bool Applies(string? app, long? window, IReadOnlyList<int> devToolsPids,
         Func<long, int?> windowProcess, Func<int, (string Name, string Title)?> describe)

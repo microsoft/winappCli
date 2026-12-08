@@ -368,9 +368,15 @@ static void OnToolbarGotFocus(void*, void*) { ++g_toolbarFocusWithin; }
 // Focus leaving the toolbar for good (not just moving between its buttons) lets it collapse once the pointer is
 // not over it either; otherwise a click in the app after using the toolbar leaves it open.
 static bool g_barHover = false;
+// A command run through UI Automation hands keyboard focus back to the app; the bar stays open for the next one.
+// The mark only covers that hand-back, so a later focus leave or menu close still collapses the bar.
+static ULONGLONG g_barKeptAt = 0;
 static void CALLBACK ToolbarFocusLeftProc(HWND, UINT, UINT_PTR id, DWORD)
 {
     KillTimer(nullptr, id);
+    const bool kept = g_barKeptAt && GetTickCount64() - g_barKeptAt < 500;
+    g_barKeptAt = 0;
+    if (kept) return;
     if (g_toolbarFocusWithin == 0 && !g_barHover && !g_pinned && !g_dragging && !g_toolbarMenu && g_aRowOpen) ShowARow(false);
 }
 static void OnToolbarLostFocus(void*, void*)
@@ -569,6 +575,7 @@ static void ReturnFocusAfterCommand()
         ToolbarFocusedElement(&inToolbar);
         const auto target = g_commandReturnFocus.get();
         const bool returned = inToolbar && target && target.Focus(DevToolsX::FocusState::Programmatic);
+        g_barKeptAt = returned ? GetTickCount64() : 0;
         DevToolsOverlayLog(L"overlay.toolbar command returned focus=%d", (int)returned);
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"overlay.toolbar command focus return failed hr=0x%08X", e.code().value);

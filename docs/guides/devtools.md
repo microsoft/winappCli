@@ -105,6 +105,34 @@ that check fails, the running app stays open and no replacement starts. Without
   because then your clicks go to DevTools instead of the app.
 - `winapp ui screenshot` leaves the toolbar, markers and comment panel out of the image.
 
+### Drive the toolbar with `winapp ui`
+
+`winapp ui inspect` and `winapp ui search` describe your app, so they leave the toolbar
+out. List it, then act on it by AutomationId instead of screen position:
+
+```powershell
+winapp ui inspect DevToolsOverlay -a <app> -i
+winapp ui invoke DevToolsProtoRailL -a <app>     # open the collapsed toolbar
+winapp ui invoke DevToolsProtoInspect -a <app>   # open the DevTools window
+```
+
+| Control | AutomationId |
+|---|---|
+| Collapsed toolbar (**DevTools**) | `DevToolsProtoRailL` |
+| **Select element** | `DevToolsProtoPick` |
+| **Comments** (`--action expand` opens its menu) | `DevToolsProtoComments` |
+| **Layout adorners** | `DevToolsProtoLayout` |
+| **Switch app theme** | `DevToolsProtoTheme` |
+| **Open DevTools window** | `DevToolsProtoInspect` |
+| **⋯** | `DevToolsProtoMore` |
+| Comments menu: **Open comments list**, **Show comment markers** | `DevToolsShowAllComments`, `DevToolsToggleMarkers` |
+| **⋯** menu: **Hide toolbar**, **Keep toolbar open** | `DevToolsHideToolbar`, `DevToolsProtoPin` |
+| **⋯** menu: **Start DevTools by default**, **Show toolbar** | `DevToolsStartEnabled`, `DevToolsStartShown` |
+
+Toolbar buttons exist only while the toolbar is open, and menu items only while their
+menu is open. If `winapp ui` can't find one, invoke `DevToolsProtoRailL` or the menu's
+button first.
+
 In the **Visual tree**, press **Tab** to enter the tree, then **Up arrow** or
 **Down arrow** to move between rows. **Enter** or **Space** selects a row.
 **Right arrow** expands a collapsed row or moves to its first child.

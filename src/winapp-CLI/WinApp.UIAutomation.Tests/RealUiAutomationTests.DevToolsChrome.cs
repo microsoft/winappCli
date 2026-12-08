@@ -8,8 +8,8 @@ using Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation.TestSupport;
 namespace Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation.Tests;
 
 // WinUI DevTools draws its toolbar into the app, under one pane whose AutomationId is DevToolsOverlay. A plain
-// `winapp ui inspect` or `search` describes the app, so that subtree is left out; inspecting the pane itself still
-// shows it. Screen readers are unaffected: only winapp ui filters it.
+// `winapp ui inspect` or `search` describes the app, so that subtree is left out; inspecting the pane itself, or
+// searching for one of its exact AutomationIds, still shows it. Screen readers are unaffected: only winapp ui filters it.
 public partial class RealUiAutomationTests
 {
     private static Panel AddDevToolsChrome(UiaTestFixture fx) => fx.OnUiThread(() =>
@@ -59,6 +59,8 @@ public partial class RealUiAutomationTests
 
         Assert.IsEmpty(await svc.SearchAsync(target, new UiSelector { Query = "Chrome" }, 50, CancellationToken.None),
             "search does not report DevTools chrome");
+        var exact = await svc.SearchAsync(target, new UiSelector { Query = "ChromeButton" }, 50, CancellationToken.None);
+        Assert.AreEqual("ChromeButton", exact.Single().AutomationId, "a search for a chrome element's exact AutomationId finds it");
         var after = await svc.SearchAsync(target, new UiSelector { Query = "Button" }, 50, CancellationToken.None);
         Assert.AreEqual(Describe(before), Describe(after), "search results for the app are unchanged");
         Assert.IsNotNull(await svc.FindSingleElementAsync(target, new UiSelector { Query = "ChromeButton" }, CancellationToken.None),

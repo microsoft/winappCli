@@ -491,6 +491,30 @@ if (-not $devPid) {
     if ($after.Output -notmatch "Content: x") { Write-TestPass "TitleBar.Content keeps its value" }
     else { Write-TestFail "TitleBar.Content keeps its value" $after.Output }
 
+    # The in-app toolbar is driven by AutomationId through UI Automation, the way an agent or a screen reader does,
+    # not by screen position.
+    Assert-WinappSuccess "toolbar chip opens the toolbar" @("ui", "invoke", "DevToolsProtoRailL", "-a", "$devPid") | Out-Null
+    $toolbarSearch = Invoke-Winapp @("ui", "search", "DevToolsProtoMore", "-a", "$devPid")
+    if ($toolbarSearch.ExitCode -eq 0 -and $toolbarSearch.Output -match "DevToolsProtoMore Button") {
+        Write-TestPass "search finds a toolbar button by its exact AutomationId"
+    } else {
+        Write-TestFail "search finds a toolbar button by its exact AutomationId" "Exit $($toolbarSearch.ExitCode): $($toolbarSearch.Output)"
+    }
+    foreach ($state in @("On", "Off")) {
+        Assert-WinappSuccess "toolbar Select element invoked ($state)" @("ui", "invoke", "DevToolsProtoPick", "-a", "$devPid") | Out-Null
+        Assert-WinappSuccess "toolbar Select element reports $state" @("ui", "wait-for", "DevToolsProtoPick", "-a", "$devPid", "-p", "ToggleState", "--value", $state, "-t", "3000") | Out-Null
+    }
+    Assert-WinappSuccess "toolbar More options opens its menu" @("ui", "invoke", "DevToolsProtoMore", "-a", "$devPid") | Out-Null
+    Assert-WinappSuccess "More options menu shows Hide toolbar" @("ui", "wait-for", "DevToolsHideToolbar", "-a", "$devPid", "-t", "3000") | Out-Null
+    Assert-WinappSuccess "Hide toolbar menu item invoked" @("ui", "invoke", "DevToolsHideToolbar", "-a", "$devPid") | Out-Null
+    Assert-WinappSuccess "Hide toolbar hides the toolbar" @("ui", "wait-for", "DevToolsProtoPill", "-a", "$devPid", "--gone", "-t", "3000") | Out-Null
+    Assert-WinappSuccess "Overlay.show brings the toolbar back" @("devtools", "call", "Overlay.show", "-a", "$devPid") | Out-Null
+    if ((Invoke-Winapp @("ui", "search", "DevToolsProtoInspect", "-a", "$devPid")).Output -notmatch "DevToolsProtoInspect Button") {
+        Assert-WinappSuccess "toolbar chip reopens the toolbar" @("ui", "invoke", "DevToolsProtoRailL", "-a", "$devPid") | Out-Null
+    }
+    Assert-WinappSuccess "toolbar Open DevTools is back" @("ui", "wait-for", "DevToolsProtoInspect", "-a", "$devPid", "-t", "3000") | Out-Null
+    Assert-WinappSuccess "toolbar Open DevTools invoked" @("ui", "invoke", "DevToolsProtoInspect", "-a", "$devPid") | Out-Null
+
     # Opening the DevTools window and switching between it and the app changes window activation.
     $null = Invoke-Winapp @("devtools", "call", "Window.open", "-a", "$devPid")
     $null = Invoke-Winapp @("ui", "wait-for", "WinAppDevToolsTree", "-a", "$devPid", "-t", "10000")

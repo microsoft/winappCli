@@ -25,8 +25,9 @@ code 1 and suggests the closest commands (as a JSON error with `suggestions` whe
 
 To change a WinUI 3 app's text or properties live without editing its source, use
 [DevTools](guides/devtools.md) (`winapp devtools --help`). When the app you target already has
-DevTools attached, `winapp ui` commands print a one-line tip to stderr saying so (not with `--json`
-or `--quiet`).
+DevTools attached, `winapp ui inspect` prints a one-line tip to stderr saying so (not with `--json`
+or `--quiet`). `inspect` and `search` leave DevTools' in-app toolbar out of their results; to automate
+it, see [Drive the toolbar with `winapp ui`](guides/devtools.md#drive-the-toolbar-with-winapp-ui).
 
 ```bash
 # Connect to any app and see its UI tree
