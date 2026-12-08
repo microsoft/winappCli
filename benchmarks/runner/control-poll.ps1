@@ -5,7 +5,7 @@
   this desktop session (a remote shell has no desktop, so trials can't run from one), and copies status back.
 
   Control folder layout (OneDrive by default):
-    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate|tasks|export|..., args }
+    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate|tasks|export|replay|..., args }
     boxes\<box>\ack.json       written here: { id, at, ok, message }
     boxes\<box>\status.json    written by run.ps1 while a run is going
     boxes\<box>\heartbeat.json written here every minute
@@ -46,7 +46,7 @@ function Get-LeftoverWork {
     $found = [System.Collections.Generic.List[string]]::new()
     # Tests set WINAPP_BENCH_TEST_ISOLATED so the real machine's processes and Sandboxes are never counted (or stopped).
     if ($env:WINAPP_BENCH_TEST_ISOLATED) { if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $found.Add($env:WINAPP_BENCH_FAKE_LEFTOVER) }; return , $found.ToArray() }
-    $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
+    $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks|replay-job\.ps1|replay-ui-checks\.ps1'
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
         if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) { $found.Add("$($Matches[0]) (pid $($p.ProcessId))") }
     }
@@ -65,7 +65,7 @@ function Stop-BenchWork {
     $ended = [System.Collections.Generic.List[string]]::new()
     if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $ended.Add($env:WINAPP_BENCH_FAKE_LEFTOVER); Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER; return , $ended.ToArray() }
     if ($env:WINAPP_BENCH_TEST_ISOLATED) { return , $ended.ToArray() }
-    $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
+    $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks|replay-job\.ps1|replay-ui-checks\.ps1'
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
         if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) {
             try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; $ended.Add("$($Matches[0]) (pid $($p.ProcessId))") } catch { }
@@ -81,7 +81,7 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag', 'product-pin', 'export')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag', 'product-pin', 'export', 'replay')
 
 function Get-BoxDiagnostics {
     # Read-only facts for "why did a box go quiet": boot time, pending restart, recent updates and installs, shutdown
@@ -254,7 +254,7 @@ switch ($cmd.action) {
     }
     'stop' {
         if ((-not $active -or -not $active.Running) -and -not $leftover.Count) { Send-Ack $cmd.id $true 'No run is going.'; break }
-        if ($active -and "$($active.Info.runId)" -notlike 'validate-*' -and $active.Running) {
+        if ($active -and "$($active.Info.runId)" -notlike 'validate-*' -and "$($active.Info.runId)" -notlike 'replay-*' -and $active.Running) {
             [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); by = 'remote.ps1' } | ConvertTo-Json | Set-Content (Join-Path $active.Info.runDir 'stop-request.json') -Encoding utf8NoBOM
             Send-Ack $cmd.id $true "Stop requested; $($active.Info.runId) shard $($active.Info.shard) stops after the current trial."
             break
@@ -341,6 +341,53 @@ switch ($cmd.action) {
             Copy-Item $zipPath (Join-Path $box.controlDir "reports\$name") -Force
             Send-Ack $cmd.id $true "Exported $count files to reports\$name ($([Math]::Round((Get-Item $zipPath).Length / 1KB, 1)) KB)."
         } catch { Send-Ack $cmd.id $false "Export failed: $($_.Exception.Message)" }
+    }
+    'replay' {
+        # A no-credit UI-check replay (benchmarks\actions\replay-ui-checks.ps1) from an origin commit, in a separate worktree
+        # under BenchHome. The box's own checkout is never checked out or changed; replay-job.ps1 removes the worktree.
+        if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        if ($leftover.Count) { Send-Ack $cmd.id $false "Busy: still running from an earlier job: $($leftover -join '; '). Try again when it ends."; break }
+        $a = $cmd.args
+        $label = "$($a.label)"; $ref = "$($a.ref)"
+        $cores = @($a.PSObject.Properties['cores'] ? $a.cores : @(0)) | ForEach-Object { "$_" }
+        $repeat = $a.PSObject.Properties['repeat'] -and $a.repeat ? "$($a.repeat)" : '3'
+        $winapp = $a.PSObject.Properties['winapp'] -and $a.winapp ? "$($a.winapp)" : $null
+        $bad = if ($label -notmatch '^[\w.-]+$') { "Label '$label' may use only letters, digits, '.', '-' and '_'." }
+            elseif ($ref -notmatch '^[0-9a-f]{40}$') { "Ref '$ref' isn't a full commit SHA." }
+            elseif (-not $cores -or @($cores | Where-Object { $_ -notmatch '^\d{1,2}$' -or [int]$_ -gt 64 })) { "Cores '$($cores -join ',')' must be whole numbers from 0 to 64." }
+            elseif ($repeat -notmatch '^\d{1,2}$' -or [int]$repeat -lt 1 -or [int]$repeat -gt 10) { "Repeat '$repeat' must be from 1 to 10." }
+            elseif ($winapp) {
+                $benchRoot = [IO.Path]::GetFullPath($BenchHome).TrimEnd('\') + '\'
+                $full = [IO.Path]::GetFullPath($winapp)
+                if ($winapp -match '\.\.' -or -not $full.StartsWith($benchRoot, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $full -PathType Container)) { "Winapp '$winapp' must be an existing folder under $BenchHome." }
+            }
+        if ($bad) { Send-Ack $cmd.id $false $bad; break }
+        $worktree = Join-Path $BenchHome 'replay-src'
+        $removeWorktree = {
+            & git -C $repo worktree remove --force $worktree 2>&1 | Out-Null
+            if (Test-Path -LiteralPath $worktree) { Remove-Item -LiteralPath $worktree -Recurse -Force -ErrorAction SilentlyContinue }
+            & git -C $repo worktree prune 2>&1 | Out-Null
+        }
+        $runDir = Join-Path $BenchHome "runs\replay-$label-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
+        New-Item -ItemType Directory -Force $runDir | Out-Null
+        # What the main checkout looks like now; the job's report says whether it still looks the same afterwards.
+        [ordered]@{ head = "$(& git -C $repo rev-parse HEAD 2>$null)".Trim(); status = @(& git -C $repo status --porcelain 2>$null) } | ConvertTo-Json | Set-Content (Join-Path $runDir 'checkout-before.json') -Encoding utf8NoBOM
+        & $removeWorktree
+        & git -C $repo fetch --quiet origin $ref 2>&1 | Out-Null
+        if ($LASTEXITCODE) { Send-Ack $cmd.id $false "Couldn't fetch $ref from origin on this box. Is it pushed?"; break }
+        & git -C $repo worktree add --quiet --detach $worktree FETCH_HEAD 2>&1 | Out-Null
+        if ($LASTEXITCODE) { & $removeWorktree; Send-Ack $cmd.id $false "Couldn't create the replay worktree for $ref."; break }
+        if (-not (Test-Path -LiteralPath (Join-Path $worktree 'benchmarks\actions\replay-ui-checks.ps1'))) {
+            & $removeWorktree; Send-Ack $cmd.id $false "$ref has no benchmarks\actions\replay-ui-checks.ps1."; break
+        }
+        $jobArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\runner\replay-job.ps1'),
+            '-Label', $label, '-Ref', $ref, '-Repo', $repo, '-Worktree', $worktree, '-BenchHome', $BenchHome, '-RunDir', $runDir,
+            '-ReportDir', (Join-Path $box.controlDir 'reports'), '-Box', $box.box, '-Cores', ($cores -join ','), '-Repeat', $repeat)
+        if ($winapp) { $jobArgs += @('-Winapp', $winapp) }
+        # A visible window in this desktop session: the replay sends keystrokes to each app.
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -WindowStyle $jobWindow -PassThru
+        [ordered]@{ runId = "replay-$label"; shard = 'replay'; runDir = $runDir; pid = $p.Id } | ConvertTo-Json | Set-Content (Join-Path $BenchHome 'active-run.json') -Encoding utf8NoBOM
+        Send-Ack $cmd.id $true "Started replay $label (pid $($p.Id)) at $($ref.Substring(0, 9)); the report goes to reports\$($box.box)-replay-$label.md"
     }
     default { Send-Ack $cmd.id $false "Unknown action '$($cmd.action)'." }
 }
