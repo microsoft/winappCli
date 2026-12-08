@@ -66,7 +66,7 @@ All 270 trials are valid. 13 trials originally lost to machine or harness proble
 cd benchmarks\apps
 npm ci; npm run doctor
 # Your branch vs main vs published vs no plugins: one model, 3 iterations, 3 quick scenarios (36 trials, ~2–3 h, ~1,800 credits on Sonnet)
-npm run bench -- --scenario calc,counter-winui,text-editor-winui --agent "barebones,cli-only,published,cli-plus-skills@main,cli-plus-skills@my-branch" --iterations 3 --concurrency 3
+npm run bench -- --scenario calc,counter-winui,text-editor --agent "barebones,cli-only,published,cli-plus-skills@main,cli-plus-skills@my-branch" --iterations 3 --concurrency 3
 npm run scorecard -- runN
 ```
 
