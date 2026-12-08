@@ -238,11 +238,12 @@ internal static class BindingDiagnosis
             (kind == "{x:Bind}" ? BindingFlags.NonPublic : 0);
         string visibility = kind == "{x:Bind}" ? "" : "public ";
         // A dictionary keyed "Password" on the way (Creds.Values) exposes that entry, so the path counts as a secret.
+        // A number, bool or enum member of it (Creds.Count) can't carry the entry.
         bool keyedSecret = false;
         for (int i = 0; i < segments.Length; i++)
         {
             string seg = segments[i];
-            keyedSecret |= DevToolsSecrets.HoldsSecretEntry(current);
+            if (DevToolsSecrets.HoldsSecretEntry(current) && !ReadsScalar(current!.GetType(), seg, flags)) keyedSecret = true;
             if (declared is not null && Nullable.GetUnderlyingType(declared) is { } underlying && seg is "Value" or "HasValue")
             {
                 declared = seg == "Value" ? underlying : typeof(bool);
@@ -330,6 +331,13 @@ internal static class BindingDiagnosis
         Common(sb, path, sourceLabel, kind, mode);
         sb.Append('}');
         return sb.ToString();
+    }
+
+    private static bool ReadsScalar(Type owner, string member, BindingFlags flags)
+    {
+        Type? type = owner.GetProperty(member, flags)?.PropertyType ?? owner.GetField(member, flags)?.FieldType;
+        type = type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
+        return type is not null && (type.IsPrimitive || type.IsEnum || type == typeof(decimal));
     }
 
     private static bool IsSimplePath(string path)

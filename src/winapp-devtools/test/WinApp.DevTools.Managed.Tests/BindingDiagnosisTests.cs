@@ -319,6 +319,17 @@ public sealed class BindingDiagnosisTests
     }
 
     [TestMethod]
+    [DataRow("Creds.Count", "2")]
+    [DataRow("Pairs.Count", "1")]
+    public void TheCountOfACollectionHoldingAPasswordIsShown(string path, string expected)
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate(path, new CredentialSource(), "Source", "{Binding}", "OneWay",
+            typeof(string), "Text", () => expected));
+        Assert.IsFalse(result.RootElement.TryGetProperty("redacted", out _), result.RootElement.GetRawText());
+        Assert.AreEqual(expected, result.RootElement.GetProperty("sourceValue").GetString());
+    }
+
+    [TestMethod]
     [DataRow("Labels")]
     [DataRow("Names")]
     public void ADictionaryWithoutAPasswordKeyIsShown(string path)
