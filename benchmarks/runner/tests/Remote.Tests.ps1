@@ -95,6 +95,8 @@ Describe 'Checker validation started remotely' {
 Set-Content '$((Join-Path $TestDrive 'validate-args.txt'))' (`$args -join ' ')
 `$out = `$args[[array]::IndexOf(`$args, '-OutDir') + 1]; New-Item -ItemType Directory -Force `$out | Out-Null
 Set-Content (Join-Path `$out 'runs.jsonl') '{"status":"pass"}'
+New-Item -ItemType Directory -Force (Join-Path `$out 'runs\001-a') | Out-Null
+Set-Content (Join-Path `$out 'runs\001-a\events.jsonl') '{"type":"tool.execution_complete","data":{"result":"gho_0123456789abcdefghijABCDEFGHIJ left over"}}'
 '[1/2] 001-a'
 # With lock.txt present, hold status.json locked, the way the control task's copy can, while a trial finishes.
 `$lock = if (Test-Path '$((Join-Path $TestDrive 'lock.txt'))') { [IO.File]::Open((Join-Path (Split-Path `$out) 'status.json'), 'OpenOrCreate', 'ReadWrite', 'None') }
@@ -159,6 +161,11 @@ exit `$code
         $ack.ok | Should -BeTrue -Because $ack.message
         $report = Get-Content -Raw (Wait-Finished 'w1')
         $report | Should -Match 'Runs recorded: 1'
+        # The agent's events travel in the private report zip, with anything shaped like a GitHub token redacted.
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Control 'reports\box-1-validate-w1-run1.zip'))
+        try { $e = $zip.Entries | Where-Object Name -eq 'events.jsonl'; $e | Should -Not -BeNullOrEmpty; $sr = [IO.StreamReader]::new($e.Open()); $body = $sr.ReadToEnd(); $sr.Dispose() } finally { $zip.Dispose() }
+        $body | Should -Match '\*\*\* left over'
+        $body | Should -Not -Match 'gho_'
         $started = Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt')
         $started | Should -Not -Match '-Validate'
         $started | Should -Match '-Task find-api-secret-store,find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Iterations 3 -MaxCredits 200'

@@ -145,16 +145,24 @@ foreach ($r in $results) {
 }
 $name = "$Box-validate-$Label"
 Set-Content (Join-Path $ReportDir "$name.md") $report.ToString() -Encoding utf8NoBOM
-# Full per-case records travel with the report, so the results can be checked without opening the box.
+# Full per-case records travel with the report, so the results can be checked without opening the box. The agent's
+# session events (events.jsonl) come too, for investigating a result; the control folder is private and these zips are
+# never published. run.ps1 already scrubs the Copilot token from each trial's files; anything still shaped like a GitHub
+# token is redacted again here before it leaves the box.
 foreach ($r in $results) {
     if (-not $r.out -or -not (Test-Path $r.out)) { continue }
-    $files = @(Get-ChildItem $r.out -Recurse -File -Include 'runs.jsonl', 'check.json', 'validation-report.md', 'validation-report.json' -ErrorAction SilentlyContinue)
+    $files = @(Get-ChildItem $r.out -Recurse -File -Include 'runs.jsonl', 'check.json', 'events.jsonl', 'validation-report.md', 'validation-report.json' -ErrorAction SilentlyContinue)
     if (-not $files) { continue }
     $stage = Join-Path $RunDir "stage-$($r.run)"
+    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($f in $files) {
         $dest = Join-Path $stage ([System.IO.Path]::GetRelativePath($r.out, $f.FullName))
         New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
-        Copy-Item $f.FullName $dest
+        if ($f.Name -eq 'events.jsonl') {
+            $text = [System.IO.File]::ReadAllText($f.FullName) -replace '\b(gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})', '***'
+            [System.IO.File]::WriteAllText($dest, $text)
+        }
+        else { Copy-Item $f.FullName $dest }
     }
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath (Join-Path $ReportDir "$name-run$($r.run).zip") -Force
 }
