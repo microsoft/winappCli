@@ -190,17 +190,22 @@ if (-not $box) { & $refuse 'This box was never set up. Run benchmarks\setup-runn
 $details = if ($haveDevBox) { Get-MachineDetails } else {
     $cs = Get-CimInstance Win32_ComputerSystem; $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     [pscustomobject]@{ cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name; cores = [int]$cs.NumberOfLogicalProcessors; memoryGb = [Math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
-        osBuild = "$($cv.CurrentBuild).$($cv.UBR)"; arch = $env:PROCESSOR_ARCHITECTURE.ToLower() -replace 'amd64', 'x64'; region = $null; image = $null; imageVersion = $null }
+        osBuild = "$($cv.CurrentBuild).$($cv.UBR)"; arch = $env:PROCESSOR_ARCHITECTURE.ToLower() -replace 'amd64', 'x64'; region = $null; image = $null; imageVersion = $null
+        hyperV = try { $f = Get-CimInstance Win32_OptionalFeature -Filter "Name='Microsoft-Hyper-V-All'" -ErrorAction Stop; if (-not $f) { 'Absent' } else { @{ 1 = 'Enabled'; 2 = 'Disabled'; 3 = 'Absent' }[[int]$f.InstallState] } } catch { $null } }
 }
 $profileCheck = if ($haveDevBox) { Compare-RunnerProfile -Profile $runnerProfile -Machine $details } else { [pscustomobject]@{ matches = $false; mismatches = @('DevBox.psm1 is missing, so the box could not be compared with runner-profile.json.') } }
 foreach ($m in @($profileCheck.mismatches)) { & $refuse $m }
-# A box marked as changed by hand (for example Hyper-V left on after the vmlab test) differs from the other boxes.
-if ($box -and $box.PSObject.Properties['hyperV'] -and $box.hyperV) { & $refuse "Hyper-V is on on this box ($($box.hyperV)); the other boxes don't have it, so it can't run a release shard. Turn it off and remove hyperV from box.json." }
+# A hand-written note in box.json (for example "Hyper-V on since the vmlab test") is shown, not enforced: the live
+# Hyper-V state is compared with pins.hyperV above.
+$boxNotes = @(if ($box -and $box.PSObject.Properties['hyperV'] -and $box.hyperV) { "box.json notes: $($box.hyperV)" })
+foreach ($n in $boxNotes) { $warnings.Add($n) }
 $machine = [ordered]@{
     box = $box ? $box.box : 'unconfigured'; shard = $shardNo; cpu = $details.cpu; cores = $details.cores; memoryGb = $details.memoryGb; osBuild = $details.osBuild
     region = $details.region; vmSize = $details.PSObject.Properties['vmSize']?.Value; image = $details.image; imageVersion = $details.imageVersion; setupHash = $box ? $box.setupHash : $null
+    hyperV = $details.PSObject.Properties['hyperV']?.Value
     profile = [ordered]@{ matches = [bool]$profileCheck.matches; mismatches = @($profileCheck.mismatches) }
 }
+if ($boxNotes) { $machine.notes = @($boxNotes) }
 
 # Refuse before the slow steps (building the CLI, installing packages) when the rules already fail.
 Exit-IfRefused
