@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="LinkShelf.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="LinkShelf">
+    <StackPanel Padding="32" Spacing="12" MaxWidth="640" HorizontalAlignment="Left">
+        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="LinkShelf" />
+        <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="Saved reading for the __TEAM__ team." />
+        <ListView x:Name="Links" AutomationProperties.AutomationId="LinkList" SelectionMode="Single" SelectionChanged="OnSelectionChanged" />
+        <TextBox x:Name="LinkBox" AutomationProperties.AutomationId="LinkBox" Header="Link" IsReadOnly="True" />
+        <Button AutomationProperties.AutomationId="CopyLinkButton" Content="Copy link" Click="OnCopyLink" />
+        <TextBlock x:Name="Status" AutomationProperties.AutomationId="StatusText" Text="" />
+    </StackPanel>
+</Window>
