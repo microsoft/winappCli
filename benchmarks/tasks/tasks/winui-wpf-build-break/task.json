@@ -46,6 +46,16 @@
         "at": "2026-12-07T15:13:35.6414759Z",
         "notes": "Known limit: the checker trims the trailing newline of clip.exe's WriteLine."
       }
+    },
+    "calibration": {
+      "wave": "wave 1a",
+      "decision": "drop",
+      "passes": 12,
+      "trials": 12,
+      "cliTemplatePasses": 6,
+      "cliTemplateTrials": 6,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
+      "pending": "GPT-6.1 Sol wave 1a trials not run yet (box 2 offline); decide again when they arrive."
     }
   }
 }

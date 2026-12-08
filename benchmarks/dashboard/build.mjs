@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildTrends, CONTROL_SHIFT, APP_SHIFT } from './lib/trends.mjs';
-import { aggregateRelease, compareEntries, isReleaseName, ACTIVATION_MIN_RATE, BASE_ARM, SKILLS_ARM, OUTLIER_RULES, SANITY_PASS_RATE, COST_CAVEAT } from './lib/aggregate.mjs';
+import { aggregateRelease, compareEntries, isReleaseName, ACTIVATION_MIN_RATE, MIN_SCENARIOS_FOR_CLAIM, BASE_ARM, SKILLS_ARM, OUTLIER_RULES, SANITY_PASS_RATE, COST_CAVEAT } from './lib/aggregate.mjs';
 import { loadData, findReleaseFolders } from './lib/load.mjs';
 import { checkReleaseFolder } from '../runner/integrity.mjs';
 
@@ -64,7 +64,7 @@ export function buildSiteData(sources, { rawDataUrl = DEFAULT_RAW_DATA_URL, now 
   return {
     generatedAt: now.toISOString(),
     rawDataUrl,
-    rules: { sanityPassRate: SANITY_PASS_RATE, baseArm: BASE_ARM, skillsArm: SKILLS_ARM, controlShift: CONTROL_SHIFT, appShift: APP_SHIFT, activationMinRate: ACTIVATION_MIN_RATE, costCaveat: COST_CAVEAT, ...OUTLIER_RULES },
+    rules: { sanityPassRate: SANITY_PASS_RATE, baseArm: BASE_ARM, skillsArm: SKILLS_ARM, controlShift: CONTROL_SHIFT, appShift: APP_SHIFT, activationMinRate: ACTIVATION_MIN_RATE, minScenariosForClaim: MIN_SCENARIOS_FOR_CLAIM, costCaveat: COST_CAVEAT, ...OUTLIER_RULES },
     warnings,
     releases: out,
     methodChanges,
