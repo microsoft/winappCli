@@ -7,6 +7,7 @@ import {
   evaluateLoaded,
   evaluateOnlyDialog,
   evaluateExitedBeforeWindow,
+  launchWaitStep,
   evaluateReady,
   evaluateNativeAot,
   evaluateSourceChecks,
@@ -208,4 +209,31 @@ test("an app that exits at startup before showing a window fails the launch gate
   // Still running without a window (slow start, tray app) or a window found: not failed here.
   assert.equal(evaluateExitedBeforeWindow(false, true, 10), undefined);
   assert.equal(evaluateExitedBeforeWindow(true, false, 10), undefined);
+});
+
+test("the launch wait passes a real window, fails an exit, and leaves a slow start alone", () => {
+  const app = { hwnd: 1, processId: 42, title: "Notes", className: "WinUIDesktopWin32WindowClass" };
+  const crash = { hwnd: 2, processId: 42, title: "Notes.exe - Application Error", className: "#32770" };
+
+  // Exit at 20 s with no window fails L1 and says how long it waited.
+  const exited = launchWaitStep([], 42, false, 20, 30);
+  assert.equal(exited.outcome, "exited");
+  assert.equal(exited.outcome === "exited" && exited.gate.status, "fail");
+  assert.match(exited.outcome === "exited" ? exited.gate.detail ?? "" : "", /exited 20 s after starting/);
+
+  // A dialog doesn't count as the app window: keep waiting while alive, fail when the process exits.
+  assert.equal(launchWaitStep([crash], 42, true, 5, 30).outcome, "waiting");
+  assert.equal(launchWaitStep([crash], 42, false, 12, 30).outcome, "exited");
+  const dialogAtDeadline = launchWaitStep([crash], 42, true, 30, 30);
+  assert.equal(dialogAtDeadline.outcome === "deadline" && dialogAtDeadline.gate?.status, "fail");
+
+  // A real window passes.
+  assert.deepEqual(launchWaitStep([crash, app], 42, true, 3, 30), { outcome: "window", hwnd: 1 });
+
+  // Still running with no window at the deadline is not failed.
+  assert.deepEqual(launchWaitStep([], 42, true, 30, 30), { outcome: "deadline", gate: undefined });
+
+  // A window owned by another process (for example an earlier instance of the same app) doesn't count.
+  assert.equal(launchWaitStep([{ ...app, processId: 7 }], 42, true, 5, 30).outcome, "waiting");
+  assert.equal(launchWaitStep([{ ...app, processId: 7 }], 42, false, 5, 30).outcome, "exited");
 });
