@@ -304,7 +304,39 @@ export function evaluateOnlyDialog(windows: any[]): QualityCheck | undefined {
 export function evaluateExitedBeforeWindow(windowFound: boolean, processAlive: boolean, waitedSeconds: number): QualityCheck | undefined {
   if (windowFound || processAlive) return undefined;
   return check("L1", "Launch: app window, not only a dialog", "gate", "fail",
-    `The app exited within ${waitedSeconds} seconds of starting, without showing a window`);
+    `The app exited ${waitedSeconds} s after starting, without showing a window`);
+}
+
+/**
+ * A real app window from `winapp ui list-windows -a <pid> --json`: titled, not "PopupHost", not a Win32 dialog
+ * (`#32770`, which includes crash and error dialogs), and owned by the app's own process. Fields the CLI doesn't
+ * report are not held against the window.
+ */
+export function isAppWindow(w: any, appPid: number): boolean {
+  if (!w?.hwnd || !w.title || w.title === "PopupHost" || w.className === "#32770") return false;
+  if (typeof w.processId === "number" && w.processId !== appPid) return false;
+  if (w.isVisible === false || w.visible === false) return false;
+  return true;
+}
+
+export type LaunchWaitStep =
+  | { outcome: "window"; hwnd: unknown }
+  | { outcome: "exited"; gate: QualityCheck }
+  | { outcome: "waiting" }
+  | { outcome: "deadline"; gate?: QualityCheck };
+
+/**
+ * One poll of the launch wait. Stops at the first of: a real app window (pass), the process exiting (L1 fails),
+ * or the deadline. At the deadline a process showing only dialogs fails L1; one still running without any window
+ * is left to launch level 2, so a slow or tray-only start is never failed here.
+ */
+export function launchWaitStep(windows: any[], appPid: number, processAlive: boolean, waitedSeconds: number, deadlineSeconds: number): LaunchWaitStep {
+  const own = windows.filter((w) => !(typeof w?.processId === "number" && w.processId !== appPid));
+  const real = own.find((w) => isAppWindow(w, appPid));
+  if (real) return { outcome: "window", hwnd: real.hwnd };
+  if (!processAlive) return { outcome: "exited", gate: evaluateExitedBeforeWindow(false, false, waitedSeconds)! };
+  if (waitedSeconds < deadlineSeconds) return { outcome: "waiting" };
+  return { outcome: "deadline", gate: evaluateOnlyDialog(own) };
 }
 
 /** Launch level 3 ("ready"): the scenario's named element appeared. `na` when the scenario defines none. */

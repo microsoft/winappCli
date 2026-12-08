@@ -42,8 +42,7 @@ import {
   evaluateBuildWarnings,
   evaluateKeyboardTraversal,
   evaluateLoaded,
-  evaluateOnlyDialog,
-  evaluateExitedBeforeWindow,
+  launchWaitStep,
   evaluateNativeAot,
   evaluateReady,
   evaluateSourceChecks,
@@ -4711,23 +4710,28 @@ export async function runUiQualityChecks(appPid: string, cwd: string, log: (msg:
   const parse = (s: string) => { try { return JSON.parse(s); } catch { return null; } };
   const na = (id: string, label: string, detail: string): QualityCheck => ({ id, label, kind: "quality", source: "harness", status: "na", detail });
   try {
-    // Right after launch the window may not be listed yet; give it a few seconds.
+    // Wait up to 30 s for a real app window or the process's exit, so an app that crashes at
+    // startup fails even when its process lingers (for example while Windows Error Reporting runs).
+    const deadlineSeconds = 30;
+    const started = Date.now();
     let hwnd: unknown;
-    let windowList: any[] = [];
-    for (let attempt = 0; attempt < 6 && !hwnd; attempt++) {
-      if (attempt > 0) await new Promise((r) => setTimeout(r, 2000));
+    for (;;) {
       const windows = parse((await ui(["list-windows", "-a", appPid, "--json"])).output);
-      windowList = Array.isArray(windows) ? windows : [windows];
-      hwnd = windowList.find((w: any) => w?.hwnd && w.title && w.title !== "PopupHost")?.hwnd;
-    }
-    // An error dialog alone (for example ".NET is not installed") is not a running app.
-    const onlyDialog = evaluateOnlyDialog(windowList);
-    if (onlyDialog) return [onlyDialog];
-    if (!hwnd) {
+      const windowList: any[] = windows == null ? [] : Array.isArray(windows) ? windows : [windows];
       let alive = true;
       try { process.kill(Number(appPid), 0); } catch { alive = false; }
-      const exited = evaluateExitedBeforeWindow(false, alive, 10);
-      if (exited) return [exited];
+      const waited = Math.round((Date.now() - started) / 1000);
+      const step = launchWaitStep(windowList, Number(appPid), alive, waited, deadlineSeconds);
+      if (step.outcome === "waiting") { await new Promise((r) => setTimeout(r, 1500)); continue; }
+      log(step.outcome === "window" ? `Launch wait: app window found after ${waited} s`
+        : step.outcome === "exited" ? `Launch wait: app exited after ${waited} s without a window`
+        : `Launch wait: deadline after ${waited} s, process running, ${step.gate ? "only a dialog window" : "no app window"}`);
+      if (step.outcome === "exited") return [step.gate];
+      if (step.outcome === "deadline" && step.gate) return [step.gate];
+      if (step.outcome === "window") hwnd = step.hwnd;
+      break;
+    }
+    if (!hwnd) {
       return [
         na("Q0", "Accessible names on interactive controls", "Main window not found"),
         na("Q1", "Keyboard navigation (Tab moves focus through controls)", "Main window not found"),
