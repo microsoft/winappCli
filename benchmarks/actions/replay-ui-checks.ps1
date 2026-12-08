@@ -22,7 +22,8 @@ param(
     [string]$WinappDir,
     # Box replays only: rewrite each app's Microsoft.Windows.SDK.BuildTools PackageReference to this version (the box's NuGet
     # feed can lack the newer one a hosted runner restored). Recorded in buildtools-override.json; empty = unchanged.
-    [string]$BuildToolsVersion
+    # Default for this side branch: the version the boxes' NuGet cache and runner-profile.json pin (box replays only).
+    [string]$BuildToolsVersion = '10.0.28000.2957'
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
