@@ -16,11 +16,13 @@ BeforeAll {
     $script:FakeHead = (& git -C $FakeRepo rev-parse HEAD).Trim()
     [ordered]@{ box = 'box-1'; controlDir = $Control; repo = $FakeRepo } | ConvertTo-Json | Set-Content (Join-Path $BoxHome 'box.json')
     function Invoke-Remote([string[]]$A) { & $Pwsh -NoProfile -File (Join-Path $Bench 'remote.ps1') @A -ControlDir $Control -WaitSeconds 0 2>&1 | Out-String }
+    # Never count or stop the real machine's benchmark processes: another session may be running them.
+    $env:WINAPP_BENCH_TEST_ISOLATED = '1'
     function Invoke-Poll { & $Pwsh -NoProfile -File (Join-Path $Bench 'runner\control-poll.ps1') -BenchHome $BoxHome 2>&1 | Out-String }
 }
 
 # git writes its object files read-only, and Pester can't delete TestDrive with them in it.
-AfterAll { Get-ChildItem $TestDrive -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.IsReadOnly = $false } }
+AfterAll { Remove-Item Env:WINAPP_BENCH_TEST_ISOLATED -ErrorAction SilentlyContinue; Get-ChildItem $TestDrive -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.IsReadOnly = $false } }
 
 Describe 'Remote control through the shared folder' {
     It 'writes a heartbeat the remote status can read' {
