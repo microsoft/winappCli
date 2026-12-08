@@ -18,14 +18,17 @@ param(
     [int]$Repeat = 3,
     # One replay per value: 0 is no limit; 4 pins each app to 4 cores.
     [int[]]$Cores = @(0),
+    # A zip of .nupkg files the apps need, added as an extra package source (for machines whose feed lacks new packages).
+    [string]$PackagesUrl = 'https://github.com/Jaylyn-Barbee/winapp-actions-probe/releases/download/replay-apps-1/packages.zip',
+    # After building, zip every package the apps restored into this file, for -PackagesUrl elsewhere.
+    [string]$ExportPackagesTo,
     [string]$DotnetDir = 'C:\winapp-bench\dotnet',
-    [string]$WinappDir,
-    # Box replays only: rewrite each app's Microsoft.Windows.SDK.BuildTools PackageReference to this version (the box's NuGet
-    # feed can lack the newer one a hosted runner restored). Recorded in buildtools-override.json; empty = unchanged.
-    # Default for this side branch: the version the boxes' NuGet cache and runner-profile.json pin (box replays only).
-    [string]$BuildToolsVersion = '10.0.28000.2957'
+    [string]$WinappDir
 )
 $ErrorActionPreference = 'Stop'
+$btCache = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.windows.sdk.buildtools'
+Write-Host "Machine NuGet cache Build Tools before: $((Get-ChildItem $btCache -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')"
+
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $apps = Join-Path $repo 'benchmarks\apps'
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -43,6 +46,9 @@ if (-not (Test-Path (Join-Path $DotnetDir 'dotnet.exe'))) { throw "No benchmark 
 # The harness builds and launches apps with the benchmark's .NET first on PATH (it sets DOTNET_ROOT from it).
 $env:PATH = "$DotnetDir;$WinappDir;" + (($env:PATH -split ';' | Where-Object { $_ -and $_.TrimEnd('\') -notmatch '\\dotnet$' }) -join ';')
 $env:DOTNET_ROOT = $DotnetDir; $env:DOTNET_MULTILEVEL_LOOKUP = '0'
+# Restore into a folder of the replay's own, so the machine's NuGet cache (whose newest Windows SDK Build Tools is a pin)
+# never gets the packages these apps pull in.
+$env:NUGET_PACKAGES = Join-Path $Out 'nuget-packages'
 Write-Host "dotnet: $(& dotnet --version); winapp: $(& winapp --version | Select-Object -Last 1)"
 
 if (-not (Test-Path (Join-Path $apps 'node_modules\tsx'))) {
@@ -55,16 +61,14 @@ Invoke-WebRequest $AppsUrl -OutFile $zip
 if (Test-Path $appRoot) { Remove-Item $appRoot -Recurse -Force }
 Expand-Archive $zip $appRoot -Force
 $dirs = @(Get-ChildItem $appRoot -Directory | Sort-Object Name | ForEach-Object FullName)
-if ($BuildToolsVersion) {
-    $changed = foreach ($proj in Get-ChildItem $appRoot -Recurse -Filter *.csproj -File) {
-        [xml]$x = Get-Content -Raw $proj.FullName
-        foreach ($ref in @($x.SelectNodes('//PackageReference[@Include="Microsoft.Windows.SDK.BuildTools"]'))) {
-            $old = $ref.GetAttribute('Version'); $ref.SetAttribute('Version', $BuildToolsVersion); $x.Save($proj.FullName)
-            [ordered]@{ project = $proj.FullName.Substring($appRoot.Length + 1); from = $old; to = $BuildToolsVersion }
-        }
-    }
-    @($changed) | ConvertTo-Json -Depth 3 | Set-Content (Join-Path $Out 'buildtools-override.json') -Encoding utf8
-    Write-Host "Microsoft.Windows.SDK.BuildTools set to $BuildToolsVersion in $(@($changed).Count) project(s)"
+if ($PackagesUrl) {
+    # The packages the apps restored elsewhere, as an extra source next to this machine's own (a nuget.config above the apps).
+    $pkgDir = Join-Path $Out 'packages'
+    Invoke-WebRequest $PackagesUrl -OutFile "$pkgDir.zip"
+    if (Test-Path $pkgDir) { Remove-Item $pkgDir -Recurse -Force }
+    Expand-Archive "$pkgDir.zip" $pkgDir -Force
+    "<?xml version=`"1.0`" encoding=`"utf-8`"?><configuration><packageSources><add key=`"replay-packages`" value=`"$pkgDir`" /></packageSources></configuration>" | Set-Content (Join-Path $appRoot 'nuget.config') -Encoding utf8
+    Write-Host "Added $(@(Get-ChildItem $pkgDir -Filter *.nupkg).Count) packages from $PackagesUrl as a package source."
 }
 Write-Host "Replaying $($dirs.Count) apps, $Repeat times each, cores: $($Cores -join ', ')"
 
@@ -76,6 +80,21 @@ foreach ($c in $Cores) {
     finally { Pop-Location }
 }
 
+if ($ExportPackagesTo) {
+    # Every package in the apps' restore results, copied from the global packages folder as .nupkg files.
+    $global = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
+    $stage = Join-Path $Out 'export-packages'; New-Item -ItemType Directory -Force $stage | Out-Null
+    foreach ($assets in Get-ChildItem $appRoot -Recurse -Filter project.assets.json) {
+        $libs = (Get-Content -Raw $assets.FullName | ConvertFrom-Json).libraries.PSObject.Properties | Where-Object { $_.Value.type -eq 'package' }
+        foreach ($l in $libs) {
+            $id, $ver = $l.Name -split '/'
+            $nupkg = Join-Path $global "$($id.ToLowerInvariant())\$($ver.ToLowerInvariant())\$($id.ToLowerInvariant()).$($ver.ToLowerInvariant()).nupkg"
+            if (Test-Path $nupkg) { Copy-Item $nupkg $stage -Force } else { Write-Warning "Not in the global packages folder: $($l.Name)" }
+        }
+    }
+    Compress-Archive (Join-Path $stage '*') $ExportPackagesTo -Force
+    Write-Host "Exported $(@(Get-ChildItem $stage).Count) packages to $ExportPackagesTo ($([Math]::Round((Get-Item $ExportPackagesTo).Length / 1MB)) MB)."
+}
 $rows = @(Get-Content $jsonl | Where-Object { $_ -like '{*' } | ForEach-Object { $_ | ConvertFrom-Json })
 $md = [System.Text.StringBuilder]::new()
 [void]$md.AppendLine("| Machine and limit | App | Repeat | Q1 Tab traversal | Keyboard arithmetic | Q0 | L2 | Error |")
@@ -93,3 +112,7 @@ foreach ($g in $rows | Group-Object { ($_.app -split '/')[0] }) {
 $md.ToString() | Set-Content (Join-Path $Out 'replay.md') -Encoding utf8
 if ($env:GITHUB_STEP_SUMMARY) { $md.ToString() | Add-Content $env:GITHUB_STEP_SUMMARY }
 $md.ToString()
+# Box side branch only: the read-only restored-packages listing for the box 4 mirror, and the cache check after.
+$rp = Join-Path $Out 'restored-packages.json'
+if (Test-Path 'C:\winapp-bench\runs\dev-pilot-a-box') { & (Join-Path $PSScriptRoot 'restored-packages.ps1') -Path 'C:\winapp-bench\runs\dev-pilot-a-box' -Label box-4 -Json $rp | Out-Null; Write-Host '=== restored-packages.json BEGIN'; Get-Content -Raw $rp | Write-Host; Write-Host '=== restored-packages.json END' }
+Write-Host "Machine NuGet cache Build Tools after: $((Get-ChildItem $btCache -Directory -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')"
