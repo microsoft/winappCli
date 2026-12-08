@@ -417,4 +417,41 @@ public sealed class UwpNamespaceCodeFixProviderTests
 
         Assert.Equal(after, fixedFiles[("App", "Test0.cs")]);
     }
+
+    [Fact]
+    public async Task DoesNotOfferResourcesCoreFixWhenWindowsResourcesIsImportedInScope()
+    {
+        const string before = """
+            using Windows.ApplicationModel.Resources;
+            using Windows.ApplicationModel.Resources.Core;
+
+            class C { }
+            """;
+
+        var result = await new CodeFixTest<ApiMappingAnalyzer, UwpNamespaceCodeFixProvider>()
+            .ForceMigration()
+            .WithSource(before)
+            .RunSingleFixAsync();
+
+        Assert.Contains(result.InitialDiagnostics, d => d.Id == DiagnosticIds.ApiMappingMatch);
+        Assert.Empty(result.OfferedActions);
+    }
+
+    [Fact]
+    public async Task DoesNotOfferPrefixOnlyFixForMappedDifferentOrUnsupportedTypeAlias()
+    {
+        const string before = """
+            using Player = Windows.UI.Xaml.Controls.MediaElement;
+            using Ink = Windows.UI.Xaml.Controls.InkCanvas;
+
+            class C { }
+            """;
+
+        var result = await new CodeFixTest<UwpApiAnalyzer, UwpNamespaceCodeFixProvider>()
+            .WithSource(before)
+            .RunSingleFixAsync();
+
+        Assert.Equal(2, result.InitialDiagnostics.Length);
+        Assert.Empty(result.OfferedActions);
+    }
 }

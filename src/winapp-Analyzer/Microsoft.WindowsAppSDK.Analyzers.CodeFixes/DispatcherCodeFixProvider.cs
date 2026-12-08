@@ -265,6 +265,7 @@ public sealed class DispatcherCodeFixProvider : CodeFixProvider
             || queueProp.IsStatic
             || queueProp.GetMethod is null
             || !semanticModel.IsAccessible(targetNode.SpanStart, queueProp.GetMethod)
+            || !SymbolEqualityComparer.Default.Equals(queueProp.ContainingType, dispatcherProp.ContainingType)
             || !CodeFixHelpers.HasMetadataName(queueProp.Type, CodeFixHelpers.DispatchingNamespace, "DispatcherQueue"))
         {
             return false;
@@ -512,7 +513,7 @@ public sealed class DispatcherCodeFixProvider : CodeFixProvider
                 {
                     Symbol.ReturnsVoid: true
                 }
-                && semanticModel.GetTypeInfo(lambda, cancellationToken).ConvertedType?.TypeKind == TypeKind.Delegate:
+                && !IsInsideExpressionTree(lambda, semanticModel, cancellationToken):
                 // Statement-body the lambda so changing the expression's type from IAsyncAction
                 // to bool cannot silently switch overload resolution from Action to Func<bool>.
                 // Skip expression trees (Expression<TDelegate>), which disallow statement bodies (CS0834).
@@ -522,6 +523,23 @@ public sealed class DispatcherCodeFixProvider : CodeFixProvider
             default:
                 return false;
         }
+    }
+
+    private static bool IsInsideExpressionTree(
+        LambdaExpressionSyntax lambda,
+        SemanticModel semanticModel,
+        CancellationToken cancellationToken)
+    {
+        for (SyntaxNode? current = lambda; current is not null; current = current.Parent)
+        {
+            if (current is LambdaExpressionSyntax ancestorLambda
+                && semanticModel.GetTypeInfo(ancestorLambda, cancellationToken).ConvertedType?.TypeKind != TypeKind.Delegate)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool TryExtractCompatibleCallbackExpression(

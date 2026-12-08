@@ -277,6 +277,16 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
 
             if (string.Equals(raw, uwpPrefix, StringComparison.Ordinal))
             {
+                // Importing Microsoft.Windows.ApplicationModel.Resources alongside
+                // Windows.ApplicationModel.Resources makes unqualified ResourceLoader ambiguous (CS0104).
+                if (string.Equals(uwpPrefix, "Windows.ApplicationModel.Resources.Core", StringComparison.Ordinal)
+                    && usingDirective.Alias is null
+                    && usingDirective.StaticKeyword.IsKind(SyntaxKind.None)
+                    && HasEnclosingPlainUsing(usingDirective, "Windows.ApplicationModel.Resources"))
+                {
+                    return false;
+                }
+
                 targetNamespace = winAppSdkPrefix;
                 return true;
             }
@@ -285,9 +295,56 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
                 && raw.StartsWith(uwpPrefix, StringComparison.Ordinal)
                 && raw[uwpPrefix.Length] == '.')
             {
-                targetNamespace = winAppSdkPrefix + raw.Substring(uwpPrefix.Length);
+                var candidate = winAppSdkPrefix + raw.Substring(uwpPrefix.Length);
+                if (HasConflictingExactApiMapping(raw, uwpPrefix.Length, candidate))
+                {
+                    return false;
+                }
+
+                targetNamespace = candidate;
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    private static bool HasEnclosingPlainUsing(UsingDirectiveSyntax usingDirective, string namespaceName)
+    {
+        for (var scope = usingDirective.Parent; scope is not null; scope = scope.Parent)
+        {
+            if (CodeFixHelpers.HasPlainUsingDirective(GetScopeUsings(scope), namespaceName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasConflictingExactApiMapping(string raw, int prefixLength, string candidate)
+    {
+        var current = raw;
+        while (current.Length > prefixLength)
+        {
+            if (ApiMappings.ByQualifiedName.TryGetValue(current, out var mapping))
+            {
+                var expectedReplacement = current.Length == raw.Length
+                    ? candidate
+                    : candidate.Substring(0, candidate.Length - (raw.Length - current.Length));
+                if (!string.Equals(mapping.WinAppSdkReplacement, expectedReplacement, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            var lastDot = current.LastIndexOf('.');
+            if (lastDot <= prefixLength)
+            {
+                break;
+            }
+
+            current = current.Substring(0, lastDot);
         }
 
         return false;

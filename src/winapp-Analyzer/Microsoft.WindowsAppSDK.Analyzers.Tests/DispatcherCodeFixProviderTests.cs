@@ -1119,4 +1119,60 @@ public sealed class DispatcherCodeFixProviderTests
             syntaxDiagnostics,
             d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
     }
+
+    [Fact]
+    public async Task DoesNotOfferFixWhenDerivedTypeShadowsDispatcherQueue()
+    {
+        const string before = """
+            using Microsoft.UI.Dispatching;
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                private readonly DispatcherQueue _otherQueue = new DispatcherQueue();
+                public new DispatcherQueue DispatcherQueue => _otherQueue;
+
+                bool Check() => Dispatcher.HasThreadAccess;
+                void Update() => Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => { });
+            }
+            """;
+
+        var result = await new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
+            .WithSource(before, "Test0.cs")
+            .WithSource(WinUiStubs, "Stubs.cs")
+            .RunSingleFixAsync();
+
+        Assert.NotEmpty(result.InitialDiagnostics);
+        Assert.Empty(result.OfferedActions);
+    }
+
+    [Fact]
+    public async Task DoesNotOfferRunAsyncFixInsideNestedExpressionTreeLambda()
+    {
+        const string before = """
+            using System;
+            using System.Linq.Expressions;
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                void DoWork() { }
+
+                void Update()
+                {
+                    Expression<Func<Action>> e = () => () => Dispatcher.RunAsync(CoreDispatcherPriority.Normal, DoWork);
+                    _ = e;
+                }
+            }
+            """;
+
+        var result = await new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
+            .WithSource(before, "Test0.cs")
+            .WithSource(WinUiStubs, "Stubs.cs")
+            .RunSingleFixAsync();
+
+        Assert.DoesNotContain(result.OfferedActions, a => a.Title == DispatcherCodeFixProvider.RunAsyncCodeFixTitle);
+    }
 }
