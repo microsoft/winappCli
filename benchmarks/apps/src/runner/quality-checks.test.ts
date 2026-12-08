@@ -10,6 +10,7 @@ import {
   launchWaitStep,
   parseAppTarget,
   formatAppTarget,
+  parseJudgeNanoAiu,
   evaluateReady,
   evaluateNativeAot,
   evaluateSourceChecks,
@@ -256,4 +257,21 @@ test("the app's .NET target is read from dotnet msbuild -getProperty output", ()
   assert.deepEqual(parseAppTarget("error MSB1009: Project file does not exist."), unknown);
   assert.deepEqual(parseAppTarget(null), unknown);
   assert.equal(formatAppTarget(undefined), "—");
+});
+
+test("the judge's credits are the last cumulative totalNanoAiu in its session log", () => {
+  const ev = (type: string, data: object) => JSON.stringify({ type, data });
+  const log = [
+    ev("session.start", {}),
+    ev("session.usage_checkpoint", { totalNanoAiu: 1000 }),
+    "not json",
+    ev("assistant.usage", { totalNanoAiu: 999999 }),
+    ev("session.usage_checkpoint", { totalNanoAiu: 24213310000 }),
+    "",
+  ].join("\r\n");
+  assert.equal(parseJudgeNanoAiu(log), 24213310000);
+  assert.equal(parseJudgeNanoAiu(log + ev("session.shutdown", { totalNanoAiu: 25000000000 }) + "\n"), 25000000000);
+  // No judge, or a log without a usage event.
+  assert.equal(parseJudgeNanoAiu(null), null);
+  assert.equal(parseJudgeNanoAiu(ev("session.start", {})), null);
 });

@@ -169,7 +169,7 @@ Average scores use valid trials only, and each view says how many, for example "
 
 `results.json` has `metrics.score_breakdown`, `metrics.quality_checks`, `metrics.requirements`,
 `judge_model`, `models_used` (billed models; `model_mismatch` when they differ from the request),
-`agent_source` (setup, ref, SHA, plugin versions), `toolchain.winapp`, `winui_analyzer` (the analyzer version the scoring build ran, and whether the harness added it or the project already had it), and `app` (the built app's `targetFramework`, `selfContained` and `packaged`; null fields when they couldn't be read).
+`agent_source` (setup, ref, SHA, plugin versions), `toolchain.winapp`, `winui_analyzer` (the analyzer version the scoring build ran, and whether the harness added it or the project already had it), `app` (the built app's `targetFramework`, `selfContained` and `packaged`; null fields when they couldn't be read), and `judge_usage.nanoAiu` (the judge's credits, from its session log; `judge_usage` is null when there was no judge).
 
 **Comparing setups:** use the scorecard. It pairs trials on model + scenario + iteration and
 reports the mean difference with a 95% CI, wins/ties/losses, and credit and time deltas. In a
