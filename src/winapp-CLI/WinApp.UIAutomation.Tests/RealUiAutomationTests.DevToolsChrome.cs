@@ -61,6 +61,10 @@ public partial class RealUiAutomationTests
             "search does not report DevTools chrome");
         var exact = await svc.SearchAsync(target, new UiSelector { Query = "ChromeButton" }, 50, CancellationToken.None);
         Assert.AreEqual("ChromeButton", exact.Single().AutomationId, "a search for a chrome element's exact AutomationId finds it");
+        var filtered = await svc.SearchAsync(target, new UiSelector { Query = "ChromeButton", ControlType = "Button" }, 50, CancellationToken.None);
+        Assert.AreEqual("ChromeButton", filtered.Single().AutomationId, "a filtered search for the exact AutomationId finds it too");
+        Assert.IsEmpty(await svc.SearchAsync(target, new UiSelector { Query = "Chrome", ControlType = "Button" }, 50, CancellationToken.None),
+            "a filtered broad search still leaves the chrome out");
         var after = await svc.SearchAsync(target, new UiSelector { Query = "Button" }, 50, CancellationToken.None);
         Assert.AreEqual(Describe(before), Describe(after), "search results for the app are unchanged");
         Assert.IsNotNull(await svc.FindSingleElementAsync(target, new UiSelector { Query = "ChromeButton" }, CancellationToken.None),

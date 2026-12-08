@@ -133,6 +133,7 @@ public class DevToolsCliConsistencyTests : BaseCommandTests
     {
         Assert.Contains("'winapp ui inspect DevToolsOverlay -a 4242'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("4242", null)));
         Assert.Contains("'winapp ui inspect DevToolsOverlay -a \"Today's Tasks\"'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("Today's Tasks", null)));
+        Assert.Contains("'winapp ui inspect DevToolsOverlay -a \"O'Reilly\"'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("O'Reilly", null)));
         Assert.Contains("'winapp ui inspect DevToolsOverlay -w 99'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("ignored", 99)));
         Assert.DoesNotContain("DevToolsOverlay", DevToolsUiTip.TextFor(null), "an inspect of one element skips the toolbar hint");
     }

@@ -105,10 +105,24 @@ that check fails, the running app stays open and no replacement starts. Without
   because then your clicks go to DevTools instead of the app.
 - `winapp ui screenshot` leaves the toolbar, markers and comment panel out of the image.
 
+In the **Visual tree**, press **Tab** to enter the tree, then **Up arrow** or
+**Down arrow** to move between rows. **Enter** or **Space** selects a row.
+**Right arrow** expands a collapsed row or moves to its first child.
+**Left arrow** collapses an expanded row or moves to its parent.
+Press **Tab** again to leave the tree.
+
+While the tree filter contains text, all matching rows stay visible and expansion
+is disabled. Clear the filter to expand or collapse rows again.
+
+In a property's resource-key editor, type part of a key, then click a suggestion
+or choose it with **Down arrow** and **Enter**. Choosing fills the field without
+changing the app. Press **Enter** again or select **Apply** to assign the resource.
+
 ### Drive the toolbar with `winapp ui`
 
 `winapp ui inspect` and `winapp ui search` describe your app, so they leave the toolbar
-out. List it, then act on it by AutomationId instead of screen position:
+out unless you search for one of its exact AutomationIds. List it, then act on it by
+AutomationId instead of screen position:
 
 ```powershell
 winapp ui inspect DevToolsOverlay -a <app> -i
@@ -132,19 +146,6 @@ winapp ui invoke DevToolsProtoInspect -a <app>   # open the DevTools window
 Toolbar buttons exist only while the toolbar is open, and menu items only while their
 menu is open. If `winapp ui` can't find one, invoke `DevToolsProtoRailL` or the menu's
 button first.
-
-In the **Visual tree**, press **Tab** to enter the tree, then **Up arrow** or
-**Down arrow** to move between rows. **Enter** or **Space** selects a row.
-**Right arrow** expands a collapsed row or moves to its first child.
-**Left arrow** collapses an expanded row or moves to its parent.
-Press **Tab** again to leave the tree.
-
-While the tree filter contains text, all matching rows stay visible and expansion
-is disabled. Clear the filter to expand or collapse rows again.
-
-In a property's resource-key editor, type part of a key, then click a suggestion
-or choose it with **Down arrow** and **Enter**. Choosing fills the field without
-changing the app. Press **Enter** again or select **Apply** to assign the resource.
 
 ## Review comments with an agent
 

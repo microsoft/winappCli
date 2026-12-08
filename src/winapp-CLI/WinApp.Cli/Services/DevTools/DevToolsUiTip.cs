@@ -58,7 +58,7 @@ internal static class DevToolsUiTip
     internal static bool ShownAfter(Command command) => command is UiInspectCommand;
 
     internal static string TargetArguments(string? app, long? window) =>
-        window is > 0 ? $"-w {window}" : app!.Contains(' ') ? $"-a \"{app}\"" : $"-a {app}";
+        window is > 0 ? $"-w {window}" : int.TryParse(app, out _) ? $"-a {app}" : $"-a \"{app}\"";
 
     internal static bool Applies(string? app, long? window, IReadOnlyList<int> devToolsPids,
         Func<long, int?> windowProcess, Func<int, (string Name, string Title)?> describe)
