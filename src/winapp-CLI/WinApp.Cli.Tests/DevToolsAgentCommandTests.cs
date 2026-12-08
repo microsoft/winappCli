@@ -352,7 +352,7 @@ public class DevToolsAgentCommandTests : BaseCommandTests
     {
         using var agent = new FakeDevToolsProtocolAgent()
             .Error("Resource.assign", -32602, "bad-args", "handle must be a canonical non-zero decimal string.");
-        var console = new TestConsole();
+        using var console = new TestConsole();
         var handler = new DevToolsCallCommand.Handler(agent.Resolver(), console);
         Assert.AreEqual(1, await handler.InvokeAsync(
             new DevToolsCallCommand().Parse(["Resource.assign", "handle=SaveButton", "prop=Text", "key=K", "--json"])));
@@ -368,7 +368,7 @@ public class DevToolsAgentCommandTests : BaseCommandTests
     public async Task Call_AddsTheTypeHintOnlyForATypeMismatch(string refusal, string argument, bool hinted)
     {
         using var agent = new FakeDevToolsProtocolAgent().Error("Binding.install", -32602, "bad-args", refusal);
-        var console = new TestConsole();
+        using var console = new TestConsole();
         var handler = new DevToolsCallCommand.Handler(agent.Resolver(), console);
         Assert.AreEqual(1, await handler.InvokeAsync(
             new DevToolsCallCommand().Parse(["Binding.install", "handle=1", "prop=Text", argument, "--json"])));
@@ -383,7 +383,7 @@ public class DevToolsAgentCommandTests : BaseCommandTests
         using var agent = new FakeDevToolsProtocolAgent()
             .Error("Resource.assign", -32009, "resource-not-found", "not found", "\"restored\":false,\"key\":\"Typo\"")
             .Error("Binding.walk", -32602, "bad-args", "plain");
-        var console = new TestConsole();
+        using var console = new TestConsole();
         var handler = new DevToolsCallCommand.Handler(agent.Resolver(), console);
         Assert.AreEqual(1, await handler.InvokeAsync(
             new DevToolsCallCommand().Parse(["Resource.assign", "handle=1", "prop=Text", "key=Typo", "--json"])));
@@ -393,7 +393,7 @@ public class DevToolsAgentCommandTests : BaseCommandTests
         Assert.AreEqual("Typo", data.GetProperty("key").GetString());
         Assert.IsFalse(data.TryGetProperty("token", out _), "the token is already error.token");
 
-        var plain = new TestConsole();
+        using var plain = new TestConsole();
         Assert.AreEqual(1, await new DevToolsCallCommand.Handler(agent.Resolver(), plain).InvokeAsync(
             new DevToolsCallCommand().Parse(["Binding.walk", "handle=1", "prop=Text", "--json"])));
         using var plainResult = JsonDocument.Parse(plain.Output);
@@ -404,7 +404,7 @@ public class DevToolsAgentCommandTests : BaseCommandTests
     public async Task Call_MissingParameterGetsNoTypeHint()
     {
         using var agent = new FakeDevToolsProtocolAgent().Error("Binding.writeSource", -32602, "bad-args", "value is required.");
-        var console = new TestConsole();
+        using var console = new TestConsole();
         Assert.AreEqual(1, await new DevToolsCallCommand.Handler(agent.Resolver(), console).InvokeAsync(
             new DevToolsCallCommand().Parse(["Binding.writeSource", "handle=1", "prop=Text", "--json"])));
         using var result = JsonDocument.Parse(console.Output);

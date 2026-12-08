@@ -288,6 +288,31 @@ public class DevToolsNegotiationTests
     }
 
     [TestMethod]
+    public void Initialization_SendsTheFullCliPathFromANetworkShare()
+    {
+        var directory = Directory.CreateTempSubdirectory("winapp-init-");
+        try
+        {
+            var cli = Path.Combine(directory.FullName, "winapp.exe");
+            File.WriteAllText(cli, "not executed");
+            var share = @"\\localhost\" + cli[0] + "$" + cli[2..];
+            if (!File.Exists(share))
+            {
+                Assert.Inconclusive("The administrative share " + share + " is not reachable on this machine.");
+            }
+            var init = DevToolsService.BuildInitializationData(DevToolsAccess.Mutation, null, cliPath: share,
+                stagedTapPath: Path.Combine(Path.GetDirectoryName(share)!, "WinApp.DevTools.Native.dll"));
+            using var document = JsonDocument.Parse(init);
+            Assert.AreEqual(share, document.RootElement.GetProperty("cliExe").GetString());
+            Assert.IsFalse(document.RootElement.TryGetProperty("cliBeside", out _), "the engine accepts cliBeside only for a drive-letter path");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Initialization_PreservesLocalWriterAndRefusesLongOpaqueGuestEpoch()
     {
         var directory = Directory.CreateTempSubdirectory("winapp-init-");
