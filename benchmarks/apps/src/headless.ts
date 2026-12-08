@@ -4,6 +4,7 @@ import {
   getNextRunName,
   resultsRoot,
   discoverScenarios,
+  resolveScenarioPath,
   discoverAgentSetups,
   validateFlatTasks,
   getJudgeModel,
@@ -83,7 +84,9 @@ if (revalidateRun && revalidateTrial) {
     .map((name) => agentsAll.find((candidate) => candidate.name === name))
     .find((candidate) => candidate !== undefined);
   const scenarios2 = discoverScenarios();
-  const s = scenarios2.find((x) => x.name === prior.scenario);
+  // Validation fixtures use scenarios under scenarios\_validation, which runs never pick up.
+  const s = scenarios2.find((x) => x.name === prior.scenario)
+    ?? (resolveScenarioPath(prior.scenario) ? { name: prior.scenario, path: resolveScenarioPath(prior.scenario) } : undefined);
   if (!a || !s) { console.error(`Could not resolve agent (${priorAgentNames.join(" or ")}) / scenario (${prior.scenario}) from results.json`); process.exit(2); }
   const reEntry: RunEntry = {
     id: `${prior.scenario}-${prior.condition}-${prior.model}-iter${prior.iteration || 1}`,
