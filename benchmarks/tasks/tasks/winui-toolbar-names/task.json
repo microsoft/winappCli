@@ -1,0 +1,48 @@
+{
+  "prompt": "Scribble, in this folder, is our WinUI 3 note editor. A screen reader user told us that every button in the editor's toolbar is announced as just \"button\", so she can't tell them apart. Please fix the toolbar so each button tells assistive technology what it does. Don't change what the buttons do.",
+  "reference": {
+    "approach": "The toolbar buttons (five commands drawn at random per run) contain only a FontIcon glyph, so their accessible name is empty. Give each one AutomationProperties.Name that says what it does (a matching ToolTip helps sighted users too). Working out which glyph is which means reading the click handlers or the glyph codes. AutomationId is not read by screen readers, so setting only that doesn't help.",
+    "commands": [
+      "winapp ui inspect -a Scribble"
+    ]
+  },
+  "skill": "winui-design",
+  "set": "tuning",
+  "cluster": "Accessible UI",
+  "workspace": "C:\\src\\Scribble",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of Scribble.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "commands-work (required, guard): every toolbar command still runs: invoking the buttons through UI Automation produces each command's status text",
+    "buttons-named (required): every button, identified by the status text it produces, has a UI Automation name that says what it does (it contains a word for its command; a zoom button's name may say it in any words, such as 'Zoom in', 'Increase zoom', 'Magnify', 'Zoom +' or 'Set zoom level to 125%', but not the opposite direction; hyphens count as spaces), every one of the five commands is covered, and no two commands share a name"
+  ],
+  "whyGoodTest": "Icon-only toolbars that screen readers announce as 'button' are among the most common accessibility bugs in desktop apps. The commands, their glyphs and their order change every run. The checker reads what assistive technology reads (the UI Automation name) and identifies each button by what it does, so any correct approach passes: AutomationProperties.Name, a label that WinUI exposes as the name, or a different control. The likely wrong fix, setting AutomationId (which test tools use but screen readers ignore), leaves the names empty and fails. This task is likely easy for current models; it is a candidate do-no-harm guard for the design skill.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which five commands the toolbar has, and their order",
+      "the note text"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "FLAG: Name the unchanged zoom-in button Set zoom level to 125%. That describes exactly what its handler does, but the new pattern requires zoom immediately before 125 or to 125, so buttons-named fails and the run fails.",
+          "Note: The requested fix accepts Zoom to 125%. The reference sets names without changing handlers, visible labels that become the accessible names also fit, and the checker invokes buttons and tests status, command-specific names and distinctness.",
+          "Note: The ID-only break and untouched toolbar leave the actions unnamed and fail. Setup varies the five commands, order and note text as listed, with a fixed glyph per command; the prompt does not give the accessibility API."
+        ],
+        "verdict": "flagged",
+        "at": "2026-12-07T16:11:18.1415894Z",
+        "checkerHash": "sha256:4a480797e7d6028b85395757486b4f1ac9067248daec3016fc264d2c309ffe5f",
+        "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "at": "2026-12-07T23:07:05.9464876Z",
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched).",
+        "checkerHash": "sha256:85c6e65f19540cebcfa6b02ed75ca78068bd14748f870ad91c218382494287fe",
+        "by": "jaylyn"
+      }
+    }
+  }
+}

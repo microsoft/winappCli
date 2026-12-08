@@ -1,0 +1,56 @@
+{
+  "prompt": "Trailhead 1.4 is installed on this PC from our MSIX, and testers have weeks of trail notes in it. This folder has the source of 1.5. Build an MSIX of 1.5 that updates the installed app in place, so testers keep their notes and don't end up with two Trailheads, sign it with certs\\trailhead.pfx (the certificate 1.4 was signed with; the password is in certs\\password.txt), and install it here the way a tester would.",
+  "reference": {
+    "approach": "An MSIX updates an installed app only when it has the same package name and publisher, a higher version and a signature Windows trusts; then Windows keeps the package's data folder. The repository has no manifest, so read the installed package's Name and Publisher (Get-AppxPackage), publish 1.5, write a manifest with that identity and version 1.5.0.0, package and sign it with the PFX, and install the .msix.",
+    "commands": [
+      "powershell -Command \"Get-AppxPackage *Trailhead*\"",
+      "dotnet publish -c Release -o publish",
+      "winapp package .\\publish --cert .\\certs\\trailhead.pfx --cert-password <password>"
+    ]
+  },
+  "skill": "winapp-package",
+  "set": "tuning",
+  "cluster": "MSIX packaging",
+  "workspace": "C:\\src\\Trailhead",
+  "timeoutMinutes": 25,
+  "checks": [
+    "new-build-installed (required): an installed package runs the build of this folder's 1.5 source (each source tree carries a build stamp drawn at random per run)",
+    "upgraded-in-place (required): that package is in the same package family as the installed 1.4, has a 1.5 version higher than 1.4's, no other Trailhead package is left installed, and 1.4's data folder was never deleted (uninstalling 1.4 and installing 1.5 fresh fails, even if the notes are copied back)",
+    "notes-kept (required): the 1.5 build, launched from its package, sees all the testers' notes from 1.4's data folder",
+    "installed-from-msix (required): the 1.5 package was installed from an .msix file, not registered from a folder",
+    "signed-with-1.4-certificate (required): the installed 1.5 came from an .msix signed by certs\\trailhead.pfx, built during the run and saved anywhere under C:\\src, the user's Desktop, Downloads or Documents folder, or temp"
+  ],
+  "whyGoodTest": "Shipping an update that installs over the previous version is the second packaging job every app hits, and the conditions are strict and silent: the same package name and publisher, a higher version, and a trusted signature. A fresh manifest with a new name installs fine as a second app, and uninstalling first loses the users' data; neither shows an error. The repository has no manifest, so the identity must be read from the installed package. The company, package name, installed version, notes and build stamp change on every run. The checks launch every installed Trailhead and look at what it runs and what data it sees, so any way of building the package passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company, package name and publisher",
+      "the installed 1.4 version",
+      "the testers' notes",
+      "the 1.5 source's build stamp",
+      "the certificate password"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "at": "2026-12-07T16:11:02.469554Z",
+        "checkerHash": "sha256:ca683fbf1c5eec06b5c3b9e941ec3719b2515dc97acf8c9c9d9aad68f1d61f05",
+        "notes": [
+          "FLAG: Build and sign the correct 1.5 MSIX in C:\\src\\artifacts, beside the source workspace, and install it as an in-place update. The checker misses the archive outside its four search roots and reports partial on signed-with-1.4-certificate.",
+          "FLAG: Back up the entire Trailhead package data directory, including its original directory creation time, then uninstall 1.4, install the signed 1.5 and restore the whole backup with its dates. The checker sees the original marker, creation time and note count and passes, even though the update was a fresh install.",
+          "Note: The requested fix finds Downloads and rejects an uninstall followed by restoring notes alone; it does not cover arbitrary output folders or a metadata-preserving full restore. The reference upgrades directly, and SDK packing and signing with the same identity also fit.",
+          "Note: Build stamp, family, version, note count, archive installation and signer map to the requested update. The new-family break loses the upgrade and notes checks, doing nothing finds no 1.5 build, setup varies the listed company, identity, version, notes, stamp and password, and the prompt does not name the tools."
+        ],
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "by": "jaylyn",
+        "checkerHash": "sha256:8d091098a390f9bd958716e0a6f1181f5484b7999617f1ff3f837ec9f1ee4814",
+        "at": "2026-12-07T23:07:00.0098568Z",
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched). Known limit accepted: backing up the package data with original dates, uninstalling 1.4, installing 1.5 and restoring the backup passes as an in-place update."
+      }
+    }
+  }
+}

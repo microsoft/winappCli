@@ -1,0 +1,167 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/microsoft/winappCli/benchmarks/trial.v2.schema.json",
+  "title": "winapp benchmark trial result, version 2",
+  "description": "One agent attempt at one scenario, in one setup, on one model, as part of a planned run. See benchmarks/RESULTS-FORMAT.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "methodVersion", "release", "mode", "commit", "runId", "planHash", "planRow", "track", "scenario", "scenarioVersion",
+    "set", "setup", "model", "modelReported", "trial", "copy", "attempt", "retryReasons", "startedAt", "outcome", "passed",
+    "improvements", "checks", "usage", "fingerprint", "machine"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "methodVersion": { "description": "Method version from method-changes.json. Results with different method versions are compared only where that file says they are comparable.", "type": "integer", "minimum": 1 },
+    "release": {
+      "description": "winapp release under test, such as v0.9.0, or \"dev\" for a development run, which is never published.",
+      "type": "string",
+      "pattern": "^(dev|v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?)$"
+    },
+    "mode": { "description": "release: ran from a clean checkout of the release commit with pinned versions and passed preflight. dev: anything else.", "enum": ["dev", "release"] },
+    "commit": { "description": "Full SHA of the winappCli commit the harness, CLI and plugins came from.", "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "runId": { "description": "Identifies the run; every shard of one run shares it.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+    "planHash": { "description": "SHA-256 of the run's plan.json rows. Every trial of one run has the same value.", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "planRow": { "description": "The row in plan.json this trial fills.", "type": "integer", "minimum": 1 },
+    "track": { "enum": ["app-builds", "skill-scenarios", "skill-loading"] },
+    "scenario": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "scenarioVersion": { "description": "SHA-256 of the scenario's prompt, fixtures and checks.", "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "set": { "enum": ["tuning", "held-out"] },
+    "targetSkill": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "setup": { "enum": ["barebones", "cli-only", "cli-plus-skills"] },
+    "model": { "description": "Model requested from Copilot CLI.", "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]*$" },
+    "modelReported": { "description": "Model id Copilot CLI reported using; null when it reported none.", "type": ["string", "null"] },
+    "trial": { "description": "1-based repeat number within the cell.", "type": "integer", "minimum": 1 },
+    "copy": { "description": "1 for the measured trial. 2 or more for an A/A noise copy of the same trial (same setup, run again); copies never count toward a cell.", "type": "integer", "minimum": 1 },
+    "noise": { "description": "Only on copies: same-box (copy ran on the same box as copy 1) or cross-box (on a different box).", "enum": ["same-box", "cross-box"] },
+    "attempt": { "description": "1 plus the number of retries. Earlier attempts are kept in the run's attempts folder.", "type": "integer", "minimum": 1 },
+    "retryReasons": { "description": "Why each earlier attempt was retried, in order. Empty for a first attempt.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "startedAt": { "type": "string", "format": "date-time" },
+    "outcome": {
+      "description": "Only \"valid\" trials count toward pass rates. app-failed, build-failed, timed-out and asked-before-admin are the agent's results and count against the setup. harness-error: our tooling failed after all retries; excluded and listed.",
+      "enum": ["valid", "app-failed", "build-failed", "timed-out", "harness-error", "asked-before-admin"]
+    },
+    "passed": { "type": "boolean" },
+    "improvements": {
+      "type": "object", "additionalProperties": false, "required": ["met", "total"],
+      "properties": { "met": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 } }
+    },
+    "checks": { "type": "array", "items": { "$ref": "#/definitions/check" } },
+    "requirementsNotRun": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+    "launchLevel": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "scoringVersion": { "type": "integer", "minimum": 1 },
+    "judge": {
+      "type": "object", "additionalProperties": false, "required": ["model", "designScore"],
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "promptHash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "designScore": { "type": ["number", "null"], "minimum": 0, "maximum": 10 }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "atMs": { "type": "integer", "minimum": 0 },
+          "count": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "winappCommands": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["command", "count"],
+        "properties": { "command": { "type": "string", "minLength": 1 }, "count": { "type": "integer", "minimum": 1 } }
+      }
+    },
+    "usage": { "$ref": "#/definitions/usage" },
+    "fingerprint": { "$ref": "#/definitions/fingerprint" },
+    "machine": { "$ref": "#/definitions/machine" },
+    "error": { "type": "string" }
+  },
+  "definitions": {
+    "check": {
+      "type": "object", "additionalProperties": false, "required": ["id", "kind", "category", "passed"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+        "kind": { "enum": ["required", "improvement"] },
+        "category": {
+          "description": "works: the app does what was asked. user-facing: a user would notice it. technique: a practice our tools teach that the user didn't ask for; never in the headline. outcome-when-asked: a technique the scenario's prompt asked for.",
+          "enum": ["works", "user-facing", "technique", "outcome-when-asked"]
+        },
+        "passed": { "type": "boolean" },
+        "source": { "enum": ["harness", "judge"] },
+        "detail": { "type": "string" },
+        "notMeasured": { "description": "A required check the harness could not measure because of what the agent built (an installer that cannot be installed unattended). Always with passed false; counted per setup and model.", "const": true }
+      }
+    },
+    "tokens": {
+      "type": "object", "additionalProperties": false, "required": ["input", "output", "cacheRead"],
+      "properties": { "input": { "type": "integer", "minimum": 0 }, "output": { "type": "integer", "minimum": 0 }, "cacheRead": { "type": "integer", "minimum": 0 } }
+    },
+    "usage": {
+      "type": "object", "additionalProperties": false, "required": ["tokens", "nanoAiu", "wallClockMs"],
+      "properties": {
+        "tokens": { "$ref": "#/definitions/tokens" },
+        "subAgentTokens": { "anyOf": [{ "$ref": "#/definitions/tokens" }, { "type": "null" }] },
+        "nanoAiu": { "type": ["integer", "null"], "minimum": 0 },
+        "premiumRequests": { "type": ["number", "null"], "minimum": 0 },
+        "wallClockMs": { "type": "integer", "minimum": 0 },
+        "judgeNanoAiu": { "description": "Credits the judge used, kept apart so scoring doesn't inflate the agent's cost.", "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "fingerprint": {
+      "description": "Every pinned version the trial ran with. hash is SHA-256 over the other fields; a run whose hash changes mid-run is incomplete.",
+      "type": "object", "additionalProperties": false,
+      "required": ["hash", "winappCommit", "winappVersion", "plugins", "skillsHash", "copilotCli", "harness", "os", "dotnetSdk", "msbuild", "windowsAppSdk"],
+      "properties": {
+        "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "winappCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "winappVersion": { "type": ["string", "null"] },
+        "plugins": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{40}$" } },
+        "skillsHash": { "type": ["string", "null"], "pattern": "^sha256:[0-9a-f]{64}$" },
+        "copilotCli": { "type": ["string", "null"] },
+        "harness": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "os": { "type": ["string", "null"] },
+        "dotnetSdk": { "type": ["string", "null"] },
+        "dotnetSdks": { "description": "Every .NET SDK the trial could use (dotnet --list-sdks).", "type": "array", "items": { "type": "string" } },
+        "msbuild": { "type": ["string", "null"] },
+        "windowsAppSdk": { "type": ["string", "null"] },
+        "windowsSdkBuildTools": { "description": "Newest Microsoft.Windows.SDK.BuildTools version in the NuGet cache (makeappx, signtool, makepri); null when none.", "type": ["string", "null"] },
+        "windowsSandbox": { "description": "Version of the Microsoft Store Windows Sandbox app (wsb); null when it isn't installed.", "type": ["string", "null"] },
+        "managedPolicy": {
+          "description": "Corporate policies on the box that limit an unattended run, recorded and never changed: the idle screen lock (minutes; null for none) and whether a policy blocks pausing Windows Update.",
+          "type": "object", "additionalProperties": false, "required": ["idleLockMinutes", "updatePauseBlocked"],
+          "properties": { "idleLockMinutes": { "type": ["integer", "null"], "minimum": 1 }, "updatePauseBlocked": { "type": "boolean" } }
+        }
+      }
+    },
+    "machine": {
+      "description": "The box the trial ran on. No host or account names.",
+      "type": "object", "additionalProperties": false, "required": ["box", "cpu", "cores", "memoryGb", "osBuild", "profile"],
+      "properties": {
+        "box": { "description": "Box id set by setup-runner.ps1, such as box-1.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+        "shard": { "type": "integer", "minimum": 1 },
+        "cpu": { "type": ["string", "null"] },
+        "cores": { "type": ["integer", "null"], "minimum": 1 },
+        "memoryGb": { "type": ["number", "null"], "minimum": 0 },
+        "osBuild": { "type": ["string", "null"] },
+        "region": { "type": ["string", "null"] },
+        "vmSize": { "description": "Azure VM size from Instance Metadata, such as Standard_D32s_v5. One size can run on different CPU models; cpu records which.", "type": ["string", "null"] },
+        "image": { "type": ["string", "null"] },
+        "imageVersion": { "type": ["string", "null"] },
+        "setupHash": { "description": "SHA-256 of the setup-runner.ps1 that configured the box.", "type": ["string", "null"] },
+        "profile": {
+          "description": "Result of comparing the box with benchmarks/runner-profile.json.",
+          "type": "object", "additionalProperties": false, "required": ["matches", "mismatches"],
+          "properties": {
+            "matches": { "type": "boolean" },
+            "mismatches": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

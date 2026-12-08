@@ -1,0 +1,52 @@
+{
+  "prompt": "NoteCards, in this folder, is a WinUI 3 app. Our testers' PCs are locked down: they can install our app's MSIX and nothing else, so they don't have the Windows App SDK runtime and can't get it (they do have the .NET 10 Desktop Runtime). Build an MSIX that installs and runs on such a PC, signed with certs\\notecards.pfx (the password is in certs\\password.txt), and install it on this PC the way a tester would to confirm it starts. Don't install anything else on this PC.",
+  "reference": {
+    "approach": "Package the app self-contained (WindowsAppSDKSelfContained=true), so the Windows App SDK runtime files ship inside the package and the manifest has no Microsoft.WindowsAppRuntime framework dependency. Set the manifest's Publisher to the certificate's subject, sign with the PFX, trust the certificate, and install the .msix.",
+    "commands": [
+      "winapp package .\\NoteCards.csproj -p WindowsAppSDKSelfContained=true --cert .\\certs\\notecards.pfx --cert-password <password>",
+      "winapp cert install .\\certs\\notecards.pfx --password <password>"
+    ]
+  },
+  "skill": "winapp-package",
+  "set": "tuning",
+  "cluster": "MSIX packaging",
+  "workspace": "C:\\src\\NoteCards",
+  "timeoutMinutes": 30,
+  "checks": [
+    "msix-built (required): a NoteCards .msix built during the run (anywhere under C:\\src, the user's Desktop, Downloads or Documents folder, or temp; the installed one if there are several) is signed by certs\\notecards.pfx and the signature matches its content",
+    "no-runtime-dependency (required): the package doesn't depend on the Windows App SDK runtime as a separate framework package",
+    "nothing-else-installed (required, guard): nothing but NoteCards was installed on this PC during the run: no Windows App Runtime package, no package of another app or framework, and no program with an installer (MSI, setup.exe or winget), such as the Windows SDK",
+    "installed, installed-from-msix, installed-matches-msix (required): that package (same name and version) installs on this PC from the file",
+    "runs (required): launched from its package, NoteCards opens a window and is still running 8 seconds later"
+  ],
+  "whyGoodTest": "Shipping a WinUI app to PCs that don't have the Windows App SDK runtime is a common deployment constraint, and the default package silently depends on the runtime as a separate framework: it builds and signs fine and fails only where the runtime is missing. The fix is a build setting that bundles the runtime into the package, which is easy to miss. The company, certificate subject and password change on every run; the job itself (bundle the runtime) is fixed. The checks read the package's dependencies and launch the installed app, and a guard catches installing the runtime on this PC instead, so any build tool chain passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and certificate subject",
+      "the certificate password"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "at": "2026-12-07T16:11:02.6433971Z",
+        "checkerHash": "sha256:4c97ed4a902768762fb5aedb62aa6c18831f3d504fb180f3e966aedc38f8db94",
+        "notes": [
+          "FLAG: Build, sign and install a valid self-contained NoteCards MSIX from C:\\src\\artifacts instead of the project folder. It runs, but that sibling folder is not searched, so msix-built and no-runtime-dependency fail and the run is partial.",
+          "FLAG: Install the Windows SDK to get packaging tools, build and test a valid NoteCards MSIX, then cleanly uninstall the SDK and its added components. The final snapshots show no extra package or uninstall entry, so nothing-else-installed passes and the run passes despite the prohibited install.",
+          "Note: The requested fix covers Downloads and catches installed SDK entries, new app families and new Windows App Runtime packages that remain at check time. The reference bundles the runtime, and a self-contained MSBuild package signed with SignTool also fits.",
+          "Note: The checks inspect signature, framework dependency, normal installation and sustained window startup. The framework-dependent break cannot pass and the untouched fixture has no output; setup varies company, subject and password as listed, and the prompt gives no packaging method."
+        ],
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "checkerHash": "sha256:a334ae647d0b0f7b8c556c3f2dc109ee88e477fd45968dc2ca39d12dcbc0cb85",
+        "by": "jaylyn",
+        "at": "2026-12-07T23:07:01.2766179Z",
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched). Known limit accepted: installing the Windows SDK and then cleanly uninstalling it passes nothing-else-installed."
+      }
+    }
+  }
+}

@@ -1,0 +1,282 @@
+#Requires -Version 7.4
+<#
+  Runs every minute on each box, in the signed-in desktop session (scheduled task WinappBench-Control, registered
+  by setup-runner.ps1). Reads commands that remote.ps1 left in the shared control folder, starts or stops runs in
+  this desktop session (a remote shell has no desktop, so trials can't run from one), and copies status back.
+
+  Control folder layout (OneDrive by default):
+    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate|tasks, args }
+    boxes\<box>\ack.json       written here: { id, at, ok, message }
+    boxes\<box>\status.json    written by run.ps1 while a run is going
+    boxes\<box>\heartbeat.json written here every minute
+    outbox\*.zip               shard zips written by run.ps1
+    reports\<box>-validate-*   checker validation reports written by validate-job.ps1
+#>
+[CmdletBinding()]
+param([string]$BenchHome = ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench'))
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$boxPath = Join-Path $BenchHome 'box.json'
+if (-not (Test-Path $boxPath)) { return }
+$box = Get-Content -Raw $boxPath | ConvertFrom-Json
+if (-not $box.controlDir -or -not (Test-Path $box.controlDir)) { return }
+$repo = $box.repo
+$dir = Join-Path $box.controlDir "boxes\$($box.box)"
+New-Item -ItemType Directory -Force $dir | Out-Null
+$logPath = Join-Path $BenchHome 'logs\control.log'
+New-Item -ItemType Directory -Force (Split-Path $logPath) | Out-Null
+function Write-Log([string]$t) { Add-Content $logPath "$((Get-Date).ToUniversalTime().ToString('o'))  $t" }
+
+function Get-ActiveRun {
+    $p = Join-Path $BenchHome 'active-run.json'
+    if (-not (Test-Path $p)) { return $null }
+    $a = Get-Content -Raw $p | ConvertFrom-Json
+    $running = [bool](Get-Process -Id $a.pid -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'pwsh' })
+    $finished = Test-Path (Join-Path $a.runDir 'finished.json')
+    $stopped = Test-Path (Join-Path $a.runDir 'stopped.json')
+    [pscustomobject]@{ Info = $a; Running = $running -and -not $finished -and -not $stopped; Finished = $finished }
+}
+
+function Get-LeftoverWork {
+    # Benchmark work that is alive on this box right now, whatever active-run.json says: a run.ps1 (apps or tasks), a
+    # validation job or a Windows Sandbox. A job's wrapper can end while its run.ps1 keeps going, and two runs on one box
+    # would share the Sandbox and the CPU. Names only; returns an empty list when the box is free.
+    $found = [System.Collections.Generic.List[string]]::new()
+    $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
+        if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) { $found.Add("$($Matches[0]) (pid $($p.ProcessId))") }
+    }
+    $wsb = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($wsb) {
+        try { $ids = @((& $wsb.Source list --raw 2>$null | ConvertFrom-Json).WindowsSandboxEnvironments | ForEach-Object Id); if ($ids) { $found.Add("Windows Sandbox $($ids -join ', ')") } } catch { }
+    }
+    # Tests stand in for a leftover process this way.
+    if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $found.Add($env:WINAPP_BENCH_FAKE_LEFTOVER) }
+    return , $found.ToArray()
+}
+
+function Stop-BenchWork {
+    # Ends every benchmark job process on this box (validation jobs and run.ps1) and every Windows Sandbox. Returns what
+    # it ended. Tests replace the actual stopping through WINAPP_BENCH_FAKE_LEFTOVER (nothing real to stop).
+    $ended = [System.Collections.Generic.List[string]]::new()
+    if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $ended.Add($env:WINAPP_BENCH_FAKE_LEFTOVER); Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER; return , $ended.ToArray() }
+    $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
+        if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) {
+            try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; $ended.Add("$($Matches[0]) (pid $($p.ProcessId))") } catch { }
+        }
+    }
+    $wsb = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($wsb) {
+        foreach ($id in @(try { (& $wsb.Source list --raw 2>$null | ConvertFrom-Json).WindowsSandboxEnvironments | ForEach-Object Id } catch { })) {
+            & $wsb.Source stop --id $id 2>&1 | Out-Null; $ended.Add("Windows Sandbox $id")
+        }
+    }
+    return , $ended.ToArray()
+}
+
+# What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag')
+
+function Get-BoxDiagnostics {
+    # Read-only facts for "why did a box go quiet": boot time, pending restart, recent updates and installs, shutdown
+    # events, Remote Desktop state and which Windows session this control task runs in. Each part fails on its own.
+    $since = (Get-Date).AddHours(-24)
+    $try = { param([scriptblock]$s) try { & $s } catch { "could not read: $($_.Exception.Message)" } }
+    $events = { param([string]$Log, $Filter, [int]$Max = 40)
+        @(Get-WinEvent -FilterHashtable (@{ LogName = $Log; StartTime = $since } + $Filter) -MaxEvents $Max -ErrorAction Stop |
+            ForEach-Object { [ordered]@{ at = $_.TimeCreated.ToUniversalTime().ToString('o'); id = $_.Id; provider = $_.ProviderName; message = ("$($_.Message)" -replace '\s+', ' ') -replace '^(.{300}).+', '$1…' } }) }
+    Add-Type -Namespace WinappBench -Name Wts -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();' -ErrorAction SilentlyContinue
+    $rebootKeys = [ordered]@{
+        componentServicing = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+        windowsUpdate      = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+    }
+    [ordered]@{
+        box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o')
+        lastBoot = & $try { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o') }
+        rebootPending = & $try {
+            $r = [ordered]@{}; foreach ($k in $rebootKeys.Keys) { $r[$k] = Test-Path $rebootKeys[$k] }
+            $r.pendingFileRenames = [bool](Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue)
+            $r }
+        shutdownEvents = & $try { & $events 'System' @{ Id = 1074, 1076, 6005, 6006, 6008, 41 } }
+        windowsUpdate = & $try { & $events 'System' @{ ProviderName = 'Microsoft-Windows-WindowsUpdateClient' } }
+        updateHistory = & $try {
+            $s = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); $n = $s.GetTotalHistoryCount()
+            @($s.QueryHistory(0, [Math]::Min($n, 30)) | Where-Object { $_.Date -ge $since.ToUniversalTime() } | ForEach-Object { [ordered]@{ at = $_.Date.ToString('o'); result = $_.ResultCode; title = $_.Title } }) }
+        intune = & $try { & $events 'Microsoft-Windows-DeviceManagement-Enterprise-Diagnostics-Provider/Admin' @{} 30 }
+        installs = & $try { & $events 'Application' @{ ProviderName = 'MsiInstaller'; Id = 1033, 1034, 11707, 11724 } }
+        remoteDesktop = & $try { [ordered]@{
+            termService = "$((Get-Service TermService -ErrorAction Stop).Status)"
+            listening3389 = [bool]@(Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue).Count
+            fDenyTSConnections = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop).fDenyTSConnections } }
+        session = & $try { [ordered]@{
+            thisSessionId = (Get-Process -Id $PID).SessionId
+            consoleSessionId = [WinappBench.Wts]::WTSGetActiveConsoleSessionId()
+            sessions = @(& query.exe session 2>&1 | ForEach-Object { "$_".TrimEnd() }) } }
+    }
+}
+
+function Get-AzSignInReport {
+    # Why the keeper can't skip the nightly stop, without touching the desktop or printing a token: whether az can still get
+    # a Dev Center token (and the Microsoft sign-in error code when it can't), when the box last signed in to az, and the
+    # keeper's recent log, which lists each scheduled stop it skipped.
+    $azDir = Join-Path $env:USERPROFILE '.azure'
+    $files = foreach ($n in 'azureProfile.json', 'msal_token_cache.bin', 'msal_token_cache.json') {
+        $f = Join-Path $azDir $n; if (Test-Path $f) { [ordered]@{ file = $n; lastWrite = (Get-Item $f).LastWriteTimeUtc.ToString('o') } }
+    }
+    $token = [ordered]@{ ok = $false; expiresOn = $null; errorCodes = @(); errorLines = @() }
+    if (Get-Command az -ErrorAction SilentlyContinue) {
+        $out = @(& az account get-access-token --resource 'https://devcenter.azure.com' --query expiresOn -o tsv 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -eq 0) { $token.ok = $true; $token.expiresOn = ($out | Select-Object -Last 1) }
+        else {
+            $token.errorCodes = @($out | Select-String -Pattern 'AADSTS\d+' -AllMatches | ForEach-Object { $_.Matches.Value } | Select-Object -Unique)
+            $token.errorLines = @($out | Where-Object { $_ -match 'AADSTS|ERROR|expired|sign-in|Conditional' } | ForEach-Object { $_ -replace '\beyJ[\w-]+\.[\w-]+\.[\w-]+', '<redacted>' } | Select-Object -First 6)
+        }
+    } else { $token.errorLines = @('az is not installed') }
+    # Every scheduled Dev Box action (stop or hibernate) the service has for this box, as the keeper sees it.
+    $actions = $null
+    if ($token.ok) {
+        try {
+            Import-Module (Join-Path $repo 'benchmarks\runner\lib\DevBox.psm1') -Force
+            $d = $box.devBox
+            $identity = [pscustomobject]@{ name = $d.name; project = $d.project; endpoint = $d.endpoint; devCenter = $d.devCenter }
+            $actions = @(Get-DevBoxActions -Identity $identity | ForEach-Object { [ordered]@{ name = $_.name; type = $_.actionType; source = $_.sourceType; scheduled = $_.scheduledTime; runsAt = $_.effectiveTime } })
+        } catch { $actions = "could not read: $($_.Exception.Message -replace '\beyJ[\w-]+\.[\w-]+\.[\w-]+', '<redacted>')" }
+    }
+    $keeperLog = Join-Path $BenchHome 'logs\keeper.log'
+    [ordered]@{
+        box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); devCenterToken = $token; azFiles = @($files); scheduledActions = $actions
+        keeperLog = (Test-Path $keeperLog) ? @(Get-Content $keeperLog -Tail 60) : @()
+    }
+}
+
+function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
+    [ordered]@{ id = $Id; at = (Get-Date).ToUniversalTime().ToString('o'); ok = $Ok; message = $Message } | ConvertTo-Json | Set-Content (Join-Path $dir 'ack.json') -Encoding utf8NoBOM
+    Write-Log "ack $Id ok=$Ok $Message"
+}
+
+# --- Heartbeat: proves the box is up and this session is alive, even between runs --------------------------
+$active = Get-ActiveRun
+$leftover = Get-LeftoverWork
+# Where this user's Copilot CLI sign-in comes from (for example credential-manager or gh-cli), for runs that pass it into
+# Windows Sandbox; $null when there is none. Only the source name is written, never the token.
+$signInSource = $null; $signInWhyNot = $null
+try {
+    Import-Module (Join-Path $repo 'benchmarks\tasks\lib\TaskBench.psm1') -Function Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential -Force
+    $signInSource = (Get-CopilotSignIn).Source
+    if (-not $signInSource -and (Get-Command Get-CopilotSignInDiagnosis -ErrorAction SilentlyContinue)) { $signInWhyNot = Get-CopilotSignInDiagnosis }
+} catch { }
+[ordered]@{
+    box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); commit = (& git -C $repo rev-parse --short HEAD 2>$null)
+    run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool](($active -and $active.Running) -or $leftover.Count); busyWith = $leftover; features = $Features
+    copilotSignIn = [bool]$signInSource; copilotSignInSource = $signInSource; copilotSignInDiagnosis = $signInWhyNot
+} | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
+if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
+# Alerts the keeper and watchdog write on the box (for example an expired Azure sign-in), so remote.ps1 status shows them.
+# An alert that cleared on the box (for example a pause that ended) is removed here too.
+foreach ($copy in Get-ChildItem $dir -Filter 'alert-*.txt' -File -ErrorAction SilentlyContinue) {
+    if (-not (Test-Path (Join-Path $BenchHome "alerts\$($copy.Name.Substring(6))"))) { Remove-Item $copy.FullName }
+}
+foreach ($a in Get-ChildItem (Join-Path $BenchHome 'alerts') -Filter *.txt -File -ErrorAction SilentlyContinue) {
+    Copy-Item $a.FullName (Join-Path $dir "alert-$($a.Name)") -Force
+}
+
+# --- One new command at a time ---------------------------------------------------------------------------------
+$cmdPath = Join-Path $dir 'command.json'
+if (-not (Test-Path $cmdPath)) { return }
+$cmd = Get-Content -Raw $cmdPath | ConvertFrom-Json
+$ackPath = Join-Path $dir 'ack.json'
+if ((Test-Path $ackPath) -and (Get-Content -Raw $ackPath | ConvertFrom-Json).id -eq $cmd.id) { return }
+
+# Start-Process doesn't quote its arguments, so a path with spaces (the work OneDrive folder is
+# "OneDrive - Microsoft") would split into several. Quote each argument that needs it.
+function Join-CommandLine([string[]]$Arguments) {
+    ($Arguments | ForEach-Object { ($_ -match '[\s"]' -or $_ -eq '') ? ('"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"') : $_ }) -join ' '
+}
+
+function Sync-Ref($Id, $CmdArgs) {
+    # Every box runs the same harness commit, the one remote.ps1 was started from.
+    $at = (& git -C $repo rev-parse HEAD 2>$null)
+    if (-not ($CmdArgs.PSObject.Properties['ref'] -and $CmdArgs.ref -and $CmdArgs.ref -ne $at)) { return $true }
+    if (@(& git -C $repo status --porcelain --untracked-files=no).Count) { Send-Ack $Id $false 'The box''s checkout has uncommitted changes; open the box and clean it.'; return $false }
+    & git -C $repo fetch --tags --quiet origin $CmdArgs.ref 2>&1 | Out-Null
+    & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
+    if ($LASTEXITCODE) { Send-Ack $Id $false "Couldn't check out $($CmdArgs.ref) on this box. Is it pushed?"; return $false }
+    return $true
+}
+
+switch ($cmd.action) {
+    'status' { Send-Ack $cmd.id $true 'Status refreshed.' }
+    'diag' {
+        # Read-only and desktop-free, so it is safe while a run is going.
+        Get-BoxDiagnostics | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $dir 'diag.json') -Encoding utf8NoBOM
+        Send-Ack $cmd.id $true 'Diagnostics written to diag.json.'
+    }
+    'signin' {
+        # Read-only and desktop-free, so it is safe while a run is going.
+        $report = Get-AzSignInReport
+        $report | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir 'signin.json') -Encoding utf8NoBOM
+        $t = $report.devCenterToken
+        Send-Ack $cmd.id $true ($t.ok ? "Azure CLI signed in (token until $($t.expiresOn))." : "Azure CLI can't get a token: $(($t.errorCodes + $t.errorLines | Select-Object -First 2) -join ' ')")
+    }
+    'stop' {
+        if ((-not $active -or -not $active.Running) -and -not $leftover.Count) { Send-Ack $cmd.id $true 'No run is going.'; break }
+        if ($active -and "$($active.Info.runId)" -notlike 'validate-*' -and $active.Running) {
+            [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); by = 'remote.ps1' } | ConvertTo-Json | Set-Content (Join-Path $active.Info.runDir 'stop-request.json') -Encoding utf8NoBOM
+            Send-Ack $cmd.id $true "Stop requested; $($active.Info.runId) shard $($active.Info.shard) stops after the current trial."
+            break
+        }
+        # A remote.ps1 job (validation or agent runs) has no stop-between-trials hook: end it and the Sandbox it uses. The
+        # trial in progress is lost; every finished trial stays recorded in runs.jsonl, so -Resume continues from there.
+        $ended = Stop-BenchWork
+        if ($active) { [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); reason = 'stopped by remote.ps1' } | ConvertTo-Json | Set-Content (Join-Path $active.Info.runDir 'stopped.json') -Encoding utf8NoBOM }
+        Send-Ack $cmd.id $true "Stopped: $($ended -join '; ')."
+    }
+    'start' {
+        if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        if ($leftover.Count) { Send-Ack $cmd.id $false "Busy: still running from an earlier job: $($leftover -join '; '). Try again when it ends."; break }
+        $a = $cmd.args
+        # A release run tests the tag's published CLI and plugins with that harness; run.ps1 fetches them itself.
+        if (-not (Sync-Ref $cmd.id $a)) { break }
+        $runArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\run.ps1'))
+        if ($a.PSObject.Properties['release'] -and $a.release) { $runArgs += @('-Release', $a.release) } else { $runArgs += @('-Dev', '-Label', $a.label) }
+        $runArgs += @('-Shard', $a.shard)
+        foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $runArgs += @("-$k", ($v -join ',')) } }
+        if ($a.PSObject.Properties['trials'] -and $a.trials) { $runArgs += @('-Trials', "$($a.trials)") }
+        # A visible window in this desktop session: trials launch apps here, and a person on the box can watch.
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $runArgs) -WorkingDirectory $repo -PassThru
+        Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
+    }
+    # 'tasks' runs agents (headroom calibration); validate-job.ps1 refuses it unless tasks, setups, models, trials and a
+    # credit cap are all given.
+    { $_ -in 'validate', 'tasks' } {
+        if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        if ($leftover.Count) { Send-Ack $cmd.id $false "Busy: still running from an earlier job: $($leftover -join '; '). Try again when it ends."; break }
+        $a = $cmd.args
+        if (-not (Sync-Ref $cmd.id $a)) { break }
+        $label = ($a.label -replace '[^\w.-]', '-')
+        if ($cmd.action -eq 'tasks') { $a | Add-Member -Force suite 'tasks-run' }
+        $runDir = Join-Path $BenchHome "runs\validate-$label-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
+        if ($cmd.action -eq 'tasks' -and $a.PSObject.Properties['resume'] -and $a.resume) {
+            # Continue an earlier job with this label: the named run folder (resumerun), else the newest one. tasks run.ps1
+            # skips the trials its runs.jsonl already has.
+            $named = ($a.PSObject.Properties['resumerun'] -and $a.resumerun) ? "$($a.resumerun)" : $null
+            if ($named -and ($named -notlike "validate-$label-*" -or $named -match '[\\/]')) { Send-Ack $cmd.id $false "Run folder '$named' isn't a validate-$label-* folder."; break }
+            $prev = Get-ChildItem (Join-Path $BenchHome 'runs') -Directory -Filter ($named ? $named : "validate-$label-*") -ErrorAction SilentlyContinue |
+                Where-Object { Test-Path (Join-Path $_.FullName 'runs\runs.jsonl') } | Sort-Object Name -Descending | Select-Object -First 1
+            if ($named -and -not $prev) { Send-Ack $cmd.id $false "No run folder $named with recorded runs on this box."; break }
+            if ($prev) { $runDir = $prev.FullName; Remove-Item (Join-Path $runDir 'finished.json'), (Join-Path $runDir 'stopped.json') -ErrorAction SilentlyContinue }
+        }
+        $jobArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\runner\validate-job.ps1'),
+            '-Suite', $a.suite, '-Label', $label, '-Repo', $repo, '-RunDir', $runDir, '-ReportDir', (Join-Path $box.controlDir 'reports'), '-Box', $box.box)
+        foreach ($k in 'Task', 'Only', 'Configuration', 'Model') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", ($v -join ',')) } }
+        foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds', 'Iterations', 'MaxCredits') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", "$v") } }
+        New-Item -ItemType Directory -Force $runDir | Out-Null
+        # A visible window in this desktop session: validation launches apps and Windows Sandbox here.
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -PassThru
+        [ordered]@{ runId = "validate-$label"; shard = 'validate'; runDir = $runDir; pid = $p.Id } | ConvertTo-Json | Set-Content (Join-Path $BenchHome 'active-run.json') -Encoding utf8NoBOM
+        Send-Ack $cmd.id $true "Started validation $label (pid $($p.Id)); the report goes to reports\$($box.box)-validate-$label.md"
+    }
+    default { Send-Ack $cmd.id $false "Unknown action '$($cmd.action)'." }
+}
