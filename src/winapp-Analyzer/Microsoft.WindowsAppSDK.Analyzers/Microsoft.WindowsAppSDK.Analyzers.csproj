@@ -8,28 +8,10 @@
     <AssemblyName>Microsoft.WindowsAppSDK.Analyzers</AssemblyName>
 
     <!--
-      Packing is driven by scripts/package-nuget.ps1 (GeneratePackageOnBuild stays
-      off so ordinary solution builds don't pack). The package is published
-      standalone as Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer. The PackageId
-      differs from the AssemblyName on purpose: the assembly identity (and the
-      WUIxxxx rule IDs) stay stable while the package rides winappCli's own
-      Microsoft.Windows.SDK.BuildTools.* namespace.
+      Packed together with Microsoft.WindowsAppSDK.Analyzers.CodeFixes by
+      Microsoft.WindowsAppSDK.Analyzers.Package into Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer.
     -->
-    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
-    <PackageId>Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer</PackageId>
-    <Description>Roslyn analyzers for WinUI 3 / Windows App SDK apps. Catches UWP→WinUI compatibility issues, runtime pitfalls, MVVM regressions, and interop bugs at build time.</Description>
-    <PackageTags>winui;winui3;windowsappsdk;analyzers;roslyn</PackageTags>
-    <DevelopmentDependency>true</DevelopmentDependency>
-    <NoPackageAnalysis>true</NoPackageAnalysis>
-    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
-    <IncludeBuildOutput>false</IncludeBuildOutput>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageIcon>icon.png</PackageIcon>
-    <!--
-      No symbol package: this is an analyzer packed via analyzers/ (IncludeBuildOutput
-      is false, so there is no library PDB to ship). The repo-wide IncludeSymbols=true
-      would otherwise emit an empty .snupkg and fail packing with NU5017.
-    -->
+    <IsPackable>false</IsPackable>
     <IncludeSymbols>false</IncludeSymbols>
 
     <!--
@@ -55,28 +37,10 @@
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- Package-root content (also satisfies NuGet's non-empty-package check, NU5017). -->
-  <ItemGroup>
-    <None Include="..\README.md" Pack="true" PackagePath="" Visible="false" />
-    <None Include="..\icon.png" Pack="true" PackagePath="" Visible="false" />
-  </ItemGroup>
-
   <!-- Analyzer release tracking (satisfies RS2008; validated by Microsoft.CodeAnalysis.Analyzers). -->
   <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
-  </ItemGroup>
-
-  <!--
-    Pack the analyzer DLL and targets into the correct NuGet folders (only effective
-    when packing). NuGet auto-imports build/$(PackageId).targets and
-    buildTransitive/$(PackageId).targets, so the file is renamed to match PackageId
-    on pack even though the on-disk name tracks the assembly.
-  -->
-  <ItemGroup>
-    <None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="Microsoft.WindowsAppSDK.Analyzers.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" Visible="false" />
-    <None Include="Microsoft.WindowsAppSDK.Analyzers.targets" Pack="true" PackagePath="build/$(PackageId).targets" Visible="false" />
   </ItemGroup>
 
 </Project>

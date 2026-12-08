@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+
+    <!--
+      Packing is driven by scripts/package-nuget.ps1 (GeneratePackageOnBuild stays
+      off so ordinary solution builds don't pack). The package is published
+      standalone as Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer and bundles both
+      Microsoft.WindowsAppSDK.Analyzers.dll and Microsoft.WindowsAppSDK.Analyzers.CodeFixes.dll.
+      Keeping packaging in this dedicated project avoids a circular reference between
+      the analyzer and code-fix projects and lets -SkipBuild pack the signed DLLs
+      directly from each project's own bin/Release/netstandard2.0/ folder.
+    -->
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <PackageId>Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer</PackageId>
+    <Description>Roslyn analyzers and code fixes for WinUI 3 / Windows App SDK apps. Catches UWP→WinUI compatibility issues, runtime pitfalls, MVVM regressions, and interop bugs at build time.</Description>
+    <PackageTags>winui;winui3;windowsappsdk;analyzers;codefixes;roslyn</PackageTags>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <NoPackageAnalysis>true</NoPackageAnalysis>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <!--
+      No symbol package: this package ships only analyzers/ assets (IncludeBuildOutput
+      is false, so there is no library PDB to ship). The repo-wide IncludeSymbols=true
+      would otherwise emit an empty .snupkg and fail packing with NU5017.
+    -->
+    <IncludeSymbols>false</IncludeSymbols>
+
+    <!-- CS2008: this is a packaging-only project with no C# source files. -->
+    <NoWarn>$(NoWarn);CS2008</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Microsoft.WindowsAppSDK.Analyzers\Microsoft.WindowsAppSDK.Analyzers.csproj"
+                      PrivateAssets="all"
+                      ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Microsoft.WindowsAppSDK.Analyzers.CodeFixes\Microsoft.WindowsAppSDK.Analyzers.CodeFixes.csproj"
+                      PrivateAssets="all"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <!-- Package-root content (also satisfies NuGet's non-empty-package check, NU5017). -->
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="..\icon.png" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+
+  <!--
+    Pack both analyzer and code-fix DLLs from their own project outputs so ESRP
+    code-signing + dotnet pack with SkipBuild embeds the signed assemblies directly.
+    NuGet auto-imports build/$(PackageId).targets and buildTransitive/$(PackageId).targets.
+  -->
+  <ItemGroup>
+    <None Include="..\Microsoft.WindowsAppSDK.Analyzers\bin\$(Configuration)\netstandard2.0\Microsoft.WindowsAppSDK.Analyzers.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Microsoft.WindowsAppSDK.Analyzers.CodeFixes\bin\$(Configuration)\netstandard2.0\Microsoft.WindowsAppSDK.Analyzers.CodeFixes.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Microsoft.WindowsAppSDK.Analyzers\Microsoft.WindowsAppSDK.Analyzers.targets"
+          Pack="true" PackagePath="buildTransitive/$(PackageId).targets" Visible="false" />
+    <None Include="..\Microsoft.WindowsAppSDK.Analyzers\Microsoft.WindowsAppSDK.Analyzers.targets"
+          Pack="true" PackagePath="build/$(PackageId).targets" Visible="false" />
+  </ItemGroup>
+
+</Project>

@@ -80,7 +80,7 @@ try
         },
         @{
             Name = 'Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer'
-            Path = Join-Path $ProjectRoot 'src\winapp-Analyzer\Microsoft.WindowsAppSDK.Analyzers\Microsoft.WindowsAppSDK.Analyzers.csproj'
+            Path = Join-Path $ProjectRoot 'src\winapp-Analyzer\Microsoft.WindowsAppSDK.Analyzers.Package\Microsoft.WindowsAppSDK.Analyzers.Package.csproj'
         }
     )
 

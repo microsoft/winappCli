@@ -77,6 +77,7 @@ The analyzer takes false positives seriously — every guard below is testable.
 * **Category:** `WinUI.Compatibility` · **Severity:** `Warning`
 * **Fires when:** A `using Windows.UI.Xaml...` directive is present.
 * **Why:** `Windows.UI.Xaml` is the UWP namespace; WinUI 3 lives under `Microsoft.UI.Xaml`.
+* **Code fix:** Replaces `Windows.UI.Xaml` with `Microsoft.UI.Xaml` (preserving sub-namespaces, `global`, `static`, aliases, and comments), removes the redundant `using` if the `Microsoft.UI.Xaml` directive is already present in the same scope, and supports Fix All (Document / Project / Solution and `dotnet format analyzers --diagnostics WUI0001`).
 * **Microsoft Learn:** [Migrate to Windows App SDK — overview](https://learn.microsoft.com/windows/apps/windows-app-sdk/migrate-to-windows-app-sdk/migrate-to-windows-app-sdk-ovw)
 * **Suppression:** `#pragma warning disable WUI0001` or `dotnet_diagnostic.WUI0001.severity = none`.
 
@@ -92,6 +93,9 @@ The analyzer takes false positives seriously — every guard below is testable.
 * **Category:** `WinUI.Compatibility` · **Severity:** `Warning` (startup-crash tier for `Dispatcher` member access)
 * **Fires when:** Either (a) a symbol resolves to `Windows.UI.Core.CoreDispatcher` (or unresolved `CoreDispatcher` in a type position); or (b) a member is accessed on the inherited `DependencyObject.Dispatcher` / `CoreWindow.Dispatcher` property — e.g. `Dispatcher.HasThreadAccess`, `this.Dispatcher.RunAsync(...)`. Detected by symbol (a `Dispatcher` property typed `CoreDispatcher`) when metadata is present, with a syntactic fallback (target's rightmost name is exactly `Dispatcher`) for the loose-source driver path (raw source) where symbols don't bind.
 * **Why:** `DependencyObject.Dispatcher` returns `null` in WinUI 3 desktop apps, so `Dispatcher.*` member access compiles clean but throws `NullReferenceException` at launch (window never appears → run failure). Use `DispatcherQueue.TryEnqueue(...)` / `DispatcherQueue.HasThreadAccess` in WinUI 3.
+* **Code fix:** Supports Fix All (Document / Project / Solution and `dotnet format analyzers --diagnostics WUI0003`) for two semantically verified patterns when `Dispatcher` resolves to `DependencyObject.Dispatcher` or `Window.Dispatcher` and `DispatcherQueue` is accessible without shadowing:
+  1. `Dispatcher.HasThreadAccess` → `DispatcherQueue.HasThreadAccess`.
+  2. Unawaited `Dispatcher.RunAsync(CoreDispatcherPriority.<Low|Normal|High>, callback)` (statement, `_ = ...` discard, or `void`-returning expression body) → `DispatcherQueue.TryEnqueue(callback)` for `Normal`, or `DispatcherQueue.TryEnqueue(DispatcherQueuePriority.<Low|High>, callback)` for `Low`/`High` (adding `using Microsoft.UI.Dispatching;` once if needed and unwrapping `new DispatchedHandler(...)`). Skips awaited/captured calls, `CoreDispatcherPriority.Idle`, variable priorities, `DispatchedHandler` variables, `CoreWindow.Dispatcher`, `CoreDispatcher` type references, and `nameof(...)`.
 * **Microsoft Learn:** [API mapping table](https://learn.microsoft.com/windows/apps/windows-app-sdk/migrate-to-windows-app-sdk/api-mapping-table)
 * **Known false-positive risk:** medium — the type-name path relies on semantic resolution (early in build, before WinUI references load, we fall back to a syntactic `BaseTypeSyntax`/`TypeSyntax` heuristic). The member-access path's syntactic fallback keys on the target name being exactly `Dispatcher`, so a user-defined property literally named `Dispatcher` (that is *not* the UWP one) would also fire; `DispatcherQueue` never matches. Suppress per-line if a user type/property is named `CoreDispatcher`/`Dispatcher`.
 
@@ -108,6 +112,9 @@ The analyzer takes false positives seriously — every guard below is testable.
 Reports any UWP type/member listed in the [Microsoft Learn API mapping table](https://learn.microsoft.com/windows/apps/windows-app-sdk/migrate-to-windows-app-sdk/api-mapping-table) with a documented WinAppSDK replacement. The replacement is included in the diagnostic message.
 
 The full mapping table lives in [`ApiMappings.g.cs`](src/Microsoft.WindowsAppSDK.Analyzers/ApiMappings.g.cs) — adding a new mapping is a data PR (one new line + one test).
+
+**Code fix** (supports Fix All in Document / Project / Solution and `dotnet format analyzers --diagnostics WUI1001`):
+* Namespace `using` swaps with duplicate removal: `Windows.UI.Xaml` → `Microsoft.UI.Xaml`, `Windows.UI.Composition` → `Microsoft.UI.Composition`, and `Windows.ApplicationModel.Resources.Core` → `Microsoft.Windows.ApplicationModel.Resources`.
 
 **Gating**: only fires in projects detected as **migrating from UWP** (see "Project context detection" below). Greenfield WinUI 3 projects see nothing.
 
