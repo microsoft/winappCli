@@ -161,6 +161,9 @@ internal partial class PriService(
 
         priResourceCandidates = [.. priResourceCandidates
             .Where(path => MrtAssetHelper.PriIncludedExtensions.Contains(Path.GetExtension(path)))
+            // String resources are referenced by key (ms-resource:), not by manifest file paths.
+            .Concat(packageDir.EnumerateFiles("*.resw", SearchOption.AllDirectories)
+                .Select(file => Path.GetRelativePath(packageDir.FullName, file.FullName)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)];
 
