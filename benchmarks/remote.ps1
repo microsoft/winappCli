@@ -41,6 +41,9 @@ param(
     # tasks: continue the newest earlier job with the same -Label on that box instead of starting over; trials it
     # already recorded are kept and not paid for again. -MaxCredits still counts the credits already spent.
     [switch]$Resume,
+    # With -Resume: the exact run folder on the box to continue (for example validate-wave1b-20261207-214340), when a
+    # later job with the same label exists.
+    [string]$ResumeRun,
     # The work (OneDrive for Business) folder; $env:OneDrive can point to a personal OneDrive.
     [string]$ControlDir = ($env:OneDriveCommercial ? (Join-Path $env:OneDriveCommercial 'winapp-benchmark') : $null),
     [int]$WaitSeconds = 150
@@ -134,7 +137,7 @@ switch ($Action) {
         $a = [ordered]@{ label = $Label; ref = $Ref; task = @($Task); configuration = @($Setup); model = @($Model); iterations = $Trials; maxcredits = $MaxCredits }
         if ($Winapp) { $a.winapp = $Winapp }
         if ($DelaySeconds) { $a.delayseconds = $DelaySeconds }
-        if ($Resume) { Assert-BoxFeature $targets 'resume'; $a.resume = $true }
+        if ($Resume) { Assert-BoxFeature $targets 'resume'; $a.resume = $true; if ($ResumeRun) { Assert-BoxFeature $targets 'resume-run'; $a.resumerun = $ResumeRun } }
         $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'tasks' $a }; Wait-Acks $ids
     }
     'stop' { $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'stop' @{} }; Wait-Acks $ids }

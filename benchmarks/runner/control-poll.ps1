@@ -77,7 +77,7 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'busy-check', 'stop-jobs')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs')
 
 function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
     [ordered]@{ id = $Id; at = (Get-Date).ToUniversalTime().ToString('o'); ok = $Ok; message = $Message } | ConvertTo-Json | Set-Content (Join-Path $dir 'ack.json') -Encoding utf8NoBOM
@@ -175,10 +175,14 @@ switch ($cmd.action) {
         if ($cmd.action -eq 'tasks') { $a | Add-Member -Force suite 'tasks-run' }
         $runDir = Join-Path $BenchHome "runs\validate-$label-$((Get-Date).ToString('yyyyMMdd-HHmmss'))"
         if ($cmd.action -eq 'tasks' -and $a.PSObject.Properties['resume'] -and $a.resume) {
-            # Continue the newest earlier job with this label: tasks run.ps1 skips the trials its runs.jsonl already has.
-            $prev = Get-ChildItem (Join-Path $BenchHome 'runs') -Directory -Filter "validate-$label-*" -ErrorAction SilentlyContinue |
+            # Continue an earlier job with this label: the named run folder (resumerun), else the newest one. tasks run.ps1
+            # skips the trials its runs.jsonl already has.
+            $named = ($a.PSObject.Properties['resumerun'] -and $a.resumerun) ? "$($a.resumerun)" : $null
+            if ($named -and ($named -notlike "validate-$label-*" -or $named -match '[\\/]')) { Send-Ack $cmd.id $false "Run folder '$named' isn't a validate-$label-* folder."; break }
+            $prev = Get-ChildItem (Join-Path $BenchHome 'runs') -Directory -Filter ($named ? $named : "validate-$label-*") -ErrorAction SilentlyContinue |
                 Where-Object { Test-Path (Join-Path $_.FullName 'runs\runs.jsonl') } | Sort-Object Name -Descending | Select-Object -First 1
-            if ($prev) { $runDir = $prev.FullName; Remove-Item (Join-Path $runDir 'finished.json') -ErrorAction SilentlyContinue }
+            if ($named -and -not $prev) { Send-Ack $cmd.id $false "No run folder $named with recorded runs on this box."; break }
+            if ($prev) { $runDir = $prev.FullName; Remove-Item (Join-Path $runDir 'finished.json'), (Join-Path $runDir 'stopped.json') -ErrorAction SilentlyContinue }
         }
         $jobArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\runner\validate-job.ps1'),
             '-Suite', $a.suite, '-Label', $label, '-Repo', $repo, '-RunDir', $runDir, '-ReportDir', (Join-Path $box.controlDir 'reports'), '-Box', $box.box)

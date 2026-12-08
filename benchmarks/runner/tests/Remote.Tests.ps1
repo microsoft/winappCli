@@ -200,6 +200,17 @@ exit `$code
         } finally { Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER }
     }
 
+    It '-ResumeRun continues the named earlier job even when a newer one has the same label' {
+        Set-Content $ExitFile 0
+        $first = (Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json).runDir
+        $newer = Join-Path $BoxHome 'runs\validate-w1-29991231-000000\runs'; New-Item -ItemType Directory -Force $newer | Out-Null; Set-Content (Join-Path $newer 'runs.jsonl') '{}'
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Resume', '-ResumeRun', (Split-Path $first -Leaf), '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        Wait-Finished 'w1' | Out-Null
+        (Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json).runDir | Should -Be $first
+        Remove-Item (Split-Path $newer) -Recurse -Force
+    }
+
     It 'refuses -Resume on a box whose control code predates it, and stop ends a remote job instead of only asking' {
         $hbPath = Join-Path $Control 'boxes\box-1\heartbeat.json'
         @((Get-Content -Raw $hbPath | ConvertFrom-Json).features) | Should -Contain 'resume'
