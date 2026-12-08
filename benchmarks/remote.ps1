@@ -21,10 +21,12 @@
     pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1-sonnet -Task find-api-secret-store -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 200
 .EXAMPLE
     pwsh benchmarks\remote.ps1 export -Box box-1 -Dev -Label pilot -Shard 1   # a run shard's result files (attempts too) to reports\
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 replay -Box box-4 -Ref 75d44454b -Label hosted-apps -Cores 0,4   # no-credit UI-check replay, in a separate worktree
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks', 'signin', 'diag', 'export')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks', 'signin', 'diag', 'export', 'replay')][string]$Action,
     [string]$Release,
     [switch]$Dev,
     [string]$Label,
@@ -38,6 +40,8 @@ param(
     # export: which shard of the run on -Box to export (default 1); -IncludeLogs adds agent and judge logs (session-logs-dir,
     # events.jsonl) for an internal investigation. reports\ is private.
     [int]$Shard = 1, [switch]$IncludeLogs,
+    # replay: one replay per -Cores value (0 is no limit), -Repeat times each (default 3); -Winapp is a folder on the box.
+    [string[]]$Cores,
     [int]$Boxes = 4,
     # validate: which checker validation to run on each -Box, without an agent or credits. The report lands in
     # <control folder>\reports\<box>-validate-<label>.md.
@@ -63,7 +67,7 @@ if (-not $ControlDir -or -not (Test-Path $ControlDir)) { throw "Control folder n
 $known = @(Get-ChildItem (Join-Path $ControlDir 'boxes') -Directory -ErrorAction SilentlyContinue | ForEach-Object Name | Sort-Object)
 # `pwsh -File remote.ps1 -Box box-1,box-2` passes one string, not a list; split comma lists so both forms work.
 function Split-List([string[]]$Value) { @($Value | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ }) }
-foreach ($n in 'Box', 'Task', 'Setup', 'Model', 'Scenario', 'Track', 'Only') { $v = Get-Variable $n -ValueOnly; if ($v) { Set-Variable $n (Split-List $v) } }
+foreach ($n in 'Box', 'Task', 'Setup', 'Model', 'Scenario', 'Track', 'Only', 'Cores') { $v = Get-Variable $n -ValueOnly; if ($v) { Set-Variable $n (Split-List $v) } }
 $unknownBox = @($Box | Where-Object { $_ -notin $known })
 if ($Box -and $unknownBox -and $Action -ne 'status') { throw "No box named $($unknownBox -join ', ') has checked in to $ControlDir. Known: $($known -join ', ')" }
 $targets = @($Box ? $Box : $known)
@@ -174,6 +178,21 @@ switch ($Action) {
         # boxes\<box>\diag.json. Safe while a run is going.
         Assert-BoxFeature $targets 'diag'
         $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'diag' @{} }; Wait-Acks $ids
+    }
+    'replay' {
+        # A no-credit UI-check replay (benchmarks\actions\replay-ui-checks.ps1 at -Ref) on one box. The box runs it from a
+        # separate worktree and leaves its own checkout alone; the report lands in reports\<box>-replay-<label>.md.
+        if (@($Box).Count -ne 1) { throw 'Pass exactly one -Box: a replay needs one box''s desktop.' }
+        if (-not $Ref) { throw 'Pass -Ref: the pushed commit that has benchmarks\actions\replay-ui-checks.ps1.' }
+        if (-not $Label -or $Label -notmatch '^[\w.-]+$') { throw 'Pass -Label: letters, digits, ''.'', ''-'' and ''_'' only.' }
+        $coreList = @($Cores ? $Cores : @('0'))
+        if (@($coreList | Where-Object { $_ -notmatch '^\d{1,2}$' -or [int]$_ -gt 64 })) { throw "-Cores must be whole numbers from 0 to 64, not '$($coreList -join ',')'." }
+        $n = $Repeat ? $Repeat : 3
+        if ($n -lt 1 -or $n -gt 10) { throw '-Repeat must be from 1 to 10.' }
+        Assert-BoxFeature $targets 'replay'
+        $a = [ordered]@{ label = $Label; ref = $Ref; cores = @($coreList | ForEach-Object { [int]$_ }); repeat = $n }
+        if ($Winapp) { $a.winapp = $Winapp }
+        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'replay' $a }; Wait-Acks $ids
     }
     'export' {
         # A run shard's result files, including each attempt's results.json, zipped on the box into reports\. No agent
