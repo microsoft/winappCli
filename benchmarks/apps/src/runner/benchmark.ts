@@ -43,6 +43,7 @@ import {
   evaluateKeyboardTraversal,
   evaluateLoaded,
   launchWaitStep,
+  parseAppTarget,
   evaluateNativeAot,
   evaluateReady,
   evaluateSourceChecks,
@@ -83,7 +84,7 @@ import { failedBecauseOfAnalyzer, planWinUIAnalyzer, prepareWinUIAnalyzer, proje
 import { evaluateConcurrentProcessCommand, extractCommand } from "./process-safety.js";
 import { askedOutcomeIds } from "./asked-outcomes.js";
 import { removeLeftoverSignInEntries, runInstallerChecks, runNotificationCheck, runStartupCheck } from "./asked-outcomes-probes.js";
-import type { RunEntry, ScenarioConfig, AgentSetupConfig, GlobalConfig } from "../types.js";
+import type { RunEntry, ScenarioConfig, AgentSetupConfig, GlobalConfig, AppTarget } from "../types.js";
 import { parse as parseYaml } from "yaml";
 import { platform } from "os";
 
@@ -2233,7 +2234,7 @@ async function defaultDotnetBuild(
   globalConfig: GlobalConfig,
   callbacks: BenchmarkCallbacks,
   log: (msg: string) => void,
-): Promise<{ success: boolean; csproj: string | null; output: string; winuiAnalyzer?: WinUIAnalyzerRecord }> {
+): Promise<{ success: boolean; csproj: string | null; output: string; winuiAnalyzer?: WinUIAnalyzerRecord; app?: AppTarget }> {
   const csproj = findCsproj(workDir);
   if (!csproj) {
     return { success: false, csproj: null, output: "" };
@@ -2242,6 +2243,7 @@ async function defaultDotnetBuild(
 
   let result: ProcessResult;
   let winuiAnalyzer: WinUIAnalyzerRecord | undefined;
+  let app: AppTarget | undefined;
   if (isWindows) {
     const toolchain = resolveWinAppToolchain();
     const buildPlatform = osArch() === "arm64" ? "arm64" : "x64";
@@ -2295,6 +2297,7 @@ async function defaultDotnetBuild(
     } finally {
       analyzer.cleanup();
     }
+    app = await readAppTarget(toolchain.dotnetExecutable, csproj, ["-p:Configuration=Debug", `-p:RuntimeIdentifier=${rid}`, `-p:Platform=${buildPlatform}`], workDir, log);
   } else {
     // Non-Windows only; Windows always builds for the host architecture above.
     const buildCommand = (globalConfig.build?.fallback_command || globalConfig.build?.command || "dotnet build {csproj} -c Debug")
@@ -2303,7 +2306,19 @@ async function defaultDotnetBuild(
     result = await runProcess(buildCommand, [], workDir, callbacks.onOutput);
   }
   writeFileSync(join(trialDir, "build-output.txt"), result.output);
-  return { success: result.exitCode === 0, csproj, output: result.output, winuiAnalyzer };
+  return { success: result.exitCode === 0, csproj, output: result.output, winuiAnalyzer, app };
+}
+
+/** The built project's TargetFramework, SelfContained and WindowsPackageType. Null fields on any failure. */
+async function readAppTarget(dotnet: string, csproj: string, props: string[], workDir: string, log: (msg: string) => void): Promise<AppTarget> {
+  let app = parseAppTarget(null);
+  try {
+    const r = await runProcess(dotnet, ["msbuild", csproj, "-nologo", ...props,
+      "-getProperty:TargetFramework", "-getProperty:SelfContained", "-getProperty:WindowsPackageType"], workDir, () => {}, 120_000, false);
+    if (r.exitCode === 0) app = parseAppTarget(r.output);
+  } catch {}
+  log(`  App target: ${app.targetFramework ?? "unknown"}, self-contained ${app.selfContained ?? "unknown"}, packaged ${app.packaged ?? "unknown"}`);
+  return app;
 }
 
 /** Default WinApp launch flow (packaged/unpackaged WinUI). */
@@ -4197,6 +4212,7 @@ async function runBenchmarkImpl(
     banner("DOTNET BUILD", "🔨", "cyan");
     const dotnetResult = await defaultDotnetBuild(workDir, logsDir, globalConfig, callbacks, log);
     (entry as any)._winuiAnalyzer = dotnetResult.winuiAnalyzer;
+    (entry as any)._app = dotnetResult.app;
     if (!dotnetResult.csproj) {
       banner("FAILED: No .csproj found", "❌", "red");
       entry.builds = false;
@@ -4954,6 +4970,8 @@ function saveResults(
     ...(entry.harnessRetries ? { harness_retries: entry.harnessRetries } : {}),
     // Which WinUI analyzer the scoring build ran, so Q4 is comparable across apps.
     ...((entry as any)._winuiAnalyzer ? { winui_analyzer: (entry as any)._winuiAnalyzer } : {}),
+    // The app's .NET target, so a failure from a missing runtime is visible.
+    ...((entry as any)._app ? { app: (entry as any)._app } : {}),
     ...(buildErrors ? { build_errors: buildErrors } : {}),
   };
   if ((entry as any)._setupScriptResults) {
@@ -5237,6 +5255,7 @@ async function revalidateBenchmarkImpl(
     banner("DOTNET BUILD", "🔨", "cyan");
     const dotnetResult = await defaultDotnetBuild(workDir, trialDir, globalConfig, callbacks, log);
     (entry as any)._winuiAnalyzer = dotnetResult.winuiAnalyzer;
+    (entry as any)._app = dotnetResult.app;
     if (!dotnetResult.csproj) {
       entry.builds = false; entry.runs = false; entry.score = 0;
       entry.failReason = "No csproj";

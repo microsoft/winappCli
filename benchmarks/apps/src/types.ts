@@ -14,6 +14,14 @@ export type RunStatus =
   | "interrupted"
   | "timeout";
 
+/** The built app's .NET target, written to results.json as `app`. Null fields when it couldn't be read. */
+export interface AppTarget {
+  /** Raw TFM, for example "net8.0-windows10.0.19041.0". */
+  targetFramework: string | null;
+  selfContained: boolean | null;
+  packaged: boolean | null;
+}
+
 export interface RunEntry {
   id: string;
   scenario: string;
