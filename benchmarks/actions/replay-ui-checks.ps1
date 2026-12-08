@@ -19,7 +19,10 @@ param(
     # One replay per value: 0 is no limit; 4 pins each app to 4 cores.
     [int[]]$Cores = @(0),
     [string]$DotnetDir = 'C:\winapp-bench\dotnet',
-    [string]$WinappDir
+    [string]$WinappDir,
+    # Box replays only: rewrite each app's Microsoft.Windows.SDK.BuildTools PackageReference to this version (the box's NuGet
+    # feed can lack the newer one a hosted runner restored). Recorded in buildtools-override.json; empty = unchanged.
+    [string]$BuildToolsVersion
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -51,6 +54,17 @@ Invoke-WebRequest $AppsUrl -OutFile $zip
 if (Test-Path $appRoot) { Remove-Item $appRoot -Recurse -Force }
 Expand-Archive $zip $appRoot -Force
 $dirs = @(Get-ChildItem $appRoot -Directory | Sort-Object Name | ForEach-Object FullName)
+if ($BuildToolsVersion) {
+    $changed = foreach ($proj in Get-ChildItem $appRoot -Recurse -Filter *.csproj -File) {
+        [xml]$x = Get-Content -Raw $proj.FullName
+        foreach ($ref in @($x.SelectNodes('//PackageReference[@Include="Microsoft.Windows.SDK.BuildTools"]'))) {
+            $old = $ref.GetAttribute('Version'); $ref.SetAttribute('Version', $BuildToolsVersion); $x.Save($proj.FullName)
+            [ordered]@{ project = $proj.FullName.Substring($appRoot.Length + 1); from = $old; to = $BuildToolsVersion }
+        }
+    }
+    @($changed) | ConvertTo-Json -Depth 3 | Set-Content (Join-Path $Out 'buildtools-override.json') -Encoding utf8
+    Write-Host "Microsoft.Windows.SDK.BuildTools set to $BuildToolsVersion in $(@($changed).Count) project(s)"
+}
 Write-Host "Replaying $($dirs.Count) apps, $Repeat times each, cores: $($Cores -join ', ')"
 
 $jsonl = Join-Path $Out 'replay.jsonl'
