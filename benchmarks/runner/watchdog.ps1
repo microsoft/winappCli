@@ -125,7 +125,8 @@ function Start-ResumeRun {
     } catch {
         $pwsh = Join-Path $PSHOME 'pwsh.exe'
         $runPs1 = Join-Path $Repo 'benchmarks\run.ps1'
-        Start-Process -FilePath $pwsh -WorkingDirectory $Repo -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$runPs1`"", '-Resume') | Out-Null
+        $style = ($env:WINAPP_BENCH_HIDE_WINDOWS -or $env:WINAPP_BENCH_TEST_ISOLATED) ? 'Hidden' : 'Normal'
+        Start-Process -FilePath $pwsh -WorkingDirectory $Repo -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$runPs1`"", '-Resume') -WindowStyle $style | Out-Null
         return 'new pwsh process'
     }
 }
