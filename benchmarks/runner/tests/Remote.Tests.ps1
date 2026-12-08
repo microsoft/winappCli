@@ -200,6 +200,19 @@ exit `$code
         } finally { Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER }
     }
 
+    It 'never overwrites the report of a different job with the same label' {
+        Set-Content $ExitFile 0
+        $before = Get-Content -Raw (Join-Path $Control 'reports\box-1-validate-w1.md')
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Ref', $FakeHead) | Out-Null
+        Invoke-Poll | Out-Null
+        $deadline = (Get-Date).AddSeconds(60); $second = Join-Path $Control 'reports\box-1-validate-w1-2.md'
+        while (-not (Test-Path $second) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+        $second | Should -Exist
+        Get-Content -Raw (Join-Path $Control 'reports\box-1-validate-w1.md') | Should -Be $before
+        $active = Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json
+        while (-not (Test-Path (Join-Path $active.runDir 'finished.json')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+    }
+
     It '-ResumeRun continues the named earlier job even when a newer one has the same label' {
         Set-Content $ExitFile 0
         $first = (Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json).runDir

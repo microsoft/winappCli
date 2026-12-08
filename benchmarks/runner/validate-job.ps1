@@ -120,6 +120,7 @@ $report = [System.Text.StringBuilder]::new()
 [void]$report.AppendLine("# Validation $Label on ${Box}: $($ok ? 'PASSED' : 'FAILED')")
 [void]$report.AppendLine()
 [void]$report.AppendLine("Suite $Suite at commit $commit. Started $($started.ToString('o')), took $([int]((Get-Date) - $started).TotalMinutes) min.")
+[void]$report.AppendLine("Run folder on the box: $(Split-Path $RunDir -Leaf)")
 if ($Task) { [void]$report.AppendLine("Tasks: $($Task -join ', ')$(if ($Variant) { "; variant $Variant" })") }
 if ($Only) { [void]$report.AppendLine("Cases: $($Only -join ', ')") }
 if ($cleared) { [void]$report.AppendLine("Cleared for this process only (drive missing): $($cleared -join '; ')") }
@@ -143,7 +144,12 @@ foreach ($r in $results) {
     foreach ($l in $r.tail) { [void]$report.AppendLine($l) }
     [void]$report.AppendLine('```')
 }
-$name = "$Box-validate-$Label"
+# A report from a different job with the same label is never overwritten: this job gets the next free suffix
+# (-2, -3, ...). Resuming the same job (same run folder) updates its own report.
+$name = "$Box-validate-$Label"; $n = 1
+while ((Test-Path (Join-Path $ReportDir "$name.md")) -and -not ((Get-Content -Raw (Join-Path $ReportDir "$name.md")) -match [regex]::Escape("Run folder on the box: $(Split-Path $RunDir -Leaf)"))) {
+    $n++; $name = "$Box-validate-$Label-$n"
+}
 Set-Content (Join-Path $ReportDir "$name.md") $report.ToString() -Encoding utf8NoBOM
 # Full per-case records travel with the report, so the results can be checked without opening the box. The agent's
 # session events (events.jsonl) come too, for investigating a result; the control folder is private and these zips are
