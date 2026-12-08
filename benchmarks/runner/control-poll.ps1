@@ -108,6 +108,17 @@ function Get-BoxDiagnostics {
             vmms = & $try { $s = Get-Service vmms -ErrorAction SilentlyContinue; $s ? "$($s.Status)" : 'missing' }
             defaultSwitch = [bool](Get-NetAdapter -Name 'vEthernet (Default Switch)' -ErrorAction SilentlyContinue)
             restartPending = [ordered]@{ componentServicing = Test-Path $rebootKeys.componentServicing; windowsUpdate = Test-Path $rebootKeys.windowsUpdate } } }
+        windowsSandbox = & $try {
+            $wsb = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            $r = [ordered]@{ wsbFound = [bool]$wsb; package = (Get-AppxPackage MicrosoftWindows.WindowsSandbox -ErrorAction SilentlyContinue | Select-Object -First 1)?.Version; listExitCode = $null; listOutput = $null }
+            if ($wsb) {
+                # A 30-second limit, so a stuck Sandbox service can't stall the control task.
+                $psi = [System.Diagnostics.ProcessStartInfo]::new($wsb.Source, 'list --raw'); $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+                $proc = [System.Diagnostics.Process]::Start($psi); $out = $proc.StandardOutput.ReadToEndAsync(); $err = $proc.StandardError.ReadToEndAsync()
+                if ($proc.WaitForExit(30000)) { $r.listExitCode = $proc.ExitCode; $text = "$($out.Result)$($err.Result)".Trim(); $r.listOutput = $text.Substring(0, [Math]::Min(200, $text.Length)) }
+                else { $proc.Kill(); $r.listOutput = 'wsb list --raw did not finish within 30 seconds.' }
+            }
+            $r }
         shutdownEvents = & $try { & $events 'System' @{ Id = 1074, 1076, 6005, 6006, 6008, 41 } }
         windowsUpdate = & $try { & $events 'System' @{ ProviderName = 'Microsoft-Windows-WindowsUpdateClient' } }
         updateHistory = & $try {
