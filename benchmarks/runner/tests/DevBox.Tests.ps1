@@ -284,6 +284,11 @@ Describe 'Compare-RunnerProfile' {
         (Compare-RunnerProfile -Profile $p -Machine (New-Machine @{ osBuild = '26300.9974' })).matches | Should -BeTrue
         (Compare-RunnerProfile -Profile $p -Machine (New-Machine)).mismatches | Should -Be @('This box runs Windows build 26100.2605; release runs need 26300.9974 (every box must be on the same build).')
     }
+    It 'names the pinned .NET desktop runtimes the benchmark''s .NET lacks' {
+        Get-DotnetRuntimeMismatch -Have @('10.0.15', '8.0.34', '9.0.23') -Pins @('8.0.34', '9.0.23', '10.0.15') | Should -BeNullOrEmpty
+        Get-DotnetRuntimeMismatch -Have @('10.0.15') -Pins @('8.0.34', '9.0.23', '10.0.15') |
+            Should -Be "The benchmark's .NET is missing the .NET desktop runtime 8.0.34, 9.0.23 that runner-profile.json pins (it has 10.0.15). Rerun setup-runner.ps1."
+    }
     It 'refuses a box whose Hyper-V state differs from the recorded baseline' {
         $p = $RunnerProfile | ConvertTo-Json -Depth 5 | ConvertFrom-Json
         $p | Add-Member -Force pins ([pscustomobject]@{ hyperV = 'Disabled' })
