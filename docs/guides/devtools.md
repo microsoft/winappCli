@@ -145,8 +145,14 @@ winapp ui invoke DevToolsToolbarOpenWindow -a <app>   # open the DevTools window
 | **⋯** menu: **Start DevTools by default**, **Show toolbar** | `DevToolsMenuStartByDefault`, `DevToolsMenuShowToolbar` |
 
 Toolbar buttons exist only while the toolbar is open, and menu items only while their
-menu is open. If `winapp ui` can't find one, invoke `DevToolsToolbarExpand` or the menu's
-button first.
+menu is open. If `winapp ui` can't find one, open it first:
+
+- Collapsed toolbar: `winapp ui invoke DevToolsToolbarExpand -a <app>`.
+- **⋯** menu: `winapp ui invoke DevToolsToolbarMore -a <app>`.
+- Comments menu: `winapp ui invoke DevToolsToolbarComments -a <app> --action expand`. A plain
+  `invoke` turns on **Comments** mode instead of opening the menu.
+- Hidden toolbar (after **Hide toolbar**): press **Ctrl+Shift+F12**, or run
+  `winapp devtools call Overlay.show -a <app>`.
 
 ### DevTools in other UI Automation tools
 
