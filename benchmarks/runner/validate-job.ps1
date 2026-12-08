@@ -121,6 +121,9 @@ $report = [System.Text.StringBuilder]::new()
 [void]$report.AppendLine()
 [void]$report.AppendLine("Suite $Suite at commit $commit. Started $($started.ToString('o')), took $([int]((Get-Date) - $started).TotalMinutes) min.")
 [void]$report.AppendLine("Run folder on the box: $(Split-Path $RunDir -Leaf)")
+# The OS build can change mid-wave (Windows feature updates restart the box), so every report names it.
+$osBuild = try { $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'; "$($cv.DisplayVersion) (build $($cv.CurrentBuild).$($cv.UBR))" } catch { 'unknown' }
+[void]$report.AppendLine("Windows on the box: $osBuild")
 if ($Task) { [void]$report.AppendLine("Tasks: $($Task -join ', ')$(if ($Variant) { "; variant $Variant" })") }
 if ($Only) { [void]$report.AppendLine("Cases: $($Only -join ', ')") }
 if ($cleared) { [void]$report.AppendLine("Cleared for this process only (drive missing): $($cleared -join '; ')") }

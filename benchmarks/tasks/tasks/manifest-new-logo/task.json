@@ -47,6 +47,15 @@
         "at": "2026-12-07T15:13:32.1431457Z",
         "notes": "Known limit: the 5-size icon set without the 20 and 30 px taskbar assets passes."
       }
+    },
+    "calibration": {
+      "wave": "wave 1a",
+      "decision": "keep",
+      "passes": 5,
+      "trials": 12,
+      "cliTemplatePasses": 5,
+      "cliTemplateTrials": 6,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   }
 }

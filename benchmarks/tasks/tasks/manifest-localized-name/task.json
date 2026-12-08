@@ -52,6 +52,15 @@
         "notes": "Known limit: a stale staging install with the same PRI plus a fixed dist manifest that is never reinstalled passes.",
         "verdict": "ok"
       }
+    },
+    "calibration": {
+      "wave": "wave 1a",
+      "decision": "keep",
+      "passes": 3,
+      "trials": 12,
+      "cliTemplatePasses": 1,
+      "cliTemplateTrials": 6,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   }
 }

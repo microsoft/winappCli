@@ -47,6 +47,15 @@
         "by": "jaylyn",
         "at": "2026-12-07T22:00:56.9953622Z"
       }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "keep",
+      "passes": 9,
+      "trials": 18,
+      "cliTemplatePasses": 5,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   }
 }

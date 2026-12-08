@@ -49,6 +49,15 @@
         "at": "2026-12-07T23:06:57.6557811Z",
         "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched)."
       }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "keep",
+      "passes": 12,
+      "trials": 18,
+      "cliTemplatePasses": 6,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   }
 }

@@ -41,6 +41,15 @@
         "at": "2026-12-07T15:16:09.3297325Z",
         "verdict": "ok"
       }
+    },
+    "calibration": {
+      "wave": "wave 1b",
+      "decision": "keep",
+      "passes": 12,
+      "trials": 18,
+      "cliTemplatePasses": 3,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   }
 }

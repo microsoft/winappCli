@@ -39,7 +39,7 @@
     minutes: 'Minutes per app: mean wall-clock time per valid run.',
     pass: 'Pass rate: share of valid runs where every required check passed (builds, launches, right framework).',
     design: "Design score: the judge model's 0-10 rating. Detail only; it never changes a pass.",
-    claim: 'Each skill will get one automatic sentence (Helps, Helps but costs more, No measurable difference, Not enough data) once the rules in #1182 are agreed. A skill that loads in fewer than half of the runs of the scenarios it targets already shows Activation failed: its results measure the agent without it, so no value claim is made.',
+    claim: 'A skill is labeled only when it has at least 10 scenarios that passed calibration; until then it shows Not measured yet. Each labeled skill will get one automatic sentence (Helps, Helps but costs more, No measurable difference, Not enough data) once the rules in #1182 are agreed. A skill that loads in fewer than half of the runs of the scenarios it targets already shows Activation failed: its results measure the agent without it, so no value claim is made.',
     activation: 'Target runs that loaded it: runs with winapp + skills of the scenarios that name this skill as their target, and how many of them loaded it. Harness errors are left out.',
     valid: 'Valid: the agent finished and the checks ran. Other outcomes (build-failed, harness-error, ...) are left out of rates and averages and listed under Details.',
   };
@@ -306,12 +306,17 @@
     const failed = (n) => { const a = act.get(n); return !!a && a.runs > 0 && a.loaded / a.runs < minRate; };
     const actCell = (n) => {
       const a = act.get(n);
-      if (!a) return '<td class="text"><span class="muted">no target scenario</span></td>';
+      if (!a) return `<td class="text"><span class="muted">${scenarioCount?.get(n) ? 'no runs with skills yet' : 'no target scenario'}</span></td>`;
       return `<td class="text" title="${esc(a.scenarios.join(', '))}">loaded in ${a.loaded} of ${a.runs} target runs</td>`;
     };
-    const claimCell = (n) => (failed(n)
-      ? '<td class="text"><span class="tag">Activation failed</span></td>'
-      : '<td class="text"><span class="tag info">Not enough data</span></td>');
+    const minScenarios = D?.rules?.minScenariosForClaim ?? 10;
+    const scenarioCount = new Map();
+    for (const [, b] of benches) for (const [s, c] of Object.entries(b.activation?.scenarioCounts ?? {})) { scenarioCount.set(s, (scenarioCount.get(s) ?? 0) + c); names.add(s); }
+    const claimCell = (n) => ((scenarioCount.get(n) ?? 0) < minScenarios
+      ? `<td class="text"><span class="tag info">Not measured yet</span> <span class="muted">${scenarioCount.get(n) ?? 0} of ${minScenarios} scenarios</span></td>`
+      : failed(n)
+        ? '<td class="text"><span class="tag">Activation failed</span></td>'
+        : '<td class="text"><span class="tag info">Not enough data</span></td>');
     if (!names.size) return `<h2>Skills</h2>${skillImpact(r)}<p>No skills were recorded in this release.</p>`;
     const share = (b, n) => {
       const u = b.skills[WITH];
@@ -601,6 +606,7 @@
       <li>${esc(DEFS.working)}</li>
         <li>A scenario passed in ${Math.round(D.rules.sanityPassRate * 100)}% or more of valid runs ${esc(armLabel(BASE).toLowerCase())} is a sanity check: it can't show whether the tools help (<a href="${REPO}/issues/1253">#1253</a>). Sanity-check tasks are left out of the tasks headline; apps scenarios are flagged but kept.</li>
         <li>Flags: a model is flagged when its pass rate on a setup differs from the other models' by ${Math.round(D.rules.modelSplitPoints * 100)} points or more, or when it uses more than ${D.rules.costMultiple}x the credits it used on the other setups. Flags point to where to look; they are not results.</li>
+        <li>A skill is labeled only when it has at least ${D?.rules?.minScenariosForClaim ?? 10} scenarios that passed calibration (each checker passes its good solution and fails its broken ones, and the scenario has headroom). Every other skill shows "Not measured yet", with how many it has.</li>
         <li>Skill claims (Helps, Helps but costs more, No measurable difference, Not enough data) will come from fixed rules in <a href="${REPO}/issues/1182">#1182</a>. Until then every skill shows "Not enough data".</li>
       </ul>
       <p>Raw run files: ${!r.release || r.release === 'dev'
