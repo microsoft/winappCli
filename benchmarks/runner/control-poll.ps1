@@ -96,9 +96,19 @@ function Get-AzSignInReport {
             $token.errorLines = @($out | Where-Object { $_ -match 'AADSTS|ERROR|expired|sign-in|Conditional' } | ForEach-Object { $_ -replace '\beyJ[\w-]+\.[\w-]+\.[\w-]+', '<redacted>' } | Select-Object -First 6)
         }
     } else { $token.errorLines = @('az is not installed') }
+    # Every scheduled Dev Box action (stop or hibernate) the service has for this box, as the keeper sees it.
+    $actions = $null
+    if ($token.ok) {
+        try {
+            Import-Module (Join-Path $repo 'benchmarks\runner\lib\DevBox.psm1') -Force
+            $d = $box.devBox
+            $identity = [pscustomobject]@{ name = $d.name; project = $d.project; endpoint = $d.endpoint; devCenter = $d.devCenter }
+            $actions = @(Get-DevBoxActions -Identity $identity | ForEach-Object { [ordered]@{ name = $_.name; type = $_.actionType; source = $_.sourceType; scheduled = $_.scheduledTime; runsAt = $_.effectiveTime } })
+        } catch { $actions = "could not read: $($_.Exception.Message -replace '\beyJ[\w-]+\.[\w-]+\.[\w-]+', '<redacted>')" }
+    }
     $keeperLog = Join-Path $BenchHome 'logs\keeper.log'
     [ordered]@{
-        box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); devCenterToken = $token; azFiles = @($files)
+        box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); devCenterToken = $token; azFiles = @($files); scheduledActions = $actions
         keeperLog = (Test-Path $keeperLog) ? @(Get-Content $keeperLog -Tail 60) : @()
     }
 }
