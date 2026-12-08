@@ -402,7 +402,7 @@ Describe 'Get-MachineDetails reads Azure Instance Metadata first' {
     }
     It 'matches the pinned runner profile, and never compares the CPU model' {
         $profile = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\runner-profile.json') | ConvertFrom-Json
-        $m = [pscustomobject]@{ arch = 'x64'; cores = 32; memoryGb = 127.9; region = 'eastus2'; vmSize = 'Standard_D32s_v5'; project = 'WinDevelopment'; image = 'windows-baseimage-prod'; imageVersion = '2026.1129.0'; osBuild = '26300.9974'; cpu = 'INTEL(R) XEON(R) PLATINUM 8573C' }
+        $m = [pscustomobject]@{ arch = 'x64'; cores = 32; memoryGb = 127.9; region = 'eastus2'; vmSize = 'Standard_D32s_v5'; project = 'WinDevelopment'; image = 'windows-baseimage-prod'; imageVersion = '2026.1129.0'; osBuild = '26300.9974'; hyperV = 'Enabled'; cpu = 'INTEL(R) XEON(R) PLATINUM 8573C' }
         $r = Compare-RunnerProfile -RunnerProfile $profile -Machine $m
         $r.matches | Should -BeTrue -Because ($r.mismatches -join ' ')
         $m.vmSize = 'Standard_D16s_v5'
