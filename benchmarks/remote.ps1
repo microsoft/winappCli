@@ -115,6 +115,8 @@ switch ($Action) {
             $Ref = (& git -C $PSScriptRoot rev-parse HEAD).Trim()
         }
         if ($Release -and $targets.Count -ne $Boxes) { throw "A release run needs all $Boxes boxes; only $($targets.Count) checked in ($($targets -join ', '))." }
+        # An older box would silently drop these and test the wrong CLI and plugins.
+        if ($Product -or $NoNoise) { Assert-BoxFeature $targets 'product-pin' }
         $ids = @{}
         foreach ($b in $targets) {
             if ($b -notmatch '^box-(\d+)$') { throw "Box '$b' isn't named box-N, so its shard can't be chosen." }

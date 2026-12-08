@@ -96,6 +96,13 @@ function Read-GenericCredential { }"
         $started | Should -Match '-NoNoise'
     }
 
+    It 'refuses -Product on a box whose control code predates it' {
+        $hbPath = Join-Path $Control 'boxes\box-1\heartbeat.json'
+        $old = Get-Content -Raw $hbPath | ConvertFrom-Json; $old.features = @($old.features | Where-Object { $_ -ne 'product-pin' }); $old | ConvertTo-Json | Set-Content $hbPath
+        Invoke-Remote @('start', '-Dev', '-Label', 'pilot', '-Product', 'v0.8.0', '-Ref', $FakeHead) | Should -Match 'too old for product-pin'
+        Invoke-Poll | Out-Null
+    }
+
     It 'answers each command once' {
         $before = (Get-Item (Join-Path $Control 'boxes\box-1\ack.json')).LastWriteTimeUtc
         Start-Sleep -Milliseconds 50
