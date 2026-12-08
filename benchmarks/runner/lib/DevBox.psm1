@@ -650,16 +650,26 @@ function Get-BenchDotnet {
     <#
       The benchmark's own .NET install (default C:\winapp-bench\dotnet): only the SDKs runner-profile.json pins, so
       agents' `dotnet new` and builds use the same SDK on every box no matter what the image ships (some boxes have
-      only 9.x and 11.x). Returns { root, exe, sdks[] }; sdks is empty when it isn't installed.
+      only 9.x and 11.x). Returns { root, exe, sdks[], runtimes[] } (runtimes: Microsoft.WindowsDesktop.App versions);
+      both are empty when it isn't installed.
     #>
     param([string]$StateDir = $script:DefaultStateDir)
     $root = Join-Path $StateDir 'dotnet'; $exe = Join-Path $root 'dotnet.exe'
-    $sdks = @()
+    $sdks = @(); $runtimes = @()
     if (Test-Path -LiteralPath $exe) {
         $env:DOTNET_MULTILEVEL_LOOKUP = '0'
         $sdks = @(& $exe --list-sdks 2>$null | ForEach-Object { if ($_ -match '^(\d+\.\d+\.\d+\S*)') { $Matches[1] } })
+        $runtimes = @(& $exe --list-runtimes 2>$null | ForEach-Object { if ($_ -match '^Microsoft\.WindowsDesktop\.App (\d+\.\d+\.\d+\S*)') { $Matches[1] } })
     }
-    return [pscustomobject]@{ root = $root; exe = $exe; sdks = $sdks }
+    return [pscustomobject]@{ root = $root; exe = $exe; sdks = $sdks; runtimes = $runtimes }
+}
+
+function Get-DotnetRuntimeMismatch {
+    # A sentence naming the pinned Windows desktop runtimes the benchmark's .NET lacks, or $null when it has them all.
+    param([string[]]$Have, [string[]]$Pins)
+    $missing = @($Pins | Where-Object { $_ -and $_ -notin @($Have) })
+    if (-not $missing) { return $null }
+    "The benchmark's .NET is missing the .NET desktop runtime $($missing -join ', ') that runner-profile.json pins (it has $(if (@($Have).Count) { @($Have) -join ', ' } else { 'none' })). Rerun setup-runner.ps1."
 }
 
 function Use-BenchDotnet {
@@ -673,4 +683,4 @@ function Use-BenchDotnet {
 }
 Export-ModuleMember -Function Get-RunnerProfile, Get-DevBoxIdentity, Get-DevBoxActions, Invoke-DevBoxKeep, Test-RunFitsSchedule,
     Test-AzSignedIn, Save-DevBoxIdentityCache, Get-CachedDevBoxIdentity, Get-MachineDetails, Compare-RunnerProfile, Get-ActiveRun,
-    ConvertTo-UtcDate, Format-Utc, Get-Prop, Get-ManagedPolicyLimits, Find-DevCenterEndpoint, Get-ImdsCompute, Test-SdkSatisfiesGlobalJson, Get-BenchDotnet, Use-BenchDotnet
+    ConvertTo-UtcDate, Format-Utc, Get-Prop, Get-ManagedPolicyLimits, Find-DevCenterEndpoint, Get-ImdsCompute, Test-SdkSatisfiesGlobalJson, Get-BenchDotnet, Get-DotnetRuntimeMismatch, Use-BenchDotnet
