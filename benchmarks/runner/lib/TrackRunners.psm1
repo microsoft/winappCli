@@ -64,18 +64,33 @@ function Invoke-AppsTrial {
         ($rel -split '[\\/]').Count -eq 2 -and $rel -notmatch '(^|[\\/])(app|runs|\.attempts)([\\/]|$)' -and (Test-Path (Join-Path $_.DirectoryName 'results.json'))
     } | Select-Object -First 1
     $trialPath = $file ? $file.FullName : $null
-    return [pscustomobject]@{ TrialPath = $trialPath; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut; App = (Get-AppsTrialApp -TrialPath $trialPath) }
+    return [pscustomobject]@{ TrialPath = $trialPath; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut; App = (Get-AppsTrialApp -TrialPath $trialPath); JudgeNanoAiu = (Get-AppsJudgeNanoAiu -TrialPath $trialPath) }
+}
+
+function Get-AppsResults([string]$TrialPath) {
+    # The apps harness's results.json next to the trial file, as a hashtable; $null when missing or unreadable.
+    if (-not $TrialPath) { return $null }
+    $results = Join-Path (Split-Path $TrialPath) 'results.json'
+    if (-not (Test-Path -LiteralPath $results)) { return $null }
+    try { $r = Get-Content -Raw -LiteralPath $results | ConvertFrom-Json -AsHashtable } catch { return $null }
+    return ($r -is [System.Collections.IDictionary]) ? $r : $null
+}
+
+function Get-AppsJudgeNanoAiu {
+    # Credits the judge used (judge_usage.nanoAiu in results.json); $null when there was no judge or it isn't recorded.
+    param([string]$TrialPath)
+    $r = Get-AppsResults $TrialPath
+    if (-not $r -or $r['judge_usage'] -isnot [System.Collections.IDictionary]) { return $null }
+    $v = $r['judge_usage']['nanoAiu']
+    return ($null -eq $v) ? $null : [long]$v
 }
 
 function Get-AppsTrialApp {
     # How the agent built the app (targetFramework, selfContained, packaged), from the results.json next to the trial file;
     # $null when it isn't recorded.
     param([string]$TrialPath)
-    if (-not $TrialPath) { return $null }
-    $results = Join-Path (Split-Path $TrialPath) 'results.json'
-    if (-not (Test-Path -LiteralPath $results)) { return $null }
-    try { $r = Get-Content -Raw -LiteralPath $results | ConvertFrom-Json -AsHashtable } catch { return $null }
-    if ($r -is [System.Collections.IDictionary] -and $r['app'] -is [System.Collections.IDictionary]) {
+    $r = Get-AppsResults $TrialPath
+    if ($r -and $r['app'] -is [System.Collections.IDictionary]) {
         $app = [ordered]@{}; foreach ($k in 'targetFramework', 'selfContained', 'packaged') { if ($r['app'].Contains($k)) { $app[$k] = $r['app'][$k] } }
         return $app
     }
@@ -101,4 +116,4 @@ function Invoke-TasksTrial {
     return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
 }
 
-Export-ModuleMember -Function ConvertTo-CommandLine, Invoke-LoggedCommand, Invoke-AppsTrial, Get-AppsTrialApp, Invoke-TasksTrial
+Export-ModuleMember -Function ConvertTo-CommandLine, Invoke-LoggedCommand, Invoke-AppsTrial, Get-AppsTrialApp, Get-AppsJudgeNanoAiu, Invoke-TasksTrial

@@ -520,8 +520,10 @@ foreach ($row in $mine) {
                 usage = @{ tokens = @{ input = 0; output = 0; cacheRead = 0 }; nanoAiu = $null; wallClockMs = 0 } }
         }
         $judgeHash = $row.track -eq 'app-builds' ? (Get-FileTreeHash -Path (Join-Path $apps 'common\validate-winui.prompt.md') -Root $repo) : $null
+        # The judge's credits, only for an apps trial that wrote its trial file (an interrupted trial has none).
+        $judgeAiu = ($result -and $result.TrialPath -and $result.PSObject.Properties['JudgeNanoAiu']) ? $result.JudgeNanoAiu : $null
         $v2 = ConvertTo-TrialV2 -Trial $v1 -Plan $plan -Row $row -Attempt $rs.attempts -RetryReasons @($rs.reasons) -Fingerprint $fingerprint -Machine $machine -Categories $categories `
-            -ScenarioVersion (Get-ScenarioVersion -RepoRoot $repo -Track $row.track -Scenario $row.scenario) -ModelReported $null -JudgePromptHash $judgeHash -JudgeNanoAiu $null
+            -ScenarioVersion (Get-ScenarioVersion -RepoRoot $repo -Track $row.track -Scenario $row.scenario) -ModelReported $null -JudgePromptHash $judgeHash -JudgeNanoAiu $judgeAiu
         $v2 | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $attemptDir 'trial.v2.json') -Encoding utf8NoBOM
 
         $decision = Get-RetryDecision -Outcome $v2.outcome -ErrorText ($v2.Contains('error') ? $v2.error : $null) -Attempt $rs.attempts -MaxRetries $retryPolicy.maxRetriesPerTrial
