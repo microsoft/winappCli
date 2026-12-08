@@ -19,10 +19,12 @@
     pwsh benchmarks\remote.ps1 validate -Box box-4 -Suite apps -Label g5 -Only installer-good,g5-name-only
 .EXAMPLE
     pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1-sonnet -Task find-api-secret-store -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 200
+.EXAMPLE
+    pwsh benchmarks\remote.ps1 export -Box box-1 -Dev -Label pilot -Shard 1   # a run shard's result files (attempts too) to reports\
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks', 'signin', 'diag')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks', 'signin', 'diag', 'export')][string]$Action,
     [string]$Release,
     [switch]$Dev,
     [string]$Label,
@@ -33,6 +35,8 @@ param(
     [string[]]$Scenario, [string[]]$Model, [string[]]$Setup, [string[]]$Track, [int]$Trials,
     # start, dev runs only: the published winapp tag to test (run.ps1 -Product), and skip the noise runs (run.ps1 -NoNoise).
     [string]$Product, [switch]$NoNoise,
+    # export: which shard of the run on -Box to export (default 1).
+    [int]$Shard = 1,
     [int]$Boxes = 4,
     # validate: which checker validation to run on each -Box, without an agent or credits. The report lands in
     # <control folder>\reports\<box>-validate-<label>.md.
@@ -169,6 +173,23 @@ switch ($Action) {
         # boxes\<box>\diag.json. Safe while a run is going.
         Assert-BoxFeature $targets 'diag'
         $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'diag' @{} }; Wait-Acks $ids
+    }
+    'export' {
+        # A run shard's result files, including each attempt's results.json, zipped on the box into reports\. No agent
+        # transcripts. Reads only; refused while the box is busy.
+        if (@($Box).Count -ne 1) { throw 'Pass exactly one -Box: export reads one box''s run folder.' }
+        if ($Release) {
+            if ($Release -notmatch '^v\d+\.\d+\.\d+$') { throw "-Release must be a release tag like v0.8.0, not '$Release'." }
+            $runId = $Release
+        }
+        elseif ($Dev -and $Label) {
+            if ($Label -notmatch '^[a-z0-9][a-z0-9-]*$') { throw '-Label must be lowercase letters, digits and hyphens, like smoke-1.' }
+            $runId = "dev-$Label"
+        }
+        else { throw 'Pass -Release <tag>, or -Dev -Label <name>.' }
+        if ($Shard -lt 1) { throw '-Shard must be 1 or more.' }
+        Assert-BoxFeature $targets 'export'
+        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'export' ([ordered]@{ runId = $runId; shard = $Shard }) }; Wait-Acks $ids
     }
     'status' {
         foreach ($b in $targets) {
