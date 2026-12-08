@@ -163,7 +163,7 @@ Practically, this means the machine will:
 winapp init --use-defaults
 ```
 
-If you would rather manage the setting yourself, enable it once through **Developer Mode** in **Settings > System > Advanced > For developers** (Windows 11 25H2 and later) or **Settings > System > For developers** (earlier versions), and the CLI will detect it and move on.
+If you would rather manage the setting yourself, enable it once through **Developer Mode** in **Settings > System > Advanced > For developers** (Windows 11 25H2 and later), or run `start ms-settings:developers` to open that page on any version, and the CLI will detect it and move on.
 
 ### Turning it off
 

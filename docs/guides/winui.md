@@ -17,7 +17,7 @@ WinUI project templates already include a `Package.appxmanifest`, so you don't n
   winget install Microsoft.winappcli --source winget
   ```
 
-- [Developer Mode](https://learn.microsoft.com/windows/advanced-settings/developer-mode), which Windows requires to register the app from your build output. Turn it on in **Settings > System > Advanced > For developers** on Windows 11 25H2 and later, or **Settings > System > For developers** on earlier versions. Or run `start ms-settings:developers`, which opens the right page on any version. For what this changes on your machine, see [Security](../security.md#developer-mode).
+- [Developer Mode](https://learn.microsoft.com/windows/advanced-settings/developer-mode), which Windows requires to register the app from your build output. Turn it on in **Settings > System > Advanced > For developers** on Windows 11 25H2 and later. On any version, `start ms-settings:developers` opens the right page. For what this changes on your machine, see [Security](../security.md#developer-mode).
 
 ## Create a WinUI app
 
