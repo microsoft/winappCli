@@ -141,15 +141,18 @@ summary. Replace the secret in the `plugin-catalogs` environment, then rerun the
 The OpenAI plugin directory doesn't pin a tag. A maintainer uploads each plugin as a ZIP in the
 [OpenAI Platform plugin portal](https://platform.openai.com/plugins), following
 [Upload and submit your plugin](https://developers.openai.com/plugins/deploy/submission). Build the
-ZIPs from the release tag, so each plugin folder sits at the root of its ZIP:
+ZIPs from the release tag, so each plugin's `plugin.json` and `skills/` folder sit at the root of
+its ZIP:
 
 ```powershell
-git archive --format=zip -o winappcli.zip v0.8.1:plugins/winapp
-git archive --format=zip -o winui.zip v0.8.1:plugins/winui
+git -c core.autocrlf=false archive --format=zip -o winappcli.zip v0.8.1:plugins/winapp
+git -c core.autocrlf=false archive --format=zip -o winui.zip v0.8.1:plugins/winui/agent-plugin
 ```
 
-The portal reads the listing (description, links and icons) from each plugin's
-`.codex-plugin/plugin.json`. Changing that listing or the skills needs a new ZIP upload.
+The portal reads each listing from that root `plugin.json`: the name, version and keywords (at most
+25), and the description, links and icons under `extensions.com.openai`. Keep that
+`extensions.com.openai.interface` in sync with the plugin's `.codex-plugin/plugin.json`. Changing
+the listing or the skills needs a new ZIP upload.
 
 ---
 
