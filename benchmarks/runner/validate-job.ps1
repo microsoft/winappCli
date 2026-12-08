@@ -155,12 +155,15 @@ while ((Test-Path (Join-Path $ReportDir "$name.md")) -and -not ((Get-Content -Ra
 }
 Set-Content (Join-Path $ReportDir "$name.md") $report.ToString() -Encoding utf8NoBOM
 # Full per-case records travel with the report, so the results can be checked without opening the box. The agent's
-# session events (events.jsonl) come too, for investigating a result; the control folder is private and these zips are
-# never published. run.ps1 already scrubs the Copilot token from each trial's files; anything still shaped like a GitHub
-# token is redacted again here before it leaves the box.
+# session events (events.jsonl) come too, for investigating a result, and so does each app fixture's results.json,
+# validation-run.log and launch-output.txt, to explain a wrong checker result. Built apps and packages (anything under
+# app\, bin\, obj\ or node_modules\) stay on the box to keep the zip small. The control folder is private and these zips
+# are never published. run.ps1 already scrubs the Copilot token from each trial's files; anything still shaped like a
+# GitHub token is redacted again here before it leaves the box.
 foreach ($r in $results) {
     if (-not $r.out -or -not (Test-Path $r.out)) { continue }
-    $files = @(Get-ChildItem $r.out -Recurse -File -Include 'runs.jsonl', 'check.json', 'events.jsonl', 'validation-report.md', 'validation-report.json' -ErrorAction SilentlyContinue)
+    $files = @(Get-ChildItem $r.out -Recurse -File -Include 'runs.jsonl', 'check.json', 'events.jsonl', 'validation-report.md', 'validation-report.json', 'results.json', 'validation-run.log', 'launch-output.txt' -ErrorAction SilentlyContinue |
+        Where-Object { -not (@([System.IO.Path]::GetRelativePath($r.out, $_.FullName) -split '[\\/]' | Select-Object -SkipLast 1) | Where-Object { $_ -in 'app', 'bin', 'obj', 'node_modules' }) })
     if (-not $files) { continue }
     $stage = Join-Path $RunDir "stage-$($r.run)"
     Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
