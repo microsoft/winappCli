@@ -28,6 +28,9 @@ To change a WinUI 3 app's text or properties live without editing its source, us
 DevTools attached, `winapp ui inspect` prints a one-line tip to stderr saying so (not with `--json`
 or `--quiet`). `inspect` and `search` leave DevTools' in-app toolbar out of their results unless you
 search for one of its exact AutomationIds; to automate it, see [Drive the toolbar with `winapp ui`](guides/devtools.md#drive-the-toolbar-with-winapp-ui).
+Other UI Automation tools, such as Accessibility Insights, Narrator, FlaUI, Appium and WinAppDriver,
+do see the toolbar. For your own UI tests, run the app with `winapp run . --devtools off`; see
+[DevTools in other UI Automation tools](guides/devtools.md#devtools-in-other-ui-automation-tools).
 
 ```bash
 # Connect to any app and see its UI tree

@@ -388,7 +388,7 @@ static bool FocusToolbarFirstAction()
 {
     ShowARow(true);
     winrt::com_ptr<IInspectable> pick;
-    pick.attach(DevToolsSelFindName(g_protoRoot, L"DevToolsProtoPick"));
+    pick.attach(DevToolsSelFindName(g_protoRoot, L"DevToolsToolbarPick"));
     winrt::com_ptr<IInspectable> ui;
     HRESULT hr = pick ? pick->QueryInterface(DevToolsIid<DevToolsX::IUIElement>(), ui.put_void()) : E_POINTER;
     bool focused = false;
@@ -596,7 +596,7 @@ static bool g_syncingCommentToggle = false;
 static void ProtoSetPinned(bool on)
 {
     g_pinned = on;
-    ProtoSetToggle(L"DevToolsProtoPin", L"", L"", on);
+    ProtoSetToggle(L"DevToolsMenuKeepToolbarOpen", L"", L"", on);
 }
 
 // Pinning also opens the bar now; unpinning leaves it open until the next PointerExited (the pointer is on the
@@ -721,7 +721,7 @@ static void SetToolbarMenuTheme(int requestedTheme)
     const winrt::Windows::UI::Color border = dark
         ? winrt::Windows::UI::Color{ 0x33, 0x00, 0x00, 0x00 } : winrt::Windows::UI::Color{ 0x0F, 0x00, 0x00, 0x00 };
     try {
-        for (const wchar_t* name : { L"DevToolsCommentsMenu", L"DevToolsMoreMenu" }) {
+        for (const wchar_t* name : { L"DevToolsCommentsMenu", L"DevToolsMenu" }) {
             if (auto menu = ToolbarPart(name).try_as<DevToolsXC::MenuFlyout>()) {
                 DevToolsX::Style style{ winrt::xaml_typename<DevToolsXC::MenuFlyoutPresenter>() };
                 style.Setters().Append(DevToolsX::Setter{ DevToolsX::FrameworkElement::RequestedThemeProperty(),
@@ -797,11 +797,11 @@ static void PrepareToolbarMenu(const wchar_t* name, const wchar_t* anchor)
     // Read High Contrast live: the palette caches it at startup, and a contrast theme can be turned on mid-run.
     SetToolbarMenuTheme(DevToolsHighContrastOn() ? DevToolsTheme::kDefault : static_cast<int>(anchorElement.ActualTheme()));
     if (wcscmp(name, L"DevToolsCommentsMenu") == 0) {
-        ToolbarPart(L"DevToolsShowAllComments").as<DevToolsXC::MenuFlyoutItem>()
+        ToolbarPart(L"DevToolsCommentsMenuOpenList").as<DevToolsXC::MenuFlyoutItem>()
             .Text(L"Open comments list (" + std::to_wstring(CommentCount()) + L")");
-        ProtoSetToggle(L"DevToolsToggleMarkers", L"", L"", CommentsShown());
+        ProtoSetToggle(L"DevToolsCommentsMenuShowMarkers", L"", L"", CommentsShown());
     } else {
-        ProtoSetToggle(L"DevToolsProtoPin", L"", L"", g_pinned);
+        ProtoSetToggle(L"DevToolsMenuKeepToolbarOpen", L"", L"", g_pinned);
         SetStartModeUi(DefaultMode());
     }
     g_toolbarMenu = name;
@@ -884,15 +884,15 @@ static std::string DefaultMode()
 // headless. Show toolbar is hidden while DevTools is off and keeps its last state for when it's turned back on.
 static void SetStartModeUi(const std::string& mode)
 {
-    ProtoSetToggle(L"DevToolsStartEnabled", L"", L"", mode != "off");
-    if (mode != "off") ProtoSetToggle(L"DevToolsStartShown", L"", L"", mode == "on");
-    ProtoSetPartVisible(L"DevToolsStartShown", mode != "off");
+    ProtoSetToggle(L"DevToolsMenuStartByDefault", L"", L"", mode != "off");
+    if (mode != "off") ProtoSetToggle(L"DevToolsMenuShowToolbar", L"", L"", mode == "on");
+    ProtoSetPartVisible(L"DevToolsMenuShowToolbar", mode != "off");
 }
 
 static bool StartShownChecked()
 {
     try {
-        if (auto item = ToolbarPart(L"DevToolsStartShown").try_as<DevToolsXC::ToggleMenuFlyoutItem>()) return item.IsChecked();
+        if (auto item = ToolbarPart(L"DevToolsMenuShowToolbar").try_as<DevToolsXC::ToggleMenuFlyoutItem>()) return item.IsChecked();
     } catch (const winrt::hresult_error&) {}
     return true;
 }
@@ -1268,9 +1268,9 @@ static void WirePrototype(IInspectable* canvas)
             reinterpret_cast<IUnknown*>(fe)->Release();
         }
     }
-    for (const wchar_t* name : { L"DevToolsCommentsMenu", L"DevToolsShowAllComments", L"DevToolsToggleMarkers",
-            L"DevToolsMoreMenu", L"DevToolsHideToolbar", L"DevToolsProtoPin", L"DevToolsStartEnabled",
-            L"DevToolsStartShown" }) {
+    for (const wchar_t* name : { L"DevToolsCommentsMenu", L"DevToolsCommentsMenuOpenList", L"DevToolsCommentsMenuShowMarkers",
+            L"DevToolsMenu", L"DevToolsMenuHideToolbar", L"DevToolsMenuKeepToolbarOpen", L"DevToolsMenuStartByDefault",
+            L"DevToolsMenuShowToolbar" }) {
         auto part = ToolbarPart(name);
         if (part) g_toolbarMenuParts.emplace_back(name, part);
         else DevToolsOverlayLog(L"overlay.toolbar missing menu part %s", name);
@@ -1333,7 +1333,7 @@ static void WirePrototype(IInspectable* canvas)
                 split.IsCheckedChanged([cb](DevToolsXC::ToggleSplitButton const& sender, auto&&) {
                     if (g_syncingCommentToggle) return;
                     cb(winrt::get_abi(sender), nullptr);
-                    ProtoSetToggle(L"DevToolsProtoComments", L"", L"", g_pickCatcher && CommentModeOn());
+                    ProtoSetToggle(L"DevToolsToolbarComments", L"", L"", g_pickCatcher && CommentModeOn());
                 });
             } else if (auto item = part.try_as<DevToolsXC::MenuFlyoutItem>()) {
                 item.Click([cb](auto const& sender, auto const& args) { cb(winrt::get_abi(sender), winrt::get_abi(args)); });
@@ -1409,20 +1409,20 @@ static void WirePrototype(IInspectable* canvas)
             }
             handle->Release();
         }
-        wireNamedClick(L"DevToolsProtoPick", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);
-        wireNamedClick(L"DevToolsProtoComments", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);
-        wireNamedClick(L"DevToolsShowAllComments", g_protoSink[16], &OnShowAllCommentsClick);
-        wireNamedClick(L"DevToolsToggleMarkers", g_protoSink[17], &OnToggleMarkersClick);
-        WireToolbarMenu(L"DevToolsCommentsMenu", L"DevToolsProtoComments");
-        wireNamedClick(L"DevToolsHideToolbar", g_protoSink[19], &OnHideToolbarClick);
-        wireNamedClick(L"DevToolsStartEnabled", g_protoSink[20], &OnStartEnabledClick);
-        wireNamedClick(L"DevToolsStartShown", g_protoSink[21], &OnStartShownClick);
-        WireToolbarMenu(L"DevToolsMoreMenu", L"DevToolsProtoMore");
-        wireNamedClick(L"DevToolsProtoInspect", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);
-        wireNamedClick(L"DevToolsProtoLayout", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);
-        wireNamedClick(L"DevToolsProtoTheme", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);
-        wireNamedClick(L"DevToolsProtoPin", g_protoSink[7], &OnPinClick);
-        wireNamedClick(L"DevToolsProtoHighlight", g_protoSink[10], &ThenReturnFocus<&OnHighlightUpdatesClick>);
+        wireNamedClick(L"DevToolsToolbarPick", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);
+        wireNamedClick(L"DevToolsToolbarComments", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);
+        wireNamedClick(L"DevToolsCommentsMenuOpenList", g_protoSink[16], &OnShowAllCommentsClick);
+        wireNamedClick(L"DevToolsCommentsMenuShowMarkers", g_protoSink[17], &OnToggleMarkersClick);
+        WireToolbarMenu(L"DevToolsCommentsMenu", L"DevToolsToolbarComments");
+        wireNamedClick(L"DevToolsMenuHideToolbar", g_protoSink[19], &OnHideToolbarClick);
+        wireNamedClick(L"DevToolsMenuStartByDefault", g_protoSink[20], &OnStartEnabledClick);
+        wireNamedClick(L"DevToolsMenuShowToolbar", g_protoSink[21], &OnStartShownClick);
+        WireToolbarMenu(L"DevToolsMenu", L"DevToolsToolbarMore");
+        wireNamedClick(L"DevToolsToolbarOpenWindow", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);
+        wireNamedClick(L"DevToolsToolbarLayout", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);
+        wireNamedClick(L"DevToolsToolbarTheme", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);
+        wireNamedClick(L"DevToolsMenuKeepToolbarOpen", g_protoSink[7], &OnPinClick);
+        wireNamedClick(L"DevToolsToolbarHighlightUpdates", g_protoSink[10], &ThenReturnFocus<&OnHighlightUpdatesClick>);
         items->Release();
     }
     try {
