@@ -43,6 +43,8 @@ function Get-LeftoverWork {
     # validation job or a Windows Sandbox. A job's wrapper can end while its run.ps1 keeps going, and two runs on one box
     # would share the Sandbox and the CPU. Names only; returns an empty list when the box is free.
     $found = [System.Collections.Generic.List[string]]::new()
+    # Tests set WINAPP_BENCH_TEST_ISOLATED so the real machine's processes and Sandboxes are never counted (or stopped).
+    if ($env:WINAPP_BENCH_TEST_ISOLATED) { if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $found.Add($env:WINAPP_BENCH_FAKE_LEFTOVER) }; return , $found.ToArray() }
     $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
         if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) { $found.Add("$($Matches[0]) (pid $($p.ProcessId))") }
@@ -61,6 +63,7 @@ function Stop-BenchWork {
     # it ended. Tests replace the actual stopping through WINAPP_BENCH_FAKE_LEFTOVER (nothing real to stop).
     $ended = [System.Collections.Generic.List[string]]::new()
     if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $ended.Add($env:WINAPP_BENCH_FAKE_LEFTOVER); Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER; return , $ended.ToArray() }
+    if ($env:WINAPP_BENCH_TEST_ISOLATED) { return , $ended.ToArray() }
     $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
     foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
         if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) {
@@ -110,6 +113,7 @@ function Get-BoxDiagnostics {
             termService = "$((Get-Service TermService -ErrorAction Stop).Status)"
             listening3389 = [bool]@(Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue).Count
             fDenyTSConnections = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop).fDenyTSConnections } }
+        winappProducts = & $try { @(Get-ChildItem (Join-Path $BenchHome 'product') -Directory -ErrorAction Stop | ForEach-Object { $exe = Join-Path $_.FullName 'winapp.exe'; [ordered]@{ folder = $_.Name; winappExe = Test-Path $exe; version = (Test-Path $exe) ? (Get-Item $exe).VersionInfo.ProductVersion : $null } }) }
         session = & $try { [ordered]@{
             thisSessionId = (Get-Process -Id $PID).SessionId
             consoleSessionId = [WinappBench.Wts]::WTSGetActiveConsoleSessionId()
@@ -196,6 +200,10 @@ function Join-CommandLine([string[]]$Arguments) {
     ($Arguments | ForEach-Object { ($_ -match '[\s"]' -or $_ -eq '') ? ('"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"') : $_ }) -join ' '
 }
 
+# Job windows are visible on a box, where a person may watch them. Tests (and any machine that isn't a benchmark box)
+# set WINAPP_BENCH_HIDE_WINDOWS or WINAPP_BENCH_TEST_ISOLATED, so no window opens and takes the focus.
+$jobWindow = ($env:WINAPP_BENCH_HIDE_WINDOWS -or $env:WINAPP_BENCH_TEST_ISOLATED) ? 'Hidden' : 'Normal'
+
 function Sync-Ref($Id, $CmdArgs) {
     # Every box runs the same harness commit, the one remote.ps1 was started from.
     $at = (& git -C $repo rev-parse HEAD 2>$null)
@@ -246,7 +254,7 @@ switch ($cmd.action) {
         foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $runArgs += @("-$k", ($v -join ',')) } }
         if ($a.PSObject.Properties['trials'] -and $a.trials) { $runArgs += @('-Trials', "$($a.trials)") }
         # A visible window in this desktop session: trials launch apps here, and a person on the box can watch.
-        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $runArgs) -WorkingDirectory $repo -PassThru
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $runArgs) -WorkingDirectory $repo -WindowStyle $jobWindow -PassThru
         Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
     }
     # 'tasks' runs agents (headroom calibration); validate-job.ps1 refuses it unless tasks, setups, models, trials and a
@@ -275,7 +283,7 @@ switch ($cmd.action) {
         foreach ($k in 'Variant', 'Winapp', 'Repeat', 'DelaySeconds', 'Iterations', 'MaxCredits') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $jobArgs += @("-$k", "$v") } }
         New-Item -ItemType Directory -Force $runDir | Out-Null
         # A visible window in this desktop session: validation launches apps and Windows Sandbox here.
-        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -PassThru
+        $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -WindowStyle $jobWindow -PassThru
         [ordered]@{ runId = "validate-$label"; shard = 'validate'; runDir = $runDir; pid = $p.Id } | ConvertTo-Json | Set-Content (Join-Path $BenchHome 'active-run.json') -Encoding utf8NoBOM
         Send-Ack $cmd.id $true "Started validation $label (pid $($p.Id)); the report goes to reports\$($box.box)-validate-$label.md"
     }
