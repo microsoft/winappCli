@@ -451,12 +451,22 @@ function usageByArm(trials, arms, field, nameKey) {
 // A skill that loads in fewer than half of its target runs gets no value claim.
 export const ACTIVATION_MIN_RATE = 0.5;
 
+// A skill is labeled only when it has at least this many scenarios that survived calibration; every other skill shows
+// "Not measured yet" (decided Dec 8, 2026: the first release labels only skills that reach 10 kept scenarios).
+export const MIN_SCENARIOS_FOR_CLAIM = 10;
+
 // Skill activation in the skills setup: for each scenario that names a target skill (the trial's
 // `targetSkill`, or else the scenario's entry in target-skills.json), how many runs loaded it.
 // Harness errors are left out. tasks always records skills, so a tasks file without `skills`
 // means none loaded; an apps file without it was not recorded and is left out.
 export function skillActivation(trials, targets = {}) {
   const rows = new Map();
+  // Every scenario that targets the skill, in any setup: a skill's claim needs MIN_SCENARIOS_FOR_CLAIM of them.
+  const scenariosBySkill = new Map();
+  for (const t of trials) {
+    const sk = t.targetSkill ?? targets[t.scenario];
+    if (sk) (scenariosBySkill.get(sk) ?? scenariosBySkill.set(sk, new Set()).get(sk)).add(t.scenario);
+  }
   for (const t of trials) {
     const skill = t.targetSkill ?? targets[t.scenario];
     if (!skill || t.arm !== SKILLS_ARM || t.outcome === 'harness-error') continue;
@@ -476,9 +486,14 @@ export function skillActivation(trials, targets = {}) {
     s.loaded += r.loaded;
     bySkill.set(r.skill, s);
   }
-  const perSkill = [...bySkill.values()].map((s) => ({ ...s, activationFailed: s.runs > 0 && s.loaded / s.runs < ACTIVATION_MIN_RATE }))
+  const perSkill = [...bySkill.values()].map((s) => {
+    const scenarioCount = scenariosBySkill.get(s.skill)?.size ?? s.scenarios.length;
+    return { ...s, scenarioCount, notMeasuredYet: scenarioCount < MIN_SCENARIOS_FOR_CLAIM, activationFailed: s.runs > 0 && s.loaded / s.runs < ACTIVATION_MIN_RATE };
+  })
     .sort((a, b) => a.skill.localeCompare(b.skill));
-  return { arm: SKILLS_ARM, perScenario, perSkill };
+  // Scenarios per target skill across every setup, including skills with no skills-setup runs yet.
+  const scenarioCounts = Object.fromEntries([...scenariosBySkill].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, v.size]));
+  return { arm: SKILLS_ARM, perScenario, perSkill, scenarioCounts };
 }
 
 function diffMetrics(a, b) {

@@ -56,7 +56,7 @@ function Write-KeeperAlert {
 }
 
 function Invoke-Keeper {
-    param([string]$StateDir = 'C:\winapp-bench', [int]$WindowHours = 26, [scriptblock]$Invoker, [datetime]$Now = [datetime]::UtcNow)
+    param([string]$StateDir = 'C:\winapp-bench', [int]$WindowHours = 26, [scriptblock]$Invoker, [datetime]$Now = [datetime]::UtcNow, [int]$AzRetrySeconds = 60)
     $run = Get-ActiveRun -StateDir $StateDir
     if (-not $run -or $run.stopped) { return [pscustomobject]@{ status = 'idle'; results = @() } }
 
@@ -75,11 +75,12 @@ function Invoke-Keeper {
     }
     $boxId = Get-Prop $box 'box'
 
-    if (-not (Test-AzSignedIn -Invoker $Invoker)) {
+    $azError = $null
+    if (-not (Test-AzSignedIn -Invoker $Invoker -RetrySeconds $AzRetrySeconds -ErrorText ([ref]$azError))) {
         $alert = Write-KeeperAlert -StateDir $StateDir -Run $run -Box $boxId -Now $Now `
-            -Problem 'Azure CLI is no longer signed in, so tonight''s Dev Box stop cannot be skipped and the box may stop mid-run.' `
+            -Problem "Azure CLI couldn't get a Dev Center token twice, a minute apart, so tonight's Dev Box stop may not be skipped and the box may stop mid-run. Azure CLI said: $azError" `
             -NextStep 'Sign in again: open Remote Desktop to this box and run az login.'
-        Write-KeeperLog -StateDir $StateDir -Message 'az is not signed in' -Now $Now
+        Write-KeeperLog -StateDir $StateDir -Message "az is not signed in: $azError" -Now $Now
         return [pscustomobject]@{ status = 'signed-out'; results = @(); alert = $alert }
     }
 

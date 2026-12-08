@@ -406,11 +406,19 @@ function Test-RunFitsSchedule {
 
 function Test-AzSignedIn {
     # Asks for a Dev Center token, which fails when the sign-in expired (az account show would still succeed).
-    param([scriptblock]$Invoker)
-    try {
-        $null = Invoke-AzJson -Invoker $Invoker -AzArgs @('account', 'get-access-token', '--resource', $script:DevCenterResource, '--query', 'expiresOn')
-        return $true
-    } catch { return $false }
+    # -RetrySeconds tries once more after a pause, so one failed request (for example while Azure CLI is being upgraded)
+    # isn't taken for an expired sign-in. -ErrorText receives az's last error, with anything token-shaped removed.
+    param([scriptblock]$Invoker, [int]$RetrySeconds = 0, [ref]$ErrorText)
+    foreach ($attempt in 1, 2) {
+        try {
+            $null = Invoke-AzJson -Invoker $Invoker -AzArgs @('account', 'get-access-token', '--resource', $script:DevCenterResource, '--query', 'expiresOn')
+            if ($ErrorText) { $ErrorText.Value = $null }
+            return $true
+        } catch {
+            if ($ErrorText) { $ErrorText.Value = ("$($_.Exception.Message)" -replace '\beyJ[\w-]+\.[\w-]+\.[\w-]+', '<redacted>' -replace '\s+', ' ').Trim() }
+            if ($attempt -eq 1 -and $RetrySeconds -gt 0) { Start-Sleep -Seconds $RetrySeconds } else { return $false }
+        }
+    }
 }
 
 function Save-DevBoxIdentityCache {
