@@ -80,7 +80,7 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag', 'product-pin')
 
 function Get-BoxDiagnostics {
     # Read-only facts for "why did a box go quiet": boot time, pending restart, recent updates and installs, shutdown
@@ -270,6 +270,10 @@ switch ($cmd.action) {
         $runArgs += @('-Shard', $a.shard)
         foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { $v = $a.PSObject.Properties[$k.ToLower()]?.Value; if ($v) { $runArgs += @("-$k", ($v -join ',')) } }
         if ($a.PSObject.Properties['trials'] -and $a.trials) { $runArgs += @('-Trials', "$($a.trials)") }
+        if (-not ($a.PSObject.Properties['release'] -and $a.release)) {
+            if ($a.PSObject.Properties['product'] -and $a.product) { $runArgs += @('-Product', "$($a.product)") }
+            if ($a.PSObject.Properties['nonoise'] -and $a.nonoise) { $runArgs += '-NoNoise' }
+        }
         # A visible window in this desktop session: trials launch apps here, and a person on the box can watch.
         $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $runArgs) -WorkingDirectory $repo -WindowStyle $jobWindow -PassThru
         Send-Ack $cmd.id $true "Started run.ps1 (pid $($p.Id)) with: $($runArgs[4..($runArgs.Count - 1)] -join ' ')"
