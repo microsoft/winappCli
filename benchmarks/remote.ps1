@@ -20,7 +20,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('start', 'status', 'stop', 'collect', 'validate', 'tasks', 'signin')][string]$Action,
     [string]$Release,
     [switch]$Dev,
     [string]$Label,
@@ -148,6 +148,12 @@ switch ($Action) {
         $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'tasks' $a }; Wait-Acks $ids
     }
     'stop' { $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'stop' @{} }; Wait-Acks $ids }
+    'signin' {
+        # Read-only: whether each box's Azure CLI sign-in still works (for skipping the nightly stop), with details in
+        # boxes\<box>\signin.json. Safe while a run is going.
+        Assert-BoxFeature $targets 'signin-check'
+        $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'signin' @{} }; Wait-Acks $ids
+    }
     'status' {
         foreach ($b in $targets) {
             $hb = Read-Json (Join-Path $ControlDir "boxes\$b\heartbeat.json")

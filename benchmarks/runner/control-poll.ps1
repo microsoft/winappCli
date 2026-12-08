@@ -77,7 +77,31 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check')
+
+function Get-AzSignInReport {
+    # Why the keeper can't skip the nightly stop, without touching the desktop or printing a token: whether az can still get
+    # a Dev Center token (and the Microsoft sign-in error code when it can't), when the box last signed in to az, and the
+    # keeper's recent log, which lists each scheduled stop it skipped.
+    $azDir = Join-Path $env:USERPROFILE '.azure'
+    $files = foreach ($n in 'azureProfile.json', 'msal_token_cache.bin', 'msal_token_cache.json') {
+        $f = Join-Path $azDir $n; if (Test-Path $f) { [ordered]@{ file = $n; lastWrite = (Get-Item $f).LastWriteTimeUtc.ToString('o') } }
+    }
+    $token = [ordered]@{ ok = $false; expiresOn = $null; errorCodes = @(); errorLines = @() }
+    if (Get-Command az -ErrorAction SilentlyContinue) {
+        $out = @(& az account get-access-token --resource 'https://devcenter.azure.com' --query expiresOn -o tsv 2>&1 | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -eq 0) { $token.ok = $true; $token.expiresOn = ($out | Select-Object -Last 1) }
+        else {
+            $token.errorCodes = @($out | Select-String -Pattern 'AADSTS\d+' -AllMatches | ForEach-Object { $_.Matches.Value } | Select-Object -Unique)
+            $token.errorLines = @($out | Where-Object { $_ -match 'AADSTS|ERROR|expired|sign-in|Conditional' } | ForEach-Object { $_ -replace '\beyJ[\w-]+\.[\w-]+\.[\w-]+', '<redacted>' } | Select-Object -First 6)
+        }
+    } else { $token.errorLines = @('az is not installed') }
+    $keeperLog = Join-Path $BenchHome 'logs\keeper.log'
+    [ordered]@{
+        box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); devCenterToken = $token; azFiles = @($files)
+        keeperLog = (Test-Path $keeperLog) ? @(Get-Content $keeperLog -Tail 60) : @()
+    }
+}
 
 function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
     [ordered]@{ id = $Id; at = (Get-Date).ToUniversalTime().ToString('o'); ok = $Ok; message = $Message } | ConvertTo-Json | Set-Content (Join-Path $dir 'ack.json') -Encoding utf8NoBOM
@@ -136,6 +160,13 @@ function Sync-Ref($Id, $CmdArgs) {
 
 switch ($cmd.action) {
     'status' { Send-Ack $cmd.id $true 'Status refreshed.' }
+    'signin' {
+        # Read-only and desktop-free, so it is safe while a run is going.
+        $report = Get-AzSignInReport
+        $report | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir 'signin.json') -Encoding utf8NoBOM
+        $t = $report.devCenterToken
+        Send-Ack $cmd.id $true ($t.ok ? "Azure CLI signed in (token until $($t.expiresOn))." : "Azure CLI can't get a token: $(($t.errorCodes + $t.errorLines | Select-Object -First 2) -join ' ')")
+    }
     'stop' {
         if ((-not $active -or -not $active.Running) -and -not $leftover.Count) { Send-Ack $cmd.id $true 'No run is going.'; break }
         if ($active -and "$($active.Info.runId)" -notlike 'validate-*' -and $active.Running) {

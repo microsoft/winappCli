@@ -158,7 +158,7 @@ What makes these wrong: real trials of the skill scenarios haven't run on the bo
 
 Dev Boxes in this pool stop (or hibernate) every night on a schedule, shown on the box's tile in the developer portal, for example "Hibernates at 1:00 AM tomorrow". Keeping Windows awake (for example with PowerToys Awake) does not prevent it, because the Dev Box service stops the whole machine. While a run is going, each box skips its own scheduled stop automatically (the `WinappBench-Keeper` task, every 15 minutes, using your Azure sign-in), and `run.ps1` refuses to start a run when it can't skip the next one.
 
-If the keeper can't skip it (for example your Azure sign-in expired), `remote.ps1 status` shows an alert. Then either sign in again on the box (`az login`) or skip it by hand:
+If the keeper can't skip it (for example your Azure sign-in expired), `remote.ps1 status` shows an alert. `remote.ps1 signin -Box box-N` (safe during a run) shows why: the Azure sign-in error code and the stops the keeper skipped, in `boxes\box-N\signin.json`. Then either sign in again on the box (`az login`) or skip it by hand:
 
 - In the developer portal, open the box's menu and choose to skip or delay the scheduled stop.
 - Or, on any machine signed in to Azure CLI: `az devcenter dev dev-box skip-action --dev-center <dev center> --project WinDevelopment --name winappcli-benchmark-1 --user-id me --action-name schedule-default`

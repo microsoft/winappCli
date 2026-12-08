@@ -42,6 +42,22 @@ function Read-GenericCredential { }"
         Get-Content -Raw $hb | Should -Not -Match 'gho_stand_in_secret'
         Remove-Item (Join-Path $lib 'TaskBench.psm1')
     }
+
+    It 'reports why the Azure CLI sign-in fails, with the error code and the keeper''s log, never a token' {
+        $bin = Join-Path $TestDrive 'fake-az'; New-Item -ItemType Directory -Force $bin | Out-Null
+        Set-Content (Join-Path $bin 'az.cmd') "@echo ERROR: AADSTS70043: The refresh token has expired due to sign-in frequency checks by conditional access. eyJhbGciOi.eyJzdWIiOi.c2lnbmF0dXJl 1>&2`r`n@exit /b 1"
+        New-Item -ItemType Directory -Force (Join-Path $BoxHome 'logs') | Out-Null
+        Set-Content (Join-Path $BoxHome 'logs\keeper.log') '2026-12-08T01:00:00Z schedule-default at 2026-12-09T00:00:00Z: skipped via az skip-action'
+        Invoke-Poll | Out-Null
+        Invoke-Remote @('signin', '-Box', 'box-1') | Out-Null
+        $oldPath = $env:PATH; $env:PATH = "$bin;$env:PATH"
+        try { Invoke-Poll | Out-Null } finally { $env:PATH = $oldPath }
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.message | Should -Match 'AADSTS70043'
+        $report = Get-Content -Raw (Join-Path $Control 'boxes\box-1\signin.json')
+        ($report | ConvertFrom-Json).keeperLog | Should -Match 'schedule-default at 2026-12-09'
+        $report | Should -Not -Match 'eyJhbGciOi'
+    }
     It 'starts a dev run on the box, in its own desktop session, with the box''s shard' {
         Invoke-Remote @('start', '-Dev', '-Label', 'smoke', '-Scenario', 'calc', '-Trials', '1', '-Ref', $FakeHead) | Out-Null
         Join-Path $Control 'boxes\box-1\command.json' | Should -Exist
