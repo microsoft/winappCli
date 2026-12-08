@@ -30,11 +30,14 @@
   "interface": {
     "displayName": "WinUI",
     "shortDescription": "Build and ship WinUI 3 apps",
-    "longDescription": "End-to-end WinUI 3 development for AI agents — scaffold projects, design XAML with Fluent UI and accessibility, build and diagnose with a real toolchain, automate UI tests, run code reviews, migrate from WPF, and package signed MSIX installers. Each skill is paired with purpose-built tools so the agent fetches just what it needs.",
+    "longDescription": "Works only on Windows. End-to-end WinUI 3 development for AI agents — scaffold projects, design XAML with Fluent UI and accessibility, build and diagnose with a real toolchain, automate UI tests, run code reviews, migrate from WPF, and package signed MSIX installers. Each skill is paired with purpose-built tools so the agent fetches just what it needs.",
     "developerName": "Microsoft",
     "category": "Developer Tools",
     "capabilities": ["Read", "Write"],
     "websiteURL": "https://aka.ms/winui-skills",
+    "supportURL": "https://github.com/microsoft/WinAppCli/blob/main/SUPPORT.md",
+    "privacyPolicyURL": "https://go.microsoft.com/fwlink/?LinkId=521839",
+    "termsOfServiceURL": "https://github.com/microsoft/WinAppCli/blob/main/LICENSE",
     "defaultPrompt": [
       "Create a new WinUI 3 app with MVVM.",
       "Migrate this WPF app to WinUI 3.",
