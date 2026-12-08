@@ -110,6 +110,7 @@ function Get-BoxDiagnostics {
             termService = "$((Get-Service TermService -ErrorAction Stop).Status)"
             listening3389 = [bool]@(Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue).Count
             fDenyTSConnections = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop).fDenyTSConnections } }
+        winappProducts = & $try { @(Get-ChildItem (Join-Path $BenchHome 'product') -Directory -ErrorAction Stop | ForEach-Object { $exe = Join-Path $_.FullName 'winapp.exe'; [ordered]@{ folder = $_.Name; winappExe = Test-Path $exe; version = (Test-Path $exe) ? (Get-Item $exe).VersionInfo.ProductVersion : $null } }) }
         session = & $try { [ordered]@{
             thisSessionId = (Get-Process -Id $PID).SessionId
             consoleSessionId = [WinappBench.Wts]::WTSGetActiveConsoleSessionId()
