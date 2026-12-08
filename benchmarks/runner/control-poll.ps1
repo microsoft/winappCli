@@ -56,6 +56,29 @@ function Get-LeftoverWork {
     return , $found.ToArray()
 }
 
+function Stop-BenchWork {
+    # Ends every benchmark job process on this box (validation jobs and run.ps1) and every Windows Sandbox. Returns what
+    # it ended. Tests replace the actual stopping through WINAPP_BENCH_FAKE_LEFTOVER (nothing real to stop).
+    $ended = [System.Collections.Generic.List[string]]::new()
+    if ($env:WINAPP_BENCH_FAKE_LEFTOVER) { $ended.Add($env:WINAPP_BENCH_FAKE_LEFTOVER); Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER; return , $ended.ToArray() }
+    $pattern = '(?i)benchmarks[\\/](tasks[\\/])?run\.ps1|validate-job\.ps1|validate-checks'
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'" -ErrorAction SilentlyContinue)) {
+        if ($p.ProcessId -ne $PID -and $p.CommandLine -match $pattern) {
+            try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; $ended.Add("$($Matches[0]) (pid $($p.ProcessId))") } catch { }
+        }
+    }
+    $wsb = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($wsb) {
+        foreach ($id in @(try { (& $wsb.Source list --raw 2>$null | ConvertFrom-Json).WindowsSandboxEnvironments | ForEach-Object Id } catch { })) {
+            & $wsb.Source stop --id $id 2>&1 | Out-Null; $ended.Add("Windows Sandbox $id")
+        }
+    }
+    return , $ended.ToArray()
+}
+
+# What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
+$Features = @('validate', 'tasks', 'resume', 'busy-check', 'stop-jobs')
+
 function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
     [ordered]@{ id = $Id; at = (Get-Date).ToUniversalTime().ToString('o'); ok = $Ok; message = $Message } | ConvertTo-Json | Set-Content (Join-Path $dir 'ack.json') -Encoding utf8NoBOM
     Write-Log "ack $Id ok=$Ok $Message"
@@ -74,7 +97,7 @@ try {
 } catch { }
 [ordered]@{
     box = $box.box; at = (Get-Date).ToUniversalTime().ToString('o'); commit = (& git -C $repo rev-parse --short HEAD 2>$null)
-    run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool](($active -and $active.Running) -or $leftover.Count); busyWith = $leftover
+    run = $active ? $active.Info.runId : $null; shard = $active ? $active.Info.shard : $null; running = [bool](($active -and $active.Running) -or $leftover.Count); busyWith = $leftover; features = $Features
     copilotSignIn = [bool]$signInSource; copilotSignInSource = $signInSource; copilotSignInDiagnosis = $signInWhyNot
 } | ConvertTo-Json | Set-Content (Join-Path $dir 'heartbeat.json') -Encoding utf8NoBOM
 if ($active -and (Test-Path (Join-Path $active.Info.runDir 'status.json'))) { Copy-Item (Join-Path $active.Info.runDir 'status.json') (Join-Path $dir 'status.json') -Force }
@@ -114,9 +137,17 @@ function Sync-Ref($Id, $CmdArgs) {
 switch ($cmd.action) {
     'status' { Send-Ack $cmd.id $true 'Status refreshed.' }
     'stop' {
-        if (-not $active -or -not $active.Running) { Send-Ack $cmd.id $true 'No run is going.'; break }
-        [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); by = 'remote.ps1' } | ConvertTo-Json | Set-Content (Join-Path $active.Info.runDir 'stop-request.json') -Encoding utf8NoBOM
-        Send-Ack $cmd.id $true "Stop requested; $($active.Info.runId) shard $($active.Info.shard) stops after the current trial."
+        if ((-not $active -or -not $active.Running) -and -not $leftover.Count) { Send-Ack $cmd.id $true 'No run is going.'; break }
+        if ($active -and "$($active.Info.runId)" -notlike 'validate-*' -and $active.Running) {
+            [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); by = 'remote.ps1' } | ConvertTo-Json | Set-Content (Join-Path $active.Info.runDir 'stop-request.json') -Encoding utf8NoBOM
+            Send-Ack $cmd.id $true "Stop requested; $($active.Info.runId) shard $($active.Info.shard) stops after the current trial."
+            break
+        }
+        # A remote.ps1 job (validation or agent runs) has no stop-between-trials hook: end it and the Sandbox it uses. The
+        # trial in progress is lost; every finished trial stays recorded in runs.jsonl, so -Resume continues from there.
+        $ended = Stop-BenchWork
+        if ($active) { [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); reason = 'stopped by remote.ps1' } | ConvertTo-Json | Set-Content (Join-Path $active.Info.runDir 'stopped.json') -Encoding utf8NoBOM }
+        Send-Ack $cmd.id $true "Stopped: $($ended -join '; ')."
     }
     'start' {
         if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }

@@ -60,6 +60,16 @@ if (-not $targets) { throw "No box has checked in to $ControlDir yet. Run setup-
 function Read-Json([string]$p) { (Test-Path $p) ? (Get-Content -Raw $p | ConvertFrom-Json) : $null }
 function Get-Age([string]$iso) { if (-not $iso) { return $null } [int]((Get-Date).ToUniversalTime() - ([datetime]::Parse($iso).ToUniversalTime())).TotalMinutes }
 
+function Assert-BoxFeature([string[]]$Boxes, [string]$Feature) {
+    # A box runs the control script of its last checked-out commit. An older copy silently ignores options it doesn't know
+    # (an old box treated -Resume as a fresh run), so refuse until the box has been moved to a commit that has the feature.
+    foreach ($b in $Boxes) {
+        $hb = Read-Json (Join-Path $ControlDir "boxes\$b\heartbeat.json")
+        $has = $hb -and $hb.PSObject.Properties['features'] -and (@($hb.features) -contains $Feature)
+        if (-not $has) { throw "$b runs control code too old for $Feature (at $($hb.commit)). Update it first, when it's idle: remote.ps1 validate -Box $b -Suite tasks -Label update-code -Task no-such-task -Ref <commit>." }
+    }
+}
+
 function Send-Command([string]$Name, [string]$What, $CommandArgs) {
     $id = [guid]::NewGuid().ToString('n')
     $dir = Join-Path $ControlDir "boxes\$Name"
@@ -124,7 +134,7 @@ switch ($Action) {
         $a = [ordered]@{ label = $Label; ref = $Ref; task = @($Task); configuration = @($Setup); model = @($Model); iterations = $Trials; maxcredits = $MaxCredits }
         if ($Winapp) { $a.winapp = $Winapp }
         if ($DelaySeconds) { $a.delayseconds = $DelaySeconds }
-        if ($Resume) { $a.resume = $true }
+        if ($Resume) { Assert-BoxFeature $targets 'resume'; $a.resume = $true }
         $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'tasks' $a }; Wait-Acks $ids
     }
     'stop' { $ids = @{}; foreach ($b in $targets) { $ids[$b] = Send-Command $b 'stop' @{} }; Wait-Acks $ids }

@@ -200,6 +200,21 @@ exit `$code
         } finally { Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER }
     }
 
+    It 'refuses -Resume on a box whose control code predates it, and stop ends a remote job instead of only asking' {
+        $hbPath = Join-Path $Control 'boxes\box-1\heartbeat.json'
+        @((Get-Content -Raw $hbPath | ConvertFrom-Json).features) | Should -Contain 'resume'
+        $old = Get-Content -Raw $hbPath | ConvertFrom-Json; $old.PSObject.Properties.Remove('features'); $old | ConvertTo-Json | Set-Content $hbPath
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'a', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-MaxCredits', '5', '-Resume', '-Ref', $FakeHead) | Should -Match 'too old for resume'
+        Invoke-Poll | Out-Null
+        $env:WINAPP_BENCH_FAKE_LEFTOVER = 'benchmarks\tasks\run.ps1 (pid 4343)'
+        try {
+            Invoke-Remote @('stop', '-Box', 'box-1') | Out-Null
+            Invoke-Poll | Out-Null
+            $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+            $ack.message | Should -Match 'Stopped: benchmarks\\tasks\\run\.ps1 \(pid 4343\)'
+        } finally { Remove-Item Env:WINAPP_BENCH_FAKE_LEFTOVER -ErrorAction SilentlyContinue }
+    }
+
     It 'refuses agent runs without a credit cap' {
         Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'x', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-Ref', $FakeHead) | Should -Match 'MaxCredits'
     }
