@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
+  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
 } from '../lib/aggregate.mjs';
 import { loadData } from '../lib/load.mjs';
 import { buildSiteData, loadTargetSkills, parseCli } from '../build.mjs';
@@ -25,6 +25,17 @@ function t(o = {}) {
     ...(o.extra ?? {}),
   };
 }
+
+test('.NET target: the short TFM per trial, a dash for older trials without app, and counts per benchmark', () => {
+  const net8 = t({ outcome: 'app-failed', extra: { app: { targetFramework: 'net8.0-windows10.0.19041.0', selfContained: false, packaged: true } } });
+  const old = t({ outcome: 'app-failed', trial: 2 });
+  assert.equal(dotnetTarget(net8), 'net8.0');
+  assert.equal(dotnetTarget(old), '—');
+  assert.equal(dotnetTarget(t({ extra: { app: { targetFramework: 'net10.0-windows10.0.26100.0', selfContained: true, packaged: false } } })), 'net10.0 self-contained');
+  const b = aggregateBenchmark([net8, old]);
+  assert.deepEqual(b.notValid.map((n) => n.dotnetTarget), ['net8.0', '—']);
+  assert.equal(b.dotnetTargets, 'net8.0 ×1');
+});
 
 test('credits per working app: crashed apps count toward spend, harness errors do not, and none worked is null', () => {
   const req = (passed) => [

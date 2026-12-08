@@ -550,6 +550,25 @@ export function pairedGap(perScenario, models, key = 'qualityRate', { resamples 
 }
 
 // targets: scenario -> target skill, for trials that don't carry `targetSkill` (see target-skills.json).
+// The .NET target the agent's app built for, from the optional `app` object: "net8.0", "net10.0 self-contained", or "—".
+export function dotnetTarget(t) {
+  const tfm = t.app?.targetFramework;
+  if (!tfm) return '—';
+  const short = tfm.split('-')[0];
+  return t.app.selfContained === true ? `${short} self-contained` : short;
+}
+
+// "net10.0 ×7, net8.0 ×2", most common first; null when no trial records a target.
+export function dotnetTargetCounts(trials) {
+  const counts = {};
+  for (const t of trials) {
+    const v = dotnetTarget(t);
+    if (v !== '—') counts[v] = (counts[v] ?? 0) + 1;
+  }
+  const list = Object.entries(counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return list.length ? list.map(([v, n]) => `${v} ×${n}`).join(', ') : null;
+}
+
 export function aggregateBenchmark(trials, { targets = {} } = {}) {
   const arms = orderBy(trials.map((t) => t.arm), ARM_ORDER);
   const models = orderBy(trials.map((t) => t.model), MODEL_ORDER);
@@ -568,7 +587,7 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
 
   const notValid = trials
     .filter((t) => t.outcome !== 'valid')
-    .map((t) => ({ file: t.file ?? null, scenario: t.scenario, arm: t.arm, model: t.model, trial: t.trial, outcome: t.outcome, error: t.error ?? null, credits: credits(t), minutes: minutes(t) }));
+    .map((t) => ({ file: t.file ?? null, scenario: t.scenario, arm: t.arm, model: t.model, trial: t.trial, outcome: t.outcome, error: t.error ?? null, credits: credits(t), minutes: minutes(t), dotnetTarget: dotnetTarget(t) }));
 
   return {
     arms,
@@ -588,6 +607,7 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
     sanityScenarios,
     perScenario,
     notValid,
+    dotnetTargets: dotnetTargetCounts(trials),
     skills: usageByArm(trials, arms, 'skills', 'name'),
     activation: skillActivation(trials, targets),
     qualityTopics: qualityTopics(trials, arms),

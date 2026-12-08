@@ -513,9 +513,10 @@
       const outs = b.outcomeNames.filter((o) => b.arms.some((a) => b.headline[a].all.outcomes[o]));
       const cols = [...outs.map((o) => ({ h: `<code title="${esc(OUTCOME_INFO[o] ?? '')}">${esc(o)}</code>`, cell: (m) => m.outcomes[o] ?? 0 })), { h: 'Total', cell: (m) => m.total }, { h: 'Credits spent', cell: (m) => num(m.creditsSpent, 0) }];
       html += table(`<code>${esc(name)}</code> outcomes by setup and model`, armModelHead(cols), armModelRows(b, b.headline, cols));
+      if (b.dotnetTargets) html += `<p class="muted">.NET target: ${esc(b.dotnetTargets)}</p>`;
       if (b.notValid.length) {
-        const rows = b.notValid.map((n) => `<tr><th scope="row" class="text">${esc(n.scenario)}</th><td class="text">${esc(armLabel(n.arm))}</td><td class="text">${esc(modelLabel(n.model))}</td><td>${n.trial}</td><td class="text"><code>${esc(n.outcome)}</code></td><td class="text">${n.error ? esc(n.error) : '<span class="muted">None recorded</span>'}</td><td>${num(n.credits)}</td></tr>`).join('');
-        html += `<details class="more"><summary>${b.notValid.length} <code>${esc(name)}</code> run(s) that are not valid</summary>${table(`Runs that are not valid`, '<tr><th scope="col" class="text">Scenario</th><th scope="col" class="text">Setup</th><th scope="col" class="text">Model</th><th scope="col">Run</th><th scope="col" class="text">Outcome</th><th scope="col" class="text">Error</th><th scope="col">Credits</th></tr>', rows)}</details>`;
+        const rows = b.notValid.map((n) => `<tr><th scope="row" class="text">${esc(n.scenario)}</th><td class="text">${esc(armLabel(n.arm))}</td><td class="text">${esc(modelLabel(n.model))}</td><td>${n.trial}</td><td class="text"><code>${esc(n.outcome)}</code></td><td class="text">${n.error ? esc(n.error) : '<span class="muted">None recorded</span>'}</td><td class="text">${esc(n.dotnetTarget ?? '—')}</td><td>${num(n.credits)}</td></tr>`).join('');
+        html += `<details class="more"><summary>${b.notValid.length} <code>${esc(name)}</code> run(s) that are not valid</summary>${table(`Runs that are not valid`, '<tr><th scope="col" class="text">Scenario</th><th scope="col" class="text">Setup</th><th scope="col" class="text">Model</th><th scope="col">Run</th><th scope="col" class="text">Outcome</th><th scope="col" class="text">Error</th><th scope="col" class="text">.NET target</th><th scope="col">Credits</th></tr>', rows)}</details>`;
       }
       if (name === 'apps' && b.launchLevelNames.length) {
         const lv = b.launchLevelNames;
