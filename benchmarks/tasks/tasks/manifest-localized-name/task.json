@@ -56,10 +56,10 @@
     "calibration": {
       "wave": "wave 1a",
       "decision": "keep",
-      "passes": 3,
-      "trials": 12,
-      "cliTemplatePasses": 1,
-      "cliTemplateTrials": 6,
+      "passes": 9,
+      "trials": 18,
+      "cliTemplatePasses": 4,
+      "cliTemplateTrials": 9,
       "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
     }
   }
