@@ -86,7 +86,7 @@ function Get-BoxDiagnostics {
     $try = { param([scriptblock]$s) try { & $s } catch { "could not read: $($_.Exception.Message)" } }
     $events = { param([string]$Log, $Filter, [int]$Max = 40)
         @(Get-WinEvent -FilterHashtable (@{ LogName = $Log; StartTime = $since } + $Filter) -MaxEvents $Max -ErrorAction Stop |
-            ForEach-Object { [ordered]@{ at = $_.TimeCreated.ToUniversalTime().ToString('o'); id = $_.Id; provider = $_.ProviderName; message = ("$($_.Message)" -replace '\s+', ' ').Substring(0, [Math]::Min(300, "$($_.Message)".Length)) } }) }
+            ForEach-Object { [ordered]@{ at = $_.TimeCreated.ToUniversalTime().ToString('o'); id = $_.Id; provider = $_.ProviderName; message = ("$($_.Message)" -replace '\s+', ' ') -replace '^(.{300}).+', '$1…' } }) }
     Add-Type -Namespace WinappBench -Name Wts -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();' -ErrorAction SilentlyContinue
     $rebootKeys = [ordered]@{
         componentServicing = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
