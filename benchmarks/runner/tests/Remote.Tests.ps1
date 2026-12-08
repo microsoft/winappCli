@@ -243,6 +243,13 @@ exit `$code
         Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'x', '-Setup', 'barebones', '-Model', 'm', '-Trials', '1', '-Ref', $FakeHead) | Should -Match 'MaxCredits'
     }
 
+    It 'sends the full SHA for an abbreviated -Ref, because a box can''t fetch a short one' {
+        $full = (& git -C $Bench rev-parse HEAD).Trim()
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'x', '-Ref', $full.Substring(0, 7)) | Out-Null
+        (Get-Content -Raw (Join-Path $Control 'boxes\box-1\command.json') | ConvertFrom-Json).args.ref | Should -Be $full
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'x', '-Ref', 'no-such-ref') | Should -Match "isn't a commit"
+    }
+
     It 'splits a comma list of boxes and refuses a box that never checked in' {
         Invoke-Remote @('validate', '-Box', 'box-1,box-9', '-Suite', 'tasks', '-Label', 'x', '-Ref', $FakeHead) | Should -Match 'No box named box-9'
         Join-Path $Control 'boxes\box-1,box-9' | Should -Not -Exist

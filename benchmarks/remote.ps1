@@ -94,6 +94,13 @@ function Wait-Acks([hashtable]$Ids) {
     foreach ($b in $pending) { Write-Host ("{0,-8} no answer after {1} s. The box may be off, asleep or signed out, or OneDrive hasn't synced yet. Run 'remote.ps1 status' in a few minutes, or open the box." -f $b, $WaitSeconds) -ForegroundColor Yellow }
 }
 
+if ($Ref -and $Ref -notmatch '^[0-9a-f]{40}$') {
+    # Boxes run `git fetch origin <ref>`, which can't fetch an abbreviated SHA, so send the full one.
+    $full = & git -C $PSScriptRoot rev-parse --verify --quiet "$Ref^{commit}" 2>$null
+    if ($LASTEXITCODE -or -not $full) { throw "-Ref $Ref isn't a commit in this checkout. Fetch it first." }
+    $Ref = "$full".Trim()
+}
+
 switch ($Action) {
     'start' {
         if (-not $Release -and -not $Dev) { throw 'Pass -Release <tag> for a release run or -Dev -Label <name> for a development run.' }
