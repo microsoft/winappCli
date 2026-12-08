@@ -278,6 +278,12 @@ Describe 'Compare-RunnerProfile' {
         $r.notes | Should -Not -Contain 'Image name is not pinned yet.'
     }
 
+    It 'refuses a box on a different Windows build than the pinned one' {
+        $p = $RunnerProfile | ConvertTo-Json -Depth 5 | ConvertFrom-Json
+        $p | Add-Member -Force pins ([pscustomobject]@{ windowsBuild = '26300.9974' })
+        (Compare-RunnerProfile -Profile $p -Machine (New-Machine @{ osBuild = '26300.9974' })).matches | Should -BeTrue
+        (Compare-RunnerProfile -Profile $p -Machine (New-Machine)).mismatches | Should -Be @('This box runs Windows build 26100.2605; release runs need 26300.9974 (every box must be on the same build).')
+    }
     It 'reports hardware and unknown values' {
         $r = Compare-RunnerProfile -Profile $RunnerProfile -Machine (New-Machine @{ cores = 16; memoryGb = 64; region = $null; arch = 'arm64' })
         $r.mismatches | Should -Contain 'This box has 16 logical processors; release runs need 32.'
@@ -389,7 +395,7 @@ Describe 'Get-MachineDetails reads Azure Instance Metadata first' {
     }
     It 'matches the pinned runner profile, and never compares the CPU model' {
         $profile = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\runner-profile.json') | ConvertFrom-Json
-        $m = [pscustomobject]@{ arch = 'x64'; cores = 32; memoryGb = 127.9; region = 'eastus2'; vmSize = 'Standard_D32s_v5'; project = 'WinDevelopment'; image = 'windows-baseimage-prod'; imageVersion = '2026.1129.0'; cpu = 'INTEL(R) XEON(R) PLATINUM 8573C' }
+        $m = [pscustomobject]@{ arch = 'x64'; cores = 32; memoryGb = 127.9; region = 'eastus2'; vmSize = 'Standard_D32s_v5'; project = 'WinDevelopment'; image = 'windows-baseimage-prod'; imageVersion = '2026.1129.0'; osBuild = '26300.9974'; cpu = 'INTEL(R) XEON(R) PLATINUM 8573C' }
         $r = Compare-RunnerProfile -RunnerProfile $profile -Machine $m
         $r.matches | Should -BeTrue -Because ($r.mismatches -join ' ')
         $m.vmSize = 'Standard_D16s_v5'
