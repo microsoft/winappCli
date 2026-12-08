@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="LedgerBook.LedgerPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:LedgerBook"
+    x:DefaultBindMode="OneWay">
+    <Grid Padding="24" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Ledger Book" />
+        <local:BudgetPanel Grid.Row="1" ViewModel="{x:Bind ViewModel, Mode=OneTime}" />
+        <StackPanel Grid.Row="2" Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBox x:Name="DescriptionBox" AutomationProperties.AutomationId="DescriptionBox" Header="Description" Width="220" />
+                <NumberBox x:Name="AmountBox" AutomationProperties.AutomationId="AmountBox" Header="Amount" Width="120" />
+                <ComboBox x:Name="CategoryBox" AutomationProperties.AutomationId="CategoryBox" Header="Category" SelectedIndex="0" MinWidth="140">
+                    <x:String>Groceries</x:String>
+                    <x:String>Transport</x:String>
+                    <x:String>Home</x:String>
+                    <x:String>Eating out</x:String>
+                </ComboBox>
+                <Button AutomationProperties.AutomationId="AddExpenseButton" Content="Add" VerticalAlignment="Bottom" Click="OnAddClick" />
+            </StackPanel>
++|@@{tools
++|            <StackPanel Orientation="Horizontal" Spacing="8">
++|                <ComboBox x:Name="CategoryFilter" AutomationProperties.AutomationId="CategoryFilter" Header="Show" ItemsSource="{x:Bind ViewModel.Categories, Mode=OneTime}" SelectedIndex="0" MinWidth="180" SelectionChanged="OnCategoryChanged" />
++|{{filterSummary}}
++|            </StackPanel>
++|@@}
++|@@{tools
++|            <StackPanel Orientation="Horizontal" Spacing="8">
++|                <TextBox x:Name="ImportPathBox" AutomationProperties.AutomationId="ImportPathBox" Header="Bank statement (.csv)" Width="320" />
++|                <Button AutomationProperties.AutomationId="ImportButton" Content="Import" VerticalAlignment="Bottom" Click="OnImportClick" />
++|{{exportButton}}
++|            </StackPanel>
++|@@}
++|@@{tools
++|            <StackPanel Orientation="Horizontal" Spacing="8">
++|{{budgetBox}}
++|                <Button AutomationProperties.AutomationId="SaveBudgetButton" Content="Save budget" VerticalAlignment="Bottom" IsEnabled="{x:Bind ViewModel.CanSaveBudget, Mode=OneWay}" Click="OnSaveBudgetClick" />
++|            </StackPanel>
++|@@}
++|@@{tools
++|{{overBudget}}
++|@@}
++|@@{tools
++|            <TextBlock x:Name="SummaryText" AutomationProperties.AutomationId="SummaryText" Style="{StaticResource CaptionTextBlockStyle}" />
++|@@}
++|@@{tools
++|            <TextBlock x:Name="DuplicatesText" AutomationProperties.AutomationId="DuplicatesText" Style="{StaticResource CaptionTextBlockStyle}" />
++|@@}
+            <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="StatusText" />
+        </StackPanel>
+-|        <ListView Grid.Row="3" AutomationProperties.AutomationId="ExpenseList" ItemsSource="{x:Bind ViewModel.Expenses, Mode=OneWay}">
++|{{listView}}
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:Expense">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind DateText, Mode=OneTime}" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Description, Mode=OneTime}" />
+                        <TextBlock Grid.Column="2" Text="{x:Bind Category, Mode=OneTime}" />
+                        <TextBlock Grid.Column="3" Text="{x:Bind AmountText, Mode=OneTime}" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Page>

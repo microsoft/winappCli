@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Window
+    x:Class="MailDraft.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:MailDraft"
+    Title="New message">
+
+    <StackPanel Padding="24" Spacing="12" MaxWidth="720" HorizontalAlignment="Left">
+        <!-- Recipients, separated by commas. -->
+        <TextBox x:Name="ToBox" Header="To" PlaceholderText="Names or email addresses, separated by commas" LostFocus="ToBox_LostFocus" />
+        <TextBox Header="Subject" Text="{x:Bind ViewModel.Subject, Mode=TwoWay}" />
+        <TextBox Header="Message" Text="{x:Bind ViewModel.Body, Mode=TwoWay}" AcceptsReturn="True" TextWrapping="Wrap" Height="200" />
+        <Button Content="Send" Style="{StaticResource AccentButtonStyle}" Click="Send_Click" />
+    </StackPanel>
+</Window>

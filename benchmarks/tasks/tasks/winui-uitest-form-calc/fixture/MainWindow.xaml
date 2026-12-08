@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="TipSplit.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Tip Split">
+    <StackPanel Padding="32" Spacing="12" MaxWidth="420" HorizontalAlignment="Left">
+        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Tip Split" />
+        <TextBox x:Name="BillBox" AutomationProperties.AutomationId="BillBox" Header="Bill amount" PlaceholderText="0.00" Text="{x:Bind Bill, Mode=TwoWay}" />
+        <TextBox x:Name="TipBox" AutomationProperties.AutomationId="TipBox" Header="Tip %" Text="{x:Bind TipPercent, Mode=TwoWay}" />
+        <TextBox x:Name="PeopleBox" AutomationProperties.AutomationId="PeopleBox" Header="People" Text="{x:Bind People, Mode=TwoWay}" />
+        <Button x:Name="CalculateButton" AutomationProperties.AutomationId="CalculateButton" Style="{StaticResource AccentButtonStyle}" Content="Calculate" Click="OnCalculate" />
+        <TextBlock x:Name="ValidationText" AutomationProperties.AutomationId="ValidationText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+        <TextBlock x:Name="TipText" AutomationProperties.AutomationId="TipText" />
+        <TextBlock x:Name="TotalText" AutomationProperties.AutomationId="TotalText" />
+        <TextBlock x:Name="ShareText" AutomationProperties.AutomationId="ShareText" Style="{StaticResource SubtitleTextBlockStyle}" />
+    </StackPanel>
+</Window>

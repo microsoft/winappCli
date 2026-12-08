@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="TasksBoard.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:TasksBoard"
+    Title="Tasks Board">
+    <Grid Padding="24" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="__BOARD__" />
+            <Button x:Name="SyncButton" AutomationProperties.AutomationId="SyncButton" Content="Sync now" VerticalAlignment="Center" Click="OnSyncClick" />
+            <TextBlock x:Name="SyncStatus" AutomationProperties.AutomationId="SyncStatus" VerticalAlignment="Center" Text="Not synced yet" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+            <TextBox x:Name="NewTaskBox" AutomationProperties.AutomationId="NewTaskBox" AutomationProperties.Name="New task" PlaceholderText="New task" Width="320" />
+            <Button AutomationProperties.AutomationId="AddTaskButton" Content="Add" Click="OnAddClick" />
+{{deleteButton}}
+        </StackPanel>
+        <ToggleSwitch x:Name="ShowCompletedToggle" Grid.Row="2" AutomationProperties.AutomationId="ShowCompletedToggle" Header="Show completed" Toggled="OnShowCompletedToggled" />
+        <ListView x:Name="TaskList" Grid.Row="3" AutomationProperties.AutomationId="TaskList" AutomationProperties.Name="Tasks" SelectionMode="Single" ItemsSource="{x:Bind ViewModel.Tasks, Mode=OneWay}">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:TaskItem">
+                    <TextBlock Text="{x:Bind Title, Mode=OneTime}" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <StackPanel x:Name="CompletedPanel" Grid.Row="4" Spacing="4" Visibility="Collapsed">
+            <TextBlock x:Name="CompletedSummary" AutomationProperties.AutomationId="CompletedSummary" Style="{StaticResource BodyStrongTextBlockStyle}" />
+        </StackPanel>
+    </Grid>
+</Window>
