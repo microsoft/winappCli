@@ -305,7 +305,8 @@ with its `handle`. `Surface.setActive` fails with `surface-unsupported` for a wi
 whose content has no layout panel; list its elements with `VisualTree.enumerate` and
 the `rootHandle` from `Surface.list`. When `.winapp/ui-comments.json` can't be read,
 `Comment.list` fails with `comment-store-corrupt` and the same message
-`winapp devtools comments list` shows.
+`winapp devtools comments list` shows; once the file is fixed or deleted, the next
+`Comment.list` lists the comments again.
 `Selection.arm` brings the app's window to the front, so the next click lands in the app.
 Writing a property's XAML value back with `HotReload.setProperty` makes `Property.get`
 report it as XAML (`Local`) again instead of a DevTools edit.

@@ -2195,8 +2195,9 @@ static void CheckCommentAndSurfaceEvents(const std::function<void(bool,const cha
     HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Internal.setComments\",\"params\":{\"store\":\"" +
         DevToolsJsonEscape(store) + L"\",\"storeError\":\"UI comments store is corrupt: version 2\"}}"));
     check(list().find(L"version 2") != std::wstring::npos, "and the error the CLI reported when it could not read the store");
-    PushCommentSnapshot(24, L"stored", 0, store);
-    check(list().find(L"\"stored\"") != std::wstring::npos, "a later push that read the store clears the error");
+    PushCommentSnapshot(1, L"stored", 0, store);
+    check(list().find(L"\"stored\"") != std::wstring::npos,
+          "a later push that read the store clears the error, even when the repaired file restarts its generation");
     DeleteFileW(store.c_str());
     {
         std::lock_guard<std::mutex> lock(g_commentsMutex);

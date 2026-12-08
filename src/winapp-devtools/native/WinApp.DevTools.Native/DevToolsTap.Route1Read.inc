@@ -287,6 +287,15 @@ static std::wstring                  g_cliExe;
 
 static long long                     g_commentsResolved = 0; // UI thread only
 static std::wstring                  g_commentsStore, g_commentsStoreError; // under g_commentsMutex
+static unsigned long long            g_commentsStoreErrorStamp = 0;          // under g_commentsMutex
+
+// The store file's last write time, or 0 when it is missing.
+static unsigned long long TapCommentStoreStamp(const std::wstring& path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (path.empty() || !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return 0;
+    return (static_cast<unsigned long long>(data.ftLastWriteTime.dwHighDateTime) << 32) | data.ftLastWriteTime.dwLowDateTime;
+}
 
 // The CLI's error text when the store file the comments came from no longer parses as JSON. The app only checks
 // that it parses: a hand edit that breaks it shows in Comment.list, as `winapp devtools comments list` reports it.

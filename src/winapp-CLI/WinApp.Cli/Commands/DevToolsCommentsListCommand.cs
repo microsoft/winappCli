@@ -30,12 +30,16 @@ internal class DevToolsCommentsListCommand : Command, IShortDescription, IHelpEx
 
     public static Option<string?> ProjectOption { get; } = new("--project") { Description = "Filter by the captured project root." };
 
+    // DevTools only: an app whose store was unreadable asks for its comments again once the file is fixed.
+    public static Option<bool> RefreshAppOption { get; } = new("--refresh-app") { Description = "Push the store to the --app process first.", Hidden = true };
+
     public DevToolsCommentsListCommand()
         : base("list", "List locally saved UI comments and their current source matches; choose the project with --source-root.")
     {
         Options.Add(StatusOption);
         Options.Add(AllOption);
         Options.Add(ProjectOption);
+        Options.Add(RefreshAppOption);
         Options.Add(CommentsSharedOptions.ReadAppOption);
         Options.Add(CommentsSharedOptions.SourceRootOption);
         Options.Add(WinAppRootCommand.JsonOption);
@@ -47,7 +51,8 @@ internal class DevToolsCommentsListCommand : Command, IShortDescription, IHelpEx
         ICurrentDirectoryProvider currentDirectory,
         IAnsiConsole ansiConsole,
         ILogger<DevToolsCommentsListCommand> logger,
-        IUiTargetResolver targets) : AsynchronousCommandLineAction
+        IUiTargetResolver targets,
+        ICommentPusher? pusher = null) : AsynchronousCommandLineAction
     {
         internal Func<uint, CancellationToken, string?> ReadSourceRoot { get; init; } = CommentsSharedOptions.ReadTapSourceRoot;
 
@@ -85,6 +90,13 @@ internal class DevToolsCommentsListCommand : Command, IShortDescription, IHelpEx
             var scope = project is not null ? " for this project" : appRoot is not null ? " for this app" : string.Empty;
             project ??= appRoot;
             var sourceRoot = explicitSourceRoot ?? appRoot ?? currentDirectory.GetCurrentDirectory();
+
+            if (parseResult.GetValue(RefreshAppOption) && pusher is not null &&
+                parseResult.GetValue(CommentsSharedOptions.ReadAppOption) is { } app &&
+                DevToolsCommentsAddCommand.TryResolvePid(targets, app, cancellationToken, out var pid, out _))
+            {
+                pusher.Push(pid, sourceRoot, explicitSourceRoot ?? appRoot, cancellationToken);
+            }
 
             try
             {

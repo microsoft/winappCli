@@ -759,7 +759,19 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
     constexpr DWORD kCliWaitMs = 60000;
     if (m == L"Comment.list") {
         std::wstring store, storeError;
+        bool retry = false;
         {
+            std::lock_guard<std::mutex> lock(g_commentsMutex);
+            store = g_commentsStore;
+            storeError = g_commentsStoreError;
+            const unsigned long long stamp = TapCommentStoreStamp(store);
+            retry = !storeError.empty() && !store.empty() && stamp != g_commentsStoreErrorStamp;
+            if (retry) g_commentsStoreErrorStamp = stamp;
+        }
+        // The file changed since the CLI reported it unreadable: if it parses now, the CLI (its only reader)
+        // pushes it again, so a fixed or deleted store clears the error.
+        if (retry && TapCommentStoreError(store).empty() && CliExeRegistered()) {
+            TapRunCli(L"devtools comments list --refresh-app --app " + std::to_wstring(GetCurrentProcessId()), kCliWaitMs);
             std::lock_guard<std::mutex> lock(g_commentsMutex);
             store = g_commentsStore;
             storeError = g_commentsStoreError;
@@ -1005,6 +1017,7 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
                 changed = g_commentsStoreError != storeError->str;
                 g_commentsStoreError = storeError->str;
                 if (!storePath.empty()) g_commentsStore = storePath;
+                g_commentsStoreErrorStamp = TapCommentStoreStamp(g_commentsStore);
                 total = g_comments.size();
             }
             if (changed)
@@ -1040,8 +1053,14 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
         auto stale = std::make_shared<bool>(false);
         InstanceHandle root = RootVisual();
         HRESULT hr = RunOnUiThread([items, placed, stale, root, generation, resolved, storePath]() -> HRESULT {
-            // Compared when applied, not when queued: a timed-out request can run after a newer one.
-            if (generation >= 0 && generation < g_commentsGeneration) {
+            // Compared when applied, not when queued: a timed-out request can run after a newer one. After a store
+            // error the next good read wins, since a repaired or deleted file can carry a lower generation.
+            bool recovering = false;
+            {
+                std::lock_guard<std::mutex> lock(g_commentsMutex);
+                recovering = !g_commentsStoreError.empty();
+            }
+            if (generation >= 0 && generation < g_commentsGeneration && !recovering) {
                 *stale = true;
                 return S_OK;
             }

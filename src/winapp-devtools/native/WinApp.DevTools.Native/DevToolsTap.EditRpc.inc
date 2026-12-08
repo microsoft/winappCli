@@ -157,7 +157,20 @@ static int KeyMatch_ui(InstanceHandle ih, const std::wstring& prop, const DevToo
     if (local.object) {
         winrt::com_ptr<IInspectable> current;
         if (FAILED(g_diag->GetIInspectableFromHandle(local.object, current.put())) || !current) return -1;
-        return current.as<::IUnknown>().get() == resource.as<::IUnknown>().get() ? 1 : 0;
+        if (current.as<::IUnknown>().get() == resource.as<::IUnknown>().get()) return 1;
+        // A Color key is converted to a new SolidColorBrush, so its colour is what can match.
+        try {
+            const auto color = resource.try_as<winrt::Windows::Foundation::IReference<winrt::Windows::UI::Color>>();
+            winrt::com_ptr<IInspectable> brush;
+            if (!color || FAILED(current->QueryInterface(DevToolsIid<DevToolsXM::ISolidColorBrush>(), brush.put_void())) || !brush)
+                return 0;
+            unsigned char a = 0, r = 0, g = 0, b = 0;
+            if (FAILED(DevToolsGetSolidColorBrushColor(brush.get(), &a, &r, &g, &b))) return -1;
+            const auto c = color.Value();
+            return c.A == a && c.R == r && c.G == g && c.B == b ? 1 : 0;
+        } catch (const winrt::hresult_error&) {
+            return -1;
+        }
     }
     std::wstring text;
     if (ReadInspectableValue(static_cast<IInspectable*>(winrt::get_abi(resource)), prop, row.type, &text, nullptr) != S_OK)
