@@ -44,12 +44,12 @@ Describe 'run.ps1 (dev run, fake runner)' {
         $LASTEXITCODE | Should -Be 0
     }
 
-    It 'flags a box with Hyper-V left on: a warning in a dev run, a refusal in a release run' {
+    It 'shows a box.json note as a warning without refusing the run' {
         $h = Join-Path $TestDrive 'hyperv'
         New-Item -ItemType Directory -Force $h | Out-Null
         [ordered]@{ box = 'box-4'; setupHash = 'x'; hyperV = 'on since 2026-12-08, vmlab test' } | ConvertTo-Json | Set-Content (Join-Path $h 'box.json')
         $r = Invoke-Run $h @{} $DevArgs
-        $r.Output | Should -Match 'Warning: Hyper-V is on on this box \(on since 2026-12-08, vmlab test\)'
+        $r.Output | Should -Match 'Warning: box\.json notes: on since 2026-12-08, vmlab test'
     }
     It 'resumes after the process dies mid-trial, without rerunning finished trials' {
         $h = Join-Path $TestDrive 'b'

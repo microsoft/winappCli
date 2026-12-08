@@ -284,6 +284,12 @@ Describe 'Compare-RunnerProfile' {
         (Compare-RunnerProfile -Profile $p -Machine (New-Machine @{ osBuild = '26300.9974' })).matches | Should -BeTrue
         (Compare-RunnerProfile -Profile $p -Machine (New-Machine)).mismatches | Should -Be @('This box runs Windows build 26100.2605; release runs need 26300.9974 (every box must be on the same build).')
     }
+    It 'refuses a box whose Hyper-V state differs from the recorded baseline' {
+        $p = $RunnerProfile | ConvertTo-Json -Depth 5 | ConvertFrom-Json
+        $p | Add-Member -Force pins ([pscustomobject]@{ hyperV = 'Disabled' })
+        (Compare-RunnerProfile -Profile $p -Machine (New-Machine @{ hyperV = 'Disabled' })).matches | Should -BeTrue
+        (Compare-RunnerProfile -Profile $p -Machine (New-Machine @{ hyperV = 'Enabled' })).mismatches | Should -Be @('This box has Hyper-V Enabled; the other boxes have it Disabled, so release runs refuse it until it matches.')
+    }
     It 'reports hardware and unknown values' {
         $r = Compare-RunnerProfile -Profile $RunnerProfile -Machine (New-Machine @{ cores = 16; memoryGb = 64; region = $null; arch = 'arm64' })
         $r.mismatches | Should -Contain 'This box has 16 logical processors; release runs need 32.'
@@ -296,6 +302,7 @@ Describe 'Compare-RunnerProfile' {
 Describe 'Get-MachineDetails' {
     BeforeEach {
         Mock -ModuleName DevBox Get-LocalHardware { [pscustomobject]@{ cpu = 'Intel Xeon'; cores = 32; memoryGb = 128.0; osBuild = '26100.2605'; arch = 'x64' } }
+        Mock -ModuleName DevBox Get-HyperVState { 'Disabled' }
         $script:dir = Join-Path $TestDrive ([guid]::NewGuid())
         New-Item -ItemType Directory $dir | Out-Null
     }
@@ -306,7 +313,7 @@ Describe 'Get-MachineDetails' {
         $m.region | Should -Be 'eastus2'
         $m.imageVersion | Should -Be '1.0.0'
         $m.cores | Should -Be 32
-        @($m.PSObject.Properties.Name) | Should -Be @('cpu', 'cores', 'memoryGb', 'osBuild', 'arch', 'region', 'vmSize', 'project', 'image', 'imageVersion')
+        @($m.PSObject.Properties.Name) | Should -Be @('cpu', 'cores', 'memoryGb', 'osBuild', 'arch', 'region', 'vmSize', 'project', 'image', 'imageVersion', 'hyperV')
         ($m | ConvertTo-Json) | Should -Not -Match 'winappcli-benchmark-1'
     }
 
@@ -395,7 +402,7 @@ Describe 'Get-MachineDetails reads Azure Instance Metadata first' {
     }
     It 'matches the pinned runner profile, and never compares the CPU model' {
         $profile = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\runner-profile.json') | ConvertFrom-Json
-        $m = [pscustomobject]@{ arch = 'x64'; cores = 32; memoryGb = 127.9; region = 'eastus2'; vmSize = 'Standard_D32s_v5'; project = 'WinDevelopment'; image = 'windows-baseimage-prod'; imageVersion = '2026.1129.0'; osBuild = '26300.9974'; cpu = 'INTEL(R) XEON(R) PLATINUM 8573C' }
+        $m = [pscustomobject]@{ arch = 'x64'; cores = 32; memoryGb = 127.9; region = 'eastus2'; vmSize = 'Standard_D32s_v5'; project = 'WinDevelopment'; image = 'windows-baseimage-prod'; imageVersion = '2026.1129.0'; osBuild = '26300.9974'; hyperV = 'Enabled'; cpu = 'INTEL(R) XEON(R) PLATINUM 8573C' }
         $r = Compare-RunnerProfile -RunnerProfile $profile -Machine $m
         $r.matches | Should -BeTrue -Because ($r.mismatches -join ' ')
         $m.vmSize = 'Standard_D16s_v5'
