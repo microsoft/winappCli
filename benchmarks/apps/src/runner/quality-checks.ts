@@ -308,6 +308,24 @@ export function evaluateExitedBeforeWindow(windowFound: boolean, processAlive: b
     `The app exited ${waitedSeconds} s after starting, without showing a window`);
 }
 
+/**
+ * The judge's credits from its session log (validation-events.jsonl): the last `totalNanoAiu` on a
+ * `session.usage_checkpoint` or `session.shutdown` event. The value is cumulative, so it isn't summed.
+ * Null when there is no such event.
+ */
+export function parseJudgeNanoAiu(jsonl: string | null | undefined): number | null {
+  let last: number | null = null;
+  for (const line of (jsonl ?? "").split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let ev: any;
+    try { ev = JSON.parse(line); } catch { continue; }
+    if (ev?.type !== "session.usage_checkpoint" && ev?.type !== "session.shutdown") continue;
+    const n = ev.data?.totalNanoAiu;
+    if (typeof n === "number" && Number.isFinite(n)) last = n;
+  }
+  return last;
+}
+
 /** The minimum the trial records about the built app: its .NET target, so a missing-runtime failure is visible. */
 export function parseAppTarget(output: string | null | undefined): AppTarget {
   const empty: AppTarget = { targetFramework: null, selfContained: null, packaged: null };
