@@ -5,12 +5,13 @@
   this desktop session (a remote shell has no desktop, so trials can't run from one), and copies status back.
 
   Control folder layout (OneDrive by default):
-    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate|tasks, args }
+    boxes\<box>\command.json   written by remote.ps1: { id, action: start|stop|status|validate|tasks|export|..., args }
     boxes\<box>\ack.json       written here: { id, at, ok, message }
     boxes\<box>\status.json    written by run.ps1 while a run is going
     boxes\<box>\heartbeat.json written here every minute
     outbox\*.zip               shard zips written by run.ps1
     reports\<box>-validate-*   checker validation reports written by validate-job.ps1
+    reports\<box>-export-*     a run shard's result files, written by the export command
 #>
 [CmdletBinding()]
 param([string]$BenchHome = ($env:WINAPP_BENCH_HOME ? $env:WINAPP_BENCH_HOME : 'C:\winapp-bench'))
@@ -80,7 +81,7 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag', 'product-pin')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag', 'product-pin', 'export')
 
 function Get-BoxDiagnostics {
     # Read-only facts for "why did a box go quiet": boot time, pending restart, recent updates and installs, shutdown
@@ -307,6 +308,33 @@ switch ($cmd.action) {
         $p = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList (Join-CommandLine $jobArgs) -WorkingDirectory $repo -WindowStyle $jobWindow -PassThru
         [ordered]@{ runId = "validate-$label"; shard = 'validate'; runDir = $runDir; pid = $p.Id } | ConvertTo-Json | Set-Content (Join-Path $BenchHome 'active-run.json') -Encoding utf8NoBOM
         Send-Ack $cmd.id $true "Started validation $label (pid $($p.Id)); the report goes to reports\$($box.box)-validate-$label.md"
+    }
+    'export' {
+        # Zips one run shard's result files, including each attempt's results.json, into reports\. No agent transcripts.
+        if ($active -and $active.Running) { Send-Ack $cmd.id $false "Busy: $($active.Info.runId) shard $($active.Info.shard) is running."; break }
+        if ($leftover.Count) { Send-Ack $cmd.id $false "Busy: still running from an earlier job: $($leftover -join '; '). Try again when it ends."; break }
+        $runId = "$($cmd.args.runId)"; $shardNo = [int]$cmd.args.shard
+        if (-not $runId -or $runId -match '[\\/]|\.\.') { Send-Ack $cmd.id $false "Run id '$runId' isn't a run folder name."; break }
+        $shardDir = Join-Path $BenchHome "runs\$runId\shard-$shardNo"
+        if (-not (Test-Path $shardDir)) { Send-Ack $cmd.id $false "No run folder runs\$runId\shard-$shardNo on this box."; break }
+        $zipPath = Join-Path $BenchHome "out\$runId-shard-$shardNo-export.zip"
+        try {
+            # export-results.ps1 takes result files and top-level *.log (interventions.log); add the shard's run records.
+            & (Join-Path $repo 'benchmarks\export-results.ps1') -Path $shardDir -Out $zipPath 6>$null | Out-Null
+            Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+            $zip = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Update)
+            try {
+                foreach ($n in 'shard-manifest.json', 'plan.json', 'interventions.log') {
+                    $f = Join-Path $shardDir $n
+                    if ((Test-Path $f) -and -not $zip.GetEntry($n)) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f, $n, [IO.Compression.CompressionLevel]::Optimal) }
+                }
+                $count = $zip.Entries.Count
+            } finally { $zip.Dispose() }
+            $name = "$($box.box)-export-$runId-shard-$shardNo.zip"
+            New-Item -ItemType Directory -Force (Join-Path $box.controlDir 'reports') | Out-Null
+            Copy-Item $zipPath (Join-Path $box.controlDir "reports\$name") -Force
+            Send-Ack $cmd.id $true "Exported $count files to reports\$name ($([Math]::Round((Get-Item $zipPath).Length / 1KB, 1)) KB)."
+        } catch { Send-Ack $cmd.id $false "Export failed: $($_.Exception.Message)" }
     }
     default { Send-Ack $cmd.id $false "Unknown action '$($cmd.action)'." }
 }
