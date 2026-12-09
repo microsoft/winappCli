@@ -244,6 +244,22 @@ function Test-DesktopRenders {
         return Resolve-DesktopState -Session $s.Kind -CoveredBy $coveredBy -Seen $seen
     } finally { $form.Close(); $form.Dispose() }
 }
+function Get-InsiderState {
+    <#
+      Read-only: whether this machine is enrolled in the Windows Insider program, with every raw registry value the
+      verdict uses ($null when missing), so a person can check it. -ReadValue (path, name) replaces the registry read in tests.
+    #>
+    param([scriptblock]$ReadValue = { param($Path, $Name) try { (Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction Stop).$Name } catch { $null } })
+    $read = { param($Path, [string[]]$Names) $o = [ordered]@{}; foreach ($n in $Names) { $o[$n] = & $ReadValue $Path $n }; $o }
+    $applicability = & $read 'HKLM:\SOFTWARE\Microsoft\WindowsSelfHost\Applicability' 'BranchName', 'Ring', 'ContentType', 'EnablePreviewBuilds'
+    $selection = & $read 'HKLM:\SOFTWARE\Microsoft\WindowsSelfHost\UI\Selection' 'UIBranch', 'UIRing'
+    $policy = & $read 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate' 'ManagePreviewBuilds', 'ManagePreviewBuildsPolicyValue'
+    $build = & $read 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' 'BuildBranch', 'BuildLabEx', 'DisplayVersion', 'CurrentBuild', 'UBR'
+    $enrolled = ("$($applicability.EnablePreviewBuilds)" -eq '1') -or -not [string]::IsNullOrWhiteSpace("$($applicability.BranchName)") -or
+        -not [string]::IsNullOrWhiteSpace("$($selection.UIBranch)") -or ("$($policy.ManagePreviewBuildsPolicyValue)" -eq '2')
+    return [ordered]@{ enrolled = [bool]$enrolled; applicability = $applicability; selection = $selection; policy = $policy; build = $build }
+}
+
 function Get-FreeDiskGb {
     param([string]$Path = $env:SystemDrive)
     $drive = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot((Resolve-Path $Path).Path))
@@ -364,5 +380,5 @@ function Test-PinnedCopilot {
     $running = & $read '--version'
     return [pscustomobject]@{ Ok = ($binary -match $pin -and $running -match $pin); Binary = $binary; BinaryBefore = $before; Running = $running; Repaired = $repaired }
 }
-Export-ModuleMember -Function Test-SessionLocked, Resolve-DesktopState, Test-PinnedCopilot, Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-WindowsSandboxVersion, Get-BuildToolsVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
+Export-ModuleMember -Function Get-InsiderState, Test-SessionLocked, Resolve-DesktopState, Test-PinnedCopilot, Reset-RunEnvironment, Get-IdleSeconds, Get-LastBoot, Start-DesktopSampler, Stop-DesktopSampler, Get-FileTreeHash, Get-ScenarioVersion, Get-SkillsHash, Get-PinnedCopilotVersion, Get-WindowsSandboxVersion, Get-BuildToolsVersion, Get-Fingerprint, Get-SessionState, Test-DesktopRenders,
 Get-FreeDiskGb, Get-LeftoverBenchmarkProcesses, Test-ModelAnswers
