@@ -120,23 +120,17 @@ if ($Variant) {
 }
 $runList = [System.Collections.Generic.List[object]]::new()
 # A claimed skill's held-out scenarios are drawn before any run that loads the skills, so no one can choose them after
-# seeing how the skills did. Until the draw (held-out-draw.json), CLI + skills runs on that skill's scenarios are refused.
+# seeing how the skills did. Only never-public scenarios (scenario.privateUntilRelease) can be held out, so until the
+# draw (held-out-draw.json) CLI + skills is refused only on those; a public scenario can never be held out, so the rule
+# has nothing to protect there. After the draw, the held-out list stays private until the release run reveals it
+# (draw-held-out.ps1 -Reveal), so CLI + skills needs the private list to leave those scenarios out, and refuses them.
 if (-not $Validate -and 'cli-plus-skills' -in $configs) {
     $drawPath = Join-Path $PSScriptRoot 'held-out-draw.json'
-    $drawn = (Test-Path $drawPath) ? @((Get-Content -Raw $drawPath | ConvertFrom-Json).PSObject.Properties.Name) : @()
-    $undrawn = @($tasks | Where-Object { $_.Skill -and $_.Skill -in @($config.claimSkills) -and $_.Skill -notin $drawn })
-    if ($undrawn) { throw "CLI + skills can't run on $(@($undrawn.Id) -join ', ') yet: the held-out draw for $(@($undrawn.Skill | Sort-Object -Unique) -join ', ') hasn't happened (tasks\held-out-draw.json). Run only barebones and cli-only for headroom calibration." }
-    # After the draw, the held-out list stays private until the release run reveals it (draw-held-out.ps1 -Reveal), so
-    # CLI + skills needs the private list to leave those scenarios out, and refuses them.
     $draw = (Test-Path $drawPath) ? (Get-Content -Raw $drawPath | ConvertFrom-Json -AsHashtable -DateKind String) : @{}
-    $hidden = @($tasks | Where-Object { $_.Skill -and $draw[$_.Skill] -and -not $draw[$_.Skill].revealed })
-    if ($hidden) {
-        $privatePath = $env:WINAPP_BENCH_PRIVATE ? (Join-Path $env:WINAPP_BENCH_PRIVATE 'held-out-draw.private.json') : $null
-        if (-not ($privatePath -and (Test-Path $privatePath))) { throw "CLI + skills on $(@($hidden.Skill | Sort-Object -Unique) -join ', ') needs the private held-out list (set WINAPP_BENCH_PRIVATE), so its held-out scenarios can be left out." }
-        $private = Get-Content -Raw $privatePath | ConvertFrom-Json -AsHashtable -DateKind String
-        $heldOut = @($hidden | Where-Object { $_.Id -in @($private[$_.Skill].heldOut) })
-        if ($heldOut) { throw "CLI + skills can't run on held-out scenarios before the release run: $(@($heldOut.Id) -join ', ')." }
-    }
+    $privatePath = $env:WINAPP_BENCH_PRIVATE ? (Join-Path $env:WINAPP_BENCH_PRIVATE 'held-out-draw.private.json') : $null
+    $private = ($privatePath -and (Test-Path $privatePath)) ? (Get-Content -Raw $privatePath | ConvertFrom-Json -AsHashtable -DateKind String) : $null
+    $refusal = Get-HeldOutRefusal -Tasks $tasks -ClaimSkills @($config.claimSkills) -Draw $draw -PrivateList $private
+    if ($refusal) { throw $refusal }
 }
 if ($Validate) {
     # Checker validation: the reference solution must pass; doing nothing and a realistic wrong solution must fail.
