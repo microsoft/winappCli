@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildTrends, CONTROL_SHIFT, APP_SHIFT } from './lib/trends.mjs';
 import { aggregateRelease, compareEntries, isReleaseName, ACTIVATION_MIN_RATE, MIN_SCENARIOS_FOR_CLAIM, BASE_ARM, SKILLS_ARM, OUTLIER_RULES, SANITY_PASS_RATE, COST_CAVEAT } from './lib/aggregate.mjs';
-import { loadData, findReleaseFolders } from './lib/load.mjs';
+import { loadData, findReleaseFolders, folderRelease } from './lib/load.mjs';
 import { checkReleaseFolder } from '../runner/integrity.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -80,8 +80,9 @@ export function checkPublishable(sources, { methodChanges = loadMethodChanges([]
   const refused = [];
   for (const s of sources) {
     const root = typeof s === 'string' ? s : s.dir;
-    // Every folder the loader would show as a release (anything but dev), plus planned release folders.
-    const releaseDirs = new Set(findReleaseFolders(root).filter((d) => basename(d) !== 'dev'));
+    // Every folder the loader would show as a release (anything but dev, including schema 2 run folders
+    // whose plan names a release), plus planned release folders.
+    const releaseDirs = new Set(findReleaseFolders(root).filter((d) => folderRelease(d) !== 'dev'));
     for (const d of findPlannedReleaseFolders(root)) releaseDirs.add(d);
     for (const dir of releaseDirs) {
       const r = checkReleaseFolder(dir, { knownMethodVersions: known });

@@ -95,8 +95,8 @@ export function compareReleases(a, b) {
 export function checkTrial(t) {
   const problems = [];
   if (!t || typeof t !== 'object' || Array.isArray(t)) return ['not a JSON object'];
-  if (t.schemaVersion !== 1) problems.push(`schemaVersion is ${JSON.stringify(t.schemaVersion)}, expected 1`);
-  if (t.benchmark !== 'apps' && t.benchmark !== 'tasks') problems.push(`unknown benchmark ${JSON.stringify(t.benchmark)}`);
+  if (t.schemaVersion !== 1 && t.schemaVersion !== 2) problems.push(`schemaVersion is ${JSON.stringify(t.schemaVersion)}, expected 1 or 2`);
+  if (!['apps', 'tasks', 'skill-loading'].includes(t.benchmark)) problems.push(`unknown benchmark ${JSON.stringify(t.benchmark)}`);
   for (const f of ['scenario', 'arm', 'model', 'outcome', 'release']) {
     if (typeof t[f] !== 'string' || !t[f]) problems.push(`missing ${f}`);
   }
@@ -626,11 +626,13 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
 // Aggregates one dropdown entry. `id` is the --label when one was given, otherwise the
 // release folder name. `release` is the release value the trials share, or null if mixed.
 // targetSkills: { apps: { scenario: skill }, tasks: { ... } }, used when trials lack `targetSkill`.
-export function aggregateRelease(id, trials, { label = null, targetSkills = {} } = {}) {
+export function aggregateRelease(id, allTrials, { label = null, targetSkills = {} } = {}) {
+  // A/A noise copies never count toward a result.
+  const trials = allTrials.filter((t) => !t.noiseCopy);
   const releaseValues = orderBy(trials.map((t) => t.release), []);
   const started = trials.map((t) => t.startedAt).filter(Boolean).sort();
   const benchmarks = {};
-  for (const name of orderBy(trials.map((t) => t.benchmark), ['apps', 'tasks'])) {
+  for (const name of orderBy(trials.map((t) => t.benchmark), ['apps', 'tasks']).filter((n) => n === 'apps' || n === 'tasks')) {
     benchmarks[name] = aggregateBenchmark(trials.filter((t) => t.benchmark === name), { targets: targetSkills[name] ?? {} });
   }
   return {
