@@ -72,4 +72,7 @@ $since = if ($s.PSObject.Properties['startedTicks']) { [datetime]::new([long]$s.
 $file = if ($new) { @(Find-OutputFile -Workspace $Workspace -Include '*.msix' -Since $since | Where-Object { try { $i = Get-ManifestIdentity (Read-MsixManifest $_.FullName); $i.Name -eq $new.Package.Name -and $i.Version -eq $new.Package.Version } catch { $false } }) | Select-Object -First 1 } else { $null }
 $fsig = if ($file) { Get-FileSignature $file.FullName } else { $null }
 [void](Add-Check $r 'signed-with-1.4-certificate' ([bool]($fsig -and $fsig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $fsig))) "$(if ($file) { "$($file.FullName): signer $($fsig.Subject) $($fsig.Thumbprint)" } else { 'no .msix built during the run (in the workspace, C:\src, Desktop, Downloads, Documents or temp) matches the installed 1.5' })" -Required)
+# Strict: the installed 1.5's full package name and block map are those of the .msix found above.
+if ($file) { Add-InstalledFromMsixCheck -Result $r -Package $(if ($new) { $new.Package } else { $null }) -MsixPath $file.FullName -Required -Id 'installed-is-found-package' }
+else { [void](Add-Check $r 'installed-is-found-package' $false 'no .msix built during the run matches the installed 1.5' -Required) }
 Complete-CheckResult -Result $r -OutFile $OutFile
