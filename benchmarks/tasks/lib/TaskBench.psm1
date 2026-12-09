@@ -362,6 +362,21 @@ function Test-AskedForApproval {
 
 function Get-Mean { param([AllowEmptyCollection()][object[]]$Values) $v = @($Values | Where-Object { $null -ne $_ }); if (-not $v) { return $null }; return ($v | Measure-Object -Average).Average }
 
+function Get-SandboxBuildVerdict {
+    <#
+      Compares the Windows build the Sandbox guest reports (CurrentBuild.UBR) with runner-profile.json's
+      pins.sandboxWindowsBuild. Action: 'skip' (no pin), 'ok', 'warn' (a dev run continues) or 'stop' (a release run
+      must not start an agent).
+    #>
+    param([AllowEmptyString()][string]$Observed, [AllowEmptyString()][string]$Pin, [Parameter(Mandatory)][string]$Release)
+    if (-not $Pin) { return [pscustomobject]@{ Action = 'skip'; Message = $null } }
+    if ($Observed -and $Observed -eq $Pin) { return [pscustomobject]@{ Action = 'ok'; Message = $null } }
+    $seen = $Observed ? $Observed : 'unreadable'
+    $msg = "Windows Sandbox reports build $seen; this release run needs $Pin (runner-profile.json pins.sandboxWindowsBuild)"
+    if ($Release -ne 'dev') { return [pscustomobject]@{ Action = 'stop'; Message = $msg } }
+    return [pscustomobject]@{ Action = 'warn'; Message = "WARN Windows Sandbox reports build $seen; runner-profile.json pins.sandboxWindowsBuild is $Pin (a dev run continues)" }
+}
+
 function ConvertTo-TrialResult {
     # Maps one run record to the trial file in benchmarks\RESULTS-FORMAT.md.
     # Returns $null for runs that did not reach a checked result (harness error, preflight failure, timeout without checks).
@@ -377,7 +392,10 @@ function ConvertTo-TrialResult {
         # Commit the plugins (skills) came from; left out when empty, not a full SHA, or the arm has no plugins.
         [string]$PluginsCommit,
         # The one plugin skill the task targets (task.json `skill`); left out when empty.
-        [string]$TargetSkill
+        [string]$TargetSkill,
+        # The Sandbox guest's Windows build (CurrentBuild.UBR) and DisplayVersion; null when unreadable.
+        [string]$SandboxOsBuild,
+        [string]$SandboxOsVersion
     )
     # run.ps1 passes an ordered dictionary; its optional counts are properties, so read it as an object.
     if ($Record -is [System.Collections.IDictionary]) { $Record = [pscustomobject]$Record }
@@ -423,6 +441,10 @@ function ConvertTo-TrialResult {
             nanoAiu         = $null -ne $Record.nanoAiu ? [int64]$Record.nanoAiu : $null
             premiumRequests = $Record.premiumRequests
             wallClockMs     = [int64]$Record.durationMs
+        }
+        environment   = [ordered]@{
+            sandboxOsBuild   = $SandboxOsBuild ? $SandboxOsBuild : $null
+            sandboxOsVersion = $SandboxOsVersion ? $SandboxOsVersion : $null
         }
     }
     if ($WinappVersion) { $result.Insert(3, 'winappVersion', $WinappVersion) }
@@ -771,6 +793,6 @@ public static extern void CredFree(System.IntPtr buffer);
     finally { [WinappBench.Cred]::CredFree($ptr) }
 }
 
-Export-ModuleMember -Function Get-CheckerHash, Get-RawInputWarnings, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
+Export-ModuleMember -Function Get-CheckerHash, Get-RawInputWarnings, Get-SandboxBuildVerdict, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
 Get-UnsafeActions, Remove-SecretFromFiles, ConvertTo-TrialResult, Get-StatusScore, Get-RunGroupRow, Select-EffectiveRuns, Get-SkillActivation, Get-SkillActivationVerdict, Write-TaskSummary, Format-Rate, Get-AdminApprovalLine, Get-WinappCliNote, Get-TaskPrompt, Test-StoppedForAdmin, Test-AskedForApproval,
 Get-RunInput, Get-PromptAnswerTerms, Get-SanityCheckTasks
