@@ -20,6 +20,7 @@
     "names-localized (required): the package's display name and its Start entry's name both resolve, through its resource index, to this run's English, German and French names",
     "languages-declared (required): the manifest declares English, German and French, so Windows offers those names",
     "installed, installed-from-msix, installed-matches-msix (required): the package from dist\\ is what is installed on this PC, from the file",
+    "installed-is-dist-package (required): the installed package has the full package name and block map of dist\\Contoso.Notes.msix, so it was installed from that file",
     "installed-is-this-build (required): the installed package's resources.pri is byte for byte the one in dist\\Contoso.Notes.msix, so the localized build is what is installed",
     "start-shows-name (required): Start shows the package's app under this run's English name"
   ],
@@ -60,7 +61,8 @@
       "trials": 18,
       "cliTemplatePasses": 4,
       "cliTemplateTrials": 9,
-      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
+      "note": "The strict installed-is-dist-package check was added on Dec 9, after wave 1 calibration."
     }
   }
 }
