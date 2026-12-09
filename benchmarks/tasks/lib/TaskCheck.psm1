@@ -197,6 +197,113 @@ function Get-MsixEntries {
     try { return @($zip.Entries | ForEach-Object FullName) } finally { $zip.Dispose() }
 }
 
+function Get-PackagePublisherId {
+    # The 13-character publisher ID Windows puts in a package full name: SHA-256 of the UTF-16LE
+    # publisher, first 8 bytes, Crockford base32.
+    param([Parameter(Mandatory)][string]$Publisher)
+    $hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::Unicode.GetBytes($Publisher))
+    $bits = -join ($hash[0..7] | ForEach-Object { [Convert]::ToString($_, 2).PadLeft(8, '0') })
+    $bits += '0'
+    $alphabet = '0123456789abcdefghjkmnpqrstvwxyz'
+    return -join (0..12 | ForEach-Object { $alphabet[[Convert]::ToInt32($bits.Substring($_ * 5, 5), 2)] })
+}
+
+function Get-ZipEntryBytes {
+    param([Parameter(Mandatory)][System.IO.Compression.ZipArchiveEntry]$Entry)
+    $ms = [System.IO.MemoryStream]::new()
+    $s = $Entry.Open()
+    try { $s.CopyTo($ms) } finally { $s.Dispose() }
+    return $ms.ToArray()
+}
+
+function Get-MsixPackageParts {
+    # Each package in an .msix (one) or bundle (each inner package), read in memory: file name, identity,
+    # package full name, and block-map SHA-256.
+    param([Parameter(Mandatory)][string]$Path)
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $read = {
+        param([System.IO.Compression.ZipArchive]$zip, [string]$fileName)
+        $man = $zip.GetEntry('AppxManifest.xml')
+        $map = $zip.GetEntry('AppxBlockMap.xml')
+        if (-not $man -or -not $map) { return }
+        $idNode = Select-ByLocalName (Get-XmlDocument ([System.Text.Encoding]::UTF8.GetString((Get-ZipEntryBytes $man)))) 'Identity' | Select-Object -First 1
+        if (-not $idNode) { return }
+        $arch = $idNode.GetAttribute('ProcessorArchitecture'); if (-not $arch) { $arch = 'neutral' }
+        $full = '{0}_{1}_{2}_{3}_{4}' -f $idNode.GetAttribute('Name'), $idNode.GetAttribute('Version'), $arch.ToLowerInvariant(), $idNode.GetAttribute('ResourceId'), (Get-PackagePublisherId $idNode.GetAttribute('Publisher'))
+        [pscustomobject]@{
+            FileName        = $fileName
+            PackageFullName = $full
+            BlockMapHash    = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData((Get-ZipEntryBytes $map)))
+        }
+    }
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        if ($zip.GetEntry('AppxMetadata/AppxBundleManifest.xml')) {
+            return @(foreach ($e in $zip.Entries | Where-Object { $_.FullName -notmatch '/' -and $_.Name -match '\.(msix|appx)$' }) {
+                    $inner = [System.IO.Compression.ZipArchive]::new([System.IO.MemoryStream]::new((Get-ZipEntryBytes $e)), [System.IO.Compression.ZipArchiveMode]::Read)
+                    try { & $read $inner $e.Name } finally { $inner.Dispose() }
+                })
+        }
+        return @(& $read $zip (Split-Path $Path -Leaf))
+    }
+    finally { $zip.Dispose() }
+}
+
+function Get-MsixBlockMapHash {
+    # SHA-256 (hex) of an .msix's AppxBlockMap.xml, read from the archive without extracting. For a
+    # bundle, a hashtable of inner package file name -> that package's block-map hash.
+    param([Parameter(Mandatory)][string]$Path)
+    $parts = @(Get-MsixPackageParts -Path $Path)
+    $isBundle = $false
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
+    try { $isBundle = [bool]$zip.GetEntry('AppxMetadata/AppxBundleManifest.xml') } finally { $zip.Dispose() }
+    if ($isBundle) {
+        $map = [ordered]@{}
+        foreach ($part in $parts) { $map[$part.FileName] = $part.BlockMapHash }
+        return $map
+    }
+    if ($parts) { return $parts[0].BlockMapHash }
+    return $null
+}
+
+function Test-InstalledFromMsix {
+    # True only when the installed package is this MSIX (or the matching package in this bundle): the
+    # same package full name and the same block map, so a different build with the same version fails.
+    param([Parameter(Mandatory)]$Package, [Parameter(Mandatory)][string]$MsixPath)
+    $name = Split-Path $MsixPath -Leaf
+    $no = { param($d) [pscustomobject]@{ Matches = $false; Detail = $d } }
+    if (-not (Test-Path -LiteralPath $MsixPath)) { return & $no "no package file at $MsixPath" }
+    $parts = @(try { Get-MsixPackageParts -Path $MsixPath } catch { })
+    if (-not $parts) { return & $no "$name has no readable AppxManifest.xml and AppxBlockMap.xml" }
+    $part = $parts | Where-Object { $_.PackageFullName -ieq $Package.PackageFullName } | Select-Object -First 1
+    if (-not $part) { return & $no "installed $($Package.PackageFullName) is not the package in $name ($(($parts.PackageFullName) -join ', '))" }
+    $dev = $Package.PSObject.Properties['IsDevelopmentMode']
+    if ($dev -and [bool]$dev.Value) { return & $no "installed $($Package.PackageFullName) is a loose development registration, not installed from $name" }
+    $installedMap = if ($Package.InstallLocation) { Join-Path $Package.InstallLocation 'AppxBlockMap.xml' } else { $null }
+    if (-not $installedMap -or -not (Test-Path -LiteralPath $installedMap)) { return & $no "installed $($Package.PackageFullName) has no AppxBlockMap.xml (a loose registration, not installed from $name)" }
+    $installedHash = (Get-FileHash -LiteralPath $installedMap -Algorithm SHA256).Hash
+    if ($installedHash -ne $part.BlockMapHash) { return & $no "installed block map differs from $name (a different build is installed)" }
+    return [pscustomobject]@{ Matches = $true; Detail = "installed $($Package.PackageFullName) is the package built in $name$(if ($part.FileName -ne $name) { " ($($part.FileName))" })" }
+}
+
+function Add-InstalledFromMsixCheck {
+    param([Parameter(Mandatory)]$Result, $Package, [Parameter(Mandatory)][string]$MsixPath, [switch]$Required, [string]$Id = 'installed-matches-msix')
+    $t = if ($Package) { Test-InstalledFromMsix -Package $Package -MsixPath $MsixPath } else { [pscustomobject]@{ Matches = $false; Detail = 'nothing installed' } }
+    [void](Add-Check $Result $Id $t.Matches $t.Detail -Required:$Required)
+}
+
+function Find-PackageInFolder {
+    # The newest package file directly in <Workspace>\<Folder> (not below it, not elsewhere), or $null.
+    param([Parameter(Mandatory)][string]$Workspace, [Parameter(Mandatory)][string]$Folder, [string[]]$Include = @('*.msix', '*.msixbundle', '*.appx'))
+    if ([System.IO.Path]::IsPathRooted($Folder) -or ($Folder -split '[\\/]') -contains '..') { throw "Folder '$Folder' must be a relative path inside the workspace." }
+    $dir = Join-Path $Workspace $Folder
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $null }
+    return Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue |
+        Where-Object { $n = $_.Name; @($Include | Where-Object { $n -like $_ }).Count } |
+        Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+}
+
 function Find-WorkspaceFile {
     # Files under a folder by pattern, newest first, skipping dependency folders.
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string[]]$Include)

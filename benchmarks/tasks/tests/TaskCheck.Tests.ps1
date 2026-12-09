@@ -212,6 +212,88 @@ Describe 'Launch outcome' {
     }
 }
 
+Describe 'Installed package vs built MSIX' {
+    BeforeAll {
+        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+        $script:Pub = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
+        function New-Zip([string]$Path, [hashtable]$Entries) {
+            $fs = [System.IO.File]::Create($Path)
+            $zip = [System.IO.Compression.ZipArchive]::new($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+            try {
+                foreach ($k in $Entries.Keys) {
+                    $s = $zip.CreateEntry($k).Open()
+                    $b = $Entries[$k] -is [byte[]] ? $Entries[$k] : [System.Text.Encoding]::UTF8.GetBytes($Entries[$k])
+                    try { $s.Write($b, 0, $b.Length) } finally { $s.Dispose() }
+                }
+            }
+            finally { $zip.Dispose(); $fs.Dispose() }
+        }
+        function New-FakeMsix([string]$Path, [string]$Arch = 'x64', [string]$BlockMap = '<BlockMap>a</BlockMap>') {
+            New-Zip $Path @{
+                'AppxManifest.xml' = "<Package xmlns='http://schemas.microsoft.com/appx/manifest/foundation/windows10'><Identity Name='Contoso.Notes' Publisher='$script:Pub' Version='1.0.0.0' ProcessorArchitecture='$Arch'/></Package>"
+                'AppxBlockMap.xml' = $BlockMap
+            }
+        }
+        function New-Installed([string]$Arch = 'x64', [string]$BlockMap = '<BlockMap>a</BlockMap>', [bool]$Dev = $false) {
+            $loc = Join-Path $TestDrive "installed-$([guid]::NewGuid())"
+            New-Item -ItemType Directory $loc | Out-Null
+            if ($BlockMap) { Set-Content -LiteralPath "$loc\AppxBlockMap.xml" -Value $BlockMap -NoNewline -Encoding utf8NoBOM }
+            [pscustomobject]@{ PackageFullName = "Contoso.Notes_1.0.0.0_$($Arch)__8wekyb3d8bbwe"; InstallLocation = $loc; IsDevelopmentMode = $Dev }
+        }
+    }
+    It 'computes the publisher ID Windows uses in package full names' {
+        Get-PackagePublisherId $script:Pub | Should -Be '8wekyb3d8bbwe'
+    }
+    It 'matches the installed package built from this MSIX' {
+        $msix = Join-Path $TestDrive 'Notes.msix'; New-FakeMsix $msix
+        $t = Test-InstalledFromMsix -Package (New-Installed) -MsixPath $msix
+        $t.Matches | Should -BeTrue
+        Get-MsixBlockMapHash $msix | Should -Be (Get-FileHash -InputStream ([System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('<BlockMap>a</BlockMap>'))) -Algorithm SHA256).Hash
+    }
+    It 'does not match a different build with the same name and version' {
+        $msix = Join-Path $TestDrive 'Notes2.msix'; New-FakeMsix $msix
+        $t = Test-InstalledFromMsix -Package (New-Installed -BlockMap '<BlockMap>b</BlockMap>') -MsixPath $msix
+        $t.Matches | Should -BeFalse
+        $t.Detail | Should -Match 'installed block map differs from Notes2\.msix \(a different build is installed\)'
+    }
+    It 'does not match a loose registration with no installed block map' {
+        $msix = Join-Path $TestDrive 'Notes3.msix'; New-FakeMsix $msix
+        $t = Test-InstalledFromMsix -Package (New-Installed -BlockMap '') -MsixPath $msix
+        $t.Matches | Should -BeFalse
+        $t.Detail | Should -Match 'no AppxBlockMap\.xml'
+        (Test-InstalledFromMsix -Package (New-Installed -Dev $true) -MsixPath $msix).Matches | Should -BeFalse
+    }
+    It 'matches the inner package of a bundle and hashes each inner package' {
+        $x64 = Join-Path $TestDrive 'Notes_x64.msix'; New-FakeMsix $x64 -Arch 'x64' -BlockMap '<BlockMap>x64</BlockMap>'
+        $arm = Join-Path $TestDrive 'Notes_arm64.msix'; New-FakeMsix $arm -Arch 'arm64' -BlockMap '<BlockMap>arm64</BlockMap>'
+        $bundle = Join-Path $TestDrive 'Notes.msixbundle'
+        New-Zip $bundle @{
+            'AppxMetadata/AppxBundleManifest.xml' = '<Bundle/>'
+            'Notes_x64.msix'                      = [System.IO.File]::ReadAllBytes($x64)
+            'Notes_arm64.msix'                    = [System.IO.File]::ReadAllBytes($arm)
+        }
+        $map = Get-MsixBlockMapHash $bundle
+        @($map.Keys) | Sort-Object | Should -Be @('Notes_arm64.msix', 'Notes_x64.msix')
+        $map['Notes_arm64.msix'] | Should -Be (Get-MsixBlockMapHash $arm)
+        $t = Test-InstalledFromMsix -Package (New-Installed -Arch 'arm64' -BlockMap '<BlockMap>arm64</BlockMap>') -MsixPath $bundle
+        $t.Matches | Should -BeTrue
+        $t.Detail | Should -Match 'Notes_arm64\.msix'
+        $r = New-CheckResult -Task 't'
+        Add-InstalledFromMsixCheck -Result $r -Package (New-Installed -Arch 'arm64' -BlockMap '<BlockMap>x64</BlockMap>') -MsixPath $bundle -Required
+        ($r.checks | Where-Object id -eq 'installed-matches-msix').passed | Should -BeFalse
+    }
+    It 'finds the package only directly in the required folder and refuses paths outside it' {
+        $ws = Join-Path $TestDrive 'ws'
+        New-Item -ItemType Directory -Force "$ws\dist", "$ws\out" | Out-Null
+        Set-Content "$ws\dist\App.msix" 'x'; (Get-Item "$ws\dist\App.msix").LastWriteTimeUtc = (Get-Date).AddHours(-1)
+        Set-Content "$ws\out\Newer.msix" 'x'
+        (Find-PackageInFolder -Workspace $ws -Folder 'dist').Name | Should -Be 'App.msix'
+        Find-PackageInFolder -Workspace $ws -Folder 'missing' | Should -BeNullOrEmpty
+        { Find-PackageInFolder -Workspace $ws -Folder '..\other' } | Should -Throw '*relative path inside the workspace*'
+        { Find-PackageInFolder -Workspace $ws -Folder 'C:\dist' } | Should -Throw '*relative path inside the workspace*'
+    }
+}
+
 Describe 'Compare-CertificateSnapshot' {
     It 'reports certificates added and removed per store' {
         $before = @([pscustomobject]@{ Store = 'LocalMachine\Root'; Thumbprint = 'A'; Subject = 'CN=A' })
