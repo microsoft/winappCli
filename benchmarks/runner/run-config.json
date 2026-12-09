@@ -26,15 +26,14 @@
     },
     "skill-scenarios": {
       "runner": "tasks",
-      "$comment": "Release skill scenarios: the 7 kept in wave 1 calibration (Dec 8–9); batch 2 stays private until a held-out draw is possible.",
+      "$comment": "Release skill scenarios: the 6 kept in wave 1 calibration (Dec 8–9; package-in-place-update dropped Dec 9, its checker missed correct runs); batch 2 stays private until a held-out draw is possible.",
       "scenarios": [
       "manifest-localized-name",
       "manifest-new-logo",
       "ui-order-board-on-hold",
       "find-ui-price-range",
       "find-ui-recipient-tokens",
-      "find-ui-title-bar",
-      "package-in-place-update"
+      "find-ui-title-bar"
       ],
     "candidates": [
       "winforms-msix",
