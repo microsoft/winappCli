@@ -11,12 +11,13 @@ BeforeAll {
     $script:Categories = Get-Content -Raw (Join-Path $Bench 'runner\check-categories.json') | ConvertFrom-Json
     $script:Commit = 'a' * 40
 
-    function New-ReleaseFolder([string]$Dir, [string]$Mode = 'release') {
+    function New-ReleaseFolder([string]$Dir, [string]$Mode = 'release', [switch]$Hosted, [switch]$StandIn) {
         $c = $Config | ConvertTo-Json -Depth 10 | ConvertFrom-Json
         $c.models = @('claude-sonnet-5.5'); $c.noise.canaryApps = @()
         $c.tracks = [pscustomobject]@{ 'app-builds' = [pscustomobject]@{ runner = 'apps'; scenarios = @('calc', 'ai-journal') } }
-        $release = $Mode -eq 'release' ? 'v0.9.0' : 'dev'
-        $plan = New-RunPlan -Config $c -RunId 'v0.9.0' -Release $release -Mode $Mode -Commit $Commit -Shards 4
+        $release = $Mode -eq 'release' ? ($StandIn ? 'v0.9.0-standin' : 'v0.9.0') : 'dev'
+        $lane = $Hosted ? @{ Lane = 'hosted'; StandIn = [bool]$StandIn } : @{ Shards = 4 }
+        $plan = New-RunPlan -Config $c -RunId ($Mode -eq 'release' ? $release : 'v0.9.0') -Release $release -Mode $Mode -Commit $Commit @lane
         New-Item -ItemType Directory -Force $Dir | Out-Null
         $c | ConvertTo-Json -Depth 10 | Set-Content (Join-Path (Split-Path $Dir) 'run-config.json')
         New-Item -ItemType Directory -Force (Join-Path $Dir 'trials\app-builds') | Out-Null
@@ -33,7 +34,7 @@ BeforeAll {
             $t
         }
         $verdict = Test-RunCompleteness -Plan $plan -Trials @($all | ForEach-Object { [pscustomobject]$_ | ConvertTo-Json -Depth 20 | ConvertFrom-Json }) -Policy $Config.completeness
-        $m = [ordered]@{ runId = 'v0.9.0'; release = $release; mode = $Mode }; foreach ($k in $verdict.Keys) { $m[$k] = $verdict[$k] }
+        $m = [ordered]@{ runId = $plan.runId; release = $release; mode = $Mode }; foreach ($k in $verdict.Keys) { $m[$k] = $verdict[$k] }
         $m | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $Dir 'manifest.json')
         return $Dir
     }
@@ -50,6 +51,14 @@ BeforeAll {
 }
 
 Describe 'Publishing refuses anything but a complete release run' {
+    It 'accepts a complete release run on GitHub-hosted runners, and refuses its stand-in rehearsal' {
+        $r = Invoke-Publish (New-ReleaseFolder (Join-Path $TestDrive 'hosted\v0.9.0') -Hosted)
+        $r.ExitCode | Should -Be 0 -Because $r.Output
+        $r = Invoke-Publish (New-ReleaseFolder (Join-Path $TestDrive 'standin\v0.9.0-standin') -Hosted -StandIn)
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output | Should -Match 'stand-in rehearsal'
+    }
+
     It 'accepts a complete release folder (publish preview and site build gate)' {
         $d = New-ReleaseFolder (Join-Path $TestDrive 'ok\v0.9.0')
         $r = Invoke-Publish $d

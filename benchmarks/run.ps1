@@ -19,6 +19,12 @@
 [CmdletBinding(DefaultParameterSetName = 'Dev')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Release')][string]$Release,
+    # Release only: a no-credit rehearsal of the release. Every step runs as in the release (CLI download, plugins, pins,
+    # checks, packaging), but each trial comes from the harness's stand-in runner, not an agent, and the run is named
+    # <release>-standin, so its results can never be mixed into or published as the release.
+    [Parameter(ParameterSetName = 'Release')][switch]$StandIn,
+    # Release only: the plan hash the workflow's plan job computed. A shard whose plan differs stops before any trial.
+    [Parameter(ParameterSetName = 'Release')][string]$PlanHash,
     [Parameter(Mandatory, ParameterSetName = 'Dev')][switch]$Dev,
     [Parameter(ParameterSetName = 'Dev')][string]$Label = 'local',
     [Parameter(Mandatory, ParameterSetName = 'Resume')][switch]$Resume,
@@ -80,6 +86,9 @@ if ($Resume) {
 function Write-Line([string]$Text, [string]$Color = 'Gray') { Write-Host "[$((Get-Date).ToString('HH:mm:ss'))] $Text" -ForegroundColor $Color }
 
 $mode = $PSCmdlet.ParameterSetName -eq 'Release' ? 'release' : 'dev'
+# What writes each trial: the real track runners, -Runner (a dev test hook that also skips the slow setup), or in a
+# stand-in rehearsal the harness's stand-in runner, after the same setup and checks as a release.
+$trialRunner = $Runner ? $Runner : ($StandIn ? (Join-Path $PSScriptRoot 'runner\tests\fake-runner.ps1') : $null)
 # `pwsh -File` passes "a,b" as one string; accept both forms.
 foreach ($n in 'Track', 'Scenario', 'Model', 'Setup') { if ($PSBoundParameters.ContainsKey($n)) { $PSBoundParameters[$n] = @($PSBoundParameters[$n] | ForEach-Object { $_ -split ',' } | ForEach-Object Trim | Where-Object { $_ }) } }
 $config = Get-Content -Raw (Join-Path $PSScriptRoot 'runner\run-config.json') | ConvertFrom-Json
@@ -107,6 +116,14 @@ function Exit-IfRefused {
     exit 3
 }
 
+# The lane: a box set up by setup-runner.ps1, or a GitHub-hosted runner prepared by actions\prepare-runner.ps1 (its lane
+# id starts with actions-). A release on hosted runners has its own plan (one runner per shard) and machine profile.
+$boxPath = Join-Path $BenchHome 'box.json'
+$box = (Test-Path $boxPath) ? (Get-Content -Raw $boxPath | ConvertFrom-Json) : $null
+$hosted = [bool]($box -and "$($box.box)" -like 'actions-*')
+$lane = $hosted ? 'hosted' : 'boxes'
+$laneProfile = Get-LaneProfile -RunnerProfile $runnerProfile -Lane $lane
+
 
 # --- Release rules: a published tag, tested with an unchanged harness ----------------------------------------
 if ($mode -eq 'release') {
@@ -114,9 +131,10 @@ if ($mode -eq 'release') {
     $tagCommit = (& git -C $repo rev-parse --verify --quiet "refs/tags/$Release^{commit}" 2>$null)
     if (-not $tagCommit) { $problems.Add("Tag $Release doesn't exist in this checkout. Run: git fetch --tags.") }
     else { $commit = $tagCommit.Trim() }
-    if ($shardCount -ne $config.shards) { $problems.Add("A release run uses $($config.shards) boxes; -Shard must be N/$($config.shards).") }
-    $runId = $Release
-    $releaseName = $Release
+    if (-not $hosted -and $shardCount -ne $config.shards) { $problems.Add("A release run uses $($config.shards) boxes; -Shard must be N/$($config.shards).") }
+    if ($StandIn -and -not $hosted) { $problems.Add('-StandIn rehearses a release on GitHub-hosted runners (benchmark.yml); on a box, use a dev run with -Runner.') }
+    $runId = $StandIn ? "$Release-standin" : $Release
+    $releaseName = $runId
 } else {
     if ($Label -notmatch '^[a-z0-9][a-z0-9-]*$') { throw "-Label must be lowercase letters, digits and hyphens, like smoke-1." }
     $runId = "dev-$Label"
@@ -134,13 +152,27 @@ Exit-IfRefused
 
 # --- Plan ----------------------------------------------------------------------------------------------------
 $planArgs = @{ Config = $config; RunId = $runId; Release = $releaseName; Mode = $mode; Commit = $commit; HarnessCommit = $harnessCommit; Shards = $shardCount }
+if ($mode -eq 'release' -and $hosted) { $planArgs.Remove('Shards'); $planArgs.Lane = 'hosted'; if ($StandIn) { $planArgs.StandIn = $true } }
 if ($mode -eq 'dev') {
     foreach ($k in 'Track', 'Scenario', 'Model', 'Setup') { if ($PSBoundParameters.ContainsKey($k)) { $planArgs[$k] = $PSBoundParameters[$k] } }
     if ($Trials) { $planArgs.Trials = $Trials }
     if ($NoNoise) { $planArgs.NoNoise = $true }
 }
 $plan = New-RunPlan @planArgs
+if ($mode -eq 'release' -and $hosted -and $shardCount -ne $plan.shards) {
+    $problems.Add("A release on GitHub-hosted runners has $($plan.shards) shards (one runner each); -Shard must be N/$($plan.shards).")
+    Exit-IfRefused
+}
+if ($PlanHash -and $PlanHash -ne $plan.planHash) {
+    # Every job of one workflow run must run the plan its plan job computed; a different harness or tag here means
+    # this shard's trials could never be combined with the others.
+    $problems.Add("This shard's plan is $($plan.planHash), but the run's plan job computed $PlanHash. Every shard of one run must use the same plan; start a new run.")
+    Exit-IfRefused
+}
 $mine = @($plan.rows | Where-Object { $_.shard -eq $shardNo } | Sort-Object order)
+if ($plan.Contains('shardKinds') -and $plan.shardKinds[$shardNo - 1] -ne 'packed' -and $mine.Count -ne 1) {
+    throw "Shard $shardNo is a $($plan.shardKinds[$shardNo - 1]) shard, so it must hold exactly one trial, not $($mine.Count)."
+}
 $runDir = Join-Path $BenchHome "runs\$runId\shard-$shardNo"
 $planPath = Join-Path $runDir 'plan.json'
 if (Test-Path $planPath) {
@@ -184,8 +216,6 @@ if (Test-Path (Join-Path $runDir 'stopped.json')) { Add-Intervention "Resumed af
 
 
 # --- The box -------------------------------------------------------------------------------------------------
-$boxPath = Join-Path $BenchHome 'box.json'
-$box = (Test-Path $boxPath) ? (Get-Content -Raw $boxPath | ConvertFrom-Json) : $null
 if (-not $box) { & $refuse 'This box was never set up. Run benchmarks\setup-runner.ps1 once (see RUNBOOK.md).' }
 $details = if ($haveDevBox) { Get-MachineDetails } else {
     $cs = Get-CimInstance Win32_ComputerSystem; $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
@@ -193,7 +223,17 @@ $details = if ($haveDevBox) { Get-MachineDetails } else {
         osBuild = "$($cv.CurrentBuild).$($cv.UBR)"; arch = $env:PROCESSOR_ARCHITECTURE.ToLower() -replace 'amd64', 'x64'; region = $null; image = $null; imageVersion = $null
         hyperV = try { $f = Get-CimInstance Win32_OptionalFeature -Filter "Name='Microsoft-Hyper-V-All'" -ErrorAction Stop; if (-not $f) { 'Absent' } else { @{ 1 = 'Enabled'; 2 = 'Disabled'; 3 = 'Absent' }[[int]$f.InstallState] } } catch { $null } }
 }
-$profileCheck = if ($haveDevBox) { Compare-RunnerProfile -Profile $runnerProfile -Machine $details } else { [pscustomobject]@{ matches = $false; mismatches = @('DevBox.psm1 is missing, so the box could not be compared with runner-profile.json.') } }
+if ($hosted) {
+    # A hosted runner's image is the GitHub runner image prepare-runner.ps1 recorded (ImageOS, ImageVersion), not the
+    # Azure image underneath it.
+    $hostedImage = $box.PSObject.Properties['hostedImage']?.Value
+    $details | Add-Member -Force image ($hostedImage ? $hostedImage.os : $null)
+    $details | Add-Member -Force imageVersion ($hostedImage ? $hostedImage.version : $null)
+}
+$profileCheck = if ($haveDevBox) { Compare-RunnerProfile -Profile $laneProfile -Machine $details } else { [pscustomobject]@{ matches = $false; mismatches = @('DevBox.psm1 is missing, so the box could not be compared with runner-profile.json.') } }
+if ($hosted -and $laneProfile.windowsBuildNumber -and "$($details.osBuild)".Split('.')[0] -ne "$($laneProfile.windowsBuildNumber)") {
+    $profileCheck = [pscustomobject]@{ matches = $false; mismatches = @(@($profileCheck.mismatches) + "This runner runs Windows build $($details.osBuild); release runs on hosted runners need build $($laneProfile.windowsBuildNumber).") }
+}
 foreach ($m in @($profileCheck.mismatches)) { & $refuse $m }
 # A hand-written note in box.json (for example "Hyper-V on since the vmlab test") is shown, not enforced: the live
 # Hyper-V state is compared with pins.hyperV above.
@@ -206,6 +246,13 @@ $machine = [ordered]@{
     profile = [ordered]@{ matches = [bool]$profileCheck.matches; mismatches = @($profileCheck.mismatches) }
 }
 if ($boxNotes) { $machine.notes = @($boxNotes) }
+# Box-only checks that have nothing to check on a runner that exists for one job. Recorded with every trial.
+$skippedChecks = @(if ($hosted) {
+        'Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).'
+        'Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).'
+        if ($mode -eq 'release') { 'Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries.' }
+    })
+if ($skippedChecks) { $machine.notes = @(@($machine.Contains('notes') ? $machine.notes : @()) + $skippedChecks) }
 
 # Refuse before the slow steps (building the CLI, installing packages) when the rules already fail.
 Exit-IfRefused
@@ -304,7 +351,7 @@ if ($productTag -and $fingerprint.winappVersion -notmatch "^$([regex]::Escape($R
     & $refuse "winapp reports version $($fingerprint.winappVersion), not $Release; the CLI must be the one published for that release."
 }
 foreach ($pin in @('copilotCli', 'windowsSandbox', 'windowsSdkBuildTools')) {
-    $want = $runnerProfile.pins.$pin
+    $want = $laneProfile.pins.$pin
     if ($want -and $fingerprint.$pin -ne $want) { & $refuse "$pin is $($fingerprint.$pin ?? 'not installed'); runner-profile.json pins $want. Rerun setup-runner.ps1, which says how to fix it." }
 }
 
@@ -316,15 +363,16 @@ if (-not $SkipPreflight) {
     $desk = Test-DesktopRenders
     if (-not $desk.Renders) { & $refuse "The desktop isn't usable ($($desk.State)): $($desk.Reason)" }
     $free = Get-FreeDiskGb -Path $BenchHome
-    if ($free -lt 50) { & $refuse "Only $free GB free on the run drive; a shard needs at least 50 GB." }
+    $needGb = $laneProfile.PSObject.Properties['minFreeDiskGb']?.Value ?? 50
+    if ($free -lt $needGb) { & $refuse "Only $free GB free on the run drive; a shard needs at least $needGb GB." }
     $left = @(Get-LeftoverBenchmarkProcesses)
     if ($left) { & $refuse "Benchmark processes from an earlier run are still running: $($left -join ', ')." }
     $setupCheck = Join-Path $PSScriptRoot 'setup-runner.ps1'
-    if ($box -and (Test-Path $setupCheck)) {
+    if ($box -and -not $hosted -and (Test-Path $setupCheck)) {
         & (Get-Process -Id $PID).Path -NoProfile -File $setupCheck -Box $box.box -Check *> (Join-Path $runDir 'logs\setup-check.log')
         if ($LASTEXITCODE) { & $refuse "The box drifted from its setup (sleep, lock or scheduled tasks); see $runDir\logs\setup-check.log, then rerun setup-runner.ps1." }
     }
-    if ($haveDevBox -and $box) {
+    if ($haveDevBox -and $box -and -not $hosted) {
         $identity = Get-DevBoxIdentity
         if ($identity) {
             # The keeper skips each night's stop as it comes within 26 hours, so preflight proves that works now: the
@@ -336,6 +384,9 @@ if (-not $SkipPreflight) {
         } else { & $refuse "Can't read this Dev Box's stop schedule, so a scheduled stop could cut the run off. Run: az login, then setup-runner.ps1 -Check." }
     }
     if (-not (Test-Path $copilotExe)) { & $refuse "The pinned Copilot CLI ($copilotVersion) isn't installed under benchmarks\apps\node_modules. Run npm ci in benchmarks\apps." }
+    elseif ($StandIn) {
+        $warnings.Add('Stand-in rehearsal: no agent runs, so model access was not checked (a release run checks every model before its first trial).')
+    }
     else {
         $judges = @($mine | ForEach-Object { $config.judge.byAgentModel.PSObject.Properties[$_.model]?.Value ?? $config.judge.default } | Select-Object -Unique)
         $needed = @(@($mine | ForEach-Object model) + $judges | Select-Object -Unique)
@@ -348,7 +399,7 @@ if ($PreflightOnly) {
     Write-Line "Preflight passed for $runId shard $shardNo$($SkipPreflight ? ' (checks skipped)' : ''). Nothing ran; start the same command without -PreflightOnly to run it." Green
     exit 0
 }
-$preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); managedPolicy = $managedPolicy; mode = $mode; skipped = [bool]$SkipPreflight; warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
+$preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); managedPolicy = $managedPolicy; mode = $mode; lane = $lane; standIn = [bool]$StandIn; skipped = [bool]$SkipPreflight; skippedChecks = @($skippedChecks); warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
 $firstPreflight = Join-Path $runDir 'preflight.json'
 if (Test-Path $firstPreflight) {
     # Resuming: the versions must be the ones the run started with. A restart is when an update most likely landed.
@@ -505,8 +556,8 @@ foreach ($row in $mine) {
         Write-Line "Row $($row.row) [$($row.order)/$($mine.Count)] $($row.track) $($row.scenario) $($row.setup) $($row.model) #$($row.trial)$($row.copy -gt 1 ? " (noise copy $($row.copy))" : '') attempt $($rs.attempts)"
         $judge = $config.judge.byAgentModel.PSObject.Properties[$row.model]?.Value ?? $config.judge.default
         $sampler = Start-DesktopSampler -OutPath (Join-Path $attemptDir 'desktop-samples.json')
-        $result = if ($Runner) {
-            & $Runner -Row ([pscustomobject]$row) -AttemptDir $attemptDir -Attempt $rs.attempts
+        $result = if ($trialRunner) {
+            & $trialRunner -Row ([pscustomobject]$row) -AttemptDir $attemptDir -Attempt $rs.attempts
         } elseif ($config.tracks.($row.track).runner -eq 'apps') {
             Invoke-AppsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -Release $releaseName -Commit $commit -JudgeModel $judge -WinappDir $winappDir
         } else {
@@ -549,7 +600,7 @@ foreach ($row in $mine) {
             Write-Line "  $($v2.outcome)$($v2.passed ? ', passed' : '')" ($v2.outcome -eq 'valid' ? 'Green' : 'Yellow')
         }
         Save-State
-        $health = Test-RunHealth -Planned $mine.Count -RetriedTrials (@($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count - $retriedAtStart) -ConsecutiveHarnessErrors $consecutive -Policy $retryPolicy
+        $health = Test-RunHealth -Planned $mine.Count -RetriedTrials ($hosted ? 0 : (@($state.rows.Values | Where-Object { $_.attempts -gt 1 }).Count - $retriedAtStart)) -ConsecutiveHarnessErrors $consecutive -Policy $retryPolicy
         if ($health.Stop -and ($mode -eq 'release' -or $consecutive -ge $retryPolicy.stopAfterConsecutiveHarnessErrors)) { Stop-Run $health.Reason 4 }
         if ($health.Stop -and -not $unhealthyWarned) { $unhealthyWarned = $true; Add-Intervention "Dev run would stop in release mode: $($health.Reason)" }
     }
@@ -566,7 +617,7 @@ $deskSamples = @(Get-ChildItem (Join-Path $runDir 'attempts') -Recurse -Filter d
 $deskIdle = @($deskSamples | ForEach-Object { $_.idleSeconds } | Where-Object { $null -ne $_ })
 $desktop = [ordered]@{ samples = $deskSamples.Count; lockedSamples = @($deskSamples | Where-Object locked).Count; maxIdleSeconds = ($deskIdle ? ($deskIdle | Measure-Object -Maximum).Maximum : $null); idleLockMinutes = ($managedPolicy ? $managedPolicy.idleLockMinutes : $null); restarts = @(Get-Content $interventions -ErrorAction SilentlyContinue | Where-Object { $_ -match 'The box restarted' }).Count }
 $timing = Get-PhaseSummary -Timings @((Test-Path $timingsPath) ? @(Get-Content -Raw $timingsPath | ConvertFrom-Json) : @()) -Interventions @(Get-Content $interventions -ErrorAction SilentlyContinue) -TrialsDone $trialsRead.Count
-$manifest = [ordered]@{ timing = $timing; desktop = $desktop; notMeasured = @(Get-NotMeasuredCounts -Trials $trialsRead); runId = $runId; release = $releaseName; mode = $mode; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
+$manifest = [ordered]@{ timing = $timing; desktop = $desktop; notMeasured = @(Get-NotMeasuredCounts -Trials $trialsRead); runId = $runId; release = $releaseName; mode = $mode; lane = $lane; shard = $shardNo; shards = $shardCount; box = $machine.box; finishedAt = (Get-Date).ToUniversalTime().ToString('o') } + $verdict
 $manifest | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $runDir 'shard-manifest.json') -Encoding utf8NoBOM
 & (Get-Process -Id $PID).Path -NoProfile -File (Join-Path $PSScriptRoot 'validate-results.ps1') -Path (Join-Path $runDir 'trials') *> (Join-Path $runDir 'logs\validate.log')
 $schemaOk = $LASTEXITCODE -eq 0

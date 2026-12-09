@@ -3,9 +3,11 @@ name: Benchmark (GitHub-hosted runners)
 # Runs real AI agents and spends AI credits. Manual start only; it never runs on pushes, pull requests or a schedule,
 # and it runs only in microsoft/winappCli, never in a fork. It never runs a scenario marked privateUntilRelease.
 #
-# One trial per job: each trial gets a fresh runner, so no trial can see another's files, installs or settings.
-# Results are dev data (run.ps1 -Dev), not release results. Workflow logs and artifacts are public in a public
-# repository; the export step removes the Copilot token from every file before upload.
+# Two modes. dev: one trial per job (run.ps1 -Dev), any subset; results are dev data. release: the full release plan
+# (run.ps1 -Release), one shard per job: several trials, or one trial when it changes its runner (a skill scenario) or
+# needs its own clean-PC check (an installer app); then one job combines every shard (collect.ps1), checks it, and
+# builds the dashboard. Each job gets a fresh runner. Workflow logs and artifacts are public in a public repository;
+# the export step removes the Copilot token from every file before upload.
 #
 # Needs, once, from a repository admin:
 #   - an environment named "benchmark" with required reviewers and deployment branches limited to main, holding the secret BENCHMARK_COPILOT_TOKEN:
@@ -16,9 +18,14 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Dry run. Prepares each runner and runs run.ps1 end to end with the harness's test runner in place of the agent (a stand-in trial file, validated and packaged like a real one). No token, no credits.
+        description: Dry run. Prepares each runner and runs run.ps1 end to end with the harness's test runner in place of the agent (a stand-in trial file, validated and packaged like a real one). No token, no credits. In release mode this is a stand-in rehearsal named <product>-standin, which is never published.
         type: boolean
         default: true
+      mode:
+        description: dev (the trials below, as dev data) or release (the full release plan for product; the track, scenarios, models, setups and trials inputs are ignored)
+        type: choice
+        options: [dev, release]
+        default: dev
       track:
         description: app-builds or skill-scenarios (skill scenarios run one per fresh runner, since hosted runners have no Windows Sandbox)
         type: choice
@@ -41,7 +48,7 @@ on:
         type: number
         default: 3
       product:
-        description: Published winapp release to test, for example v0.9.0 (its CLI download and its plugins)
+        description: Published winapp release to test, for example v0.9.0 (its CLI download and its plugins). In release mode, the release the results are for.
         type: string
         required: true
       max_credits:
@@ -49,16 +56,17 @@ on:
         type: number
         default: 0
       max_parallel:
-        description: Trials running at once (GitHub's own limit for the account also applies)
+        description: Jobs running at once (GitHub's own limit for the account also applies). In release mode, shared by the shard matrices; installer shards have their own cap (run-config.json hosted.installerParallel).
         type: number
         default: 20
 
 permissions:
   contents: read
 
-# One benchmark run at a time, and a running one is never cancelled by a newer one.
+# One benchmark run at a time per branch, and a running one is never cancelled by a newer one. Paid runs only come
+# from main (the benchmark environment's deployment branches), so this never allows two paid runs at once.
 concurrency:
-  group: benchmark
+  group: benchmark-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -70,6 +78,16 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       image_version: ${{ steps.image.outputs.image_version }}
       plugins_commit: ${{ steps.product.outputs.commit }}
+      run_id: ${{ steps.release.outputs.run_id }}
+      plan_hash: ${{ steps.release.outputs.plan_hash }}
+      general_1: ${{ steps.release.outputs.general_1 }}
+      general_2: ${{ steps.release.outputs.general_2 }}
+      general_3: ${{ steps.release.outputs.general_3 }}
+      installer: ${{ steps.release.outputs.installer }}
+      parallel_1: ${{ steps.release.outputs.parallel_1 }}
+      parallel_2: ${{ steps.release.outputs.parallel_2 }}
+      parallel_3: ${{ steps.release.outputs.parallel_3 }}
+      parallel_installer: ${{ steps.release.outputs.parallel_installer }}
     defaults:
       run:
         shell: pwsh
@@ -82,6 +100,7 @@ jobs:
 
       - name: Plan one job per trial
         id: plan
+        if: inputs.mode == 'dev'
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           TRACK: ${{ inputs.track }}
@@ -96,6 +115,25 @@ jobs:
           if ($env:DRY_RUN -eq 'true') { $a.DryRun = $true } else { $a.MaxCredits = [double]$env:MAX_CREDITS }
           ./benchmarks/actions/plan-matrix.ps1 @a
 
+      - name: Plan the release, one runner per shard
+        id: release
+        if: inputs.mode == 'release'
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PRODUCT: ${{ inputs.product }}
+          MAX_CREDITS: ${{ inputs.max_credits }}
+          MAX_PARALLEL: ${{ inputs.max_parallel }}
+        run: |
+          $a = @{ Release = $env:PRODUCT; MaxParallel = [int]$env:MAX_PARALLEL; OutPlan = 'plan.json' }
+          if ($env:DRY_RUN -eq 'true') { $a.StandIn = $true } else { $a.MaxCredits = [double]$env:MAX_CREDITS }
+          ./benchmarks/actions/plan-release.ps1 @a
+
+      - name: Upload the release plan
+        if: inputs.mode == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-plan
+          path: plan.json
       - name: Record the plugins commit under test
         id: product
         env:
@@ -116,6 +154,7 @@ jobs:
   trial:
     name: ${{ matrix.name }}
     needs: plan
+    if: inputs.mode == 'dev'
     runs-on: windows-2025
     # A trial's own limit is 60 build minutes plus judging; well under GitHub's 6-hour job limit.
     timeout-minutes: 150
@@ -179,7 +218,7 @@ jobs:
 
   summarize:
     needs: [plan, trial]
-    if: always() && needs.plan.result == 'success'
+    if: always() && needs.plan.result == 'success' && inputs.mode == 'dev'
     runs-on: windows-2025
     timeout-minutes: 15
     defaults:
@@ -204,3 +243,137 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         # A dry run's stand-in trials record placeholder versions, so only a real run checks the pins.
         run: ./benchmarks/actions/summarize-run.ps1 -From results -Matrix $env:MATRIX -PluginsCommit $env:PLUGINS_COMMIT -NoPinCheck:($env:DRY_RUN -eq 'true')
+
+  # Release mode: each shard in its own job, in up to three general matrices and one for installer shards (GitHub
+  # allows 256 jobs per matrix). benchmark-release-shards.yml holds the steps. All of them wait for the one approval.
+  general-1:
+    name: Release shards 1
+    needs: plan
+    if: inputs.mode == 'release' && needs.plan.outputs.general_1 != ''
+    uses: ./.github/workflows/benchmark-release-shards.yml
+    with:
+      matrix: ${{ needs.plan.outputs.general_1 }}
+      max_parallel: ${{ fromJSON(needs.plan.outputs.parallel_1) }}
+      product: ${{ inputs.product }}
+      dry_run: ${{ inputs.dry_run }}
+      image_version: ${{ needs.plan.outputs.image_version }}
+      plan_hash: ${{ needs.plan.outputs.plan_hash }}
+
+  general-2:
+    name: Release shards 2
+    needs: plan
+    if: inputs.mode == 'release' && needs.plan.outputs.general_2 != ''
+    uses: ./.github/workflows/benchmark-release-shards.yml
+    with:
+      matrix: ${{ needs.plan.outputs.general_2 }}
+      max_parallel: ${{ fromJSON(needs.plan.outputs.parallel_2) }}
+      product: ${{ inputs.product }}
+      dry_run: ${{ inputs.dry_run }}
+      image_version: ${{ needs.plan.outputs.image_version }}
+      plan_hash: ${{ needs.plan.outputs.plan_hash }}
+
+  general-3:
+    name: Release shards 3
+    needs: plan
+    if: inputs.mode == 'release' && needs.plan.outputs.general_3 != ''
+    uses: ./.github/workflows/benchmark-release-shards.yml
+    with:
+      matrix: ${{ needs.plan.outputs.general_3 }}
+      max_parallel: ${{ fromJSON(needs.plan.outputs.parallel_3) }}
+      product: ${{ inputs.product }}
+      dry_run: ${{ inputs.dry_run }}
+      image_version: ${{ needs.plan.outputs.image_version }}
+      plan_hash: ${{ needs.plan.outputs.plan_hash }}
+
+  # One clean-PC check per installer shard; capped separately so they can't fill the job pool.
+  installer-shards:
+    name: Release installer shards
+    needs: plan
+    if: inputs.mode == 'release' && needs.plan.outputs.installer != ''
+    uses: ./.github/workflows/benchmark-release-shards.yml
+    with:
+      matrix: ${{ needs.plan.outputs.installer }}
+      max_parallel: ${{ fromJSON(needs.plan.outputs.parallel_installer) }}
+      product: ${{ inputs.product }}
+      dry_run: ${{ inputs.dry_run }}
+      image_version: ${{ needs.plan.outputs.image_version }}
+      plan_hash: ${{ needs.plan.outputs.plan_hash }}
+
+  collect:
+    needs: [plan, general-1, general-2, general-3, installer-shards]
+    if: always() && needs.plan.result == 'success' && inputs.mode == 'release'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download every shard zip
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: shard-*
+          merge-multiple: true
+          path: shards
+
+      # Every shard exactly once, one plan hash, the shared integrity rules. Publishing stays manual: this only previews it.
+      - name: Combine and check the release
+        id: collect
+        env:
+          RUN_ID: ${{ needs.plan.outputs.run_id }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'collect.log'
+          & (Get-Process -Id $PID).Path -NoProfile -File benchmarks/collect.ps1 -Release $env:RUN_ID -From shards -Out collected -BenchHome (Join-Path $env:RUNNER_TEMP 'bench') *>&1 | Tee-Object $log
+          $code = $LASTEXITCODE
+          "### Collect $env:RUN_ID", '```', (Get-Content $log | Select-Object -Last 40), '```' | Add-Content $env:GITHUB_STEP_SUMMARY
+          exit $code
+
+      - name: Integrity verdict
+        if: always() && steps.collect.outcome != 'skipped'
+        env:
+          RUN_ID: ${{ needs.plan.outputs.run_id }}
+        run: |
+          if (-not (Test-Path "collected/$env:RUN_ID")) { throw 'collect.ps1 wrote no release folder.' }
+          $v = (node benchmarks/runner/integrity.mjs --release-folder "collected/$env:RUN_ID") -join "`n" | ConvertFrom-Json
+          $r = $v.result
+          $line = "Integrity rules: $($v.ok ? 'pass' : 'fail'). $($r.planned) planned, $($r.valid) valid, $($r.agentFailures) agent failures, $($r.harnessErrors) harness errors, $($r.missing) missing, $($r.retriedTrials) retried."
+          $line, @($v.problems | ForEach-Object { "- $_" }) | Add-Content $env:GITHUB_STEP_SUMMARY
+          $line; $v.problems
+          if (-not $v.ok) { exit 1 }
+
+      # A rehearsal proves the guard every time: its stand-in results must never pass the publish step.
+      - name: Check that the stand-in rehearsal can't be published
+        if: always() && inputs.dry_run && steps.collect.outcome != 'skipped'
+        env:
+          RUN_ID: ${{ needs.plan.outputs.run_id }}
+        run: |
+          $out = & (Get-Process -Id $PID).Path -NoProfile -File benchmarks/publish-results.ps1 -Path "collected/$env:RUN_ID" -OutDir (Join-Path $env:RUNNER_TEMP 'publish') *>&1 | Out-String
+          $out
+          if ($LASTEXITCODE -eq 0 -or $out -notmatch 'stand-in rehearsal') { throw 'publish-results.ps1 did not refuse the stand-in rehearsal.' }
+          'Publishing refused the stand-in rehearsal, as it must.' | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - name: Build the dashboard
+        if: always() && steps.collect.outcome != 'skipped'
+        env:
+          RUN_ID: ${{ needs.plan.outputs.run_id }}
+        run: node benchmarks/dashboard/build.mjs --data collected --label $env:RUN_ID --out site
+
+      - name: Upload the release folder
+        if: always() && steps.collect.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.plan.outputs.run_id }}
+          path: collected/
+          if-no-files-found: warn
+
+      - name: Upload the dashboard
+        if: always() && steps.collect.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dashboard-${{ needs.plan.outputs.run_id }}
+          path: site/
+          if-no-files-found: warn

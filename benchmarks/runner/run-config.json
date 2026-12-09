@@ -5,6 +5,13 @@
   "setups": ["barebones", "cli-only", "cli-plus-skills"],
   "trialsPerCell": 3,
   "shards": 4,
+  "hosted": {
+    "$comment": "Release runs on GitHub-hosted runners (benchmark.yml, mode release): one fresh runner per shard, so the plan sets the number of shards. A row whose trial changes its runner (tracks whose runner is in oneTrialPerRunner: the tasks harness runs a skill scenario directly on the runner) or that needs its own clean-PC check (installerScenarios: the apps whose scenario.md asks installs_from_file) gets a shard of its own. Other blocks (one scenario, model and trial number with all its setups) are packed into shards of about shardMinutes expected minutes (expectedMinutes below), about 6 trials, so even at twice the box time a shard stays well under GitHub's 6-hour job limit. installerParallel caps how many installer shards run at once, because each also waits for a clean-PC runner from the same pool of jobs.",
+    "shardMinutes": 75,
+    "oneTrialPerRunner": ["tasks"],
+    "installerScenarios": ["markdown-editor", "text-editor"],
+    "installerParallel": 8
+  },
   "judge": {
     "$comment": "A judge from another model family than the agent, so no model judges its own work. Every setup of one model has the same judge.",
     "default": "gpt-6.1-sol",

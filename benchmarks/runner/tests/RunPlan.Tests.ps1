@@ -39,6 +39,79 @@ BeforeAll {
     }
 }
 
+Describe 'New-RunPlan on GitHub-hosted runners (-Lane hosted)' {
+    BeforeAll {
+        $script:Hosted = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit -Lane hosted
+        $script:ByShard = @{}
+        foreach ($r in $Hosted.rows) { if (-not $ByShard.ContainsKey([int]$r.shard)) { $ByShard[[int]$r.shard] = [System.Collections.Generic.List[object]]::new() }; $ByShard[[int]$r.shard].Add($r) }
+    }
+
+    It 'is the same plan in every job of one run, and never the box plan' {
+        (New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit -Lane hosted).planHash | Should -Be $Hosted.planHash
+        $Hosted.planHash | Should -Not -Be (New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit).planHash
+        $Hosted.lane | Should -Be 'hosted'
+        @($Hosted.shardKinds).Count | Should -Be $Hosted.shards
+        ($Hosted.rows | ForEach-Object row) -join ',' | Should -Be ((1..$Hosted.rows.Count) -join ',')
+    }
+
+    It 'runs the full release plan' {
+        $box = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        @($Hosted.rows | ForEach-Object { Get-RowKey $_ } | Sort-Object) -join "`n" | Should -Be (@($box.rows | ForEach-Object { Get-RowKey $_ } | Sort-Object) -join "`n")
+    }
+
+    It 'gives each skill-scenario row and each installer-app row a runner of its own, and packs the rest' {
+        for ($s = 1; $s -le $Hosted.shards; $s++) {
+            $rows = @($ByShard[$s])
+            $kinds = @($rows | ForEach-Object { Get-HostedShardKind -Config $Config -Track $_.track -Scenario $_.scenario } | Select-Object -Unique)
+            $kinds.Count | Should -Be 1 -Because "shard $s mixes $($kinds -join ', ')"
+            $Hosted.shardKinds[$s - 1] | Should -Be $kinds[0]
+            if ($kinds[0] -ne 'packed') { $rows.Count | Should -Be 1 -Because "shard $s is $($kinds[0])" }
+        }
+        @($Hosted.rows | Where-Object { $_.scenario -in $Config.hosted.installerScenarios }).Count | Should -Be @($Hosted.shardKinds | Where-Object { $_ -eq 'installer' }).Count
+    }
+
+    It 'mixes models in every packed shard and keeps each one well under the job limit' {
+        for ($s = 1; $s -le $Hosted.shards; $s++) {
+            if ($Hosted.shardKinds[$s - 1] -ne 'packed') { continue }
+            @($ByShard[$s] | ForEach-Object { $_.model } | Select-Object -Unique).Count | Should -BeGreaterThan 1 -Because "shard $s holds one model only"
+            $Hosted.shardMinutes[$s - 1] | Should -BeLessOrEqual ($Config.hosted.shardMinutes * 1.5)
+        }
+    }
+
+    It 'runs a same-box copy on the runner of the trial it repeats, and a cross-box copy on another' {
+        foreach ($x in @($Hosted.rows | Where-Object { $_.copy -gt 1 })) {
+            $orig = $Hosted.rows | Where-Object { $_.copy -eq 1 -and $_.scenario -eq $x.scenario -and $_.model -eq $x.model -and $_.trial -eq $x.trial -and $_.setup -eq $x.setup }
+            if ($x.noise -eq 'cross-box') { $x.shard | Should -Not -Be $orig.shard } else { $x.shard | Should -Be $orig.shard }
+        }
+    }
+
+    It 'sets the shard count itself, and a stand-in rehearsal is a different plan' {
+        { New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit -Lane hosted -Shards 40 } | Should -Throw '*sets the number of shards*'
+        $standIn = New-RunPlan -Config $Config -RunId 'v0.9.0-standin' -Release 'v0.9.0-standin' -Mode release -Commit $Commit -Lane hosted -StandIn
+        $standIn.standIn | Should -BeTrue
+        $standIn.planHash | Should -Not -Be (New-RunPlan -Config $Config -RunId 'v0.9.0-standin' -Release 'v0.9.0-standin' -Mode release -Commit $Commit -Lane hosted).planHash
+    }
+
+    It 'lists as installer scenarios exactly the apps whose scenario asks for the installer check' {
+        $asks = @(Get-ChildItem (Join-Path $PSScriptRoot '..\..\apps\scenarios') -Filter scenario.md -Recurse | Where-Object { (Get-Content -Raw $_.FullName) -match '(?m)^\s+installs_from_file:\s*true\s*$' } | ForEach-Object { $_.Directory.Name } | Sort-Object)
+        @($Config.hosted.installerScenarios | Sort-Object) | Should -Be $asks
+    }
+}
+
+Describe 'Get-LaneProfile' {
+    It 'compares a hosted runner with the hosted machine and the boxes'' software pins, without Sandbox or Hyper-V' {
+        $rp = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\runner-profile.json') | ConvertFrom-Json
+        $h = Get-LaneProfile -RunnerProfile $rp -Lane hosted
+        $h.cores | Should -Be $rp.hosted.cores
+        $h.region | Should -BeNullOrEmpty
+        $h.pins.copilotCli | Should -Be $rp.pins.copilotCli
+        $h.pins.windowsSdkBuildTools | Should -Be $rp.pins.windowsSdkBuildTools
+        $h.pins.windowsSandbox | Should -BeNullOrEmpty
+        $h.pins.hyperV | Should -BeNullOrEmpty
+        (Get-LaneProfile -RunnerProfile $rp -Lane boxes).cores | Should -Be $rp.cores
+    }
+}
+
 Describe 'New-RunPlan' {
     It 'is identical on every box for the same run, so shards can be planned independently' {
         $a = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit

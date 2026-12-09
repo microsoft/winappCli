@@ -55,11 +55,19 @@ function New-RunPlan {
         [int]$Trials = $Config.trialsPerCell,
         [switch]$NoNoise,
         # Dev runs leave out the setups a track's heldOut block names for its held-out scenarios; this keeps them.
-        [switch]$IncludeHeldOutSetups
+        [switch]$IncludeHeldOutSetups,
+        # Where the shards run. boxes: -Shards boxes (config.shards for a release). hosted: one GitHub-hosted runner per
+        # shard; Set-HostedShards sets the shards from config.hosted after the box balancer, so -Shards can't be given.
+        [ValidateSet('boxes', 'hosted')][string]$Lane = 'boxes',
+        # A rehearsal whose trials come from the harness's stand-in runner, not an agent. Recorded in the plan and its
+        # hash, so its trials can never be mixed into, or published as, a real run.
+        [switch]$StandIn
     )
-    if ($Mode -eq 'release' -and ($Track -or $Scenario -or $Model -or $Setup -or $Trials -ne $Config.trialsPerCell -or $NoNoise -or $Shards -ne $Config.shards)) {
+    if ($Lane -eq 'hosted' -and $PSBoundParameters.ContainsKey('Shards')) { throw 'On GitHub-hosted runners the plan sets the number of shards; -Shards is for boxes.' }
+    if ($Mode -eq 'release' -and ($Track -or $Scenario -or $Model -or $Setup -or $Trials -ne $Config.trialsPerCell -or $NoNoise -or ($Lane -eq 'boxes' -and $Shards -ne $Config.shards))) {
         throw 'A release run must run the full plan; -Track, -Scenario, -Model, -Setup, -Trials, -Shards and -NoNoise are for dev runs.'
     }
+    if ($Lane -eq 'hosted' -and -not $Config.PSObject.Properties['hosted']) { throw 'run-config.json has no hosted block, so it has no plan for GitHub-hosted runners.' }
     if ($Shards -lt 1) { throw 'Shards must be at least 1.' }
     $models = @($Config.models | Where-Object { -not $Model -or $_ -in $Model })
     $setups = @($Config.setups | Where-Object { -not $Setup -or $_ -in $Setup })
@@ -146,12 +154,23 @@ function New-RunPlan {
     }
     $n = 0; foreach ($r in $planRows) { $n++; $r.row = $n }
 
-    # The hash covers what the run measures and with what: the rows, the tested commit, the harness commit, the release,
-    # the mode and the method version. A run started on another commit is a different plan, never a resume.
-    $harness = $HarnessCommit ? $HarnessCommit : $Commit
-    $rowsJson = ([ordered]@{ commit = $Commit; harnessCommit = $harness; release = $Release; mode = $Mode; methodVersion = [int]$Config.methodVersion; rows = $planRows } | ConvertTo-Json -Depth 6 -Compress)
+    $shardKinds = $null
     $shardMinutes = foreach ($i in 0..($Shards - 1)) { [Math]::Round($load[$i], 1) }
-    return [ordered]@{
+    if ($Lane -eq 'hosted') {
+        $hostedPlan = Set-HostedShards -Rows $planRows -Config $Config -RunId $RunId
+        $planRows = $hostedPlan.rows; $Shards = $hostedPlan.shards; $shardKinds = $hostedPlan.kinds; $shardMinutes = $hostedPlan.minutes
+    }
+
+    # The hash covers what the run measures and with what: the rows, the tested commit, the harness commit, the release,
+    # the mode and the method version. A run started on another commit is a different plan, never a resume. A hosted or
+    # stand-in plan also hashes its lane and stand-in flag (a box plan's hash is unchanged).
+    $harness = $HarnessCommit ? $HarnessCommit : $Commit
+    $hashed = [ordered]@{ commit = $Commit; harnessCommit = $harness; release = $Release; mode = $Mode; methodVersion = [int]$Config.methodVersion }
+    if ($Lane -ne 'boxes') { $hashed.lane = $Lane }
+    if ($StandIn) { $hashed.standIn = $true }
+    $hashed.rows = $planRows
+    $rowsJson = $hashed | ConvertTo-Json -Depth 6 -Compress
+    $plan = [ordered]@{
         schemaVersion = 1
         runId         = $RunId
         release       = $Release
@@ -161,8 +180,108 @@ function New-RunPlan {
         methodVersion = [int]$Config.methodVersion
         shards        = $Shards
         shardMinutes  = @($shardMinutes)
-        planHash      = Get-Sha256Text $rowsJson
-        rows          = $planRows
+    }
+    if ($Lane -ne 'boxes') { $plan.lane = $Lane; $plan.shardKinds = @($shardKinds) }
+    if ($StandIn) { $plan.standIn = $true }
+    $plan.planHash = Get-Sha256Text $rowsJson
+    $plan.rows = $planRows
+    return $plan
+}
+
+function Set-HostedShards {
+    <#
+      Re-shards a plan's rows for GitHub-hosted runners, one runner per shard, after the box balancer has run. A row
+      whose kind is installer or solo-skill (Get-HostedShardKind) gets a shard of its own. The other rows are packed
+      into shards of about hosted.shardMinutes expected minutes: each model's rows are shuffled with a seed from the run
+      id and the models interleaved evenly, then cut into consecutive runs, so every packed shard mixes models and
+      scenarios and a slow runner can't look like a model difference. A same-box noise copy stays on one runner with
+      the trial it repeats; a cross-box copy never shares its runner. Packed shards come first, then installer shards,
+      then solo-skill shards.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Rows, [Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$RunId)
+    $trialKey = { param($r) '{0}|{1}|{2}|{3}' -f $r.track, $r.scenario, $r.model, $r.trial }
+    $units = [ordered]@{}
+    $solo = @{ installer = [System.Collections.Generic.List[object]]::new(); 'solo-skill' = [System.Collections.Generic.List[object]]::new() }
+    foreach ($r in $Rows) {
+        $kind = Get-HostedShardKind -Config $Config -Track $r.track -Scenario $r.scenario
+        if ($kind -ne 'packed') { $solo[$kind].Add($r); continue }
+        # copy 1 and its same-box copy 2 form one unit; a cross-box copy 3 is its own unit and avoids that one.
+        $key = $r.copy -eq 3 ? "$(& $trialKey $r)|$($r.setup)|cross" : "$(& $trialKey $r)|$($r.setup)"
+        if (-not $units.Contains($key)) { $units[$key] = [pscustomobject]@{ key = $key; model = $r.model; rows = [System.Collections.Generic.List[object]]::new(); minutes = 0.0; avoid = ($r.copy -eq 3 ? "$(& $trialKey $r)|$($r.setup)" : $null) } }
+        $units[$key].rows.Add($r); $units[$key].minutes += [double]$r.expectedMinutes
+    }
+    $modelOrder = @($Config.models)
+    $sequence = @($units.Values | Group-Object model | ForEach-Object {
+            $list = @($_.Group | Sort-Object { Get-StableHash "$RunId|hosted|$($_.key)" }, key)
+            for ($i = 0; $i -lt $list.Count; $i++) { [pscustomobject]@{ unit = $list[$i]; at = ($i + 0.5) / $list.Count; m = [Math]::Max(0, [array]::IndexOf($modelOrder, $list[$i].model)) } }
+        } | Sort-Object at, m | ForEach-Object unit)
+    $total = ($sequence | Measure-Object minutes -Sum).Sum
+    $packedShards = 0
+    if ($sequence) {
+        $packedShards = [Math]::Max(1, [int][Math]::Ceiling($total / [double]$Config.hosted.shardMinutes))
+        if ($packedShards -lt 2 -and @($sequence | Where-Object avoid)) { $packedShards = 2 }
+    }
+    $shardOf = @{}; $s = 0; $sum = 0.0
+    foreach ($u in $sequence) {
+        $shardOf[$u.key] = $s; $sum += $u.minutes
+        if ($s -lt $packedShards - 1 -and $sum -ge $total * ($s + 1) / $packedShards) { $s++ }
+    }
+    foreach ($u in $sequence | Where-Object avoid) { if ($shardOf[$u.key] -eq $shardOf[$u.avoid]) { $shardOf[$u.key] = ($shardOf[$u.key] + 1) % $packedShards } }
+
+    $groups = [System.Collections.Generic.List[object]]::new()
+    for ($i = 0; $i -lt $packedShards; $i++) { $groups.Add([pscustomobject]@{ kind = 'packed'; rows = [System.Collections.Generic.List[object]]::new() }) }
+    foreach ($u in $sequence) { foreach ($r in $u.rows) { $groups[$shardOf[$u.key]].rows.Add($r) } }
+    foreach ($k in 'installer', 'solo-skill') {
+        foreach ($r in @($solo[$k] | Sort-Object { Get-StableHash "$RunId|hosted|$(Get-RowKey $_)" }, { Get-RowKey $_ })) { $groups.Add([pscustomobject]@{ kind = $k; rows = @($r) }) }
+    }
+    $out = [System.Collections.Generic.List[object]]::new()
+    $n = 0
+    for ($g = 0; $g -lt $groups.Count; $g++) {
+        $order = 0
+        foreach ($r in @($groups[$g].rows | Sort-Object { Get-StableHash "$RunId|order|$(Get-RowKey $_)" }, { Get-RowKey $_ })) {
+            $n++; $order++
+            $row = [ordered]@{}; foreach ($k in $r.Keys) { $row[$k] = $r[$k] }
+            $row.row = $n; $row.shard = $g + 1; $row.order = $order
+            $out.Add($row)
+        }
+    }
+    return [pscustomobject]@{
+        rows = $out; shards = $groups.Count; kinds = @($groups | ForEach-Object kind)
+        minutes = @($groups | ForEach-Object { [Math]::Round((@($_.rows | ForEach-Object { [double]$_.expectedMinutes }) | Measure-Object -Sum).Sum, 1) })
+    }
+}
+
+function Get-HostedShardKind {
+    <#
+      How a row is placed on GitHub-hosted runners. installer: an app whose scenario asks for the installer check
+      (hosted.installerScenarios), one row per shard, because each runs one clean-PC check. solo-skill: a track whose
+      runner changes the machine it runs on (hosted.oneTrialPerRunner, the tasks harness runs skill scenarios directly
+      on the runner), one row per shard. packed: everything else, several rows per shard (Set-HostedShards).
+    #>
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$Track, [Parameter(Mandatory)][string]$Scenario)
+    $hosted = $Config.hosted
+    if ($Scenario -in @($hosted.installerScenarios)) { return 'installer' }
+    if ($Config.tracks.$Track.runner -in @($hosted.oneTrialPerRunner)) { return 'solo-skill' }
+    return 'packed'
+}
+
+function Get-LaneProfile {
+    <#
+      The machine profile a run is compared with. boxes: runner-profile.json as it is. hosted: its hosted block for the
+      machine (arch, cores, memory, image name, Windows build number), no Dev Box, region or VM size, and the same software
+      pins as the boxes except those that need Windows Sandbox or Hyper-V (hosted.pins sets them to null).
+    #>
+    param([Parameter(Mandatory)][Alias('Profile')]$RunnerProfile, [ValidateSet('boxes', 'hosted')][string]$Lane = 'boxes')
+    if ($Lane -eq 'boxes') { return $RunnerProfile }
+    $h = $RunnerProfile.PSObject.Properties['hosted']?.Value
+    if (-not $h) { throw 'runner-profile.json has no hosted block, so a GitHub-hosted runner has nothing to be compared with.' }
+    $pins = [ordered]@{}
+    foreach ($p in $RunnerProfile.pins.PSObject.Properties) { $pins[$p.Name] = $p.Value }
+    foreach ($p in $h.pins.PSObject.Properties) { $pins[$p.Name] = $p.Value }
+    return [pscustomobject][ordered]@{
+        arch = $h.arch; cores = $h.cores; memoryGb = $h.memoryGb; region = $null; vmSize = $null
+        devBox = [pscustomobject]@{ project = $null }; image = $h.image; windowsBuildNumber = $h.windowsBuildNumber
+        minFreeDiskGb = $h.minFreeDiskGb; pins = [pscustomobject]$pins
     }
 }
 
@@ -357,5 +476,5 @@ function Get-NotMeasuredCounts {
     }
     return @($counts.Keys | Sort-Object | ForEach-Object { $s, $m, $id = $_ -split '\|'; [ordered]@{ setup = $s; model = $m; check = $id; trials = $counts[$_] } })
 }
-Export-ModuleMember -Function Get-NotMeasuredCounts, Get-PhaseSummary, Get-StableHash, Get-Sha256Text, Get-TrialFileName, Get-RowKey, New-RunPlan, Get-CheckCategory, ConvertTo-TrialV2,
+Export-ModuleMember -Function Get-NotMeasuredCounts, Get-PhaseSummary, Get-StableHash, Get-Sha256Text, Get-TrialFileName, Get-RowKey, New-RunPlan, Get-HostedShardKind, Get-LaneProfile, Get-CheckCategory, ConvertTo-TrialV2,
 Get-HarnessErrorReason, Get-RetryDecision, Test-RunHealth, Test-RunCompleteness

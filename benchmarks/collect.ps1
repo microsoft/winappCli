@@ -128,6 +128,7 @@ if ($verdict.verdict -ne 'complete') {
 }
 Write-Host 'Complete.' -ForegroundColor Green
 if ($plan.mode -ne 'release') { Write-Host 'Development run: results stay local. Build a private dashboard with benchmarks\dashboard\build.mjs.'; exit 0 }
+if ($plan.PSObject.Properties['standIn'] -and $plan.standIn) { Write-Host "Stand-in rehearsal: no agent ran, so $runId is never published. Build a private dashboard with benchmarks\dashboard\build.mjs."; exit 0 }
 $publish = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'publish-results.ps1'), '-Path', $dest)
 if ($OpenPr) { $publish += '-OpenPr' }
 & (Get-Process -Id $PID).Path @publish
