@@ -33,6 +33,10 @@
       "the certificate password"
     ],
     "needsAfter": null,
+    "knownLimits": [
+      "An extra unsigned 1.5 build made after a correct, signed install fails signed-with-1.4-certificate, because that check grades the newest matching .msix rather than the installed one.",
+      "A correct update built and installed from a folder named obj isn't found, because the .msix search skips obj folders."
+    ],
     "review": {
       "agent": {
         "at": "2026-12-07T16:11:02.469554Z",
