@@ -174,6 +174,7 @@ function main() {
 
   for (const r of data.releases) {
     const parts = Object.entries(r.benchmarks).map(([b, v]) => `${b} ${v.trialCount}`);
+    if (r.skillLoading) parts.push(`skill-loading ${r.skillLoading.trials}`);
     console.log(`${r.id}: ${r.trialCount} trials (${parts.join(', ')})`);
   }
   for (const w of data.warnings) console.warn(`warning: ${w}`);

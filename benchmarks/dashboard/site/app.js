@@ -186,7 +186,8 @@
 
   // ---------- Overview ----------
   const METRIC_DEF = { worksRate: 'works', reqRate: 'requirements', qualityRate: 'quality', creditsMean: 'credits', packagingRate: 'packaging' };
-  const valueText = (f, v) => (f.ratio ? num(v, 0) : pct(v));
+  const valueText = (f, v) => (f.ratio ? num(v, 1) : pct(v));
+  const COST_DEF = { creditsMean: 'credits', creditsPerWorking: 'working' };
 
   // One tile per headline measure: the label row (label, W/T/L across apps, p) has no pooled number; every
   // percentage and change is on a per-model row, with its 95% range.
@@ -197,8 +198,10 @@
     }).join('');
     const head = `<tr><th scope="col" class="text">Model</th><th scope="col" title="${esc(armLabel(BASE))}">Without</th><th scope="col" title="${esc(armLabel(WITH))}">With</th><th scope="col">Change</th><th scope="col">Apps</th></tr>`;
     return `<div class="tile" role="group" aria-label="${esc(f.name)}">
-      <div class="tile-label">${tip(esc(f.name), METRIC_DEF[f.key])}</div>
-      ${f.label ? `<div class="tile-claim">${pill(f.label, provisional)}</div><div class="tile-sub">${wtlText(f.wtl, f.n)} · p = ${pText(f.p)}</div>` : '<div class="tile-sub">A technique the app prompts don’t ask for: shown, never labeled.</div>'}
+      <div class="tile-label">${tip(esc(f.name), METRIC_DEF[f.key] ?? COST_DEF[f.key])}</div>
+      ${f.label ? `<div class="tile-claim">${pill(f.label, provisional)}</div><div class="tile-sub">${wtlText(f.wtl, f.n)} · p = ${pText(f.p)}</div>`
+        : f.note ? `<div class="tile-claim"><span class="pill info">Not labeled yet</span></div><div class="tile-sub">${esc(f.note.replace(/^Not labeled yet: /, ''))}${f.wtl ? ` · ${wtlText(f.wtl, f.n)}` : ''}</div>`
+          : '<div class="tile-sub">A technique the app prompts don’t ask for: shown, never labeled.</div>'}
       ${rows ? `<table class="mini"><caption class="sr-only">${esc(f.name)} per model</caption><thead>${head}</thead><tbody>${rows}</tbody></table>` : '<p class="muted">No app ran in both setups on the same model.</p>'}</div>`;
   }
 
@@ -221,7 +224,8 @@
     const b = view(r.benchmarks.apps);
     if (!hasBoth(b) || !b.claims) return `<h2>Overview</h2><p>This run has no <code>apps</code> runs for both ${esc(armLabel(BASE).toLowerCase())} and ${esc(armLabel(WITH).toLowerCase())}, so there is nothing to compare.</p>`;
     const c = b.claims;
-    const lines = c.family.map((f) => `<li>${pill(f.label, c.provisional)} <strong>${esc(f.name)}</strong>: ${because(f.label)}</li>`).join('');
+    const lines = c.family.map((f) => `<li>${pill(f.label, c.provisional)} <strong>${esc(f.name)}</strong>: ${because(f.label)}</li>`).join('')
+      + (c.cost ?? []).map((f) => `<li><span class="pill info">Not labeled yet</span> <strong>${esc(f.name)}</strong>: ${esc(f.note.replace(/^Not labeled yet: /, ''))} Per model below.</li>`).join('');
     const arms = b.arms.filter((a) => [BASE, CLI, WITH].includes(a));
     const chart = groupedBars({
       title: 'Quality checks met (without packaging), by model',
@@ -248,7 +252,7 @@
       ${c.provisional ? `<p class="callout warn">Development run: every label below is <strong>provisional</strong>. Only a complete release run gets final labels.</p>` : ''}
       <ul class="bottom-line">${lines}</ul>
       <p class="muted context">${esc(armLabel(WITH))} against ${esc(armLabel(BASE).toLowerCase())}, ${b.scenarios.length} app scenario${b.scenarios.length === 1 ? '' : 's'} on ${b.models.length} model${b.models.length === 1 ? '' : 's'} (${b.models.map(modelLabel).join(', ')}). Each app counts once in a label; its models are never added together into one number. p is corrected for the ${c.familySize} headline measures. Hover a measure for its definition.</p>
-      <div class="tiles">${c.family.map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>
+      <div class="tiles">${[...c.family, ...(c.cost ?? [])].map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>
       ${winLossCards(c)}
       <div class="tiles">${c.technique.map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>
       ${chart}
@@ -338,6 +342,29 @@
   }
   const compareEntriesDesc = (a, b) => (b.lastStartedAt ?? '').localeCompare(a.lastStartedAt ?? '');
 
+  // Skill-loading track: did the expected skill load for a prompt. Per model, overall and per cohort; never per skill
+  // yet, because the counts per skill are too uneven to label.
+  function skillLoadingSection(r) {
+    const s = r.skillLoading;
+    if (!s) return '';
+    const cell = (x) => (x.scored ? `${pct(x.rate)}<span class="ci">${x.pass} of ${x.scored} passed${x.partial ? `, ${x.partial} partial` : ''}${x.ci ? ` · 95% range ${pctText(x.ci[0])}–${pctText(x.ci[1])}` : ''}</span>` : NA);
+    const excl = (x) => Object.entries(x.excluded).map(([k, v]) => `${v} ${k === 'n/a' ? 'n/a' : k === 'timeout' ? 'timed out' : k}`).join(', ') || 'none';
+    const body = s.models.map((m) => {
+      const v = s.byModel[m];
+      return `<tr><th scope="row" class="text">${esc(modelLabel(m))}</th><td>${cell(v.overall)}</td><td>${cell(v.dev)}</td><td>${cell(v.heldout)}</td><td class="text">${esc(excl(v.overall))}</td></tr>`;
+    }).join('');
+    const head = '<tr><th scope="col" class="text">Model</th><th scope="col">All prompts</th><th scope="col">Dev cohort</th><th scope="col">Held-out cohort</th><th scope="col" class="text">Left out</th></tr>';
+    return `<h3>Skill loading</h3>
+      <p>With both plugins installed, did the agent load a skill that covers what the prompt asked for? Routing pass rate per model, over ${s.prompts} prompt${s.prompts === 1 ? '' : 's'}. Each skill shows <span class="pill info">Not measured yet</span> on its own.</p>
+      ${table('Routing pass rate, per model and cohort', head, body)}
+      <ul class="caveats">
+        <li>Routing is scored per capability (such as signing an MSIX), not per skill, and some capabilities are covered by several skills. Loading any skill that covers the capability counts.</li>
+        <li>Skills have uneven numbers of prompts, and <code>winapp-performance</code> has no prompt that should load it, so a per-skill rate would compare unlike things. That's why each skill shows "Not measured yet".</li>
+        <li>Held-out prompts come with paraphrases of the same request. Only the original wording counts${s.paraphrasesLeftOut ? ` (${s.paraphrasesLeftOut} paraphrase${s.paraphrasesLeftOut === 1 ? '' : 's'} left out)` : ''}, so the held-out cohort doesn't weigh three times as much.</li>
+        <li>A partial result (only part of the expected skills loaded) counts as scored but not passed. Timeouts, harness errors and n/a runs (nothing expected or forbidden is installed in this setup) are left out and counted in the last column.</li>
+      </ul>`;
+  }
+
   // ---------- Skills ----------
   function renderSkills(r) {
     const benches = Object.entries(r.benchmarks).map(([bn, b]) => [bn, view(b)]).filter(([, b]) => b.arms.includes(WITH));
@@ -373,7 +400,7 @@
       if (!c) return `<td class="text"><span class="pill info">Not enough evidence yet</span> <span class="muted">no scenario ran in both setups</span></td>`;
       return `<td class="text">${pill(c.label, c.provisional)}<span class="ci">${wtlText(c.wtl, c.n, 'scenario')} · p = ${pText(c.p)}</span><span class="muted">${because(c.label)}</span></td>`;
     };
-    if (!names.size) return `<h2>Skills</h2>${skillImpact(r)}<p>No skills were recorded in this release.</p>`;
+    if (!names.size) return `<h2>Skills</h2>${skillLoadingSection(r)}${skillImpact(r)}<p>No skills were recorded in this release.</p>`;
     const share = (b, n) => {
       const u = b.skills[WITH];
       return u.recorded ? (u.names[n]?.trials ?? 0) / u.recorded : null;
@@ -391,6 +418,7 @@
     const partial = benches.filter(([, b]) => b.skills[WITH].recorded && b.skills[WITH].recorded < b.skills[WITH].trials)
       .map(([bn, b]) => `<code>${esc(bn)}</code> recorded skills in ${b.skills[WITH].recorded} of ${b.skills[WITH].trials} runs`);
     return `<h2>Skills</h2>
+      ${skillLoadingSection(r)}
       ${skillImpact(r)}
       <h3>Which skills loaded</h3>
       <p>Which skills the agent loaded ${esc(armLabel(WITH).toLowerCase())}, and in how many runs. The other setups have no skills installed, so they are not shown here. Most scenarios name one skill they target; a skill that loads in fewer than half of those runs shows <strong>Skill didn’t load</strong> and gets no value claim, because its results then measure the agent without it.</p>
@@ -662,7 +690,7 @@
         <li>A scenario passed in ${Math.round(D.rules.sanityPassRate * 100)}% or more of valid runs ${esc(armLabel(BASE).toLowerCase())} is a sanity check: it can't show whether the tools help (<a href="${REPO}/issues/1253">#1253</a>). Sanity-check tasks are left out of the tasks headline; apps scenarios are flagged but kept.</li>
         <li>Flags: a model is flagged when its pass rate on a setup differs from the other models' by ${Math.round(D.rules.modelSplitPoints * 100)} points or more, or when it uses more than ${D.rules.costMultiple}x the credits it used on the other setups. Flags point to where to look; they are not results.</li>
         <li>A skill is labeled only when it has at least ${D?.rules?.minScenariosForClaim ?? 10} scenarios that passed calibration (each checker passes its good solution and fails its broken ones, and the scenario has headroom). Every other skill shows "Not measured yet", with how many it has.</li>
-        <li>${esc(DEFS.claim)} App builds need at least ${D?.rules?.minAppsForLabel ?? 12} apps for any label but "Not enough evidence yet". The noise floor is ${Math.round((D?.rules?.noiseFloor ?? 0.03) * 100)} points (${Math.round((D?.rules?.noiseFloor ?? 0.03) * 100)}% for credits) until an A/A run measures one. Development runs get the same labels, marked provisional.</li>
+        <li>${esc(DEFS.claim)} App builds need at least ${D?.rules?.minAppsForLabel ?? 12} apps for any label but "Not enough evidence yet". The noise floor is ${Math.round((D?.rules?.noiseFloor ?? 0.03) * 100)} points until an A/A run measures one. Cost is shown per model with its 95% range but not labeled yet: there is no noise floor for cost until that run. Development runs get the same labels, marked provisional.</li>
         <li>Each app counts once: its change is the average of its models' changes, so the same app on three models isn't counted as three tests. Every percentage on this page belongs to one model; models are never added together into one number.</li>
         <li>p comes from a sign-flip test that uses the size of each app's change, not only how many apps won or lost; with up to 20 apps it is computed exactly. Won, tied and lost (a change under half a point is a tie) are shown beside it. p is corrected with Holm's method across the headline measures, and with Benjamini-Hochberg across skills.</li>
         <li>The 95% range beside a change comes from resampling apps 5,000 times.</li>
@@ -725,7 +753,7 @@
     const rows = Object.entries(h.tracks).map(([bn, t]) => {
       const facts = [
         `<li><strong>${t.valid}</strong> valid of ${t.measured} trials</li>`,
-        `<li>${t.agentFailures} agent failure${t.agentFailures === 1 ? '' : 's'} <span class="muted">(build failed, crashed or timed out: they count against the setup)</span></li>`,
+        `<li>${t.agentFailures} agent failure${t.agentFailures === 1 ? '' : 's'} <span class="muted">(the agent's own failures, such as a failed build or a timeout: they count against the setup)</span></li>`,
         `<li class="${t.harnessShare > limit ? 'bad' : ''}">${t.harnessErrors} harness error${t.harnessErrors === 1 ? '' : 's'} <span class="muted">(${pctText(t.harnessShare)}; the limit is ${pctText(limit)}; left out of results)</span></li>`,
         `<li>${t.planned == null ? '<span class="muted">No plan: missing trials can’t be counted</span>' : `${t.missing} of ${t.planned} planned trials missing`}</li>`,
         t.noiseCopies ? `<li>${t.noiseCopies} noise cop${t.noiseCopies === 1 ? 'y' : 'ies'}${t.noiseCopiesNotValid ? `, ${t.noiseCopiesNotValid} not valid` : ''} <span class="muted">(never in results)</span></li>` : '',

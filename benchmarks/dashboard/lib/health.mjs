@@ -28,9 +28,10 @@ export function runHealth(trials, runs = [], { generatedAt = new Date().toISOStr
     const harness = measured.filter((t) => t.outcome === 'harness-error').length;
     const valid = measured.filter((t) => t.outcome === 'valid').length;
     const plannedHere = [...plannedRows.entries()].filter(([, r]) => r.track === track);
-    const planned = plans.length ? plannedHere.length : null;
+    // A track no plan mentions has no plan: its missing trials can't be counted.
+    const planned = plannedHere.length ? plannedHere.length : null;
     const present = new Set(measured.map((t) => trialKey(track, t)));
-    const missing = plans.length ? plannedHere.filter(([k]) => !present.has(k)).length : null;
+    const missing = planned == null ? null : plannedHere.filter(([k]) => !present.has(k)).length;
     const harnessShare = harness / Math.max(planned ?? 0, measured.length, 1);
 
     let completeness;

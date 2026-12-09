@@ -3,8 +3,10 @@
 
 // The smallest change worth calling real until an A/A run measures one: 3 points on a rate, 3% on a ratio.
 export const NOISE_FLOOR = 0.03;
-// Units a label needs: apps for app builds, scenarios for a skill.
+// Units every label but "Not enough evidence yet" needs (spec §4.3): apps for app builds, and scenarios that
+// survived calibration for a skill. Below the scenario minimum a skill shows "Not measured yet" (decided Dec 8, 2026).
 export const MIN_APPS_FOR_LABEL = 12;
+export const MIN_SCENARIOS_FOR_CLAIM = 10;
 // A paired change smaller than this counts as a tie in W/T/L (it rounds to 0 points).
 export const TIE = 0.005;
 
@@ -122,8 +124,8 @@ export function pairedChanges(perScenario, models, key, { baseArm, withArm, rati
 }
 
 const LABELS = {
-  clear: { better: 'Clearly better', worse: 'Clearly worse', more: 'Clearly costs more', less: 'Clearly costs less' },
-  likely: { better: 'Likely better', worse: 'Likely worse', more: 'Likely costs more', less: 'Likely costs less' },
+  clear: { better: 'Clearly better', worse: 'Clearly worse' },
+  likely: { better: 'Likely better', worse: 'Likely worse' },
 };
 
 const pText = (p) => (p == null ? 'n/a' : p < 0.001 ? '< 0.001' : p.toFixed(p < 0.01 ? 3 : 2));
@@ -131,19 +133,20 @@ const pText = (p) => (p == null ? 'n/a' : p < 0.001 ? '< 0.001' : p.toFixed(p < 
 // One label for one comparison, from the fixed thresholds in spec §4.3. Returns the label key
 // (clear | likely | none | not-enough), its display text, its direction and one plain sentence that
 // also says what is missing for a stronger label.
-// stats: { n, effect, ci95, ci90, p (already corrected), wtl }. opts: { ratio, lowerIsBetter, minUnits, unit, complete }.
-export function claimLabel(stats, { ratio = false, lowerIsBetter = false, minUnits = MIN_APPS_FOR_LABEL, unit = 'app', complete = true, floor = NOISE_FLOOR } = {}) {
+// Rates only: cost has no noise floor until an A/A run measures one, so it is never labeled.
+// stats: { n, effect, ci95, ci90, p (already corrected), wtl }. opts: { minUnits, unit, complete }.
+export function claimLabel(stats, { minUnits = MIN_APPS_FOR_LABEL, unit = 'app', complete = true, floor = NOISE_FLOOR } = {}) {
   const { n = 0, effect = null, ci95 = null, ci90 = null, p = null, wtl = { wins: 0, ties: 0, losses: 0 } } = stats;
   const units = (k) => `${k} ${unit}${k === 1 ? '' : 's'}`;
-  const floorText = ratio ? `×${(1 - floor).toFixed(2)} to ×${(1 + floor).toFixed(2)}` : `±${Math.round(floor * 100)} points`;
+  const floorText = `±${Math.round(floor * 100)} points`;
   // No pooled change in the sentence: a label row carries only units, wins, ties, losses and p.
   const evidence = n ? `${units(n)}: ${wtl.wins} won, ${wtl.ties} tied, ${wtl.losses} lost; p = ${pText(p)}` : `no ${unit} had both setups`;
-  const size = effect == null ? 0 : Math.abs(ratio ? Math.exp(Math.abs(effect)) - 1 : effect);
+  const size = effect == null ? 0 : Math.abs(effect);
   const bigEnough = size >= floor;
   const enough = n >= minUnits;
   const up = effect > 0;
-  const dir = ratio ? (up ? 'more' : 'less') : (up !== lowerIsBetter ? 'better' : 'worse');
-  const lim = ratio ? Math.log(1 + floor) : floor;
+  const dir = up ? 'better' : 'worse';
+  const lim = floor;
   const missing = [];
   if (!complete) missing.push('the run is not complete');
   if (!enough) missing.push(`only ${units(n)} compared; a label needs at least ${minUnits}`);
