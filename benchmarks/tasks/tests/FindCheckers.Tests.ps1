@@ -85,6 +85,27 @@ public static class LostElapsed {
 
 Describe 'find-ui-price-range code' {
     BeforeAll { . (Get-CheckFunctions 'find-ui-price-range') }
+    It 'accepts one hand-built two-handle control bound two-way to both prices, within the catalog limits' {
+        $xaml = '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="using:ShopFilters"><local:PriceRangeSlider Minimum="0" Maximum="{x:Bind ViewModel.Ceiling}" StepFrequency="{x:Bind FilterViewModel.PriceStep}" LowerValue="{x:Bind ViewModel.MinPrice, Mode=TwoWay}" UpperValue="{x:Bind ViewModel.MaxPrice, Mode=TwoWay}" /></Grid>'
+        $doc = [xml]$xaml
+        $found = @(Get-CustomRangeControl $doc)
+        $found.Count | Should -Be 1
+        $state = [pscustomobject]@{ ceiling = '800'; step = '25' }
+        Test-CustomRangeLimits $found[0] 'public double Ceiling => FilterViewModel.PriceCeiling;' $state | Should -BeTrue
+        Test-CustomRangeLimits $found[0] 'public double Ceiling => 500;' $state | Should -BeFalse
+    }
+    It 'does not count a control that binds only one price two-way, or a plain Slider' {
+        @(Get-CustomRangeControl ([xml]'<Grid xmlns="x"><RangeThing Lower="{x:Bind ViewModel.MinPrice, Mode=TwoWay}" Upper="{x:Bind ViewModel.MaxPrice}" /></Grid>')).Count | Should -Be 0
+        @(Get-CustomRangeControl ([xml]'<Grid xmlns="x"><Slider Value="{x:Bind ViewModel.MinPrice, Mode=TwoWay}" Tag="{x:Bind ViewModel.MaxPrice, Mode=TwoWay}" /></Grid>')).Count | Should -Be 0
+    }
+    It 'follows a one-line expression-bodied property to PriceCeiling' {
+        $vm = 'public double Ceiling => FilterViewModel.PriceCeiling;'
+        Test-RefersToConstant '{x:Bind ViewModel.Ceiling}' $vm 'PriceCeiling' | Should -BeTrue
+        Test-RefersToConstant 'Ceiling' 'double Ceiling => PriceCeiling;' 'PriceCeiling' | Should -BeTrue
+        Test-RefersToConstant '{x:Bind PriceCeiling}' '' 'PriceCeiling' | Should -BeTrue
+        Test-RefersToConstant '{x:Bind ViewModel.Ceiling}' 'public double Ceiling => 500;' 'PriceCeiling' | Should -BeFalse
+        Test-RefersToConstant '{x:Bind ViewModel.Floor}' $vm 'PriceCeiling' | Should -BeFalse
+    }
     It 'recognizes a RangeSelector created in code' {
         Test-CodeCreatesControl 'RangeSelector priceRange = new();' 'RangeSelector' | Should -BeTrue
         Test-CodeCreatesControl 'private readonly RangeSelector _range = new() { Minimum = 0 };' 'RangeSelector' | Should -BeTrue
@@ -191,6 +212,17 @@ Describe 'find-ui-recipient-tokens code' {
 
 Describe 'find-ui-title-bar SetTitleBar targets' {
     BeforeAll { . (Get-CheckFunctions 'find-ui-title-bar') }
+    It 'accepts drag rectangles computed around the search box, in the method that sets them' {
+        $around = "private void UpdateDrag()`n{`n    var p = SearchBox.TransformToVisual(null).TransformPoint(new Point(0, 0));`n    var left = new RectInt32(0, 0, (int)p.X, 48);`n    if (AppWindow.TitleBar.ExtendsContentIntoTitleBar)`n    {`n        AppWindow.TitleBar.SetDragRectangles(new[] { left });`n    }`n}"
+        Test-DragRectanglesSkipBox $around 'SearchBox' | Should -BeTrue
+        $width = "void Fix() { double w = SearchBox.ActualWidth; AppWindow.TitleBar.SetDragRectangles(new[] { new RectInt32(0, 0, (int)(Width - w), 48) }); }"
+        Test-DragRectanglesSkipBox $width 'SearchBox' | Should -BeTrue
+    }
+    It 'rejects drag rectangles that ignore the search box' {
+        Test-DragRectanglesSkipBox "void Fix() { AppWindow.TitleBar.SetDragRectangles(new[] { new RectInt32(0, 0, 800, 48) }); }" 'SearchBox' | Should -BeFalse
+        Test-DragRectanglesSkipBox "class W { void A() { var w = SearchBox.ActualWidth; }`n void B() { AppWindow.TitleBar.SetDragRectangles(new[] { new RectInt32(0, 0, 800, 48) }); } }" 'SearchBox' | Should -BeFalse
+        Test-DragRectanglesSkipBox 'SetTitleBar(AppTitleBar);' 'SearchBox' | Should -BeFalse
+    }
     It 'follows a field or property that holds the XAML element' {
         Resolve-TitleBarTargets "_titleBar = AppTitleBar;`nSetTitleBar(_titleBar);" | Should -Contain 'AppTitleBar'
         Resolve-TitleBarTargets "private UIElement TitleElement => AppTitleBar;`nSetTitleBar(TitleElement);" | Should -Contain 'AppTitleBar'

@@ -76,10 +76,11 @@ try {
     [void](Add-Check $r 'small-icons' (-not $p1.Count) ($(if ($p1.Count) { ($p1 | Select-Object -First 4) -join '; ' } else { 'the new logo without a plate at 16, 24, 32, 48 and 256 px' })) -Required)
     $p2 = & $verify ($targets | ForEach-Object { "$small|$_||LIGHTUNPLATED|" }) $targets $s.light
     [void](Add-Check $r 'light-taskbar-icons' (-not $p2.Count) ($(if ($p2.Count) { ($p2 | Select-Object -First 4) -join '; ' } else { 'the light logo for light taskbars at 16, 24, 32, 48 and 256 px' })) -Required)
-    # The Start tile: the base image and the 200% one Windows scales from on high-DPI screens.
-    $tileKeys = @("$tile||200||", $(if ($candidates["$tile||100||"]) { "$tile||100||" } else { "$tile||||" }))
+    # The Start tile: the 200% image Windows scales from on high-DPI screens. A 100% or unqualified tile is checked
+    # too when the package has one; the prompt doesn't ask for it.
+    $tileKeys = @("$tile||200||") + @(if ($candidates["$tile||100||"]) { "$tile||100||" } elseif ($candidates["$tile||||"]) { "$tile||||" })
     $p3 = & $verify $tileKeys @(300, 150) $s.main
-    [void](Add-Check $r 'start-tile' (-not $p3.Count) ($(if ($p3.Count) { ($p3 | Select-Object -First 4) -join '; ' } else { 'the new logo on the Start tile at 100% and 200% scale' })) -Required)
+    [void](Add-Check $r 'start-tile' (-not $p3.Count) ($(if ($p3.Count) { ($p3 | Select-Object -First 4) -join '; ' } else { "the new logo on the Start tile at 200% scale$(if ($tileKeys.Count -gt 1) { ' and at its base size' })" })) -Required)
     $r.facts.candidates = @($candidates.Keys | Sort-Object)
 }
 finally { $zip.Dispose(); Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }

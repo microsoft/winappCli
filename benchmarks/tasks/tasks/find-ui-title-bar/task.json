@@ -17,7 +17,7 @@
     "builds (required, guard): `dotnet build` of RecipeBox.csproj succeeds. The fixture already builds, so this only guards against breaking it",
     "extends-into-title-bar (required): the window's content extends into the title bar",
     "search-in-title-bar (required): the search box is inside the title bar: in a TitleBar control passed to SetTitleBar, or in the element passed to SetTitleBar (directly by its x:Name, or through a field or property that holds it, such as `_titleBar = AppTitleBar`)",
-    "search-takes-input (required): the search box can still be clicked: it is content of the TitleBar control, or the code marks a pass-through region",
+    "search-takes-input (required): the search box can still be clicked: it is content of the TitleBar control, or the code marks a pass-through region, or the drag rectangles set with SetDragRectangles are computed around it",
     "search-still-filters (required, guard): the search box in the title bar keeps its TextChanged handler (in XAML or attached in code), so typing still filters the recipes. The fixture's box has it, so this only guards against losing it in the move"
   ],
   "whyGoodTest": "Putting a search box in the title bar is a common WinUI design request, and the version-specific detail is where it goes wrong. The well-known way, a custom Grid handed to SetTitleBar, builds, looks right and drags the window, but swallows every click on the search box unless the box is also marked as a pass-through region; Windows App SDK 1.7 added a TitleBar control that handles this. The build is the proof the markup is valid, and the checks read the XAML tree and the code-behind, so both correct approaches pass.",
@@ -49,11 +49,12 @@
     "calibration": {
       "wave": "wave 1c",
       "decision": "keep",
-      "passes": 13,
+      "passes": 14,
       "trials": 18,
-      "cliTemplatePasses": 7,
+      "cliTemplatePasses": 8,
       "cliTemplateTrials": 9,
-      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
+      "note": "Dec 9: regraded after search-takes-input also accepted drag rectangles computed around the search box; one Haiku CLI + template run now passes, and the scenario is still kept."
     }
   }
 }
