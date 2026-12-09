@@ -28,7 +28,21 @@ Describe 'Remote control through the shared folder' {
     It 'writes a heartbeat the remote status can read' {
         Invoke-Poll | Out-Null
         Join-Path $Control 'boxes\box-1\heartbeat.json' | Should -Exist
-        Invoke-Remote @('status') | Should -Match 'box-1\s+idle'
+        Invoke-Remote @('status') | Should -Match 'box-1\s+idle \(heartbeat 0 min ago'
+        # A heartbeat 30 minutes old is reported as missing, whatever this PC's UTC offset is.
+        $hbPath = Join-Path $Control 'boxes\box-1\heartbeat.json'
+        $hb = Get-Content -Raw $hbPath | ConvertFrom-Json; $hb.at = (Get-Date).ToUniversalTime().AddMinutes(-30).ToString('o'); $hb | ConvertTo-Json -Depth 5 | Set-Content $hbPath
+        Invoke-Remote @('status') | Should -Match 'box-1\s+no heartbeat for 30 min'
+        Invoke-Poll | Out-Null
+    }
+
+    It 'refuses a commit origin doesn''t have, instead of running the last one fetched' {
+        Invoke-Remote @('start', '-Dev', '-Label', 'nofetch', '-Ref', ('f' * 40)) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeFalse
+        $ack.message | Should -Match "Couldn't fetch f{40} from origin"
+        (& git -C $FakeRepo rev-parse HEAD).Trim() | Should -Be $FakeHead
     }
 
     It 'says in the heartbeat whether a Copilot sign-in is usable, never the token' {
@@ -418,9 +432,12 @@ Set-Content (Join-Path `$Out 'replay.md') '# Replay'
     }
 
     It 'refuses a label with characters a folder name can''t safely use' {
-        $ack = Send-Replay ([ordered]@{ label = '..\x'; ref = $WithScript; cores = @(0); repeat = 1 })
-        $ack.ok | Should -BeFalse
-        $ack.message | Should -Match 'may use only letters'
+        foreach ($bad in '..\x', '..', '.') {
+            $ack = Send-Replay ([ordered]@{ label = $bad; ref = $WithScript; cores = @(0); repeat = 1 })
+            $ack.ok | Should -BeFalse -Because $bad
+            $ack.message | Should -Match 'must start with a letter or digit'
+        }
+        Invoke-Remote @('replay', '-Box', 'box-1', '-Ref', $WithScript, '-Label', '..') | Should -Match 'a letter or digit first'
     }
 
     It 'refuses while another job is running' {

@@ -105,8 +105,8 @@ $manifest = [ordered]@{
 foreach ($k in $verdict.Keys) { $manifest[$k] = $verdict[$k] }
 # How long the whole run took: from the first box's first start to the last box's finish. The slowest box sets it.
 $shardTimes = @($shards | Where-Object { $_.Manifest -and $_.Manifest.PSObject.Properties['timing'] -and $_.Manifest.timing.firstStartedAt })
-$runStart = @($shardTimes | ForEach-Object { [datetime]::Parse($_.Manifest.timing.firstStartedAt).ToUniversalTime() } | Sort-Object | Select-Object -First 1)
-$runEnd = @($shards | Where-Object { $_.Manifest -and $_.Manifest.PSObject.Properties['finishedAt'] } | ForEach-Object { [datetime]::Parse($_.Manifest.finishedAt).ToUniversalTime() } | Sort-Object | Select-Object -Last 1)
+$runStart = @($shardTimes | ForEach-Object { ([datetime]$_.Manifest.timing.firstStartedAt).ToUniversalTime() } | Sort-Object | Select-Object -First 1)
+$runEnd = @($shards | Where-Object { $_.Manifest -and $_.Manifest.PSObject.Properties['finishedAt'] } | ForEach-Object { ([datetime]$_.Manifest.finishedAt).ToUniversalTime() } | Sort-Object | Select-Object -Last 1)
 $manifest.timing = [ordered]@{
     runStartedAt   = $runStart ? $runStart[0].ToString('o') : $null
     runFinishedAt  = $runEnd ? $runEnd[0].ToString('o') : $null

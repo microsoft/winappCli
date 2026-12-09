@@ -78,7 +78,8 @@ $targets = @($Box ? $Box : $known)
 if (-not $targets) { throw "No box has checked in to $ControlDir yet. Run setup-runner.ps1 on each box first." }
 
 function Read-Json([string]$p) { (Test-Path $p) ? (Get-Content -Raw $p | ConvertFrom-Json) : $null }
-function Get-Age([string]$iso) { if (-not $iso) { return $null } [int]((Get-Date).ToUniversalTime() - ([datetime]::Parse($iso).ToUniversalTime())).TotalMinutes }
+# ConvertFrom-Json already turns "...Z" into a UTC DateTime; casting (not [datetime]::Parse of its text) keeps it UTC.
+function Get-Age($iso) { if (-not $iso) { return $null } [int]((Get-Date).ToUniversalTime() - ([datetime]$iso).ToUniversalTime()).TotalMinutes }
 
 function Assert-BoxFeature([string[]]$Boxes, [string]$Feature) {
     # A box runs the control script of its last checked-out commit. An older copy silently ignores options it doesn't know
@@ -198,7 +199,7 @@ switch ($Action) {
         # separate worktree and leaves its own checkout alone; the report lands in reports\<box>-replay-<label>.md.
         if (@($Box).Count -ne 1) { throw 'Pass exactly one -Box: a replay needs one box''s desktop.' }
         if (-not $Ref) { throw 'Pass -Ref: the pushed commit that has benchmarks\actions\replay-ui-checks.ps1.' }
-        if (-not $Label -or $Label -notmatch '^[\w.-]+$') { throw 'Pass -Label: letters, digits, ''.'', ''-'' and ''_'' only.' }
+        if (-not $Label -or $Label -notmatch '^[A-Za-z0-9][\w.-]*$') { throw 'Pass -Label: a letter or digit first, then letters, digits, ''.'', ''-'' and ''_''.' }
         $coreList = @($Cores ? $Cores : @('0'))
         if (@($coreList | Where-Object { $_ -notmatch '^\d{1,2}$' -or [int]$_ -gt 64 })) { throw "-Cores must be whole numbers from 0 to 64, not '$($coreList -join ',')'." }
         $n = $Repeat ? $Repeat : 3

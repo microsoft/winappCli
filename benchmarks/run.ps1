@@ -98,7 +98,7 @@ $allWarnings = [System.Collections.Generic.List[string]]::new()
 if ($inheritedRemoved) { $warnings.Add("Ignored $($inheritedRemoved.Count) variable(s) the starting shell carried ($(($inheritedRemoved | Select-Object -First 8) -join ', ')$($inheritedRemoved.Count -gt 8 ? ', ...' : '')); trials use a fresh sign-in's environment.") }
 $refuse = { param($m) if ($mode -eq 'release') { $problems.Add($m) } else { $warnings.Add($m) } }
 function Exit-IfRefused {
-    foreach ($w in $warnings) { Write-Line "Warning: $w" Yellow }
+    foreach ($w in $warnings) { Write-Line "Warning: $w" Yellow; $allWarnings.Add($w) }
     $warnings.Clear()
     if (-not $problems.Count) { return }
     Write-Line 'This run cannot start as a release run:' Red
