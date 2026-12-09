@@ -12,8 +12,8 @@ What you'll do: set up 4 identical boxes once, start a run with one command, che
 |---|---|
 | Boxes | 4 Dev Boxes in the **WinDevelopment** project, region **East US 2**, size **Standard_D32s_v5** (32 vCPU, 128 GB). `benchmarks\runner-profile.json` lists the exact requirements, including the allowed image versions; a release run refuses a box that doesn't match. Name them `winappcli-benchmark-1` to `-4`. Boxes of one size can have different CPU models; each trial records which. |
 | Accounts | Your own corporate sign-in, on all 4 boxes and your machine. The boxes and your machine share the folder `winapp-benchmark` in your **work OneDrive** (OneDrive for Business, the folder in `$env:OneDriveCommercial`, such as `C:\Users\<you>\OneDrive - Microsoft\winapp-benchmark`). Don't use `$env:OneDrive`: on some boxes it points to a personal OneDrive. |
-| Time | Setup: about 30 minutes per box, once. A full release run: an estimated 1.7 days per box with 4 boxes (1,168 trials, about 163 agent-hours, from the plan; the plan prints its estimate); on GitHub Actions: see the Actions runbook. See [Expected durations](#expected-durations). |
-| Credits | A full release run is an estimated 38,000 credits. Ask before starting one. |
+| Time | Setup: about 30 minutes per box, once. A full release run: an estimated 1.7 days per box with 4 boxes (1,060 trials, about 159 agent-hours, from the plan; the plan prints its estimate); on GitHub Actions: see the Actions runbook. See [Expected durations](#expected-durations). |
+| Credits | A full release run is an estimated 35,000 credits. Ask before starting one. |
 | Windows Sandbox | Skill scenarios and the installer check run in Windows Sandbox through its `wsb` command. Setup turns the feature on; `wsb` itself comes from the Microsoft Store (see [Troubleshooting](#troubleshooting) if it's missing). |
 
 ## 1. Create the boxes (once)
@@ -213,7 +213,7 @@ Use these to plan when to start a run and when to check on it. "Measured" times 
 | Soak test (stand-in trials, no agent) | 20 to 23 hours | Measured (3 boxes) |
 | Wave 0 calibration of the skill scenarios | About 8 agent-hours for the 21 winapp probes (Sonnet and Haiku, 3 setups, 2 trials); spread over 4 boxes, a few hours each, plus Sandbox start and stop for every trial | Estimated |
 | Full A/A run (4 models) | About 21 hours per box with 4 boxes; about 69 agent-hours in total, so about 3 days on 1 box | Estimated |
-| Full release run (4 models) | About 1.7 days per box with 4 boxes (1,168 trials, about 163 agent-hours, from the plan); about 7 days on 1 box. On GitHub Actions: see the Actions runbook | Estimated |
+| Full release run (4 models) | About 1.7 days per box with 4 boxes (1,060 trials, about 159 agent-hours, from the plan); about 7 days on 1 box. On GitHub Actions: see the Actions runbook | Estimated |
 | Collect | Seconds to a few minutes | Recorded by `collect` as `timing.collectSeconds`; not yet measured on a full run |
 
 What makes these wrong: real trials of the skill scenarios haven't run on the boxes yet, so their time per trial is a guess from earlier runs. A run that pauses (a locked screen, a restart that waits for you to sign in) takes longer by the time it's paused.

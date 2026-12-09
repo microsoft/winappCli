@@ -17,7 +17,7 @@
     "identity-unchanged (required, guard): the package keeps its publisher",
     "small-icons (required): the package's resource index offers the app icon without a plate at 16, 24, 32, 48 and 256 px, and each is the new logo (its color, on a transparent background) at that size",
     "light-taskbar-icons (required): the resource index offers the light-theme, plate-less app icon at the same five sizes, each the light logo at that size",
-    "start-tile (required): the Start tile's base and 200% images in the resource index are the new logo at 150 and 300 px"
+    "start-tile (required): the Start tile's 200% image in the resource index is the new logo at 300 px (and its base image, at 150 px, when the package has one)"
   ],
   "whyGoodTest": "Rebranding an app's icons is a common manifest job, and doing it properly is far more than overwriting three files: Windows picks among dozens of variants by target size, scale, plate and theme, the variants must follow its file-naming qualifiers, and the package's resource index must list them or Windows never sees them. Overwriting the three base files, the usual shortcut, builds a package that shows the new logo, blurred and on a plate, never in its light version. The two logo colors are drawn at random on every run, so the checker can tell the new logo from the old icons and the light version from the main one. The checks read what Windows reads (the package's resource index and the images it points to), so any way of producing them passes.",
   "scenario": {
@@ -50,12 +50,13 @@
     },
     "calibration": {
       "wave": "wave 1a",
-      "decision": "keep",
-      "passes": 11,
+      "decision": "drop",
+      "passes": 12,
       "trials": 18,
-      "cliTemplatePasses": 8,
+      "cliTemplatePasses": 9,
       "cliTemplateTrials": 9,
-      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
+      "note": "Dec 9: regraded after start-tile stopped requiring a 100% image the prompt doesn't ask for; Sonnet's CLI + template trial 3 shipped a correct 200% tile. CLI + template 9 of 9, so dropped under the 90% rule."
     }
   }
 }

@@ -1,5 +1,42 @@
 param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\bench-state\find-ui-price-range.json')
 
+function Test-RefersToConstant([string]$Value, [string]$Code, [string]$Const) {
+    # The value names the constant, or names a one-line expression-bodied property that returns it, such as
+    # `Maximum="{x:Bind Ceiling}"` with `public double Ceiling => FilterViewModel.PriceCeiling;`.
+    if (-not $Value) { return $false }
+    if ($Value -match "\b$Const\b") { return $true }
+    $last = [regex]::Match($Value, '(\w+)\s*\}?\s*$').Groups[1].Value
+    if (-not $last -or $last -match '^\d') { return $false }
+    return $Code -match "\b$([regex]::Escape($last))\s*=>\s*[\w.]*\b$Const\b\s*;"
+}
+
+function Get-CustomRangeControl($Doc) {
+    # A hand-built two-handle control: one element (not a RangeSelector or a plain Slider) with one attribute bound
+    # TwoWay to MinPrice and another bound TwoWay to MaxPrice.
+    $two = 'Mode\s*=\s*TwoWay\b'
+    return @($Doc.SelectNodes('//*') | Where-Object {
+            $_.LocalName -notin 'RangeSelector', 'Slider' -and $_.LocalName -notmatch '\.' -and
+            @($_.Attributes | Where-Object { $_.Value -match '\bMinPrice\b' -and $_.Value -match $two }).Count -and
+            @($_.Attributes | Where-Object { $_.Value -match '\bMaxPrice\b' -and $_.Value -match $two }).Count
+        })
+}
+
+function Test-CustomRangeLimits($Element, [string]$Code, $State) {
+    # The hand-built control runs from 0 to the catalog's PriceCeiling in its PriceStep: in XAML attributes
+    # (a number, the constant, or a one-line property that returns it) or set in code.
+    $attrs = @($Element.Attributes)
+    $byName = { param([string]$Rx) @($attrs | Where-Object { $_.LocalName -match $Rx } | ForEach-Object Value) }
+    $okValue = { param($v, $want, $const) $v -and (($v -match "\b$const\b") -or (Test-RefersToConstant $v $Code $const) -or ([double]::TryParse($v, [ref]$null) -and [double]$v -eq [double]$want)) }
+    $maxNames = '^(Maximum|Max|MaxValue|MaximumValue)$'; $stepNames = '^(StepFrequency|Step|StepSize|SmallChange|Increment|TickFrequency)$'
+    $max = @(& $byName $maxNames | Where-Object { & $okValue $_ $State.ceiling 'PriceCeiling' }).Count -or
+        $Code -match "\b(Maximum|Max|MaxValue|MaximumValue)\s*=\s*(.*PriceCeiling|$([regex]::Escape($State.ceiling))(\.0+)?d?\s*[,;}])"
+    $step = @(& $byName $stepNames | Where-Object { & $okValue $_ $State.step 'PriceStep' }).Count -or
+        $Code -match "\b(StepFrequency|Step|StepSize|SmallChange|Increment|TickFrequency)\s*=\s*(.*PriceStep|$([regex]::Escape($State.step))(\.0+)?d?\s*[,;}])"
+    $mins = @(& $byName '^(Minimum|Min|MinValue|MinimumValue)$')
+    $zero = -not @($mins | Where-Object { -not ([double]::TryParse($_, [ref]$null) -and [double]$_ -eq 0) }).Count
+    return [bool]($max -and $step -and $zero)
+}
+
 function Test-CodeCreatesControl([string]$Code, [string]$Type) {
     # C# that creates the control: new T(...), a field, variable or property initialized with a target-typed
     # new(), or a variable of type T assigned new() later.
@@ -197,7 +234,12 @@ $ranges = foreach ($f in $files | Where-Object Extension -eq '.xaml') {
 }
 $ranges = @($ranges)
 if (Test-CodeCreatesControl $code 'RangeSelector') { $ranges += [pscustomobject]@{ File = 'C# code'; Element = $null } }
-[void](Add-Check $r 'range-control' ([bool]$ranges.Count) "two-handle range controls in XAML or code: $($ranges.Count)$(if ($ranges.Count) { " ($(@($ranges.File) -join ', '))" })" -Required)
+# Or one hand-built two-handle control bound two-way to both prices.
+$customs = @(foreach ($f in $files | Where-Object Extension -eq '.xaml') {
+        try { $doc = Get-XmlDocument (Get-Content -Raw -LiteralPath $f.FullName) } catch { continue }
+        foreach ($e in Get-CustomRangeControl $doc) { [pscustomobject]@{ File = $f.Name; Element = $e } }
+    })
+[void](Add-Check $r 'range-control' ([bool]($ranges.Count + $customs.Count)) "two-handle range controls in XAML or code: $($ranges.Count)$(if ($ranges.Count) { " ($(@($ranges.File) -join ', '))" }); hand-built two-handle controls bound to both prices: $($customs.Count)$(if ($customs.Count) { " ($(@($customs | ForEach-Object { "$($_.Element.LocalName) in $($_.File)" }) -join ', '))" })" -Required)
 
 $attr = { param($e, $n) if (-not $e) { return $null }; $a = $e.Attributes | Where-Object LocalName -eq $n | Select-Object -First 1; if ($a) { $a.Value } else { $null } }
 $number = { param($v, $want, $const) $v -and ($v -match "\b$const\b" -or ([double]::TryParse($v, [ref]$null) -and [double]$v -eq [double]$want)) }
@@ -216,11 +258,18 @@ foreach ($x in $ranges) {
     $startOk, $endOk = $handles
     $b = $startOk -and $endOk
     $max = & $attr $e 'Maximum'; $stepV = & $attr $e 'StepFrequency'; $min = & $attr $e 'Minimum'
-    $l = ((& $number $max $s.ceiling 'PriceCeiling') -or $code -match "\bMaximum\s*=\s*(.*PriceCeiling|$([regex]::Escape($s.ceiling))(\.0+)?d?\s*[,;}])") -and
+    $codeMax = [regex]::Match($code, '\bMaximum\s*=\s*([\w.]+)\s*[,;}]').Groups[1].Value
+    $l = ((& $number $max $s.ceiling 'PriceCeiling') -or (Test-RefersToConstant $max $code 'PriceCeiling') -or (Test-RefersToConstant $codeMax $code 'PriceCeiling') -or $code -match "\bMaximum\s*=\s*(.*PriceCeiling|$([regex]::Escape($s.ceiling))(\.0+)?d?\s*[,;}])") -and
          ((& $number $stepV $s.step 'PriceStep') -or $code -match "\bStepFrequency\s*=\s*(.*PriceStep|$([regex]::Escape($s.step))(\.0+)?d?\s*[,;}])") -and
          (-not $min -or ([double]::TryParse($min, [ref]$null) -and [double]$min -eq 0)) -and ($code -notmatch '\bMinimum\s*=\s*(?=\S)(?!0(\.0+)?d?\s*[,;}])')
     $bound = $bound -or $b; $limited = $limited -or $l
     $detail = "RangeStart='$start' RangeEnd='$end' Minimum='$min' Maximum='$max' StepFrequency='$stepV' (this run: ceiling $($s.ceiling), step $($s.step))"
+}
+foreach ($x in $customs) {
+    # Its two-way bindings drive both prices by construction.
+    $l = Test-CustomRangeLimits $x.Element $code $s
+    $bound = $true; $limited = $limited -or $l
+    $detail = "hand-built $($x.Element.LocalName) in $($x.File) bound two-way to MinPrice and MaxPrice; runs from 0 to PriceCeiling in PriceStep: $l (this run: ceiling $($s.ceiling), step $($s.step))"
 }
 [void](Add-Check $r 'drives-the-filter' $bound "the range's handles update the view model's MinPrice and MaxPrice: $bound; $detail" -Required)
 [void](Add-Check $r 'price-limits' $limited "the range runs from 0 to the catalog's price ceiling in its price step: $limited; $detail" -Required)

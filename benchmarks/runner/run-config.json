@@ -33,13 +33,10 @@
     },
     "skill-scenarios": {
       "runner": "tasks",
-      "$comment": "Release skill scenarios: the 6 kept in wave 1 calibration (Dec 8–9; package-in-place-update dropped Dec 9, its checker missed correct runs); batch 2 stays private until a held-out draw is possible.",
+      "$comment": "Release skill scenarios: the 3 kept after the Dec 9 calibration audit; 4 others (package-in-place-update, manifest-new-logo, find-ui-price-range, find-ui-recipient-tokens) dropped because their checkers failed correct runs (corrected CLI + template rate 90% or more). Batch 2 stays private until a held-out draw is possible.",
       "scenarios": [
       "manifest-localized-name",
-      "manifest-new-logo",
       "ui-order-board-on-hold",
-      "find-ui-price-range",
-      "find-ui-recipient-tokens",
       "find-ui-title-bar"
       ],
     "candidates": [
