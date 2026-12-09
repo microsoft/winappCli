@@ -22,16 +22,21 @@ The page remembers the run and tab in the address, so `index.html#tab=details` o
 
 ## What `--data` points at
 
-`--data` takes a folder that contains release folders. A release folder is named `dev` or `vX.Y.Z` and holds the per-run JSON files. The build looks for release folders up to two levels down, and reads the benchmark (`apps` or `tasks`) from each file, so both of these layouts work:
+`--data` takes a folder that contains release folders, found up to three levels down. Two kinds of folder count:
+
+- **Runs started with `benchmarks\run.ps1` (schema 2):** any folder with `plan.json` and a `trials\` folder, whatever its name. That is a collected release (`releases\v0.9.0\`, as `collect.ps1` writes it) or one box's shard of a run (`runs\<run id>\shard-1\`). The release comes from `plan.json`.
+- **Earlier runs (schema 1):** a folder named `dev` or `vX.Y.Z` that holds the per-run JSON files.
+
+The benchmark (`apps` or `tasks`) comes from each file, so all of these layouts work:
 
 ```text
-trial-files\                 benchmark-data branch\
-  apps\dev\*.json              v0.7.1\*.json
-  tasks\dev\*.json             v0.7.1\index.json
-                               v0.8.0\*.json
+releases\                    runs\                          trial-files\        (schema 1)
+  v0.9.0\plan.json             dev-20261209\shard-1\plan.json  apps\dev\*.json
+  v0.9.0\manifest.json         dev-20261209\shard-1\trials\…   tasks\dev\*.json
+  v0.9.0\trials\app-builds\…   dev-20261209\shard-2\…
 ```
 
-Files for the same release from different folders are combined. Pass `--data` more than once to combine several roots:
+A/A noise copies (`__copy2` files) never count toward a result. Files for the same release from different folders are combined. Pass `--data` more than once to combine several roots:
 
 ```powershell
 node benchmarks\dashboard\build.mjs --data D:\runs\apps-results --data D:\runs\tasks-results --out .\artifacts\dash
