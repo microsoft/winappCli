@@ -50,6 +50,8 @@ Describe 'run.ps1 (dev run, fake runner)' {
         [ordered]@{ box = 'box-4'; setupHash = 'x'; hyperV = 'on since 2026-12-08, vmlab test' } | ConvertTo-Json | Set-Content (Join-Path $h 'box.json')
         $r = Invoke-Run $h @{} $DevArgs
         $r.Output | Should -Match 'Warning: box\.json notes: on since 2026-12-08, vmlab test'
+        # The warning is also kept in preflight.json, which collect.ps1 copies into the run manifest.
+        (Get-Content -Raw (Join-Path $h 'runs\dev-t\shard-1\preflight.json') | ConvertFrom-Json).warnings | Should -Contain 'box.json notes: on since 2026-12-08, vmlab test'
     }
     It 'resumes after the process dies mid-trial, without rerunning finished trials' {
         $h = Join-Path $TestDrive 'b'

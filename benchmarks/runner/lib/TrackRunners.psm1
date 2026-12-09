@@ -52,6 +52,9 @@ function Invoke-AppsTrial {
     $envs = @{
         BENCH_RESULTS_DIR = $AttemptDir
         BENCH_RELEASE     = $Release
+        # The commit the plugins under test come from (the tag in a release, this checkout in dev), the same value as the
+        # fingerprint's plugins.winapp. The apps harness checks the plugins against it, not against the harness checkout.
+        BENCH_PRODUCT_COMMIT = $Commit
         BENCH_JUDGE_MODEL = $JudgeModel
         PATH              = "$WinappDir;$env:PATH"
     }

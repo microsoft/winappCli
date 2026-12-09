@@ -49,6 +49,18 @@ Describe 'Get-AppsJudgeNanoAiu' {
     }
 }
 
+Describe 'Invoke-AppsTrial' {
+    It 'tells the apps harness the commit the plugins under test come from' {
+        Mock -ModuleName TrackRunners Get-Command { [pscustomobject]@{ Source = 'node.exe' } } -ParameterFilter { $Name -eq 'node' }
+        Mock -ModuleName TrackRunners Invoke-LoggedCommand { $script:seenEnv = $Environment; [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
+        $row = [pscustomobject]@{ scenario = 'calc'; setup = 'cli-plus-skills'; model = 'm'; trial = 1 }
+        $tag = 'a' * 40
+        $null = Invoke-AppsTrial -Row $row -AttemptDir $TestDrive -RepoRoot $TestDrive -Release 'v0.8.0' -Commit $tag -JudgeModel 'j' -WinappDir $TestDrive
+        $script:seenEnv.BENCH_PRODUCT_COMMIT | Should -Be $tag
+        $script:seenEnv.BENCH_RELEASE | Should -Be 'v0.8.0'
+    }
+}
+
 Describe 'Invoke-TasksTrial' {
     It 'tells the tasks harness the release in a release run, and nothing in a dev run' {
         Mock -ModuleName TrackRunners Invoke-LoggedCommand { $script:seenEnv = $Environment; [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }

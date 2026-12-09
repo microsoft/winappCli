@@ -258,6 +258,8 @@ function Sync-Ref($Id, $CmdArgs) {
         return $true
     }
     & git -C $repo fetch --tags --quiet origin $CmdArgs.ref 2>&1 | Out-Null
+    # A failed fetch leaves the previous FETCH_HEAD behind; checking that out would run the wrong commit.
+    if ($LASTEXITCODE -or ("$($CmdArgs.ref)" -match '^[0-9a-f]{40}$' -and "$(& git -C $repo rev-parse FETCH_HEAD 2>$null)".Trim() -ne "$($CmdArgs.ref)")) { Send-Ack $Id $false "Couldn't fetch $($CmdArgs.ref) from origin on this box. Is it pushed?"; return $false }
     & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
     if ($LASTEXITCODE) { Send-Ack $Id $false "Couldn't check out $($CmdArgs.ref) on this box. Is it pushed?"; return $false }
     return $true
@@ -377,7 +379,7 @@ switch ($cmd.action) {
         $cores = @($a.PSObject.Properties['cores'] ? $a.cores : @(0)) | ForEach-Object { "$_" }
         $repeat = $a.PSObject.Properties['repeat'] -and $a.repeat ? "$($a.repeat)" : '3'
         $winapp = $a.PSObject.Properties['winapp'] -and $a.winapp ? "$($a.winapp)" : $null
-        $bad = if ($label -notmatch '^[\w.-]+$') { "Label '$label' may use only letters, digits, '.', '-' and '_'." }
+        $bad = if ($label -notmatch '^[A-Za-z0-9][\w.-]*$') { "Label '$label' must start with a letter or digit and use only letters, digits, '.', '-' and '_'." }
             elseif ($ref -notmatch '^[0-9a-f]{40}$') { "Ref '$ref' isn't a full commit SHA." }
             elseif (-not $cores -or @($cores | Where-Object { $_ -notmatch '^\d{1,2}$' -or [int]$_ -gt 64 })) { "Cores '$($cores -join ',')' must be whole numbers from 0 to 64." }
             elseif ($repeat -notmatch '^\d{1,2}$' -or [int]$repeat -lt 1 -or [int]$repeat -gt 10) { "Repeat '$repeat' must be from 1 to 10." }

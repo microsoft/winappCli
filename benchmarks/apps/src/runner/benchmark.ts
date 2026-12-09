@@ -54,7 +54,7 @@ import {
   type QualityCheck,
 } from "./quality-checks.js";
 import { computeScoreV2, formatBreakdown, incompleteJudging, SCORING_VERSION, type ScoreBreakdown } from "./scoring.js";
-import { toTrialResult } from "./trial-result.js";
+import { pluginsMislabelRelease, toTrialResult } from "./trial-result.js";
 import { summarizeActivity } from "./activity.js";
 import { pinRef, readPin } from "./upstream-pins.js";
 import { findAncestorProjectFiles, hideToolsFromPath } from "./trial-env.js";
@@ -5021,9 +5021,9 @@ function saveResults(
   rmSync(join(trialDir, "trial-result.json"), { force: true });
   // A release result names one commit, so plugins from another commit would mislabel it.
   const pluginSha = entry.agentSource?.sha;
-  const pluginMismatch = release !== "dev" && !!entry.agentSource &&
-    (pluginSha !== commit || !!entry.agentSource.dirty);
-  if (pluginMismatch) console.warn(`  No trial-result.json written: plugins came from ${pluginSha?.slice(0, 8)}${entry.agentSource?.dirty ? " (uncommitted changes)" : ""} but the release commit is ${commit.slice(0, 8)}.`);
+  const productCommit = process.env.BENCH_PRODUCT_COMMIT || currentCommit();
+  const pluginMismatch = pluginsMislabelRelease(release, entry.agentSource, productCommit);
+  if (pluginMismatch) console.warn(`  No trial-result.json written: plugins came from ${pluginSha?.slice(0, 8)}${entry.agentSource?.dirty ? " (uncommitted changes)" : ""} but the release commit is ${productCommit.slice(0, 8)}.`);
   if (exact && startedAt && original !== null && !pluginMismatch) {
     const trial = toTrialResult({
       release,
