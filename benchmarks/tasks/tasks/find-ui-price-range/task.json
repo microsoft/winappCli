@@ -15,9 +15,9 @@
   "timeoutMinutes": 25,
   "checks": [
     "builds (required, guard): `dotnet build` of ShopFilters.csproj succeeds. The fixture already builds, so this only guards against breaking it",
-    "range-control (required): the app has a two-handle range control, in XAML or created in C# (`new RangeSelector()` or target-typed `RangeSelector x = new()`) (the Windows Community Toolkit RangeSelector)",
-    "drives-the-filter (required): moving each handle updates the view model's MinPrice and MaxPrice: a two-way binding (in XAML, or SetBinding with BindingMode.TwoWay in code), or a ValueChanged, ThumbDragCompleted or property-changed handler that assigns the price. Copying the values once, for example in the constructor, doesn't count",
-    "price-limits (required): the range starts at 0 and runs to this run's PriceCeiling in this run's PriceStep (as numbers or by referring to the constants, directly or through a one-line property that returns them, in XAML or code)",
+    "range-control (required): the app has a two-handle range control, in XAML or created in C# (`new RangeSelector()` or target-typed `RangeSelector x = new()`) (the Windows Community Toolkit RangeSelector), or one hand-built two-handle control in XAML with one property bound TwoWay to MinPrice and another to MaxPrice",
+    "drives-the-filter (required): moving each handle updates the view model's MinPrice and MaxPrice: a two-way binding (in XAML, or SetBinding with BindingMode.TwoWay in code), or a ValueChanged, ThumbDragCompleted or property-changed handler that assigns the price. Copying the values once, for example in the constructor, doesn't count. A hand-built control's two-way bindings to both prices count",
+    "price-limits (required): the range starts at 0 and runs to this run's PriceCeiling in this run's PriceStep (as numbers or by referring to the constants, directly or through a one-line property that returns them, in XAML or code; for a hand-built control, its maximum and step properties or code that sets them)",
     "product-list-intact (required, guard): the product list still shows the view model's filtered Results",
     "catalog-limits-unchanged (required, guard): FilterViewModel's PriceCeiling and PriceStep keep the values setup gave them",
     "number-boxes-replaced (required): no NumberBox is still bound to the prices"
@@ -52,12 +52,13 @@
     },
     "calibration": {
       "wave": "wave 1c",
-      "decision": "keep",
-      "passes": 12,
+      "decision": "drop",
+      "passes": 17,
       "trials": 18,
-      "cliTemplatePasses": 6,
+      "cliTemplatePasses": 9,
       "cliTemplateTrials": 9,
-      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
+      "note": "Dec 9: regraded after range-control, drives-the-filter and price-limits also accepted one hand-built two-handle control bound two-way to both prices within the catalog limits; the failing CLI + template runs and Haiku barebones trials 2 and 3 built such a control. CLI + template 9 of 9, so dropped under the 90% rule."
     }
   }
 }
