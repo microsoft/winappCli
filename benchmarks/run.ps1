@@ -438,6 +438,9 @@ function Stop-Run([string]$Reason, [int]$Code) {
 }
 
 # --- Trials --------------------------------------------------------------------------------------------------
+# Skill scenarios run in Windows Sandbox on a box. A GitHub-hosted runner (prepare-runner.ps1 names its lane actions-...) has no
+# Sandbox and runs one trial per runner, so the runner itself is the clean machine.
+$tasksIsolation = ($box -and "$($box.box)" -like 'actions-*') ? 'Runner' : 'Sandbox'
 $retryPolicy = $config.retry
 $consecutive = 0
 $unhealthyWarned = $false
@@ -507,7 +510,7 @@ foreach ($row in $mine) {
         } elseif ($config.tracks.($row.track).runner -eq 'apps') {
             Invoke-AppsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -Release $releaseName -Commit $commit -JudgeModel $judge -WinappDir $winappDir
         } else {
-            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs
+            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Isolation $tasksIsolation
         }
         $desk = Stop-DesktopSampler -Job $sampler -OutPath (Join-Path $attemptDir 'desktop-samples.json')
         if ($desk.lockedSamples) { Add-Intervention "Row $($row.row): the Windows lock screen showed in $($desk.lockedSamples) of $($desk.samples) samples during the trial (longest idle $($desk.maxIdleSeconds) s)." }
@@ -527,7 +530,10 @@ foreach ($row in $mine) {
             -ScenarioVersion (Get-ScenarioVersion -RepoRoot $repo -Track $row.track -Scenario $row.scenario) -ModelReported $null -JudgePromptHash $judgeHash -JudgeNanoAiu $judgeAiu
         $v2 | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $attemptDir 'trial.v2.json') -Encoding utf8NoBOM
 
-        $decision = Get-RetryDecision -Outcome $v2.outcome -ErrorText ($v2.Contains('error') ? $v2.error : $null) -Attempt $rs.attempts -MaxRetries $retryPolicy.maxRetriesPerTrial
+        # A skill scenario on a hosted runner has already changed that runner (one run per runner), so it is never retried
+        # there: its harness error is final, and rerunning the job gets a fresh runner.
+        $maxRetries = ($tasksIsolation -eq 'Runner' -and $config.tracks.($row.track).runner -ne 'apps') ? 0 : $retryPolicy.maxRetriesPerTrial
+        $decision = Get-RetryDecision -Outcome $v2.outcome -ErrorText ($v2.Contains('error') ? $v2.error : $null) -Attempt $rs.attempts -MaxRetries $maxRetries
         # A desktop that stopped drawing mid-trial (the idle lock, a Remote Desktop window closing) is the box, not a broken
         # harness: the next attempt waits for the desktop, so it doesn't count toward the 'in a row' stop. It still uses up retries.
         $lockedDesktop = $v2.outcome -eq 'harness-error' -and (Get-HarnessErrorReason -Outcome $v2.outcome -ErrorText ($v2.Contains('error') ? $v2.error : $null)) -eq 'locked-desktop'
