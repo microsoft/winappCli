@@ -8,6 +8,8 @@ pwsh benchmarks\tasks\review.ps1 draw            # once, after every scenario ha
 pwsh benchmarks\tasks\review.ps1 gate            # exits 1 until every review is done and current
 ```
 
+The checker review and the calibration failure audit are separate steps, and a scenario counts only after both. The review checks the checker before any agent runs; the audit reads every CLI + template failure from calibration and confirms each is a real agent mistake (see "Calibration: keep or drop" in [README.md](README.md)).
+
 ## What the agent reviews
 
 The reviewer is a model from a different family than the one that wrote the scenario. It gets the scenario folder and these instructions, and answers each question with evidence from the files:
