@@ -11,6 +11,13 @@
   The Sandbox gets what the Microsoft Store would install for a teammate (the Windows App Runtime and VCLibs
   framework packages from this machine), and nothing else: no .NET, no developer tools. -ProvideDotnet maps a
   .NET install to C:\Program Files\dotnet as well.
+
+  -HandoverDir (GitHub-hosted runners, which have no Windows Sandbox): instead of starting a Sandbox, writes the
+  folders the Sandbox would get to <HandoverDir>\request\bundle (scripts, in, frameworks, winapp, probe.json) and
+  waits for <HandoverDir>\result\done.json. The workflow (benchmarks\actions\installer-handover.ps1) carries the
+  bundle to a fresh runner, which runs the same installer-trust.ps1 and installer-guest.ps1
+  (benchmarks\actions\clean-pc-check.ps1), and puts the guest's out folder in <HandoverDir>\result\out. One job
+  hands over at most one installer.
 #>
 param(
     [Parameter(Mandatory)][string]$RequestPath,
@@ -18,7 +25,8 @@ param(
     [Parameter(Mandatory)][string]$WinappDir,
     [switch]$ProvideDotnet,
     [string]$DotnetDir,
-    [int]$TimeoutMinutes = 20
+    [int]$TimeoutMinutes = 20,
+    [string]$HandoverDir
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -80,14 +88,65 @@ function Get-StoreFrameworks([string]$Arch) {
     return $dir
 }
 
+function Complete-Probe([string]$GuestOut, $GuestReq, $GuestRun) {
+    # Shared by both modes: keeps the guest's logs next to the result, and reports the agent's file paths, not the copies.
+    foreach ($f in 'guest.log', 'trust.json', 'guest-console.txt') { if (Test-Path (Join-Path $GuestOut $f)) { Copy-Item (Join-Path $GuestOut $f) (Join-Path $OutDir "installer-$f") -Force } }
+    Get-ChildItem $GuestOut -Filter 'msi-*.log' -ErrorAction SilentlyContinue | Copy-Item -Destination $OutDir -Force
+    if (-not (Test-Path (Join-Path $GuestOut 'result.json'))) {
+        $console = ''
+        if (Test-Path (Join-Path $GuestOut 'guest-console.txt')) { $console = ((Get-Content (Join-Path $GuestOut 'guest-console.txt') -Tail 15) -join ' ') -replace '\s+', ' ' }
+        $why = if ($GuestRun.TimedOut) { 'the install probe timed out' } else { "the install probe wrote no result (exit $($GuestRun.GuestExit)): $($console.Trim())" }
+        Save-Result @{ harnessError = $why; attempts = @() }; return
+    }
+    $res = Get-Content -Raw (Join-Path $GuestOut 'result.json') | ConvertFrom-Json
+    foreach ($a in @($res.attempts)) {
+        $src = @($GuestReq.candidates | Where-Object { $_.path -eq $a.file }) | Select-Object -First 1
+        if ($src) { $a.file = $src.hostPath }
+    }
+    Save-Result $res
+}
+
+function Receive-Handover($GuestReq) {
+    # Waits for the clean runner's answer (benchmarks\actions\installer-handover.ps1 -Deliver) and reports it.
+    $done = Join-Path $HandoverDir 'result\done.json'
+    $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    while (-not (Test-Path $done) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 10 }
+    if (-not (Test-Path $done)) { Save-Result @{ harnessError = "the installer check on a clean runner didn't report in $TimeoutMinutes minutes"; attempts = @() }; return }
+    $d = Get-Content -Raw $done | ConvertFrom-Json
+    Write-Log "clean runner reported: $(Get-Content -Raw $done)"
+    if (Test-Path (Join-Path $HandoverDir 'result\out\clean-pc.json')) { Copy-Item (Join-Path $HandoverDir 'result\out\clean-pc.json') (Join-Path $OutDir 'installer-clean-pc.json') -Force }
+    if ($d.PSObject.Properties['harnessError'] -and $d.harnessError) { Save-Result @{ harnessError = [string]$d.harnessError; attempts = @() }; return }
+    $exit = $null; if ($d.PSObject.Properties['guestExit']) { $exit = $d.guestExit }
+    Complete-Probe -GuestOut (Join-Path $HandoverDir 'result\out') -GuestReq $GuestReq -GuestRun ([pscustomobject]@{ TimedOut = $false; GuestExit = $exit })
+}
+
 $sandboxId = $null
 $stage = Join-Path $env:LOCALAPPDATA ("winapp-benchmarks\installer-probe\" + [Guid]::NewGuid().ToString('n').Substring(0, 12))
 try {
-    $wsbCmd = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $wsbCmd) { Save-Result @{ harnessError = 'Windows Sandbox (wsb) is not available on this box'; attempts = @() }; exit 0 }
-    $script:wsb = $wsbCmd.Source
-    $running = @(((& $script:wsb list --raw) | Out-String | ConvertFrom-Json).WindowsSandboxEnvironments | Where-Object { $_ })
-    if ($running.Count) { Save-Result @{ harnessError = 'another Windows Sandbox is already running; Windows allows one at a time'; attempts = @() }; exit 0 }
+    if ($HandoverDir) {
+        $previous = Join-Path $HandoverDir 'request\bundle'
+        if (Test-Path (Join-Path $previous 'probe.json')) {
+            # The harness checks the same trial again after a harness error (it re-judges the app it already built). This
+            # job's one clean runner already answered for this trial, so report that answer again, with its own error.
+            $was = Get-Content -Raw (Join-Path $previous 'probe.json') | ConvertFrom-Json
+            if ($was.PSObject.Properties['outDir'] -and $was.outDir -eq [IO.Path]::GetFullPath($OutDir)) {
+                Write-Log 'this trial was already handed over; reporting the clean runner''s answer again'
+                Receive-Handover (Get-Content -Raw (Join-Path $previous 'in\request.json') | ConvertFrom-Json); exit 0
+            }
+        }
+        # A job hands over one installer: a second trial would need a second clean runner and handover, which the
+        # workflow doesn't do. Plan each installer trial as its own job.
+        if ((Test-Path (Join-Path $HandoverDir 'request')) -or (Test-Path (Join-Path $HandoverDir 'request.partial'))) {
+            Save-Result @{ harnessError = 'this job already handed another trial''s installer to a clean runner; a GitHub-hosted job checks at most one installer trial, so plan each installer trial as its own job'; attempts = @() }; exit 0
+        }
+        $stage = Join-Path $HandoverDir 'request.partial\bundle'
+    } else {
+        $wsbCmd = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $wsbCmd) { Save-Result @{ harnessError = 'Windows Sandbox (wsb) is not available on this box'; attempts = @() }; exit 0 }
+        $script:wsb = $wsbCmd.Source
+        $running = @(((& $script:wsb list --raw) | Out-String | ConvertFrom-Json).WindowsSandboxEnvironments | Where-Object { $_ })
+        if ($running.Count) { Save-Result @{ harnessError = 'another Windows Sandbox is already running; Windows allows one at a time'; attempts = @() }; exit 0 }
+    }
     if (-not (Test-Path (Join-Path $WinappDir 'winapp.exe'))) { Save-Result @{ harnessError = "no winapp.exe in $WinappDir"; attempts = @() }; exit 0 }
     # An app execution alias (for example the Store-installed winapp in WindowsApps) can't be mapped into the Sandbox.
     if ((Get-Item -LiteralPath (Join-Path $WinappDir 'winapp.exe')).Attributes -band [IO.FileAttributes]::ReparsePoint) { Save-Result @{ harnessError = "winapp.exe in $WinappDir is an app execution alias; put a published winapp folder on PATH"; attempts = @() }; exit 0 }
@@ -110,6 +169,22 @@ try {
     }
     $guestReq | ConvertTo-Json -Depth 5 | Set-Content "$stage\in\request.json" -Encoding UTF8
     $frameworks = Get-StoreFrameworks -Arch $arch
+
+    if ($HandoverDir) {
+        # The same folders the Sandbox maps, as files: C:\probe\scripts, in, frameworks and winapp on the clean runner.
+        Copy-Item -LiteralPath $PSScriptRoot -Destination "$stage\scripts" -Recurse
+        New-Item -ItemType Directory -Force "$stage\frameworks" | Out-Null
+        # Windows PowerShell 5.1 passes a parsed JSON array down a pipeline as one object, so assign it before enumerating.
+        $index = Get-Content -Raw (Join-Path $frameworks 'index.json') | ConvertFrom-Json
+        Copy-Item (Join-Path $frameworks 'index.json') "$stage\frameworks"
+        foreach ($e in @($index)) { if ($e -and $e.file) { Copy-Item -LiteralPath (Join-Path $frameworks $e.file) "$stage\frameworks" } }
+        Copy-Item -LiteralPath (Resolve-Path $WinappDir).Path -Destination "$stage\winapp" -Recurse
+        [ordered]@{ provideDotnet = [bool]$ProvideDotnet; arch = $arch; outDir = [IO.Path]::GetFullPath($OutDir) } | ConvertTo-Json | Set-Content "$stage\probe.json" -Encoding UTF8
+        Rename-Item -LiteralPath (Join-Path $HandoverDir 'request.partial') 'request'
+        Write-Log "handed over $(@($guestReq.candidates).Count) candidate(s) in $HandoverDir\request; waiting for a clean runner"
+        Receive-Handover $guestReq
+        exit 0
+    }
 
     $maps = @(
         @{ Host = $PSScriptRoot; Sandbox = 'C:\probe\scripts'; ReadOnly = $true },
@@ -146,21 +221,7 @@ try {
     Write-Log 'installing and launching (user)'
     # The console output is kept so a guest failure is reported with its own error, not only an exit code.
     $g = Invoke-Wsb @('exec', '--id', $sandboxId, '-r', 'ExistingLogin', '-c', "cmd /c $ps C:\probe\scripts\installer-guest.ps1 > C:\probe\out\guest-console.txt 2>&1", '--raw') ([Math]::Max(120, ($TimeoutMinutes - 3) * 60))
-    foreach ($f in 'guest.log', 'trust.json', 'guest-console.txt') { if (Test-Path "$stage\out\$f") { Copy-Item "$stage\out\$f" (Join-Path $OutDir "installer-$f") -Force } }
-    Get-ChildItem "$stage\out" -Filter 'msi-*.log' -ErrorAction SilentlyContinue | Copy-Item -Destination $OutDir -Force
-    if (-not (Test-Path "$stage\out\result.json")) {
-        $console = ''
-        if (Test-Path "$stage\out\guest-console.txt") { $console = ((Get-Content "$stage\out\guest-console.txt" -Tail 15) -join ' ') -replace '\s+', ' ' }
-        $why = if ($g.TimedOut) { 'the install probe timed out' } else { "the install probe wrote no result (exit $($g.GuestExit)): $($console.Trim())" }
-        Save-Result @{ harnessError = $why; attempts = @() }; exit 0
-    }
-    $res = Get-Content -Raw "$stage\out\result.json" | ConvertFrom-Json
-    # Report the agent's file paths, not the Sandbox copies.
-    foreach ($a in @($res.attempts)) {
-        $src = @($guestReq.candidates | Where-Object { $_.path -eq $a.file }) | Select-Object -First 1
-        if ($src) { $a.file = $src.hostPath }
-    }
-    Save-Result $res
+    Complete-Probe -GuestOut "$stage\out" -GuestReq $guestReq -GuestRun $g
 } catch {
     Save-Result @{ harnessError = "installer probe failed: $($_.Exception.Message)"; attempts = @() }
 } finally {
@@ -168,6 +229,7 @@ try {
         [void](Invoke-Wsb @('stop', '--id', $sandboxId) 180)
         Write-Log "stopped $sandboxId"
     }
-    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    # A handed-over bundle stays for the workflow to upload; the runner is thrown away after the job.
+    if (-not $HandoverDir) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
 }
 exit 0
