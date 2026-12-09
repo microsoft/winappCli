@@ -92,3 +92,28 @@ Describe 'Resolve-DesktopState' {
         (Resolve-DesktopState -Session 'disconnected').State | Should -Be 'disconnected'
     }
 }
+
+Describe 'Get-InsiderState' {
+    BeforeAll {
+        function New-Reader([hashtable]$Values) { { param($Path, $Name) $Values["$(Split-Path $Path -Leaf)\$Name"] }.GetNewClosure() }
+        $script:Build = @{ 'CurrentVersion\BuildBranch' = 'ge_release'; 'CurrentVersion\CurrentBuild' = '26300'; 'CurrentVersion\UBR' = 9974; 'CurrentVersion\DisplayVersion' = '26H2' }
+    }
+    It 'says a machine with no Insider settings is not enrolled' {
+        $s = Get-InsiderState -ReadValue (New-Reader ($Build + @{ 'Applicability\EnablePreviewBuilds' = 0; 'WindowsUpdate\ManagePreviewBuildsPolicyValue' = 1 }))
+        $s.enrolled | Should -BeFalse
+        $s.applicability.EnablePreviewBuilds | Should -Be 0
+        $s.policy.ManagePreviewBuildsPolicyValue | Should -Be 1
+        $s.build.UBR | Should -Be 9974
+    }
+    It 'says a machine on the Dev channel is enrolled' {
+        $s = Get-InsiderState -ReadValue (New-Reader ($Build + @{ 'Applicability\BranchName' = 'Dev'; 'Applicability\Ring' = 'External' }))
+        $s.enrolled | Should -BeTrue
+        $s.applicability.BranchName | Should -Be 'Dev'
+    }
+    It 'records $null for every missing value and is not enrolled' {
+        $s = Get-InsiderState -ReadValue { param($Path, $Name) $null }
+        $s.enrolled | Should -BeFalse
+        @($s.applicability.Keys) | Should -Be @('BranchName', 'Ring', 'ContentType', 'EnablePreviewBuilds')
+        @($s.selection.Values + $s.policy.Values + $s.build.Values + $s.applicability.Values | Where-Object { $null -ne $_ }).Count | Should -Be 0
+    }
+}

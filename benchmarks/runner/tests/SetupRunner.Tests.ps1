@@ -478,18 +478,23 @@ Describe 'Lock settings an earlier setup turned off' {
 }
 
 Describe '.NET desktop runtimes for the benchmark' {
-    It 'installs only the pinned .NET desktop runtimes the benchmark''s .NET lacks' {
+    It 'installs the base and desktop runtime of each pinned version, skipping the ones already there' {
         $Check = $false
         $script:Steps.Clear()
-        $script:have = @('10.0.15')
-        Mock Get-BenchDotnet { [pscustomobject]@{ root = 'x'; exe = 'x'; sdks = @('10.0.404'); runtimes = $script:have } }
+        $script:desk = @('8.0.34', '9.0.23', '10.0.15'); $script:core = @('10.0.15')
+        Mock Get-BenchDotnet { [pscustomobject]@{ root = 'x'; exe = 'x'; sdks = @('10.0.404'); runtimes = $script:desk; coreRuntimes = $script:core } }
         Mock Get-DotnetInstaller { 'dotnet-install.ps1' }
-        Mock Install-DotnetRuntime { $script:have += $Version }
+        Mock Install-DotnetRuntime { if ($Runtime -eq 'dotnet') { $script:core += $Version } else { $script:desk += $Version } }
         Invoke-DotnetRuntimeStep -RunnerProfile ([pscustomobject]@{ pins = [pscustomobject]@{ dotnetRuntimes = @('8.0.34', '9.0.23', '10.0.15') } }) 6>$null
         Should -Invoke Install-DotnetRuntime -Times 2 -Exactly
-        Should -Invoke Install-DotnetRuntime -Times 1 -Exactly -ParameterFilter { $Version -eq '8.0.34' }
-        Should -Invoke Install-DotnetRuntime -Times 1 -Exactly -ParameterFilter { $Version -eq '9.0.23' }
+        Should -Invoke Install-DotnetRuntime -Times 1 -Exactly -ParameterFilter { $Runtime -eq 'dotnet' -and $Version -eq '8.0.34' }
+        Should -Invoke Install-DotnetRuntime -Times 1 -Exactly -ParameterFilter { $Runtime -eq 'dotnet' -and $Version -eq '9.0.23' }
         $script:Steps[-1].Status | Should -Be 'CHANGED'
+        # A fresh box gets both runtimes of every version.
+        $script:Steps.Clear(); $script:desk = @(); $script:core = @()
+        Invoke-DotnetRuntimeStep -RunnerProfile ([pscustomobject]@{ pins = [pscustomobject]@{ dotnetRuntimes = @('8.0.34') } }) 6>$null
+        Should -Invoke Install-DotnetRuntime -Times 1 -Exactly -ParameterFilter { $Runtime -eq 'windowsdesktop' -and $Version -eq '8.0.34' }
+        Should -Invoke Install-DotnetRuntime -Times 2 -Exactly -ParameterFilter { $Runtime -eq 'dotnet' -and $Version -eq '8.0.34' }
     }
 }
 
