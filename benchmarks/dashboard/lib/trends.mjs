@@ -86,7 +86,12 @@ function point(entry, b, exclude = new Set()) {
   const gap = { all: gapOf(arms[SKILLS_ARM]?.all, arms[BASE_ARM]?.all), byModel: {} };
   for (const m of b.models) gap.byModel[m] = gapOf(arms[SKILLS_ARM]?.byModel[m], arms[BASE_ARM]?.byModel[m]);
   const scenarios = {};
-  for (const s of b.perScenario) if (s.cells[BASE_ARM]) scenarios[s.scenario] = pick(s.cells[BASE_ARM].all, exclude);
+  // Per app and model: models are never pooled.
+  for (const s of b.perScenario) {
+    if (!s.cells[BASE_ARM]) continue;
+    scenarios[s.scenario] = {};
+    for (const [m, v] of Object.entries(s.cells[BASE_ARM].byModel)) if (v?.valid) scenarios[s.scenario][m] = pick(v, exclude);
+  }
   return {
     id: entry.id,
     name: entry.label ?? entry.id,
@@ -120,29 +125,31 @@ export function trendSeries(entries, benchmark, methodChanges = []) {
     steps.push({ from: points[i - 1].id, to: points[i].id, changes: changes.map(({ id, title, date, detail }) => ({ id, title, date, detail: detail ?? '' })), comparable });
   }
 
-  // barebones is the control: it should not move between comparable runs.
+  // barebones is the control: it should not move between comparable runs. Checked per model.
   const notes = [];
   steps.forEach((s, i) => {
     if (!s.comparable[BASE_ARM]) return;
-    const a = points[i].arms[BASE_ARM]?.all, b = points[i + 1].arms[BASE_ARM]?.all;
-    if (!a || !b) return;
-    const moved = RATE_KEYS.filter((k) => a[k] != null && b[k] != null && Math.abs(b[k] - a[k]) > CONTROL_SHIFT)
-      .map((k) => ({ metric: k, from: a[k], to: b[k] }));
-    if (moved.length) notes.push({ kind: 'control-moved', from: s.from, to: s.to, moved });
+    for (const m of Object.keys(points[i].arms[BASE_ARM]?.byModel ?? {})) {
+      const a = points[i].arms[BASE_ARM]?.byModel[m], b = points[i + 1].arms[BASE_ARM]?.byModel[m];
+      if (!a?.valid || !b?.valid) continue;
+      const moved = RATE_KEYS.filter((k) => a[k] != null && b[k] != null && Math.abs(b[k] - a[k]) > CONTROL_SHIFT)
+        .map((k) => ({ metric: k, from: a[k], to: b[k] }));
+      if (moved.length) notes.push({ kind: 'control-moved', from: s.from, to: s.to, model: m, moved });
+    }
   });
 
   // Decay: apps (or tasks) that get easier for barebones over comparable steps.
   const names = [...new Set(points.flatMap((p) => Object.keys(p.scenarios)))].sort();
   const decayKey = benchmark === 'apps' ? 'qualityRate' : 'passRate';
-  const decay = names.map((name) => {
+  const decay = names.flatMap((name) => [...new Set(points.flatMap((p) => Object.keys(p.scenarios[name] ?? {})))].sort().map((m) => {
     let rise = 0;
     steps.forEach((s, i) => {
       if (!s.comparable[BASE_ARM]) return;
-      const a = points[i].scenarios[name]?.[decayKey], b = points[i + 1].scenarios[name]?.[decayKey];
+      const a = points[i].scenarios[name]?.[m]?.[decayKey], b = points[i + 1].scenarios[name]?.[m]?.[decayKey];
       if (a != null && b != null) rise += b - a;
     });
-    return { scenario: name, metric: decayKey, values: points.map((p) => p.scenarios[name] ?? null), rise, rising: rise > APP_SHIFT };
-  });
+    return { scenario: name, model: m, metric: decayKey, values: points.map((p) => p.scenarios[name]?.[m] ?? null), rise, rising: rise > APP_SHIFT };
+  }));
 
   return { benchmark, points, steps, notes, decay, qualityExcludedChecks: [...excluded].sort() };
 }

@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { buildTrends, CONTROL_SHIFT, APP_SHIFT } from './lib/trends.mjs';
 import { aggregateRelease, compareEntries, isReleaseName, ACTIVATION_MIN_RATE, MIN_SCENARIOS_FOR_CLAIM, BASE_ARM, SKILLS_ARM, OUTLIER_RULES, SANITY_PASS_RATE, COST_CAVEAT } from './lib/aggregate.mjs';
 import { loadData, findReleaseFolders, folderRelease } from './lib/load.mjs';
+import { runHealth, MAX_HARNESS_ERROR_SHARE } from './lib/health.mjs';
+import { MIN_APPS_FOR_LABEL, NOISE_FLOOR } from './lib/claims.mjs';
 import { checkReleaseFolder } from '../runner/integrity.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -57,14 +59,18 @@ export function loadTargetSkills(warnings = [], file = join(here, 'target-skills
 
 // sources: folder paths, or { dir, label } pairs. See loadData.
 export function buildSiteData(sources, { rawDataUrl = DEFAULT_RAW_DATA_URL, now = new Date() } = {}) {
-  const { releases, labels, warnings } = loadData(sources);
+  const { releases, labels, warnings, runs } = loadData(sources);
   const targetSkills = loadTargetSkills(warnings);
-  const out = [...releases.keys()].map((k) => aggregateRelease(k, releases.get(k), { label: labels.has(k) ? k : null, targetSkills })).sort(compareEntries);
+  const generatedAt = now.toISOString();
+  const out = [...releases.keys()].map((k) => ({
+    ...aggregateRelease(k, releases.get(k), { label: labels.has(k) ? k : null, targetSkills }),
+    health: runHealth(releases.get(k), runs.get(k), { generatedAt }),
+  })).sort(compareEntries);
   const methodChanges = loadMethodChanges(sources.map((s) => (typeof s === 'string' ? s : s.dir)), warnings);
   return {
-    generatedAt: now.toISOString(),
+    generatedAt,
     rawDataUrl,
-    rules: { sanityPassRate: SANITY_PASS_RATE, baseArm: BASE_ARM, skillsArm: SKILLS_ARM, controlShift: CONTROL_SHIFT, appShift: APP_SHIFT, activationMinRate: ACTIVATION_MIN_RATE, minScenariosForClaim: MIN_SCENARIOS_FOR_CLAIM, costCaveat: COST_CAVEAT, ...OUTLIER_RULES },
+    rules: { sanityPassRate: SANITY_PASS_RATE, baseArm: BASE_ARM, skillsArm: SKILLS_ARM, controlShift: CONTROL_SHIFT, appShift: APP_SHIFT, activationMinRate: ACTIVATION_MIN_RATE, minScenariosForClaim: MIN_SCENARIOS_FOR_CLAIM, minAppsForLabel: MIN_APPS_FOR_LABEL, noiseFloor: NOISE_FLOOR, maxHarnessErrorShare: MAX_HARNESS_ERROR_SHARE, costCaveat: COST_CAVEAT, ...OUTLIER_RULES },
     warnings,
     releases: out,
     methodChanges,

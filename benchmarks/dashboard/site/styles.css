@@ -169,3 +169,40 @@ svg text.sub { fill: var(--muted); font-size: 10px; }
 .legend span.gq::before { background: var(--c-gq); } .legend span.gr::before { background: var(--c-gr); }
 .legend span.s-without::before { background: var(--c-without); } .legend span.s-cli::before { background: var(--c-cli); } .legend span.s-with::before { background: var(--c-with); }
 .verdict-sm { font-size: 1.15rem; font-weight: 600; margin: 16px 0; }
+
+/* Measurement health */
+.health-title { font-size: 1rem; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.health-track { border: 1px solid var(--border); border-left-width: 5px; border-radius: 8px; padding: 8px 12px; margin: 6px 0; background: var(--panel); }
+.health-track.good { border-left-color: var(--good); }
+.health-track.care { border-left-color: var(--warn-border); }
+.health-track.bad { border-left-color: var(--bad); }
+.health-verdict { margin: 0 0 4px; max-width: none; }
+.health-verdict .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--muted); }
+.health-track.good .dot { background: var(--good); } .health-track.care .dot { background: var(--warn-border); } .health-track.bad .dot { background: var(--bad); }
+.health-facts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0; padding: 0; list-style: none; font-size: 0.92em; }
+.health-facts li.bad { color: var(--bad); font-weight: 600; }
+.health-facts li.fresh.mismatch { color: var(--bad); }
+.health-facts li.fresh.unknown, .health-facts li.fresh.dev { color: var(--muted); }
+
+/* Labels, wins and losses */
+.pill { display: inline-block; border: 1px solid var(--border); border-radius: 12px; padding: 1px 10px; font-weight: 600; font-size: 0.92em; white-space: nowrap; }
+.pill.up { border-color: var(--good); color: var(--good); }
+.pill.down { border-color: var(--bad); color: var(--bad); }
+.pill.neutral { border-color: var(--muted); color: var(--fg); }
+.pill.info { border-color: var(--info-border); background: var(--info-bg); color: var(--fg); }
+.provisional { font-size: 0.8em; color: var(--muted); border: 1px dashed var(--muted); border-radius: 10px; padding: 0 6px; }
+.loss { color: var(--bad); font-weight: 600; }
+.win { color: var(--good); font-weight: 600; }
+ul.bottom-line { list-style: none; padding: 0; margin: 8px 0; max-width: 110ch; }
+ul.bottom-line li { margin: 6px 0; }
+.tile-claim { margin: 6px 0 2px; }
+.tile-why { color: var(--muted); font-size: 0.88em; margin: 6px 0 0; }
+table.mini { margin-top: 8px; font-size: 0.9em; min-width: 100%; }
+table.mini th, table.mini td { padding: 3px 6px; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.tile-value { display: none; }
+.card.loss-card { border-left: 5px solid var(--bad); }
+.card.win-card { border-left: 5px solid var(--good); }
+tr.app-row th { background: var(--panel); font-weight: 600; }
+th.model { padding-left: 22px; font-weight: 400; }
+tr.caveat td { font-size: 0.88em; color: var(--muted); background: var(--bg); }

@@ -78,7 +78,8 @@ test('cost bottom line: typical-app ratio, total spend and the per-working-app s
   assert.ok(iv.lo <= iv.ratio && iv.ratio <= iv.hi);
   assert.equal(workingCostInterval([tr[0], tr[1]]), null, 'one cell is not enough for an interval');
   const lines = aggregateBenchmark(tr).costBottomLine;
-  assert.match(lines[0], /^Skills cost about 41% more per attempt for a typical app \(1% more in total spend\) and 1% more per working app \(51\.0 vs 50\.5 credits; (not yet )?significant\)\.$/);
+  assert.equal(lines.length, 1, 'one line per model, none pooled');
+  assert.match(lines[0], /^m1: skills cost about 41% more per attempt for a typical app \(1% more in total spend\) and 1% more per working app \(51\.0 vs 50\.5 credits; (not yet )?significant\)\.$/);
 });
 
 test('cost bottom line: template sentences, parts skipped when data is missing', () => {
@@ -90,9 +91,9 @@ test('cost bottom line: template sentences, parts skipped when data is missing',
   assert.equal(costSentence({}, {}), null);
   const lines = costBottomLine({
     barebones: { all: { creditsMean: 10, creditsPerWorking: 20 }, byModel: { 'claude-sonnet-5.5': { creditsMean: 10, creditsPerWorking: 20 } } },
-    'cli-plus-skills': { all: { creditsMean: 12, creditsPerWorking: 18 }, byModel: { 'claude-sonnet-5.5': {} } },
+    'cli-plus-skills': { all: {}, byModel: { 'claude-sonnet-5.5': { creditsMean: 12, creditsPerWorking: 18 } } },
   }, ['claude-sonnet-5.5']);
-  assert.deepEqual(lines, ['Skills cost 20% more per attempt and 10% less per working app (18.0 vs 20.0 credits).']);
+  assert.deepEqual(lines, ['Sonnet 5.5: skills cost 20% more per attempt and 10% less per working app (18.0 vs 20.0 credits).']);
   assert.equal(costBottomLine({ barebones: { all: {}, byModel: {} } }, []).length, 0);
 });
 
@@ -393,7 +394,7 @@ test('entries are listed most recent run first, and each benchmark keeps its own
   assert.equal(recent.benchmarks.tasks.firstStartedAt, '2026-11-12T00:00:00Z');
 });
 
-test('quality topics pool their check ids per setup over valid runs, and report the change', () => {
+test('quality topics pool their check ids per setup and model over valid runs, and report the change per model', () => {
   const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness' });
   const b = aggregateBenchmark([
     t({ arm: 'barebones', checks: [c('p2', false), c('P3', true), c('q4', true)] }),
@@ -402,11 +403,11 @@ test('quality topics pool their check ids per setup over valid runs, and report 
     t({ arm: 'cli-only', checks: [c('p2', true)] }),
   ]);
   const pack = b.qualityTopics.find((q) => q.topic === 'Packaging');
-  assert.deepEqual(pack.byArm.barebones, { passed: 1, total: 2, rate: 0.5 });
-  assert.deepEqual(pack.byArm['cli-plus-skills'], { passed: 2, total: 2, rate: 1 });
-  assert.equal(pack.change, 0.5);
+  assert.deepEqual(pack.byModel.m1.byArm.barebones, { passed: 1, total: 2, rate: 0.5 });
+  assert.deepEqual(pack.byModel.m1.byArm['cli-plus-skills'], { passed: 2, total: 2, rate: 1 });
+  assert.equal(pack.byModel.m1.change, 0.5);
   assert.ok(pack.skills.includes('winapp-manifest'));
-  assert.equal(b.qualityTopics.find((q) => q.checks.includes('q4')).change, -1);
+  assert.equal(b.qualityTopics.find((q) => q.checks.includes('q4')).byModel.m1.change, -1);
   assert.ok(!b.qualityTopics.some((q) => q.topic === 'Typography'), 'topics with no checks are left out');
 });
 
@@ -452,7 +453,7 @@ test('the build-warnings check counts C# warnings only', () => {
   const b = aggregateBenchmark([t({ arm: 'cli-plus-skills', checks: [q4(false, 'WUI: 4')] }), t({ arm: 'barebones', checks: [q4(false, 'CS: 2')] })]);
   const topic = b.qualityTopics.find((q) => q.checks.includes('q4'));
   assert.equal(topic.topic, 'Build warnings (C# only)');
-  assert.deepEqual([topic.byArm['cli-plus-skills'].passed, topic.byArm.barebones.passed], [1, 0]);
+  assert.deepEqual([topic.byModel.m1.byArm['cli-plus-skills'].passed, topic.byModel.m1.byArm.barebones.passed], [1, 0]);
 });
 
 // Optional check against the real run 2 files. Rates and per-model means match slide-numbers.py

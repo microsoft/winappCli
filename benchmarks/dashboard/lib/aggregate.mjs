@@ -1,5 +1,6 @@
 // Pure functions that turn trial result files (benchmarks/RESULTS-FORMAT.md) into the
 // numbers the dashboard shows. No file system access here, so tests can feed objects directly.
+import { benjaminiHochberg, claimLabel, compareMetric, holm, MIN_APPS_FOR_LABEL, NOISE_FLOOR } from './claims.mjs';
 
 // The three arms, then the tasks debugging configurations.
 export const ARM_ORDER = ['barebones', 'cli-only', 'cli-plus-skills', 'winapp-skills', 'winui-skills', 'full-suite'];
@@ -32,27 +33,32 @@ export const QUALITY_TOPICS = [
   { topic: 'Empty, loading and error states', checks: ['q5'], skills: ['winui-design'] },
 ];
 
-// Pass rate of each topic's checks per arm, over valid runs. Checks are matched by id,
-// case-insensitively. Topics with no matching check in any run are left out.
+// Pass rate of each topic's checks per arm and model, over valid runs. Checks are matched by id,
+// case-insensitively. Topics with no matching check in any run are left out. Models are never pooled.
 export function qualityTopics(trials, arms) {
   const out = [];
-  for (const q of QUALITY_TOPICS) {
-    const byArm = {};
-    for (const arm of arms) {
-      let passed = 0, total = 0;
-      for (const t of trials) {
-        if (t.arm !== arm || t.outcome !== 'valid') continue;
-        for (const c of t.checks ?? []) {
-          if (!q.checks.includes(String(c.id).toLowerCase())) continue;
-          total++;
-          if (checkPassed(c)) passed++;
-        }
+  const models = orderBy(trials.map((t) => t.model), MODEL_ORDER);
+  const count = (arm, model, q) => {
+    let passed = 0, total = 0;
+    for (const t of trials) {
+      if (t.arm !== arm || t.model !== model || t.outcome !== 'valid') continue;
+      for (const c of t.checks ?? []) {
+        if (!q.checks.includes(String(c.id).toLowerCase())) continue;
+        total++;
+        if (checkPassed(c)) passed++;
       }
-      byArm[arm] = { passed, total, rate: ratio(passed, total) };
     }
-    if (!arms.some((a) => byArm[a].total)) continue;
-    const w = byArm[SKILLS_ARM]?.rate, o = byArm[BASE_ARM]?.rate;
-    out.push({ ...q, byArm, change: w == null || o == null ? null : w - o });
+    return { passed, total, rate: ratio(passed, total) };
+  };
+  for (const q of QUALITY_TOPICS) {
+    const byModel = {};
+    for (const m of models) {
+      const byArm = Object.fromEntries(arms.map((a) => [a, count(a, m, q)]));
+      if (!arms.some((a) => byArm[a].total)) continue;
+      const w = byArm[SKILLS_ARM]?.rate, o = byArm[BASE_ARM]?.rate;
+      byModel[m] = { byArm, change: w == null || o == null ? null : w - o };
+    }
+    if (Object.keys(byModel).length) out.push({ ...q, byModel });
   }
   return out;
 }
@@ -259,7 +265,8 @@ export function costBottomLine(headline, models, trials = []) {
   const skill = headline[SKILLS_ARM], base = headline[BASE_ARM];
   if (!skill || !base) return [];
   const extra = (m) => (trials.length ? { typical: typicalCostRatio(trials, m), working: workingCostInterval(trials, m) } : {});
-  const lines = [costSentence(skill.all, base.all, 'Skills', extra())];
+  // One line per model: models are never pooled into one number.
+  const lines = [];
   for (const m of models) lines.push(costSentence(skill.byModel[m], base.byModel[m], `${MODEL_NAMES[m] ?? m}: skills`, extra(m)));
   return lines.filter(Boolean);
 }
@@ -569,7 +576,41 @@ export function dotnetTargetCounts(trials) {
   return list.length ? list.map(([v, n]) => `${v} ×${n}`).join(', ') : null;
 }
 
-export function aggregateBenchmark(trials, { targets = {} } = {}) {
+// The headline family (spec §4.4), in the order the bottom line reads. Holm-corrected together. Packaging is a
+// technique the app prompts don't ask for, so it is compared but never labeled or put in the bottom line.
+export const HEADLINE = [
+  { key: 'worksRate', name: 'Built and launched' },
+  { key: 'reqRate', name: 'Requirements met' },
+  { key: 'qualityRate', name: 'Quality checks met' },
+  { key: 'creditsMean', name: 'Credits per app', ratio: true, lowerIsBetter: true },
+];
+export const TECHNIQUE = [{ key: 'packagingRate', name: 'Packaged app' }];
+
+function headlineClaims(perScenario, models, { provisional }) {
+  const opts = { baseArm: BASE_ARM, withArm: SKILLS_ARM };
+  const family = HEADLINE.map((h) => ({ ...h, ...compareMetric(perScenario, models, h.key, { ...opts, ratio: h.ratio, lowerIsBetter: h.lowerIsBetter }) }));
+  const adj = holm(family.map((f) => f.pRaw));
+  family.forEach((f, i) => {
+    f.p = adj[i];
+    f.label = claimLabel(f, { ratio: f.ratio, lowerIsBetter: f.lowerIsBetter, minUnits: MIN_APPS_FOR_LABEL, unit: 'app' });
+  });
+  const technique = TECHNIQUE.map((h) => ({ ...h, ...compareMetric(perScenario, models, h.key, opts) }));
+  return { provisional, familySize: family.length, minUnits: MIN_APPS_FOR_LABEL, noiseFloor: NOISE_FLOOR, family, technique };
+}
+
+// Per-skill labels: a skill with MIN_SCENARIOS_FOR_CLAIM scenarios that loaded in at least half its target runs is
+// compared on the pass rate of its scenarios, Benjamini-Hochberg-corrected across skills. Others keep their gate.
+function skillClaims(activation, perScenario, models, { provisional }) {
+  const eligible = activation.perSkill.filter((s) => !s.notMeasuredYet && !s.activationFailed);
+  const stats = eligible.map((s) => compareMetric(perScenario.filter((x) => s.scenarios.includes(x.scenario)), models, 'passRate', { baseArm: BASE_ARM, withArm: SKILLS_ARM }));
+  const adj = benjaminiHochberg(stats.map((x) => x.pRaw));
+  eligible.forEach((s, i) => {
+    const st = { ...stats[i], p: adj[i] };
+    s.claim = { provisional, n: st.n, p: st.p, wtl: st.wtl, effect: st.effect, ci95: st.ci95, label: claimLabel(st, { minUnits: MIN_SCENARIOS_FOR_CLAIM, unit: 'scenario' }) };
+  });
+}
+
+export function aggregateBenchmark(trials, { targets = {}, provisional = false } = {}) {
   const arms = orderBy(trials.map((t) => t.arm), ARM_ORDER);
   const models = orderBy(trials.map((t) => t.model), MODEL_ORDER);
   const scenarios = orderBy(trials.map((t) => t.scenario), []);
@@ -589,6 +630,10 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
     .filter((t) => t.outcome !== 'valid')
     .map((t) => ({ file: t.file ?? null, scenario: t.scenario, arm: t.arm, model: t.model, trial: t.trial, outcome: t.outcome, error: t.error ?? null, credits: credits(t), minutes: minutes(t), dotnetTarget: dotnetTarget(t) }));
 
+  const activation = skillActivation(trials, targets);
+  const claims = trials[0]?.benchmark === 'apps' ? headlineClaims(perScenario, models, { provisional }) : null;
+  skillClaims(activation, perScenario, models, { provisional });
+
   return {
     arms,
     models,
@@ -607,9 +652,10 @@ export function aggregateBenchmark(trials, { targets = {} } = {}) {
     sanityScenarios,
     perScenario,
     notValid,
+    claims,
     dotnetTargets: dotnetTargetCounts(trials),
     skills: usageByArm(trials, arms, 'skills', 'name'),
-    activation: skillActivation(trials, targets),
+    activation,
     qualityTopics: qualityTopics(trials, arms),
     winappCommands: usageByArm(trials, arms, 'winappCommands', 'command'),
     scoringVersions: orderBy(trials.map((t) => (t.scoringVersion == null ? 'not recorded' : String(t.scoringVersion))), []),
@@ -633,7 +679,7 @@ export function aggregateRelease(id, allTrials, { label = null, targetSkills = {
   const started = trials.map((t) => t.startedAt).filter(Boolean).sort();
   const benchmarks = {};
   for (const name of orderBy(trials.map((t) => t.benchmark), ['apps', 'tasks']).filter((n) => n === 'apps' || n === 'tasks')) {
-    benchmarks[name] = aggregateBenchmark(trials.filter((t) => t.benchmark === name), { targets: targetSkills[name] ?? {} });
+    benchmarks[name] = aggregateBenchmark(trials.filter((t) => t.benchmark === name), { targets: targetSkills[name] ?? {}, provisional: releaseValues.includes('dev') });
   }
   return {
     id,
