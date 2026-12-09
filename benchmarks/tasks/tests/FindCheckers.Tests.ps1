@@ -85,6 +85,19 @@ public static class LostElapsed {
 
 Describe 'find-ui-price-range code' {
     BeforeAll { . (Get-CheckFunctions 'find-ui-price-range') }
+    It 'accepts one hand-built two-handle control bound two-way to both prices, within the catalog limits' {
+        $xaml = '<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:local="using:ShopFilters"><local:PriceRangeSlider Minimum="0" Maximum="{x:Bind ViewModel.Ceiling}" StepFrequency="{x:Bind FilterViewModel.PriceStep}" LowerValue="{x:Bind ViewModel.MinPrice, Mode=TwoWay}" UpperValue="{x:Bind ViewModel.MaxPrice, Mode=TwoWay}" /></Grid>'
+        $doc = [xml]$xaml
+        $found = @(Get-CustomRangeControl $doc)
+        $found.Count | Should -Be 1
+        $state = [pscustomobject]@{ ceiling = '800'; step = '25' }
+        Test-CustomRangeLimits $found[0] 'public double Ceiling => FilterViewModel.PriceCeiling;' $state | Should -BeTrue
+        Test-CustomRangeLimits $found[0] 'public double Ceiling => 500;' $state | Should -BeFalse
+    }
+    It 'does not count a control that binds only one price two-way, or a plain Slider' {
+        @(Get-CustomRangeControl ([xml]'<Grid xmlns="x"><RangeThing Lower="{x:Bind ViewModel.MinPrice, Mode=TwoWay}" Upper="{x:Bind ViewModel.MaxPrice}" /></Grid>')).Count | Should -Be 0
+        @(Get-CustomRangeControl ([xml]'<Grid xmlns="x"><Slider Value="{x:Bind ViewModel.MinPrice, Mode=TwoWay}" Tag="{x:Bind ViewModel.MaxPrice, Mode=TwoWay}" /></Grid>')).Count | Should -Be 0
+    }
     It 'follows a one-line expression-bodied property to PriceCeiling' {
         $vm = 'public double Ceiling => FilterViewModel.PriceCeiling;'
         Test-RefersToConstant '{x:Bind ViewModel.Ceiling}' $vm 'PriceCeiling' | Should -BeTrue
