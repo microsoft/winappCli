@@ -31,6 +31,11 @@ function Get-ScenarioVersion {
     $paths = @(switch ($Track) {
         'app-builds' { @((Join-Path $bench "apps\scenarios\$Scenario"), (Join-Path $bench 'apps\common')) }
         'skill-scenarios' { @((Join-Path $bench "tasks\tasks\$Scenario")) }
+        # A routing prompt (dev or heldout) and the capability map that scores it.
+        'skill-loading' {
+            $dev = Join-Path $bench "agents\scenarios\$Scenario"
+            @(((Test-Path -LiteralPath $dev) ? $dev : (Join-Path $bench "agents\scenarios\heldout\$Scenario")), (Join-Path $bench 'agents\capabilities.json'))
+        }
         default { throw "Unknown track $Track" }
     })
     if (-not (Test-Path -LiteralPath $paths[0])) { throw "Scenario folder not found: $($paths[0])" }

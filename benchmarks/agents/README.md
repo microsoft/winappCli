@@ -498,6 +498,30 @@ How to read `demand-analyze.ps1` output:
   own model family. `-Calibration <file>` writes 15 random graded answers with their rubric and both
   verdicts for a spot check.
 
+## Skill-loading track (release runs)
+
+A release run (`benchmarks\run.ps1`) includes these prompts as the `skill-loading` track: every dev and heldout scenario's
+base prompt (115 prompts: no paraphrases, no demand set), once per model, with both plugins installed (the `both`
+configuration, recorded as `cli-plus-skills`). Each trial records one check, `routing`: did a primary capability load,
+with nothing forbidden loaded. The answer is not scored, so the routing rate never mixes in answer quality. Report the
+track overall and per set (dev, heldout); per-skill results show "Not measured yet". Trials carry no `targetSkill`, so no
+per-skill rate is computed from them.
+
+Known problems a reader should keep in mind:
+
+- **Routing is scored per capability, not per skill.** Several capabilities belong to more than one skill. For example,
+  `ui.samples` is provided by `winapp-find-ui`, `winapp-ask` and `winui-design`, so a pass on such a prompt doesn't say
+  which skill was right. This is why there's no per-skill rate.
+- **Scenario counts per skill are uneven.** Skills have between 0 and 18 should-load prompts, and `winapp-performance`
+  has none. A per-skill rate would compare very different mixes.
+- **Paraphrases are left out.** Each heldout scenario has 3 prompts (base, novice, terse) and most dev scenarios have
+  1, so including paraphrases would weigh heldout scenarios 3 times. The track runs base prompts only.
+- **Timeouts, `n/a` and `partial`.** A timeout is recorded as `timed-out`: the agent's result, counted as not passed.
+  `n/a` (nothing the prompt expects or forbids was installed) is recorded but not passed, with its check marked not
+  measured. `partial` (only part of the expected capabilities, or only acceptable ones, loaded) counts as not passed.
+  Any other status (a plugin that failed to install, Copilot exiting with an error) is a harness error: left out of the
+  routing rate and listed, and a release run allows at most 2% of them.
+
 ## Limits
 
 - Shell, file writes, and URLs are denied, so this measures routing, skill loading, and the final

@@ -23,7 +23,8 @@
     "g4": "works",
     "g5": "works",
     "g6": "works",
-    "g7": "works"
+    "g7": "works",
+    "routing": "works"
   },
   "whenAsked": {
     "native-aot-photo-library": ["p2", "p3"],
