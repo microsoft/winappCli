@@ -36,6 +36,23 @@ Describe 'Real input guard' {
             # The guard runs before any UI Automation lookup, so a placeholder element is enough.
             { Invoke-RealClick -Element ([pscustomobject]@{ Element = $null }) } | Should -Throw -ExpectedMessage $script:Refusal
         }
+        It 'every wrapper refuses with the timing parameters too' {
+            { Invoke-RealMouseClick -X 0 -Y 0 -MoveDelayMs 0 -HoldMs 10 } | Should -Throw -ExpectedMessage $script:Refusal
+            { Invoke-RealMouseClick -X 0 -Y 0 -Double -MoveDelayMs 5 -HoldMs 5 -DoubleClickGapMs 5 } | Should -Throw -ExpectedMessage $script:Refusal
+            { Invoke-RealDrag -FromX 0 -FromY 0 -ToX 1 -ToY 1 -Steps 2 -DownDelayMs 1 -HoldBeforeMoveMs 1 -StepDelayMs 1 -UpDelayMs 1 } | Should -Throw -ExpectedMessage $script:Refusal
+            { Send-RealKeyPress -VirtualKey 0x41 -HoldMs 1 } | Should -Throw -ExpectedMessage $script:Refusal
+            { Invoke-RealMouseClick -X 0 -Y 0 -Absolute } | Should -Throw -ExpectedMessage $script:Refusal
+            { Invoke-RealMouseClick -X 0 -Y 0 -Double -Absolute } | Should -Throw -ExpectedMessage $script:Refusal
+            { Set-RealCursorPosition -X 0 -Y 0 -Absolute } | Should -Throw -ExpectedMessage $script:Refusal
+        }
+        It 'the timed Drag overload refuses when called directly' {
+            Initialize-RealInput
+            $err = $null
+            try { [BenchRealInput]::Drag(0, 0, 1, 1, 2, 1, 1, 1, 1) } catch { $err = $_.Exception }
+            $inner = if ($err.InnerException) { $err.InnerException } else { $err }
+            $inner | Should -BeOfType [System.InvalidOperationException]
+            $inner.Message | Should -Be $script:Refusal
+        }
         It 'the input class refuses when called directly' {
             Initialize-RealInput
             $err = $null
@@ -45,6 +62,25 @@ Describe 'Real input guard' {
             $inner | Should -BeOfType [System.InvalidOperationException]
             $inner.Message | Should -Be $script:Refusal
         }
+    }
+    It 'keeps the old timings as the wrapper defaults' {
+        $defaults = {
+            param($name)
+            $h = @{}
+            foreach ($p in (Get-Command $name).ScriptBlock.Ast.Body.ParamBlock.Parameters) { if ($p.DefaultValue) { $h[$p.Name.VariablePath.UserPath] = $p.DefaultValue.SafeGetValue() } }
+            $h
+        }
+        $c = & $defaults 'Invoke-RealMouseClick'
+        @($c.MoveDelayMs, $c.HoldMs, $c.DoubleClickGapMs) | Should -Be @(50, 50, 80)
+        $d = & $defaults 'Invoke-RealDrag'
+        @($d.Steps, $d.DownDelayMs, $d.HoldBeforeMoveMs, $d.StepDelayMs, $d.UpDelayMs) | Should -Be @(20, 50, 80, 15, 80)
+        $d.ContainsKey('MoveDelayMs') | Should -BeFalse
+        (& $defaults 'Send-RealKeyPress').HoldMs | Should -Be 30
+    }
+    It 'refuses a negative delay before any input' -Skip:$script:inputAllowedHere {
+        { Invoke-RealMouseClick -X 0 -Y 0 -HoldMs -1 } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-RealMouseClick'
+        { Invoke-RealDrag -FromX 0 -FromY 0 -ToX 1 -ToY 1 -StepDelayMs -5 } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Invoke-RealDrag'
+        { Send-RealKeyPress -VirtualKey 0x41 -HoldMs -1 } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Send-RealKeyPress'
     }
     It 'every function that uses BenchRealInput asserts the guard first' {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\lib\WinUICheck.psm1'), [ref]$null, [ref]$null)
