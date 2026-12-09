@@ -44,7 +44,7 @@ Schema 2 keeps the schema 1 fields below, except that `arm` is now `setup` and `
 | `methodVersion` | Method version from `dashboard\method-changes.json`. Results with different versions are compared only where that file says they are comparable |
 | `mode` | `release` (the published CLI and the tag's plugins, an unchanged benchmark checkout shared by every box, the full plan, every check passed before the run) or `dev` |
 | `runId`, `planHash`, `planRow` | The run, its plan, and the plan row this trial fills |
-| `track` | `app-builds`, `skill-scenarios`, `skill-loading` or `tooling` |
+| `track` | `app-builds`, `skill-scenarios` or `skill-loading` |
 | `scenarioVersion` | SHA-256 of the scenario's prompt, fixtures and checks |
 | `setup` | `barebones`, `cli-only` or `cli-plus-skills` |
 | `modelReported` | Model id Copilot CLI reported, or `null` when it reported none |
