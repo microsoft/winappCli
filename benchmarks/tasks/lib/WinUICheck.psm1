@@ -347,55 +347,76 @@ public static class BenchRealInput {
     public static void SetCursor(int x, int y) { Guard(); SetCursorPos(x, y); }
     public static void Down() { Guard(); mouse_event(LEFTDOWN, 0, 0, 0, UIntPtr.Zero); }
     public static void Up() { Guard(); mouse_event(LEFTUP, 0, 0, 0, UIntPtr.Zero); }
-    public static void Click(int x, int y) {
-        Guard();
-        SetCursor(x, y); Thread.Sleep(50); Down(); Thread.Sleep(50); Up();
+    static void Delays(params int[] ms) {
+        foreach (int d in ms) if (d < 0) throw new ArgumentOutOfRangeException("delay", d, "Delays must be 0 or more milliseconds.");
     }
-    public static void DoubleClick(int x, int y) {
-        Guard();
-        Click(x, y); Thread.Sleep(80); Down(); Thread.Sleep(50); Up();
+    public static void Click(int x, int y) { Guard(); Click(x, y, 50, 50, false); }
+    public static void Click(int x, int y, int moveDelayMs, int holdMs) { Guard(); Click(x, y, moveDelayMs, holdMs, false); }
+    public static void Click(int x, int y, int moveDelayMs, int holdMs, bool absolute) {
+        Guard(); Delays(moveDelayMs, holdMs);
+        if (absolute) MoveTo(x, y); else SetCursor(x, y);
+        Thread.Sleep(moveDelayMs); Down(); Thread.Sleep(holdMs); Up();
     }
-    public static void Drag(int x0, int y0, int x1, int y1, int steps) {
-        Guard();
+    public static void DoubleClick(int x, int y) { Guard(); DoubleClick(x, y, 50, 50, 80, false); }
+    public static void DoubleClick(int x, int y, int moveDelayMs, int holdMs, int gapMs) { Guard(); DoubleClick(x, y, moveDelayMs, holdMs, gapMs, false); }
+    public static void DoubleClick(int x, int y, int moveDelayMs, int holdMs, int gapMs, bool absolute) {
+        Guard(); Delays(moveDelayMs, holdMs, gapMs);
+        Click(x, y, moveDelayMs, holdMs, absolute); Thread.Sleep(gapMs); Down(); Thread.Sleep(holdMs); Up();
+    }
+    public static void Drag(int x0, int y0, int x1, int y1, int steps) { Guard(); Drag(x0, y0, x1, y1, steps, 50, 80, 15, 80); }
+    public static void Drag(int x0, int y0, int x1, int y1, int steps, int downDelayMs, int holdBeforeMoveMs, int stepDelayMs, int upDelayMs) {
+        Guard(); Delays(downDelayMs, holdBeforeMoveMs, stepDelayMs, upDelayMs);
         if (steps < 1) steps = 1;
-        MoveTo(x0, y0); Thread.Sleep(50); Down(); Thread.Sleep(80);
-        for (int i = 1; i <= steps; i++) { MoveTo(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); Thread.Sleep(15); }
-        Thread.Sleep(80); Up();
+        MoveTo(x0, y0); Thread.Sleep(downDelayMs); Down(); Thread.Sleep(holdBeforeMoveMs);
+        for (int i = 1; i <= steps; i++) { MoveTo(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); Thread.Sleep(stepDelayMs); }
+        Thread.Sleep(upDelayMs); Up();
     }
-    public static void KeyPress(int vk) {
-        Guard();
-        keybd_event((byte)vk, 0, 0, UIntPtr.Zero); Thread.Sleep(30); keybd_event((byte)vk, 0, KEYUP, UIntPtr.Zero);
+    public static void KeyPress(int vk) { Guard(); KeyPress(vk, 30); }
+    public static void KeyPress(int vk, int holdMs) {
+        Guard(); Delays(holdMs);
+        keybd_event((byte)vk, 0, 0, UIntPtr.Zero); Thread.Sleep(holdMs); keybd_event((byte)vk, 0, KEYUP, UIntPtr.Zero);
     }
 }
 '@
 }
 
 function Set-RealCursorPosition {
-    param([Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y)
+    param([Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y, [switch]$Absolute)
     Assert-RealInputAllowed
     Initialize-RealInput
-    [BenchRealInput]::SetCursor($X, $Y)
+    if ($Absolute) { [BenchRealInput]::MoveTo($X, $Y) } else { [BenchRealInput]::SetCursor($X, $Y) }
 }
 
 function Invoke-RealMouseClick {
-    param([Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y, [switch]$Double)
+    param(
+        [Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y, [switch]$Double, [switch]$Absolute,
+        [ValidateRange(0, 10000)][int]$MoveDelayMs = 50, [ValidateRange(0, 10000)][int]$HoldMs = 50, [ValidateRange(0, 10000)][int]$DoubleClickGapMs = 80
+    )
+    # -HoldMs applies to each click of a double click; -DoubleClickGapMs is the pause between them.
+    # -Absolute moves with an absolute mouse_event over the virtual screen instead of SetCursorPos.
     Assert-RealInputAllowed
     Initialize-RealInput
-    if ($Double) { [BenchRealInput]::DoubleClick($X, $Y) } else { [BenchRealInput]::Click($X, $Y) }
+    if ($Double) { [BenchRealInput]::DoubleClick($X, $Y, $MoveDelayMs, $HoldMs, $DoubleClickGapMs, [bool]$Absolute) } else { [BenchRealInput]::Click($X, $Y, $MoveDelayMs, $HoldMs, [bool]$Absolute) }
 }
 
 function Invoke-RealDrag {
-    param([Parameter(Mandatory)][int]$FromX, [Parameter(Mandatory)][int]$FromY, [Parameter(Mandatory)][int]$ToX, [Parameter(Mandatory)][int]$ToY, [int]$Steps = 20)
+    # Move to the start, pause -DownDelayMs, press, pause -HoldBeforeMoveMs, move in -Steps steps with
+    # -StepDelayMs after each, pause -UpDelayMs, release.
+    param(
+        [Parameter(Mandatory)][int]$FromX, [Parameter(Mandatory)][int]$FromY, [Parameter(Mandatory)][int]$ToX, [Parameter(Mandatory)][int]$ToY, [int]$Steps = 20,
+        [ValidateRange(0, 10000)][int]$DownDelayMs = 50, [ValidateRange(0, 10000)][int]$HoldBeforeMoveMs = 80,
+        [ValidateRange(0, 10000)][int]$StepDelayMs = 15, [ValidateRange(0, 10000)][int]$UpDelayMs = 80
+    )
     Assert-RealInputAllowed
     Initialize-RealInput
-    [BenchRealInput]::Drag($FromX, $FromY, $ToX, $ToY, $Steps)
+    [BenchRealInput]::Drag($FromX, $FromY, $ToX, $ToY, $Steps, $DownDelayMs, $HoldBeforeMoveMs, $StepDelayMs, $UpDelayMs)
 }
 
 function Send-RealKeyPress {
-    param([Parameter(Mandatory)][int]$VirtualKey)
+    param([Parameter(Mandatory)][int]$VirtualKey, [ValidateRange(0, 10000)][int]$HoldMs = 30)
     Assert-RealInputAllowed
     Initialize-RealInput
-    [BenchRealInput]::KeyPress($VirtualKey)
+    [BenchRealInput]::KeyPress($VirtualKey, $HoldMs)
 }
 
 #endregion
