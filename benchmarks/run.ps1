@@ -107,7 +107,7 @@ $allWarnings = [System.Collections.Generic.List[string]]::new()
 if ($inheritedRemoved) { $warnings.Add("Ignored $($inheritedRemoved.Count) variable(s) the starting shell carried ($(($inheritedRemoved | Select-Object -First 8) -join ', ')$($inheritedRemoved.Count -gt 8 ? ', ...' : '')); trials use a fresh sign-in's environment.") }
 $refuse = { param($m) if ($mode -eq 'release') { $problems.Add($m) } else { $warnings.Add($m) } }
 function Exit-IfRefused {
-    foreach ($w in $warnings) { Write-Line "Warning: $w" Yellow }
+    foreach ($w in $warnings) { Write-Line "Warning: $w" Yellow; $allWarnings.Add($w) }
     $warnings.Clear()
     if (-not $problems.Count) { return }
     Write-Line 'This run cannot start as a release run:' Red
@@ -562,8 +562,10 @@ foreach ($row in $mine) {
             & $trialRunner -Row ([pscustomobject]$row) -AttemptDir $attemptDir -Attempt $rs.attempts
         } elseif ($config.tracks.($row.track).runner -eq 'apps') {
             Invoke-AppsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -Release $releaseName -Commit $commit -JudgeModel $judge -WinappDir $winappDir
+        } elseif ($config.tracks.($row.track).runner -eq 'agents') {
+            Invoke-AgentsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName
         } else {
-            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Isolation $tasksIsolation
+            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName -Isolation $tasksIsolation
         }
         $desk = Stop-DesktopSampler -Job $sampler -OutPath (Join-Path $attemptDir 'desktop-samples.json')
         if ($desk.lockedSamples) { Add-Intervention "Row $($row.row): the Windows lock screen showed in $($desk.lockedSamples) of $($desk.samples) samples during the trial (longest idle $($desk.maxIdleSeconds) s)." }

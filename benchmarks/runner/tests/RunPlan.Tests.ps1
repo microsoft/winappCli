@@ -130,6 +130,24 @@ Describe 'New-RunPlan' {
         ($p.rows | ForEach-Object row) -join ',' | Should -Be ((1..$p.rows.Count) -join ',')
     }
 
+    It 'plans the skill-loading track once per prompt and model, CLI + skills only, spread evenly over the shards' {
+        $p = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        $sl = @($p.rows | Where-Object track -eq 'skill-loading')
+        $sl.Count | Should -Be (@($Config.tracks.'skill-loading'.scenarios).Count * @($Config.models).Count)
+        @($sl | Where-Object { $_.setup -ne 'cli-plus-skills' -or $_.copy -ne 1 -or $_.trial -ne 1 }).Count | Should -Be 0
+        $perShard = @(1..$Config.shards | ForEach-Object { $n = $_; @($sl | Where-Object shard -eq $n).Count })
+        (($perShard | Measure-Object -Maximum).Maximum - ($perShard | Measure-Object -Minimum).Minimum) | Should -BeLessOrEqual 2
+    }
+
+    It 'mixes models on every box, so a model difference on the skill-loading track is not a box difference' {
+        $p = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        foreach ($n in 1..$Config.shards) {
+            @($p.rows | Where-Object { $_.shard -eq $n -and $_.track -eq 'skill-loading' } | ForEach-Object { $_.model } | Select-Object -Unique).Count | Should -BeGreaterThan 1 -Because "shard $n"
+        }
+        $totals = @(1..$Config.shards | ForEach-Object { $n = $_; @($p.rows | Where-Object shard -eq $n).Count })
+        (($totals | Measure-Object -Maximum).Maximum - ($totals | Measure-Object -Minimum).Minimum) | Should -BeLessOrEqual 30
+    }
+
     It 'keeps every setup of a scenario, model and trial on the same box' {
         $p = New-SmallPlan
         $p.rows | Where-Object { $_.copy -le 2 } | Group-Object { $_.block } | ForEach-Object {
@@ -154,7 +172,8 @@ Describe 'New-RunPlan' {
 
     It 'rotates which setup runs first, so no setup always runs first' {
         $p = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
-        $first = $p.rows | Group-Object { $_.block } | ForEach-Object { ($_.Group | Sort-Object order)[0].setup }
+        # Tracks that run every setup (skill-loading runs only CLI + skills).
+        $first = $p.rows | Where-Object track -ne 'skill-loading' | Group-Object { $_.block } | ForEach-Object { ($_.Group | Sort-Object order)[0].setup }
         foreach ($s in $Config.setups) { @($first | Where-Object { $_ -eq $s }).Count | Should -BeGreaterThan ($first.Count / 6) -Because "$s should lead about a third of blocks" }
     }
 
@@ -205,15 +224,18 @@ Describe 'ConvertTo-TrialV2' {
         $t.planHash | Should -Be $p.planHash
     }
 
-    It 'carries how the agent built the app, and the box''s .NET runtimes, into a trial that matches the schema' {
+    It 'carries how the agent built the app, the Sandbox guest build, and the box''s .NET runtimes, into a trial that matches the schema' {
         $p = New-SmallPlan; $row = $p.rows | Where-Object { $_.copy -eq 1 } | Select-Object -First 1
         $base = New-V2Trial $p $row
         $machine = $base.machine | ConvertTo-Json -Depth 5 | ConvertFrom-Json -AsHashtable; $machine.dotnetRuntimes = @('8.0.34', '9.0.23', '10.0.15')
         $v1 = [ordered]@{ scenario = $row.scenario; model = $row.model; trial = $row.trial; arm = $row.setup; startedAt = '2027-01-12T10:31:00Z'; outcome = 'valid'; passed = $true
             improvements = [ordered]@{ met = 0; total = 0 }; checks = @(); usage = [ordered]@{ tokens = [ordered]@{ input = 1; output = 2; cacheRead = 3 }; nanoAiu = 1; wallClockMs = 1 }
-            app = [ordered]@{ targetFramework = 'net8.0-windows10.0.19041.0'; selfContained = $false; packaged = $null } }
+            app = [ordered]@{ targetFramework = 'net8.0-windows10.0.19041.0'; selfContained = $false; packaged = $null }
+            environment = [ordered]@{ sandboxOsBuild = '26100.9974'; sandboxOsVersion = '24H2'; extra = 'dropped' } }
         $t = ConvertTo-TrialV2 -Trial $v1 -Plan $p -Row $row -Attempt 1 -Fingerprint $base.fingerprint -Machine $machine -Categories $Categories -ScenarioVersion $base.scenarioVersion
         $t.app.targetFramework | Should -Be 'net8.0-windows10.0.19041.0'
+        $t.environment.sandboxOsBuild | Should -Be '26100.9974'
+        @($t.environment.Keys) | Should -Be @('sandboxOsBuild', 'sandboxOsVersion')
         Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 | Should -BeTrue
         $t.app.extra = 1
         Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 -ErrorAction SilentlyContinue | Should -BeFalse
@@ -308,6 +330,14 @@ Describe 'Test-RunCompleteness' {
         (Test-RunCompleteness -Plan $forged -Trials $t2 -Policy $Policy).cellsBelowMinimum.Count | Should -Be 3
     }
 
+    It 'needs the one planned trial per skill-loading prompt in a release plan' {
+        $rel = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        $sl = @($rel.rows | Where-Object track -eq 'skill-loading')
+        $t = @($sl | ForEach-Object { New-V2Trial $rel $_ })
+        $c = Test-RunCompleteness -Plan $rel -Trials $t -Policy $Policy
+        @($c.cellsBelowMinimum | Where-Object { $_ -like 'skill-loading|*' }).Count | Should -Be 0
+    }
+
     It 'counts an agent failure as a result, not a gap' {
         $mixed = @($P.rows | ForEach-Object { New-V2Trial $P $_ -Outcome ($_.row % 3 -eq 0 ? 'build-failed' : 'valid') })
         $p2 = $Policy | ConvertTo-Json | ConvertFrom-Json; $p2.minValidTrialsPerCell = 1
@@ -353,6 +383,9 @@ Describe 'Get-PhaseSummary' {
         $s.pausedMinutes | Should -Be 20
         $s.minutesPerTrial | Should -Be 5
         $s.wallMinutes | Should -Be 180
+        # timings.json read back with ConvertFrom-Json gives UTC dates; the start must not move by the PC's UTC offset.
+        $read = $t | ConvertTo-Json | ConvertFrom-Json
+        (Get-PhaseSummary -Timings $read -Interventions $log -TrialsDone 14 -Now ([datetime]'2026-12-01T13:00:00Z')).wallMinutes | Should -Be 180
     }
 }
 

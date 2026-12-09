@@ -48,3 +48,66 @@ Describe 'Get-AppsJudgeNanoAiu' {
         Get-AppsJudgeNanoAiu -TrialPath $trial | Should -Be 1250000000
     }
 }
+
+Describe 'Invoke-AppsTrial' {
+    It 'tells the apps harness the commit the plugins under test come from' {
+        Mock -ModuleName TrackRunners Get-Command { [pscustomobject]@{ Source = 'node.exe' } } -ParameterFilter { $Name -eq 'node' }
+        Mock -ModuleName TrackRunners Invoke-LoggedCommand { $script:seenEnv = $Environment; [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
+        $row = [pscustomobject]@{ scenario = 'calc'; setup = 'cli-plus-skills'; model = 'm'; trial = 1 }
+        $tag = 'a' * 40
+        $null = Invoke-AppsTrial -Row $row -AttemptDir $TestDrive -RepoRoot $TestDrive -Release 'v0.8.0' -Commit $tag -JudgeModel 'j' -WinappDir $TestDrive
+        $script:seenEnv.BENCH_PRODUCT_COMMIT | Should -Be $tag
+        $script:seenEnv.BENCH_RELEASE | Should -Be 'v0.8.0'
+    }
+}
+
+Describe 'Invoke-TasksTrial' {
+    It 'tells the tasks harness the release in a release run, and nothing in a dev run' {
+        Mock -ModuleName TrackRunners Invoke-LoggedCommand { $script:seenEnv = $Environment; [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
+        $row = [pscustomobject]@{ scenario = 'sign-with-pfx'; setup = 'cli-only'; model = 'm' }
+        $null = Invoke-TasksTrial -Row $row -AttemptDir $TestDrive -RepoRoot $TestDrive -CopilotVersion '1.0.0' -Release 'v0.8.0'
+        $script:seenEnv.BENCH_RELEASE | Should -Be 'v0.8.0'
+        $null = Invoke-TasksTrial -Row $row -AttemptDir $TestDrive -RepoRoot $TestDrive -CopilotVersion '1.0.0' -Release 'dev'
+        $script:seenEnv.Contains('BENCH_RELEASE') | Should -BeFalse
+    }
+}
+
+Describe 'ConvertFrom-AgentsRun' {
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot '..\lib\RunPlan.psm1') -Force
+        $script:Config = Get-Content -Raw (Join-Path $PSScriptRoot '..\run-config.json') | ConvertFrom-Json
+        $script:Categories = Get-Content -Raw (Join-Path $PSScriptRoot '..\check-categories.json') | ConvertFrom-Json
+        $script:SchemaV2 = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\trial.v2.schema.json')
+        $script:Plan = New-RunPlan -Config $Config -RunId 'dev-sl' -Release 'dev' -Mode dev -Commit ('a' * 40) -Track 'skill-loading' -Model 'claude-sonnet-5.5' -Scenario 'aspnet-iis-500' -Trials 1
+        function ConvertTo-V2($Record) {
+            $row = $Plan.rows[0]
+            $v1 = ConvertFrom-AgentsRun -Record ([pscustomobject]$Record) -Row $row
+            $fp = [ordered]@{ hash = 'sha256:' + 'b' * 64; winappCommit = 'a' * 40; winappVersion = '0.9.0'; plugins = [ordered]@{ winapp = 'a' * 40 }; skillsHash = 'sha256:' + 'c' * 64
+                copilotCli = '1.0.110'; harness = 'a' * 40; os = '10.0.26100.1'; dotnetSdk = '10.0.100'; msbuild = '18.0'; windowsAppSdk = '1.8.0' }
+            $machine = [ordered]@{ box = 'box-1'; shard = 1; cpu = 'x'; cores = 32; memoryGb = 128; osBuild = '26100'; profile = [ordered]@{ matches = $true; mismatches = @() } }
+            ConvertTo-TrialV2 -Trial $v1 -Plan $Plan -Row $row -Attempt 1 -Fingerprint $fp -Machine $machine -Categories $Categories -ScenarioVersion ('sha256:' + 'd' * 64) -ModelReported $row.model
+        }
+        $script:Base = @{ set = 'heldout'; cohort = 'near-miss'; skillsLoaded = @('winapp-package'); tokens = @{ input = 10; output = 5; cacheRead = 2 }; aiCredits = 1.5; durationMs = 60000 }
+    }
+    It 'records routing only: a pass passes, a partial or fail does not, and every result matches the schema' {
+        foreach ($s in 'pass', 'partial', 'fail') {
+            $t = ConvertTo-V2 ($Base + @{ status = $s; answer = 'pass' })
+            $t.outcome | Should -Be 'valid'
+            $t.passed | Should -Be ($s -eq 'pass')
+            @($t.checks.id) | Should -Be @('routing')
+            $t.set | Should -Be 'held-out'
+            $t.usage.nanoAiu | Should -Be 1500000000
+            $t.Contains('targetSkill') | Should -BeFalse -Because 'no per-skill rate may be computed for this track'
+            Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 | Should -BeTrue -Because $s
+        }
+    }
+    It 'keeps a timeout, an n/a and a harness failure as results instead of dropping them' {
+        (ConvertTo-V2 ($Base + @{ status = 'timeout' })).outcome | Should -Be 'timed-out'
+        $na = ConvertTo-V2 ($Base + @{ status = 'n/a' })
+        $na.outcome | Should -Be 'valid'; $na.passed | Should -BeFalse; $na.checks[0].notMeasured | Should -BeTrue
+        $he = ConvertTo-V2 ($Base + @{ status = 'preflight_failed'; reason = 'plugin install failed' })
+        $he.outcome | Should -Be 'harness-error'
+        $he.error | Should -Match 'preflight_failed: plugin install failed'
+        foreach ($t in $na, $he) { Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 | Should -BeTrue }
+    }
+}

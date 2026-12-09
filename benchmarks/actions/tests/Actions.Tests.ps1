@@ -48,15 +48,15 @@ Describe 'plan-matrix.ps1' {
     }
 
     It 'prices a model name typed in another case like its configured spelling' {
-        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-api-telemetry-upgrade', '-Model', 'CLAUDE-HAIKU-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '0.5', '-RunKey', '7')
+        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-ui-title-bar', '-Model', 'CLAUDE-HAIKU-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '0.5', '-RunKey', '7')
         $r.Exit | Should -Not -Be 0
         $r.Text | Should -Match 'over max_credits'
     }
     It 'never runs a scenario marked privateUntilRelease' {
         $tasks = Join-Path $TestDrive 'tasks'
-        New-Item -ItemType Directory -Force "$tasks\find-api-telemetry-upgrade" | Out-Null
-        @{ id = 'find-api-telemetry-upgrade'; scenario = @{ privateUntilRelease = $true } } | ConvertTo-Json | Set-Content "$tasks\find-api-telemetry-upgrade\task.json"
-        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-api-telemetry-upgrade', '-Model', 'claude-haiku-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '75', '-RunKey', '7', '-TasksRoot', $tasks)
+        New-Item -ItemType Directory -Force "$tasks\find-ui-title-bar" | Out-Null
+        @{ id = 'find-ui-title-bar'; scenario = @{ privateUntilRelease = $true } } | ConvertTo-Json | Set-Content "$tasks\find-ui-title-bar\task.json"
+        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-ui-title-bar', '-Model', 'claude-haiku-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '75', '-RunKey', '7', '-TasksRoot', $tasks)
         $r.Exit | Should -Not -Be 0
         $r.Text | Should -Match 'privateUntilRelease'
     }
