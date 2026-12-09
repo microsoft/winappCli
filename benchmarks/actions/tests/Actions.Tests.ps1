@@ -30,6 +30,14 @@ Describe 'plan-matrix.ps1' {
         $m.include[0].label | Should -Match '^[a-z0-9][a-z0-9-]*$'
     }
 
+    It 'gives every trial a run folder name of 40 characters or less, so packaged apps stay under the Windows path limit' {
+        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'app-builds', '-Scenario', 'native-aot-photo-library,inventory-manage-app,calc', '-Model', 'claude-sonnet-5.5,claude-haiku-5.5', '-Trials', '3', '-DryRun', '-RunKey', '48364547318')
+        $r.Exit | Should -Be 0 -Because $r.Text
+        $m = ($r.Text -split "`r?`n" | Where-Object { $_ -like '{"include"*' }) | ConvertFrom-Json
+        foreach ($e in $m.include) { "dev-$($e.label)".Length | Should -BeLessOrEqual 40 -Because "run.ps1 -Dev -Label $($e.label) writes runs\dev-$($e.label)" }
+        @($m.include | ForEach-Object { "$($_.label)-$($_.trial)" } | Sort-Object -Unique).Count | Should -Be @($m.include).Count
+    }
+
     It 'refuses a run whose estimate is over the approved cap' {
         $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'app-builds', '-Scenario', 'calc', '-Model', 'claude-opus-5.5', '-MaxCredits', '100', '-RunKey', '7')
         $r.Exit | Should -Not -Be 0
@@ -66,6 +74,7 @@ Describe 'plan-release.ps1' {
         # A small release: two apps (one asks for the installer check), one skill scenario, two models.
         $c = Get-Content -Raw (Join-Path $PSScriptRoot '..\..\runner\run-config.json') | ConvertFrom-Json
         $c.models = @('claude-sonnet-5.5', 'claude-haiku-5.5')
+        foreach ($t in @($c.tracks.PSObject.Properties.Name | Where-Object { $_ -notin 'app-builds', 'skill-scenarios' })) { $c.tracks.PSObject.Properties.Remove($t) }
         $c.tracks.'app-builds'.scenarios = @('calc', 'markdown-editor'); $c.tracks.'app-builds'.heldOut.scenarios = @('markdown-editor')
         $c.tracks.'skill-scenarios'.scenarios = @('find-api-telemetry-upgrade')
         $script:smallConfig = Join-Path $TestDrive 'run-config.json'
@@ -88,6 +97,7 @@ Describe 'plan-release.ps1' {
         $r = Invoke-Plan ($base + @('-StandIn', '-MaxParallel', '10'))
         $r.Exit | Should -Be 0 -Because $r.Text
         $r.Outputs.run_id | Should -Be 'v0.9.0-standin'
+        $r.Outputs.run_id.Length | Should -BeLessOrEqual 40
         $general = @(foreach ($n in 1..3) { if ($r.Outputs["general_$n"]) { @(($r.Outputs["general_$n"] | ConvertFrom-Json).include) } })
         $installer = @(($r.Outputs.installer | ConvertFrom-Json).include)
         @($installer | Where-Object kind -ne 'installer').Count | Should -Be 0
