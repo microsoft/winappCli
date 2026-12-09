@@ -19,7 +19,8 @@ on:
         description: A stand-in rehearsal (run.ps1 -StandIn) with no token and no credits
         type: boolean
         required: true
-      image_version:
+      toolchain:
+        description: The Windows build and Visual Studio version the plan job's runner had; every shard must match them
         type: string
         required: true
       plan_hash:
@@ -59,9 +60,9 @@ jobs:
         env:
           # Only a real run gets the token: a dry run needs no approval, so it must never see a secret.
           WINAPP_BENCH_COPILOT_TOKEN: ${{ !inputs.dry_run && secrets.BENCHMARK_COPILOT_TOKEN || '' }}
-          EXPECTED_IMAGE: ${{ inputs.image_version }}
+          EXPECTED_TOOLCHAIN: ${{ inputs.toolchain }}
           DRY_RUN: ${{ inputs.dry_run }}
-        run: ./benchmarks/actions/prepare-runner.ps1 -ExpectedImageVersion $env:EXPECTED_IMAGE -RequireToken:($env:DRY_RUN -ne 'true')
+        run: ./benchmarks/actions/prepare-runner.ps1 -ExpectedToolchain $env:EXPECTED_TOOLCHAIN -RequireToken:($env:DRY_RUN -ne 'true')
 
       - name: Run one shard
         # Leaves time for the export and upload when the shard runs long.

@@ -179,13 +179,13 @@ Leave out `dry_run=false` for a dry run. The plan job refuses the run under the 
 
 ### How a runner differs from a box
 
-A runner has Windows Server 2025, 4 cores, 16 GB and a 1024×768 screen. `runner-profile.json`'s `hosted` block pins that machine; the software pins (.NET, Build Tools, Copilot CLI) are the boxes'. The runner image changes weekly, so only one image per run is enforced, not a version. Skill scenarios run directly on the runner instead of in a Sandbox, and are never retried on the same runner. While the agent works, the repository and its git history are off the disk (kept in an archive encrypted with a key only the harness holds), so, as in a Sandbox, the agent can't read checkers, reference solutions or other scenarios. The box-only checks (setup drift, the Dev Box stop schedule) don't apply; each trial records that in `machine.notes`. Hidden scenarios never run here, because logs and artifacts in this repository are public.
+A runner has Windows Server 2025, 4 cores, 16 GB and a 1024×768 screen. `runner-profile.json`'s `hosted` block pins that machine; the software pins (.NET, Build Tools, Copilot CLI) are the boxes'. GitHub updates the runner image weekly, so no image version is pinned. A release may span two runner images with the same Windows build and Visual Studio version, and each trial records which image it ran on (with its node and git versions); a dev run uses one image. Skill scenarios run directly on the runner instead of in a Sandbox, and are never retried on the same runner. While the agent works, the repository and its git history are off the disk (kept in an archive encrypted with a key only the harness holds), so, as in a Sandbox, the agent can't read checkers, reference solutions or other scenarios. The box-only checks (setup drift, the Dev Box stop schedule) don't apply; each trial records that in `machine.notes`. Hidden scenarios never run here, because logs and artifacts in this repository are public.
 
 ### If it stops
 
 | Message | What to do |
 | --- | --- |
-| `This runner has image ..., but this run started on ...` | GitHub updated the runner image during the run. The refused jobs spent no credits. Start a new run; rerunning only the failed jobs keeps the old image. |
+| `This runner has image ..., but this run started on ...` or `This runner has Windows ..., Visual Studio ...` | GitHub updated the runner image during the run, and the new one differs where it matters. The refused jobs spent no credits. Start a new run; rerunning only the failed jobs keeps the old expectation. |
 | `The BENCHMARK_COPILOT_TOKEN secret is expired or revoked` | Create a new token with only Copilot Requests, then run the `gh secret set` command above. |
 | `The estimate (...) is over max_credits` | Enter the cap you got approved as `max_credits` (0 refuses every paid run), or pick fewer trials. |
 | `This paid run has no Copilot token` | Add the `BENCHMARK_COPILOT_TOKEN` secret to the `benchmark` environment (above). |

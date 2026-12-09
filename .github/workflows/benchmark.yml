@@ -77,6 +77,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       image_version: ${{ steps.image.outputs.image_version }}
+      toolchain: ${{ steps.image.outputs.toolchain }}
       plugins_commit: ${{ steps.product.outputs.commit }}
       run_id: ${{ steps.release.outputs.run_id }}
       plan_hash: ${{ steps.release.outputs.plan_hash }}
@@ -144,11 +145,12 @@ jobs:
           "commit=$commit" | Add-Content $env:GITHUB_OUTPUT
           "Plugins and winapp under test: $env:PRODUCT ($commit). Harness: $(git rev-parse HEAD)." | Add-Content $env:GITHUB_STEP_SUMMARY
 
-      # Every trial job must get this same image; one that doesn't stops before spending credits.
+      # Every trial job must get this same image (dev) or Windows build and Visual Studio (release); one that doesn't
+      # stops before spending credits.
       - name: Record the runner image this run uses
         id: image
         run: |
-          "image_version=$env:ImageVersion" | Add-Content $env:GITHUB_OUTPUT
+          ./benchmarks/actions/prepare-runner.ps1 -RecordOnly
           "Runner image for this run: $env:ImageOS $env:ImageVersion" | Add-Content $env:GITHUB_STEP_SUMMARY
 
   trial:
@@ -256,7 +258,7 @@ jobs:
       max_parallel: ${{ fromJSON(needs.plan.outputs.parallel_1) }}
       product: ${{ inputs.product }}
       dry_run: ${{ inputs.dry_run }}
-      image_version: ${{ needs.plan.outputs.image_version }}
+      toolchain: ${{ needs.plan.outputs.toolchain }}
       plan_hash: ${{ needs.plan.outputs.plan_hash }}
 
   general-2:
@@ -269,7 +271,7 @@ jobs:
       max_parallel: ${{ fromJSON(needs.plan.outputs.parallel_2) }}
       product: ${{ inputs.product }}
       dry_run: ${{ inputs.dry_run }}
-      image_version: ${{ needs.plan.outputs.image_version }}
+      toolchain: ${{ needs.plan.outputs.toolchain }}
       plan_hash: ${{ needs.plan.outputs.plan_hash }}
 
   general-3:
@@ -282,7 +284,7 @@ jobs:
       max_parallel: ${{ fromJSON(needs.plan.outputs.parallel_3) }}
       product: ${{ inputs.product }}
       dry_run: ${{ inputs.dry_run }}
-      image_version: ${{ needs.plan.outputs.image_version }}
+      toolchain: ${{ needs.plan.outputs.toolchain }}
       plan_hash: ${{ needs.plan.outputs.plan_hash }}
 
   # One clean-PC check per installer shard; capped separately so they can't fill the job pool.
@@ -296,7 +298,7 @@ jobs:
       max_parallel: ${{ fromJSON(needs.plan.outputs.parallel_installer) }}
       product: ${{ inputs.product }}
       dry_run: ${{ inputs.dry_run }}
-      image_version: ${{ needs.plan.outputs.image_version }}
+      toolchain: ${{ needs.plan.outputs.toolchain }}
       plan_hash: ${{ needs.plan.outputs.plan_hash }}
 
   collect:

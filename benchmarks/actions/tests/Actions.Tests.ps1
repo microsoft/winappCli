@@ -215,6 +215,22 @@ Describe 'prepare-runner.ps1' {
         $r.Text | Should -Match 'never mixes runner images'
         Test-Path (Join-Path $TestDrive 'state') | Should -BeFalse
     }
+
+    It 'lets a release job on a newer image run only with the run''s Windows build and Visual Studio' {
+        $saved = @{}; foreach ($n in 'GITHUB_ACTIONS', 'ImageOS', 'ImageVersion', 'GITHUB_OUTPUT') { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
+        try {
+            $env:GITHUB_ACTIONS = 'true'; $env:ImageOS = 'win25-vs2026'; $env:ImageVersion = '20261207.335.1'; $env:GITHUB_OUTPUT = Join-Path $TestDrive 'record.txt'
+            $rec = Invoke-Script 'prepare-runner.ps1' @('-RecordOnly', '-StateDir', (Join-Path $TestDrive 'state2'))
+            $toolchain = ((Get-Content $env:GITHUB_OUTPUT | Where-Object { $_ -like 'toolchain=*' }) -replace '^toolchain=', '')
+            $env:GITHUB_OUTPUT = $null
+            $r = Invoke-Script 'prepare-runner.ps1' @('-ExpectedToolchain', 'Windows 26100.1, Visual Studio 18.0.0', '-StateDir', (Join-Path $TestDrive 'state2'))
+        } finally { foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) } }
+        $rec.Exit | Should -Be 0 -Because $rec.Text
+        $toolchain | Should -Match '^Windows \d+\.\d+, Visual Studio '
+        $r.Exit | Should -Not -Be 0
+        $r.Text | Should -Match 'never mixes Windows builds or Visual Studio versions'
+        Test-Path (Join-Path $TestDrive 'state2') | Should -BeFalse
+    }
 }
 
 Describe 'tasks\run.ps1 -Isolation Runner' {

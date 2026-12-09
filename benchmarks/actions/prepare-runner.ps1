@@ -17,8 +17,13 @@
     pwsh benchmarks\actions\prepare-runner.ps1 -ExpectedImageVersion 20261129.326.1
 #>
 param(
-    # The image version the run's plan job recorded. Empty: record this runner's image and don't compare.
+    # The image version the run's plan job recorded (dev runs). Empty: record this runner's image and don't compare.
     [string]$ExpectedImageVersion,
+    # The Windows build and Visual Studio version the run's plan job recorded (release runs): the parts of the runner
+    # image a trial's version fingerprint depends on. A runner on a newer image with the same ones may run.
+    [string]$ExpectedToolchain,
+    # Only record this runner's image and toolchain (GITHUB_OUTPUT image_version, toolchain); change nothing.
+    [switch]$RecordOnly,
     # A paid run: stop here, naming the secret, when the token is missing (a dry run has none on purpose).
     [switch]$RequireToken,
     [string]$StateDir = 'C:\winapp-bench'
@@ -34,12 +39,23 @@ if (-not $env:GITHUB_ACTIONS) { throw 'prepare-runner.ps1 changes machine settin
 $image = [ordered]@{ os = $env:ImageOS; version = $env:ImageVersion; build = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' | ForEach-Object { "$($_.CurrentBuild).$($_.UBR)" }) }
 if (-not $image.os -or -not $image.version) { throw 'This runner reports no ImageOS or ImageVersion, so the trial could not record which image ran it.' }
 Write-Host "Runner image: $($image.os) $($image.version), Windows build $($image.build)"
+# Visual Studio's version, read as the trial fingerprint reads it (msbuild).
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$vs = (Test-Path $vswhere) ? "$(@(& $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property catalog_productDisplayVersion)[-1])".Trim() : ''
+$toolchain = "Windows $($image.build), Visual Studio $($vs ? $vs : 'none')"
+Write-Host "Toolchain: $toolchain"
 if ($ExpectedImageVersion -and $image.version -ne $ExpectedImageVersion) {
     # GitHub rolls a new image out over several days, so jobs of one run can land on different images. One run must
     # use one image; this job stops before spending credits. Rerun the whole run once the rollout has finished.
     throw "This runner has image $($image.version), but this run started on $ExpectedImageVersion. One run never mixes runner images; start a new run."
 }
-if ($env:GITHUB_OUTPUT) { "image_version=$($image.version)" | Add-Content $env:GITHUB_OUTPUT }
+if ($ExpectedToolchain -and $toolchain -ne $ExpectedToolchain) {
+    # A release outlasts GitHub's weekly image rollout, so its jobs may land on two images. They may, as long as the
+    # Windows build and Visual Studio are the ones the run started with; this job stops before spending credits.
+    throw "This runner has $toolchain (image $($image.version)), but this run started on $ExpectedToolchain. One run never mixes Windows builds or Visual Studio versions; start a new run."
+}
+if ($env:GITHUB_OUTPUT) { "image_version=$($image.version)", "toolchain=$toolchain" | Add-Content $env:GITHUB_OUTPUT }
+if ($RecordOnly) { exit 0 }
 
 New-Item -ItemType Directory -Force $StateDir | Out-Null
 # Free space on each drive, so a shard's disk use can be compared with runner-profile.json hosted.minFreeDiskGb.
@@ -127,6 +143,10 @@ if ($env:WINAPP_BENCH_COPILOT_TOKEN) {
 # --- The lane id every trial records -------------------------------------------------------------------------------
 # The trial schema allows only lowercase letters, digits and hyphens in a lane id.
 $lane = ("actions-$($image.os)-$($image.version)" -replace '[^a-z0-9-]', '-').ToLowerInvariant()
+# Recorded, not pinned: tools from the image an agent may use, so a reviewer can see whether they changed between images.
+$image.visualStudio = $vs ? $vs : $null
+$image.node = "$(& node --version 2>$null)".Trim()
+$image.git = "$(& git --version 2>$null)".Trim() -replace '^git version ', ''
 [ordered]@{ box = $lane; setupHash = $null; hostedImage = $image; preparedAt = (Get-Date).ToUniversalTime().ToString('o') } |
     ConvertTo-Json | Set-Content (Join-Path $StateDir 'box.json') -Encoding utf8NoBOM
 Write-Host "Prepared lane $lane."
