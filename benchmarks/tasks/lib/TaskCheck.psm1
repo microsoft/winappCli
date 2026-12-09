@@ -226,8 +226,11 @@ function Get-MsixPackageParts {
         $man = $zip.GetEntry('AppxManifest.xml')
         $map = $zip.GetEntry('AppxBlockMap.xml')
         if (-not $man -or -not $map) { return }
-        # Real manifests start with a UTF-8 byte-order mark, which LoadXml rejects when left in a string.
-        $idNode = Select-ByLocalName (Get-XmlDocument ([System.Text.Encoding]::UTF8.GetString((Get-ZipEntryBytes $man)).TrimStart([char]0xFEFF))) 'Identity' | Select-Object -First 1
+        # Manifests may be UTF-8 (with or without a byte-order mark) or UTF-16: Windows PowerShell's Out-File and >
+        # write UTF-16, and makeappx accepts it. The reader follows the byte-order mark, so LoadXml never sees one.
+        $reader = [System.IO.StreamReader]::new([System.IO.MemoryStream]::new((Get-ZipEntryBytes $man)), [System.Text.Encoding]::UTF8, $true)
+        $text = try { $reader.ReadToEnd() } finally { $reader.Dispose() }
+        $idNode = Select-ByLocalName (Get-XmlDocument $text) 'Identity' | Select-Object -First 1
         if (-not $idNode) { return }
         $arch = $idNode.GetAttribute('ProcessorArchitecture'); if (-not $arch) { $arch = 'neutral' }
         $full = '{0}_{1}_{2}_{3}_{4}' -f $idNode.GetAttribute('Name'), $idNode.GetAttribute('Version'), $arch.ToLowerInvariant(), $idNode.GetAttribute('ResourceId'), (Get-PackagePublisherId $idNode.GetAttribute('Publisher'))
