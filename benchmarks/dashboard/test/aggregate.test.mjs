@@ -525,15 +525,20 @@ test('a skill with fewer than 10 scenarios is not measured yet, counting scenari
 });
 
 test('skill loading: routing per model and cohort, held-out paraphrases left out, partial scored, timeouts left out', () => {
-  const sl = (scenario, set, status, model = 'm1') => ({ ...t({ benchmark: 'skill-loading', scenario, model }), set, routing: { status } });
+  // The shape layer 1's skill-loading runner writes: one routing check whose detail carries the agents status.
+  const sl = (scenario, set, status, model = 'm1') => {
+    const outcome = status === 'timeout' ? 'timed-out' : 'valid';
+    const check = { id: 'routing', kind: 'required', category: 'works', passed: status === 'pass', detail: `status=${status}; cohort=implicit; loaded=winapp-package`, ...(status === 'n/a' ? { notMeasured: true } : {}) };
+    return { ...t({ benchmark: 'skill-loading', scenario, model, outcome, checks: [check] }), set, passed: status === 'pass' };
+  };
   const s = skillLoading([
-    sl('sign-msix', 'tuning', 'pass'), sl('find-api', 'tuning', 'partial'), sl('pack', 'tuning', 'fail'), sl('ui', 'tuning', 'timeout'),
+    sl('sign-msix', 'tuning', 'pass'), sl('find-api', 'tuning', 'partial'), sl('pack', 'tuning', 'fail'), sl('ui', 'tuning', 'timeout'), sl('demand', 'tuning', 'n/a'),
     sl('aster', 'held-out', 'pass'), sl('aster--novice', 'held-out', 'fail'), sl('aster--terse', 'held-out', 'fail'),
     sl('sign-msix', 'tuning', 'fail', 'm2'),
   ]);
   const m1 = s.byModel.m1;
   assert.deepEqual([m1.dev.pass, m1.dev.partial, m1.dev.fail, m1.dev.scored], [1, 1, 1, 3]);
-  assert.deepEqual(m1.dev.excluded, { timeout: 1 });
+  assert.deepEqual(m1.dev.excluded, { timeout: 1, 'n/a': 1 });
   assert.deepEqual([m1.heldout.pass, m1.heldout.scored], [1, 1], 'only the original held-out wording counts');
   assert.equal(m1.overall.rate, 2 / 4);
   assert.equal(s.paraphrasesLeftOut, 2);

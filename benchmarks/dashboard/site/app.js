@@ -360,8 +360,8 @@
       <ul class="caveats">
         <li>Routing is scored per capability (such as signing an MSIX), not per skill, and some capabilities are covered by several skills. Loading any skill that covers the capability counts.</li>
         <li>Skills have uneven numbers of prompts, and <code>winapp-performance</code> has no prompt that should load it, so a per-skill rate would compare unlike things. That's why each skill shows "Not measured yet".</li>
-        <li>Held-out prompts come with paraphrases of the same request. Only the original wording counts${s.paraphrasesLeftOut ? ` (${s.paraphrasesLeftOut} paraphrase${s.paraphrasesLeftOut === 1 ? '' : 's'} left out)` : ''}, so the held-out cohort doesn't weigh three times as much.</li>
-        <li>A partial result (only part of the expected skills loaded) counts as scored but not passed. Timeouts, harness errors and n/a runs (nothing expected or forbidden is installed in this setup) are left out and counted in the last column.</li>
+        <li>The track runs only the original wording of each held-out prompt, not its paraphrases${s.paraphrasesLeftOut ? ` (${s.paraphrasesLeftOut} paraphrase${s.paraphrasesLeftOut === 1 ? '' : 's'} found and left out)` : ''}, so the held-out cohort doesn't weigh three times as much.</li>
+        <li>A partial result (only part of the expected skills loaded) counts as scored but not passed. Timeouts, harness errors and n/a runs (the prompt expects and forbids nothing that's installed) are left out and counted in the last column.</li>
       </ul>`;
   }
 
