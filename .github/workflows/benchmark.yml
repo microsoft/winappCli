@@ -10,8 +10,11 @@ name: Benchmark (GitHub-hosted runners)
 # the export step removes the Copilot token from every file before upload.
 #
 # Needs, once, from a repository admin:
-#   - an environment named "benchmark" with required reviewers and deployment branches limited to main, holding the secret BENCHMARK_COPILOT_TOKEN:
-#     a fine-grained token whose only permission is Copilot Requests, owned by the account whose Copilot credits pay.
+#   - an environment named "benchmark" with required reviewers, deployment branches limited to main, and no secrets:
+#     approving its one job (approve) starts a paid run.
+#   - an environment named "benchmark-run" with no reviewers and deployment branches limited to main, holding the secret
+#     BENCHMARK_COPILOT_TOKEN: a fine-grained token whose only permission is Copilot Requests, owned by the account whose
+#     Copilot credits pay. Every job that reads it needs approve.
 #   - an environment named "benchmark-dryrun" with no secrets and no reviewers, for dry runs.
 # See benchmarks\RUNBOOK.md, "Run on GitHub-hosted runners".
 # A trial whose scenario asks for an installer (G4, G5) starts this workflow again in clean-PC mode (clean_pc_request):
@@ -72,7 +75,7 @@ permissions:
   contents: read
 
 # One benchmark run at a time per branch, and a running one is never cancelled by a newer one. Paid runs only come
-# from main (the benchmark environment's deployment branches), so this never allows two paid runs at once. A clean-PC
+# from main (the benchmark-run environment's deployment branches), so this never allows two paid runs at once. A clean-PC
 # check has its own group, so it never waits for (or replaces) the run that asked for it.
 concurrency:
   group: ${{ inputs.clean_pc_request != '' && format('benchmark-clean-pc-{0}', inputs.clean_pc_request) || format('benchmark-{0}', github.ref_name) }}
@@ -166,15 +169,29 @@ jobs:
           ./benchmarks/actions/prepare-runner.ps1 -RecordOnly
           "Runner image for this run: $env:ImageOS $env:ImageVersion" | Add-Content $env:GITHUB_STEP_SUMMARY
 
+  # Paid runs only: the one approval for the whole run. A reviewer of the benchmark environment approves this job; the
+  # jobs that read the token need it and use benchmark-run, which has no reviewers, so nothing asks again. (An approval
+  # covers only the jobs waiting at that moment, so with reviewers on every job a run asked again for each batch.)
+  approve:
+    needs: plan
+    if: ${{ !inputs.dry_run && inputs.clean_pc_request == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: benchmark
+    permissions: {}
+    steps:
+      - name: Approved
+        run: echo "Approved. The trial jobs start now."
+
   trial:
     name: ${{ matrix.name }}
-    needs: plan
-    if: inputs.mode == 'dev' && needs.plan.outputs.trial_count != '0'
+    needs: [plan, approve]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.approve.result == 'success' || (inputs.dry_run && needs.approve.result == 'skipped')) && inputs.mode == 'dev' && needs.plan.outputs.trial_count != '0' }}
     runs-on: windows-2025
     # A trial's own limit is 60 build minutes plus judging; well under GitHub's 6-hour job limit.
     timeout-minutes: 150
     # Dry runs use an environment with no secrets and no reviewers, so no token can reach them.
-    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark' }}
+    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark-run' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(inputs.max_parallel) }}
@@ -261,8 +278,8 @@ jobs:
   # never hold every runner the account may start; the other trials and the clean runners always get one.
   trial-installer:
     name: ${{ matrix.name }}
-    needs: plan
-    if: inputs.mode == 'dev' && needs.plan.outputs.installer_count != '0'
+    needs: [plan, approve]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.approve.result == 'success' || (inputs.dry_run && needs.approve.result == 'skipped')) && inputs.mode == 'dev' && needs.plan.outputs.installer_count != '0' }}
     runs-on: windows-2025
     # Up to 40 minutes more than a trial job for the clean-PC check.
     timeout-minutes: 190
@@ -271,7 +288,7 @@ jobs:
     permissions:
       contents: read
       actions: write
-    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark' }}
+    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark-run' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(inputs.max_parallel) < 8 && fromJSON(inputs.max_parallel) || 8 }}
@@ -314,13 +331,13 @@ jobs:
   # matrix). They share these steps; an installer shard hands its installer check to a clean runner, like trial-installer.
   release-shards-1:
     name: ${{ matrix.name }}
-    needs: plan
-    if: inputs.mode == 'release' && needs.plan.outputs.general_1 != ''
+    needs: [plan, approve]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.approve.result == 'success' || (inputs.dry_run && needs.approve.result == 'skipped')) && inputs.mode == 'release' && needs.plan.outputs.general_1 != '' }}
     runs-on: windows-2025
     # Under GitHub's 6-hour job limit, so the export and upload steps still run when a shard runs long.
     timeout-minutes: 355
     # Dry runs use an environment with no secrets and no reviewers, so no token can reach them.
-    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark' }}
+    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark-run' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.parallel_1) }}
@@ -413,11 +430,11 @@ jobs:
 
   release-shards-2:
     name: ${{ matrix.name }}
-    needs: plan
-    if: inputs.mode == 'release' && needs.plan.outputs.general_2 != ''
+    needs: [plan, approve]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.approve.result == 'success' || (inputs.dry_run && needs.approve.result == 'skipped')) && inputs.mode == 'release' && needs.plan.outputs.general_2 != '' }}
     runs-on: windows-2025
     timeout-minutes: 355
-    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark' }}
+    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark-run' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.parallel_2) }}
@@ -429,11 +446,11 @@ jobs:
 
   release-shards-3:
     name: ${{ matrix.name }}
-    needs: plan
-    if: inputs.mode == 'release' && needs.plan.outputs.general_3 != ''
+    needs: [plan, approve]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.approve.result == 'success' || (inputs.dry_run && needs.approve.result == 'skipped')) && inputs.mode == 'release' && needs.plan.outputs.general_3 != '' }}
     runs-on: windows-2025
     timeout-minutes: 355
-    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark' }}
+    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark-run' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.parallel_3) }}
@@ -447,8 +464,8 @@ jobs:
   # At most min(8, max_parallel) at once, so jobs waiting for a clean runner can never hold every runner.
   release-installer-shards:
     name: ${{ matrix.name }}
-    needs: plan
-    if: inputs.mode == 'release' && needs.plan.outputs.installer != ''
+    needs: [plan, approve]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.approve.result == 'success' || (inputs.dry_run && needs.approve.result == 'skipped')) && inputs.mode == 'release' && needs.plan.outputs.installer != '' }}
     runs-on: windows-2025
     timeout-minutes: 355
     # actions: write lets this job start the clean-pc job. Only that step gets the token, and only after the agent and
@@ -456,7 +473,7 @@ jobs:
     permissions:
       contents: read
       actions: write
-    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark' }}
+    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark-run' }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.plan.outputs.parallel_installer) }}

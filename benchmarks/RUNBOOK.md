@@ -138,7 +138,7 @@ This combines the 4 zips and checks the whole run. It prints `Complete` or a lis
 
 ## Run on GitHub-hosted runners
 
-The benchmark can also run in GitHub Actions, with no box to set up and no one to sign in. Each job gets a fresh `windows-2025` runner. Start from the Actions tab (**Benchmark (GitHub-hosted runners)** > **Run workflow**) or with `gh workflow run`. A paid run waits until a reviewer of the `benchmark` environment approves it on the run page.
+The benchmark can also run in GitHub Actions, with no box to set up and no one to sign in. Each job gets a fresh `windows-2025` runner. Start from the Actions tab (**Benchmark (GitHub-hosted runners)** > **Run workflow**) or with `gh workflow run`. A paid run waits until a reviewer of the `benchmark` environment approves it on the run page, once: the approval starts every job of that run.
 
 ### A release run
 
@@ -178,7 +178,8 @@ For `markdown-editor` and `text-editor`, whose prompts ask for an installer, the
 
 ### Set up once (a repository admin)
 
-- An environment named `benchmark` with required reviewers and deployment branches limited to `main`, holding the secret `BENCHMARK_COPILOT_TOKEN`: a fine-grained token with only the **Copilot Requests** permission. Its owner's Copilot credits pay for runs. Set it with `gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark --repo microsoft/winappCli`, which prompts for the value.
+- An environment named `benchmark` with required reviewers, deployment branches limited to `main`, and no secrets. Approving it starts a paid run.
+- An environment named `benchmark-run` with no reviewers and deployment branches limited to `main`, holding the secret `BENCHMARK_COPILOT_TOKEN`: a fine-grained token with only the **Copilot Requests** permission. Its owner's Copilot credits pay for runs. Set it with `gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark-run --repo microsoft/winappCli`, which prompts for the value. Only jobs that wait for the approval use it.
 - An environment named `benchmark-dryrun`, with no secrets and no reviewers.
 
 ### How a runner differs from a box
@@ -194,7 +195,7 @@ The clean runner for the installer check is a Windows Server 2025 developer imag
 | `This runner has image ..., but this run started on ...` or `This runner has Windows ..., Visual Studio ...` | GitHub updated the runner image during the run, and the new one differs where it matters. The refused jobs spent no credits. Start a new run; rerunning only the failed jobs keeps the old expectation. |
 | `The BENCHMARK_COPILOT_TOKEN secret is expired or revoked` | Create a new token with only Copilot Requests, then run the `gh secret set` command above. |
 | `The estimate (...) is over max_credits` | Enter the cap you got approved as `max_credits` (0 refuses every paid run), or pick fewer trials. |
-| `This paid run has no Copilot token` | Add the `BENCHMARK_COPILOT_TOKEN` secret to the `benchmark` environment (above). |
+| `This paid run has no Copilot token` | Add the `BENCHMARK_COPILOT_TOKEN` secret to the `benchmark-run` environment (above). |
 | `This shard's plan is ..., but the run's plan job computed ...` | The shard ran on another harness commit or tag. Start a new run. |
 | `... planned trials have no result` or collect says `Shard(s) ... are missing` | Open the failed job's log. Rerun the failed jobs on the same run, then rerun the collect job. |
 | `installer check on a clean runner: ...` | The trial's installer check couldn't run (the message names the clean-PC run). The trial is a harness error and spent its credits. Open the linked **Clean-PC installer check** run to see why. |
