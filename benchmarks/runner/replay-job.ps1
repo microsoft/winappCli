@@ -23,6 +23,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# The label names one folder under replay\; '.' or '..' would make the cleanup below delete BenchHome itself.
+if ($Label -notmatch '^[A-Za-z0-9][\w.-]*$') { throw "Label '$Label' must start with a letter or digit and use only letters, digits, '.', '-' and '_'." }
 $out = Join-Path $BenchHome "replay\$Label"
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 New-Item -ItemType Directory -Force $out, $RunDir, $ReportDir | Out-Null

@@ -283,6 +283,9 @@ Describe 'Get-PhaseSummary' {
         $s.pausedMinutes | Should -Be 20
         $s.minutesPerTrial | Should -Be 5
         $s.wallMinutes | Should -Be 180
+        # timings.json read back with ConvertFrom-Json gives UTC dates; the start must not move by the PC's UTC offset.
+        $read = $t | ConvertTo-Json | ConvertFrom-Json
+        (Get-PhaseSummary -Timings $read -Interventions $log -TrialsDone 14 -Now ([datetime]'2026-12-01T13:00:00Z')).wallMinutes | Should -Be 180
     }
 }
 
