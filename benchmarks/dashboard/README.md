@@ -93,7 +93,8 @@ All of this is in `lib\claims.mjs`, from spec §4.
 - **Labels.** Clearly better or worse (corrected p < 0.01, a 95% range that excludes no change, a change of at least the noise floor), Likely better or worse (corrected p < 0.05 and at least the noise floor), No meaningful difference (the 90% range inside the noise floor), and Not enough evidence yet. Every label but the last needs at least 12 apps, or 10 scenarios for a skill. The noise floor is 3 points until an A/A run measures one.
 - **Sentence.** Each label comes with one generated sentence: how many apps, won, tied, lost and p, and what is missing for a stronger label, such as "only 9 apps compared; a label needs at least 12". It never carries a number pooled across models.
 - **Development runs** get the same labels, marked "provisional". A release is always a complete run, because the build refuses any other.
-- **Cost is not labeled yet.** The spec gives no noise floor for credits, so credits per attempt and credits per working app are shown per model as ratios with their 95% range, signed and styled like any change, under "Not labeled yet: no noise floor for cost until the A/A run". They stay out of the Holm family until they get labels. the app prompts don't ask for, so it is shown per model but never labeled or put in the bottom line.
+- **Cost is not labeled yet.** The spec gives no noise floor for credits, so credits per attempt and credits per working app are shown per model as ratios with their 95% range, signed and styled like any change, under "Not labeled yet: no noise floor for cost until the A/A run". They stay out of the Holm family until they get labels.
+- **Packaged app** is a technique the app prompts don't ask for, so it is shown per model but never labeled or put in the bottom line.
 
 ## How the numbers are calculated
 
