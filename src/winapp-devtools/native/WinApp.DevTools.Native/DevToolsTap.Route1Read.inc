@@ -288,6 +288,7 @@ static std::wstring                  g_cliExe;
 static long long                     g_commentsResolved = 0; // UI thread only
 static std::wstring                  g_commentsStore, g_commentsStoreError; // under g_commentsMutex
 static unsigned long long            g_commentsStoreErrorStamp = 0;          // under g_commentsMutex
+static bool                          g_commentsStoreSeenBroken = false;      // under g_commentsMutex
 
 // The store file's last write time, or 0 when it is missing.
 static unsigned long long TapCommentStoreStamp(const std::wstring& path)

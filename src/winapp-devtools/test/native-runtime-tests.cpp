@@ -1416,6 +1416,16 @@ static void CheckResourceAssign(const std::function<void(bool,const char*)>& che
     check(chainedUndo && chainedUndo->GetString(L"method")==L"Resource.assign" &&
         chainedUndo->Find(L"params")->GetString(L"key")==L"Greeting",
         "and the undo of a second assignment re-assigns the first key");
+    {
+        // set-property --resource records only the DevTools write, not a session record; undo still names its key.
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        auto afterCli=assign(L"\"handle\":\""+handle+L"\"",L"Greeting");
+        const DevToolsJson* list=afterCli.Find(L"result") ? afterCli.Find(L"result")->Find(L"undo") : nullptr;
+        const DevToolsJson* step=list && list->type==DevToolsJsonType::Array && list->arr.size()==1 ? &list->arr[0] : nullptr;
+        check(step && step->GetString(L"method")==L"Resource.assign" && step->Find(L"params")->GetString(L"key")==L"Other",
+            "a key assigned by another DevTools write is undone by key, not as the value it produced");
+        assign(L"\"handle\":\""+handle+L"\"",L"Other");
+    }
 
     const std::wstring beforeSecret=diagnostics.text.text;
     DevToolsJson secret;
@@ -2198,11 +2208,20 @@ static void CheckCommentAndSurfaceEvents(const std::function<void(bool,const cha
     PushCommentSnapshot(1, L"stored", 0, store);
     check(list().find(L"\"stored\"") != std::wstring::npos,
           "a later push that read the store clears the error, even when the repaired file restarts its generation");
+    PushCommentSnapshot(30, L"kept", 0, store);
+    writeStore("{ not json");
+    check(list().find(L"comment-store-corrupt") != std::wstring::npos, "a store broken by hand while the app runs is reported");
+    DeleteFileW(store.c_str());
+    PushCommentSnapshot(2, L"fresh", 0, store);
+    const auto afterDelete = list();
+    check(afterDelete.find(L"\"fresh\"") != std::wstring::npos && afterDelete.find(L"\"kept\"") == std::wstring::npos,
+          "after that store is deleted, the CLI's reload replaces the old comments even though its generation starts over");
     DeleteFileW(store.c_str());
     {
         std::lock_guard<std::mutex> lock(g_commentsMutex);
         g_commentsStore.clear();
         g_commentsStoreError.clear();
+        g_commentsStoreSeenBroken = false;
     }
 
     // A response too big for the pipe holds the writer, so the next two events wait in the queue together.

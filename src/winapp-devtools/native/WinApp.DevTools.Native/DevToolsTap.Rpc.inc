@@ -765,10 +765,10 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             store = g_commentsStore;
             storeError = g_commentsStoreError;
             const unsigned long long stamp = TapCommentStoreStamp(store);
-            retry = !storeError.empty() && !store.empty() && stamp != g_commentsStoreErrorStamp;
+            retry = (!storeError.empty() || g_commentsStoreSeenBroken) && !store.empty() && stamp != g_commentsStoreErrorStamp;
             if (retry) g_commentsStoreErrorStamp = stamp;
         }
-        // The file changed since the CLI reported it unreadable: if it parses now, the CLI (its only reader)
+        // The file changed since it was found unreadable: if it parses now (or is gone), the CLI (its only reader)
         // pushes it again, so a fixed or deleted store clears the error.
         if (retry && TapCommentStoreError(store).empty() && CliExeRegistered()) {
             TapRunCli(L"devtools comments list --refresh-app --app " + std::to_wstring(GetCurrentProcessId()), kCliWaitMs);
@@ -776,7 +776,15 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             store = g_commentsStore;
             storeError = g_commentsStoreError;
         }
-        if (storeError.empty() && !store.empty()) storeError = TapCommentStoreError(store);
+        if (storeError.empty() && !store.empty()) {
+            storeError = TapCommentStoreError(store);
+            // Broken by hand while the app runs: remember it, so fixing or deleting the file reloads the comments.
+            std::lock_guard<std::mutex> lock(g_commentsMutex);
+            if (!storeError.empty() && !g_commentsStoreSeenBroken) {
+                g_commentsStoreSeenBroken = true;
+                g_commentsStoreErrorStamp = TapCommentStoreStamp(store);
+            }
+        }
         if (!storeError.empty())
             return DevToolsRpcError(id, DevToolsErr::InternalError, storeError, L"comment-store-corrupt",
                                     L"\"store\":\"" + DevToolsJsonEscape(store) + L"\"");
@@ -1058,7 +1066,7 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             bool recovering = false;
             {
                 std::lock_guard<std::mutex> lock(g_commentsMutex);
-                recovering = !g_commentsStoreError.empty();
+                recovering = !g_commentsStoreError.empty() || g_commentsStoreSeenBroken;
             }
             if (generation >= 0 && generation < g_commentsGeneration && !recovering) {
                 *stale = true;
@@ -1079,6 +1087,7 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
                 if (changed.empty() && !g_commentsStoreError.empty())
                     changed = L"{\"total\":" + std::to_wstring(items->size()) + L"}";
                 g_commentsStoreError.clear();
+                g_commentsStoreSeenBroken = false;
                 if (!storePath.empty()) g_commentsStore = storePath;
                 g_comments = *items;
             }

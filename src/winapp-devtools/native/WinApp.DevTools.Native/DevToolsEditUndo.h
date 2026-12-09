@@ -93,6 +93,12 @@ inline DevToolsEditPrior DevToolsClassifyPrior(const DevToolsReadProp& row, cons
     DevToolsEditPrior prior;
     const bool bound = DevToolsRowIsBound(row);
     const bool local = row.source == L"Local" || row.source == kDevToolsReadLiveEditSource;
+    // A key any DevTools write assigned (Resource.assign or set-property --resource) that the property still holds.
+    if (!bound && row.source == kDevToolsReadLiveEditSource && !row.liveResourceKey.empty()) {
+        prior.kind = DevToolsPriorKind::Resource; prior.key = row.liveResourceKey;
+        prior.theme = row.liveResourceKind == L"themeResource";
+        return prior;
+    }
     if (session) {
         auto moved = [](int then, int now) { return then >= 0 && now >= 0 && then != now; };
         const bool appearanceMoved = session->theme && (moved(session->elementTheme, observed.elementTheme) ||

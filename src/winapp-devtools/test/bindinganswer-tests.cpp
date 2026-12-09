@@ -93,6 +93,12 @@ static void Test_AnEditAnswersWithTheCallsThatUndoIt()
           BContains(Undo(literal), L"\"type\":\"Microsoft.UI.Xaml.Media.Brush\""), "a local literal is written back");
     Check(BContains(Undo(DevToolsClassifyPrior(Row(L"DevTools", L"Red"), nullptr)), L"HotReload.setProperty"),
           "including one an earlier DevTools write set");
+    auto liveThemed = Row(L"DevTools", L"#FFBE2B2E");
+    liveThemed.liveResourceKind = L"themeResource"; liveThemed.liveResourceKey = L"AccentFillColorDefaultBrush";
+    Check(BContains(Undo(DevToolsClassifyPrior(liveThemed, nullptr)), L"\"method\":\"Resource.assign\"") &&
+          BContains(Undo(DevToolsClassifyPrior(liveThemed, nullptr)), L"\"key\":\"AccentFillColorDefaultBrush\"") &&
+          BContains(Undo(DevToolsClassifyPrior(liveThemed, nullptr)), L"\"theme\":true"),
+          "a key set-property --resource assigned is re-assigned by key, not as a fixed colour");
 
     // Writing a literal over a TwoWay binding writes through to the source and keeps the binding.
     const std::wstring overBinding = Undo(literal, /*editLeftBinding*/ true);
