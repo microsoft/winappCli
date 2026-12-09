@@ -57,6 +57,24 @@ Describe 'New-RunPlan' {
         ($p.rows | ForEach-Object row) -join ',' | Should -Be ((1..$p.rows.Count) -join ',')
     }
 
+    It 'plans the skill-loading track once per prompt and model, CLI + skills only, spread evenly over the shards' {
+        $p = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        $sl = @($p.rows | Where-Object track -eq 'skill-loading')
+        $sl.Count | Should -Be (@($Config.tracks.'skill-loading'.scenarios).Count * @($Config.models).Count)
+        @($sl | Where-Object { $_.setup -ne 'cli-plus-skills' -or $_.copy -ne 1 -or $_.trial -ne 1 }).Count | Should -Be 0
+        $perShard = @(1..$Config.shards | ForEach-Object { $n = $_; @($sl | Where-Object shard -eq $n).Count })
+        (($perShard | Measure-Object -Maximum).Maximum - ($perShard | Measure-Object -Minimum).Minimum) | Should -BeLessOrEqual 2
+    }
+
+    It 'mixes models on every box, so a model difference on the skill-loading track is not a box difference' {
+        $p = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        foreach ($n in 1..$Config.shards) {
+            @($p.rows | Where-Object { $_.shard -eq $n -and $_.track -eq 'skill-loading' } | ForEach-Object { $_.model } | Select-Object -Unique).Count | Should -BeGreaterThan 1 -Because "shard $n"
+        }
+        $totals = @(1..$Config.shards | ForEach-Object { $n = $_; @($p.rows | Where-Object shard -eq $n).Count })
+        (($totals | Measure-Object -Maximum).Maximum - ($totals | Measure-Object -Minimum).Minimum) | Should -BeLessOrEqual 30
+    }
+
     It 'keeps every setup of a scenario, model and trial on the same box' {
         $p = New-SmallPlan
         $p.rows | Where-Object { $_.copy -le 2 } | Group-Object { $_.block } | ForEach-Object {
@@ -81,7 +99,8 @@ Describe 'New-RunPlan' {
 
     It 'rotates which setup runs first, so no setup always runs first' {
         $p = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
-        $first = $p.rows | Group-Object { $_.block } | ForEach-Object { ($_.Group | Sort-Object order)[0].setup }
+        # Tracks that run every setup (skill-loading runs only CLI + skills).
+        $first = $p.rows | Where-Object track -ne 'skill-loading' | Group-Object { $_.block } | ForEach-Object { ($_.Group | Sort-Object order)[0].setup }
         foreach ($s in $Config.setups) { @($first | Where-Object { $_ -eq $s }).Count | Should -BeGreaterThan ($first.Count / 6) -Because "$s should lead about a third of blocks" }
     }
 
@@ -236,6 +255,14 @@ Describe 'Test-RunCompleteness' {
         $forged = $dev | ConvertTo-Json -Depth 8 | ConvertFrom-Json -AsHashtable; $forged.mode = 'release'; $forged.release = 'v0.9.0'
         $t2 = @($dev.rows | ForEach-Object { New-V2Trial $forged $_ })
         (Test-RunCompleteness -Plan $forged -Trials $t2 -Policy $Policy).cellsBelowMinimum.Count | Should -Be 3
+    }
+
+    It 'needs the one planned trial per skill-loading prompt in a release plan' {
+        $rel = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        $sl = @($rel.rows | Where-Object track -eq 'skill-loading')
+        $t = @($sl | ForEach-Object { New-V2Trial $rel $_ })
+        $c = Test-RunCompleteness -Plan $rel -Trials $t -Policy $Policy
+        @($c.cellsBelowMinimum | Where-Object { $_ -like 'skill-loading|*' }).Count | Should -Be 0
     }
 
     It 'counts an agent failure as a result, not a gap' {

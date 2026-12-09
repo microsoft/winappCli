@@ -506,6 +506,8 @@ foreach ($row in $mine) {
             & $Runner -Row ([pscustomobject]$row) -AttemptDir $attemptDir -Attempt $rs.attempts
         } elseif ($config.tracks.($row.track).runner -eq 'apps') {
             Invoke-AppsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -Release $releaseName -Commit $commit -JudgeModel $judge -WinappDir $winappDir
+        } elseif ($config.tracks.($row.track).runner -eq 'agents') {
+            Invoke-AgentsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName
         } else {
             Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName
         }
