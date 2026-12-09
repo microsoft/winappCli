@@ -2,7 +2,8 @@ param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\
 $r = New-CheckResult -Task 'manifest-localized-name'
 $s = Read-TaskState $StatePath
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$msix = Join-Path $Workspace 'dist\Contoso.Notes.msix'
+$found = Find-PackageInFolder -Workspace $Workspace -Folder 'dist' -Include 'Contoso.Notes.msix'
+$msix = if ($found) { $found.FullName } else { Join-Path $Workspace 'dist\Contoso.Notes.msix' }
 $sig = if (Test-Path -LiteralPath $msix) { Get-FileSignature $msix } else { $null }
 $signed = $sig -and $sig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $sig)
 if (-not (Add-Check $r 'msix-built' ([bool]$signed) ($(if ($sig) { "${msix}: signer $($sig.Subject) $($sig.Thumbprint), status $($sig.Status)" } else { "no package at $msix" })) -Required)) {
@@ -70,6 +71,8 @@ $declared = @('de', 'fr', 'en' | Where-Object { $p = $_; @($langs | Where-Object
 $hit = Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName 'SimpleApp.exe' -Msix ([pscustomobject]@{ Identity = $id }) -SkipLaunch
 # The installed package must be the one built in dist\.
 foreach ($c in $r.checks) { if ($c.id -eq 'installed-matches-msix') { $c.required = $true } }
+# Strict: the installed package's full name and block map are those of dist\Contoso.Notes.msix.
+Add-InstalledFromMsixCheck -Result $r -Package $(if ($hit) { $hit.Package } else { $null }) -MsixPath $msix -Required -Id 'installed-is-dist-package'
 # Same name and version isn't enough: an earlier build of the same version may still be installed. Its resource
 # index (which holds the names) must be the one in dist\.
 $sameIndex = $false; $indexDetail = 'not installed'
