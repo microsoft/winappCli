@@ -110,9 +110,16 @@ npm test
 
 The tests use the small synthetic files in `test\fixtures\data`. Real results are not committed to this repository. To also check the run 2 numbers against `slide-numbers.py`, set `WINAPP_DASH_RUN2` to the run 2 `trial-files` folder before `npm test`.
 
+## Publishing to GitHub Pages
+
+Merging a results pull request into the `benchmark-data` branch publishes the site. The branch's trigger file, `.github\workflows\deploy-dashboard.yml` (its source is `data-branch\` in this folder), starts the `Benchmark dashboard` workflow on `main`. That workflow builds the site with `build.mjs` from `main`'s code and `benchmark-data`'s results, and deploys it. If the build refuses a release folder or fails, nothing is deployed and the live site keeps the last good build. To rebuild after a dashboard change on `main`, run the workflow by hand:
+
+```powershell
+gh workflow run benchmark-dashboard.yml --repo microsoft/winappCli --ref main
+```
+
 ## Not done yet
 
-- Deploying to GitHub Pages. Once the `benchmark-data` branch exists, a workflow should check it out, run `build.mjs --data <checkout> --out <site>`, and publish the site on every merged data PR.
 - Tuning and held-out pass rates side by side (#1182). Every run so far is in the tuning set.
 - Per-skill claim sentences, once the rules in #1182 are agreed.
 - The `agents` and `ui` benchmarks (#1251 comments). They use other setups and formats.
