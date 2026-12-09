@@ -37,7 +37,8 @@ test('labels follow the spec thresholds and say what is missing', () => {
   assert.equal(label(apps(12, up)).l.text, 'Clearly better');
   const eleven = label(apps(11, up)).l;
   assert.equal(eleven.text, 'Not enough evidence yet');
-  assert.match(eleven.sentence, /only 11 apps compared; a label needs at least 12/);
+  assert.equal(eleven.sentence, 'Not enough evidence yet: 11 won, 0 tied, 0 lost (p < 0.001). Needs at least 12 apps for any label; only 11 compared.');
+  assert.equal((eleven.sentence.match(/p [=<]/g) ?? []).length, 1, 'p is said once');
   assert.doesNotMatch(eleven.sentence, /pts|×/, 'a label sentence never carries a change pooled across models');
   const down = label(apps(12, (i) => ({ m1: [0.6, 0.5 - (i % 3) * 0.01] }))).l;
   assert.equal(down.text, 'Clearly worse');
@@ -49,4 +50,9 @@ test('labels follow the spec thresholds and say what is missing', () => {
   const cost = compareMetric(rows(apps(12, () => ({ m1: [10, 12] }))), ['m1'], 'r', { ...opts, ratio: true, lowerIsBetter: true });
   assert.deepEqual(cost.wtl, { wins: 0, ties: 0, losses: 12 });
   assert.equal(+Math.exp(cost.perModel.m1.change).toFixed(2), 1.2);
+});
+
+test('a not-enough sentence names what each stronger label needs, saying p once', () => {
+  const st = { n: 12, effect: 0.05, ci95: [-0.05, 0.15], ci90: [-0.04, 0.14], p: 0.72, wtl: { wins: 5, ties: 5, losses: 2 } };
+  assert.equal(claimLabel(st).sentence, 'Not enough evidence yet: 5 won, 5 tied, 2 lost (p = 0.72). Needs p below 0.05 for "Likely"; the range is too wide to call it "No meaningful difference".');
 });

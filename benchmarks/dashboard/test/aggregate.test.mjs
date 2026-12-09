@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  aggregateBenchmark, aggregateRelease, compareEntries, skillLoading, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
+  aggregateBenchmark, aggregateRelease, compareEntries, extremes, skillLoading, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
 } from '../lib/aggregate.mjs';
 import { loadData } from '../lib/load.mjs';
 import { buildSiteData, loadTargetSkills, parseCli } from '../build.mjs';
@@ -543,4 +543,13 @@ test('skill loading: routing per model and cohort, held-out paraphrases left out
   assert.equal(m1.overall.rate, 2 / 4);
   assert.equal(s.paraphrasesLeftOut, 2);
   assert.equal(s.byModel.m2.overall.rate, 0, 'models are never pooled');
+});
+test('biggest loss: no rate got worse but cost rose, so the cost rise is named instead of "nothing got worse"', () => {
+  const rate = { name: 'Quality checks met', perModel: { m1: { cells: [{ app: 'calc', without: 0.5, with: 0.7, diff: 0.2 }] } } };
+  const cost = { perModel: { m1: { cells: [{ app: 'calc', without: 10, with: 30, diff: Math.log(3) }, { app: 'notes', without: 10, with: 11, diff: Math.log(1.1) }] } } };
+  const e = extremes([rate], cost);
+  assert.equal(e.loss, null);
+  assert.equal(e.win.app, 'calc');
+  assert.deepEqual([e.costUp.app, e.costUp.model, e.costUp.with], ['calc', 'm1', 30]);
+  assert.equal(extremes([rate], { perModel: { m1: { cells: [{ app: 'calc', without: 10, with: 9, diff: Math.log(0.9) }] } } }).costUp, null, 'cheaper is not a loss');
 });
