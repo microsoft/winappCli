@@ -557,16 +557,16 @@ export function pairedGap(perScenario, models, key = 'qualityRate', { resamples 
 }
 
 // Skill-loading track (agents runner): did the expected skill load for a prompt. One trial is one prompt on one
-// model. The fields layer 1 writes are read in one place, routingOf, so a rename changes only this function.
+// model, with one check, `routing`, whose detail reads "status=<pass|partial|fail|n/a>; cohort=<prompt type>;
+// loaded=<skills>". The dev and held-out cohorts come from `set`; the detail's cohort is the prompt type, not that.
 export function routingOf(t) {
-  const cohort = t.cohort ?? (t.set === 'held-out' ? 'heldout' : 'dev');
-  const variant = t.variant ?? t.paraphrase ?? (/--(novice|terse)$/.exec(t.scenario)?.[1] ?? 'base');
+  const cohort = t.set === 'held-out' ? 'heldout' : 'dev';
+  const variant = /--(novice|terse)$/.exec(t.scenario)?.[1] ?? 'base';
   const check = (t.checks ?? []).find((c) => c.id === 'routing');
-  let status = t.routing?.status ?? t.routingStatus ?? null;
-  if (!status && t.outcome === 'timed-out') status = 'timeout';
-  if (!status && t.outcome === 'harness-error') status = 'harness-error';
-  if (!status && check) status = check.passed ? 'pass' : /partial/i.test(check.detail ?? '') ? 'partial' : /n\/a|not applicable/i.test(check.detail ?? '') ? 'n/a' : 'fail';
-  if (!status) status = t.passed ? 'pass' : 'fail';
+  let status;
+  if (t.outcome === 'timed-out') status = 'timeout';
+  else if (t.outcome !== 'valid') status = 'harness-error';
+  else status = /status=([^;]+)/.exec(check?.detail ?? '')?.[1]?.trim() ?? (check?.notMeasured ? 'n/a' : t.passed ? 'pass' : 'fail');
   return { cohort, variant, status };
 }
 
