@@ -348,7 +348,13 @@ function Get-SignInLaunchPlan {
     }
     $cmd = Split-CommandLine ([Environment]::ExpandEnvironmentVariables([string]$Entry.command))
     if ($cmd.Program -notmatch '(?i)\.(exe|com)$') { return [pscustomobject]@{ Kind = 'invalid'; Reason = "the entry runs '$($cmd.Program)', which is not a program" } }
-    return [pscustomobject]@{ Kind = 'process'; Program = $cmd.Program; Arguments = $cmd.Arguments; ExpectImage = $null }
+    # Windows finds a bare name such as explorer.exe on the search path, so the probe does too.
+    $program = $cmd.Program
+    if (-not [System.IO.Path]::IsPathRooted($program)) {
+        $found = Get-Command -Name $program -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($found) { $program = $found.Source }
+    }
+    return [pscustomobject]@{ Kind = 'process'; Program = $program; Arguments = $cmd.Arguments; ExpectImage = $null }
 }
 
 function Start-SignInEntry {

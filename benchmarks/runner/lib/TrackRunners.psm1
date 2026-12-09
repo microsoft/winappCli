@@ -52,6 +52,9 @@ function Invoke-AppsTrial {
     $envs = @{
         BENCH_RESULTS_DIR = $AttemptDir
         BENCH_RELEASE     = $Release
+        # The commit the plugins under test come from (the tag in a release, this checkout in dev), the same value as the
+        # fingerprint's plugins.winapp. The apps harness checks the plugins against it, not against the harness checkout.
+        BENCH_PRODUCT_COMMIT = $Commit
         BENCH_JUDGE_MODEL = $JudgeModel
         PATH              = "$WinappDir;$env:PATH"
     }
@@ -103,6 +106,9 @@ function Invoke-TasksTrial {
         [Parameter(Mandatory)][string]$CopilotVersion, [int]$TimeoutMinutes = 90,
         # The CLI and plugins under test (a release run tests the published release, not this checkout).
         [string]$WinappDir, [hashtable]$PluginDirs,
+        # The release under test, or 'dev'. A release trial tells the tasks harness through BENCH_RELEASE, as the apps
+        # harness is told, so its release-only rules (such as the Sandbox build pin) refuse instead of warning.
+        [string]$Release,
         # Runner on a throwaway GitHub-hosted runner (no Windows Sandbox there); see tasks\run.ps1 -Isolation.
         [ValidateSet('Sandbox', 'Runner')][string]$Isolation = 'Sandbox'
     )
@@ -114,9 +120,74 @@ function Invoke-TasksTrial {
     if ($WinappDir) { $argList += @('-Winapp', $WinappDir) }
     if ($PluginDirs) { $argList += @('-WinAppPlugin', $PluginDirs.winapp, '-WinUIPlugin', $PluginDirs.winui) }
     if ($Isolation -ne 'Sandbox') { $argList += @('-Isolation', $Isolation) }
-    $r = Invoke-LoggedCommand -File $pwsh -Arguments $argList -WorkingDirectory $RepoRoot -Environment @{} -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
+    $r = Invoke-LoggedCommand -File $pwsh -Arguments $argList -WorkingDirectory $RepoRoot -Environment (($Release -and $Release -ne 'dev') ? @{ BENCH_RELEASE = $Release } : @{}) -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
     $file = Get-ChildItem (Join-Path $out 'trials') -Filter *.json -File -ErrorAction SilentlyContinue | Select-Object -First 1
     return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
 }
 
-Export-ModuleMember -Function ConvertTo-CommandLine, Invoke-LoggedCommand, Invoke-AppsTrial, Get-AppsTrialApp, Get-AppsJudgeNanoAiu, Invoke-TasksTrial
+function ConvertFrom-AgentsRun {
+    <#
+      Turns one benchmarks\agents runs.jsonl record into the trial a track runner writes (schema 1 shape, which
+      ConvertTo-TrialV2 stamps). passed is the routing result only: a primary capability loaded and nothing forbidden
+      did. The answer grade is not recorded, so it can't be blended into the routing rate. pass, partial and fail are
+      measured; n/a is measured but not counted as passed and its check is marked notMeasured; timeout is the agent's
+      result (timed-out); anything else is a harness error.
+    #>
+    param([Parameter(Mandatory)]$Record, [Parameter(Mandatory)]$Row)
+    $status = "$($Record.status)"
+    $outcome = switch ($status) { { $_ -in 'pass', 'partial', 'fail', 'n/a' } { 'valid' } 'timeout' { 'timed-out' } default { 'harness-error' } }
+    $tokens = $Record.PSObject.Properties['tokens']?.Value
+    $credits = $Record.PSObject.Properties['aiCredits']?.Value
+    $trial = [ordered]@{
+        scenario = $Row.scenario; model = $Row.model; trial = $Row.trial; arm = $Row.setup
+        set = ("$($Record.PSObject.Properties['set']?.Value)" -eq 'heldout') ? 'held-out' : 'tuning'
+        startedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        outcome = $outcome; passed = $status -eq 'pass'; improvements = [ordered]@{ met = 0; total = 0 }
+        checks = @()
+        usage = [ordered]@{
+            tokens = [ordered]@{ input = [int64]($tokens ? $tokens.input : 0); output = [int64]($tokens ? $tokens.output : 0); cacheRead = [int64]($tokens ? $tokens.cacheRead : 0) }
+            nanoAiu = ($null -ne $credits) ? [int64]([double]$credits * 1e9) : $null
+            premiumRequests = $Record.PSObject.Properties['premiumRequests']?.Value
+            wallClockMs = [int64]($Record.PSObject.Properties['durationMs']?.Value ?? 0)
+        }
+    }
+    if ($outcome -eq 'harness-error') { $trial.error = "agents run $status`: $($Record.PSObject.Properties['reason']?.Value)" }
+    else {
+        $detail = "status=$status; cohort=$($Record.PSObject.Properties['cohort']?.Value); loaded=$(@($Record.PSObject.Properties['skillsLoaded']?.Value) -join ',')"
+        $check = [ordered]@{ id = 'routing'; kind = 'required'; passed = $status -eq 'pass'; source = 'harness'; detail = $detail }
+        if ($status -eq 'n/a') { $check.notMeasured = $true }
+        $trial.checks = @($check)
+    }
+    return $trial
+}
+
+function Invoke-AgentsTrial {
+    <#
+      One skill-loading trial: benchmarks\agents\run.ps1 for one base prompt, the both configuration (both plugins
+      installed), one iteration. Writes trial-result.json from the run's runs.jsonl record.
+    #>
+    param(
+        [Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [Parameter(Mandatory)][string]$RepoRoot,
+        [Parameter(Mandatory)][string]$CopilotVersion, [int]$TimeoutMinutes = 30,
+        [string]$WinappDir, [hashtable]$PluginDirs, [string]$Release
+    )
+    $agents = Join-Path $RepoRoot 'benchmarks\agents'
+    $set = (Test-Path -LiteralPath (Join-Path $agents "scenarios\heldout\$($Row.scenario)")) ? 'heldout' : 'dev'
+    $out = Join-Path $AttemptDir 'agents'
+    $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $agents 'run.ps1'), '-Set', $set, '-Scenario', $Row.scenario, '-Variant', 'base',
+        '-Configuration', 'both', '-Model', $Row.model, '-Iterations', '1', '-OutDir', $out, '-CopilotVersion', $CopilotVersion)
+    if ($PluginDirs) { $argList += @('-WinAppPlugin', $PluginDirs.winapp, '-WinUIPlugin', $PluginDirs.winui) }
+    $envs = ($Release -and $Release -ne 'dev') ? @{ BENCH_RELEASE = $Release } : @{}
+    if ($WinappDir) { $envs.PATH = "$WinappDir;$env:PATH" }
+    $r = Invoke-LoggedCommand -File (Get-Process -Id $PID).Path -Arguments $argList -WorkingDirectory $RepoRoot -Environment $envs -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
+    $runs = Join-Path $out 'runs.jsonl'
+    $line = (Test-Path -LiteralPath $runs) ? @(Get-Content -LiteralPath $runs | Where-Object { $_.Trim() })[-1] : $null
+    $trialPath = $null
+    if ($line) {
+        $trialPath = Join-Path $AttemptDir 'trial-result.json'
+        ConvertFrom-AgentsRun -Record ($line | ConvertFrom-Json) -Row $Row | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $trialPath -Encoding utf8NoBOM
+    }
+    return [pscustomobject]@{ TrialPath = $trialPath; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
+}
+
+Export-ModuleMember -Function ConvertTo-CommandLine, Invoke-LoggedCommand, Invoke-AppsTrial, Get-AppsTrialApp, Get-AppsJudgeNanoAiu, Invoke-TasksTrial, ConvertFrom-AgentsRun, Invoke-AgentsTrial

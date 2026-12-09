@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
+  aggregateBenchmark, aggregateRelease, compareEntries, extremes, skillLoading, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
 } from '../lib/aggregate.mjs';
 import { loadData } from '../lib/load.mjs';
 import { buildSiteData, loadTargetSkills, parseCli } from '../build.mjs';
@@ -78,7 +78,8 @@ test('cost bottom line: typical-app ratio, total spend and the per-working-app s
   assert.ok(iv.lo <= iv.ratio && iv.ratio <= iv.hi);
   assert.equal(workingCostInterval([tr[0], tr[1]]), null, 'one cell is not enough for an interval');
   const lines = aggregateBenchmark(tr).costBottomLine;
-  assert.match(lines[0], /^Skills cost about 41% more per attempt for a typical app \(1% more in total spend\) and 1% more per working app \(51\.0 vs 50\.5 credits; (not yet )?significant\)\.$/);
+  assert.equal(lines.length, 1, 'one line per model, none pooled');
+  assert.match(lines[0], /^m1: skills cost about 41% more per attempt for a typical app \(1% more in total spend\) and 1% more per working app \(51\.0 vs 50\.5 credits; (not yet )?significant\)\.$/);
 });
 
 test('cost bottom line: template sentences, parts skipped when data is missing', () => {
@@ -90,9 +91,9 @@ test('cost bottom line: template sentences, parts skipped when data is missing',
   assert.equal(costSentence({}, {}), null);
   const lines = costBottomLine({
     barebones: { all: { creditsMean: 10, creditsPerWorking: 20 }, byModel: { 'claude-sonnet-5.5': { creditsMean: 10, creditsPerWorking: 20 } } },
-    'cli-plus-skills': { all: { creditsMean: 12, creditsPerWorking: 18 }, byModel: { 'claude-sonnet-5.5': {} } },
+    'cli-plus-skills': { all: {}, byModel: { 'claude-sonnet-5.5': { creditsMean: 12, creditsPerWorking: 18 } } },
   }, ['claude-sonnet-5.5']);
-  assert.deepEqual(lines, ['Skills cost 20% more per attempt and 10% less per working app (18.0 vs 20.0 credits).']);
+  assert.deepEqual(lines, ['Sonnet 5.5: skills cost 20% more per attempt and 10% less per working app (18.0 vs 20.0 credits).']);
   assert.equal(costBottomLine({ barebones: { all: {}, byModel: {} } }, []).length, 0);
 });
 
@@ -393,7 +394,7 @@ test('entries are listed most recent run first, and each benchmark keeps its own
   assert.equal(recent.benchmarks.tasks.firstStartedAt, '2026-11-12T00:00:00Z');
 });
 
-test('quality topics pool their check ids per setup over valid runs, and report the change', () => {
+test('quality topics pool their check ids per setup and model over valid runs, and report the change per model', () => {
   const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness' });
   const b = aggregateBenchmark([
     t({ arm: 'barebones', checks: [c('p2', false), c('P3', true), c('q4', true)] }),
@@ -402,11 +403,11 @@ test('quality topics pool their check ids per setup over valid runs, and report 
     t({ arm: 'cli-only', checks: [c('p2', true)] }),
   ]);
   const pack = b.qualityTopics.find((q) => q.topic === 'Packaging');
-  assert.deepEqual(pack.byArm.barebones, { passed: 1, total: 2, rate: 0.5 });
-  assert.deepEqual(pack.byArm['cli-plus-skills'], { passed: 2, total: 2, rate: 1 });
-  assert.equal(pack.change, 0.5);
+  assert.deepEqual(pack.byModel.m1.byArm.barebones, { passed: 1, total: 2, rate: 0.5 });
+  assert.deepEqual(pack.byModel.m1.byArm['cli-plus-skills'], { passed: 2, total: 2, rate: 1 });
+  assert.equal(pack.byModel.m1.change, 0.5);
   assert.ok(pack.skills.includes('winapp-manifest'));
-  assert.equal(b.qualityTopics.find((q) => q.checks.includes('q4')).change, -1);
+  assert.equal(b.qualityTopics.find((q) => q.checks.includes('q4')).byModel.m1.change, -1);
   assert.ok(!b.qualityTopics.some((q) => q.topic === 'Typography'), 'topics with no checks are left out');
 });
 
@@ -452,7 +453,7 @@ test('the build-warnings check counts C# warnings only', () => {
   const b = aggregateBenchmark([t({ arm: 'cli-plus-skills', checks: [q4(false, 'WUI: 4')] }), t({ arm: 'barebones', checks: [q4(false, 'CS: 2')] })]);
   const topic = b.qualityTopics.find((q) => q.checks.includes('q4'));
   assert.equal(topic.topic, 'Build warnings (C# only)');
-  assert.deepEqual([topic.byArm['cli-plus-skills'].passed, topic.byArm.barebones.passed], [1, 0]);
+  assert.deepEqual([topic.byModel.m1.byArm['cli-plus-skills'].passed, topic.byModel.m1.byArm.barebones.passed], [1, 0]);
 });
 
 // Optional check against the real run 2 files. Rates and per-model means match slide-numbers.py
@@ -521,4 +522,34 @@ test('a skill with fewer than 10 scenarios is not measured yet, counting scenari
   assert.deepEqual(a.scenarioCounts, { 'winapp-package': 9, 'winapp-signing': 10 });
   assert.equal(a.perSkill.find((s) => s.skill === 'winapp-signing').notMeasuredYet, false);
   assert.equal(a.perSkill.some((s) => s.skill === 'winapp-package'), false, 'no skills-setup runs, so no activation row');
+});
+
+test('skill loading: routing per model and cohort, held-out paraphrases left out, partial scored, timeouts left out', () => {
+  // The shape layer 1's skill-loading runner writes: one routing check whose detail carries the agents status.
+  const sl = (scenario, set, status, model = 'm1') => {
+    const outcome = status === 'timeout' ? 'timed-out' : 'valid';
+    const check = { id: 'routing', kind: 'required', category: 'works', passed: status === 'pass', detail: `status=${status}; cohort=implicit; loaded=winapp-package`, ...(status === 'n/a' ? { notMeasured: true } : {}) };
+    return { ...t({ benchmark: 'skill-loading', scenario, model, outcome, checks: [check] }), set, passed: status === 'pass' };
+  };
+  const s = skillLoading([
+    sl('sign-msix', 'tuning', 'pass'), sl('find-api', 'tuning', 'partial'), sl('pack', 'tuning', 'fail'), sl('ui', 'tuning', 'timeout'), sl('demand', 'tuning', 'n/a'),
+    sl('aster', 'held-out', 'pass'), sl('aster--novice', 'held-out', 'fail'), sl('aster--terse', 'held-out', 'fail'),
+    sl('sign-msix', 'tuning', 'fail', 'm2'),
+  ]);
+  const m1 = s.byModel.m1;
+  assert.deepEqual([m1.dev.pass, m1.dev.partial, m1.dev.fail, m1.dev.scored], [1, 1, 1, 3]);
+  assert.deepEqual(m1.dev.excluded, { timeout: 1, 'n/a': 1 });
+  assert.deepEqual([m1.heldout.pass, m1.heldout.scored], [1, 1], 'only the original held-out wording counts');
+  assert.equal(m1.overall.rate, 2 / 4);
+  assert.equal(s.paraphrasesLeftOut, 2);
+  assert.equal(s.byModel.m2.overall.rate, 0, 'models are never pooled');
+});
+test('biggest loss: no rate got worse but cost rose, so the cost rise is named instead of "nothing got worse"', () => {
+  const rate = { name: 'Quality checks met', perModel: { m1: { cells: [{ app: 'calc', without: 0.5, with: 0.7, diff: 0.2 }] } } };
+  const cost = { perModel: { m1: { cells: [{ app: 'calc', without: 10, with: 30, diff: Math.log(3) }, { app: 'notes', without: 10, with: 11, diff: Math.log(1.1) }] } } };
+  const e = extremes([rate], cost);
+  assert.equal(e.loss, null);
+  assert.equal(e.win.app, 'calc');
+  assert.deepEqual([e.costUp.app, e.costUp.model, e.costUp.with], ['calc', 'm1', 30]);
+  assert.equal(extremes([rate], { perModel: { m1: { cells: [{ app: 'calc', without: 10, with: 9, diff: Math.log(0.9) }] } } }).costUp, null, 'cheaper is not a loss');
 });

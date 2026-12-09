@@ -50,12 +50,13 @@ export function checkCompleteness(plan, trials, policy, { shardOnly = false } = 
   const retried = present.filter((t) => (t.attempt ?? 1) > 1).length;
 
   // A failed build or crashed app is a real result for its setup; only harness errors leave a gap. A dev plan with
-  // fewer trials per cell than the minimum needs only what it planned.
+  // fewer trials per cell than the minimum needs only what it planned, and so does the skill-loading track, which plans
+  // one trial per prompt by design. Every other release cell needs the full minimum.
   const cells = new Map();
   const plannedPerCell = new Map();
   for (const r of planned.filter((r) => r.copy === 1)) { cells.set(cellKey(r), 0); plannedPerCell.set(cellKey(r), (plannedPerCell.get(cellKey(r)) ?? 0) + 1); }
   for (const t of present.filter((t) => t.copy === 1 && t.outcome !== 'harness-error')) cells.set(cellKey(t), (cells.get(cellKey(t)) ?? 0) + 1);
-  const need = (k) => (plan.mode === 'release' ? policy.minValidTrialsPerCell : Math.min(policy.minValidTrialsPerCell, plannedPerCell.get(k) ?? 0));
+  const need = (k) => (plan.mode === 'release' && !k.startsWith('skill-loading|') ? policy.minValidTrialsPerCell : Math.min(policy.minValidTrialsPerCell, plannedPerCell.get(k) ?? 0));
   const thinCells = shardOnly ? [] : [...cells].filter(([k, n]) => n < need(k)).map(([k]) => k).sort();
 
   const uniq = (xs) => [...new Set(xs)];

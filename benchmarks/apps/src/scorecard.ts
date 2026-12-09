@@ -88,7 +88,9 @@ for (const name of readdirSync(runDir)) {
       failedGate: failedBuildGate(m.quality_checks),
     }),
     score: typeof m.score === "number" ? m.score : 0,
-    success: !!m.builds && !!m.runs && !(b?.gates?.failed?.length) && !r.fail_reason,
+    // A required gate that couldn't be measured (G4 for an installer that won't install unattended) isn't a pass.
+    success: !!m.builds && !!m.runs && !(b?.gates?.failed?.length) && !r.fail_reason
+      && !(m.quality_checks ?? []).some((c: any) => c?.kind === "gate" && c.notMeasured === true),
     req: b?.requirements?.pct ?? null,
     quality: b?.quality?.pct ?? null,
     design: typeof b?.design === "number" ? b.design : null,
