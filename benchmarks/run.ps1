@@ -219,7 +219,8 @@ if ($benchDotnet -and $benchDotnet.sdks.Count) {
         & $refuse "The benchmark's .NET has SDKs $($benchDotnet.sdks -join ', '); runner-profile.json pins $($sdkPins -join ', '). Rerun setup-runner.ps1."
     }
     $machine.dotnetRuntimes = @($benchDotnet.runtimes)
-    $runtimeGap = Get-DotnetRuntimeMismatch -Have $benchDotnet.runtimes -Pins @($runnerProfile.pins.PSObject.Properties['dotnetRuntimes']?.Value)
+    $machine.dotnetCoreRuntimes = @($benchDotnet.coreRuntimes)
+    $runtimeGap = Get-DotnetRuntimeMismatch -Desktop $benchDotnet.runtimes -Core $benchDotnet.coreRuntimes -Root $benchDotnet.root -Pins @($runnerProfile.pins.PSObject.Properties['dotnetRuntimes']?.Value)
     if ($runtimeGap) { & $refuse $runtimeGap }
 } elseif (-not $Runner) {
     & $refuse "The benchmark's .NET install ($BenchHome\dotnet) is missing, so trials would use whatever SDKs the machine has. Rerun setup-runner.ps1 as administrator."

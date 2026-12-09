@@ -164,7 +164,8 @@
         "setupHash": { "description": "SHA-256 of the setup-runner.ps1 that configured the box.", "type": ["string", "null"] },
         "hyperV": { "description": "State of the Microsoft-Hyper-V-All Windows feature: Enabled, Disabled or Absent; null when unreadable.", "type": ["string", "null"] },
         "notes": { "description": "Hand-written notes about the box from its box.json, shown as warnings and not enforced.", "type": "array", "items": { "type": "string" } },
-        "dotnetRuntimes": { "description": "Microsoft.WindowsDesktop.App versions in the benchmark's own .NET install.", "type": "array", "items": { "type": "string" } },
+        "dotnetRuntimes": { "description": "Microsoft.WindowsDesktop.App versions in the benchmark's own .NET install (the desktop runtime only, without the base runtime).", "type": "array", "items": { "type": "string" } },
+        "dotnetCoreRuntimes": { "description": "Microsoft.NETCore.App (base runtime) versions in the benchmark's own .NET install.", "type": "array", "items": { "type": "string" } },
         "profile": {
           "description": "Result of comparing the box with benchmarks/runner-profile.json.",
           "type": "object", "additionalProperties": false, "required": ["matches", "mismatches"],
