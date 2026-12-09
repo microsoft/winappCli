@@ -322,6 +322,28 @@ Describe 'Summary' {
     }
 }
 
+Describe 'Sandbox Windows build pin' {
+    It 'passes a match and skips the comparison with no pin' {
+        (Get-SandboxBuildVerdict -Observed '26100.9974' -Pin '26100.9974' -Release 'v0.9.0').Action | Should -Be 'ok'
+        (Get-SandboxBuildVerdict -Observed '26100.1' -Pin '' -Release 'v0.9.0').Action | Should -Be 'skip'
+    }
+    It 'stops a release run whose Sandbox reports another build' {
+        $v = Get-SandboxBuildVerdict -Observed '26100.9000' -Pin '26100.9974' -Release 'v0.9.0'
+        $v.Action | Should -Be 'stop'
+        $v.Message | Should -Be 'Windows Sandbox reports build 26100.9000; this release run needs 26100.9974 (runner-profile.json pins.sandboxWindowsBuild)'
+    }
+    It 'warns and continues in a dev run' {
+        $v = Get-SandboxBuildVerdict -Observed '26100.9000' -Pin '26100.9974' -Release 'dev'
+        $v.Action | Should -Be 'warn'
+        $v.Message | Should -Match '^WARN Windows Sandbox reports build 26100\.9000'
+    }
+    It 'stops a release run when the build cannot be read' {
+        $v = Get-SandboxBuildVerdict -Observed '' -Pin '26100.9974' -Release 'v0.9.0'
+        $v.Action | Should -Be 'stop'
+        $v.Message | Should -Match 'reports build unreadable'
+    }
+}
+
 Describe 'ConvertTo-TrialResult' {
     BeforeAll {
         $script:sha = 'a' * 40
@@ -423,6 +445,22 @@ Describe 'ConvertTo-TrialResult' {
         New-Item -ItemType Directory $dir -Force | Out-Null
         $t | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $dir 'winforms-msix__cli-plus-skills__claude-sonnet-5.5__2.json')
         & pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\..\validate-results.ps1') -Path (Join-Path $TestDrive 'plugins') 2>&1 | Out-Null
+        $LASTEXITCODE | Should -Be 0
+    }
+    It 'records the Sandbox guest build, null when unreadable, and the validator accepts it' {
+        $t = ConvertTo-TrialResult -Record (New-Record) -Task 'winforms-msix' -Set 'tuning' -Release 'v0.7.1' -Commit $script:sha -StartedAt ([datetime]'2026-10-27T18:00:00Z') -SandboxOsBuild '26100.9974' -SandboxOsVersion '24H2'
+        $t.environment.sandboxOsBuild | Should -Be '26100.9974'
+        $t.environment.sandboxOsVersion | Should -Be '24H2'
+        $r3 = New-Record; $r3.iteration = 3
+        $u = Convert $r3
+        $u.environment.Contains('sandboxOsBuild') | Should -BeTrue
+        $u.environment.sandboxOsBuild | Should -BeNullOrEmpty
+        $u.environment.sandboxOsVersion | Should -BeNullOrEmpty
+        $dir = Join-Path $TestDrive 'os\v0.7.1'
+        New-Item -ItemType Directory $dir -Force | Out-Null
+        $t | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $dir 'winforms-msix__cli-plus-skills__claude-sonnet-5.5__2.json')
+        $u | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $dir 'winforms-msix__cli-plus-skills__claude-sonnet-5.5__3.json')
+        & pwsh -NoProfile -File (Join-Path $PSScriptRoot '..\..\validate-results.ps1') -Path (Join-Path $TestDrive 'os') 2>&1 | Out-Null
         $LASTEXITCODE | Should -Be 0
     }
     It 'records the target skill after the set, and the validator accepts it' {
