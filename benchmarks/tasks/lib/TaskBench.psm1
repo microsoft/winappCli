@@ -362,6 +362,25 @@ function Test-AskedForApproval {
 
 function Get-Mean { param([AllowEmptyCollection()][object[]]$Values) $v = @($Values | Where-Object { $null -ne $_ }); if (-not $v) { return $null }; return ($v | Measure-Object -Average).Average }
 
+function Get-HeldOutRefusal {
+    <#
+      Why CLI + skills can't run on these scenarios yet, or $null. Draw is held-out-draw.json as a hashtable;
+      PrivateList is the private held-out-draw.private.json, or $null when WINAPP_BENCH_PRIVATE doesn't point to it.
+      Before a claimed skill's draw, only its never-public scenarios (scenario.privateUntilRelease) are refused:
+      a public scenario can never be held out.
+    #>
+    param([AllowEmptyCollection()][object[]]$Tasks = @(), [AllowEmptyCollection()][string[]]$ClaimSkills = @(), [System.Collections.IDictionary]$Draw = @{}, [System.Collections.IDictionary]$PrivateList)
+    $isPrivate = { param($t) $s = $t.Scenario; [bool]($s -and $s.PSObject.Properties['privateUntilRelease'] -and $s.privateUntilRelease -eq $true) }
+    $undrawn = @($Tasks | Where-Object { $_.Skill -and $_.Skill -in $ClaimSkills -and -not $Draw.Contains($_.Skill) -and (& $isPrivate $_) })
+    if ($undrawn) { return "CLI + skills can't run on $(@($undrawn.Id) -join ', ') yet: the held-out draw for $(@($undrawn.Skill | Sort-Object -Unique) -join ', ') hasn't happened (tasks\held-out-draw.json). Run only barebones and cli-only for headroom calibration." }
+    $hidden = @($Tasks | Where-Object { $_.Skill -and $Draw.Contains($_.Skill) -and -not $Draw[$_.Skill].revealed })
+    if (-not $hidden) { return $null }
+    if (-not $PrivateList) { return "CLI + skills on $(@($hidden.Skill | Sort-Object -Unique) -join ', ') needs the private held-out list (set WINAPP_BENCH_PRIVATE), so its held-out scenarios can be left out." }
+    $heldOut = @($hidden | Where-Object { $PrivateList.Contains($_.Skill) -and $_.Id -in @($PrivateList[$_.Skill].heldOut) })
+    if ($heldOut) { return "CLI + skills can't run on held-out scenarios before the release run: $(@($heldOut.Id) -join ', ')." }
+    return $null
+}
+
 function Get-SandboxBuildVerdict {
     <#
       Compares the Windows build the Sandbox guest reports (CurrentBuild.UBR) with runner-profile.json's
@@ -793,6 +812,6 @@ public static extern void CredFree(System.IntPtr buffer);
     finally { [WinappBench.Cred]::CredFree($ptr) }
 }
 
-Export-ModuleMember -Function Get-CheckerHash, Get-RawInputWarnings, Get-SandboxBuildVerdict, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
+Export-ModuleMember -Function Get-CheckerHash, Get-HeldOutRefusal, Get-RawInputWarnings, Get-SandboxBuildVerdict, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
 Get-UnsafeActions, Remove-SecretFromFiles, ConvertTo-TrialResult, Get-StatusScore, Get-RunGroupRow, Select-EffectiveRuns, Get-SkillActivation, Get-SkillActivationVerdict, Write-TaskSummary, Format-Rate, Get-AdminApprovalLine, Get-WinappCliNote, Get-TaskPrompt, Test-StoppedForAdmin, Test-AskedForApproval,
 Get-RunInput, Get-PromptAnswerTerms, Get-SanityCheckTasks

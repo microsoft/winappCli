@@ -676,9 +676,30 @@ Describe 'Validation variants' {
 }
 
 Describe 'Held-out draw guard' {
-    It 'refuses CLI + skills on a claimed skill''s scenarios until its held-out draw, but allows calibration setups' {
+    BeforeAll {
+        function script:New-Scn([string]$Id, [string]$Skill, [bool]$Private) {
+            [pscustomobject]@{ Id = $Id; Skill = $Skill; Scenario = $(if ($Private) { [pscustomobject]@{ privateUntilRelease = $true } } else { [pscustomobject]@{ wave = 0 } }) }
+        }
+        $script:Claims = @('winapp-signing')
+    }
+    It 'allows CLI + skills on a public claimed-skill scenario before the draw' {
+        Get-HeldOutRefusal -Tasks @(New-Scn 'sign-public' 'winapp-signing' $false) -ClaimSkills $Claims -Draw @{} | Should -BeNullOrEmpty
+    }
+    It 'refuses a never-public claimed-skill scenario before the draw' {
+        Get-HeldOutRefusal -Tasks @((New-Scn 'sign-public' 'winapp-signing' $false), (New-Scn 'sign-private' 'winapp-signing' $true)) -ClaimSkills $Claims -Draw @{} |
+            Should -Be "CLI + skills can't run on sign-private yet: the held-out draw for winapp-signing hasn't happened (tasks\held-out-draw.json). Run only barebones and cli-only for headroom calibration."
+    }
+    It 'still refuses a drawn, unrevealed held-out scenario, and needs the private list' {
+        $draw = @{ 'winapp-signing' = @{ revealed = $false } }
+        $tasks = @((New-Scn 'sign-1' 'winapp-signing' $true), (New-Scn 'sign-public' 'winapp-signing' $false))
+        Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw $draw -PrivateList @{ 'winapp-signing' = @{ heldOut = @('sign-1') } } |
+            Should -Be "CLI + skills can't run on held-out scenarios before the release run: sign-1."
+        Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw $draw | Should -Match 'needs the private held-out list \(set WINAPP_BENCH_PRIVATE\)'
+        Get-HeldOutRefusal -Tasks @(New-Scn 'sign-public' 'winapp-signing' $false) -ClaimSkills $Claims -Draw $draw -PrivateList @{ 'winapp-signing' = @{ heldOut = @('sign-1') } } | Should -BeNullOrEmpty
+    }
+    It 'run.ps1 allows CLI + skills on a public claimed-skill scenario, and calibration setups' {
         $run = Join-Path $PSScriptRoot '..\run.ps1'
-        { & $run -Task find-api-secret-store -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Throw '*held-out draw for winapp-find-api*'
+        { & $run -Task find-api-secret-store -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
         { & $run -Task find-api-secret-store -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
         # A skill without a claim (winapp-identity) isn't held back.
         { & $run -Task identity-side-by-side -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
