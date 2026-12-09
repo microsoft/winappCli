@@ -72,7 +72,7 @@ Run attached with `--debug-output` and **invoke it with `mode: "async"`**, then 
 
 | Error | Fix |
 |-------|-----|
-| Developer Mode not enabled | Settings → System → For developers → On |
+| Developer Mode not enabled | Run `start ms-settings:developers` and turn Developer Mode On (Windows 11 25H2+: Settings → System → Advanced → For developers) |
 | CS0234/CS0246 missing Windows/WinRT type | Load `winapp-find-api` to verify the type and its owning namespace/package, then add a `using` or package if needed |
 | NETSDK1136 platform required | Target a Windows TFM (for example `net10.0-windows10.0.26100.0`); use `-f <windows-tfm>` when the project already multi-targets |
 | XLS0414 XAML type not found | Add `xmlns` declaration |
