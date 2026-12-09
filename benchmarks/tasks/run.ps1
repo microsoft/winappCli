@@ -452,7 +452,7 @@ try {
             if ($prep.GuestExitCode -ne 0) { throw "prepare-system failed: $($prep.Text)" }
             # Once per Sandbox, before the agent: a release run needs the pinned guest build; a dev run warns once.
             $sandboxOs = Read-SandboxOs -Id $sandboxId -OutDir $runOut
-            $osVerdict = Get-SandboxBuildVerdict -Observed $sandboxOs.build -Pin $sandboxBuildPin -Release $trialRelease
+            $osVerdict = Get-SandboxBuildVerdict -Observed $sandboxOs.build -Pin $sandboxBuildPin -Release $trialRelease -OuterRelease $env:BENCH_RELEASE
             if ($osVerdict.Action -eq 'stop') { $osStop = $osVerdict.Message; throw $osStop }
             if ($osVerdict.Action -eq 'warn' -and -not $sandboxBuildWarned) { Write-Host $osVerdict.Message -ForegroundColor Yellow; $sandboxBuildWarned = $true }
 

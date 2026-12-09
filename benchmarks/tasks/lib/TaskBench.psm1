@@ -385,9 +385,11 @@ function Get-SandboxBuildVerdict {
     <#
       Compares the Windows build the Sandbox guest reports (CurrentBuild.UBR) with runner-profile.json's
       pins.sandboxWindowsBuild. Action: 'skip' (no pin), 'ok', 'warn' (a dev run continues) or 'stop' (a release run
-      must not start an agent).
+      must not start an agent). OuterRelease is benchmarks\run.ps1's release (BENCH_RELEASE): its task trials pass -Winapp
+      <dir>, which makes this run's own release 'dev', so the outer release decides when it's set.
     #>
-    param([AllowEmptyString()][string]$Observed, [AllowEmptyString()][string]$Pin, [Parameter(Mandatory)][string]$Release)
+    param([AllowEmptyString()][string]$Observed, [AllowEmptyString()][string]$Pin, [Parameter(Mandatory)][string]$Release, [AllowEmptyString()][string]$OuterRelease)
+    if ($OuterRelease) { $Release = $OuterRelease }
     if (-not $Pin) { return [pscustomobject]@{ Action = 'skip'; Message = $null } }
     if ($Observed -and $Observed -eq $Pin) { return [pscustomobject]@{ Action = 'ok'; Message = $null } }
     $seen = $Observed ? $Observed : 'unreadable'
