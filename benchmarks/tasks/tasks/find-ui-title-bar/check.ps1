@@ -13,6 +13,36 @@ function Resolve-TitleBarTargets([string]$Code) {
     return @($targets)
 }
 
+function Test-DragRectanglesSkipBox([string]$Code, [string]$BoxName) {
+    # AppWindow.TitleBar.SetDragRectangles(...) leaves the search box clickable when the rectangles are computed
+    # around it: the method that sets them reads the box's position or size.
+    if (-not $BoxName) { return $false }
+    foreach ($m in [regex]::Matches($Code, '\bSetDragRectangles\s*\(')) {
+        # Each enclosing { } block up to the method (not the class): an if block or lambda inside the method counts.
+        $at = $m.Index
+        while ($at -gt 0) {
+            $depth = 0; $open = -1
+            for ($i = $at - 1; $i -ge 0; $i--) {
+                if ($Code[$i] -eq [char]'}') { $depth++ }
+                elseif ($Code[$i] -eq [char]'{') { if ($depth -eq 0) { $open = $i; break }; $depth-- }
+            }
+            if ($open -lt 0) { break }
+            $head = $Code.Substring([Math]::Max(0, $open - 200), [Math]::Min(200, $open))
+            if ($head -match '\b(class|struct|record|interface|namespace)\b[^{};]*$') { break }
+            $depth = 0; $close = $Code.Length - 1
+            for ($j = $open; $j -lt $Code.Length; $j++) {
+                if ($Code[$j] -eq [char]'{') { $depth++ }
+                elseif ($Code[$j] -eq [char]'}') { $depth--; if ($depth -eq 0) { $close = $j; break } }
+            }
+            $body = $Code.Substring($open, $close - $open + 1)
+            $box = [regex]::Escape($BoxName)
+            if ($body -match "\b$box\b" -and $body -match '\b(TransformToVisual|ActualWidth|ActualHeight|ActualOffset|ActualSize)\b') { return $true }
+            $at = $open
+        }
+    }
+    return $false
+}
+
 function Test-SubscribesTextChanged([string]$Code, [string]$BoxName) {
     # C# attaches a TextChanged handler to the XAML element named $BoxName: on the name itself, on
     # FindName("$BoxName"), or on a field, property or local variable that holds it (`_box = SearchBox;`,
@@ -68,11 +98,13 @@ foreach ($f in $files | Where-Object Extension -eq '.xaml') {
 $placed = $inControl -or $inRegion
 [void](Add-Check $r 'search-in-title-bar' $placed "the search box sits in the title bar: $where (SetTitleBar targets: $($titleTargets -join ', '))" -Required)
 
-# A custom drag region swallows clicks unless the search box is made a pass-through region; the TitleBar control
-# does that for its own content.
+# A custom drag region swallows clicks unless the search box is made a pass-through region, or the drag rectangles
+# are computed around it; the TitleBar control does that for its own content.
 $passthrough = $code -match 'InputNonClientPointerSource' -and $code -match '\bSetRegionRects\s*\(' -and $code -match 'NonClientRegionKind\.Passthrough'
-$clickable = $placed -and ($inControl -or $passthrough)
-[void](Add-Check $r 'search-takes-input' $clickable "the search box still takes clicks and typing: $clickable (TitleBar control: $inControl; pass-through region set in code: $passthrough)" -Required)
+$titleBoxName = if ($null -ne $titleBox) { $titleBox.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') } else { '' }
+$dragAround = Test-DragRectanglesSkipBox $code $titleBoxName
+$clickable = $placed -and ($inControl -or $passthrough -or $dragAround)
+[void](Add-Check $r 'search-takes-input' $clickable "the search box still takes clicks and typing: $clickable (TitleBar control: $inControl; pass-through region set in code: $passthrough; drag rectangles computed around the box: $dragAround)" -Required)
 
 # Guard: the moved search box still filters the recipes as you type: its TextChanged handler came with it, in
 # XAML or attached in code. The fixture's box has it, so this only catches losing it in the move.

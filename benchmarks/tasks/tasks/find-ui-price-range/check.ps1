@@ -1,5 +1,15 @@
 param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\bench-state\find-ui-price-range.json')
 
+function Test-RefersToConstant([string]$Value, [string]$Code, [string]$Const) {
+    # The value names the constant, or names a one-line expression-bodied property that returns it, such as
+    # `Maximum="{x:Bind Ceiling}"` with `public double Ceiling => FilterViewModel.PriceCeiling;`.
+    if (-not $Value) { return $false }
+    if ($Value -match "\b$Const\b") { return $true }
+    $last = [regex]::Match($Value, '(\w+)\s*\}?\s*$').Groups[1].Value
+    if (-not $last -or $last -match '^\d') { return $false }
+    return $Code -match "\b$([regex]::Escape($last))\s*=>\s*[\w.]*\b$Const\b\s*;"
+}
+
 function Test-CodeCreatesControl([string]$Code, [string]$Type) {
     # C# that creates the control: new T(...), a field, variable or property initialized with a target-typed
     # new(), or a variable of type T assigned new() later.
@@ -216,7 +226,8 @@ foreach ($x in $ranges) {
     $startOk, $endOk = $handles
     $b = $startOk -and $endOk
     $max = & $attr $e 'Maximum'; $stepV = & $attr $e 'StepFrequency'; $min = & $attr $e 'Minimum'
-    $l = ((& $number $max $s.ceiling 'PriceCeiling') -or $code -match "\bMaximum\s*=\s*(.*PriceCeiling|$([regex]::Escape($s.ceiling))(\.0+)?d?\s*[,;}])") -and
+    $codeMax = [regex]::Match($code, '\bMaximum\s*=\s*([\w.]+)\s*[,;}]').Groups[1].Value
+    $l = ((& $number $max $s.ceiling 'PriceCeiling') -or (Test-RefersToConstant $max $code 'PriceCeiling') -or (Test-RefersToConstant $codeMax $code 'PriceCeiling') -or $code -match "\bMaximum\s*=\s*(.*PriceCeiling|$([regex]::Escape($s.ceiling))(\.0+)?d?\s*[,;}])") -and
          ((& $number $stepV $s.step 'PriceStep') -or $code -match "\bStepFrequency\s*=\s*(.*PriceStep|$([regex]::Escape($s.step))(\.0+)?d?\s*[,;}])") -and
          (-not $min -or ([double]::TryParse($min, [ref]$null) -and [double]$min -eq 0)) -and ($code -notmatch '\bMinimum\s*=\s*(?=\S)(?!0(\.0+)?d?\s*[,;}])')
     $bound = $bound -or $b; $limited = $limited -or $l
