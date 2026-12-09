@@ -226,7 +226,8 @@ function Get-MsixPackageParts {
         $man = $zip.GetEntry('AppxManifest.xml')
         $map = $zip.GetEntry('AppxBlockMap.xml')
         if (-not $man -or -not $map) { return }
-        $idNode = Select-ByLocalName (Get-XmlDocument ([System.Text.Encoding]::UTF8.GetString((Get-ZipEntryBytes $man)))) 'Identity' | Select-Object -First 1
+        # Real manifests start with a UTF-8 byte-order mark, which LoadXml rejects when left in a string.
+        $idNode = Select-ByLocalName (Get-XmlDocument ([System.Text.Encoding]::UTF8.GetString((Get-ZipEntryBytes $man)).TrimStart([char]0xFEFF))) 'Identity' | Select-Object -First 1
         if (-not $idNode) { return }
         $arch = $idNode.GetAttribute('ProcessorArchitecture'); if (-not $arch) { $arch = 'neutral' }
         $full = '{0}_{1}_{2}_{3}_{4}' -f $idNode.GetAttribute('Name'), $idNode.GetAttribute('Version'), $arch.ToLowerInvariant(), $idNode.GetAttribute('ResourceId'), (Get-PackagePublisherId $idNode.GetAttribute('Publisher'))
@@ -295,13 +296,16 @@ function Add-InstalledFromMsixCheck {
 
 function Find-PackageInFolder {
     # The newest package file directly in <Workspace>\<Folder> (not below it, not elsewhere), or $null.
-    param([Parameter(Mandatory)][string]$Workspace, [Parameter(Mandatory)][string]$Folder, [string[]]$Include = @('*.msix', '*.msixbundle', '*.appx'))
+    # -All returns every match there, newest first, so a caller can pick the one with the expected identity.
+    param([Parameter(Mandatory)][string]$Workspace, [Parameter(Mandatory)][string]$Folder, [string[]]$Include = @('*.msix', '*.msixbundle', '*.appx'), [switch]$All)
     if ([System.IO.Path]::IsPathRooted($Folder) -or ($Folder -split '[\\/]') -contains '..') { throw "Folder '$Folder' must be a relative path inside the workspace." }
     $dir = Join-Path $Workspace $Folder
-    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $null }
-    return Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue |
-        Where-Object { $n = $_.Name; @($Include | Where-Object { $n -like $_ }).Count } |
-        Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return $(if ($All) { @() } else { $null }) }
+    $found = @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue |
+            Where-Object { $n = $_.Name; @($Include | Where-Object { $n -like $_ }).Count } |
+            Sort-Object LastWriteTimeUtc -Descending)
+    if ($All) { return , $found }
+    return $found | Select-Object -First 1
 }
 
 function Find-WorkspaceFile {

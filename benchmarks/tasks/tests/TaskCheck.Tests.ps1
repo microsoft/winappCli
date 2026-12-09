@@ -230,7 +230,8 @@ Describe 'Installed package vs built MSIX' {
         }
         function New-FakeMsix([string]$Path, [string]$Arch = 'x64', [string]$BlockMap = '<BlockMap>a</BlockMap>') {
             New-Zip $Path @{
-                'AppxManifest.xml' = "<Package xmlns='http://schemas.microsoft.com/appx/manifest/foundation/windows10'><Identity Name='Contoso.Notes' Publisher='$script:Pub' Version='1.0.0.0' ProcessorArchitecture='$Arch'/></Package>"
+                # Real manifests start with a UTF-8 byte-order mark.
+                'AppxManifest.xml' = [byte[]]([byte[]](0xEF, 0xBB, 0xBF) + [System.Text.Encoding]::UTF8.GetBytes("<?xml version='1.0' encoding='utf-8'?><Package xmlns='http://schemas.microsoft.com/appx/manifest/foundation/windows10'><Identity Name='Contoso.Notes' Publisher='$script:Pub' Version='1.0.0.0' ProcessorArchitecture='$Arch'/></Package>"))
                 'AppxBlockMap.xml' = $BlockMap
             }
         }
@@ -289,6 +290,10 @@ Describe 'Installed package vs built MSIX' {
         Set-Content "$ws\out\Newer.msix" 'x'
         (Find-PackageInFolder -Workspace $ws -Folder 'dist').Name | Should -Be 'App.msix'
         Find-PackageInFolder -Workspace $ws -Folder 'missing' | Should -BeNullOrEmpty
+        Set-Content "$ws\dist\Other.msix" 'x'
+        (Find-PackageInFolder -Workspace $ws -Folder 'dist').Name | Should -Be 'Other.msix'
+        @(Find-PackageInFolder -Workspace $ws -Folder 'dist' -All).Name | Should -Be @('Other.msix', 'App.msix')
+        @(Find-PackageInFolder -Workspace $ws -Folder 'missing' -All).Count | Should -Be 0
         { Find-PackageInFolder -Workspace $ws -Folder '..\other' } | Should -Throw '*relative path inside the workspace*'
         { Find-PackageInFolder -Workspace $ws -Folder 'C:\dist' } | Should -Throw '*relative path inside the workspace*'
     }
