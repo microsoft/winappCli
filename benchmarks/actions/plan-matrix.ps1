@@ -60,12 +60,15 @@ else {
     if ($installer) { throw "$($installer -join ', ') $(($installer.Count -eq 1) ? 'needs' : 'need') the installer check, which needs Windows Sandbox. Run $(($installer.Count -eq 1) ? 'it' : 'them') on the boxes." }
 }
 
+$cellNo = 0
 $entries = foreach ($s in $Scenario) { foreach ($m in $Model) { foreach ($st in $Setup) {
             # Dev runs never run skills on a held-out app, so nobody can tune the skills to it.
             if ($heldOut -and $s -in @($heldOut.scenarios) -and $st -in @($heldOut.devRunsSkipSetups)) { continue }
+            $cellNo++
             foreach ($t in 1..$Trials) {
-                $cell = ("$s-$m-$st" -replace '[^a-z0-9-]', '-').ToLowerInvariant()
-                [ordered]@{ scenario = $s; model = $m; setup = $st; trial = $t; label = "actions-$RunKey-$cell"; name = "$s $m $st #$t" }
+                # A short label: run.ps1's folder is runs\dev-<label>, and a long one pushes an app's packaged layout
+                # past Windows' 260-character path limit. name keeps the scenario, model and setup for display.
+                [ordered]@{ scenario = $s; model = $m; setup = $st; trial = $t; label = "actions-$RunKey-$cellNo"; name = "$s $m $st #$t" }
             } } } }
 $entries = @($entries)
 if (-not $entries.Count) { throw 'The inputs select no trials.' }
