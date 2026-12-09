@@ -284,10 +284,23 @@ Describe 'Compare-RunnerProfile' {
         (Compare-RunnerProfile -Profile $p -Machine (New-Machine @{ osBuild = '26300.9974' })).matches | Should -BeTrue
         (Compare-RunnerProfile -Profile $p -Machine (New-Machine)).mismatches | Should -Be @('This box runs Windows build 26100.2605; release runs need 26300.9974 (every box must be on the same build).')
     }
-    It 'names the pinned .NET desktop runtimes the benchmark''s .NET lacks' {
-        Get-DotnetRuntimeMismatch -Have @('10.0.15', '8.0.34', '9.0.23') -Pins @('8.0.34', '9.0.23', '10.0.15') | Should -BeNullOrEmpty
-        Get-DotnetRuntimeMismatch -Have @('10.0.15') -Pins @('8.0.34', '9.0.23', '10.0.15') |
-            Should -Be "The benchmark's .NET is missing the .NET desktop runtime 8.0.34, 9.0.23 that runner-profile.json pins (it has 10.0.15). Rerun setup-runner.ps1."
+    It 'counts a pinned runtime only when both its base and desktop runtimes are there' {
+        $pins = @('8.0.34', '9.0.23', '10.0.15')
+        Get-DotnetRuntimeMismatch -Desktop $pins -Core $pins -Pins $pins -Root 'C:\winapp-bench\dotnet' | Should -BeNullOrEmpty
+        Get-DotnetRuntimeMismatch -Desktop $pins -Core @('10.0.15') -Pins $pins -Root 'C:\winapp-bench\dotnet' |
+            Should -Be 'Microsoft.NETCore.App 8.0.34, Microsoft.NETCore.App 9.0.23 are missing from C:\winapp-bench\dotnet, which runner-profile.json pins.dotnetRuntimes requires. Rerun setup-runner.ps1.'
+        Get-DotnetRuntimeMismatch -Desktop @('8.0.34') -Core @('8.0.34', '9.0.23') -Pins @('8.0.34', '9.0.23') -Root 'C:\winapp-bench\dotnet' |
+            Should -Match '^Microsoft\.WindowsDesktop\.App 9\.0\.23 is missing from C:\\winapp-bench\\dotnet'
+    }
+    It 'reads base and desktop runtime versions from dotnet --list-runtimes' {
+        $r = ConvertFrom-DotnetRuntimeList @(
+            'Microsoft.AspNetCore.App 10.0.15 [C:\winapp-bench\dotnet\shared\Microsoft.AspNetCore.App]'
+            'Microsoft.NETCore.App 10.0.15 [C:\winapp-bench\dotnet\shared\Microsoft.NETCore.App]'
+            'Microsoft.WindowsDesktop.App 8.0.34 [C:\winapp-bench\dotnet\shared\Microsoft.WindowsDesktop.App]'
+            'Microsoft.WindowsDesktop.App 10.0.15 [C:\winapp-bench\dotnet\shared\Microsoft.WindowsDesktop.App]')
+        $r.core | Should -Be @('10.0.15')
+        $r.desktop | Should -Be @('8.0.34', '10.0.15')
+        (ConvertFrom-DotnetRuntimeList $null).core | Should -BeNullOrEmpty
     }
     It 'refuses a box whose Hyper-V state differs from the recorded baseline' {
         $p = $RunnerProfile | ConvertTo-Json -Depth 5 | ConvertFrom-Json

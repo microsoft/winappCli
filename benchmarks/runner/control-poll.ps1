@@ -139,7 +139,7 @@ function Get-BoxDiagnostics {
             # The benchmark's own .NET (SDKs and Windows desktop runtimes), from this box's state folder.
             Import-Module (Join-Path $PSScriptRoot 'lib\DevBox.psm1') -Function Get-BenchDotnet -Force
             $b = Get-BenchDotnet -StateDir $BenchHome
-            [ordered]@{ root = $b.root; sdks = @($b.sdks); runtimes = @($b.runtimes) } }
+            [ordered]@{ root = $b.root; sdks = @($b.sdks); runtimes = @($b.runtimes); coreRuntimes = @($b.coreRuntimes) } }
         winappProducts = & $try { @(Get-ChildItem (Join-Path $BenchHome 'product') -Directory -ErrorAction Stop | ForEach-Object { $exe = Join-Path $_.FullName 'winapp.exe'; [ordered]@{ folder = $_.Name; winappExe = Test-Path $exe; version = (Test-Path $exe) ? (Get-Item $exe).VersionInfo.ProductVersion : $null } }) }
         session = & $try { [ordered]@{
             thisSessionId = (Get-Process -Id $PID).SessionId

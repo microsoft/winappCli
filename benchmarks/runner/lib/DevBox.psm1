@@ -650,28 +650,43 @@ function Get-BenchDotnet {
     <#
       The benchmark's own .NET install (default C:\winapp-bench\dotnet): only the SDKs runner-profile.json pins, so
       agents' `dotnet new` and builds use the same SDK on every box no matter what the image ships (some boxes have
-      only 9.x and 11.x). Returns { root, exe, sdks[], runtimes[] } (runtimes: Microsoft.WindowsDesktop.App versions);
-      both are empty when it isn't installed.
+      only 9.x and 11.x). Returns { root, exe, sdks[], runtimes[], coreRuntimes[] }: runtimes are the
+      Microsoft.WindowsDesktop.App versions and coreRuntimes the Microsoft.NETCore.App versions. All are empty when it
+      isn't installed.
     #>
     param([string]$StateDir = $script:DefaultStateDir)
     $root = Join-Path $StateDir 'dotnet'; $exe = Join-Path $root 'dotnet.exe'
-    $sdks = @(); $runtimes = @()
+    $sdks = @(); $list = $null
     if (Test-Path -LiteralPath $exe) {
         $env:DOTNET_MULTILEVEL_LOOKUP = '0'
         $sdks = @(& $exe --list-sdks 2>$null | ForEach-Object { if ($_ -match '^(\d+\.\d+\.\d+\S*)') { $Matches[1] } })
-        $runtimes = @(& $exe --list-runtimes 2>$null | ForEach-Object { if ($_ -match '^Microsoft\.WindowsDesktop\.App (\d+\.\d+\.\d+\S*)') { $Matches[1] } })
+        $list = @(& $exe --list-runtimes 2>$null)
     }
-    return [pscustomobject]@{ root = $root; exe = $exe; sdks = $sdks; runtimes = $runtimes }
+    $r = ConvertFrom-DotnetRuntimeList $list
+    return [pscustomobject]@{ root = $root; exe = $exe; sdks = $sdks; runtimes = $r.desktop; coreRuntimes = $r.core }
+}
+
+function ConvertFrom-DotnetRuntimeList {
+    # The Microsoft.WindowsDesktop.App and Microsoft.NETCore.App versions in `dotnet --list-runtimes` output.
+    param([string[]]$Lines)
+    $pick = { param($name) @($Lines | ForEach-Object { if ("$_" -match "^$([regex]::Escape($name)) (\d+\.\d+\.\d+\S*)") { $Matches[1] } }) }
+    [pscustomobject]@{ desktop = & $pick 'Microsoft.WindowsDesktop.App'; core = & $pick 'Microsoft.NETCore.App' }
 }
 
 function Get-DotnetRuntimeMismatch {
-    # A sentence naming the pinned Windows desktop runtimes the benchmark's .NET lacks, or $null when it has them all.
-    param([string[]]$Have, [string[]]$Pins)
-    $missing = @($Pins | Where-Object { $_ -and $_ -notin @($Have) })
+    <#
+      A sentence naming each pinned runtime the benchmark's .NET lacks, or $null when it has them all. A pin counts as
+      present only when both its Microsoft.NETCore.App (the base runtime) and its Microsoft.WindowsDesktop.App are there:
+      a WinUI or WPF app built for that version needs both.
+    #>
+    param([string[]]$Desktop, [string[]]$Core, [string[]]$Pins, [string]$Root = 'the benchmark''s .NET')
+    $missing = @(foreach ($v in @($Pins | Where-Object { $_ })) {
+            if ($v -notin @($Core)) { "Microsoft.NETCore.App $v" }
+            if ($v -notin @($Desktop)) { "Microsoft.WindowsDesktop.App $v" }
+        })
     if (-not $missing) { return $null }
-    "The benchmark's .NET is missing the .NET desktop runtime $($missing -join ', ') that runner-profile.json pins (it has $(if (@($Have).Count) { @($Have) -join ', ' } else { 'none' })). Rerun setup-runner.ps1."
+    "$($missing -join ', ') $(($missing.Count -eq 1) ? 'is' : 'are') missing from $Root, which runner-profile.json pins.dotnetRuntimes requires. Rerun setup-runner.ps1."
 }
-
 function Use-BenchDotnet {
     # Puts the benchmark's .NET first for this process and every child: the CLI build, trial agents, MSBuild's SDK resolver.
     param([Parameter(Mandatory)][string]$Root)
@@ -683,4 +698,4 @@ function Use-BenchDotnet {
 }
 Export-ModuleMember -Function Get-RunnerProfile, Get-DevBoxIdentity, Get-DevBoxActions, Invoke-DevBoxKeep, Test-RunFitsSchedule,
     Test-AzSignedIn, Save-DevBoxIdentityCache, Get-CachedDevBoxIdentity, Get-MachineDetails, Compare-RunnerProfile, Get-ActiveRun,
-    ConvertTo-UtcDate, Format-Utc, Get-Prop, Get-ManagedPolicyLimits, Find-DevCenterEndpoint, Get-ImdsCompute, Test-SdkSatisfiesGlobalJson, Get-BenchDotnet, Get-DotnetRuntimeMismatch, Use-BenchDotnet
+    ConvertTo-UtcDate, Format-Utc, Get-Prop, Get-ManagedPolicyLimits, Find-DevCenterEndpoint, Get-ImdsCompute, Test-SdkSatisfiesGlobalJson, Get-BenchDotnet, ConvertFrom-DotnetRuntimeList, Get-DotnetRuntimeMismatch, Use-BenchDotnet
