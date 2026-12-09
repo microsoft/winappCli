@@ -24,6 +24,16 @@
       "expect": { "builds": "pass", "launches": "fail" }
     },
     {
+      "id": "launches-net8-framework-dependent",
+      "scenario": "validation-fieldnotes",
+      "why": "A framework-dependent .NET 8 build of the good app. It launches only if the benchmark's .NET has the .NET 8 base and desktop runtimes.",
+      "edits": [
+        { "file": "FieldNotes.csproj", "find": "<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>", "replace": "<TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>" },
+        { "file": "FieldNotes.csproj", "find": "<SelfContained>true</SelfContained>", "replace": "<SelfContained>false</SelfContained>" }
+      ],
+      "expect": { "builds": "pass", "launches": "pass" }
+    },
+    {
       "id": "q0-unnamed-controls",
       "scenario": "validation-fieldnotes",
       "why": "An icon-only Reload button and a text box with only placeholder text: a screen reader announces them as 'button' and 'edit'.",
