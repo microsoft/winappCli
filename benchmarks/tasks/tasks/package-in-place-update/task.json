@@ -61,7 +61,7 @@
       "cliTemplatePasses": 6,
       "cliTemplateTrials": 9,
       "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
-      "note": "The strict installed-is-found-package check was added on Dec 9, after wave 1 calibration."
+      "note": "The strict installed-is-found-package check was added on Dec 9, after wave 1 calibration. Dec 9: regraded for the case-sensitive name check (manifest-localized-name) and the BOM-aware manifest read (package-in-place-update); no change to any calibration result."
     }
   }
 }
