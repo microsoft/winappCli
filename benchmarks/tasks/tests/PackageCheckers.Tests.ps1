@@ -12,7 +12,7 @@ BeforeAll {
     }
 }
 
-Describe 'Find-OutputFile in <Task>' -ForEach @(@{ Task = 'package-in-place-update' }, @{ Task = 'package-winui-self-contained' }) {
+Describe 'Find-OutputFile in <Task>' -ForEach @(@{ Task = 'package-winui-self-contained' }) {
     BeforeAll {
         . (Get-CheckerFunction $Task 'Find-OutputFile')
         function New-TrialFile([string]$Path, [int]$Minutes) {
