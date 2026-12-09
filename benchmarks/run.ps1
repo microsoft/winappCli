@@ -507,7 +507,7 @@ foreach ($row in $mine) {
         } elseif ($config.tracks.($row.track).runner -eq 'apps') {
             Invoke-AppsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -Release $releaseName -Commit $commit -JudgeModel $judge -WinappDir $winappDir
         } else {
-            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs
+            Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName
         }
         $desk = Stop-DesktopSampler -Job $sampler -OutPath (Join-Path $attemptDir 'desktop-samples.json')
         if ($desk.lockedSamples) { Add-Intervention "Row $($row.row): the Windows lock screen showed in $($desk.lockedSamples) of $($desk.samples) samples during the trial (longest idle $($desk.maxIdleSeconds) s)." }

@@ -239,6 +239,11 @@ function ConvertTo-TrialV2 {
     $v2.improvements = $t['improvements']
     $v2.checks = $checks
     foreach ($k in 'requirementsNotRun', 'launchLevel', 'app', 'scoringVersion', 'skills', 'winappCommands') { if ($t.Contains($k)) { $v2[$k] = $t[$k] } }
+    if ($t['environment'] -is [System.Collections.IDictionary]) {
+        # The Sandbox guest's Windows build that a task trial ran in, recorded by the tasks harness.
+        $e = [ordered]@{}; foreach ($k in 'sandboxOsBuild', 'sandboxOsVersion') { if ($t['environment'].Contains($k)) { $e[$k] = $t['environment'][$k] } }
+        if ($e.Count) { $v2.environment = $e }
+    }
     if ($t.Contains('judge')) {
         $j = [ordered]@{ model = $t['judge'].model }
         if ($JudgePromptHash) { $j.promptHash = $JudgePromptHash }
