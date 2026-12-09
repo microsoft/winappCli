@@ -1,9 +1,72 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
 # Host-safe tests for the WinUI scenario helpers: they never start a WinUI app.
 
+BeforeDiscovery {
+    # Real input must never run on a developer's desktop: every test that reaches an input method is skipped
+    # here, and again at run time, when this machine would allow it.
+    $script:inputAllowedHere = ($env:USERNAME -ieq 'WDAGUtilityAccount') -or ($env:WINAPP_BENCH_REAL_INPUT -ceq '1')
+}
+
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..\lib\TaskCheck.psm1') -Force
     Import-Module (Join-Path $PSScriptRoot '..\lib\WinUICheck.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot '..\lib\TaskBench.psm1') -Force
+    $script:Refusal = 'real input is only allowed in a benchmark run (inside the benchmark Sandbox, or with WINAPP_BENCH_REAL_INPUT=1 set by a box run)'
+}
+
+Describe 'Real input guard' {
+    It 'allows real input only in the Sandbox account or with WINAPP_BENCH_REAL_INPUT=1' {
+        Test-RealInputAllowed -UserName 'WDAGUtilityAccount' -EnvValue '' | Should -BeTrue
+        Test-RealInputAllowed -UserName 'wdagutilityaccount' -EnvValue '' | Should -BeTrue
+        Test-RealInputAllowed -UserName 'jaylynbarbee' -EnvValue '' | Should -BeFalse
+        Test-RealInputAllowed -UserName 'jaylynbarbee' -EnvValue '1' | Should -BeTrue
+        foreach ($v in '0', 'true', '') { Test-RealInputAllowed -UserName 'jaylynbarbee' -EnvValue $v | Should -BeFalse }
+    }
+    Context 'on this machine, where real input is not allowed' -Skip:$script:inputAllowedHere {
+        BeforeEach { if (Test-RealInputAllowed) { throw 'Refusing to run: real input is allowed on this machine.' } }
+        It 'Assert-RealInputAllowed refuses' {
+            { Assert-RealInputAllowed } | Should -Throw -ExpectedMessage $script:Refusal
+        }
+        It 'every wrapper refuses before sending input' {
+            { Set-RealCursorPosition -X 0 -Y 0 } | Should -Throw -ExpectedMessage $script:Refusal
+            { Invoke-RealMouseClick -X 0 -Y 0 } | Should -Throw -ExpectedMessage $script:Refusal
+            { Invoke-RealMouseClick -X 0 -Y 0 -Double } | Should -Throw -ExpectedMessage $script:Refusal
+            { Invoke-RealDrag -FromX 0 -FromY 0 -ToX 1 -ToY 1 } | Should -Throw -ExpectedMessage $script:Refusal
+            { Send-RealKeyPress -VirtualKey 0x41 } | Should -Throw -ExpectedMessage $script:Refusal
+            # The guard runs before any UI Automation lookup, so a placeholder element is enough.
+            { Invoke-RealClick -Element ([pscustomobject]@{ Element = $null }) } | Should -Throw -ExpectedMessage $script:Refusal
+        }
+        It 'the input class refuses when called directly' {
+            Initialize-RealInput
+            $err = $null
+            try { [BenchRealInput]::Click(0, 0) } catch { $err = $_.Exception }
+            $err | Should -Not -BeNullOrEmpty
+            $inner = if ($err.InnerException) { $err.InnerException } else { $err }
+            $inner | Should -BeOfType [System.InvalidOperationException]
+            $inner.Message | Should -Be $script:Refusal
+        }
+    }
+    It 'every function that uses BenchRealInput asserts the guard first' {
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\lib\WinUICheck.psm1'), [ref]$null, [ref]$null)
+        $users = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | Where-Object {
+                $_.Body.FindAll({ param($n) $n -is [System.Management.Automation.Language.TypeExpressionAst] -and $n.TypeName.Name -eq 'BenchRealInput' }, $true).Count
+            })
+        $users.Name | Should -Contain 'Invoke-RealClick'
+        foreach ($f in $users) {
+            $first = $f.Body.EndBlock.Statements[0]
+            $cmd = $first.Find({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)
+            "$($f.Name): $($cmd.GetCommandName())" | Should -Be "$($f.Name): Assert-RealInputAllowed"
+        }
+    }
+    It 'lint warns about a task script that declares its own input' {
+        $dir = Join-Path $TestDrive 'raw-input-task'
+        New-Item -ItemType Directory $dir | Out-Null
+        Set-Content "$dir\check.ps1" '[DllImport("user32.dll")] static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);'
+        Set-Content "$dir\solve.ps1" 'Invoke-RealMouseClick -X 1 -Y 1'
+        $w = @(Get-RawInputWarnings -Task ([pscustomobject]@{ Path = $dir }))
+        $w | Should -HaveCount 1
+        $w[0] | Should -Match '^WARN check\.ps1 declares real input \(mouse_event\)'
+    }
 }
 
 Describe 'ConvertTo-PatternName' {

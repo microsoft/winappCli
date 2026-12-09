@@ -1,9 +1,11 @@
 Set-StrictMode -Version Latest
 $script:LastUiaHit = $null
 
-# Helpers for WinUI scenarios: build an app in the workspace, start it, and read or drive its UI through
-# UI Automation patterns (no synthetic mouse or keyboard input, which the minimized Sandbox client can't
-# deliver reliably). Checkers and setup scripts import it next to TaskCheck.psm1:
+# Helpers for WinUI scenarios: build an app in the workspace, start it, and read or drive its UI, mostly
+# through UI Automation patterns. Real mouse and keyboard input (Invoke-RealClick, Invoke-RealMouseClick,
+# Invoke-RealDrag, Send-RealKeyPress, Set-RealCursorPosition) exists for checks that need it, and refuses to
+# run outside the benchmark Sandbox or a box run (Test-RealInputAllowed); checkers must not declare their own
+# input P/Invoke. Checkers and setup scripts import it next to TaskCheck.psm1:
 #   Import-Module (Join-Path (Split-Path (Get-Module TaskCheck).Path) 'WinUICheck.psm1') -Force
 
 #region Build and launch
@@ -300,6 +302,104 @@ function Test-UiaHit {
 
 function Get-LastUiaHit { return $script:LastUiaHit }
 
+#region Real input (benchmark Sandbox or box runs only)
+
+$script:RealInputRefusal = 'real input is only allowed in a benchmark run (inside the benchmark Sandbox, or with WINAPP_BENCH_REAL_INPUT=1 set by a box run)'
+
+function Test-RealInputAllowed {
+    # Real mouse and keyboard input reaches whatever desktop it runs on, so it is allowed only inside the
+    # benchmark Sandbox (user WDAGUtilityAccount) or when a box run sets WINAPP_BENCH_REAL_INPUT=1.
+    param([string]$UserName = $env:USERNAME, [string]$EnvValue = $env:WINAPP_BENCH_REAL_INPUT)
+    return ($UserName -ieq 'WDAGUtilityAccount') -or ($EnvValue -ceq '1')
+}
+
+function Assert-RealInputAllowed {
+    if (-not (Test-RealInputAllowed)) { throw $script:RealInputRefusal }
+}
+
+function Initialize-RealInput {
+    # The only real-input code in the benchmark. Each method repeats the guard, so calling the class
+    # directly can't send input on a developer's desktop.
+    if ('BenchRealInput' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public static class BenchRealInput {
+    const string Refusal = "real input is only allowed in a benchmark run (inside the benchmark Sandbox, or with WINAPP_BENCH_REAL_INPUT=1 set by a box run)";
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    const uint MOVE = 0x0001, LEFTDOWN = 0x0002, LEFTUP = 0x0004, VIRTUALDESK = 0x4000, ABSOLUTE = 0x8000, KEYUP = 0x0002;
+    static void Guard() {
+        bool wdag = string.Equals(Environment.UserName, "WDAGUtilityAccount", StringComparison.OrdinalIgnoreCase);
+        bool box = Environment.GetEnvironmentVariable("WINAPP_BENCH_REAL_INPUT") == "1";
+        if (!wdag && !box) throw new InvalidOperationException(Refusal);
+    }
+    public static void MoveTo(int x, int y) {
+        Guard();
+        // Absolute coordinates are 0..65535 across the virtual screen (all monitors).
+        int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = Math.Max(1, GetSystemMetrics(78) - 1), vh = Math.Max(1, GetSystemMetrics(79) - 1);
+        uint ax = (uint)Math.Round((x - vx) * 65535.0 / vw), ay = (uint)Math.Round((y - vy) * 65535.0 / vh);
+        mouse_event(MOVE | ABSOLUTE | VIRTUALDESK, ax, ay, 0, UIntPtr.Zero);
+    }
+    public static void SetCursor(int x, int y) { Guard(); SetCursorPos(x, y); }
+    public static void Down() { Guard(); mouse_event(LEFTDOWN, 0, 0, 0, UIntPtr.Zero); }
+    public static void Up() { Guard(); mouse_event(LEFTUP, 0, 0, 0, UIntPtr.Zero); }
+    public static void Click(int x, int y) {
+        Guard();
+        SetCursor(x, y); Thread.Sleep(50); Down(); Thread.Sleep(50); Up();
+    }
+    public static void DoubleClick(int x, int y) {
+        Guard();
+        Click(x, y); Thread.Sleep(80); Down(); Thread.Sleep(50); Up();
+    }
+    public static void Drag(int x0, int y0, int x1, int y1, int steps) {
+        Guard();
+        if (steps < 1) steps = 1;
+        MoveTo(x0, y0); Thread.Sleep(50); Down(); Thread.Sleep(80);
+        for (int i = 1; i <= steps; i++) { MoveTo(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); Thread.Sleep(15); }
+        Thread.Sleep(80); Up();
+    }
+    public static void KeyPress(int vk) {
+        Guard();
+        keybd_event((byte)vk, 0, 0, UIntPtr.Zero); Thread.Sleep(30); keybd_event((byte)vk, 0, KEYUP, UIntPtr.Zero);
+    }
+}
+'@
+}
+
+function Set-RealCursorPosition {
+    param([Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y)
+    Assert-RealInputAllowed
+    Initialize-RealInput
+    [BenchRealInput]::SetCursor($X, $Y)
+}
+
+function Invoke-RealMouseClick {
+    param([Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y, [switch]$Double)
+    Assert-RealInputAllowed
+    Initialize-RealInput
+    if ($Double) { [BenchRealInput]::DoubleClick($X, $Y) } else { [BenchRealInput]::Click($X, $Y) }
+}
+
+function Invoke-RealDrag {
+    param([Parameter(Mandatory)][int]$FromX, [Parameter(Mandatory)][int]$FromY, [Parameter(Mandatory)][int]$ToX, [Parameter(Mandatory)][int]$ToY, [int]$Steps = 20)
+    Assert-RealInputAllowed
+    Initialize-RealInput
+    [BenchRealInput]::Drag($FromX, $FromY, $ToX, $ToY, $Steps)
+}
+
+function Send-RealKeyPress {
+    param([Parameter(Mandatory)][int]$VirtualKey)
+    Assert-RealInputAllowed
+    Initialize-RealInput
+    [BenchRealInput]::KeyPress($VirtualKey)
+}
+
+#endregion
+
 function Invoke-RealClick {
     <#
       Clicks the center of an element with real mouse input, the way a user does: the click reaches whatever is on
@@ -308,32 +408,17 @@ function Invoke-RealClick {
       are delivered at all (click a control nothing covers) before it reads a missed click as the app's fault.
     #>
     param([Parameter(Mandatory)]$Element)
+    Assert-RealInputAllowed
     Initialize-Uia
+    Initialize-RealInput
     $e = if ($Element -is [System.Windows.Automation.AutomationElement]) { $Element } else { $Element.Element }
-    if (-not ('BenchMouse' -as [type])) {
-        Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class BenchMouse {
-    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
-    public static void Click(int x, int y) {
-        SetCursorPos(x, y);
-        System.Threading.Thread.Sleep(50);
-        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
-        System.Threading.Thread.Sleep(50);
-        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
-    }
-}
-'@
-    }
     $top = Get-UiaTopWindowHandle -Element $e
     $raised = Set-WindowAbove -Hwnd $top
     try {
         if ($raised) { Start-Sleep -Milliseconds 300 }
         $r = $e.Current.BoundingRectangle
         if ($r.IsEmpty -or $r.Width -lt 1 -or $r.Height -lt 1) { return $false }
-        [BenchMouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+        [BenchRealInput]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
         Start-Sleep -Milliseconds 300
         return $true
     }

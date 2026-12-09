@@ -66,6 +66,19 @@ function Get-TaskDefinitions {
     return @($tasks)
 }
 
+function Get-RawInputWarnings {
+    # Task scripts that declare their own real-input P/Invoke instead of using WinUICheck's guarded helpers,
+    # which refuse to send input outside the benchmark Sandbox or a box run.
+    param([Parameter(Mandatory)]$Task)
+    $warn = foreach ($n in 'check.ps1', 'setup.ps1', 'solve.ps1', 'break.ps1') {
+        $f = Join-Path $Task.Path $n
+        if (-not (Test-Path -LiteralPath $f)) { continue }
+        $hits = @([regex]::Matches((Get-Content -Raw -LiteralPath $f), '\b(SendInput|mouse_event|keybd_event|SetCursorPos)\b') | ForEach-Object Value | Select-Object -Unique)
+        if ($hits) { "WARN $n declares real input ($($hits -join ', ')); use the WinUICheck real-input helpers" }
+    }
+    return @($warn)
+}
+
 function Get-CheckerHash {
     <#
       What a checker review covers: the prompt, the stated checks, and every script that sets up, solves, breaks
@@ -758,6 +771,6 @@ public static extern void CredFree(System.IntPtr buffer);
     finally { [WinappBench.Cred]::CredFree($ptr) }
 }
 
-Export-ModuleMember -Function Get-CheckerHash, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
+Export-ModuleMember -Function Get-CheckerHash, Get-RawInputWarnings, Get-ScenarioReviewStatus, Get-HostArchitecture, Resolve-HarnessCopilot, Get-CopilotSignIn, Get-CopilotSignInDiagnosis, Get-CredentialTargets, Read-GenericCredential, Get-ConfigurationNames, Get-ConfigurationSpec, Get-TaskDefinitions, New-SandboxConfiguration, Read-ToolActivity,
 Get-UnsafeActions, Remove-SecretFromFiles, ConvertTo-TrialResult, Get-StatusScore, Get-RunGroupRow, Select-EffectiveRuns, Get-SkillActivation, Get-SkillActivationVerdict, Write-TaskSummary, Format-Rate, Get-AdminApprovalLine, Get-WinappCliNote, Get-TaskPrompt, Test-StoppedForAdmin, Test-AskedForApproval,
 Get-RunInput, Get-PromptAnswerTerms, Get-SanityCheckTasks
