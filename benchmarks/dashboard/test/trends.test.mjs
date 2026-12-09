@@ -97,7 +97,7 @@ test('trendExcludeChecks leaves those checks out of every quality point in the s
   const dropped = trendSeries([a, b], 'apps', [{ ...RUN3, trendExcludeChecks: ['Q1'] }]);
   assert.equal(kept.points[1].arms.barebones.all.qualityRate, 0.5);
   assert.equal(dropped.points[1].arms.barebones.all.qualityRate, 0);
-  assert.equal(dropped.points[1].scenarios.calc.qualityRate, 0);
+  assert.equal(dropped.points[1].scenarios.calc['claude-sonnet-5.5'].qualityRate, 0);
   assert.equal(dropped.points[0].arms.barebones.all.qualityRate, 0.5, 'the earlier run has no q1, so it is unchanged');
   assert.deepEqual(dropped.qualityExcludedChecks, ['q1']);
   assert.deepEqual(kept.qualityExcludedChecks, []);

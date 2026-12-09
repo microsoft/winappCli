@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { loadData } from '../lib/load.mjs';
+import { loadData, normalizeTrial } from '../lib/load.mjs';
 import { aggregateRelease } from '../lib/aggregate.mjs';
+import { runHealth } from '../lib/health.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const build = join(here, '..', 'build.mjs');
@@ -57,7 +58,7 @@ test('a dev run folder is found by its plan.json, not its name; noise copies loa
   try {
     const shard = join(root, 'runs', 'dev-x', 'shard-1');
     mkdirSync(join(shard, 'trials', 'app-builds'), { recursive: true });
-    writeFileSync(join(shard, 'plan.json'), JSON.stringify({ release: 'dev', mode: 'dev', rows: [] }));
+    writeFileSync(join(shard, 'plan.json'), JSON.stringify({ release: 'dev', mode: 'dev', rows: [{ track: 'app-builds', scenario: 'calc', setup: 'cli-plus-skills', model: 'claude-sonnet-5.5', trial: 1, copy: 1 }] }));
     writeFileSync(join(shard, 'trials', 'app-builds', 'calc__cli-plus-skills__claude-sonnet-5.5__1.json'), JSON.stringify(v2()));
     writeFileSync(join(shard, 'trials', 'app-builds', 'calc__cli-plus-skills__claude-sonnet-5.5__1__copy2.json'),
       JSON.stringify(v2({ copy: 2, noise: 'same-box', outcome: 'harness-error', passed: false, error: 'Desktop locked' })));
@@ -74,7 +75,21 @@ test('a dev run folder is found by its plan.json, not its name; noise copies loa
     const r = aggregateRelease('dev', list);
     assert.equal(r.trialCount, 1);
     assert.equal(r.benchmarks.apps.headline['cli-plus-skills'].all.total, 1);
+
+    // Health still counts the failed noise copy, so it is never hidden.
+    const h = runHealth(list, loadData([root]).runs.get('dev')).tracks.apps;
+    assert.deepEqual([h.measured, h.noiseCopies, h.noiseCopiesNotValid, h.planned, h.missing], [1, 1, 1, 1, 0]);
+    assert.equal(h.verdict.level, 'care');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('health: a release that ran another winapp is not reliable; a matching complete one is', () => {
+  const rel = (version) => [v2({ release: 'v0.9.0', mode: 'release', fingerprint: { winappVersion: version, plugins: {} } })].map(normalizeTrial);
+  const bad = runHealth(rel('0.8.3'), []).tracks.apps;
+  assert.equal(bad.freshness.state, 'mismatch');
+  assert.match(bad.verdict.text, /^Not reliable: Trials ran winapp 0\.8\.3, not 0\.9\.0/);
+  const good = runHealth(rel('0.9.0+abc'), []).tracks.apps;
+  assert.equal(good.verdict.level, 'good');
 });

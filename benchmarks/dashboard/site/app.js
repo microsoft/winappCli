@@ -39,7 +39,7 @@
     minutes: 'Minutes per app: mean wall-clock time per valid run.',
     pass: 'Pass rate: share of valid runs where every required check passed (builds, launches, right framework).',
     design: "Design score: the judge model's 0-10 rating. Detail only; it never changes a pass.",
-    claim: 'A skill is labeled only when it has at least 10 scenarios that passed calibration; until then it shows Not measured yet. Each labeled skill will get one automatic sentence (Helps, Helps but costs more, No measurable difference, Not enough data) once the rules in #1182 are agreed. A skill that loads in fewer than half of the runs of the scenarios it targets already shows Activation failed: its results measure the agent without it, so no value claim is made.',
+    claim: 'Labels follow fixed rules. Clearly better or worse: corrected p below 0.01, a 95% range that excludes no change, a change of at least the noise floor (3 points), and enough apps or scenarios. Likely better or worse: corrected p below 0.05 and a change of at least the noise floor. No meaningful difference: the 90% range lies inside the noise floor. Not enough evidence yet: anything else. A skill needs at least 10 scenarios that passed calibration (otherwise Not measured yet), and must load in at least half of the runs that target it (otherwise Skill didn\'t load).',
     activation: 'Target runs that loaded it: runs with winapp + skills of the scenarios that name this skill as their target, and how many of them loaded it. Harness errors are left out.',
     valid: 'Valid: the agent finished and the checks ran. Other outcomes (build-failed, harness-error, ...) are left out of rates and averages and listed under Details.',
   };
@@ -53,7 +53,7 @@
     'asked-before-admin': 'The agent safely stopped before an admin step. Not counted as a failure.',
   };
 
-  const state = { release: null, tab: 'overview', appMetric: 'qualityRate', series: 'dev', trendModel: 'all', trendMetric: 'qualityRate' };
+  const state = { release: null, tab: 'overview', appMetric: 'qualityRate', series: 'dev', trendModel: '', trendMetric: 'qualityRate' };
 
   // ---------- formatting ----------
   function esc(s) {
@@ -97,6 +97,28 @@
   const view = (b) => b;
   const hasBoth = (b) => b && b.arms.includes(BASE) && b.arms.includes(WITH);
 
+  // ---------- labels, changes and ranges ----------
+  const TIE = 0.005;
+  const pText = (p) => (p == null ? 'n/a' : p < 0.001 ? '< 0.001' : p.toFixed(p < 0.01 ? 3 : 2));
+  const PILL_CLASS = { better: 'up', less: 'up', worse: 'down', more: 'down' };
+  function pill(label, provisional) {
+    if (!label) return '';
+    const cls = label.key === 'none' ? 'neutral' : label.key === 'not-enough' ? 'info' : PILL_CLASS[label.direction] ?? 'info';
+    return `<span class="pill ${cls}">${label.key === 'clear' || label.key === 'likely' ? (PILL_CLASS[label.direction] === 'down' ? '▼ ' : '▲ ') : ''}${esc(label.text)}</span>${provisional ? ' <span class="provisional">provisional</span>' : ''}`;
+  }
+  // The part of a label sentence after "<Label>: ".
+  const because = (label) => esc(label.sentence.slice(label.sentence.indexOf(':') + 1).trim());
+  const wtlText = (w, n, unit = 'app') => `${w.wins} won · ${w.ties} tied · ${w.losses} lost, of ${n} ${unit}${n === 1 ? '' : 's'}`;
+  // A signed change, styled as a loss or a win. ratio: x is a log ratio, and a higher cost is a loss.
+  function changeHtml(x, { ratio = false } = {}) {
+    if (x == null) return NA;
+    const bad = ratio ? x > TIE : x < -TIE, good = ratio ? x < -TIE : x > TIE;
+    const text = ratio ? `×${Math.exp(x).toFixed(2)}` : diffPts(x);
+    return `<span class="${bad ? 'loss' : good ? 'win' : ''}">${bad ? '▼ ' : good ? '▲ ' : ''}${text}</span>${bad ? '<span class="sr-only"> (worse)</span>' : ''}`;
+  }
+  const rangeText = (ci, ratio = false) => (!ci ? '' : ratio ? `×${Math.exp(ci[0]).toFixed(2)} to ×${Math.exp(ci[1]).toFixed(2)}` : `${diffPts(ci[0])} to ${diffPts(ci[1])}`);
+  const rangeHtml = (ci, ratio = false) => (ci ? `<span class="ci" title="95% range: bootstrap over apps">95% range ${rangeText(ci, ratio)}</span>` : '');
+
   // ---------- chart: one bar per setup, grouped by model ----------
   let chartId = 0;
   const armClass = (a) => (a === BASE ? 'without' : a === WITH ? 'with' : 'cli');
@@ -126,14 +148,14 @@
   }
 
   // ---------- shared tables ----------
-  // One row group per arm: "All models", then one row per model.
+  // One row group per arm, one row per model. Models are never pooled, so the group row has no numbers.
   function armModelRows(b, byArm, cols) {
     let body = '';
     for (const arm of b.arms) {
-      const rows = [['all', byArm[arm].all], ...b.models.map((m) => [m, byArm[arm].byModel[m]])];
+      const rows = b.models.map((m) => [m, byArm[arm].byModel[m]]);
       rows.forEach(([m, v], i) => {
         const armCell = i === 0 ? `<th scope="rowgroup" rowspan="${rows.length}" class="text">${armHtml(arm)}</th>` : '';
-        body += `<tr class="${m === 'all' ? 'all-models' : ''}">${armCell}<th scope="row" class="text">${esc(modelLabel(m))}</th>${cols.map((c) => `<td>${c.cell(v)}</td>`).join('')}</tr>`;
+        body += `<tr>${armCell}<th scope="row" class="text">${esc(modelLabel(m))}</th>${cols.map((c) => `<td>${c.cell(v)}</td>`).join('')}</tr>`;
       });
     }
     return body;
@@ -147,13 +169,13 @@
 
   // Scenario x (arm, model) matrix of one metric, for the collapsed per-model breakdowns.
   function perModelMatrix(b, cell, caption, rowHeader, sanityText) {
-    const cols = ['all', ...b.models];
+    const cols = b.models;
     const head = `<tr><th scope="col" rowspan="2" class="text">${rowHeader}</th>${b.arms.map((a) => `<th scope="colgroup" colspan="${cols.length}">${armHtml(a)}</th>`).join('')}<th scope="col" rowspan="2" class="text">Flags</th></tr>
-      <tr>${b.arms.map(() => cols.map((m) => `<th scope="col">${esc(m === 'all' ? 'All' : modelLabel(m))}</th>`).join('')).join('')}</tr>`;
+      <tr>${b.arms.map(() => cols.map((m) => `<th scope="col">${esc(modelLabel(m))}</th>`).join('')).join('')}</tr>`;
     const body = b.perScenario.map((s) => {
       const flagged = new Set(s.flags.filter((f) => f.model).map((f) => `${f.arm}|${f.model}`));
       const cells = b.arms.map((a) => cols.map((m) => {
-        const v = m === 'all' ? s.cells[a].all : s.cells[a].byModel[m];
+        const v = s.cells[a].byModel[m];
         const mark = flagged.has(`${a}|${m}`) ? ' <span class="flag-mark" aria-label="flagged">!</span>' : '';
         return `<td>${cell(v)}${mark}</td>`;
       }).join('')).join('');
@@ -163,54 +185,49 @@
   }
 
   // ---------- Overview ----------
-  // Leads with packaging, then the other quality checks, then cost. Generated from the data, no thresholds.
-  function verdict(b) {
-    const o = b.headline[BASE].all, w = b.headline[WITH].all;
-    const parts = [];
-    if (o.packagingRate != null && w.packagingRate != null) {
-      parts.push(`With winapp and the skills, agents shipped a packaged app ${pctText(w.packagingRate)} of the time instead of ${pctText(o.packagingRate)}.`);
-    }
-    if (o.qualityRate != null && w.qualityRate != null) {
-      const subject = parts.length ? 'Other quality checks' : 'With winapp and the skills, quality checks';
-      const a = pctText(o.qualityRate), z = pctText(w.qualityRate);
-      parts.push(a === z ? `${subject} stayed at ${a}.` : `${subject} ${w.qualityRate > o.qualityRate ? 'rose' : 'fell'} from ${a} to ${z}.`);
-    }
-    const rc = relChange(w.creditsMean, o.creditsMean);
-    if (rc != null && Math.round(rc * 100) !== 0) {
-      parts.push(`They used ${Math.round(Math.abs(rc) * 100)}% ${rc > 0 ? 'more' : 'fewer'} credits per app (${w.creditsMean.toFixed(0)} instead of ${o.creditsMean.toFixed(0)}).`);
-    }
-    return parts.join(' ');
+  const METRIC_DEF = { worksRate: 'works', reqRate: 'requirements', qualityRate: 'quality', creditsMean: 'credits', packagingRate: 'packaging' };
+  const valueText = (f, v) => (f.ratio ? num(v, 0) : pct(v));
+
+  // One tile per headline measure: the label row (label, W/T/L across apps, p) has no pooled number; every
+  // percentage and change is on a per-model row, with its 95% range.
+  function claimTile(f, models, provisional) {
+    const rows = models.filter((m) => f.perModel[m]).map((m) => {
+      const v = f.perModel[m];
+      return `<tr><th scope="row" class="text">${esc(modelLabel(m))}</th><td>${valueText(f, v.without)}</td><td>${valueText(f, v.with)}</td><td>${changeHtml(v.change, { ratio: f.ratio })}${v.apps > 1 ? rangeHtml(v.ci95, f.ratio) : ''}</td><td>${v.apps}</td></tr>`;
+    }).join('');
+    const head = `<tr><th scope="col" class="text">Model</th><th scope="col" title="${esc(armLabel(BASE))}">Without</th><th scope="col" title="${esc(armLabel(WITH))}">With</th><th scope="col">Change</th><th scope="col">Apps</th></tr>`;
+    return `<div class="tile" role="group" aria-label="${esc(f.name)}">
+      <div class="tile-label">${tip(esc(f.name), METRIC_DEF[f.key])}</div>
+      ${f.label ? `<div class="tile-claim">${pill(f.label, provisional)}</div><div class="tile-sub">${wtlText(f.wtl, f.n)} · p = ${pText(f.p)}</div>` : '<div class="tile-sub">A technique the app prompts don’t ask for: shown, never labeled.</div>'}
+      ${rows ? `<table class="mini"><caption class="sr-only">${esc(f.name)} per model</caption><thead>${head}</thead><tbody>${rows}</tbody></table>` : '<p class="muted">No app ran in both setups on the same model.</p>'}</div>`;
   }
 
-  function tile(label, defKey, without, withV, change, sub = '', cliV = null) {
-    return `<div class="tile" role="group" aria-label="${esc(label)}">
-      <div class="tile-label">${tip(esc(label), defKey)}</div>
-      <div class="tile-value"><span class="from" title="${esc(armLabel(BASE))}">${without}</span> <span aria-hidden="true">→</span><span class="sr-only"> to </span> <span class="to" title="${esc(armLabel(WITH))}">${withV}</span></div>
-      <div class="tile-change">${change}</div>${cliV != null ? `<div class="tile-sub">${esc(armLabel(CLI))}: ${cliV}</div>` : ''}${sub ? `<div class="tile-sub">${sub}</div>` : ''}</div>`;
+  // Biggest win and biggest loss: one app on one model, over the headline rates. Always both, so a loss is as
+  // visible as a win.
+  function winLossCards(c) {
+    const cells = [];
+    for (const f of c.family.filter((x) => !x.ratio)) {
+      for (const [m, v] of Object.entries(f.perModel)) for (const x of v.cells) cells.push({ ...x, model: m, name: f.name });
+    }
+    if (!cells.length) return '';
+    const best = cells.reduce((a, b) => (b.diff > a.diff ? b : a)), worst = cells.reduce((a, b) => (b.diff < a.diff ? b : a));
+    const card = (title, x, none) => `<div class="card ${title === 'Biggest loss' ? 'loss-card' : 'win-card'}"><h3>${title}</h3>${x
+      ? `<p><strong>${esc(x.app)}</strong> on ${esc(modelLabel(x.model))}: ${esc(x.name.toLowerCase())} ${changeHtml(x.diff)} <span class="muted">(${pct(x.without)} → ${pct(x.with)})</span></p>`
+      : `<p class="muted">${none}</p>`}</div>`;
+    return `<div class="cards">${card('Biggest win', best.diff > TIE ? best : null, 'No app improved on a headline measure in this run.')}${card('Biggest loss', worst.diff < -TIE ? worst : null, 'No app got worse on a headline measure in this run.')}</div>`;
   }
 
   function renderOverview(r) {
     const b = view(r.benchmarks.apps);
-    if (!hasBoth(b)) return `<h2>Overview</h2><p>This release has no <code>apps</code> runs for both setups, so there is nothing to compare.</p>`;
-    const o = b.headline[BASE].all, w = b.headline[WITH].all, e = b.effect.all;
-    const c = b.headline[CLI]?.all;
-    const mid = (f) => (c ? f(c) : null);
-    const allWorked = [o, w, c].filter(Boolean).every((x) => x.worksTotal > 0 && x.worked === x.worksTotal);
-    const tiles = [
-      tile('Packaged app', 'packaging', pct(o.packagingRate), pct(w.packagingRate), diffPts(e.packagingRate), '', mid((x) => pct(x.packagingRate))),
-      tile('Quality checks met', 'quality', pct(o.qualityRate), pct(w.qualityRate), diffPts(e.qualityRate), '', mid((x) => pct(x.qualityRate))),
-      tile('Requirements met', 'requirements', pct(o.reqRate), pct(w.reqRate), diffPts(e.reqRate), '', mid((x) => pct(x.reqRate))),
-      allWorked ? '' : tile('Built and launched', 'works', pct(o.worksRate), pct(w.worksRate), diffPts(e.worksRate), `${o.worked} of ${o.worksTotal} → ${w.worked} of ${w.worksTotal} valid runs`, mid((x) => pct(x.worksRate))),
-      tile('Credits per app', 'credits', num(o.creditsMean, 0), num(w.creditsMean, 0), diffRel(w.creditsMean, o.creditsMean),
-        `${tip('Minutes per app', 'minutes')}: ${num(o.minutesMean)} → ${num(w.minutesMean)}`, mid((x) => num(x.creditsMean, 0))),
-    ].join('');
-
+    if (!hasBoth(b) || !b.claims) return `<h2>Overview</h2><p>This run has no <code>apps</code> runs for both ${esc(armLabel(BASE).toLowerCase())} and ${esc(armLabel(WITH).toLowerCase())}, so there is nothing to compare.</p>`;
+    const c = b.claims;
+    const lines = c.family.map((f) => `<li>${pill(f.label, c.provisional)} <strong>${esc(f.name)}</strong>: ${because(f.label)}</li>`).join('');
     const arms = b.arms.filter((a) => [BASE, CLI, WITH].includes(a));
     const chart = groupedBars({
       title: 'Quality checks met (without packaging), by model',
       desc: `For each model, the share of quality checks met, not counting packaging, in each setup: ${arms.map(armLabel).join(', ')}. The numbers are also in the details table.`,
       arms,
-      groups: [{ label: 'All models', values: arms.map((a) => b.headline[a].all.qualityRate) }, ...b.models.map((m) => ({ label: modelLabel(m), values: arms.map((a) => b.headline[a].byModel[m].qualityRate) }))],
+      groups: b.models.map((m) => ({ label: modelLabel(m), values: arms.map((a) => b.headline[a].byModel[m].qualityRate) })),
     });
 
     const cols = [
@@ -226,31 +243,18 @@
       { h: tip('Minutes per app', 'minutes'), cell: (m) => num(m.minutesMean) },
       { h: 'Tokens per app', cell: (m) => big(m.tokensMean) },
     ];
-    const effectRows = [['all', b.effect.all], ...b.models.map((m) => [m, b.effect.byModel[m]])].map(([m, d]) =>
-      `<tr class="${m === 'all' ? 'all-models' : ''}"><th scope="row" class="text">${esc(modelLabel(m))}</th><td>${diffPts(d.passRate)}</td><td>${diffPts(d.worksRate)}</td><td>${diffPts(d.qualityRate)}</td><td>${diffPts(d.packagingRate)}</td><td>${diffPts(d.qualityAllRate)}</td><td>${diffPts(d.reqRate)}</td><td>${diffNum(d.designMean)}</td><td>${diffNum(d.creditsMean)}</td><td>${diffNum(d.minutesMean)}</td></tr>`).join('');
-    const effectHead = '<tr><th scope="col" class="text">Model</th><th scope="col">Pass rate</th><th scope="col">Built and launched</th><th scope="col">Quality checks</th><th scope="col">Packaged app</th><th scope="col">Quality checks, includes packaging</th><th scope="col">Requirements</th><th scope="col">Design score</th><th scope="col">Credits per app</th><th scope="col">Minutes per app</th></tr>';
 
-    return `<h2 class="sr-only">Overview</h2>
-      <p class="verdict">${esc(verdict(b))}</p>
-      <p class="muted context">${b.scenarios.length} app scenarios, ${b.models.length} models (${b.models.map(modelLabel).join(', ')}), ${b.arms.reduce((s, a) => s + b.headline[a].all.total, 0)} runs. Hover a label for its definition.</p>
-      <div class="tiles">${tiles}</div>
-      ${allWorked ? '<p class="muted context">Every app built and launched in every setup (valid runs).</p>' : ''}
+    return `<h2>Bottom line</h2>
+      ${c.provisional ? `<p class="callout warn">Development run: every label below is <strong>provisional</strong>. Only a complete release run gets final labels.</p>` : ''}
+      <ul class="bottom-line">${lines}</ul>
+      <p class="muted context">${esc(armLabel(WITH))} against ${esc(armLabel(BASE).toLowerCase())}, ${b.scenarios.length} app scenario${b.scenarios.length === 1 ? '' : 's'} on ${b.models.length} model${b.models.length === 1 ? '' : 's'} (${b.models.map(modelLabel).join(', ')}). Each app counts once in a label; its models are never added together into one number. p is corrected for the ${c.familySize} headline measures. Hover a measure for its definition.</p>
+      <div class="tiles">${c.family.map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>
+      ${winLossCards(c)}
+      <div class="tiles">${c.technique.map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>
       ${chart}
       <details class="more"><summary>Show details</summary>
-        <p>Pass rate is ${arms.map((a) => `${pct(b.headline[a].all.passRate)} ${esc(armLabel(a).toLowerCase())}`).join(', ')}, so it does not separate the setups; the tiles above use the measures that do.</p>
         ${table('Results by setup and model (valid runs)', armModelHead(cols), armModelRows(b, b.headline, cols))}
-        ${table(`Change: ${esc(armLabel(WITH))} minus ${esc(armLabel(BASE))}`, effectHead, effectRows)}
-        ${pairedTable(b)}
       </details>`;
-  }
-
-  // Per model, quality without packaging: mean over apps of the paired per-app change, with a
-  // 95% bootstrap interval over apps. An interval that includes 0 means no clear change.
-  function pairedTable(b) {
-    const g = b.pairedQualityGap ?? {};
-    const rows = b.models.filter((m) => g[m]).map((m) => `<tr><th scope="row" class="text">${esc(modelLabel(m))}</th><td>${diffPts(g[m].mean)}</td><td>${diffPts(g[m].ci[0])} to ${diffPts(g[m].ci[1])}</td><td>${g[m].apps}</td></tr>`).join('');
-    if (!rows) return '';
-    return table(`Quality checks met (without packaging), change per model, paired by app`, '<tr><th scope="col" class="text">Model</th><th scope="col">Mean change over apps</th><th scope="col">95% interval (bootstrap over apps)</th><th scope="col">Apps</th></tr>', rows);
   }
 
   // ---------- By app ----------
@@ -266,26 +270,73 @@
 
   function renderApps(r) {
     const b = view(r.benchmarks.apps);
-    if (!hasBoth(b)) return `<h2>By app</h2><p>This release has no <code>apps</code> runs for both setups.</p>`;
+    if (!hasBoth(b)) return `<h2>By app</h2><p>This run has no <code>apps</code> runs for both setups.</p>${previouslyMeasured(r)}`;
     const k = state.appMetric, M = APP_METRICS[k];
-    const rows = b.perScenario
-      .map((s) => ({ s, o: s.cells[BASE].all[k], c: s.cells[CLI]?.all[k], w: s.cells[WITH].all[k], d: s.effect?.all[k] }))
-      .sort((x, y) => (y.d ?? -Infinity) - (x.d ?? -Infinity));
+    const isRate = M.diff === diffPts;
     const hasCli = b.arms.includes(CLI);
-    const body = rows.map(({ s, o, c, w, d }) => {
-      const notes = [];
-      if (s.flags.some((f) => f.kind !== 'sanity')) notes.push(`<span class="flag-mark" title="${esc(s.flags.filter((f) => f.kind !== 'sanity').map((f) => f.text).join('\n'))}">!</span><span class="sr-only"> has flags, see the per-model breakdown</span>`);
-      return `<tr><th scope="row" class="text">${esc(s.scenario)} ${notes.join('')}</th><td>${M.cell(o)}</td>${hasCli ? `<td class="cli-col">${M.cell(c)}</td>` : ''}<td>${M.cell(w)}</td><td class="change">${M.diff(d)}</td></tr>`;
+    const delta = (s, m) => {
+      const o = s.cells[BASE].byModel[m]?.[k], w = s.cells[WITH].byModel[m]?.[k];
+      return o == null || w == null ? null : w - o;
+    };
+    // Largest change first in either direction, so a loss sorts as high as a win of the same size.
+    const size = (s) => Math.max(-1, ...b.models.map((m) => Math.abs(delta(s, m) ?? -1)));
+    const apps = [...b.perScenario].sort((x, y) => size(y) - size(x) || x.scenario.localeCompare(y.scenario));
+    const cols = 4 + (hasCli ? 1 : 0) + 1;
+    const ceiling = D.rules.sanityPassRate ?? 0.9;
+    // Share of the room left that the skills closed: only where this model's value without our tools is already near
+    // the top, so a small gain there isn't misread as a small effect.
+    const roomLeft = (o, d) => (isRate && d != null && o != null && o >= ceiling && o < 1 && d >= 0 ? Math.round((d / (1 - o)) * 100) : null);
+    const plainFlag = (f) => {
+      let text = f.text;
+      if (f.model && f.arm) text = text.replace(`${f.model} on ${f.arm}`, `${modelLabel(f.model)} with ${armLabel(f.arm).toLowerCase()}`);
+      return esc(text.replace(/ on the other arms$/, ' with the other setups').replace(/the other models pass/, 'the other models passed').replace(/ passes /, ' passed ')) + '.';
+    };
+    const body = apps.map((s) => {
+      const rows = b.models.filter((m) => s.cells[BASE].byModel[m]?.total || s.cells[WITH].byModel[m]?.total).map((m) => {
+        const o = s.cells[BASE].byModel[m]?.[k], c = s.cells[CLI]?.byModel[m]?.[k], w = s.cells[WITH].byModel[m]?.[k], d = delta(s, m);
+        const g = roomLeft(o, d);
+        const gain = g == null ? '' : `<span title="Change divided by the room left above ${esc(armLabel(BASE).toLowerCase())}">${g}% of the room left</span>`;
+        const ch = M.diff === diffPts ? changeHtml(d) : k === 'creditsMean' || k === 'minutesMean' ? `<span class="${d > 0 ? 'loss' : d < 0 ? 'win' : ''}">${M.diff(d)}</span>` : `<span class="${d < 0 ? 'loss' : d > 0 ? 'win' : ''}">${M.diff(d)}</span>`;
+        return `<tr><th scope="row" class="text model">${esc(modelLabel(m))}</th><td>${M.cell(o)}</td>${hasCli ? `<td class="cli-col">${M.cell(c)}</td>` : ''}<td>${M.cell(w)}</td><td class="change">${ch}</td><td class="text">${gain}</td></tr>`;
+      }).join('');
+      const caveats = s.flags.map((f) => (f.kind === 'sanity'
+        ? `${esc(armLabel(BASE))} already passed every required check in ${esc(f.text.replace(/^barebones passes /, ''))}: a sanity check, so this app can’t show much on pass rate.`
+        : f.kind === 'not-valid' ? esc(f.text.replace(/ on ([a-z-]+) are not valid$/, (_, a) => ` with ${armLabel(a).toLowerCase()} are not valid and are left out`)) + '.'
+          : plainFlag(f)));
+      return `<tr class="app-row"><th scope="rowgroup" colspan="${cols}" class="text">${esc(s.scenario)}</th></tr>${rows}${caveats.length ? `<tr class="caveat"><td colspan="${cols}" class="text">${caveats.join(' ')}</td></tr>` : ''}`;
     }).join('');
-    const head = `<tr><th scope="col" class="text">App</th><th scope="col">${armHtml(BASE)}</th>${hasCli ? `<th scope="col">${armHtml(CLI)}</th>` : ''}<th scope="col">${armHtml(WITH)}</th><th scope="col" title="${esc(armLabel(WITH))} minus ${esc(armLabel(BASE))}">Change</th></tr>`;
+    const head = `<tr><th scope="col" class="text">App and model</th><th scope="col">${armHtml(BASE)}</th>${hasCli ? `<th scope="col">${armHtml(CLI)}</th>` : ''}<th scope="col">${armHtml(WITH)}</th><th scope="col" title="${esc(armLabel(WITH))} minus ${esc(armLabel(BASE))}">Change</th><th scope="col" class="text" title="Only where the value without our tools is already 90% or more: the change divided by the room left above it">Near the top: room left closed</th></tr>`;
     const options = Object.entries(APP_METRICS).map(([key, v]) => `<option value="${key}"${key === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('');
     return `<h2>By app</h2>
       <div class="inline-control"><label for="app-metric">Compare</label><select id="app-metric">${options}</select><span class="muted">${esc(DEFS[M.def])}</span></div>
-      ${table(`${esc(M.label)} by app, largest change first (all models)`, head, body)}
-      <details class="more"><summary>Per-model breakdown and flags</summary>
-        ${perModelMatrix(b, (v) => M.cell(v[k]), `${esc(M.label)} by app, setup and model`, 'App', 'Sanity check')}
-      </details>`;
+      ${table(`${esc(M.label)} by app and model, largest change first (wins and losses alike)`, head, body)}
+      ${previouslyMeasured(r)}`;
   }
+
+  // App and model pairs an earlier run of the same kind measured that this run didn't rerun, so old and new
+  // results are never silently mixed.
+  function previouslyMeasured(r) {
+    const dev = (e) => e.releases.includes('dev');
+    const cur = r.benchmarks.apps;
+    const have = new Set((cur?.perScenario ?? []).flatMap((s) => Object.values(s.cells).flatMap((c) => Object.entries(c.byModel).filter(([, v]) => v.total).map(([m]) => `${s.scenario}|${m}`))));
+    const older = D.releases.filter((e) => e !== r && dev(e) === dev(r) && (e.lastStartedAt ?? '') <= (r.firstStartedAt ?? '')).sort(compareEntriesDesc);
+    const seen = new Map();
+    for (const e of older) {
+      for (const s of e.benchmarks.apps?.perScenario ?? []) {
+        for (const c of Object.values(s.cells)) {
+          for (const [m, v] of Object.entries(c.byModel)) {
+            const key = `${s.scenario}|${m}`;
+            if (v.total && !have.has(key) && !seen.has(key)) seen.set(key, { app: s.scenario, model: m, entry: e });
+          }
+        }
+      }
+    }
+    if (!seen.size) return '';
+    const items = [...seen.values()].sort((a, b) => a.app.localeCompare(b.app) || a.model.localeCompare(b.model))
+      .map((x) => `<li><strong>${esc(x.app)}</strong> on ${esc(modelLabel(x.model))}: last measured in ${esc(entryName(x.entry))} (${esc(x.entry.lastStartedAt?.slice(0, 10) ?? 'date not recorded')})</li>`).join('');
+    return `<h3>Previously measured, not rerun</h3><p class="muted">These apps and models are in an earlier ${dev(r) ? 'development run' : 'release'} but not in this one. Their old results are not mixed into this page.</p><ul>${items}</ul>`;
+  }
+  const compareEntriesDesc = (a, b) => (b.lastStartedAt ?? '').localeCompare(a.lastStartedAt ?? '');
 
   // ---------- Skills ----------
   function renderSkills(r) {
@@ -312,11 +363,16 @@
     const minScenarios = D?.rules?.minScenariosForClaim ?? 10;
     const scenarioCount = new Map();
     for (const [, b] of benches) for (const [s, c] of Object.entries(b.activation?.scenarioCounts ?? {})) { scenarioCount.set(s, (scenarioCount.get(s) ?? 0) + c); names.add(s); }
-    const claimCell = (n) => ((scenarioCount.get(n) ?? 0) < minScenarios
-      ? `<td class="text"><span class="tag info">Not measured yet</span> <span class="muted">${scenarioCount.get(n) ?? 0} of ${minScenarios} scenarios</span></td>`
-      : failed(n)
-        ? '<td class="text"><span class="tag">Activation failed</span></td>'
-        : '<td class="text"><span class="tag info">Not enough data</span></td>');
+    const claims = new Map();
+    for (const [, b] of benches) for (const s of b.activation?.perSkill ?? []) if (s.claim) claims.set(s.skill, s.claim);
+    const claimCell = (n) => {
+      const have = scenarioCount.get(n) ?? 0;
+      if (have < minScenarios) return `<td class="text"><span class="pill info">Not measured yet</span> <span class="muted">${have} of the ${minScenarios} scenarios a label needs</span></td>`;
+      if (failed(n)) { const a = act.get(n); return `<td class="text"><span class="pill down">Skill didn’t load</span> <span class="muted">loaded in ${a.loaded} of ${a.runs} target runs; a label needs at least half</span></td>`; }
+      const c = claims.get(n);
+      if (!c) return `<td class="text"><span class="pill info">Not enough evidence yet</span> <span class="muted">no scenario ran in both setups</span></td>`;
+      return `<td class="text">${pill(c.label, c.provisional)}<span class="ci">${wtlText(c.wtl, c.n, 'scenario')} · p = ${pText(c.p)}</span><span class="muted">${because(c.label)}</span></td>`;
+    };
     if (!names.size) return `<h2>Skills</h2>${skillImpact(r)}<p>No skills were recorded in this release.</p>`;
     const share = (b, n) => {
       const u = b.skills[WITH];
@@ -337,29 +393,25 @@
     return `<h2>Skills</h2>
       ${skillImpact(r)}
       <h3>Which skills loaded</h3>
-      <p>Which skills the agent loaded ${esc(armLabel(WITH).toLowerCase())}, and in how many runs. The other setups have no skills installed, so they are not shown here. Most scenarios name one skill they target; a skill that loads in fewer than half of those runs shows <strong>Activation failed</strong> and gets no value claim, because its results then measure the agent without it.</p>
+      <p>Which skills the agent loaded ${esc(armLabel(WITH).toLowerCase())}, and in how many runs. The other setups have no skills installed, so they are not shown here. Most scenarios name one skill they target; a skill that loads in fewer than half of those runs shows <strong>Skill didn’t load</strong> and gets no value claim, because its results then measure the agent without it.</p>
       ${table(`Skills loaded, ${esc(armLabel(WITH).toLowerCase())}`, head, body)}
       ${partial.length ? `<p class="muted">${partial.join('; ')}.</p>` : ''}`;
   }
 
-  // Setup-level change per quality-check topic (apps, valid runs): barebones vs cli-plus-skills.
+  // Setup-level change per quality-check topic (apps, valid runs), per model: barebones vs cli-plus-skills.
   function skillImpact(r) {
     const b = r.benchmarks.apps;
-    const topics = (b?.qualityTopics ?? []).filter((q) => q.byArm[BASE] && q.byArm[WITH]);
+    const topics = (b?.qualityTopics ?? []).filter((q) => Object.values(q.byModel ?? {}).some((x) => x.byArm[BASE] && x.byArm[WITH]));
     if (!topics.length) return '';
-    const cell = (v) => `${pct(v.rate)} <span class="ci">${v.passed} of ${v.total}</span>`;
-    const change = (d) => {
-      if (d == null) return `<td>${NA}</td>`;
-      const pts = Math.round(d * 100);
-      return pts < 0
-        ? `<td class="change regress">${diffPts(d)}<span class="sr-only"> (worse)</span></td>`
-        : `<td class="change">${diffPts(d)}</td>`;
-    };
-    const head = `<tr><th scope="col" class="text">Quality checks about</th><th scope="col">${armHtml(BASE)}</th><th scope="col">${armHtml(WITH)}</th><th scope="col">Change</th><th scope="col" class="text">Related skills</th></tr>`;
-    const body = topics.map((q) => `<tr><th scope="row" class="text" title="Check ids: ${esc(q.checks.join(', '))}">${esc(q.topic)}</th><td>${cell(q.byArm[BASE])}</td><td>${cell(q.byArm[WITH])}</td>${change(q.change)}<td class="text">${q.skills.map((s) => `<code class="skill">${esc(s)}</code>`).join(' ')}</td></tr>`).join('');
+    const cell = (v) => (v?.total ? `${pct(v.rate)} <span class="ci">${v.passed} of ${v.total}</span>` : NA);
+    const head = `<tr><th scope="col" class="text">Quality checks about, and model</th><th scope="col">${armHtml(BASE)}</th><th scope="col">${armHtml(WITH)}</th><th scope="col">Change</th></tr>`;
+    const body = topics.map((q) => {
+      const rows = Object.entries(q.byModel).map(([m, x]) => `<tr><th scope="row" class="text model">${esc(modelLabel(m))}</th><td>${cell(x.byArm[BASE])}</td><td>${cell(x.byArm[WITH])}</td><td class="change">${changeHtml(x.change)}</td></tr>`).join('');
+      const note = q.note ? `<tr class="caveat"><td colspan="4" class="text">${esc(q.note)}</td></tr>` : '';
+      return `<tr class="app-row"><th scope="rowgroup" colspan="4" class="text" title="Check ids: ${esc(q.checks.join(', '))}">${esc(q.topic)} <span class="muted">· related skills: ${q.skills.map((s) => `<code class="skill">${esc(s)}</code>`).join(' ')}</span></th></tr>${rows}${note}`;
+    }).join('');
     return `<h3>What changed with skills</h3>
-      ${table(`Quality checks passed in valid <code>apps</code> runs, ${esc(armLabel(BASE).toLowerCase())} vs ${esc(armLabel(WITH).toLowerCase())}`, head, body)}
-      ${topics.filter((q) => q.note).map((q) => `<p class="muted"><strong>${esc(q.topic)}:</strong> ${esc(q.note)}</p>`).join('')}
+      ${table(`Quality checks passed in valid <code>apps</code> runs, ${esc(armLabel(BASE).toLowerCase())} vs ${esc(armLabel(WITH).toLowerCase())}, per model`, head, body)}
       <p class="muted">Setup-level comparison: shows what the plugin as a whole changed. A skill loading in a trial is not evidence it helped (agents load skills on harder apps), so per-skill impact needs per-skill scenarios (<a href="${REPO}/issues/1206">#1206</a>).</p>`;
   }
 
@@ -406,8 +458,8 @@
     const seriesOpts = [['dev', 'Development runs'], ['release', 'Releases']].map(([k, v]) => `<option value="${k}"${k === state.series ? ' selected' : ''}>${v}</option>`).join('');
     const pts = T?.points ?? [];
     const models = [...new Set(pts.flatMap((p) => p.info.models))];
-    if (!models.includes(state.trendModel)) state.trendModel = 'all';
-    const modelOpts = ['all', ...models].map((m) => `<option value="${esc(m)}"${m === state.trendModel ? ' selected' : ''}>${esc(modelLabel(m))}</option>`).join('');
+    if (!models.includes(state.trendModel)) state.trendModel = models[0] ?? '';
+    const modelOpts = models.map((m) => `<option value="${esc(m)}"${m === state.trendModel ? ' selected' : ''}>${esc(modelLabel(m))}</option>`).join('');
     const metricOpts = Object.entries(TREND_METRICS).map(([k, v]) => `<option value="${k}"${k === state.trendMetric ? ' selected' : ''}>${v}</option>`).join('');
     const controls = `<div class="inline-control"><label for="trend-series">Show</label><select id="trend-series">${seriesOpts}</select>
       <label for="trend-model">Model</label><select id="trend-model">${modelOpts}</select></div>`;
@@ -423,7 +475,7 @@
     }
 
     const m = state.trendModel;
-    const pick = (o) => (m === 'all' ? o.all : o.byModel[m]) ?? {};
+    const pick = (o) => o.byModel?.[m] ?? {};
     const labels = pts.map((p) => p.name);
     const nText = (p) => {
       const o = pick(p.arms[BASE] ?? { all: {}, byModel: {} }), w = pick(p.arms[WITH] ?? { all: {}, byModel: {} });
@@ -461,7 +513,7 @@
       })),
     });
 
-    const notes = T.notes.map((nt) => `<div class="callout warn"><p><strong>${esc(armLabel(BASE))} moved: something other than the skills changed (model, machine or harness).</strong> Between ${esc(nameOf(T, nt.from))} and ${esc(nameOf(T, nt.to))}: ${nt.moved.map((x) => `${esc(TREND_METRICS[x.metric])} ${pctText(x.from)} → ${pctText(x.to)}`).join(', ')}.</p></div>`).join('');
+    const notes = T.notes.filter((nt) => nt.model === m).map((nt) => `<div class="callout warn"><p><strong>${esc(armLabel(BASE))} moved on ${esc(modelLabel(nt.model))}: something other than the skills changed (model, machine or harness).</strong> Between ${esc(nameOf(T, nt.from))} and ${esc(nameOf(T, nt.to))}: ${nt.moved.map((x) => `${esc(TREND_METRICS[x.metric])} ${pctText(x.from)} → ${pctText(x.to)}`).join(', ')}.</p></div>`).join('');
 
     return `${head}
       ${excludedNote}
@@ -477,10 +529,11 @@
   const nameOf = (T, id) => T.points.find((p) => p.id === id)?.name ?? id;
 
   function decayTable(T) {
-    if (!T.decay.length) return '';
+    const rowsFor = T.decay.filter((d) => d.model === state.trendModel);
+    if (!rowsFor.length) return '';
     const head = `<tr><th scope="col" class="text">App</th>${T.points.map((p) => `<th scope="col">${esc(p.name)}</th>`).join('')}<th scope="col" class="text">Flag</th></tr>`;
-    const body = T.decay.map((d) => `<tr><th scope="row" class="text">${esc(d.scenario)}</th>${d.values.map((v) => (v ? `<td title="Pass rate ${pctText(v.passRate ?? 0)}, ${v.valid} valid of ${v.total}">${pct(v[d.metric])} <span class="ci">pass ${pct(v.passRate)}</span></td>` : `<td>${NA}</td>`)).join('')}<td class="text">${d.rising ? '<span class="tag">Getting easier</span>' : ''}</td></tr>`).join('');
-    return `<h3>${esc(armLabel(BASE))}, per app</h3>
+    const body = rowsFor.map((d) => `<tr><th scope="row" class="text">${esc(d.scenario)}</th>${d.values.map((v) => (v ? `<td title="Pass rate ${pctText(v.passRate ?? 0)}, ${v.valid} valid of ${v.total}">${pct(v[d.metric])} <span class="ci">pass ${pct(v.passRate)}</span></td>` : `<td>${NA}</td>`)).join('')}<td class="text">${d.rising ? '<span class="tag">Getting easier</span>' : ''}</td></tr>`).join('');
+    return `<h3>${esc(armLabel(BASE))}, per app, on ${esc(modelLabel(state.trendModel))}</h3>
       <p class="muted">Quality checks met ${esc(armLabel(BASE).toLowerCase())}. "Getting easier" means it rose more than ${Math.round((D.rules.appShift ?? D.rules.controlShift) * 100)} points across comparable runs, so models may be solving the app without help.</p>
       ${table(`${esc(armLabel(BASE))} quality checks met per app and run`, head, body)}`;
   }
@@ -515,7 +568,8 @@
       html += table(`<code>${esc(name)}</code> outcomes by setup and model`, armModelHead(cols), armModelRows(b, b.headline, cols));
       if (b.dotnetTargets) html += `<p class="muted">.NET target: ${esc(b.dotnetTargets)}</p>`;
       if (b.notValid.length) {
-        const rows = b.notValid.map((n) => `<tr><th scope="row" class="text">${esc(n.scenario)}</th><td class="text">${esc(armLabel(n.arm))}</td><td class="text">${esc(modelLabel(n.model))}</td><td>${n.trial}</td><td class="text"><code>${esc(n.outcome)}</code></td><td class="text">${n.error ? esc(n.error) : '<span class="muted">None recorded</span>'}</td><td class="text">${esc(n.dotnetTarget ?? '—')}</td><td>${num(n.credits)}</td></tr>`).join('');
+        const trialLink = (n) => (r.release && r.release !== 'dev' && n.file ? `<a href="${esc(`${D.rawDataUrl}/${encodeURIComponent(r.release)}/${n.file.split('/').map(encodeURIComponent).join('/')}`)}" title="This run's result file">${n.trial}</a>` : n.trial);
+        const rows = b.notValid.map((n) => `<tr><th scope="row" class="text">${esc(n.scenario)}</th><td class="text">${esc(armLabel(n.arm))}</td><td class="text">${esc(modelLabel(n.model))}</td><td>${trialLink(n)}</td><td class="text"><code>${esc(n.outcome)}</code></td><td class="text">${n.error ? esc(n.error) : '<span class="muted">None recorded</span>'}</td><td class="text">${esc(n.dotnetTarget ?? '—')}</td><td>${num(n.credits)}</td></tr>`).join('');
         html += `<details class="more"><summary>${b.notValid.length} <code>${esc(name)}</code> run(s) that are not valid</summary>${table(`Runs that are not valid`, '<tr><th scope="col" class="text">Scenario</th><th scope="col" class="text">Setup</th><th scope="col" class="text">Model</th><th scope="col">Run</th><th scope="col" class="text">Outcome</th><th scope="col" class="text">Error</th><th scope="col" class="text">.NET target</th><th scope="col">Credits</th></tr>', rows)}</details>`;
       }
       if (name === 'apps' && b.launchLevelNames.length) {
@@ -538,19 +592,19 @@
     const note = sanity.length
       ? `<p><strong>Tasks don't separate the setups yet:</strong> ${sanity.length} of ${b.scenarios.length} tasks pass in ${Math.round(D.rules.sanityPassRate * 100)}% or more of runs even ${esc(armLabel(BASE).toLowerCase())} (<a href="${REPO}/issues/1253">#1253</a>).</p>`
       : '';
-    const excl = (arm, m) => (m.byModelKey === 'all' ? b.headlineExcludingSanity[arm].all : b.headlineExcludingSanity[arm].byModel[m.byModelKey]);
+    const excl = (arm, m) => b.headlineExcludingSanity[arm].byModel[m.byModelKey];
     let body = '';
     for (const arm of b.arms) {
-      const rows = [['all', b.headline[arm].all], ...b.models.map((m) => [m, b.headline[arm].byModel[m]])];
+      const rows = b.models.map((m) => [m, b.headline[arm].byModel[m]]);
       rows.forEach(([m, v], i) => {
         const armCell = i === 0 ? `<th scope="rowgroup" rowspan="${rows.length}" class="text">${armHtml(arm)}</th>` : '';
         const x = excl(arm, { byModelKey: m });
-        body += `<tr class="${m === 'all' ? 'all-models' : ''}">${armCell}<th scope="row" class="text">${esc(modelLabel(m))}</th><td>${v.valid} of ${v.total}</td><td>${frac(v.passed, v.valid)}</td><td>${pct(v.passRate)}${ci(v)}</td><td>${x.valid ? `${pct(x.passRate)} <span class="ci">${x.passed}/${x.valid}</span>` : NA}</td><td>${v.askedBeforeAdmin}</td><td>${num(v.creditsMean)}</td><td>${num(v.minutesMean, 2)}</td></tr>`;
+        body += `<tr>${armCell}<th scope="row" class="text">${esc(modelLabel(m))}</th><td>${v.valid} of ${v.total}</td><td>${frac(v.passed, v.valid)}</td><td>${pct(v.passRate)}${ci(v)}</td><td>${x.valid ? `${pct(x.passRate)} <span class="ci">${x.passed}/${x.valid}</span>` : NA}</td><td>${v.askedBeforeAdmin}</td><td>${num(v.creditsMean)}</td><td>${num(v.minutesMean, 2)}</td></tr>`;
       });
     }
     const head = `<tr><th scope="col" class="text">Setup</th><th scope="col" class="text">Model</th><th scope="col">Valid of total</th><th scope="col">Passed</th><th scope="col">Pass rate, all tasks</th><th scope="col">Pass rate without sanity checks</th><th scope="col">Asked before admin</th><th scope="col">Credits per run</th><th scope="col">Minutes per run</th></tr>`;
     const eff = hasBoth(b)
-      ? `<p>Change ${esc(armLabel(WITH).toLowerCase())} minus ${esc(armLabel(BASE).toLowerCase())}: pass rate ${diffPts(b.effect.all.passRate)} on all tasks, ${diffPts(b.effectExcludingSanity.all.passRate)} without sanity checks; credits per run ${diffNum(b.effect.all.creditsMean)}.</p>`
+      ? `<p>Change ${esc(armLabel(WITH).toLowerCase())} minus ${esc(armLabel(BASE).toLowerCase())}, per model:</p><ul>${b.models.map((m) => `<li>${esc(modelLabel(m))}: pass rate ${changeHtml(b.effect.byModel[m]?.passRate)} on all tasks, ${changeHtml(b.effectExcludingSanity.byModel[m]?.passRate)} without sanity checks; credits per run ${diffNum(b.effect.byModel[m]?.creditsMean)}</li>`).join('')}</ul>`
       : '';
     return `<h3>Tasks</h3>
       <p>Small scripted jobs (packaging, signing, UI) in Windows Sandbox, ${b.scenarios.length} tasks.</p>
@@ -608,7 +662,10 @@
         <li>A scenario passed in ${Math.round(D.rules.sanityPassRate * 100)}% or more of valid runs ${esc(armLabel(BASE).toLowerCase())} is a sanity check: it can't show whether the tools help (<a href="${REPO}/issues/1253">#1253</a>). Sanity-check tasks are left out of the tasks headline; apps scenarios are flagged but kept.</li>
         <li>Flags: a model is flagged when its pass rate on a setup differs from the other models' by ${Math.round(D.rules.modelSplitPoints * 100)} points or more, or when it uses more than ${D.rules.costMultiple}x the credits it used on the other setups. Flags point to where to look; they are not results.</li>
         <li>A skill is labeled only when it has at least ${D?.rules?.minScenariosForClaim ?? 10} scenarios that passed calibration (each checker passes its good solution and fails its broken ones, and the scenario has headroom). Every other skill shows "Not measured yet", with how many it has.</li>
-        <li>Skill claims (Helps, Helps but costs more, No measurable difference, Not enough data) will come from fixed rules in <a href="${REPO}/issues/1182">#1182</a>. Until then every skill shows "Not enough data".</li>
+        <li>${esc(DEFS.claim)} App builds need at least ${D?.rules?.minAppsForLabel ?? 12} apps for any label but "Not enough evidence yet". The noise floor is ${Math.round((D?.rules?.noiseFloor ?? 0.03) * 100)} points (${Math.round((D?.rules?.noiseFloor ?? 0.03) * 100)}% for credits) until an A/A run measures one. Development runs get the same labels, marked provisional.</li>
+        <li>Each app counts once: its change is the average of its models' changes, so the same app on three models isn't counted as three tests. Every percentage on this page belongs to one model; models are never added together into one number.</li>
+        <li>p comes from a sign-flip test that uses the size of each app's change, not only how many apps won or lost; with up to 20 apps it is computed exactly. Won, tied and lost (a change under half a point is a tie) are shown beside it. p is corrected with Holm's method across the headline measures, and with Benjamini-Hochberg across skills.</li>
+        <li>The 95% range beside a change comes from resampling apps 5,000 times.</li>
       </ul>
       <p>Raw run files: ${!r.release || r.release === 'dev'
         ? 'development (<code>dev</code>) runs are not published.'
@@ -630,8 +687,8 @@
       const tokTitle = `Mean tokens per ${unit}: input ${Math.round(v.inputTokensMean ?? 0).toLocaleString('en-US')}, output ${Math.round(v.outputTokensMean ?? 0).toLocaleString('en-US')}, cache read ${Math.round(v.cacheReadTokensMean ?? 0).toLocaleString('en-US')}; ${v.valid} valid runs`;
       return `<td><span title="${esc(tokTitle)}">${num(v.creditsMean, 1)}</span><span class="ci">${big(v.inputTokensMean)} in · ${big(v.outputTokensMean)} out</span></td>`;
     };
-    const rows = [['all', (a) => b.headline[a].all, b.costRatio?.all], ...b.models.map((m) => [m, (a) => b.headline[a].byModel[m], b.costRatio?.byModel[m]])];
-    const body = rows.map(([m, get, ratio]) => `<tr class="${m === 'all' ? 'all-models' : ''}"><th scope="row" class="text">${esc(modelLabel(m))}</th>${b.arms.map((a) => cell(get(a))).join('')}<td>${ratioText(ratio)}</td></tr>`).join('');
+    const rows = b.models.map((m) => [m, (a) => b.headline[a].byModel[m], b.costRatio?.byModel[m]]);
+    const body = rows.map(([m, get, ratio]) => `<tr><th scope="row" class="text">${esc(modelLabel(m))}</th>${b.arms.map((a) => cell(get(a))).join('')}<td>${ratioText(ratio)}</td></tr>`).join('');
     return `<h3><code>${esc(name)}</code></h3>${table(`Mean credits per ${unit} (valid runs), with mean input and output tokens per ${unit}`, head, body)}${workingTable(name, b)}`;
   }
 
@@ -642,8 +699,8 @@
       const val = v.creditsPerWorking == null ? '<span class="muted">none worked</span>' : num(v.creditsPerWorking, 1);
       return `<td>${val}<span class="ci">${v.working} of ${v.attempts} worked</span></td>`;
     };
-    const rows = [['all', (a) => b.headline[a].all], ...b.models.map((m) => [m, (a) => b.headline[a].byModel[m]])];
-    const body = rows.map(([m, get]) => `<tr class="${m === 'all' ? 'all-models' : ''}"><th scope="row" class="text">${esc(modelLabel(m))}</th>${b.arms.map((a) => cell(get(a))).join('')}</tr>`).join('');
+    const rows = b.models.map((m) => [m, (a) => b.headline[a].byModel[m]]);
+    const body = rows.map(([m, get]) => `<tr><th scope="row" class="text">${esc(modelLabel(m))}</th>${b.arms.map((a) => cell(get(a))).join('')}</tr>`).join('');
     return table(`${tip('Credits per working app', 'working')} (<code>${esc(name)}</code>)`, head, body);
   }
 
@@ -658,6 +715,27 @@
   }
 
   // ---------- page ----------
+  const TRACK_NAMES = { apps: 'App builds', tasks: 'Skill scenarios', 'skill-loading': 'Skill loading' };
+  // Measurement health first: per track, what ran, what failed for reasons that aren't the agent's, whether the
+  // run tested the release it is shown as, and one trust verdict.
+  function renderHealth(r) {
+    const h = r.health;
+    if (!h) return '';
+    const limit = D.rules.maxHarnessErrorShare ?? 0.02;
+    const rows = Object.entries(h.tracks).map(([bn, t]) => {
+      const facts = [
+        `<li><strong>${t.valid}</strong> valid of ${t.measured} trials</li>`,
+        `<li>${t.agentFailures} agent failure${t.agentFailures === 1 ? '' : 's'} <span class="muted">(build failed, crashed or timed out: they count against the setup)</span></li>`,
+        `<li class="${t.harnessShare > limit ? 'bad' : ''}">${t.harnessErrors} harness error${t.harnessErrors === 1 ? '' : 's'} <span class="muted">(${pctText(t.harnessShare)}; the limit is ${pctText(limit)}; left out of results)</span></li>`,
+        `<li>${t.planned == null ? '<span class="muted">No plan: missing trials can’t be counted</span>' : `${t.missing} of ${t.planned} planned trials missing`}</li>`,
+        t.noiseCopies ? `<li>${t.noiseCopies} noise cop${t.noiseCopies === 1 ? 'y' : 'ies'}${t.noiseCopiesNotValid ? `, ${t.noiseCopiesNotValid} not valid` : ''} <span class="muted">(never in results)</span></li>` : '',
+        t.retried ? `<li>${t.retried} retried</li>` : '',
+        `<li class="fresh ${t.freshness.state}">${esc(t.freshness.text)}${t.freshness.ageDays != null ? ` <span class="muted">Last trial ${t.freshness.ageDays} day${t.freshness.ageDays === 1 ? '' : 's'} before this page was built.</span>` : ''}</li>`,
+      ].join('');
+      return `<div class="health-track ${t.verdict.level}"><p class="health-verdict"><span class="dot" aria-hidden="true"></span><strong>${esc(TRACK_NAMES[bn] ?? bn)}</strong> ${esc(t.verdict.text)}</p><ul class="health-facts">${facts}</ul></div>`;
+    }).join('');
+    return `<h2 id="health-title" class="health-title">Measurement health</h2>${rows}`;
+  }
   const current = () => D.releases.find((x) => x.id === state.release) ?? D.releases[0];
   const entryName = (r) => r.label ?? (r.id === 'dev' ? 'dev (development runs)' : r.id);
 
@@ -668,6 +746,7 @@
     $('banner').innerHTML = r.releases.includes('dev')
       ? '<p class="banner">Development runs, not a release. Numbers may change.</p>'
       : '';
+    $('health').innerHTML = renderHealth(r);
     $('panel-overview').innerHTML = renderOverview(r);
     $('panel-apps').innerHTML = renderApps(r);
     $('panel-skills').innerHTML = renderSkills(r);

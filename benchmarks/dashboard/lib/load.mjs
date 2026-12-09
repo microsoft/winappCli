@@ -58,6 +58,10 @@ function trialFiles(folder) {
   return out;
 }
 
+function readJson(path) {
+  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; }
+}
+
 // A schema 2 trial in the shape the dashboard reads: `track` becomes `benchmark` and `setup` becomes `arm`.
 // Schema 1 trials pass through unchanged.
 export function normalizeTrial(t) {
@@ -72,9 +76,11 @@ export function normalizeTrial(t) {
 // Each source is a folder path, or { dir, label }. Trials are grouped into entries keyed by
 // the label when one is given, otherwise by the release folder name (dev, v0.7.1). Sources
 // that share a label merge into one entry, such as one run's apps and tasks results.
-// Returns { releases: Map<entry key, trial[]>, labels: Set<labeled keys>, warnings: string[] }.
+// Returns { releases: Map<entry key, trial[]>, labels: Set<labeled keys>, warnings: string[],
+// runs: Map<entry key, { dir, release, plan, manifest }[]> } (plan and manifest are null when absent).
 export function loadData(sources) {
   const releases = new Map();
+  const runs = new Map();
   const labels = new Set();
   const warnings = [];
   const seen = new Map();
@@ -90,6 +96,7 @@ export function loadData(sources) {
       const entry = label ?? release;
       const list = releases.get(entry) ?? [];
       releases.set(entry, list);
+      (runs.get(entry) ?? runs.set(entry, []).get(entry)).push({ dir: folder, release, plan: readJson(join(folder, 'plan.json')), manifest: readJson(join(folder, 'manifest.json')) });
       let index = null;
       let read = 0;
       for (const { path, name } of trialFiles(folder)) {
@@ -127,6 +134,6 @@ export function loadData(sources) {
       }
     }
   }
-  for (const [r, list] of releases) if (!list.length) releases.delete(r);
-  return { releases, labels, warnings };
+  for (const [r, list] of releases) if (!list.length) { releases.delete(r); runs.delete(r); }
+  return { releases, labels, warnings, runs };
 }
