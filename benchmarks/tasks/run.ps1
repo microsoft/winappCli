@@ -88,6 +88,7 @@ if ($Lint) {
         $leak = Get-ScenarioLeakage -Text $t.Prompt -Corpus $corpus -Allow $t.Allow
         foreach ($b in $leak.SharedBigrams) { $issues += "WARN shares '$($b.Bigram)' with $($b.Documents -join ', ')" }
         if ($leak.MaxJaccard -gt 0.10) { $issues += "WARN Jaccard $([Math]::Round($leak.MaxJaccard, 3)) with $($leak.MaxJaccardDocument)" }
+        $issues += Get-RawInputWarnings -Task $t
         $errors += @($issues | Where-Object { $_ -like 'ERROR*' }).Count
         Write-Host ("{0,-24} {1}" -f $t.Id, $(if ($issues) { $issues -join '; ' } else { 'ok' }))
     }
