@@ -102,7 +102,10 @@ function Invoke-TasksTrial {
         [Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [Parameter(Mandatory)][string]$RepoRoot,
         [Parameter(Mandatory)][string]$CopilotVersion, [int]$TimeoutMinutes = 90,
         # The CLI and plugins under test (a release run tests the published release, not this checkout).
-        [string]$WinappDir, [hashtable]$PluginDirs
+        [string]$WinappDir, [hashtable]$PluginDirs,
+        # The release under test, or 'dev'. A release trial tells the tasks harness through BENCH_RELEASE, as the apps
+        # harness is told, so its release-only rules (such as the Sandbox build pin) refuse instead of warning.
+        [string]$Release
     )
     $pwsh = (Get-Process -Id $PID).Path
     $script = Join-Path $RepoRoot 'benchmarks\tasks\run.ps1'
@@ -111,7 +114,7 @@ function Invoke-TasksTrial {
         '-Iterations', '1', '-OutDir', $out, '-CopilotVersion', $CopilotVersion)
     if ($WinappDir) { $argList += @('-Winapp', $WinappDir) }
     if ($PluginDirs) { $argList += @('-WinAppPlugin', $PluginDirs.winapp, '-WinUIPlugin', $PluginDirs.winui) }
-    $r = Invoke-LoggedCommand -File $pwsh -Arguments $argList -WorkingDirectory $RepoRoot -Environment @{} -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
+    $r = Invoke-LoggedCommand -File $pwsh -Arguments $argList -WorkingDirectory $RepoRoot -Environment (($Release -and $Release -ne 'dev') ? @{ BENCH_RELEASE = $Release } : @{}) -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
     $file = Get-ChildItem (Join-Path $out 'trials') -Filter *.json -File -ErrorAction SilentlyContinue | Select-Object -First 1
     return [pscustomobject]@{ TrialPath = ${file}?.FullName; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
 }

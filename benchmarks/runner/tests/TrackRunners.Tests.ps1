@@ -48,3 +48,14 @@ Describe 'Get-AppsJudgeNanoAiu' {
         Get-AppsJudgeNanoAiu -TrialPath $trial | Should -Be 1250000000
     }
 }
+
+Describe 'Invoke-TasksTrial' {
+    It 'tells the tasks harness the release in a release run, and nothing in a dev run' {
+        Mock -ModuleName TrackRunners Invoke-LoggedCommand { $script:seenEnv = $Environment; [pscustomobject]@{ ExitCode = 0; TimedOut = $false } }
+        $row = [pscustomobject]@{ scenario = 'sign-with-pfx'; setup = 'cli-only'; model = 'm' }
+        $null = Invoke-TasksTrial -Row $row -AttemptDir $TestDrive -RepoRoot $TestDrive -CopilotVersion '1.0.0' -Release 'v0.8.0'
+        $script:seenEnv.BENCH_RELEASE | Should -Be 'v0.8.0'
+        $null = Invoke-TasksTrial -Row $row -AttemptDir $TestDrive -RepoRoot $TestDrive -CopilotVersion '1.0.0' -Release 'dev'
+        $script:seenEnv.Contains('BENCH_RELEASE') | Should -BeFalse
+    }
+}
