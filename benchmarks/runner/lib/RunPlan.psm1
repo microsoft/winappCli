@@ -122,7 +122,9 @@ function New-RunPlan {
             $shardOf[$b.id] = $target; $load[$target - 1] += $b.minutes
         }
     }
-    $ordered = @($blocks | Sort-Object @{ Expression = { $null -ne $_.mustAvoid } }, @{ Expression = 'minutes'; Descending = $true }, id)
+    # Equal-length blocks are taken in a stable pseudo-random order, not by id: by id, every model's skill-loading blocks
+    # (all the same length) would land on one box, and a model difference couldn't be told from a box difference.
+    $ordered = @($blocks | Sort-Object @{ Expression = { $null -ne $_.mustAvoid } }, @{ Expression = 'minutes'; Descending = $true }, @{ Expression = { Get-StableHash "$RunId|$($_.id)" } }, id)
     foreach ($b in $ordered) {
         if ($shardOf.ContainsKey($b.id)) { continue }
         $best = -1

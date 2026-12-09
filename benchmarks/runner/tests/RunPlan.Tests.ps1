@@ -66,6 +66,15 @@ Describe 'New-RunPlan' {
         (($perShard | Measure-Object -Maximum).Maximum - ($perShard | Measure-Object -Minimum).Minimum) | Should -BeLessOrEqual 2
     }
 
+    It 'mixes models on every box, so a model difference on the skill-loading track is not a box difference' {
+        $p = New-RunPlan -Config $Config -RunId 'v0.9.0' -Release 'v0.9.0' -Mode release -Commit $Commit
+        foreach ($n in 1..$Config.shards) {
+            @($p.rows | Where-Object { $_.shard -eq $n -and $_.track -eq 'skill-loading' } | ForEach-Object { $_.model } | Select-Object -Unique).Count | Should -BeGreaterThan 1 -Because "shard $n"
+        }
+        $totals = @(1..$Config.shards | ForEach-Object { $n = $_; @($p.rows | Where-Object shard -eq $n).Count })
+        (($totals | Measure-Object -Maximum).Maximum - ($totals | Measure-Object -Minimum).Minimum) | Should -BeLessOrEqual 30
+    }
+
     It 'keeps every setup of a scenario, model and trial on the same box' {
         $p = New-SmallPlan
         $p.rows | Where-Object { $_.copy -le 2 } | Group-Object { $_.block } | ForEach-Object {
