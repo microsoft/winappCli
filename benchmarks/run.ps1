@@ -246,13 +246,15 @@ $machine = [ordered]@{
     profile = [ordered]@{ matches = [bool]$profileCheck.matches; mismatches = @($profileCheck.mismatches) }
 }
 if ($boxNotes) { $machine.notes = @($boxNotes) }
-# Box-only checks that have nothing to check on a runner that exists for one job. Recorded with every trial.
-$skippedChecks = @(if ($hosted) {
+# On a hosted runner: what its image has that isn't pinned, and the box-only checks that have nothing to check on a runner that exists for one job. Recorded with every trial.
+$laneNotes = @(if ($hosted) {
+        $hi = $box.PSObject.Properties['hostedImage']?.Value
+        if ($hi) { "Runner image $($hi.os) $($hi.version): Visual Studio $($hi.PSObject.Properties['visualStudio']?.Value), node $($hi.PSObject.Properties['node']?.Value), git $($hi.PSObject.Properties['git']?.Value) (recorded, not pinned)." }
         'Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).'
         'Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).'
         if ($mode -eq 'release') { 'Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries.' }
     })
-if ($skippedChecks) { $machine.notes = @(@($machine.Contains('notes') ? $machine.notes : @()) + $skippedChecks) }
+if ($laneNotes) { $machine.notes = @(@($machine.Contains('notes') ? $machine.notes : @()) + $laneNotes) }
 
 # Refuse before the slow steps (building the CLI, installing packages) when the rules already fail.
 Exit-IfRefused
@@ -399,7 +401,7 @@ if ($PreflightOnly) {
     Write-Line "Preflight passed for $runId shard $shardNo$($SkipPreflight ? ' (checks skipped)' : ''). Nothing ran; start the same command without -PreflightOnly to run it." Green
     exit 0
 }
-$preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); managedPolicy = $managedPolicy; mode = $mode; lane = $lane; standIn = [bool]$StandIn; skipped = [bool]$SkipPreflight; skippedChecks = @($skippedChecks); warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
+$preflightRecord = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('o'); managedPolicy = $managedPolicy; mode = $mode; lane = $lane; standIn = [bool]$StandIn; skipped = [bool]$SkipPreflight; laneNotes = @($laneNotes); warnings = @($allWarnings); fingerprint = $fingerprint; machine = $machine }
 $firstPreflight = Join-Path $runDir 'preflight.json'
 if (Test-Path $firstPreflight) {
     # Resuming: the versions must be the ones the run started with. A restart is when an update most likely landed.
