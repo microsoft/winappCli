@@ -89,7 +89,19 @@ function oneSandboxAtATime<T>(fn: () => Promise<T>): Promise<T> {
   return turn;
 }
 
-/** G4 and G5: install the agent's installer in Windows Sandbox. `runProbe` replaces PowerShell in tests. */
+/**
+ * Where the installer check runs. On a box, in Windows Sandbox. On a GitHub-hosted runner (no Sandbox), the workflow
+ * sets WINAPP_BENCH_INSTALLER_HANDOVER: the probe hands the same files to a fresh runner (Invoke-InstallerProbe.ps1
+ * -HandoverDir) and waits longer, once, because that runner has to start and a job hands over only one installer.
+ */
+export function installerProbeMode(env: NodeJS.ProcessEnv = process.env): { handoverDir?: string; where: string; timeoutMinutes: number; attempts: number } {
+  const handoverDir = env.WINAPP_BENCH_INSTALLER_HANDOVER?.trim();
+  return handoverDir
+    ? { handoverDir, where: "on a clean GitHub-hosted runner", timeoutMinutes: 45, attempts: 1 }
+    : { where: "in Windows Sandbox", timeoutMinutes: 25, attempts: 2 };
+}
+
+/** G4 and G5: install the agent's installer on a clean PC (installerProbeMode). `runProbe` replaces PowerShell in tests. */
 export async function runInstallerChecks(
   ctx: OutcomeContext,
   opts: { winappDir: string; provideDotnet?: boolean; timeoutMinutes?: number; runProbe?: typeof runPowerShellFile },
@@ -111,20 +123,22 @@ export async function runInstallerChecks(
   };
   const requestPath = join(outDir, "installer-request.json");
   writeFileSync(requestPath, JSON.stringify(request, null, 2));
-  ctx.log(`  Installer check: trying ${plan.candidates.map((c) => c.path.slice(ctx.workDir.length + 1)).join(", ")} in Windows Sandbox`);
-  const timeoutMinutes = opts.timeoutMinutes ?? 25;
+  const mode = installerProbeMode();
+  ctx.log(`  Installer check: trying ${plan.candidates.map((c) => c.path.slice(ctx.workDir.length + 1)).join(", ")} ${mode.where}`);
+  const timeoutMinutes = opts.timeoutMinutes ?? mode.timeoutMinutes;
   const args = ["-RequestPath", requestPath, "-OutDir", outDir, "-WinappDir", opts.winappDir, "-TimeoutMinutes", String(timeoutMinutes - 2)];
   if (opts.provideDotnet) args.push("-ProvideDotnet");
+  if (mode.handoverDir) args.push("-HandoverDir", mode.handoverDir);
   const resultPath = join(outDir, "installer-probe.json");
   const runProbe = opts.runProbe ?? runPowerShellFile;
   const result = await oneSandboxAtATime(async () => {
     let result: InstallerProbe = { attempts: [] };
     // A Sandbox that fails to start or sign in is usually transient; try the probe once more before calling it a harness error.
-    for (let attempt = 1; attempt <= 2; attempt++) {
+    for (let attempt = 1; attempt <= mode.attempts; attempt++) {
       rmSync(resultPath, { force: true });
       const run = await runProbe(join(ctx.scriptsDir, "Invoke-InstallerProbe.ps1"), args, timeoutMinutes * 60_000);
-      if (run.timedOut) result = { harnessError: `the Sandbox probe did not finish in ${timeoutMinutes} minutes`, attempts: [] };
-      else if (!existsSync(resultPath)) result = { harnessError: `the Sandbox probe wrote no result (exit ${run.exitCode})`, attempts: [] };
+      if (run.timedOut) result = { harnessError: `the installer probe ${mode.where} did not finish in ${timeoutMinutes} minutes`, attempts: [] };
+      else if (!existsSync(resultPath)) result = { harnessError: `the installer probe ${mode.where} wrote no result (exit ${run.exitCode})`, attempts: [] };
       else {
         try { result = JSON.parse(readFileSync(resultPath, "utf-8").replace(/^\uFEFF/, "")); }
         catch (e) { result = { harnessError: `unreadable probe result: ${e instanceof Error ? e.message : String(e)}`, attempts: [] }; }
@@ -132,7 +146,7 @@ export async function runInstallerChecks(
       }
       if (!result.harnessError) break;
       ctx.log(`  Installer check attempt ${attempt} could not run: ${result.harnessError}`);
-      if (attempt === 1) await new Promise((r) => setTimeout(r, 30_000));
+      if (attempt < mode.attempts) await new Promise((r) => setTimeout(r, 30_000));
     }
     return result;
   });

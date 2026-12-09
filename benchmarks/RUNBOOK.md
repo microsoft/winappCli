@@ -157,7 +157,7 @@ gh workflow run benchmark.yml --repo microsoft/winappCli -f mode=release -f prod
 What happens:
 
 1. The plan job computes the release plan and splits it into shards, one runner each. A skill scenario changes its runner, so each skill-scenario trial gets a runner of its own; so does each trial of an app that asks for the installer check (`markdown-editor`, `text-editor`). The other trials are packed, about 6 to a runner, mixing models and scenarios. It refuses the run when the estimate for the whole plan is over `max_credits`, when the plan holds a scenario marked `privateUntilRelease`, or when the tasks harness refuses the plan (for example CLI + skills before the held-out draw). The run page shows the shard count, the estimate and the plan hash; the plan is the `release-plan` artifact.
-2. Each shard job prepares its runner, then runs `run.ps1 -Release v0.9.0 -Shard i/N` with every release check. It refuses to start on a different runner image or with a different plan. It uploads its shard zip (`shard-i`) and its run folder (`runs-shard-i`), with the token removed. The shards are spread over up to four matrices (GitHub allows 256 jobs in one). `max_parallel` is shared by all of them; installer shards get at most a third of it, and at most 8.
+2. Each shard job prepares its runner, then runs `run.ps1 -Release v0.9.0 -Shard i/N` with every release check. It refuses to start when its Windows build or Visual Studio version differs from the plan job's runner, or when its plan differs. It uploads its shard zip (`shard-i`) and its run folder (`runs-shard-i`), with the token removed. The shards are spread over up to four matrices (GitHub allows 256 jobs in one). `max_parallel` is shared by the three general matrices; installer shards run at most 8 at a time on top of that (fewer when `max_parallel` is lower).
 3. The collect job combines every shard zip (`collect.ps1`), applies the completeness rules, previews publishing, and builds the dashboard. Download the `release-v0.9.0` and `dashboard-v0.9.0` artifacts. Opening the data pull request stays manual: download `release-v0.9.0`, then run `publish-results.ps1 -Path <folder>\v0.9.0 -OpenPr` (see [RESULTS-FORMAT.md](RESULTS-FORMAT.md#publishing-a-release)).
 
 The rehearsal (`dry_run`, the default) runs every shard the same way, with the harness's stand-in runner in place of the agent: no token, no credits. Its results are named `v0.9.0-standin`; publishing refuses them, and the collect job checks that it does. It doesn't check model access.
@@ -170,7 +170,11 @@ A dev run (`mode=dev`, the default) runs any subset, one trial per job:
 gh workflow run benchmark.yml --repo microsoft/winappCli -f product=v0.8.0 -f dry_run=false -f track=app-builds -f scenarios=calc -f models=claude-sonnet-5.5 -f trials=3 -f max_credits=600
 ```
 
-Leave out `dry_run=false` for a dry run. The plan job refuses the run under the same rules as a release, and also refuses `markdown-editor` and `text-editor`, whose installer check (G4, G5) needs Windows Sandbox. The summary job prints one results table; it refuses a run with a planned trial that has no result, or one that mixed runner images or versions.
+Leave out `dry_run=false` for a dry run. The plan job refuses the run under the same rules as a release. The summary job prints one results table; it refuses a run with a planned trial that has no result, or one that mixed runner images or versions.
+
+### The installer check (G4, G5)
+
+For `markdown-editor` and `text-editor`, whose prompts ask for an installer, the installer check runs on a second, fresh runner that plays the teammate's clean PC, as Windows Sandbox does on a box. The trial's job starts it as a separate **Clean-PC installer check** run of this workflow, waits for it, and scores the trial the same way. These jobs run at most 8 at a time and take about 15 minutes longer. If the clean-PC run fails or doesn't report within 40 minutes, the trial ends as a harness error, as a failed Sandbox does.
 
 ### Set up once (a repository admin)
 
@@ -181,6 +185,8 @@ Leave out `dry_run=false` for a dry run. The plan job refuses the run under the 
 
 A runner has Windows Server 2025, 4 cores, 16 GB and a 1024×768 screen. `runner-profile.json`'s `hosted` block pins that machine; the software pins (.NET, Build Tools, Copilot CLI) are the boxes'. GitHub updates the runner image weekly, so no image version is pinned. A release may span two runner images with the same Windows build and Visual Studio version, and each trial records which image it ran on (with its node and git versions); a dev run uses one image. Skill scenarios run directly on the runner instead of in a Sandbox, and are never retried on the same runner. While the agent works, the repository and its git history are off the disk (kept in an archive encrypted with a key only the harness holds), so, as in a Sandbox, the agent can't read checkers, reference solutions or other scenarios. The box-only checks (setup drift, the Dev Box stop schedule) don't apply; each trial records that in `machine.notes`. Hidden scenarios never run here, because logs and artifacts in this repository are public.
 
+The clean runner for the installer check is a Windows Server 2025 developer image too. Before the installer runs, .NET, the Windows App Runtime packages, the Visual C++ runtime and every developer tool folder on `PATH` are removed, so an installer that forgets to ship one of them fails as it would on a teammate's PC. Other parts of the image stay, and the installer runs as an administrator. Each result records what was removed (`installer-clean-pc.json` next to the trial's other outcome-check files).
+
 ### If it stops
 
 | Message | What to do |
@@ -189,9 +195,10 @@ A runner has Windows Server 2025, 4 cores, 16 GB and a 1024×768 screen. `runner
 | `The BENCHMARK_COPILOT_TOKEN secret is expired or revoked` | Create a new token with only Copilot Requests, then run the `gh secret set` command above. |
 | `The estimate (...) is over max_credits` | Enter the cap you got approved as `max_credits` (0 refuses every paid run), or pick fewer trials. |
 | `This paid run has no Copilot token` | Add the `BENCHMARK_COPILOT_TOKEN` secret to the `benchmark` environment (above). |
-| `... installer shards ... need the clean-PC check` | The installer check doesn't run on hosted runners yet, so a paid release refuses. |
 | `This shard's plan is ..., but the run's plan job computed ...` | The shard ran on another harness commit or tag. Start a new run. |
 | `... planned trials have no result` or collect says `Shard(s) ... are missing` | Open the failed job's log. Rerun the failed jobs on the same run, then rerun the collect job. |
+| `installer check on a clean runner: ...` | The trial's installer check couldn't run (the message names the clean-PC run). The trial is a harness error and spent its credits. Open the linked **Clean-PC installer check** run to see why. |
+
 ## Expected durations
 
 Use these to plan when to start a run and when to check on it. "Measured" times come from the checkpoint 2 runs on the current boxes (December 2026); "estimated" ones come from the cost model in the plan, which counts agent time only, not judging or pauses. Every run records its own phase times in `shard-manifest.json` (`timing`), and `collect` records the whole run's wall-clock time in `manifest.json`, so replace an estimate here once a real run has measured it.

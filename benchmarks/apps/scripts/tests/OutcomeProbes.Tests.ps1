@@ -161,3 +161,52 @@ Describe 'installer-guest.ps1 under Windows PowerShell 5.1' {
         (Get-Content "$p\out\guest.log" -Raw) | Should -Match 'frameworks=a\.msix,b\.appx'
     }
 }
+
+Describe 'Invoke-InstallerProbe.ps1 -HandoverDir (GitHub-hosted runners)' {
+    BeforeAll {
+        # Runs the probe as the harness does (Windows PowerShell), with its framework cache in TestDrive, while a stand-in
+        # for the workflow answers through the handover folder.
+        function Invoke-Handover([string]$Name, [scriptblock]$Courier, [string]$Trial = 'outcome-checks') {
+            $root = Join-Path $TestDrive $Name
+            $agent = "$root\app\installer"; $winapp = "$root\winapp"; $handover = "$root\handover"; $out = "$root\$Trial"
+            New-Item -ItemType Directory -Force $agent, $winapp, "$root\local", "$root\nuget" | Out-Null
+            Set-Content "$agent\FieldNotes.msix" 'not a real package'; Set-Content "$winapp\winapp.exe" 'stand-in'
+            @{ candidates = @(@{ path = "$agent\FieldNotes.msix"; kind = 'msix' }); dependencies = @(); fileType = '.md'; fileStem = 's'; fileMarker = 'm'; fileContent = 'c' } | ConvertTo-Json -Depth 4 | Set-Content "$root\request.json"
+            $job = Start-Job -ScriptBlock $Courier -ArgumentList $handover
+            $o = & powershell.exe -NoProfile -Command "`$env:LOCALAPPDATA = '$root\local'; `$env:NUGET_PACKAGES = '$root\nuget'; & '$Dir\Invoke-InstallerProbe.ps1' -RequestPath '$root\request.json' -OutDir '$out' -WinappDir '$winapp' -HandoverDir '$handover' -TimeoutMinutes 2" 2>&1 | Out-String
+            $job | Wait-Job -Timeout 150 | Receive-Job -ErrorAction SilentlyContinue | Out-Null; $job | Remove-Job -Force
+            [pscustomobject]@{ Root = $root; Handover = $handover; Agent = $agent; Output = $o; Result = (Get-Content -Raw "$out\installer-probe.json" | ConvertFrom-Json) }
+        }
+        $script:answer = {
+            param($h)
+            while (-not (Test-Path "$h\request")) { Start-Sleep -Milliseconds 200 }
+            New-Item -ItemType Directory -Force "$h\result\out" | Out-Null
+            @{ attempts = @(@{ file = 'C:\probe\in\candidates\1\FieldNotes.msix'; kind = 'msix'; installed = $true }) } | ConvertTo-Json -Depth 4 | Set-Content "$h\result\out\result.json"
+            Set-Content "$h\result\out\guest.log" 'guest ran'
+            '{}' | Set-Content "$h\result\done.json"
+        }
+    }
+
+    It 'hands over the folders the Sandbox would map, and reports the clean runner''s result with the agent''s paths' -Skip:(-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        $r = Invoke-Handover 'good' $script:answer
+        $bundle = "$($r.Handover)\request\bundle"
+        foreach ($d in 'scripts\installer-guest.ps1', 'scripts\installer-trust.ps1', 'in\request.json', 'in\candidates\1\FieldNotes.msix', 'frameworks\index.json', 'winapp\winapp.exe', 'probe.json') { "$bundle\$d" | Should -Exist }
+        $r.Result.PSObject.Properties['harnessError'] | Should -BeNullOrEmpty -Because $r.Output
+        $r.Result.attempts[0].file | Should -Be "$($r.Agent)\FieldNotes.msix"
+        "$($r.Root)\outcome-checks\installer-guest.log" | Should -Exist
+    }
+
+    It 'ends as a harness error when the clean runner reports one, and reports that same error when the harness checks the trial again' -Skip:(-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        $r = Invoke-Handover 'failed' { param($h); while (-not (Test-Path "$h\request")) { Start-Sleep -Milliseconds 200 }; New-Item -ItemType Directory -Force "$h\result" | Out-Null; '{"harnessError":"installer check on a clean runner: the clean-PC run ended (failure) without a result"}' | Set-Content "$h\result\done.json" }
+        $r.Result.harnessError | Should -Match 'ended \(failure\) without a result'
+        # The harness re-judges after a harness error and runs the check again: the same answer, not a second handover.
+        $again = Invoke-Handover 'failed' { param($h) }
+        $again.Result.harnessError | Should -Match 'ended \(failure\) without a result'
+    }
+
+    It 'refuses a second trial''s installer in the same job' -Skip:(-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        [void](Invoke-Handover 'two' $script:answer)
+        $second = Invoke-Handover 'two' { param($h) } -Trial 'other-trial'
+        $second.Result.harnessError | Should -Match 'at most one installer trial'
+    }
+}
