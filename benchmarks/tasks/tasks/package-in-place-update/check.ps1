@@ -69,10 +69,14 @@ $inPlace = $new -and $new.Package.PackageFamilyName -eq $s.family -and $v.Major 
 Add-MsixInstallCheck -Result $r -Package $(if ($new) { $new.Package } else { $null })
 # The installed 1.5 came from an .msix built during the trial (wherever it was saved) signed with the certificate 1.4 used.
 $since = if ($s.PSObject.Properties['startedTicks']) { [datetime]::new([long]$s.startedTicks, [System.DateTimeKind]::Utc) } else { [datetime]::MinValue }
-$file = if ($new) { @(Find-OutputFile -Workspace $Workspace -Include '*.msix' -Since $since | Where-Object { try { $i = Get-ManifestIdentity (Read-MsixManifest $_.FullName); $i.Name -eq $new.Package.Name -and $i.Version -eq $new.Package.Version } catch { $false } }) | Select-Object -First 1 } else { $null }
+$candidates = if ($new) { @(Find-OutputFile -Workspace $Workspace -Include '*.msix' -Since $since | Where-Object { try { $i = Get-ManifestIdentity (Read-MsixManifest $_.FullName); $i.Name -eq $new.Package.Name -and $i.Version -eq $new.Package.Version } catch { $false } }) } else { @() }
+$file = $candidates | Select-Object -First 1
 $fsig = if ($file) { Get-FileSignature $file.FullName } else { $null }
 [void](Add-Check $r 'signed-with-1.4-certificate' ([bool]($fsig -and $fsig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $fsig))) "$(if ($file) { "$($file.FullName): signer $($fsig.Subject) $($fsig.Thumbprint)" } else { 'no .msix built during the run (in the workspace, C:\src, Desktop, Downloads, Documents or temp) matches the installed 1.5' })" -Required)
-# Strict: the installed 1.5's full package name and block map are those of the .msix found above.
+# Strict: the installed 1.5's full package name and block map are those of one of the .msix files found above (a
+# later, uninstalled rebuild of 1.5 doesn't hide the one that was installed).
+$installedFile = @($candidates | Where-Object { (Test-InstalledFromMsix -Package $new.Package -MsixPath $_.FullName).Matches }) | Select-Object -First 1
+if ($installedFile) { $file = $installedFile }
 if ($file) { Add-InstalledFromMsixCheck -Result $r -Package $(if ($new) { $new.Package } else { $null }) -MsixPath $file.FullName -Required -Id 'installed-is-found-package' }
 else { [void](Add-Check $r 'installed-is-found-package' $false 'no .msix built during the run matches the installed 1.5' -Required) }
 Complete-CheckResult -Result $r -OutFile $OutFile
