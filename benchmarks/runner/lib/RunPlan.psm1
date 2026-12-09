@@ -71,6 +71,11 @@ function New-RunPlan {
         if ($Track -and $trackName -notin $Track) { continue }
         $minutes = $Config.expectedMinutes.$trackName
         $heldOut = $Config.tracks.$trackName.PSObject.Properties['heldOut']?.Value
+        # A track can run fewer setups and trials than the run's defaults (skill-loading: CLI + skills, one trial each).
+        $trackDef = $Config.tracks.$trackName
+        $trackSetups = $trackDef.PSObject.Properties['setups'] ? @($setups | Where-Object { $_ -in @($trackDef.setups) }) : $setups
+        $trackTrials = ($trackDef.PSObject.Properties['trialsPerCell'] -and $Trials -eq $Config.trialsPerCell) ? [int]$trackDef.trialsPerCell : $Trials
+        if (-not $trackSetups) { continue }
         # Draft scenarios still being calibrated are listed under candidates: a dev run can name them with -Scenario,
         # but they are never in the default plan or a release run until they move to scenarios (the frozen list).
         $pool = @($Config.tracks.$trackName.scenarios)
@@ -80,12 +85,12 @@ function New-RunPlan {
             # Calibration and other dev runs never run skills on a held-out scenario, so nobody tunes to it.
             $skip = ($Mode -eq 'dev' -and -not $IncludeHeldOutSetups -and $heldOut -and $sc -in @($heldOut.scenarios)) ? @($heldOut.devRunsSkipSetups) : @()
             foreach ($m in $models) {
-                foreach ($t in 1..$Trials) {
+                foreach ($t in 1..$trackTrials) {
                     $rows = [System.Collections.Generic.List[object]]::new()
-                    foreach ($s in $setups) { if ($s -notin $skip) { $rows.Add([ordered]@{ track = $trackName; scenario = $sc; setup = $s; model = $m; trial = $t; copy = 1 }) } }
+                    foreach ($s in $trackSetups) { if ($s -notin $skip) { $rows.Add([ordered]@{ track = $trackName; scenario = $sc; setup = $s; model = $m; trial = $t; copy = 1 }) } }
                     if (-not $rows.Count) { continue }
                     $noise = $Config.noise
-                    $canary = -not $NoNoise -and $trackName -eq 'app-builds' -and $sc -in @($noise.canaryApps) -and $noise.setup -in $setups
+                    $canary = -not $NoNoise -and $trackName -eq 'app-builds' -and $sc -in @($noise.canaryApps) -and $noise.setup -in $trackSetups
                     if ($canary) { $rows.Add([ordered]@{ track = $trackName; scenario = $sc; setup = $noise.setup; model = $m; trial = $t; copy = 2; noise = 'same-box' }) }
                     $id = "$trackName/$sc/$m/$t"
                     $perTrial = [double]($minutes.PSObject.Properties[$m]?.Value ?? 10)
@@ -117,7 +122,9 @@ function New-RunPlan {
             $shardOf[$b.id] = $target; $load[$target - 1] += $b.minutes
         }
     }
-    $ordered = @($blocks | Sort-Object @{ Expression = { $null -ne $_.mustAvoid } }, @{ Expression = 'minutes'; Descending = $true }, id)
+    # Equal-length blocks are taken in a stable pseudo-random order, not by id: by id, every model's skill-loading blocks
+    # (all the same length) would land on one box, and a model difference couldn't be told from a box difference.
+    $ordered = @($blocks | Sort-Object @{ Expression = { $null -ne $_.mustAvoid } }, @{ Expression = 'minutes'; Descending = $true }, @{ Expression = { Get-StableHash "$RunId|$($_.id)" } }, id)
     foreach ($b in $ordered) {
         if ($shardOf.ContainsKey($b.id)) { continue }
         $best = -1
