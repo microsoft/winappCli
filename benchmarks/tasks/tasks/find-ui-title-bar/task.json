@@ -53,6 +53,13 @@
         "checkerHash": "sha256:266b92a20eb7e2d874226ffd28b0acecb9cdbab7696abe64e31f917237541800",
         "at": "2026-12-07T23:06:58.8358759Z",
         "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched)."
+      },
+      "human": {
+        "checkerHash": "sha256:182d54dc7ce82c867504ff27bff273acbd0575c8c25e03ae89687354beef5393",
+        "notes": "Accepted known limits: drag rectangles that read the search box's size in the same method pass without checking where they land, so a rectangle that still covers a centered box passes; drag rectangles computed in one method from bounds read in another fail; marking the whole title bar as pass-through passes; an app name not drawn beside the search box passes; caption buttons aren't checked directly.",
+        "at": "2026-12-09T20:05:06.7169391Z",
+        "by": "jaylyn",
+        "verdict": "ok"
       }
     },
     "calibration": {
