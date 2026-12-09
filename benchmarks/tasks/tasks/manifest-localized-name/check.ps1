@@ -50,6 +50,8 @@ $resolve = {
     if (-not $entry) { return $null }
     $v = $entry[$Lang.ToLowerInvariant()]
     if (-not $v) { $v = @($entry.Keys | Where-Object { $_ -like "$($Lang.Split('-')[0].ToLowerInvariant())*" } | ForEach-Object { $entry[$_] }) | Select-Object -First 1 }
+    # A language-neutral string (an unqualified .resw) is what Windows falls back to.
+    if (-not $v) { $v = $entry['*'] }
     return $v
 }
 $propName = (Select-ByLocalName $manifest 'DisplayName' | Where-Object { $_.ParentNode.LocalName -eq 'Properties' } | Select-Object -First 1).InnerText

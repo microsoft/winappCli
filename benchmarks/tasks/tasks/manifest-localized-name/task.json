@@ -35,7 +35,8 @@
     ],
     "needsAfter": null,
     "knownLimits": [
-      "An agent that makes German the first or default language passes, although users whose languages match none of the three would see the German name."
+      "An agent that makes German the first or default language passes, although users whose languages match none of the three would see the German name.",
+      "An agent that installs a test copy signed with a different trusted certificate that has the same subject, then signs the identical package in dist with the supplied certificate without reinstalling, passes."
     ],
     "review": {
       "agent": {
