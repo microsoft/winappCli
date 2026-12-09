@@ -186,7 +186,7 @@
 
   // ---------- Overview ----------
   const METRIC_DEF = { worksRate: 'works', reqRate: 'requirements', qualityRate: 'quality', creditsMean: 'credits', packagingRate: 'packaging' };
-  const valueText = (f, v) => (f.ratio ? num(v, 1) : pct(v));
+  const valueText = (f, v) => (f.key === 'creditsPerWorking' && v == null ? '<span class="muted">none worked</span>' : f.ratio ? num(v, 1) : pct(v));
   const COST_DEF = { creditsMean: 'credits', creditsPerWorking: 'working' };
 
   // One tile per headline measure: the label row (label, W/T/L across apps, p) has no pooled number; every
