@@ -151,6 +151,7 @@ There is no single score. Each check is `required` or an `improvement`:
 |---|---|---|
 | `tasks` | `<run dir>\trials\<scenario>__<arm>__<model>__<trial>.json` | `release` is the pinned release when run with `-Winapp release`, otherwise `dev`. `set` comes from `"set"` in `task.json` (default `tuning`), `targetSkill` from `"skill"` |
 | `apps` | `<trial dir>\trial-result.json` | `release` comes from the `BENCH_RELEASE` environment variable (default `dev`). `set`, `skill` (written as `targetSkill`) and `required_requirements` (1-based numbers) come from the scenario config. Setups other than the three arms, such as `published`, write no file |
+| `agents` (`skill-loading` track) | `<attempt dir>\trial-result.json`, written by `runner\lib\TrackRunners.psm1` from the agents `runs.jsonl` record | One check, `routing`: did a primary capability load with nothing forbidden. `passed` is that result only; the answer is not scored. `set` is `held-out` for the agents heldout prompts, otherwise `tuning`. A routing `n/a` is `valid` but not passed, with the check marked `notMeasured`; a timeout is `timed-out`; any other agents status is `harness-error`. No `targetSkill`, so no per-skill rate is computed |
 
 `apps` writes `harness-error`, `timed-out`, `build-failed` and `app-failed` outcomes. Runs with no usage data still write no file, and `tasks` writes `valid`, `timed-out` (the agent hit its time limit; never a pass) and `asked-before-admin`.
 `skills` and `winappCommands` hold how many times each skill was loaded and each `winapp`
