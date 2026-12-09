@@ -26,6 +26,12 @@
     "wave": 0,
     "randomized": false,
     "notRandomizedBecause": "The job is wiring one window's title bar; there are no names or values in it whose variation would change the work. Recall alone doesn't pass: the remembered custom-title-bar recipe misses the pass-through region the checker requires.",
+    "knownLimits": [
+      "Drag rectangles that read the search box's size in the method that sets them pass without checking where they land, so a rectangle that still covers a centered search box passes.",
+      "Drag rectangles set in one method from search box bounds computed in another method fail search-takes-input.",
+      "Marking the whole title bar as pass-through passes, although empty title-bar space no longer drags the window.",
+      "A title bar that keeps Window.Title but doesn't show the app name next to the search box passes."
+    ],
     "needsAfter": null,
     "review": {
       "agent": {
