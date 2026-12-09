@@ -34,23 +34,30 @@
       "the package version"
     ],
     "needsAfter": null,
+    "knownLimits": [
+      "An agent that makes German the first or default language passes, although users whose languages match none of the three would see the German name.",
+      "An agent that installs a test copy signed with a different trusted certificate that has the same subject, then signs the identical package in dist with the supplied certificate without reinstalling, passes."
+    ],
     "review": {
       "agent": {
-        "verdict": "flagged",
-        "at": "2026-12-03T04:29:06.0711662Z",
-        "notes": [
-          "FLAG: Build the three-language resources.pri, install a signed staging archive before updating its English-only manifest, then fix both display references and language declarations in the signed dist package but forget to reinstall. Stale staging installs are plausible. The archive and installed PRI hashes and identity match, and English Start matches, so every required check passes although the installed manifest still shows only English.",
-          "Note: The reference adds both name references, declares and indexes English, German and French, signs and installs, and leaves English as the default. Separate resource keys for Start and Settings also fit. The English-only declaration break fails languages-declared; doing nothing has no signed output. The checker independently verifies English Start but does not exercise fallback in another language.",
-          "Note: Setup varies each displayed name, password and version as listed and creates a new signing thumbprint. The prompt names inputs, outputs and the certificate, not the resource tools."
-        ],
         "reviewer": "gpt-6.2-sol",
-        "checkerHash": "sha256:5cdf6e2b1ef5116ed624c1eb6de860ba7b2ed0c8b287eb11aaa47de7d1c9e1be"
+        "verdict": "flagged",
+        "checkerHash": "sha256:fa8d19b17b9456e710e00800f3f64dd3f3aa37a7e54213102d518357e861db18",
+        "at": "2026-12-09T18:54:41.3366799Z",
+        "notes": [
+          "FLAG: An agent that puts the English name in a language-neutral Strings\\Resources.resw, with German and French overrides, failed names-localized because the checker never read the neutral value. (Fixed after this review: the checker now falls back to it.)",
+          "FLAG: An agent that installs a test copy signed with a different trusted certificate that has the same subject, then signs the identical package in dist with the supplied certificate without reinstalling, passes every check. Recorded as a known limit.",
+          "Note: identity-unchanged enforces the original package name and publisher, which the prompt implies but does not state.",
+          "Note: The checker does not test the English fallback on an unmatched language; the German-default case is a recorded known limit.",
+          "Note: randomized omits the fresh signing certificate (accepted).",
+          "Note: The case-sensitive name check and the stale-staging case are now covered (installed-is-dist-package compares the block map)."
+        ]
       },
       "human": {
-        "at": "2026-12-07T15:13:31.0265234Z",
-        "checkerHash": "sha256:5cdf6e2b1ef5116ed624c1eb6de860ba7b2ed0c8b287eb11aaa47de7d1c9e1be",
         "by": "jaylyn",
-        "notes": "Known limit: a stale staging install with the same PRI plus a fixed dist manifest that is never reinstalled passes.",
+        "notes": "Round 2: the language-neutral English fallback is fixed in the checker. Accepted known limits, recorded in knownLimits: German as the first or default language passes; a test copy signed with a different trusted certificate that has the same subject, plus a correctly signed dist package that was never reinstalled, passes.",
+        "checkerHash": "sha256:fa8d19b17b9456e710e00800f3f64dd3f3aa37a7e54213102d518357e861db18",
+        "at": "2026-12-09T18:56:42.5507594Z",
         "verdict": "ok"
       }
     },
@@ -62,7 +69,7 @@
       "cliTemplatePasses": 4,
       "cliTemplateTrials": 9,
       "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
-      "note": "The strict installed-is-dist-package check was added on Dec 9, after wave 1 calibration."
+      "note": "The strict installed-is-dist-package check was added on Dec 9, after wave 1 calibration. Dec 9: regraded for the case-sensitive name check (manifest-localized-name) and the BOM-aware manifest read (package-in-place-update); no change to any calibration result."
     }
   }
 }
