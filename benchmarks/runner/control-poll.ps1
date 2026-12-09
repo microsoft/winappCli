@@ -81,7 +81,7 @@ function Stop-BenchWork {
 }
 
 # What this control script can do, so remote.ps1 can refuse an action a box's older copy would misread.
-$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag', 'product-pin', 'export', 'replay')
+$Features = @('validate', 'tasks', 'resume', 'resume-run', 'busy-check', 'stop-jobs', 'signin-check', 'diag', 'hyperv-diag', 'product-pin', 'export', 'replay', 'bundle')
 
 function Get-BoxDiagnostics {
     # Read-only facts for "why did a box go quiet": boot time, pending restart, recent updates and installs, shutdown
@@ -229,9 +229,30 @@ $jobWindow = ($env:WINAPP_BENCH_HIDE_WINDOWS -or $env:WINAPP_BENCH_TEST_ISOLATED
 
 function Sync-Ref($Id, $CmdArgs) {
     # Every box runs the same harness commit, the one remote.ps1 was started from.
+    $bundle = ($CmdArgs.PSObject.Properties['bundle'] -and $CmdArgs.bundle) ? "$($CmdArgs.bundle)" : $null
+    if ($bundle) {
+        # A commit that isn't pushed yet, from a git bundle in the private control folder. Checked even when the box is
+        # already at that commit, so a wrong name or a missing file is always reported.
+        if ($bundle -notmatch '^[\w.-]+\.bundle$') { Send-Ack $Id $false "Bundle name '$bundle' isn't a file name like batch2.bundle."; return $false }
+        if ("$($CmdArgs.ref)" -notmatch '^[0-9a-f]{40}$') { Send-Ack $Id $false "With a bundle, the ref must be a full commit SHA, not '$($CmdArgs.ref)'."; return $false }
+        $bundlePath = Join-Path $box.controlDir "bundles\$bundle"
+        if (-not (Test-Path -LiteralPath $bundlePath -PathType Leaf)) { Send-Ack $Id $false "No bundle $bundle in the control folder."; return $false }
+    }
     $at = (& git -C $repo rev-parse HEAD 2>$null)
     if (-not ($CmdArgs.PSObject.Properties['ref'] -and $CmdArgs.ref -and $CmdArgs.ref -ne $at)) { return $true }
     if (@(& git -C $repo status --porcelain --untracked-files=no).Count) { Send-Ack $Id $false 'The box''s checkout has uncommitted changes; open the box and clean it.'; return $false }
+    if ($bundle) {
+        $name = $bundle; $sha = "$($CmdArgs.ref)"; $path = $bundlePath
+        $verify = & git -C $repo bundle verify $path 2>&1
+        if ($LASTEXITCODE) { Send-Ack $Id $false "Bundle $name doesn't verify: $(($verify | Select-Object -Last 1))"; return $false }
+        $tip = @(& git -C $repo ls-remote $path 2>$null | ForEach-Object { $s, $r = "$_" -split '\s+', 2; if ($s -eq $sha) { $r } }) | Select-Object -First 1
+        if (-not $tip) { Send-Ack $Id $false "$sha isn't a branch tip in $name."; return $false }
+        & git -C $repo fetch --quiet $path $tip 2>&1 | Out-Null
+        if ($LASTEXITCODE -or "$(& git -C $repo rev-parse FETCH_HEAD 2>$null)".Trim() -ne $sha) { Send-Ack $Id $false "Couldn't fetch $sha from $name."; return $false }
+        & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
+        if ($LASTEXITCODE) { Send-Ack $Id $false "Couldn't check out $sha from $name on this box."; return $false }
+        return $true
+    }
     & git -C $repo fetch --tags --quiet origin $CmdArgs.ref 2>&1 | Out-Null
     & git -C $repo checkout --quiet --detach FETCH_HEAD 2>&1 | Out-Null
     if ($LASTEXITCODE) { Send-Ack $Id $false "Couldn't check out $($CmdArgs.ref) on this box. Is it pushed?"; return $false }

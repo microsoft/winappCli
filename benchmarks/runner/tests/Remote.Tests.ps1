@@ -427,3 +427,66 @@ Set-Content (Join-Path `$Out 'replay.md') '# Replay'
         finally { Remove-Item (Join-Path $BoxHome 'active-run.json') }
     }
 }
+Describe 'Remote jobs from a bundle in the private control folder' {
+    BeforeAll {
+        Invoke-Poll | Out-Null
+        Remove-Item (Join-Path $BoxHome 'active-run.json') -ErrorAction SilentlyContinue
+        & git -C $FakeRepo checkout -q --detach $FakeHead
+        function New-Commit([string]$Name) {
+            $d = Join-Path $TestDrive $Name; & git clone -q $FakeRepo $d 2>$null; Set-Content (Join-Path $d "$Name.txt") $Name
+            & git -C $d add -A; & git -C $d -c user.email=t@t -c user.name=t commit -q -m $Name; return $d
+        }
+        # A pushed commit on a fake origin, and a held-out commit that exists only in a bundle.
+        $script:Pushed = New-Commit 'pushed'; $script:PushedSha = (& git -C $Pushed rev-parse HEAD).Trim()
+        & git -C $Pushed config uploadpack.allowAnySHA1InWant true
+        & git -C $FakeRepo remote remove origin 2>$null; & git -C $FakeRepo remote add origin $Pushed
+        $held = New-Commit 'held'; $script:HeldSha = (& git -C $held rev-parse HEAD).Trim()
+        New-Item -ItemType Directory -Force (Join-Path $Control 'bundles') | Out-Null
+        & git -C $held bundle create -q (Join-Path $Control 'bundles\batch2.bundle') HEAD --branches 2>$null
+        function Wait-Job {
+            $deadline = (Get-Date).AddSeconds(60)
+            $a = Get-Content -Raw (Join-Path $BoxHome 'active-run.json') | ConvertFrom-Json
+            while (-not (Test-Path (Join-Path $a.runDir 'finished.json')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 300 }
+        }
+        function Send-Validate($CmdArgs) {
+            [ordered]@{ id = [guid]::NewGuid().ToString('n'); action = 'validate'; args = $CmdArgs; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $Control 'boxes\box-1\command.json')
+            Invoke-Poll | Out-Null
+            Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        }
+    }
+    AfterAll { & git -C $FakeRepo checkout -q --detach $FakeHead }
+
+    It 'checks out the bundle''s commit' {
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'b2', '-Bundle', 'batch2.bundle', '-Ref', $HeldSha) | Out-Null
+        (Get-Content -Raw (Join-Path $Control 'boxes\box-1\command.json') | ConvertFrom-Json).args.bundle | Should -Be 'batch2.bundle'
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        (& git -C $FakeRepo rev-parse HEAD).Trim() | Should -Be $HeldSha
+        Wait-Job
+    }
+
+    It 'refuses a commit that is not a branch tip in the bundle' {
+        $ack = Send-Validate ([ordered]@{ suite = 'tasks'; label = 'b2'; ref = $PushedSha; bundle = 'batch2.bundle' })
+        $ack.ok | Should -BeFalse
+        $ack.message | Should -Be "$PushedSha isn't a branch tip in batch2.bundle."
+    }
+
+    It 'refuses a bad bundle name, on the box and before sending' {
+        (Send-Validate ([ordered]@{ suite = 'tasks'; label = 'b2'; ref = $HeldSha; bundle = '..\x.bundle' })).message | Should -Match "isn't a file name"
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'b2', '-Bundle', 'x.zip', '-Ref', $HeldSha) | Should -Match 'must be a file name'
+    }
+
+    It 'refuses a bundle that is not in the control folder' {
+        (Send-Validate ([ordered]@{ suite = 'tasks'; label = 'b2'; ref = $HeldSha; bundle = 'missing.bundle' })).message | Should -Be 'No bundle missing.bundle in the control folder.'
+    }
+
+    It 'still fetches from origin without -Bundle' {
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'o1', '-Ref', $PushedSha) | Out-Null
+        Invoke-Poll | Out-Null
+        $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
+        $ack.ok | Should -BeTrue -Because $ack.message
+        (& git -C $FakeRepo rev-parse HEAD).Trim() | Should -Be $PushedSha
+        Wait-Job
+    }
+}
