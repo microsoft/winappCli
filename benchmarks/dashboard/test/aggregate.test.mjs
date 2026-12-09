@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  aggregateBenchmark, aggregateRelease, compareEntries, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
+  aggregateBenchmark, aggregateRelease, compareEntries, skillLoading, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
 } from '../lib/aggregate.mjs';
 import { loadData } from '../lib/load.mjs';
 import { buildSiteData, loadTargetSkills, parseCli } from '../build.mjs';
@@ -522,4 +522,20 @@ test('a skill with fewer than 10 scenarios is not measured yet, counting scenari
   assert.deepEqual(a.scenarioCounts, { 'winapp-package': 9, 'winapp-signing': 10 });
   assert.equal(a.perSkill.find((s) => s.skill === 'winapp-signing').notMeasuredYet, false);
   assert.equal(a.perSkill.some((s) => s.skill === 'winapp-package'), false, 'no skills-setup runs, so no activation row');
+});
+
+test('skill loading: routing per model and cohort, held-out paraphrases left out, partial scored, timeouts left out', () => {
+  const sl = (scenario, set, status, model = 'm1') => ({ ...t({ benchmark: 'skill-loading', scenario, model }), set, routing: { status } });
+  const s = skillLoading([
+    sl('sign-msix', 'tuning', 'pass'), sl('find-api', 'tuning', 'partial'), sl('pack', 'tuning', 'fail'), sl('ui', 'tuning', 'timeout'),
+    sl('aster', 'held-out', 'pass'), sl('aster--novice', 'held-out', 'fail'), sl('aster--terse', 'held-out', 'fail'),
+    sl('sign-msix', 'tuning', 'fail', 'm2'),
+  ]);
+  const m1 = s.byModel.m1;
+  assert.deepEqual([m1.dev.pass, m1.dev.partial, m1.dev.fail, m1.dev.scored], [1, 1, 1, 3]);
+  assert.deepEqual(m1.dev.excluded, { timeout: 1 });
+  assert.deepEqual([m1.heldout.pass, m1.heldout.scored], [1, 1], 'only the original held-out wording counts');
+  assert.equal(m1.overall.rate, 2 / 4);
+  assert.equal(s.paraphrasesLeftOut, 2);
+  assert.equal(s.byModel.m2.overall.rate, 0, 'models are never pooled');
 });

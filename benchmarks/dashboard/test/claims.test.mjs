@@ -45,7 +45,8 @@ test('labels follow the spec thresholds and say what is missing', () => {
   assert.equal(flat.text, 'No meaningful difference');
   const one = label({ a: { m1: [0.5, 0.5] } }).l;
   assert.equal(one.text, 'Not enough evidence yet', 'one app never earns "No meaningful difference"');
-  const cost = label(apps(12, () => ({ m1: [10, 12] })), { ratio: true, lowerIsBetter: true });
-  assert.equal(cost.l.text, 'Clearly costs more');
-  assert.deepEqual(cost.st.wtl, { wins: 0, ties: 0, losses: 12 });
+  // Cost is compared as a ratio (a loss when it costs more) but never labeled: there is no noise floor for it yet.
+  const cost = compareMetric(rows(apps(12, () => ({ m1: [10, 12] }))), ['m1'], 'r', { ...opts, ratio: true, lowerIsBetter: true });
+  assert.deepEqual(cost.wtl, { wins: 0, ties: 0, losses: 12 });
+  assert.equal(+Math.exp(cost.perModel.m1.change).toFixed(2), 1.2);
 });

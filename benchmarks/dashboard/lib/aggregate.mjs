@@ -1,6 +1,6 @@
 // Pure functions that turn trial result files (benchmarks/RESULTS-FORMAT.md) into the
 // numbers the dashboard shows. No file system access here, so tests can feed objects directly.
-import { benjaminiHochberg, claimLabel, compareMetric, holm, MIN_APPS_FOR_LABEL, NOISE_FLOOR } from './claims.mjs';
+import { benjaminiHochberg, claimLabel, compareMetric, holm, MIN_APPS_FOR_LABEL, MIN_SCENARIOS_FOR_CLAIM, NOISE_FLOOR } from './claims.mjs';
 
 // The three arms, then the tasks debugging configurations.
 export const ARM_ORDER = ['barebones', 'cli-only', 'cli-plus-skills', 'winapp-skills', 'winui-skills', 'full-suite'];
@@ -458,9 +458,9 @@ function usageByArm(trials, arms, field, nameKey) {
 // A skill that loads in fewer than half of its target runs gets no value claim.
 export const ACTIVATION_MIN_RATE = 0.5;
 
-// A skill is labeled only when it has at least this many scenarios that survived calibration; every other skill shows
-// "Not measured yet" (decided Dec 8, 2026: the first release labels only skills that reach 10 kept scenarios).
-export const MIN_SCENARIOS_FOR_CLAIM = 10;
+// Label minimums live in claims.mjs, with the other label rules.
+export { MIN_SCENARIOS_FOR_CLAIM };
+
 
 // Skill activation in the skills setup: for each scenario that names a target skill (the trial's
 // `targetSkill`, or else the scenario's entry in target-skills.json), how many runs loaded it.
@@ -556,6 +556,45 @@ export function pairedGap(perScenario, models, key = 'qualityRate', { resamples 
   return out;
 }
 
+// Skill-loading track (agents runner): did the expected skill load for a prompt. One trial is one prompt on one
+// model. The fields layer 1 writes are read in one place, routingOf, so a rename changes only this function.
+export function routingOf(t) {
+  const cohort = t.cohort ?? (t.set === 'held-out' ? 'heldout' : 'dev');
+  const variant = t.variant ?? t.paraphrase ?? (/--(novice|terse)$/.exec(t.scenario)?.[1] ?? 'base');
+  const check = (t.checks ?? []).find((c) => c.id === 'routing');
+  let status = t.routing?.status ?? t.routingStatus ?? null;
+  if (!status && t.outcome === 'timed-out') status = 'timeout';
+  if (!status && t.outcome === 'harness-error') status = 'harness-error';
+  if (!status && check) status = check.passed ? 'pass' : /partial/i.test(check.detail ?? '') ? 'partial' : /n\/a|not applicable/i.test(check.detail ?? '') ? 'n/a' : 'fail';
+  if (!status) status = t.passed ? 'pass' : 'fail';
+  return { cohort, variant, status };
+}
+
+// Routing pass rate per model, overall and per cohort. Scored statuses are pass, partial and fail (partial counts as
+// scored, not passed); n/a, timeouts and harness errors are excluded and counted. Held-out paraphrases are left out,
+// so each held-out scenario counts once, like a dev scenario.
+export function skillLoading(trials) {
+  const models = orderBy(trials.map((t) => t.model), MODEL_ORDER);
+  const rows = trials.map((t) => ({ t, ...routingOf(t) }));
+  const paraphrases = rows.filter((r) => r.cohort === 'heldout' && r.variant !== 'base').length;
+  const kept = rows.filter((r) => !(r.cohort === 'heldout' && r.variant !== 'base'));
+  const tally = (list) => {
+    const n = { pass: 0, partial: 0, fail: 0, excluded: {} };
+    for (const r of list) {
+      if (r.status in n && r.status !== 'excluded') n[r.status]++;
+      else n.excluded[r.status] = (n.excluded[r.status] ?? 0) + 1;
+    }
+    const scored = n.pass + n.partial + n.fail;
+    return { ...n, scored, rate: ratio(n.pass, scored), ci: wilson(n.pass, scored) };
+  };
+  const byModel = {};
+  for (const m of models) {
+    const mine = kept.filter((r) => r.t.model === m);
+    byModel[m] = { overall: tally(mine), dev: tally(mine.filter((r) => r.cohort === 'dev')), heldout: tally(mine.filter((r) => r.cohort === 'heldout')) };
+  }
+  return { models, byModel, trials: trials.length, prompts: kept.length, paraphrasesLeftOut: paraphrases, skills: orderBy(trials.map((t) => t.targetSkill).filter(Boolean), []) };
+}
+
 // targets: scenario -> target skill, for trials that don't carry `targetSkill` (see target-skills.json).
 // The .NET target the agent's app built for, from the optional `app` object: "net8.0", "net10.0 self-contained", or "—".
 export function dotnetTarget(t) {
@@ -582,20 +621,35 @@ export const HEADLINE = [
   { key: 'worksRate', name: 'Built and launched' },
   { key: 'reqRate', name: 'Requirements met' },
   { key: 'qualityRate', name: 'Quality checks met' },
-  { key: 'creditsMean', name: 'Credits per app', ratio: true, lowerIsBetter: true },
 ];
 export const TECHNIQUE = [{ key: 'packagingRate', name: 'Packaged app' }];
+// Cost has no noise floor until an A/A run measures one, so it is shown per model but never labeled, and stays out
+// of the Holm family.
+export const COST_UNLABELED = 'Not labeled yet: no noise floor for cost until the A/A run.';
 
-function headlineClaims(perScenario, models, { provisional }) {
+function headlineClaims(perScenario, models, trials, { provisional }) {
   const opts = { baseArm: BASE_ARM, withArm: SKILLS_ARM };
-  const family = HEADLINE.map((h) => ({ ...h, ...compareMetric(perScenario, models, h.key, { ...opts, ratio: h.ratio, lowerIsBetter: h.lowerIsBetter }) }));
+  const family = HEADLINE.map((h) => ({ ...h, ...compareMetric(perScenario, models, h.key, opts) }));
   const adj = holm(family.map((f) => f.pRaw));
   family.forEach((f, i) => {
     f.p = adj[i];
-    f.label = claimLabel(f, { ratio: f.ratio, lowerIsBetter: f.lowerIsBetter, minUnits: MIN_APPS_FOR_LABEL, unit: 'app' });
+    f.label = claimLabel(f, { minUnits: MIN_APPS_FOR_LABEL, unit: 'app' });
   });
   const technique = TECHNIQUE.map((h) => ({ ...h, ...compareMetric(perScenario, models, h.key, opts) }));
-  return { provisional, familySize: family.length, minUnits: MIN_APPS_FOR_LABEL, noiseFloor: NOISE_FLOOR, family, technique };
+  const perAttempt = { key: 'creditsMean', name: 'Credits per attempt', ratio: true, lowerIsBetter: true, note: COST_UNLABELED, ...compareMetric(perScenario, models, 'creditsMean', { ...opts, ratio: true, lowerIsBetter: true }) };
+  const perWorking = { key: 'creditsPerWorking', name: 'Credits per working app', ratio: true, lowerIsBetter: true, note: COST_UNLABELED, perModel: {} };
+  for (const m of models) {
+    const arm = (a) => metrics(trials.filter((t) => t.arm === a && t.model === m));
+    const o = arm(BASE_ARM), w = arm(SKILLS_ARM);
+    if (!o.attempts || !w.attempts) continue;
+    const iv = workingCostInterval(trials, m);
+    const ratioNow = w.creditsPerWorking != null && o.creditsPerWorking ? w.creditsPerWorking / o.creditsPerWorking : null;
+    perWorking.perModel[m] = {
+      apps: costCells(trials, m).length, without: o.creditsPerWorking, with: w.creditsPerWorking,
+      change: ratioNow ? Math.log(ratioNow) : null, ci95: iv ? [Math.log(iv.lo), Math.log(iv.hi)] : null,
+    };
+  }
+  return { provisional, familySize: family.length, minUnits: MIN_APPS_FOR_LABEL, noiseFloor: NOISE_FLOOR, family, technique, cost: [perAttempt, perWorking] };
 }
 
 // Per-skill labels: a skill with MIN_SCENARIOS_FOR_CLAIM scenarios that loaded in at least half its target runs is
@@ -631,7 +685,7 @@ export function aggregateBenchmark(trials, { targets = {}, provisional = false }
     .map((t) => ({ file: t.file ?? null, scenario: t.scenario, arm: t.arm, model: t.model, trial: t.trial, outcome: t.outcome, error: t.error ?? null, credits: credits(t), minutes: minutes(t), dotnetTarget: dotnetTarget(t) }));
 
   const activation = skillActivation(trials, targets);
-  const claims = trials[0]?.benchmark === 'apps' ? headlineClaims(perScenario, models, { provisional }) : null;
+  const claims = trials[0]?.benchmark === 'apps' ? headlineClaims(perScenario, models, trials, { provisional }) : null;
   skillClaims(activation, perScenario, models, { provisional });
 
   return {
@@ -692,5 +746,6 @@ export function aggregateRelease(id, allTrials, { label = null, targetSkills = {
     lastStartedAt: started.at(-1) ?? null,
     trialCount: trials.length,
     benchmarks,
+    skillLoading: trials.some((t) => t.benchmark === 'skill-loading') ? skillLoading(trials.filter((t) => t.benchmark === 'skill-loading')) : null,
   };
 }
