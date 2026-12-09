@@ -49,6 +49,14 @@
     "checks": { "type": "array", "items": { "$ref": "#/definitions/check" } },
     "requirementsNotRun": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
     "launchLevel": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "environment": {
+      "description": "skill-scenarios only: the Windows build of the Windows Sandbox guest the task ran in.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "sandboxOsBuild": { "type": ["string", "null"] },
+        "sandboxOsVersion": { "type": ["string", "null"] }
+      }
+    },
     "app": {
       "description": "apps only: how the agent built the app, from the apps harness's results.json.",
       "type": "object", "additionalProperties": false,

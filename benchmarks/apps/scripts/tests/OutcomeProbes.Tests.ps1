@@ -89,7 +89,8 @@ Describe 'Sign-in entries' {
         $p.Kind | Should -Be 'process'; $p.Program | Should -Be 'C:\stage\Helper\Starter.exe'; $p.ExpectImage | Should -Be 'C:\stage\Helper\Starter.exe'
         (Get-SignInLaunchPlan ([pscustomobject]@{ source = 'run-key'; command = 'C:\t\app\Watch.dll' })).Kind | Should -Be 'invalid'
         $shell = Get-SignInLaunchPlan ([pscustomobject]@{ source = 'run-key'; command = 'explorer.exe shell:AppsFolder\W_x!App' })
-        $shell.Kind | Should -Be 'process'; $shell.Program | Should -Be 'explorer.exe'; $shell.ExpectImage | Should -BeNullOrEmpty
+        $shell.Kind | Should -Be 'process'; $shell.Program | Should -Be (Get-Command explorer.exe -CommandType Application | Select-Object -First 1).Source; $shell.ExpectImage | Should -BeNullOrEmpty
+        [System.IO.Path]::IsPathRooted($shell.Program) | Should -BeTrue
         $st = Get-SignInLaunchPlan ([pscustomobject]@{ source = 'scheduled-task'; name = '\Bench\Watch at logon' })
         $st.Kind | Should -Be 'task'; $st.TaskPath | Should -Be '\Bench\'; $st.TaskName | Should -Be 'Watch at logon'
     }

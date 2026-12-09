@@ -337,6 +337,11 @@ Describe 'Sandbox Windows build pin' {
         $v.Action | Should -Be 'warn'
         $v.Message | Should -Match '^WARN Windows Sandbox reports build 26100\.9000'
     }
+    It 'stops when the outer release run says so, even though this run calls itself dev' {
+        (Get-SandboxBuildVerdict -Observed '26100.9000' -Pin '26100.9974' -Release 'dev' -OuterRelease 'v0.9.0').Action | Should -Be 'stop'
+        (Get-SandboxBuildVerdict -Observed '26100.9000' -Pin '26100.9974' -Release 'dev' -OuterRelease '').Action | Should -Be 'warn'
+        (Get-SandboxBuildVerdict -Observed '26100.9000' -Pin '26100.9974' -Release 'dev' -OuterRelease 'dev').Action | Should -Be 'warn'
+    }
     It 'stops a release run when the build cannot be read' {
         $v = Get-SandboxBuildVerdict -Observed '' -Pin '26100.9974' -Release 'v0.9.0'
         $v.Action | Should -Be 'stop'
