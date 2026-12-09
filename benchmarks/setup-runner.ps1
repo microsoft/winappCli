@@ -279,6 +279,18 @@ function New-UserBenchTask {
     return $task
 }
 
+# The SYSTEM task runs a copy of console-on-disconnect.ps1 that only administrators can change. The checkout is writable
+# by the user (and by the agents trials run as that user), so SYSTEM must never run a script from it.
+$script:HandoffScript = Join-Path $env:ProgramFiles 'WinappBench\console-on-disconnect.ps1'
+
+function Invoke-HandoffScriptStep {
+    $src = Join-Path $script:RepoRoot 'benchmarks\runner\console-on-disconnect.ps1'
+    Invoke-Step -What "Console handoff script copied to $script:HandoffScript (only administrators can change it)" `
+        -Test { (Test-Path -LiteralPath $script:HandoffScript) -and (Get-FileHash -LiteralPath $script:HandoffScript).Hash -eq (Get-FileHash -LiteralPath $src).Hash } `
+        -Apply { New-Item -ItemType Directory -Force (Split-Path $script:HandoffScript) | Out-Null; Copy-Item -LiteralPath $src -Destination $script:HandoffScript -Force } `
+        -Next "Rerun setup-runner.ps1 -Box $Box as administrator."
+}
+
 function New-ConsoleHandoffTask {
     $class = Get-CimClass -Namespace 'Root/Microsoft/Windows/TaskScheduler' -ClassName 'MSFT_TaskSessionStateChangeTrigger'
     $trigger = New-CimInstance -CimClass $class -ClientOnly
@@ -286,7 +298,7 @@ function New-ConsoleHandoffTask {
     $trigger.Enabled = $true
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
-    $task = New-ScheduledTask -Action (New-BenchTaskAction -Script (Join-Path $script:RepoRoot 'benchmarks\runner\console-on-disconnect.ps1')) `
+    $task = New-ScheduledTask -Action (New-BenchTaskAction -Script $script:HandoffScript) `
         -Trigger $trigger -Principal $principal -Settings $settings `
         -Description 'winapp benchmark: when Remote Desktop disconnects, move the benchmark session to the console so it stays unlocked.'
     # Readable by the user, so -Check can see it without elevation.
@@ -1093,6 +1105,7 @@ function Invoke-SetupRunner {
         -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations' -Name 'SetGpuRealtimePriority' -Value 2 -Type DWord `
         -Note 'Takes effect after the next restart.'
     if ($script:Steps[-1].Status -eq 'CHANGED') { $script:NeedsRestart = $true }
+    Invoke-HandoffScriptStep
     Invoke-TaskStep -Name 'WinappBench-ConsoleOnDisconnect' -What 'on Remote Desktop disconnect, move the session to the console (SYSTEM)' -Task (New-ConsoleHandoffTask)
 
     Invoke-AutologonStep

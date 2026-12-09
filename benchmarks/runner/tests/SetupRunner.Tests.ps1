@@ -366,7 +366,8 @@ Describe 'setup-runner.ps1 steps' {
         $t.Triggers[0].CimClass.CimClassName | Should -Be 'MSFT_TaskSessionStateChangeTrigger'
         $t.Triggers[0].StateChange | Should -Be 4
         $t.Principal.UserId | Should -Be 'SYSTEM'
-        $t.Actions[0].Arguments | Should -Match 'console-on-disconnect\.ps1"$'
+        # SYSTEM runs the administrator-only copy, never the user-writable checkout.
+        $t.Actions[0].Arguments | Should -Match ([regex]::Escape("""$env:ProgramFiles\WinappBench\console-on-disconnect.ps1""") + '$')
     }
 
     It 'sees a task as changed when its schedule differs' {
