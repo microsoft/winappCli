@@ -1,6 +1,6 @@
 # Benchmark runbook
 
-How to run the winapp benchmark on the benchmark Dev Boxes, from creating a box to publishing a release run. You don't need anyone else's help to follow it. Development runs use the same commands with `-Dev`.
+How to run the winapp benchmark on the benchmark Dev Boxes, from creating a box to publishing a release run. You don't need anyone else's help to follow it. Development runs use the same commands with `-Dev`. Development runs can also run in GitHub Actions with no boxes: see [Run on GitHub-hosted runners](#run-on-github-hosted-runners).
 
 What you'll do: set up 4 identical boxes once, start a run with one command, check on it from your own machine, then collect the results.
 
@@ -135,6 +135,51 @@ pwsh benchmarks\remote.ps1 collect -Release v0.8.0
 ```
 
 This combines the 4 zips and checks the whole run. It prints `Complete` or a list of what's wrong (for example a missing box, too many harness errors, or a cell with fewer than 2 measured trials). Only a complete release run can be published; see [RESULTS-FORMAT.md](RESULTS-FORMAT.md#publishing-a-release). Opening the data pull request (`collect.ps1 -Release v0.8.0 -OpenPr`) waits until the team has decided how results are published.
+
+## Run on GitHub-hosted runners
+
+Dev runs can also run in GitHub Actions: each trial gets its own fresh `windows-2025` runner, with no box to set up and no one to sign in. Start with a dry run, which checks setup without an agent or credits:
+
+```powershell
+gh workflow run benchmark.yml --repo microsoft/winappCli -f product=v0.8.0
+```
+
+For a paid run, add the trials and the credit cap you got approved:
+
+```powershell
+gh workflow run benchmark.yml --repo microsoft/winappCli -f product=v0.8.0 -f dry_run=false -f track=app-builds -f scenarios=calc -f models=claude-sonnet-5.5 -f trials=3 -f max_credits=600
+```
+
+You can also start it from the Actions tab: **Benchmark (GitHub-hosted runners)** > **Run workflow**. A paid run waits until a reviewer of the `benchmark` environment approves it on the run page.
+
+What happens:
+
+1. The plan job estimates the credits. It refuses the run when the estimate is over `max_credits`, when a skill scenario is marked `privateUntilRelease`, or when the tasks harness refuses the selection (for example CLI + skills before the held-out draw). It also records the runner image.
+2. Each trial job prepares its runner: the pinned .NET, Build Tools and Copilot CLI, and a check that the token still works. It refuses to start on a different runner image. Then it runs one trial, removes the token from every file, and uploads a `trial-*` artifact.
+3. The summary job prints one results table. It refuses a run with a planned trial that has no result, or one that mixed runner images or versions.
+
+Set up once (a repository admin):
+
+- An environment named `benchmark` with required reviewers and deployment branches limited to `main`, holding the secret `BENCHMARK_COPILOT_TOKEN`: a fine-grained token with only the **Copilot Requests** permission. Its owner's Copilot credits pay for runs. Set it with `gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark --repo microsoft/winappCli`, which prompts for the value.
+- An environment named `benchmark-dryrun`, with no secrets and no reviewers.
+
+What it doesn't do:
+
+- **Release runs.** The workflow always runs `run.ps1 -Dev`.
+- **Hidden scenarios.** Logs and artifacts in this repository are public, so a scenario marked `privateUntilRelease` runs only on the boxes or in a private repository.
+- **`markdown-editor` and `text-editor`.** Their installer check (G4, G5) needs Windows Sandbox, which hosted runners don't have, so the plan job refuses them.
+
+The machine differs from a box: Windows Server 2025, 4 cores, and a 1024×768 screen. Skill scenarios run directly on the runner instead of in a Sandbox, and are never retried on the same runner. While the agent works, the repository and its git history are off the disk (kept in an archive encrypted with a key only the harness holds), so, as in a Sandbox, the agent can't read checkers, reference solutions or other scenarios.
+
+If it stops:
+
+| Message | What to do |
+| --- | --- |
+| `This runner has image ..., but this run started on ...` | GitHub updated the runner image during the run. The refused trials spent no credits. Start a new run; rerunning only the failed jobs keeps the old image. |
+| `The BENCHMARK_COPILOT_TOKEN secret is expired or revoked` | Create a new token with only Copilot Requests, then run the `gh secret set` command above. |
+| `The estimate (...) is over max_credits` | Enter the cap you got approved as `max_credits` (0 refuses every paid run), or pick fewer trials. |
+| `This paid run has no Copilot token` | Add the `BENCHMARK_COPILOT_TOKEN` secret to the `benchmark` environment (above). |
+| `... planned trials have no result` | Open the failed trial job's log. The other trials are complete; rerun the failed jobs or start a new run. |
 
 ## Expected durations
 

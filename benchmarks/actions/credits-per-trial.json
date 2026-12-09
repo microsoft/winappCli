@@ -1,0 +1,13 @@
+{
+  "$comment": "AI credits per trial, used by plan-matrix.ps1 to price a run before it starts. average: agent session only, by track and model. skill-scenarios Sonnet, GPT and Haiku: wave 1 calibration means over 450 trials (Dec 8, 2026). skill-scenarios Opus: the spec's Opus add-on (60,374 credits) minus 108 app trials at run 3's Opus mean, over 720 tasks trials. app-builds Opus: run 3 actual, 29,774 credits over 81 trials. app-builds Sonnet and GPT: solved from the spec's 21,566 credits for 108 trials per model with Haiku at 0.144x Sonnet. app-builds Haiku: 0.144x Sonnet. byScenario: a measured mean per setup that replaces the average for that scenario and model; calc on Sonnet is run 3's 3 valid trials per setup (nanoAiu in each results.json). judgePerTrial: the judge's credits are recorded in no trial file yet (usage.judgeNanoAiu is null), so this is an allowance, not a measurement. Replace a number with a measured mean when a run measures it.",
+  "average": {
+    "skill-scenarios": { "claude-sonnet-5.5": 9.56, "gpt-6.1-sol": 10.16, "claude-haiku-5.5": 1.47, "claude-opus-5.5": 28.7 },
+    "app-builds": { "claude-sonnet-5.5": 93.1, "gpt-6.1-sol": 93.1, "claude-haiku-5.5": 13.4, "claude-opus-5.5": 367.6 }
+  },
+  "byScenario": {
+    "app-builds": {
+      "calc": { "claude-sonnet-5.5": { "barebones": 25.6, "cli-only": 39.5, "cli-plus-skills": 38.5 } }
+    }
+  },
+  "judgePerTrial": { "app-builds": 25, "skill-scenarios": 0 }
+}
