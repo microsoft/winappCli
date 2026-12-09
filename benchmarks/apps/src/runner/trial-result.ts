@@ -39,6 +39,14 @@ export function trialOutcome(t: { harnessError?: string; timedOut?: boolean; bui
   return "valid";
 }
 
+/**
+ * A release trial's plugins must come from the product commit the release names. A release run sets
+ * BENCH_PRODUCT_COMMIT to that commit, because the harness itself runs from another checkout.
+ */
+export function pluginsMislabelRelease(release: string, agentSource: { sha?: string; dirty?: boolean } | undefined, productCommit: string): boolean {
+  return release !== "dev" && !!agentSource && (agentSource.sha !== productCommit || !!agentSource.dirty);
+}
+
 export interface ExactUsage {
   tokens: { input: number; output: number; cacheRead: number };
   subAgentTokens: { input: number; output: number; cacheRead: number } | null;
