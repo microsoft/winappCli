@@ -853,27 +853,33 @@ function Get-DotnetInstaller {
 }
 
 function Install-DotnetRuntime {
-    # One Windows desktop runtime (it includes Microsoft.NETCore.App) into the benchmark's .NET.
-    param([string]$Installer, [string]$Version, [string]$Root)
-    & $script:Pwsh -NoProfile -ExecutionPolicy Bypass -File $Installer -Runtime windowsdesktop -Version $Version -InstallDir $Root -Architecture x64 -NoPath
-    if ($LASTEXITCODE -ne 0) { throw "dotnet-install.ps1 -Runtime windowsdesktop -Version $Version failed (exit $LASTEXITCODE)" }
+    # One runtime into the benchmark's .NET: -Runtime dotnet is Microsoft.NETCore.App, -Runtime windowsdesktop is
+    # Microsoft.WindowsDesktop.App. The desktop package doesn't include the base runtime, so an app needs both.
+    param([string]$Installer, [ValidateSet('dotnet', 'windowsdesktop')][string]$Runtime, [string]$Version, [string]$Root)
+    & $script:Pwsh -NoProfile -ExecutionPolicy Bypass -File $Installer -Runtime $Runtime -Version $Version -InstallDir $Root -Architecture x64 -NoPath
+    if ($LASTEXITCODE -ne 0) { throw "dotnet-install.ps1 -Runtime $Runtime -Version $Version failed (exit $LASTEXITCODE)" }
 }
 
 function Invoke-DotnetRuntimeStep {
     <#
-      The benchmark's .NET also holds each Windows desktop runtime runner-profile.json pins (pins.dotnetRuntimes), so an
-      app built for .NET 8, 9 or 10 without a bundled runtime can launch. Runs after Invoke-DotnetStep, which starts clean.
+      The benchmark's .NET also holds, for each version runner-profile.json pins (pins.dotnetRuntimes), both the base
+      runtime (Microsoft.NETCore.App) and the Windows desktop runtime (Microsoft.WindowsDesktop.App), so an app built for
+      .NET 8, 9 or 10 without a bundled runtime can launch. Runs after Invoke-DotnetStep, which starts clean.
     #>
     param($RunnerProfile)
     $pins = @(Get-Prop $RunnerProfile 'pins.dotnetRuntimes' | Where-Object { $_ })
     if (-not $pins) { return }
     $root = Join-Path $StateDir 'dotnet'
-    Invoke-Step -What ".NET desktop runtimes $(($pins | Sort-Object) -join ', ') for the benchmark at $root" `
-        -Test { -not @($pins | Where-Object { $_ -notin @((Get-BenchDotnet -StateDir $StateDir).runtimes) }) } `
+    $gap = { $d = Get-BenchDotnet -StateDir $StateDir; Get-DotnetRuntimeMismatch -Desktop $d.runtimes -Core $d.coreRuntimes -Pins $pins -Root $root }
+    Invoke-Step -What ".NET runtimes $(($pins | Sort-Object) -join ', ') (base and desktop) for the benchmark at $root" `
+        -Test { -not (& $gap) } `
         -Apply {
-            $missing = @($pins | Where-Object { $_ -notin @((Get-BenchDotnet -StateDir $StateDir).runtimes) })
+            $d = Get-BenchDotnet -StateDir $StateDir
             $installer = Get-DotnetInstaller
-            foreach ($v in $missing) { Install-DotnetRuntime -Installer $installer -Version $v -Root $root }
+            foreach ($v in $pins) {
+                if ($v -notin @($d.coreRuntimes)) { Install-DotnetRuntime -Installer $installer -Runtime dotnet -Version $v -Root $root }
+                if ($v -notin @($d.runtimes)) { Install-DotnetRuntime -Installer $installer -Runtime windowsdesktop -Version $v -Root $root }
+            }
         } `
         -Next "Rerun setup-runner.ps1 -Box $Box as administrator; it downloads the runtimes with dotnet-install.ps1 from https://dot.net."
 }
