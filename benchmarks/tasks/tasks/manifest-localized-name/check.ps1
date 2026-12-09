@@ -59,7 +59,7 @@ foreach ($ref in @($propName, $tileName)) {
     foreach ($lang in 'en-US', 'de-DE', 'fr-FR') {
         $want = $s.names.$lang
         $got = & $resolve $ref $lang
-        if ($got -ne $want) { $problems += "'$ref' in $lang is '$got', expected '$want'" }
+        if ($got -cne $want) { $problems += "'$ref' in $lang is '$got', expected '$want'" }
     }
 }
 [void](Add-Check $r 'names-localized' (-not $problems.Count) ($(if ($problems.Count) { ($problems | Select-Object -First 4) -join '; ' } else { "the app and its Start entry are named '$($s.names.'en-US')', '$($s.names.'de-DE')' and '$($s.names.'fr-FR')' in English, German and French" })) -Required)
@@ -96,5 +96,5 @@ if ($hit) {
     $apps = if ($start -ge 0) { @($json.Substring($start) | ConvertFrom-Json) } else { @() }
     $startName = @($apps | Where-Object { $_.AppID -like "$($hit.Package.PackageFamilyName)!*" } | ForEach-Object Name) | Select-Object -First 1
 }
-[void](Add-Check $r 'start-shows-name' ($startName -eq $s.names.'en-US') "Start shows '$startName' on this English PC (expected '$($s.names.'en-US')')" -Required)
+[void](Add-Check $r 'start-shows-name' ($startName -ceq $s.names.'en-US') "Start shows '$startName' on this English PC (expected '$($s.names.'en-US')')" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile
