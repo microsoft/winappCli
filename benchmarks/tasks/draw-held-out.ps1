@@ -12,6 +12,11 @@
       the published list is the one drawn before the release.
     - After the release run, -Reveal publishes each skill's list and seed and checks them against the commitment.
     - After each release, -Retire moves that skill's held-out scenarios to tuning; write 3 new ones, then draw again.
+    - Only never-public scenarios can be held out (decided Dec 9, 2026): a scenario is eligible only if its task.json
+      has scenario.privateUntilRelease = true. Their files stay private (a private repo or the private control folder)
+      until the release run, so draw from a private checkout with -TasksDir <private checkout>\benchmarks\tasks\tasks.
+      The draw refuses any eligible scenario whose folder is tracked on origin/main or another origin/* branch of the
+      checkout that holds -TasksDir, because that scenario is already public.
     Calibration decisions come from each task.json's scenario.calibration block ({ decision: keep|drop, passes }).
 .EXAMPLE
     pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -PrivateDir "$env:OneDriveCommercial\winapp-benchmark-private"
@@ -62,9 +67,26 @@ function Get-Pool([string]$SkillName) {
     $mine = @($tasks | Where-Object Skill -eq $SkillName)
     $kept = @($mine | Where-Object { (Get-Prop (Get-Prop $_.Scenario 'calibration') 'decision') -eq 'keep' })
     $eligible = @($kept | Where-Object {
-            [int](Get-Prop (Get-Prop $_.Scenario 'calibration') 'passes') -ge 1 -and -not (Get-Prop $_.Scenario 'neverHeldOut') -and $_.Set -ne 'retired-held-out'
+            [int](Get-Prop (Get-Prop $_.Scenario 'calibration') 'passes') -ge 1 -and -not (Get-Prop $_.Scenario 'neverHeldOut') -and $_.Set -ne 'retired-held-out' -and
+            (Get-Prop $_.Scenario 'privateUntilRelease') -eq $true
         })
     [pscustomobject]@{ Skill = $SkillName; Scenarios = $mine.Count; Kept = $kept.Count; Eligible = @($eligible | ForEach-Object Id | Sort-Object) }
+}
+
+function Get-PublicScenarioIds {
+    # Scenario folders under -TasksDir that some origin/* branch of its git checkout tracks: they are public.
+    # Not a git checkout, or no origin branches: nothing is known to be public.
+    $top = git -C $TasksDir rev-parse --show-toplevel 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $top) { return @{} }
+    $rel = [IO.Path]::GetRelativePath($top, [IO.Path]::GetFullPath($TasksDir)).Replace('\', '/').TrimEnd('/')
+    $found = @{}
+    foreach ($ref in @(git -C $top for-each-ref --format='%(refname:short)' refs/remotes/origin 2>$null | Where-Object { $_ -and $_ -ne 'origin/HEAD' -and $_ -ne 'origin' })) {
+        foreach ($path in @(git -C $top ls-tree -r --name-only $ref -- $rel 2>$null)) {
+            $id = ($path.Substring($rel.Length).TrimStart('/') -split '/')[0]
+            if ($id -and -not $found.ContainsKey($id)) { $found[$id] = $ref }
+        }
+    }
+    return $found
 }
 
 $public = Read-Json $DrawPath
@@ -80,6 +102,9 @@ switch ($PSCmdlet.ParameterSetName) {
     'Draw' {
         $privatePath = Assert-PrivateDir
         $private = Read-Json $privatePath
+        $publicIds = Get-PublicScenarioIds
+        $leaked = @(foreach ($s in $skills) { foreach ($id in (Get-Pool $s).Eligible) { if ($publicIds.ContainsKey($id)) { "$id (on $($publicIds[$id]))" } } })
+        if ($leaked) { throw "These scenarios are marked privateUntilRelease but are already public, so they can't be held out: $($leaked -join ', '). Remove the flag, or remove them from the public branch and write new ones." }
         $drew = 0
         foreach ($s in $skills) {
             if (Get-Prop $public $s) { Write-Host "$s`: already drawn; -Retire it after its release before drawing again."; continue }

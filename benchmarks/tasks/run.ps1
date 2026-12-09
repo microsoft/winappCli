@@ -214,7 +214,10 @@ $winappVersion = (& (Join-Path $winappStage 'winapp.exe') --version 2>$null | Se
 # The Windows SDK Build Tools the checkers use: the version runner-profile.json pins (setup-runner.ps1 puts it in the NuGet
 # cache), else the newest one there. The copy is redone whenever the version changes.
 $sdkCache = Join-Path $cache 'sdk'
-$btPin = (Get-Content -Raw (Join-Path $PSScriptRoot '..\runner-profile.json') | ConvertFrom-Json).pins.PSObject.Properties['windowsSdkBuildTools']?.Value
+$runnerProfile = Get-Content -Raw (Join-Path $PSScriptRoot '..\runner-profile.json') | ConvertFrom-Json
+$btPin = $runnerProfile.pins.PSObject.Properties['windowsSdkBuildTools']?.Value
+# The Windows build every Sandbox guest must report in a release run (compared once per Sandbox, below).
+$sandboxBuildPin = $runnerProfile.pins.PSObject.Properties['sandboxWindowsBuild']?.Value
 $nugetRoot = $env:NUGET_PACKAGES ? $env:NUGET_PACKAGES : (Join-Path $env:USERPROFILE '.nuget\packages')
 $btDirs = @(Get-ChildItem (Join-Path $nugetRoot 'microsoft.windows.sdk.buildtools') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+(\.\d+){1,3}$' } | Sort-Object { [version]$_.Name } -Descending)
 $btDir = @($btPin ? @($btDirs | Where-Object Name -eq $btPin) : $btDirs) | Select-Object -First 1
@@ -293,6 +296,22 @@ function Invoke-Wsb {
 
 $pwshGuest = '"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -ExecutionPolicy Bypass'
 
+function Read-SandboxOs {
+    # The guest's Windows build (CurrentBuild.UBR) and DisplayVersion, written by the guest to its output folder.
+    param([string]$Id, [string]$OutDir)
+    $file = Join-Path $OutDir 'sandbox-os.json'
+    $guest = @'
+$k = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$build = if ($k.CurrentBuild -and $null -ne $k.PSObject.Properties['UBR']) { '{0}.{1}' -f $k.CurrentBuild, $k.UBR } else { $null }
+[ordered]@{ build = $build; version = $k.PSObject.Properties['DisplayVersion']?.Value } | ConvertTo-Json | Set-Content C:\bench\out\sandbox-os.json -Encoding utf8NoBOM
+'@
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($guest))
+    [void](Invoke-Wsb -Arguments @('exec', '--id', $Id, '-r', 'System', '-c', "$pwshGuest -EncodedCommand $enc", '--raw') -TimeoutSeconds 120)
+    $os = $null
+    if (Test-Path $file) { try { $os = Get-Content -Raw $file | ConvertFrom-Json } catch { } }
+    return [pscustomobject]@{ build = $os ? [string]$os.build : $null; version = $os ? [string]$os.version : $null }
+}
+
 function Start-BenchSandbox {
     param([object[]]$Maps)
     $xml = New-SandboxConfiguration -Maps $Maps -MemoryMB ([int]$config.sandboxMemoryMB)
@@ -340,6 +359,7 @@ $measured = [System.Collections.Generic.List[double]]::new()
 $records = [System.Collections.Generic.List[object]]::new()
 $index = 0
 $sandboxId = $null
+$sandboxBuildWarned = $false
 # Resume: an existing runs.jsonl in -OutDir keeps every recorded attempt, its credits, and its run
 # number; only runs that ended in a harness error are tried again.
 $completed = [System.Collections.Generic.HashSet[string]]::new()
@@ -412,6 +432,8 @@ try {
             preflight = $null; selectedAgent = $null; finalResponse = $null; sandboxMs = $null; error = $null
         }
         $runStarted = Get-Date
+        $sandboxOs = [pscustomobject]@{ build = $null; version = $null }
+        $osStop = $null
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         try {
             $maps = @(
@@ -434,6 +456,11 @@ try {
             $sandboxId = Start-BenchSandbox -Maps $maps
             $prep = Invoke-Wsb -Arguments @('exec', '--id', $sandboxId, '-r', 'System', '-c', "$pwshGuest -File C:\bench\harness\sandbox\prepare-system.ps1", '--raw') -TimeoutSeconds 300
             if ($prep.GuestExitCode -ne 0) { throw "prepare-system failed: $($prep.Text)" }
+            # Once per Sandbox, before the agent: a release run needs the pinned guest build; a dev run warns once.
+            $sandboxOs = Read-SandboxOs -Id $sandboxId -OutDir $runOut
+            $osVerdict = Get-SandboxBuildVerdict -Observed $sandboxOs.build -Pin $sandboxBuildPin -Release $trialRelease
+            if ($osVerdict.Action -eq 'stop') { $osStop = $osVerdict.Message; throw $osStop }
+            if ($osVerdict.Action -eq 'warn' -and -not $sandboxBuildWarned) { Write-Host $osVerdict.Message -ForegroundColor Yellow; $sandboxBuildWarned = $true }
 
             # The token travels only on the guest command line and in the agent's environment.
             Confirm-BenchLogin $sandboxId
@@ -452,6 +479,7 @@ try {
             if (-not $KeepSandbox) { Stop-BenchSandbox $sandboxId; $sandboxId = $null }
             $record.sandboxMs = $sw.ElapsedMilliseconds
         }
+        if ($osStop) { throw $osStop }
 
         # --- Collect -----------------------------------------------------------------------------
         [void](Remove-SecretFromFiles -Path $runOut -Secret $token)
@@ -523,7 +551,7 @@ try {
         # A release result names one commit, so plugins from another checkout or with edits would mislabel it.
         $badPlugin = if ($trialRelease -ne 'dev') { @($spec.Plugins | Where-Object { $pluginInfo[$_].dirty -or $pluginInfo[$_].sha -ne $trialCommit }) } else { @() }
         if ($badPlugin) { Write-Warning "No trial file written: plugin '$($badPlugin -join ', ')' is not the clean checkout at $trialCommit." }
-        $trial = $badPlugin ? $null : (ConvertTo-TrialResult -Record $record -Task $t.Id -Set $t.Set -Release $trialRelease -Commit $trialCommit -StartedAt $runStarted -WinappVersion $winappVersion -PluginsCommit (@($spec.Plugins | ForEach-Object { $pluginInfo[$_].sha } | Where-Object { $_ }) | Select-Object -First 1) -TargetSkill $t.Skill)
+        $trial = $badPlugin ? $null : (ConvertTo-TrialResult -Record $record -Task $t.Id -Set $t.Set -Release $trialRelease -Commit $trialCommit -StartedAt $runStarted -WinappVersion $winappVersion -PluginsCommit (@($spec.Plugins | ForEach-Object { $pluginInfo[$_].sha } | Where-Object { $_ }) | Select-Object -First 1) -TargetSkill $t.Skill -SandboxOsBuild $sandboxOs.build -SandboxOsVersion $sandboxOs.version)
         if ($trial) {
             $trialDir = Join-Path $OutDir 'trials'
             New-Item -ItemType Directory -Force $trialDir | Out-Null

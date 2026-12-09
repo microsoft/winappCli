@@ -196,12 +196,14 @@ Tasks with a `skill` field are the per-skill track for that skill (#1179). Their
 Held-out scenarios are drawn, not chosen. After calibration records each scenario's result in its `scenario.calibration` block (`decision` keep or drop, and `passes`), run:
 
 ```powershell
-pwsh benchmarks\tasks\draw-held-out.ps1 -Status
-pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -PrivateDir <folder outside the repo>
+pwsh benchmarks\tasks\draw-held-out.ps1 -Status -TasksDir <private checkout>\benchmarks\tasks\tasks
+pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -TasksDir <private checkout>\benchmarks\tasks\tasks -PrivateDir <folder outside the repo>
 ```
 
+- Held-out scenarios come only from scenarios that have never been public (batch 2 onward). A scenario is eligible only with `"scenario": { "privateUntilRelease": true }`; wave 0 and wave 1 scenarios are on public branches and never are. The draw refuses a flagged scenario that any `origin/*` branch of its checkout already tracks.
+- Their files stay private until the release run: they live in a private repo, and their bundles in the private control folder. Run them only on the benchmark boxes or from that private repo.
 - A skill is drawn only once it has 10 kept scenarios; until then `-Status` says it's waiting. The first release labels only skills with 10 kept scenarios; the others show "Not measured yet".
-- It draws 3 per skill from kept scenarios that passed at least once in calibration, leaving out any with `scenario.neverHeldOut`. The seed is random and recorded.
+- It draws 3 per skill from those scenarios that were kept and passed at least once in calibration, leaving out any with `scenario.neverHeldOut`. The seed is random and recorded.
 - The list stays private until the release run: it goes to `-PrivateDir`, and `held-out-draw.json` in this folder holds only a SHA-256 commitment. `run.ps1` refuses CLI + skills on a drawn skill unless `WINAPP_BENCH_PRIVATE` points to that folder, and refuses its held-out scenarios outright.
 - After the release run, `-Reveal -Release <tag>` publishes each list and seed and checks them against the commitment. Then `-Retire -Release <tag>` moves them to tuning; write 3 new scenarios for the skill and draw again.
 
