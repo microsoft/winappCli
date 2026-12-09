@@ -49,12 +49,13 @@ Describe 'plan-matrix.ps1' {
         $m = ($r.Text -split "`r?`n" | Where-Object { $_ -like '{"include"*' }) | ConvertFrom-Json
         @($m.include | Where-Object setup -eq 'cli-plus-skills').Count | Should -Be 0
     }
-    It 'refuses app scenarios whose installer check needs Windows Sandbox' {
-        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'app-builds', '-Scenario', 'markdown-editor', '-Model', 'claude-sonnet-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '1000', '-RunKey', '7')
-        $r.Exit | Should -Not -Be 0
-        $r.Text | Should -Match 'needs Windows Sandbox'
+    It 'marks the trials whose installer check runs on a clean runner, and only those' {
+        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'app-builds', '-Scenario', 'markdown-editor,calc', '-Model', 'claude-sonnet-5.5', '-Setup', 'barebones', '-Trials', '2', '-MaxCredits', '1000', '-RunKey', '7')
+        $r.Exit | Should -Be 0
+        $m = ($r.Text -split "`r?`n" | Where-Object { $_ -like '{"include"*' }) | ConvertFrom-Json
+        @($m.include | Where-Object scenario -eq 'markdown-editor' | Where-Object { $_.PSObject.Properties['cleanPc'] -and $_.cleanPc }).Count | Should -Be 2
+        @($m.include | Where-Object scenario -eq 'calc' | Where-Object { $_.PSObject.Properties['cleanPc'] }).Count | Should -Be 0
     }
-
     It 'prices a model name typed in another case like its configured spelling' {
         $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-ui-title-bar', '-Model', 'CLAUDE-HAIKU-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '0.5', '-RunKey', '7')
         $r.Exit | Should -Not -Be 0
@@ -108,14 +109,8 @@ Describe 'plan-release.ps1' {
         [int]$r.Outputs.parallel_installer | Should -BeLessOrEqual 8
     }
 
-    It 'refuses a paid release whose installer shards would run without the clean-PC check' {
-        $r = Invoke-Plan ($paid + @('-MaxCredits', '100000'))
-        $r.Exit | Should -Not -Be 0
-        $r.Text | Should -Match 'clean-PC check'
-    }
-
     It 'refuses a paid release whose estimate is over the approved cap' {
-        $r = Invoke-Plan ($paid + @('-MaxCredits', '10', '-InstallerCheckReady'))
+        $r = Invoke-Plan ($paid + @('-MaxCredits', '10'))
         $r.Exit | Should -Not -Be 0
         $r.Text | Should -Match 'over max_credits'
     }
@@ -265,5 +260,50 @@ Describe 'tasks\run.ps1 -Isolation Runner' {
     It 'refuses more than one run on one runner' {
         Invoke-Tasks @{ ImageOS = 'win25' } @('-Validate', '-Isolation', 'Runner', '-Task', 'winui-toolbar-names', '-ValidateMode', 'solve,noop', '-OutDir', (Join-Path $TestDrive 'b')) |
             Should -Match 'exactly one run per runner'
+    }
+}
+
+Describe 'installer-handover.ps1' {
+    BeforeAll {
+        $script:fakeTrial = Join-Path $PSScriptRoot 'fake-handover-trial.ps1'
+        function Invoke-Courier([string]$Handover, [string]$Arguments) {
+            $outputs = Join-Path $TestDrive "outputs-$([guid]::NewGuid().ToString('n')).txt"
+            $env:WINAPP_BENCH_INSTALLER_HANDOVER = $Handover; $env:GITHUB_OUTPUT = $outputs
+            try { $text = & $script:pwsh -NoProfile -Command "& '$(Join-Path $script:dir 'installer-handover.ps1')' $Arguments; exit `$LASTEXITCODE" 2>&1 | Out-String; $code = $LASTEXITCODE }
+            finally { $env:WINAPP_BENCH_INSTALLER_HANDOVER = $null; $env:GITHUB_OUTPUT = $null }
+            [pscustomobject]@{ Exit = $code; Text = $text; Outputs = (Test-Path $outputs) ? (Get-Content -Raw $outputs) : '' }
+        }
+    }
+
+    It 'returns at the handover, then gives the harness an error when the upload failed and exits with the trial''s code' {
+        $h = Join-Path $TestDrive 'h1'; $seen = Join-Path $TestDrive 'seen.json'
+        $start = Invoke-Courier $h "-Start -Script '$script:fakeTrial' -Arguments @{ Seen = '$seen' }"
+        $start.Exit | Should -Be 0 -Because $start.Text
+        $start.Outputs | Should -Match 'started=true'
+        $start.Outputs | Should -Match 'handover=true'
+        $deliver = Invoke-Courier $h '-Deliver -UploadOutcome failure -RequestArtifact clean-pc-request-x'
+        $deliver.Exit | Should -Be 3
+        $deliver.Text | Should -Match 'trial finished'
+        (Get-Content -Raw $seen | ConvertFrom-Json).harnessError | Should -Match 'uploading the installer for the clean-PC check failed \(failure\)'
+    }
+
+    It 'runs a trial that never hands over to the end and exits with its code' {
+        $r = Invoke-Courier (Join-Path $TestDrive 'h2') "-Start -Script '$script:fakeTrial' -Arguments @{ NoHandover = `$true }"
+        $r.Exit | Should -Be 4
+        $r.Text | Should -Match 'trial started'
+        $r.Outputs | Should -Not -Match 'handover=true'
+    }
+}
+
+Describe 'clean-pc-check.ps1' {
+    It 'refuses to change a machine that is not a throwaway GitHub-hosted runner' {
+        $saved = $env:GITHUB_ACTIONS
+        try {
+            $env:GITHUB_ACTIONS = $null
+            $r = Invoke-Script 'clean-pc-check.ps1' @('-Bundle', (Join-Path $TestDrive 'none'), '-Out', (Join-Path $TestDrive 'out'))
+        } finally { $env:GITHUB_ACTIONS = $saved }
+        $r.Exit | Should -Not -Be 0
+        ($r.Text -replace '\s*\|?\s*\r?\n\s*\|?\s*', ' ') | Should -Match 'only on a throwaway\s+GitHub-hosted runner'
+        Join-Path $TestDrive 'out' | Should -Not -Exist
     }
 }

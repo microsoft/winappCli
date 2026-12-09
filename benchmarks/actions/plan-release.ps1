@@ -23,9 +23,6 @@ param(
     [double]$MaxCredits,
     # Jobs running at once across the general matrices (GitHub's own limit for the account also applies).
     [ValidateRange(1, 256)][int]$MaxParallel = 20,
-    # Installer shards may run before the clean-PC check (G4, G5) works on hosted runners only in a stand-in rehearsal;
-    # the workflow passes this once it provides that check.
-    [switch]$InstallerCheckReady,
     [string]$OutPlan,
     # Where skill scenarios' task.json files are (tests point it elsewhere).
     [string]$TasksRoot,
@@ -61,10 +58,6 @@ if ($skillScenarios) {
     if ($refusal -and $StandIn) { Write-Warning "A paid release would be refused now. The tasks harness says: $refusal" }
     elseif ($refusal) { throw "The tasks harness refuses the release's skill scenarios: $refusal" }
 }
-$installerShards = @(for ($i = 1; $i -le $plan.shards; $i++) { if ($plan.shardKinds[$i - 1] -eq 'installer') { $i } })
-if ($installerShards -and -not $StandIn -and -not $InstallerCheckReady) {
-    throw "$($installerShards.Count) installer shards ($(@($config.hosted.installerScenarios) -join ', ')) need the clean-PC check (G4, G5), which this workflow doesn't provide yet. Their trials would spend credits and end as harness errors."
-}
 
 # --- Credits -------------------------------------------------------------------------------------------------
 $estimate = 0
@@ -89,17 +82,18 @@ if ($general.Count -gt 256 * $maxGeneral) { throw "$($general.Count) shards; the
 if ($installer.Count -gt 256) { throw "$($installer.Count) installer shards; one matrix holds at most 256." }
 $chunks = @(for ($c = 0; $c -lt $maxGeneral; $c++) { , @($general | Select-Object -Skip (256 * $c) -First 256) })
 $used = @($chunks | Where-Object { $_.Count }).Count
-# max-parallel is per matrix, so the matrices share max_parallel: installer shards get at most a third of it (and at
-# most hosted.installerParallel), the general matrices split the rest.
-$installerParallel = $installer.Count ? [Math]::Min([int]$config.hosted.installerParallel, [Math]::Max(1, [int][Math]::Floor($MaxParallel / 3))) : 0
-$perMatrix = [Math]::Max(1, [int][Math]::Ceiling([Math]::Max(1, $MaxParallel - $installerParallel) / [Math]::Max(1, $used)))
+# max-parallel is per matrix, so the general matrices share max_parallel. Installer shards have their own cap,
+# min(hosted.installerParallel, max_parallel): each waits for a clean runner from the same pool, so they must never
+# hold every runner.
+$installerParallel = [Math]::Min([int]$config.hosted.installerParallel, $MaxParallel)
+$perMatrix = [Math]::Max(1, [int][Math]::Ceiling($MaxParallel / [Math]::Max(1, $used)))
 $out = [ordered]@{ run_id = $runId; plan_hash = $plan.planHash; shards = $plan.shards; estimate = $estimate }
 for ($c = 0; $c -lt $maxGeneral; $c++) {
     $out["general_$($c + 1)"] = $chunks[$c].Count ? (@{ include = $chunks[$c] } | ConvertTo-Json -Depth 4 -Compress) : ''
     $out["parallel_$($c + 1)"] = $perMatrix
 }
 $out.installer = $installer.Count ? (@{ include = $installer } | ConvertTo-Json -Depth 4 -Compress) : ''
-$out.parallel_installer = [Math]::Max(1, $installerParallel)
+$out.parallel_installer = $installerParallel
 
 if ($OutPlan) { $plan | ConvertTo-Json -Depth 8 | Set-Content $OutPlan -Encoding utf8NoBOM }
 if ($env:GITHUB_OUTPUT) { foreach ($k in $out.Keys) { "$k=$($out[$k])" | Add-Content $env:GITHUB_OUTPUT } }

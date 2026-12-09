@@ -53,12 +53,9 @@ if ($Track -eq 'skill-scenarios') {
     $refusal = Get-TasksHarnessRefusal -RepoRoot $repo -Scenario $Scenario -Setup $Setup -Model $Model
     if ($refusal) { throw "The tasks harness refuses this selection: $refusal" }
 }
-else {
-    # The installer check (G4, G5) needs Windows Sandbox, which hosted runners don't have: those trials would spend
-    # credits and end as harness errors.
-    $installer = @($Scenario | Where-Object { (Get-Content -Raw (Join-Path $repo "benchmarks\apps\scenarios\$_\scenario.md")) -match '(?m)^\s+installs_from_file:\s*true\s*$' })
-    if ($installer) { throw "$($installer -join ', ') $(($installer.Count -eq 1) ? 'needs' : 'need') the installer check, which needs Windows Sandbox. Run $(($installer.Count -eq 1) ? 'it' : 'them') on the boxes." }
-}
+# Scenarios whose installer check (G4, G5) runs on a second, clean runner (hosted runners have no Windows Sandbox). Their
+# trial jobs hand the installer over (installer-handover.ps1); a job can do that once, so each such trial is its own job.
+$installer = @(if ($Track -eq 'app-builds') { $Scenario | Where-Object { (Get-Content -Raw (Join-Path $repo "benchmarks\apps\scenarios\$_\scenario.md")) -match '(?m)^\s+installs_from_file:\s*true\s*$' } })
 
 $cellNo = 0
 $entries = foreach ($s in $Scenario) { foreach ($m in $Model) { foreach ($st in $Setup) {
@@ -68,7 +65,9 @@ $entries = foreach ($s in $Scenario) { foreach ($m in $Model) { foreach ($st in 
             foreach ($t in 1..$Trials) {
                 # A short label: run.ps1's folder is runs\dev-<label>, and a long one pushes an app's packaged layout
                 # past Windows' 260-character path limit. name keeps the scenario, model and setup for display.
-                [ordered]@{ scenario = $s; model = $m; setup = $st; trial = $t; label = "actions-$RunKey-$cellNo"; name = "$s $m $st #$t" }
+                $e = [ordered]@{ scenario = $s; model = $m; setup = $st; trial = $t; label = "actions-$RunKey-$cellNo"; name = "$s $m $st #$t" }
+                if ($s -in $installer) { $e.cleanPc = $true }
+                $e
             } } } }
 $entries = @($entries)
 if (-not $entries.Count) { throw 'The inputs select no trials.' }
@@ -84,5 +83,15 @@ if ($DryRun) {
 }
 
 $matrix = @{ include = $entries } | ConvertTo-Json -Depth 4 -Compress
-if ($env:GITHUB_OUTPUT) { "matrix=$matrix" | Add-Content $env:GITHUB_OUTPUT }
+# Trials whose installer check runs on a clean runner get their own job group with a lower limit (workflow
+# trial-installer), so jobs waiting for a clean runner can never hold every runner the account may start.
+$installerEntries = @($entries | Where-Object { $_.Contains('cleanPc') })
+$otherEntries = @($entries | Where-Object { -not $_.Contains('cleanPc') })
+if ($env:GITHUB_OUTPUT) {
+    "matrix=$matrix" | Add-Content $env:GITHUB_OUTPUT
+    "trial_matrix=$(@{ include = $otherEntries } | ConvertTo-Json -Depth 4 -Compress)" | Add-Content $env:GITHUB_OUTPUT
+    "trial_count=$($otherEntries.Count)" | Add-Content $env:GITHUB_OUTPUT
+    "installer_matrix=$(@{ include = $installerEntries } | ConvertTo-Json -Depth 4 -Compress)" | Add-Content $env:GITHUB_OUTPUT
+    "installer_count=$($installerEntries.Count)" | Add-Content $env:GITHUB_OUTPUT
+}
 $matrix

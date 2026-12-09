@@ -228,10 +228,17 @@ Describe 'Installed package vs built MSIX' {
             }
             finally { $zip.Dispose(); $fs.Dispose() }
         }
-        function New-FakeMsix([string]$Path, [string]$Arch = 'x64', [string]$BlockMap = '<BlockMap>a</BlockMap>') {
+        function New-FakeMsix([string]$Path, [string]$Arch = 'x64', [string]$BlockMap = '<BlockMap>a</BlockMap>', [ValidateSet('utf8bom', 'utf8', 'utf16le')][string]$ManifestEncoding = 'utf8bom') {
+            $declared = $ManifestEncoding -eq 'utf16le' ? 'utf-16' : 'utf-8'
+            $xml = "<?xml version='1.0' encoding='$declared'?><Package xmlns='http://schemas.microsoft.com/appx/manifest/foundation/windows10'><Identity Name='Contoso.Notes' Publisher='$script:Pub' Version='1.0.0.0' ProcessorArchitecture='$Arch'/></Package>"
+            # Real manifests start with a UTF-8 byte-order mark; Windows PowerShell's Out-File writes UTF-16 LE with one.
+            $manifest = [byte[]]$(switch ($ManifestEncoding) {
+                'utf8bom' { [byte[]]([byte[]](0xEF, 0xBB, 0xBF) + [System.Text.Encoding]::UTF8.GetBytes($xml)) }
+                'utf8' { [System.Text.Encoding]::UTF8.GetBytes($xml) }
+                'utf16le' { [byte[]]([byte[]](0xFF, 0xFE) + [System.Text.Encoding]::Unicode.GetBytes($xml)) }
+            })
             New-Zip $Path @{
-                # Real manifests start with a UTF-8 byte-order mark.
-                'AppxManifest.xml' = [byte[]]([byte[]](0xEF, 0xBB, 0xBF) + [System.Text.Encoding]::UTF8.GetBytes("<?xml version='1.0' encoding='utf-8'?><Package xmlns='http://schemas.microsoft.com/appx/manifest/foundation/windows10'><Identity Name='Contoso.Notes' Publisher='$script:Pub' Version='1.0.0.0' ProcessorArchitecture='$Arch'/></Package>"))
+                'AppxManifest.xml' = $manifest
                 'AppxBlockMap.xml' = $BlockMap
             }
         }
@@ -250,6 +257,13 @@ Describe 'Installed package vs built MSIX' {
         $t = Test-InstalledFromMsix -Package (New-Installed) -MsixPath $msix
         $t.Matches | Should -BeTrue
         Get-MsixBlockMapHash $msix | Should -Be (Get-FileHash -InputStream ([System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes('<BlockMap>a</BlockMap>'))) -Algorithm SHA256).Hash
+    }
+    It 'reads manifests written as UTF-16 LE, UTF-8 with a byte-order mark, and UTF-8 without one' {
+        foreach ($enc in 'utf16le', 'utf8bom', 'utf8') {
+            $msix = Join-Path $TestDrive "Notes-$enc.msix"; New-FakeMsix $msix -ManifestEncoding $enc
+            @(Get-MsixPackageParts -Path $msix).PackageFullName | Should -Be 'Contoso.Notes_1.0.0.0_x64__8wekyb3d8bbwe' -Because $enc
+            (Test-InstalledFromMsix -Package (New-Installed) -MsixPath $msix).Matches | Should -BeTrue -Because $enc
+        }
     }
     It 'does not match a different build with the same name and version' {
         $msix = Join-Path $TestDrive 'Notes2.msix'; New-FakeMsix $msix
