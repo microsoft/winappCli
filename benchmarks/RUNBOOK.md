@@ -156,6 +156,7 @@ What happens:
 
 1. The plan job estimates the credits. It refuses the run when the estimate is over `max_credits`, when a skill scenario is marked `privateUntilRelease`, or when the tasks harness refuses the selection (for example CLI + skills before the held-out draw). It also records the runner image.
 2. Each trial job prepares its runner: the pinned .NET, Build Tools and Copilot CLI, and a check that the token still works. It refuses to start on a different runner image. Then it runs one trial, removes the token from every file, and uploads a `trial-*` artifact.
+   - For `markdown-editor` and `text-editor`, whose prompts ask for an installer, the installer check (G4, G5) runs on a second, fresh runner that plays the teammate's clean PC, as Windows Sandbox does on a box. The trial job starts it as a separate **Clean-PC installer check** run of this workflow, waits for it, and scores the trial the same way. These trial jobs run at most 8 at a time and take about 15 minutes longer. If the clean-PC run fails or doesn't report within 40 minutes, the trial ends as a harness error, as a failed Sandbox does.
 3. The summary job prints one results table. It refuses a run with a planned trial that has no result, or one that mixed runner images or versions.
 
 Set up once (a repository admin):
@@ -167,9 +168,8 @@ What it doesn't do:
 
 - **Release runs.** The workflow always runs `run.ps1 -Dev`.
 - **Hidden scenarios.** Logs and artifacts in this repository are public, so a scenario marked `privateUntilRelease` runs only on the boxes or in a private repository.
-- **`markdown-editor` and `text-editor`.** Their installer check (G4, G5) needs Windows Sandbox, which hosted runners don't have, so the plan job refuses them.
 
-The machine differs from a box: Windows Server 2025, 4 cores, and a 1024×768 screen. Skill scenarios run directly on the runner instead of in a Sandbox, and are never retried on the same runner. While the agent works, the repository and its git history are off the disk (kept in an archive encrypted with a key only the harness holds), so, as in a Sandbox, the agent can't read checkers, reference solutions or other scenarios.
+The machine differs from a box: Windows Server 2025, 4 cores, and a 1024×768 screen. Skill scenarios run directly on the runner instead of in a Sandbox, and are never retried on the same runner. The clean runner for the installer check is a Windows Server 2025 developer image too. Before the installer runs, .NET, the Windows App Runtime packages, the Visual C++ runtime and every developer tool folder on `PATH` are removed, so an installer that forgets to ship one of them fails as it would on a teammate's PC. Other parts of the image stay, and the installer runs as an administrator. Each result records what was removed (`installer-clean-pc.json` next to the trial's other outcome-check files). While the agent works, the repository and its git history are off the disk (kept in an archive encrypted with a key only the harness holds), so, as in a Sandbox, the agent can't read checkers, reference solutions or other scenarios.
 
 If it stops:
 
@@ -180,6 +180,7 @@ If it stops:
 | `The estimate (...) is over max_credits` | Enter the cap you got approved as `max_credits` (0 refuses every paid run), or pick fewer trials. |
 | `This paid run has no Copilot token` | Add the `BENCHMARK_COPILOT_TOKEN` secret to the `benchmark` environment (above). |
 | `... planned trials have no result` | Open the failed trial job's log. The other trials are complete; rerun the failed jobs or start a new run. |
+| `installer check on a clean runner: ...` | The trial's installer check couldn't run (the message names the clean-PC run). The trial is a harness error and spent its credits. Open the linked **Clean-PC installer check** run to see why. |
 
 ## Expected durations
 

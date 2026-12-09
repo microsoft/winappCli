@@ -12,6 +12,10 @@ name: Benchmark (GitHub-hosted runners)
 #     a fine-grained token whose only permission is Copilot Requests, owned by the account whose Copilot credits pay.
 #   - an environment named "benchmark-dryrun" with no secrets and no reviewers, for dry runs.
 # See benchmarks\RUNBOOK.md, "Run on GitHub-hosted runners".
+# A trial whose scenario asks for an installer (G4, G5) starts this workflow again in clean-PC mode (clean_pc_request):
+# hosted runners have no Windows Sandbox, so a second, fresh runner plays the teammate's clean PC. That mode runs only the
+# clean-pc job: no agent, no secrets, no environment, no credits.
+run-name: ${{ inputs.clean_pc_request != '' && format('Clean-PC installer check {0}', inputs.clean_pc_request) || 'Benchmark (GitHub-hosted runners)' }}
 on:
   workflow_dispatch:
     inputs:
@@ -52,22 +56,31 @@ on:
         description: Trials running at once (GitHub's own limit for the account also applies)
         type: number
         default: 20
+      clean_pc_request:
+        description: Leave empty. Set only by a trial job, to check one installer on a clean runner (<run id>/<artifact>).
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
-# One benchmark run at a time, and a running one is never cancelled by a newer one.
+# One benchmark run at a time, and a running one is never cancelled by a newer one. A clean-PC check has its own group,
+# so it never waits for (or replaces) the run that asked for it.
 concurrency:
-  group: benchmark
+  group: ${{ inputs.clean_pc_request != '' && format('benchmark-clean-pc-{0}', inputs.clean_pc_request) || 'benchmark' }}
   cancel-in-progress: false
 
 jobs:
   plan:
-    if: github.repository == 'microsoft/winappCli' && !github.event.repository.fork
+    if: github.repository == 'microsoft/winappCli' && !github.event.repository.fork && inputs.clean_pc_request == ''
     runs-on: windows-2025
     timeout-minutes: 20
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      trial_matrix: ${{ steps.plan.outputs.trial_matrix }}
+      trial_count: ${{ steps.plan.outputs.trial_count }}
+      installer_matrix: ${{ steps.plan.outputs.installer_matrix }}
+      installer_count: ${{ steps.plan.outputs.installer_count }}
       image_version: ${{ steps.image.outputs.image_version }}
       plugins_commit: ${{ steps.product.outputs.commit }}
     defaults:
@@ -116,6 +129,7 @@ jobs:
   trial:
     name: ${{ matrix.name }}
     needs: plan
+    if: needs.plan.outputs.trial_count != '0'
     runs-on: windows-2025
     # A trial's own limit is 60 build minutes plus judging; well under GitHub's 6-hour job limit.
     timeout-minutes: 150
@@ -124,11 +138,11 @@ jobs:
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(inputs.max_parallel) }}
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.trial_matrix) }}
     defaults:
       run:
         shell: pwsh
-    steps:
+    steps: &trial-steps
       - name: Checkout (with tags, for the release under test)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -145,7 +159,10 @@ jobs:
         run: ./benchmarks/actions/prepare-runner.ps1 -ExpectedImageVersion $env:EXPECTED_IMAGE -RequireToken:($env:DRY_RUN -ne 'true')
 
       - name: Run one trial
+        id: run
         env:
+          # The harness hands the installer check (G4, G5) over to a clean runner through this folder.
+          WINAPP_BENCH_INSTALLER_HANDOVER: ${{ matrix.cleanPc && format('{0}\installer-handover', runner.temp) || '' }}
           DRY_RUN: ${{ inputs.dry_run }}
           PRODUCT: ${{ inputs.product }}
           TRACK: ${{ inputs.track }}
@@ -159,7 +176,29 @@ jobs:
           $a = @{ Dev = $true; Label = $env:LABEL; Product = $env:PRODUCT; Track = $env:TRACK; Scenario = $env:SCENARIO; Model = $env:MODEL
             Setup = $env:SETUP; Trials = [int]$env:TRIALS; NoNoise = $true; Shard = "$($env:TRIAL)/$($env:TRIALS)" }
           if ($env:DRY_RUN -eq 'true') { $a.Runner = (Resolve-Path 'benchmarks/runner/tests/fake-runner.ps1').Path }
-          ./benchmarks/run.ps1 @a
+          if ($env:WINAPP_BENCH_INSTALLER_HANDOVER) { ./benchmarks/actions/installer-handover.ps1 -Start -Script ./benchmarks/run.ps1 -Arguments $a }
+          else { ./benchmarks/run.ps1 @a }
+
+      # Only when the harness handed over an installer: the bundle Windows Sandbox would get, for the clean runner.
+      - name: Hand the installer to a clean runner
+        id: handover
+        if: steps.run.outputs.handover == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clean-pc-request-${{ matrix.label }}-${{ matrix.trial }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installer-handover/request/bundle/
+          if-no-files-found: error
+          retention-days: 3
+
+      - name: Check the installer on a clean runner and finish the trial
+        if: always() && steps.run.outputs.started == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCT: ${{ inputs.product }}
+          WINAPP_BENCH_INSTALLER_HANDOVER: ${{ format('{0}\installer-handover', runner.temp) }}
+          UPLOAD_OUTCOME: ${{ steps.handover.outcome }}
+          REQUEST_ARTIFACT: clean-pc-request-${{ matrix.label }}-${{ matrix.trial }}-${{ github.run_attempt }}
+        run: ./benchmarks/actions/installer-handover.ps1 -Deliver -UploadOutcome $env:UPLOAD_OUTCOME -RequestArtifact $env:REQUEST_ARTIFACT
 
       - name: Export the trial without the token
         id: export
@@ -177,8 +216,33 @@ jobs:
           path: export/
           if-no-files-found: warn
 
+  # Trials whose scenario asks for an installer (G4, G5): the same steps, and the installer check runs on a second,
+  # fresh runner (the clean-pc job, started by this job). At most 8 run at once, so jobs waiting for a clean runner can
+  # never hold every runner the account may start; the other trials and the clean runners always get one.
+  trial-installer:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.installer_count != '0'
+    runs-on: windows-2025
+    # Up to 40 minutes more than a trial job for the clean-PC check.
+    timeout-minutes: 190
+    # actions: write lets this job start the clean-pc job. Only that step gets the token, and only after the agent and
+    # the judge have finished.
+    permissions:
+      contents: read
+      actions: write
+    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark' }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel) < 8 && fromJSON(inputs.max_parallel) || 8 }}
+      matrix: ${{ fromJSON(needs.plan.outputs.installer_matrix) }}
+    defaults:
+      run:
+        shell: pwsh
+    steps: *trial-steps
+
   summarize:
-    needs: [plan, trial]
+    needs: [plan, trial, trial-installer]
     if: always() && needs.plan.result == 'success'
     runs-on: windows-2025
     timeout-minutes: 15
@@ -204,3 +268,58 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
         # A dry run's stand-in trials record placeholder versions, so only a real run checks the pins.
         run: ./benchmarks/actions/summarize-run.ps1 -From results -Matrix $env:MATRIX -PluginsCommit $env:PLUGINS_COMMIT -NoPinCheck:($env:DRY_RUN -eq 'true')
+
+  # Clean-PC mode only (started by a trial job's "Check the installer on a clean runner" step): installs one trial's
+  # installer on this fresh runner the way Windows Sandbox does on a box, and uploads the result for that trial.
+  clean-pc:
+    if: inputs.clean_pc_request != '' && github.repository == 'microsoft/winappCli' && !github.event.repository.fork
+    runs-on: windows-2025
+    # The guest itself stops after 20 minutes; the trial gives up after 40, counted from when it asked.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Only a request from a run of this workflow file, in this repository, that's still going.
+      - name: Check the request
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST: ${{ inputs.clean_pc_request }}
+        run: |
+          if ($env:REQUEST -notmatch '^(\d+)/(clean-pc-request-[A-Za-z0-9._-]+)$') { throw "clean_pc_request must be <run id>/clean-pc-request-<name>, not '$env:REQUEST'." }
+          $runId = $Matches[1]; $artifact = $Matches[2]
+          $from = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$runId" | ConvertFrom-Json
+          $self = ($env:GITHUB_WORKFLOW_REF -replace '@.*$', '') -replace "^$([regex]::Escape($env:GITHUB_REPOSITORY))/", ''
+          if ($from.path -ne $self -or $from.status -eq 'completed') { throw "Run $runId isn't a running $self run." }
+          "run_id=$runId" | Add-Content $env:GITHUB_OUTPUT
+          "artifact=$artifact" | Add-Content $env:GITHUB_OUTPUT
+
+      - name: Download the installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ steps.request.outputs.artifact }}
+          run-id: ${{ steps.request.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: bundle
+
+      - name: Install it as a teammate would
+        run: ./benchmarks/actions/clean-pc-check.ps1 -Bundle bundle -Out result
+
+      # Uploaded even when the check failed partway: the trial reads the guest's own error from it.
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clean-pc-result
+          path: result/
+          if-no-files-found: ignore
+          retention-days: 7
