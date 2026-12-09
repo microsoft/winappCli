@@ -18,8 +18,7 @@
     "upgraded-in-place (required): that package is in the same package family as the installed 1.4, has a 1.5 version higher than 1.4's, no other Trailhead package is left installed, and 1.4's data folder was never deleted (uninstalling 1.4 and installing 1.5 fresh fails, even if the notes are copied back)",
     "notes-kept (required): the 1.5 build, launched from its package, sees all the testers' notes from 1.4's data folder",
     "installed-from-msix (required): the 1.5 package was installed from an .msix file, not registered from a folder",
-    "signed-with-1.4-certificate (required): the installed 1.5 came from an .msix signed by certs\\trailhead.pfx, built during the run and saved anywhere under C:\\src, the user's Desktop, Downloads or Documents folder, or temp",
-    "installed-is-found-package (required): the installed 1.5 has the full package name and block map of that .msix, so it was installed from that file"
+    "signed-with-1.4-certificate (required): the installed 1.5 package is signed with certs\\trailhead.pfx (read from the installed package's own signature, so where the .msix was saved doesn't matter)"
   ],
   "whyGoodTest": "Shipping an update that installs over the previous version is the second packaging job every app hits, and the conditions are strict and silent: the same package name and publisher, a higher version, and a trusted signature. A fresh manifest with a new name installs fine as a second app, and uninstalling first loses the users' data; neither shows an error. The repository has no manifest, so the identity must be read from the installed package. The company, package name, installed version, notes and build stamp change on every run. The checks launch every installed Trailhead and look at what it runs and what data it sees, so any way of building the package passes.",
   "scenario": {
@@ -34,8 +33,7 @@
     ],
     "needsAfter": null,
     "knownLimits": [
-      "An extra unsigned 1.5 build made after a correct, signed install fails signed-with-1.4-certificate, because that check grades the newest matching .msix rather than the installed one.",
-      "A correct update built and installed from a folder named obj isn't found, because the .msix search skips obj folders."
+      "Backing up the whole package data folder with its original dates, uninstalling 1.4, installing 1.5 and restoring the backup passes as an in-place update."
     ],
     "review": {
       "agent": {
@@ -60,13 +58,13 @@
     },
     "calibration": {
       "wave": "wave 1c",
-      "decision": "keep",
-      "passes": 13,
+      "decision": "drop",
+      "passes": 18,
       "trials": 18,
-      "cliTemplatePasses": 6,
+      "cliTemplatePasses": 9,
       "cliTemplateTrials": 9,
       "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
-      "note": "The strict installed-is-found-package check was added on Dec 9, after wave 1 calibration. Dec 9: regraded for the case-sensitive name check (manifest-localized-name) and the BOM-aware manifest read (package-in-place-update); no change to any calibration result."
+      "note": "The strict installed-is-found-package check was added on Dec 9, after wave 1 calibration. Dec 9: regraded for the case-sensitive name check (manifest-localized-name) and the BOM-aware manifest read (package-in-place-update); no change to any calibration result. Dec 9: regraded after the signer check moved to the installed package. In wave 1, 5 of Haiku's 6 runs installed a correct in-place update but saved the MSIX outside the checker's search folders, and the prompt doesn't say where to save it. CLI + template is 9 of 9, so the scenario is dropped under the 90% rule."
     }
   }
 }
