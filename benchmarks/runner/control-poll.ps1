@@ -131,6 +131,10 @@ function Get-BoxDiagnostics {
             termService = "$((Get-Service TermService -ErrorAction Stop).Status)"
             listening3389 = [bool]@(Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue).Count
             fDenyTSConnections = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop).fDenyTSConnections } }
+        insider = & $try {
+            # Read-only Windows Insider enrollment, with the raw registry values behind the verdict.
+            Import-Module (Join-Path $PSScriptRoot 'lib\BoxProbe.psm1') -Function Get-InsiderState -Force
+            Get-InsiderState }
         benchDotnet = & $try {
             # The benchmark's own .NET (SDKs and Windows desktop runtimes), from this box's state folder.
             Import-Module (Join-Path $PSScriptRoot 'lib\DevBox.psm1') -Function Get-BenchDotnet -Force
