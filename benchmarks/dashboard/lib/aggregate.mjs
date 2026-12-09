@@ -276,7 +276,7 @@ export function tokenField(t, key) {
   return typeof v === 'number' ? v : null;
 }
 
-// Credits with skills divided by credits without our tools (cli-plus-skills / barebones), overall
+// Credits with skills divided by credits with no tools (cli-plus-skills / barebones), overall
 // and per model. Credits already include each model's price, so no price constants are used.
 export function costRatio(byArm) {
   const skill = byArm[SKILLS_ARM], base = byArm[BASE_ARM];
@@ -649,7 +649,24 @@ function headlineClaims(perScenario, models, trials, { provisional }) {
       change: ratioNow ? Math.log(ratioNow) : null, ci95: iv ? [Math.log(iv.lo), Math.log(iv.hi)] : null,
     };
   }
-  return { provisional, familySize: family.length, minUnits: MIN_APPS_FOR_LABEL, noiseFloor: NOISE_FLOOR, family, technique, cost: [perAttempt, perWorking] };
+  return { provisional, familySize: family.length, minUnits: MIN_APPS_FOR_LABEL, noiseFloor: NOISE_FLOOR, family, technique, cost: [perAttempt, perWorking], extremes: extremes(family, perAttempt) };
+}
+
+// Biggest win and biggest loss: one app on one model, over the headline rates. Separately, the biggest rise in credits
+// per attempt, because cost is a headline measure too.
+export function extremes(family, perAttempt) {
+  const TIE = 0.005;
+  const cells = [];
+  for (const f of family) for (const [m, v] of Object.entries(f.perModel)) for (const x of v.cells) cells.push({ ...x, model: m, name: f.name });
+  const best = cells.length ? cells.reduce((a, b) => (b.diff > a.diff ? b : a)) : null;
+  const worst = cells.length ? cells.reduce((a, b) => (b.diff < a.diff ? b : a)) : null;
+  const costCells = Object.entries(perAttempt?.perModel ?? {}).flatMap(([m, v]) => v.cells.map((x) => ({ ...x, model: m })));
+  const costUp = costCells.length ? costCells.reduce((a, b) => (b.diff > a.diff ? b : a)) : null;
+  return {
+    win: best && best.diff > TIE ? best : null,
+    loss: worst && worst.diff < -TIE ? worst : null,
+    costUp: costUp && costUp.diff > TIE ? costUp : null,
+  };
 }
 
 // Per-skill labels: a skill with MIN_SCENARIOS_FOR_CLAIM scenarios that loaded in at least half its target runs is

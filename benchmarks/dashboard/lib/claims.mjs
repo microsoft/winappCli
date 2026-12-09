@@ -128,6 +128,8 @@ const LABELS = {
   likely: { better: 'Likely better', worse: 'Likely worse' },
 };
 
+const pEq = (p) => (p != null && p < 0.001 ? 'p < 0.001' : `p = ${pText(p)}`);
+const cap1 = (s) => s[0].toUpperCase() + s.slice(1);
 const pText = (p) => (p == null ? 'n/a' : p < 0.001 ? '< 0.001' : p.toFixed(p < 0.01 ? 3 : 2));
 
 // One label for one comparison, from the fixed thresholds in spec §4.3. Returns the label key
@@ -140,7 +142,7 @@ export function claimLabel(stats, { minUnits = MIN_APPS_FOR_LABEL, unit = 'app',
   const units = (k) => `${k} ${unit}${k === 1 ? '' : 's'}`;
   const floorText = `±${Math.round(floor * 100)} points`;
   // No pooled change in the sentence: a label row carries only units, wins, ties, losses and p.
-  const evidence = n ? `${units(n)}: ${wtl.wins} won, ${wtl.ties} tied, ${wtl.losses} lost; p = ${pText(p)}` : `no ${unit} had both setups`;
+  const evidence = n ? `${wtl.wins} won, ${wtl.ties} tied, ${wtl.losses} lost (${pEq(p)})` : `no ${unit} had both setups`;
   const size = effect == null ? 0 : Math.abs(effect);
   const bigEnough = size >= floor;
   const enough = n >= minUnits;
@@ -149,22 +151,22 @@ export function claimLabel(stats, { minUnits = MIN_APPS_FOR_LABEL, unit = 'app',
   const lim = floor;
   const missing = [];
   if (!complete) missing.push('the run is not complete');
-  if (!enough) missing.push(`only ${units(n)} compared; a label needs at least ${minUnits}`);
+  if (!enough) missing.push(`needs at least ${minUnits} ${unit}s for any label; only ${n} compared`);
 
   if (complete && enough && p != null && p < 0.01 && bigEnough && ci95 && (ci95[0] > 0 || ci95[1] < 0)) {
     return { key: 'clear', direction: dir, text: LABELS.clear[dir], sentence: `${LABELS.clear[dir]}: ${evidence}.` };
   }
   if (complete && enough && p != null && p < 0.05 && bigEnough) {
     const need = [p >= 0.01 ? 'p below 0.01' : null, ci95 && ci95[0] <= 0 && ci95[1] >= 0 ? 'a 95% range that excludes no change' : null].filter(Boolean);
-    return { key: 'likely', direction: dir, text: LABELS.likely[dir], sentence: `${LABELS.likely[dir]}: ${evidence}. "Clear" would need ${need.join(' and ') || 'a larger change'}.` };
+    return { key: 'likely', direction: dir, text: LABELS.likely[dir], sentence: `${LABELS.likely[dir]}: ${evidence}. Needs ${need.join(' and ') || 'a larger change'} for "Clear".` };
   }
   if (complete && enough && ci90 && ci90[0] > -lim && ci90[1] < lim) {
-    return { key: 'none', direction: null, text: 'No meaningful difference', sentence: `No meaningful difference: ${evidence}; the 90% range lies inside ${floorText}.` };
+    return { key: 'none', direction: null, text: 'No meaningful difference', sentence: `No meaningful difference: ${evidence}. The 90% range lies inside ${floorText}.` };
   }
-  if (enough && n && p != null && p >= 0.05) missing.push(`p = ${pText(p)}; "Likely" needs below 0.05`);
+  if (enough && n && p != null && p >= 0.05) missing.push('needs p below 0.05 for "Likely"');
   if (enough && n && !bigEnough) missing.push(`the change is inside the noise floor (${floorText})`);
-  if (enough && n && ci90 && !(ci90[0] > -lim && ci90[1] < lim)) missing.push(`the 90% range is too wide to call it "No meaningful difference"`);
-  return { key: 'not-enough', direction: null, text: 'Not enough evidence yet', sentence: `Not enough evidence yet: ${evidence}. Missing: ${missing.join('; ') || `more ${unit}s`}.` };
+  if (enough && n && ci90 && !(ci90[0] > -lim && ci90[1] < lim)) missing.push('the range is too wide to call it "No meaningful difference"');
+  return { key: 'not-enough', direction: null, text: 'Not enough evidence yet', sentence: `Not enough evidence yet: ${evidence}. ${cap1(missing.join('; ') || `needs more ${unit}s`)}.` };
 }
 
 // Every statistic for one metric: label row (W/T/L across apps, p, label) and per-model rows (paired app

@@ -93,3 +93,11 @@ test('health: a release that ran another winapp is not reliable; a matching comp
   const good = runHealth(rel('0.9.0+abc'), []).tracks.apps;
   assert.equal(good.verdict.level, 'good');
 });
+
+test('health: skill loading counts n/a and timed-out prompts as left out of routing, not as agent failures', () => {
+  const routing = (status) => ({ id: 'routing', kind: 'required', category: 'works', passed: status === 'pass', detail: `status=${status}; cohort=implicit; loaded=`, ...(status === 'n/a' ? { notMeasured: true } : {}) });
+  const sl = (i, status, outcome = 'valid') => normalizeTrial(v2({ track: 'skill-loading', scenario: `p${i}`, outcome, passed: status === 'pass', checks: [routing(status)] }));
+  const h = runHealth([sl(1, 'pass'), sl(2, 'fail'), sl(3, 'n/a'), sl(4, 'n/a'), sl(5, 'fail', 'timed-out'), sl(6, 'fail', 'harness-error')], []).tracks['skill-loading'];
+  assert.deepEqual(h.leftOut, { na: 2, timedOut: 1 });
+  assert.deepEqual([h.valid, h.harnessErrors], [4, 1]);
+});

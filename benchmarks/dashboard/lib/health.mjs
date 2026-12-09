@@ -64,6 +64,11 @@ export function runHealth(trials, runs = [], { generatedAt = new Date().toISOStr
     tracks[benchmark] = {
       track, total: all.length, measured: measured.length, noiseCopies: copies.length, noiseCopiesNotValid: copies.filter((t) => t.outcome !== 'valid').length,
       valid, agentFailures: measured.length - valid - harness, harnessErrors: harness, harnessShare, retried: measured.filter((t) => (t.attempt ?? 1) > 1).length,
+      // Skill loading has no agent failures: n/a and timed-out prompts are left out of the routing rate instead.
+      ...(benchmark === 'skill-loading' ? { leftOut: {
+        na: measured.filter((t) => t.outcome === 'valid' && (t.checks ?? []).some((c) => c.id === 'routing' && (c.notMeasured || /status=n\/a/.test(c.detail ?? '')))).length,
+        timedOut: measured.filter((t) => t.outcome === 'timed-out').length,
+      } } : {}),
       planned, missing, completeness, freshness: { ...freshness, versions, plugins, commits, lastStartedAt: last, ageDays },
       verdict: { level, text: `${lead}: ${reasons.join('; ')}.` },
     };

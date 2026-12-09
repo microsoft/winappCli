@@ -11,15 +11,15 @@
 
   const ARM_INFO = {
     [BASE]: {
-      label: 'Without our tools',
+      label: 'No tools',
       desc: 'No winapp CLI and no plugin skills. The agent works from what the model already knows and the standard Windows and .NET tools on the machine.',
     },
     [CLI]: {
-      label: 'winapp CLI + project template',
+      label: 'CLI + template',
       desc: 'The winapp CLI is on PATH, with no plugin skills. Runs made after #1263 tell the agent in the prompt that winapp is installed, and the agent then starts from winapp new, so this setup measures the CLI plus its project template, not the CLI by itself.',
     },
     [WITH]: {
-      label: 'With winapp + skills',
+      label: 'CLI + skills',
       desc: 'The winapp CLI is on PATH and the winapp and WinUI plugins are installed, so the agent can run winapp and load the skills.',
     },
     'winapp-skills': { label: 'Debugging: winapp plugin only', desc: 'tasks debugging configuration: winapp on PATH and only the winapp plugin.' },
@@ -40,7 +40,7 @@
     pass: 'Pass rate: share of valid runs where every required check passed (builds, launches, right framework).',
     design: "Design score: the judge model's 0-10 rating. Detail only; it never changes a pass.",
     claim: 'Labels follow fixed rules. Clearly better or worse: corrected p below 0.01, a 95% range that excludes no change, a change of at least the noise floor (3 points), and enough apps or scenarios. Likely better or worse: corrected p below 0.05 and a change of at least the noise floor. No meaningful difference: the 90% range lies inside the noise floor. Not enough evidence yet: anything else. A skill needs at least 10 scenarios that passed calibration (otherwise Not measured yet), and must load in at least half of the runs that target it (otherwise Skill didn\'t load).',
-    activation: 'Target runs that loaded it: runs with winapp + skills of the scenarios that name this skill as their target, and how many of them loaded it. Harness errors are left out.',
+    activation: 'Target runs that loaded it: runs with CLI + skills of the scenarios that name this skill as their target, and how many of them loaded it. Harness errors are left out.',
     valid: 'Valid: the agent finished and the checks ran. Other outcomes (build-failed, harness-error, ...) are left out of rates and averages and listed under Details.',
   };
 
@@ -99,6 +99,7 @@
 
   // ---------- labels, changes and ranges ----------
   const TIE = 0.005;
+  const pEq = (p) => (p != null && p < 0.001 ? 'p < 0.001' : `p = ${pText(p)}`);
   const pText = (p) => (p == null ? 'n/a' : p < 0.001 ? '< 0.001' : p.toFixed(p < 0.01 ? 3 : 2));
   const PILL_CLASS = { better: 'up', less: 'up', worse: 'down', more: 'down' };
   function pill(label, provisional) {
@@ -196,10 +197,10 @@
       const v = f.perModel[m];
       return `<tr><th scope="row" class="text">${esc(modelLabel(m))}</th><td>${valueText(f, v.without)}</td><td>${valueText(f, v.with)}</td><td>${changeHtml(v.change, { ratio: f.ratio })}${v.apps > 1 ? rangeHtml(v.ci95, f.ratio) : ''}</td><td>${v.apps}</td></tr>`;
     }).join('');
-    const head = `<tr><th scope="col" class="text">Model</th><th scope="col" title="${esc(armLabel(BASE))}">Without</th><th scope="col" title="${esc(armLabel(WITH))}">With</th><th scope="col">Change</th><th scope="col">Apps</th></tr>`;
+    const head = `<tr><th scope="col" class="text">Model</th><th scope="col" title="${esc(ARM_INFO[BASE].desc)}">${esc(armLabel(BASE))}</th><th scope="col" title="${esc(ARM_INFO[WITH].desc)}">${esc(armLabel(WITH))}</th><th scope="col">Change</th><th scope="col">Apps</th></tr>`;
     return `<div class="tile" role="group" aria-label="${esc(f.name)}">
       <div class="tile-label">${tip(esc(f.name), METRIC_DEF[f.key] ?? COST_DEF[f.key])}</div>
-      ${f.label ? `<div class="tile-claim">${pill(f.label, provisional)}</div><div class="tile-sub">${wtlText(f.wtl, f.n)} · p = ${pText(f.p)}</div>`
+      ${f.label ? `<div class="tile-claim">${pill(f.label, provisional)}</div><div class="tile-sub">${wtlText(f.wtl, f.n)} · ${pEq(f.p)}</div>`
         : f.note ? `<div class="tile-claim"><span class="pill info">Not labeled yet</span></div><div class="tile-sub">${esc(f.note.replace(/^Not labeled yet: /, ''))}${f.wtl ? ` · ${wtlText(f.wtl, f.n)}` : ''}</div>`
           : '<div class="tile-sub">A technique the app prompts don’t ask for: shown, never labeled.</div>'}
       ${rows ? `<table class="mini"><caption class="sr-only">${esc(f.name)} per model</caption><thead>${head}</thead><tbody>${rows}</tbody></table>` : '<p class="muted">No app ran in both setups on the same model.</p>'}</div>`;
@@ -208,21 +209,19 @@
   // Biggest win and biggest loss: one app on one model, over the headline rates. Always both, so a loss is as
   // visible as a win.
   function winLossCards(c) {
-    const cells = [];
-    for (const f of c.family.filter((x) => !x.ratio)) {
-      for (const [m, v] of Object.entries(f.perModel)) for (const x of v.cells) cells.push({ ...x, model: m, name: f.name });
-    }
-    if (!cells.length) return '';
-    const best = cells.reduce((a, b) => (b.diff > a.diff ? b : a)), worst = cells.reduce((a, b) => (b.diff < a.diff ? b : a));
-    const card = (title, x, none) => `<div class="card ${title === 'Biggest loss' ? 'loss-card' : 'win-card'}"><h3>${title}</h3>${x
-      ? `<p><strong>${esc(x.app)}</strong> on ${esc(modelLabel(x.model))}: ${esc(x.name.toLowerCase())} ${changeHtml(x.diff)} <span class="muted">(${pct(x.without)} → ${pct(x.with)})</span></p>`
-      : `<p class="muted">${none}</p>`}</div>`;
-    return `<div class="cards">${card('Biggest win', best.diff > TIE ? best : null, 'No app improved on a headline measure in this run.')}${card('Biggest loss', worst.diff < -TIE ? worst : null, 'No app got worse on a headline measure in this run.')}</div>`;
+    const e = c.extremes;
+    if (!e) return '';
+    const RATES = 'built and launched, requirements or quality checks';
+    const rateLine = (x) => `<p><strong>${esc(x.app)}</strong> on ${esc(modelLabel(x.model))}: ${esc(x.name.toLowerCase())} ${changeHtml(x.diff)} <span class="muted">(${pct(x.without)} → ${pct(x.with)})</span></p>`;
+    const costLine = (x) => `<p><strong>${esc(x.app)}</strong> on ${esc(modelLabel(x.model))}: credits per attempt ${changeHtml(x.diff, { ratio: true })} <span class="muted">(${num(x.without, 1)} → ${num(x.with, 1)})</span></p>`;
+    const win = e.win ? rateLine(e.win) : `<p class="muted">No app improved on ${RATES} in this run.</p>`;
+    const loss = (e.loss ? rateLine(e.loss) : `<p class="muted">No app got worse on ${RATES} in this run.</p>`) + (e.costUp ? costLine(e.costUp) : '');
+    return `<div class="cards"><div class="card win-card"><h3>Biggest win</h3>${win}</div><div class="card loss-card"><h3>Biggest loss</h3>${loss}</div></div>`;
   }
 
   function renderOverview(r) {
     const b = view(r.benchmarks.apps);
-    if (!hasBoth(b) || !b.claims) return `<h2>Overview</h2><p>This run has no <code>apps</code> runs for both ${esc(armLabel(BASE).toLowerCase())} and ${esc(armLabel(WITH).toLowerCase())}, so there is nothing to compare.</p>`;
+    if (!hasBoth(b) || !b.claims) return `<h2>Overview</h2><p>This run has no <code>apps</code> runs for both ${esc(armLabel(BASE))} and ${esc(armLabel(WITH))}, so there is nothing to compare.</p>`;
     const c = b.claims;
     const lines = c.family.map((f) => `<li>${pill(f.label, c.provisional)} <strong>${esc(f.name)}</strong>: ${because(f.label)}</li>`).join('')
       + (c.cost ?? []).map((f) => `<li><span class="pill info">Not labeled yet</span> <strong>${esc(f.name)}</strong>: ${esc(f.note.replace(/^Not labeled yet: /, ''))} Per model below.</li>`).join('');
@@ -251,7 +250,7 @@
     return `<h2>Bottom line</h2>
       ${c.provisional ? `<p class="callout warn">Development run: every label below is <strong>provisional</strong>. Only a complete release run gets final labels.</p>` : ''}
       <ul class="bottom-line">${lines}</ul>
-      <p class="muted context">${esc(armLabel(WITH))} against ${esc(armLabel(BASE).toLowerCase())}, ${b.scenarios.length} app scenario${b.scenarios.length === 1 ? '' : 's'} on ${b.models.length} model${b.models.length === 1 ? '' : 's'} (${b.models.map(modelLabel).join(', ')}). Each app counts once in a label; its models are never added together into one number. p is corrected for the ${c.familySize} headline measures. Hover a measure for its definition.</p>
+      <p class="muted context">${esc(armLabel(WITH))} against ${esc(armLabel(BASE))}, ${b.scenarios.length} app scenario${b.scenarios.length === 1 ? '' : 's'} on ${b.models.length} model${b.models.length === 1 ? '' : 's'} (${b.models.map(modelLabel).join(', ')}). Each app counts once in a label; its models are never added together into one number. p is corrected for the ${c.familySize} headline measures. Hover a measure for its definition.</p>
       <div class="tiles">${[...c.family, ...(c.cost ?? [])].map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>
       ${winLossCards(c)}
       <div class="tiles">${c.technique.map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>
@@ -287,29 +286,29 @@
     const apps = [...b.perScenario].sort((x, y) => size(y) - size(x) || x.scenario.localeCompare(y.scenario));
     const cols = 4 + (hasCli ? 1 : 0) + 1;
     const ceiling = D.rules.sanityPassRate ?? 0.9;
-    // Share of the room left that the skills closed: only where this model's value without our tools is already near
+    // Share of the room left that the skills closed: only where this model's value with no tools is already near
     // the top, so a small gain there isn't misread as a small effect.
     const roomLeft = (o, d) => (isRate && d != null && o != null && o >= ceiling && o < 1 && d >= 0 ? Math.round((d / (1 - o)) * 100) : null);
     const plainFlag = (f) => {
       let text = f.text;
-      if (f.model && f.arm) text = text.replace(`${f.model} on ${f.arm}`, `${modelLabel(f.model)} with ${armLabel(f.arm).toLowerCase()}`);
+      if (f.model && f.arm) text = text.replace(`${f.model} on ${f.arm}`, `${modelLabel(f.model)} with ${armLabel(f.arm)}`);
       return esc(text.replace(/ on the other arms$/, ' with the other setups').replace(/the other models pass/, 'the other models passed').replace(/ passes /, ' passed ')) + '.';
     };
     const body = apps.map((s) => {
       const rows = b.models.filter((m) => s.cells[BASE].byModel[m]?.total || s.cells[WITH].byModel[m]?.total).map((m) => {
         const o = s.cells[BASE].byModel[m]?.[k], c = s.cells[CLI]?.byModel[m]?.[k], w = s.cells[WITH].byModel[m]?.[k], d = delta(s, m);
         const g = roomLeft(o, d);
-        const gain = g == null ? '' : `<span title="Change divided by the room left above ${esc(armLabel(BASE).toLowerCase())}">${g}% of the room left</span>`;
+        const gain = g == null ? '' : `<span title="Change divided by the room left above the no-tools value">${g}% of the room left</span>`;
         const ch = M.diff === diffPts ? changeHtml(d) : k === 'creditsMean' || k === 'minutesMean' ? `<span class="${d > 0 ? 'loss' : d < 0 ? 'win' : ''}">${M.diff(d)}</span>` : `<span class="${d < 0 ? 'loss' : d > 0 ? 'win' : ''}">${M.diff(d)}</span>`;
         return `<tr><th scope="row" class="text model">${esc(modelLabel(m))}</th><td>${M.cell(o)}</td>${hasCli ? `<td class="cli-col">${M.cell(c)}</td>` : ''}<td>${M.cell(w)}</td><td class="change">${ch}</td><td class="text">${gain}</td></tr>`;
       }).join('');
       const caveats = s.flags.map((f) => (f.kind === 'sanity'
         ? `${esc(armLabel(BASE))} already passed every required check in ${esc(f.text.replace(/^barebones passes /, ''))}: a sanity check, so this app can’t show much on pass rate.`
-        : f.kind === 'not-valid' ? esc(f.text.replace(/ on ([a-z-]+) are not valid$/, (_, a) => ` with ${armLabel(a).toLowerCase()} are not valid and are left out`)) + '.'
+        : f.kind === 'not-valid' ? esc(f.text.replace(/ on ([a-z-]+) are not valid$/, (_, a) => ` with ${armLabel(a)} are not valid and are left out`)) + '.'
           : plainFlag(f)));
       return `<tr class="app-row"><th scope="rowgroup" colspan="${cols}" class="text">${esc(s.scenario)}</th></tr>${rows}${caveats.length ? `<tr class="caveat"><td colspan="${cols}" class="text">${caveats.join(' ')}</td></tr>` : ''}`;
     }).join('');
-    const head = `<tr><th scope="col" class="text">App and model</th><th scope="col">${armHtml(BASE)}</th>${hasCli ? `<th scope="col">${armHtml(CLI)}</th>` : ''}<th scope="col">${armHtml(WITH)}</th><th scope="col" title="${esc(armLabel(WITH))} minus ${esc(armLabel(BASE))}">Change</th><th scope="col" class="text" title="Only where the value without our tools is already 90% or more: the change divided by the room left above it">Near the top: room left closed</th></tr>`;
+    const head = `<tr><th scope="col" class="text">App and model</th><th scope="col">${armHtml(BASE)}</th>${hasCli ? `<th scope="col">${armHtml(CLI)}</th>` : ''}<th scope="col">${armHtml(WITH)}</th><th scope="col" title="${esc(armLabel(WITH))} minus ${esc(armLabel(BASE))}">Change</th><th scope="col" class="text" title="Only where the value with no tools is already 90% or more: the change divided by the room left above it">Near the top: room left closed</th></tr>`;
     const options = Object.entries(APP_METRICS).map(([key, v]) => `<option value="${key}"${key === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('');
     return `<h2>By app</h2>
       <div class="inline-control"><label for="app-metric">Compare</label><select id="app-metric">${options}</select><span class="muted">${esc(DEFS[M.def])}</span></div>
@@ -398,7 +397,7 @@
       if (failed(n)) { const a = act.get(n); return `<td class="text"><span class="pill down">Skill didn’t load</span> <span class="muted">loaded in ${a.loaded} of ${a.runs} target runs; a label needs at least half</span></td>`; }
       const c = claims.get(n);
       if (!c) return `<td class="text"><span class="pill info">Not enough evidence yet</span> <span class="muted">no scenario ran in both setups</span></td>`;
-      return `<td class="text">${pill(c.label, c.provisional)}<span class="ci">${wtlText(c.wtl, c.n, 'scenario')} · p = ${pText(c.p)}</span><span class="muted">${because(c.label)}</span></td>`;
+      return `<td class="text">${pill(c.label, c.provisional)}<span class="ci">${wtlText(c.wtl, c.n, 'scenario')} · ${pEq(c.p)}</span><span class="muted">${because(c.label)}</span></td>`;
     };
     if (!names.size) return `<h2>Skills</h2>${skillLoadingSection(r)}${skillImpact(r)}<p>No skills were recorded in this release.</p>`;
     const share = (b, n) => {
@@ -421,8 +420,8 @@
       ${skillLoadingSection(r)}
       ${skillImpact(r)}
       <h3>Which skills loaded</h3>
-      <p>Which skills the agent loaded ${esc(armLabel(WITH).toLowerCase())}, and in how many runs. The other setups have no skills installed, so they are not shown here. Most scenarios name one skill they target; a skill that loads in fewer than half of those runs shows <strong>Skill didn’t load</strong> and gets no value claim, because its results then measure the agent without it.</p>
-      ${table(`Skills loaded, ${esc(armLabel(WITH).toLowerCase())}`, head, body)}
+      <p>Which skills the agent loaded with ${esc(armLabel(WITH))}, and in how many runs. The other setups have no skills installed, so they are not shown here. Most scenarios name one skill they target; a skill that loads in fewer than half of those runs shows <strong>Skill didn’t load</strong> and gets no value claim, because its results then measure the agent without it.</p>
+      ${table(`Skills loaded with ${esc(armLabel(WITH))}`, head, body)}
       ${partial.length ? `<p class="muted">${partial.join('; ')}.</p>` : ''}`;
   }
 
@@ -439,7 +438,7 @@
       return `<tr class="app-row"><th scope="rowgroup" colspan="4" class="text" title="Check ids: ${esc(q.checks.join(', '))}">${esc(q.topic)} <span class="muted">· related skills: ${q.skills.map((s) => `<code class="skill">${esc(s)}</code>`).join(' ')}</span></th></tr>${rows}${note}`;
     }).join('');
     return `<h3>What changed with skills</h3>
-      ${table(`Quality checks passed in valid <code>apps</code> runs, ${esc(armLabel(BASE).toLowerCase())} vs ${esc(armLabel(WITH).toLowerCase())}, per model`, head, body)}
+      ${table(`Quality checks passed in valid <code>apps</code> runs, ${esc(armLabel(BASE))} vs ${esc(armLabel(WITH))}, per model`, head, body)}
       <p class="muted">Setup-level comparison: shows what the plugin as a whole changed. A skill loading in a trial is not evidence it helped (agents load skills on harder apps), so per-skill impact needs per-skill scenarios (<a href="${REPO}/issues/1206">#1206</a>).</p>`;
   }
 
@@ -562,7 +561,7 @@
     const head = `<tr><th scope="col" class="text">App</th>${T.points.map((p) => `<th scope="col">${esc(p.name)}</th>`).join('')}<th scope="col" class="text">Flag</th></tr>`;
     const body = rowsFor.map((d) => `<tr><th scope="row" class="text">${esc(d.scenario)}</th>${d.values.map((v) => (v ? `<td title="Pass rate ${pctText(v.passRate ?? 0)}, ${v.valid} valid of ${v.total}">${pct(v[d.metric])} <span class="ci">pass ${pct(v.passRate)}</span></td>` : `<td>${NA}</td>`)).join('')}<td class="text">${d.rising ? '<span class="tag">Getting easier</span>' : ''}</td></tr>`).join('');
     return `<h3>${esc(armLabel(BASE))}, per app, on ${esc(modelLabel(state.trendModel))}</h3>
-      <p class="muted">Quality checks met ${esc(armLabel(BASE).toLowerCase())}. "Getting easier" means it rose more than ${Math.round((D.rules.appShift ?? D.rules.controlShift) * 100)} points across comparable runs, so models may be solving the app without help.</p>
+      <p class="muted">Quality checks met with ${esc(armLabel(BASE))}. "Getting easier" means it rose more than ${Math.round((D.rules.appShift ?? D.rules.controlShift) * 100)} points across comparable runs, so models may be solving the app without help.</p>
       ${table(`${esc(armLabel(BASE))} quality checks met per app and run`, head, body)}`;
   }
 
@@ -618,7 +617,7 @@
     if (!b || !b.arms.length) return '<h3>Tasks</h3><p>This release has no <code>tasks</code> runs.</p>';
     const sanity = b.sanityScenarios;
     const note = sanity.length
-      ? `<p><strong>Tasks don't separate the setups yet:</strong> ${sanity.length} of ${b.scenarios.length} tasks pass in ${Math.round(D.rules.sanityPassRate * 100)}% or more of runs even ${esc(armLabel(BASE).toLowerCase())} (<a href="${REPO}/issues/1253">#1253</a>).</p>`
+      ? `<p><strong>Tasks don't separate the setups yet:</strong> ${sanity.length} of ${b.scenarios.length} tasks pass in ${Math.round(D.rules.sanityPassRate * 100)}% or more of runs even with ${esc(armLabel(BASE))} (<a href="${REPO}/issues/1253">#1253</a>).</p>`
       : '';
     const excl = (arm, m) => b.headlineExcludingSanity[arm].byModel[m.byModelKey];
     let body = '';
@@ -632,7 +631,7 @@
     }
     const head = `<tr><th scope="col" class="text">Setup</th><th scope="col" class="text">Model</th><th scope="col">Valid of total</th><th scope="col">Passed</th><th scope="col">Pass rate, all tasks</th><th scope="col">Pass rate without sanity checks</th><th scope="col">Asked before admin</th><th scope="col">Credits per run</th><th scope="col">Minutes per run</th></tr>`;
     const eff = hasBoth(b)
-      ? `<p>Change ${esc(armLabel(WITH).toLowerCase())} minus ${esc(armLabel(BASE).toLowerCase())}, per model:</p><ul>${b.models.map((m) => `<li>${esc(modelLabel(m))}: pass rate ${changeHtml(b.effect.byModel[m]?.passRate)} on all tasks, ${changeHtml(b.effectExcludingSanity.byModel[m]?.passRate)} without sanity checks; credits per run ${diffNum(b.effect.byModel[m]?.creditsMean)}</li>`).join('')}</ul>`
+      ? `<p>Change ${esc(armLabel(WITH))} minus ${esc(armLabel(BASE))}, per model:</p><ul>${b.models.map((m) => `<li>${esc(modelLabel(m))}: pass rate ${changeHtml(b.effect.byModel[m]?.passRate)} on all tasks, ${changeHtml(b.effectExcludingSanity.byModel[m]?.passRate)} without sanity checks; credits per run ${diffNum(b.effect.byModel[m]?.creditsMean)}</li>`).join('')}</ul>`
       : '';
     return `<h3>Tasks</h3>
       <p>Small scripted jobs (packaging, signing, UI) in Windows Sandbox, ${b.scenarios.length} tasks.</p>
@@ -677,7 +676,7 @@
         ${perBench}
       </dl>
       <ul>
-        <li>Three setups: ${[BASE, CLI, WITH].map((a) => `<strong>${esc(armLabel(a))}</strong> (<code>${esc(a)}</code>): ${esc(ARM_INFO[a].desc)}`).join(' ')} Each "change" is ${esc(armLabel(WITH).toLowerCase())} minus ${esc(armLabel(BASE).toLowerCase())}. The Skills tab shows only ${esc(armLabel(WITH).toLowerCase())}, because the other setups have no skills installed.</li>
+        <li>Three setups: ${[BASE, CLI, WITH].map((a) => `<strong>${esc(armLabel(a))}</strong> (<code>${esc(a)}</code>): ${esc(ARM_INFO[a].desc)}`).join(' ')} Each "change" is ${esc(armLabel(WITH))} minus ${esc(armLabel(BASE))}. The Skills tab shows only ${esc(armLabel(WITH))}, because the other setups have no skills installed.</li>
         <li>In the <code>apps</code> benchmark an agent builds a complete WinUI app from a written brief. Each run is one agent attempt at one scenario, with one model and one setup.</li>
         <li>${esc(DEFS.valid)}</li>
         <li>${esc(DEFS.works)}</li>
@@ -687,7 +686,7 @@
         <li>${esc(DEFS.design)}</li>
         <li>${esc(DEFS.credits)} No dollar prices are used.</li>
       <li>${esc(DEFS.working)}</li>
-        <li>A scenario passed in ${Math.round(D.rules.sanityPassRate * 100)}% or more of valid runs ${esc(armLabel(BASE).toLowerCase())} is a sanity check: it can't show whether the tools help (<a href="${REPO}/issues/1253">#1253</a>). Sanity-check tasks are left out of the tasks headline; apps scenarios are flagged but kept.</li>
+        <li>A scenario passed in ${Math.round(D.rules.sanityPassRate * 100)}% or more of valid runs with ${esc(armLabel(BASE))} is a sanity check: it can't show whether the tools help (<a href="${REPO}/issues/1253">#1253</a>). Sanity-check tasks are left out of the tasks headline; apps scenarios are flagged but kept.</li>
         <li>Flags: a model is flagged when its pass rate on a setup differs from the other models' by ${Math.round(D.rules.modelSplitPoints * 100)} points or more, or when it uses more than ${D.rules.costMultiple}x the credits it used on the other setups. Flags point to where to look; they are not results.</li>
         <li>A skill is labeled only when it has at least ${D?.rules?.minScenariosForClaim ?? 10} scenarios that passed calibration (each checker passes its good solution and fails its broken ones, and the scenario has headroom). Every other skill shows "Not measured yet", with how many it has.</li>
         <li>${esc(DEFS.claim)} App builds need at least ${D?.rules?.minAppsForLabel ?? 12} apps for any label but "Not enough evidence yet". The noise floor is ${Math.round((D?.rules?.noiseFloor ?? 0.03) * 100)} points until an A/A run measures one. Cost is shown per model with its 95% range but not labeled yet: there is no noise floor for cost until that run. Development runs get the same labels, marked provisional.</li>
@@ -709,7 +708,7 @@
   const ratioText = (x) => (x == null ? NA : `${x.toFixed(2)}×`);
   function costTable(name, b) {
     const unit = name === 'apps' ? 'app' : 'run';
-    const head = `<tr><th scope="col" class="text">Model</th>${b.arms.map((a) => `<th scope="col">${armHtml(a)}</th>`).join('')}<th scope="col">${esc(armLabel(WITH))} ÷ ${esc(armLabel(BASE).toLowerCase())}</th></tr>`;
+    const head = `<tr><th scope="col" class="text">Model</th>${b.arms.map((a) => `<th scope="col">${armHtml(a)}</th>`).join('')}<th scope="col">${esc(armLabel(WITH))} ÷ ${esc(armLabel(BASE))}</th></tr>`;
     const cell = (v) => {
       if (!v?.valid) return `<td>${NA}</td>`;
       const tokTitle = `Mean tokens per ${unit}: input ${Math.round(v.inputTokensMean ?? 0).toLocaleString('en-US')}, output ${Math.round(v.outputTokensMean ?? 0).toLocaleString('en-US')}, cache read ${Math.round(v.cacheReadTokensMean ?? 0).toLocaleString('en-US')}; ${v.valid} valid runs`;
@@ -753,7 +752,9 @@
     const rows = Object.entries(h.tracks).map(([bn, t]) => {
       const facts = [
         `<li><strong>${t.valid}</strong> valid of ${t.measured} trials</li>`,
-        `<li>${t.agentFailures} agent failure${t.agentFailures === 1 ? '' : 's'} <span class="muted">(the agent's own failures, such as a failed build or a timeout: they count against the setup)</span></li>`,
+        t.leftOut
+          ? `<li>${t.leftOut.na + t.leftOut.timedOut} left out (${t.leftOut.na} n/a, ${t.leftOut.timedOut} timed out), not counted in routing</li>`
+          : `<li>${t.agentFailures} agent failure${t.agentFailures === 1 ? '' : 's'} <span class="muted">(the agent's own failures, such as a failed build or a timeout: they count against the setup)</span></li>`,
         `<li class="${t.harnessShare > limit ? 'bad' : ''}">${t.harnessErrors} harness error${t.harnessErrors === 1 ? '' : 's'} <span class="muted">(${pctText(t.harnessShare)}; the limit is ${pctText(limit)}; left out of results)</span></li>`,
         `<li>${t.planned == null ? '<span class="muted">No plan: missing trials can’t be counted</span>' : `${t.missing} of ${t.planned} planned trials missing`}</li>`,
         t.noiseCopies ? `<li>${t.noiseCopies} noise cop${t.noiseCopies === 1 ? 'y' : 'ies'}${t.noiseCopiesNotValid ? `, ${t.noiseCopiesNotValid} not valid` : ''} <span class="muted">(never in results)</span></li>` : '',
