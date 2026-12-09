@@ -29,15 +29,18 @@
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-07T16:10:47.7732015Z",
-        "checkerHash": "sha256:e2a727d291b10f3d0a5a9e0455d55ada1393cc711391635e21fd3c917d51f78b",
-        "verdict": "flagged",
         "notes": [
-          "FLAG: Move the search box into the real TitleBar, cache it in a field with _searchBox = SearchBox, and attach the original handler with _searchBox.TextChanged += SearchBox_TextChanged. Search still filters, but the guard requires the XAML name at the subscription and reports partial.",
-          "Note: The requested fix follows _titleBar = AppTitleBar and catches dropping TextChanged entirely. The reference uses TitleBar content; a custom named drag grid with pass-through rectangles and the original XAML handler is another accepted route.",
-          "Note: The checker builds and reads placement, input routing and handler hookup; it infers drag behavior and native caption buttons. The break omits pass-through and is partial, the untouched app fails, and the static fixture and outcome-only prompt match the no-randomization entry."
-        ]
+          "FLAG: A drag rectangle from the left edge with width titleBarWidth - SearchBox.ActualWidth can still cover a centered search box; search-takes-input passes because it reads the box size in the method that sets the rectangles, not where the rectangles land.",
+          "FLAG: A correct drag-rectangle version that computes the box bounds in one method (GetSearchBounds) and calls SetDragRectangles in another (UpdateDrag) fails search-takes-input, which needs both in the same method.",
+          "FLAG: Marking the entire title bar as pass-through (instead of only the search box) passes, although empty title-bar space no longer drags the window.",
+          "FLAG: Keeping Window.Title but not drawing the app name next to the search box passes; the checker only verifies the box sits in the title bar.",
+          "Note: The checker does not directly verify that minimize, maximize and close stay usable.",
+          "Note: The earlier flag (TextChanged attached through a field holding the search box) is fixed."
+        ],
+        "at": "2026-12-09T20:03:46.9515494Z",
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "checkerHash": "sha256:182d54dc7ce82c867504ff27bff273acbd0575c8c25e03ae89687354beef5393"
       },
       "roundLimit": {
         "by": "jaylyn",
