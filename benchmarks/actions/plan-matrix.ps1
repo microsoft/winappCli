@@ -47,19 +47,11 @@ $heldOut = $config.tracks.$Track.PSObject.Properties['heldOut']?.Value
 # Hidden scenarios (scenario.privateUntilRelease in a skill scenario's task.json) stay private until the release run
 # reveals them. This workflow runs in a public repository, where every log and artifact is public, so it never runs one.
 if ($Track -eq 'skill-scenarios') {
-    $private = @(foreach ($s in $Scenario) {
-            $taskJson = Join-Path ($TasksRoot ? $TasksRoot : (Join-Path $repo 'benchmarks\tasks\tasks')) "$s\task.json"
-            $scenarioInfo = (Test-Path $taskJson) ? (Get-Content -Raw $taskJson | ConvertFrom-Json).PSObject.Properties['scenario']?.Value : $null
-            if ($scenarioInfo -and $scenarioInfo.PSObject.Properties['privateUntilRelease']?.Value -eq $true) { $s }
-        })
+    Import-Module (Join-Path $PSScriptRoot 'Refusals.psm1') -Force
+    $private = @(Get-PrivateScenarios -Scenario $Scenario -TasksRoot ($TasksRoot ? $TasksRoot : (Join-Path $repo 'benchmarks\tasks\tasks')))
     if ($private) { throw "$($private -join ', ') $(($private.Count -eq 1) ? 'is' : 'are') marked privateUntilRelease, and this workflow runs in a public repository. Run hidden scenarios on the boxes or in a private repository." }
-    # The tasks harness's own rules for this selection (for example, no CLI + skills before the held-out draw), checked
-    # now rather than in each paid job.
-    $refusal = & (Get-Process -Id $PID).Path -NoProfile -Command {
-        param($Script, $Task, $Configuration, $Model)
-        try { & $Script -Plan -Task $Task -Configuration $Configuration -Model $Model *> $null } catch { $_.Exception.Message; exit 1 }
-    } -args (Join-Path $repo 'benchmarks\tasks\run.ps1'), ($Scenario -join ','), ($Setup -join ','), ($Model -join ',')
-    if ($LASTEXITCODE) { throw "The tasks harness refuses this selection: $(@($refusal) -join ' ')" }
+    $refusal = Get-TasksHarnessRefusal -RepoRoot $repo -Scenario $Scenario -Setup $Setup -Model $Model
+    if ($refusal) { throw "The tasks harness refuses this selection: $refusal" }
 }
 else {
     # The installer check (G4, G5) needs Windows Sandbox, which hosted runners don't have: those trials would spend

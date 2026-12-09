@@ -1,0 +1,105 @@
+name: Benchmark release shards
+
+# Called by benchmark.yml in release mode, once per matrix of shards; never started on its own. Each job runs one shard
+# of the release plan (run.ps1 -Release <product> -Shard i/N) on a fresh runner and uploads its shard zip.
+on:
+  workflow_call:
+    inputs:
+      matrix:
+        description: '{"include": [...]}: one entry per shard (shard, of, kind, trials, name), from plan-release.ps1'
+        type: string
+        required: true
+      max_parallel:
+        type: number
+        required: true
+      product:
+        type: string
+        required: true
+      dry_run:
+        description: A stand-in rehearsal (run.ps1 -StandIn) with no token and no credits
+        type: boolean
+        required: true
+      image_version:
+        type: string
+        required: true
+      plan_hash:
+        type: string
+        required: true
+    secrets:
+      # Read from the benchmark environment below, never passed by the caller.
+      BENCHMARK_COPILOT_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  shard:
+    name: ${{ matrix.name }}
+    runs-on: windows-2025
+    # Under GitHub's 6-hour job limit, so the export and upload steps still run when a shard runs long.
+    timeout-minutes: 355
+    # Dry runs use an environment with no secrets and no reviewers, so no token can reach them.
+    environment: ${{ inputs.dry_run && 'benchmark-dryrun' || 'benchmark' }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix: ${{ fromJSON(inputs.matrix) }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout (with tags, for the release under test)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare this runner
+        env:
+          # Only a real run gets the token: a dry run needs no approval, so it must never see a secret.
+          WINAPP_BENCH_COPILOT_TOKEN: ${{ !inputs.dry_run && secrets.BENCHMARK_COPILOT_TOKEN || '' }}
+          EXPECTED_IMAGE: ${{ inputs.image_version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: ./benchmarks/actions/prepare-runner.ps1 -ExpectedImageVersion $env:EXPECTED_IMAGE -RequireToken:($env:DRY_RUN -ne 'true')
+
+      - name: Run one shard
+        # Leaves time for the export and upload when the shard runs long.
+        timeout-minutes: 320
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PRODUCT: ${{ inputs.product }}
+          PLAN_HASH: ${{ inputs.plan_hash }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.of }}
+        # run.ps1 resets its own process's environment, so it runs in a child pwsh.
+        run: |
+          $a = @('-NoProfile', '-File', 'benchmarks/run.ps1', '-Release', $env:PRODUCT, '-Shard', "$($env:SHARD)/$($env:SHARDS)", '-PlanHash', $env:PLAN_HASH)
+          if ($env:DRY_RUN -eq 'true') { $a += '-StandIn' }
+          & (Get-Process -Id $PID).Path @a
+          exit $LASTEXITCODE
+
+      - name: Export the shard without the token
+        id: export
+        if: always()
+        env:
+          WINAPP_BENCH_SECRET: ${{ !inputs.dry_run && secrets.BENCHMARK_COPILOT_TOKEN || '' }}
+        run: ./benchmarks/actions/export-trial.ps1 -Out export
+
+      # Only an export that finished removing the token is uploaded. The shard zip is what collect combines; the run
+      # folder (logs, screenshots, the agents' source) is for reading.
+      - name: Upload the shard zip
+        if: always() && steps.export.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-${{ matrix.shard }}
+          path: export/*.zip
+          if-no-files-found: warn
+
+      - name: Upload the run folder
+        if: always() && steps.export.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runs-shard-${{ matrix.shard }}
+          path: export/runs/
+          if-no-files-found: ignore

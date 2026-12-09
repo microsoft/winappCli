@@ -42,6 +42,8 @@ if ($ExpectedImageVersion -and $image.version -ne $ExpectedImageVersion) {
 if ($env:GITHUB_OUTPUT) { "image_version=$($image.version)" | Add-Content $env:GITHUB_OUTPUT }
 
 New-Item -ItemType Directory -Force $StateDir | Out-Null
+# Free space on each drive, so a shard's disk use can be compared with runner-profile.json hosted.minFreeDiskGb.
+Write-Host "Free space: $((Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -or $_.Free } | ForEach-Object { '{0}: {1:N1} of {2:N1} GB' -f $_.Name, ($_.Free / 1GB), (($_.Used + $_.Free) / 1GB) }) -join '; ')"
 
 # --- The benchmark's own .NET ----------------------------------------------------------------------------------
 $dotnetRoot = Join-Path $StateDir 'dotnet'
