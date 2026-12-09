@@ -159,10 +159,12 @@ Set-Content (Join-Path $ReportDir "$name.md") $report.ToString() -Encoding utf8N
 # validation-run.log and launch-output.txt, to explain a wrong checker result. Built apps and packages (anything under
 # app\, bin\, obj\ or node_modules\) stay on the box to keep the zip small. The control folder is private and these zips
 # are never published. run.ps1 already scrubs the Copilot token from each trial's files; anything still shaped like a
-# GitHub token is redacted again here before it leaves the box.
+# GitHub token is redacted again here before it leaves the box. A checker's screenshot evidence (a .png in the same folder
+# as its check.json, up to 2 MB) comes too; no other images do.
 foreach ($r in $results) {
     if (-not $r.out -or -not (Test-Path $r.out)) { continue }
-    $files = @(Get-ChildItem $r.out -Recurse -File -Include 'runs.jsonl', 'check.json', 'events.jsonl', 'validation-report.md', 'validation-report.json', 'results.json', 'validation-run.log', 'launch-output.txt' -ErrorAction SilentlyContinue |
+    $files = @(Get-ChildItem $r.out -Recurse -File -Include 'runs.jsonl', 'check.json', 'events.jsonl', 'validation-report.md', 'validation-report.json', 'results.json', 'validation-run.log', 'launch-output.txt', '*.png' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension -ne '.png' -or ((Test-Path -LiteralPath (Join-Path $_.DirectoryName 'check.json')) -and $_.Length -le 2MB) } |
         Where-Object { -not (@([System.IO.Path]::GetRelativePath($r.out, $_.FullName) -split '[\\/]' | Select-Object -SkipLast 1) | Where-Object { $_ -in 'app', 'bin', 'obj', 'node_modules' }) })
     if (-not $files) { continue }
     $stage = Join-Path $RunDir "stage-$($r.run)"
