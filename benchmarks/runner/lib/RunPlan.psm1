@@ -239,6 +239,11 @@ function ConvertTo-TrialV2 {
     $v2.improvements = $t['improvements']
     $v2.checks = $checks
     foreach ($k in 'requirementsNotRun', 'launchLevel', 'app', 'scoringVersion', 'skills', 'winappCommands') { if ($t.Contains($k)) { $v2[$k] = $t[$k] } }
+    if ($t['environment'] -is [System.Collections.IDictionary]) {
+        # The Sandbox guest's Windows build that a task trial ran in, recorded by the tasks harness.
+        $e = [ordered]@{}; foreach ($k in 'sandboxOsBuild', 'sandboxOsVersion') { if ($t['environment'].Contains($k)) { $e[$k] = $t['environment'][$k] } }
+        if ($e.Count) { $v2.environment = $e }
+    }
     if ($t.Contains('judge')) {
         $j = [ordered]@{ model = $t['judge'].model }
         if ($JudgePromptHash) { $j.promptHash = $JudgePromptHash }
@@ -327,7 +332,7 @@ function Get-PhaseSummary {
     param([AllowEmptyCollection()][object[]]$Timings = @(), [AllowEmptyCollection()][string[]]$Interventions = @(), [int]$TrialsDone, [datetime]$Now = (Get-Date))
     $min = { param($phase) [Math]::Round(((@($Timings | Where-Object { $_.phase -eq $phase } | ForEach-Object { [double]$_.seconds }) | Measure-Object -Sum).Sum) / 60, 1) }
     $paused = [Math]::Round(((@($Interventions | ForEach-Object { if ($_ -match 'Resumed after (\d+) min paused') { [int]$Matches[1] } }) | Measure-Object -Sum).Sum), 1)
-    $first = @($Timings | ForEach-Object { [datetime]::Parse($_.startedAt).ToUniversalTime() } | Sort-Object | Select-Object -First 1)
+    $first = @($Timings | ForEach-Object { ([datetime]$_.startedAt).ToUniversalTime() } | Sort-Object | Select-Object -First 1)
     $trials = & $min 'trials'
     return [ordered]@{
         starts           = @($Timings | Where-Object { $_.phase -eq 'setup' }).Count

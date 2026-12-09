@@ -132,15 +132,18 @@ Describe 'ConvertTo-TrialV2' {
         $t.planHash | Should -Be $p.planHash
     }
 
-    It 'carries how the agent built the app, and the box''s .NET runtimes, into a trial that matches the schema' {
+    It 'carries how the agent built the app, the Sandbox guest build, and the box''s .NET runtimes, into a trial that matches the schema' {
         $p = New-SmallPlan; $row = $p.rows | Where-Object { $_.copy -eq 1 } | Select-Object -First 1
         $base = New-V2Trial $p $row
         $machine = $base.machine | ConvertTo-Json -Depth 5 | ConvertFrom-Json -AsHashtable; $machine.dotnetRuntimes = @('8.0.34', '9.0.23', '10.0.15')
         $v1 = [ordered]@{ scenario = $row.scenario; model = $row.model; trial = $row.trial; arm = $row.setup; startedAt = '2027-01-12T10:31:00Z'; outcome = 'valid'; passed = $true
             improvements = [ordered]@{ met = 0; total = 0 }; checks = @(); usage = [ordered]@{ tokens = [ordered]@{ input = 1; output = 2; cacheRead = 3 }; nanoAiu = 1; wallClockMs = 1 }
-            app = [ordered]@{ targetFramework = 'net8.0-windows10.0.19041.0'; selfContained = $false; packaged = $null } }
+            app = [ordered]@{ targetFramework = 'net8.0-windows10.0.19041.0'; selfContained = $false; packaged = $null }
+            environment = [ordered]@{ sandboxOsBuild = '26100.9974'; sandboxOsVersion = '24H2'; extra = 'dropped' } }
         $t = ConvertTo-TrialV2 -Trial $v1 -Plan $p -Row $row -Attempt 1 -Fingerprint $base.fingerprint -Machine $machine -Categories $Categories -ScenarioVersion $base.scenarioVersion
         $t.app.targetFramework | Should -Be 'net8.0-windows10.0.19041.0'
+        $t.environment.sandboxOsBuild | Should -Be '26100.9974'
+        @($t.environment.Keys) | Should -Be @('sandboxOsBuild', 'sandboxOsVersion')
         Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 | Should -BeTrue
         $t.app.extra = 1
         Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 -ErrorAction SilentlyContinue | Should -BeFalse
@@ -280,6 +283,9 @@ Describe 'Get-PhaseSummary' {
         $s.pausedMinutes | Should -Be 20
         $s.minutesPerTrial | Should -Be 5
         $s.wallMinutes | Should -Be 180
+        # timings.json read back with ConvertFrom-Json gives UTC dates; the start must not move by the PC's UTC offset.
+        $read = $t | ConvertTo-Json | ConvertFrom-Json
+        (Get-PhaseSummary -Timings $read -Interventions $log -TrialsDone 14 -Now ([datetime]'2026-12-01T13:00:00Z')).wallMinutes | Should -Be 180
     }
 }
 

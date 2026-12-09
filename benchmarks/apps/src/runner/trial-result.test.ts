@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toTrialResult, trialFileName, type TrialResultInput } from "./trial-result.js";
+import { pluginsMislabelRelease, toTrialResult, trialFileName, type TrialResultInput } from "./trial-result.js";
+
+test("a release trial is exported only when its plugins come from the release's product commit", () => {
+  const product = "a".repeat(40);
+  // Release run: the harness runs from another checkout, so the product commit is what the plugins must match.
+  assert.equal(pluginsMislabelRelease("v0.8.0", { sha: product }, product), false);
+  assert.equal(pluginsMislabelRelease("v0.8.0", { sha: "b".repeat(40) }, product), true);
+  assert.equal(pluginsMislabelRelease("v0.8.0", { sha: product, dirty: true }, product), true);
+  // Dev runs and setups without plugins are never held back.
+  assert.equal(pluginsMislabelRelease("dev", { sha: "b".repeat(40) }, product), false);
+  assert.equal(pluginsMislabelRelease("v0.8.0", undefined, product), false);
+});
 
 const base: TrialResultInput = {
   release: "dev",
