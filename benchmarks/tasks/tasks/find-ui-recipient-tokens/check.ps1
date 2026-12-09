@@ -77,14 +77,16 @@ $build = Invoke-DotnetBuild $project.FullName
 # The fixture already builds, so building is a guard: it must still hold but isn't progress.
 [void](Add-Check $r 'builds' $build.Ok $build.Detail -Guard)
 
-# Code other than the view model itself, where the control is wired up.
-$code = (@($files | Where-Object { $_.Extension -eq '.cs' -and $_.Name -ne 'DraftViewModel.cs' } | ForEach-Object { Get-CSharpCode $_.FullName }) -join "`n")
+# All the app's C#, including the view model: an agent may put the add/remove logic in DraftViewModel.cs.
+$code = (@($files | Where-Object Extension -eq '.cs' | ForEach-Object { Get-CSharpCode $_.FullName }) -join "`n")
 $docs = @(foreach ($f in $files | Where-Object Extension -eq '.xaml') { try { Get-XmlDocument (Get-Content -Raw -LiteralPath $f.FullName) } catch { } })
 $boxes = @(foreach ($doc in $docs) { @($doc.SelectNodes("//*[local-name()='TokenizingTextBox']")) })
 # A token box created in code-behind has no XAML element; its settings are read from the code.
 $codeBox = Test-CodeCreatesControl $code 'TokenizingTextBox'
 $attr = { param($e, $n) if (-not $e) { return $null }; $a = $e.Attributes | Where-Object LocalName -eq $n | Select-Object -First 1; if ($a) { $a.Value } else { $null } }
 $book = "\b$($s.addressBook)\b"
+# Code that uses the address book, not the view model's declaration of it.
+$bookCode = $code -replace "$book\s*\{\s*get\s*;\s*\}", ''
 # A suggestion list filled in code only works when its handler is hooked up, in XAML or in code.
 $hooked = { param($e) [bool](& $attr $e 'TextChanged') -or ($code -match '\.TextChanged\s*\+=') }
 
@@ -100,26 +102,35 @@ foreach ($e in $tokenBoxes) {
     $comma = ($delim -and $delim.Contains(',')) -or ($code -match 'TokenDelimiter\s*=\s*"[^"]*,')
     $chips = $chips -or ((($items -match '\bRecipients\b') -or ($code -match '(?<!Suggested)ItemsSource\s*=\s*[\w.]*Recipients\b') -or ($code -match 'SetBinding\s*\([^;]*\.ItemsSourceProperty\b' -and $code -match '\bRecipients\b')) -and $comma)
     $direct = ($suggested -match $book) -or ($code -match "SuggestedItemsSource\s*=\s*[\w.]*$book")
-    $inCode = ($suggested -or ($code -match 'SuggestedItemsSource\s*=')) -and ($code -match $book) -and (& $hooked $e)
+    $inCode = ($suggested -or ($code -match 'SuggestedItemsSource\s*=')) -and ($bookCode -match $book) -and (& $hooked $e)
     $suggests = $suggests -or $direct -or $inCode
-    $detail = "token box: ItemsSource='$items' TokenDelimiter='$delim' SuggestedItemsSource='$suggested'; code refers to $($s.addressBook): $($code -match $book); handler hooked up: $(& $hooked $e)"
+    $detail = "token box: ItemsSource='$items' TokenDelimiter='$delim' SuggestedItemsSource='$suggested'; code refers to $($s.addressBook): $($bookCode -match $book); handler hooked up: $(& $hooked $e)"
 }
 
-# Or a hand-built chip field: a suggestion box plus a list of Recipients whose items have a remove button,
-# with code that adds on a comma and removes on the button.
+# Or a hand-built chip field: a list of Recipients whose items have a remove button (an ItemsControl, ItemsRepeater,
+# list or custom panel), plus an AutoSuggestBox, or a TextBox with a ListView of suggestions, and code that adds on
+# a comma and removes on the button.
 $suggestBoxes = @(foreach ($doc in $docs) { @($doc.SelectNodes("//*[local-name()='AutoSuggestBox']")) })
+$textBoxes = @(foreach ($doc in $docs) { @($doc.SelectNodes("//*[local-name()='TextBox']")) })
 $chipLists = @(foreach ($doc in $docs) {
-        @($doc.SelectNodes("//*[local-name()='ItemsControl' or local-name()='ItemsRepeater' or local-name()='ListView' or local-name()='GridView' or local-name()='ListBox']") |
+        @($doc.SelectNodes("//*[@*[local-name()='ItemsSource']]") |
             Where-Object { (& $attr $_ 'ItemsSource') -match '\bRecipients\b' -and @($_.SelectNodes(".//*[local-name()='Button']")).Count })
     })
-$custom = $chipLists.Count -and $suggestBoxes.Count -and ($code -match 'Recipients\.Remove(At)?\s*\(') -and ($code -match 'Recipients\.(Add|Insert)\s*\(') -and ($code -match "','|`",`"")
+$suggestLists = @(foreach ($doc in $docs) {
+        @($doc.SelectNodes("//*[local-name()='ListView']") | Where-Object { (& $attr $_ 'ItemsSource') -notmatch '\bRecipients\b' })
+    })
+$input = $suggestBoxes.Count -or ($textBoxes.Count -and $suggestLists.Count)
+$custom = $chipLists.Count -and $input -and ($code -match 'Recipients\.Remove(At)?\s*\(') -and ($code -match 'Recipients\.(Add|Insert)\s*\(') -and ($code -match "','|`",`"")
 if ($custom) {
-    # Picking a suggestion has to add a chip too: a SuggestionChosen or QuerySubmitted handler adds to Recipients.
-    $pickHandlers = @(@(foreach ($e in $suggestBoxes) { & $attr $e 'SuggestionChosen'; & $attr $e 'QuerySubmitted' }) | Where-Object { $_ })
-    $picks = (Get-HandlerCode $code -Events 'SuggestionChosen', 'QuerySubmitted' -Handlers $pickHandlers) -match 'Recipients\.(Add|Insert)\s*\('
+    # Picking a suggestion has to add a chip too: a SuggestionChosen or QuerySubmitted handler, or the suggestion
+    # list's ItemClick or SelectionChanged handler, adds to Recipients.
+    $pickHandlers = @(@(foreach ($e in $suggestBoxes) { & $attr $e 'SuggestionChosen'; & $attr $e 'QuerySubmitted' }) +
+        @(foreach ($e in $suggestLists) { & $attr $e 'ItemClick'; & $attr $e 'SelectionChanged' }) | Where-Object { $_ })
+    $picks = (Get-HandlerCode $code -Events 'SuggestionChosen', 'QuerySubmitted', 'ItemClick', 'SelectionChanged' -Handlers $pickHandlers) -match 'Recipients\.(Add|Insert)\s*\('
     $chips = $chips -or $picks
-    foreach ($e in $suggestBoxes) { $suggests = $suggests -or ((& $attr $e 'ItemsSource') -match $book) -or (($code -match $book) -and (& $hooked $e)) }
-    $detail = "hand-built chip field: a suggestion box and a Recipients list with remove buttons; picking a suggestion adds it to Recipients: $picks; code refers to $($s.addressBook): $($code -match $book)"
+    foreach ($e in $suggestBoxes + $suggestLists) { $suggests = $suggests -or ((& $attr $e 'ItemsSource') -match $book) }
+    foreach ($e in $suggestBoxes + $textBoxes) { $suggests = $suggests -or (($bookCode -match $book) -and (& $hooked $e)) }
+    $detail = "hand-built chip field: a Recipients list with remove buttons and $(if ($suggestBoxes.Count) { 'a suggestion box' } else { 'a text box with a suggestion list' }); picking a suggestion adds it to Recipients: $picks; code refers to $($s.addressBook): $($bookCode -match $book)"
 }
 [void](Add-Check $r 'token-control' ([bool]($boxes.Count -or $codeBox -or $custom)) "token fields (chips with remove buttons): Toolkit token boxes in XAML $($boxes.Count), created in code: $codeBox; hand-built chip field: $([bool]$custom)" -Required)
 [void](Add-Check $r 'recipients-are-the-chips' $chips "the chips are the view model's Recipients and a comma ends one: $chips; $detail" -Required)
