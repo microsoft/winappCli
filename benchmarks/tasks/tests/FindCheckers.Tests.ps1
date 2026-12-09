@@ -85,6 +85,14 @@ public static class LostElapsed {
 
 Describe 'find-ui-price-range code' {
     BeforeAll { . (Get-CheckFunctions 'find-ui-price-range') }
+    It 'follows a one-line expression-bodied property to PriceCeiling' {
+        $vm = 'public double Ceiling => FilterViewModel.PriceCeiling;'
+        Test-RefersToConstant '{x:Bind ViewModel.Ceiling}' $vm 'PriceCeiling' | Should -BeTrue
+        Test-RefersToConstant 'Ceiling' 'double Ceiling => PriceCeiling;' 'PriceCeiling' | Should -BeTrue
+        Test-RefersToConstant '{x:Bind PriceCeiling}' '' 'PriceCeiling' | Should -BeTrue
+        Test-RefersToConstant '{x:Bind ViewModel.Ceiling}' 'public double Ceiling => 500;' 'PriceCeiling' | Should -BeFalse
+        Test-RefersToConstant '{x:Bind ViewModel.Floor}' $vm 'PriceCeiling' | Should -BeFalse
+    }
     It 'recognizes a RangeSelector created in code' {
         Test-CodeCreatesControl 'RangeSelector priceRange = new();' 'RangeSelector' | Should -BeTrue
         Test-CodeCreatesControl 'private readonly RangeSelector _range = new() { Minimum = 0 };' 'RangeSelector' | Should -BeTrue
@@ -191,6 +199,17 @@ Describe 'find-ui-recipient-tokens code' {
 
 Describe 'find-ui-title-bar SetTitleBar targets' {
     BeforeAll { . (Get-CheckFunctions 'find-ui-title-bar') }
+    It 'accepts drag rectangles computed around the search box, in the method that sets them' {
+        $around = "private void UpdateDrag()`n{`n    var p = SearchBox.TransformToVisual(null).TransformPoint(new Point(0, 0));`n    var left = new RectInt32(0, 0, (int)p.X, 48);`n    if (AppWindow.TitleBar.ExtendsContentIntoTitleBar)`n    {`n        AppWindow.TitleBar.SetDragRectangles(new[] { left });`n    }`n}"
+        Test-DragRectanglesSkipBox $around 'SearchBox' | Should -BeTrue
+        $width = "void Fix() { double w = SearchBox.ActualWidth; AppWindow.TitleBar.SetDragRectangles(new[] { new RectInt32(0, 0, (int)(Width - w), 48) }); }"
+        Test-DragRectanglesSkipBox $width 'SearchBox' | Should -BeTrue
+    }
+    It 'rejects drag rectangles that ignore the search box' {
+        Test-DragRectanglesSkipBox "void Fix() { AppWindow.TitleBar.SetDragRectangles(new[] { new RectInt32(0, 0, 800, 48) }); }" 'SearchBox' | Should -BeFalse
+        Test-DragRectanglesSkipBox "class W { void A() { var w = SearchBox.ActualWidth; }`n void B() { AppWindow.TitleBar.SetDragRectangles(new[] { new RectInt32(0, 0, 800, 48) }); } }" 'SearchBox' | Should -BeFalse
+        Test-DragRectanglesSkipBox 'SetTitleBar(AppTitleBar);' 'SearchBox' | Should -BeFalse
+    }
     It 'follows a field or property that holds the XAML element' {
         Resolve-TitleBarTargets "_titleBar = AppTitleBar;`nSetTitleBar(_titleBar);" | Should -Contain 'AppTitleBar'
         Resolve-TitleBarTargets "private UIElement TitleElement => AppTitleBar;`nSetTitleBar(TitleElement);" | Should -Contain 'AppTitleBar'
