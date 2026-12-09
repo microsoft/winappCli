@@ -268,6 +268,17 @@ Checkpoint 3 scenarios also have a `scenario` block in `task.json`:
 | `randomized` | What `setup.ps1` varies on every run so the answer can't be remembered, or `false` with `notRandomizedBecause` |
 | `needsAfter` | A release tag such as `v0.9.0` when the job needs a feature added after an earlier release; that earlier release's run leaves it out |
 | `review` | Written by `review.ps1`: the agent's and, when required, a person's checker review. See [CHECKER-REVIEW.md](CHECKER-REVIEW.md) |
+| `calibration` | The calibration result: `decision` (`keep` or `drop`), `passes`, `cliTemplatePasses` and a `note`. See below |
+
+### Calibration: keep or drop
+
+Calibration runs each scenario on No tools (`barebones`) and CLI + template (`cli-only`), 3 trials on each model.
+
+- A scenario is dropped when CLI + template passes 90% or more of its trials (too easy to show what skills add), or when no setup passes at all.
+- A scenario is kept only after every CLI + template failure in its calibration has been read, the transcript and `check.json`, and confirmed to be a real agent mistake, not a checker artifact. Artifacts look like a wrong search folder, a file encoding, letter case, timing, screen size, or a check stricter than the prompt.
+- When a failure is an artifact, fix the checker, regrade the saved runs (no credits), then apply the 90% rule to the corrected count.
+
+Record the result in `scenario.calibration`, for example `{ "decision": "keep", "passes": 4, "cliTemplatePasses": 2, "note": "4 CLI + template failures read; all missed the alias" }`.
 ## Reading results
 
 `results\<stamp>\`:
