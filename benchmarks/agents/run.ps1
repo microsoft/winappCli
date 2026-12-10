@@ -34,6 +34,10 @@ param(
     [string]$WinAppPlugin,
     [string]$WinUIPlugin,
     [string]$CopilotVersion,
+    # A pinned copilot.exe to run instead of the 'copilot' on PATH (benchmarks\run.ps1 passes the apps harness's).
+    [string]$CopilotExe,
+    # Resolve and version-check Copilot CLI with the other arguments, then stop before any agent session (no credits).
+    [switch]$CheckCopilot,
     [string]$Agent,
     [ValidateRange(0.01, 1000000)]
     [double]$MaxCredits,
@@ -251,7 +255,7 @@ foreach ($s in $scenarios) {
 }
 
 # --- Resolve one Copilot CLI build and pin it for every invocation -----------------------
-$copilotExe = (Get-Command copilot -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+$copilotExe = if ($CopilotExe) { (Resolve-Path -LiteralPath $CopilotExe -ErrorAction Stop).Path } else { (Get-Command copilot -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) "winapp-agent-bench\$(Get-Date -Format 'yyyyMMdd-HHmmss')-$PID"
 New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
 
@@ -278,9 +282,11 @@ function Get-CopilotVersion {
 }
 
 $pinnedVersion = if ($CopilotVersion) { $CopilotVersion } elseif ($config.copilotVersion) { $config.copilotVersion } else { Get-CopilotVersion -AllowAutoUpdate }
-$verified = Get-CopilotVersion -ExtraArgs @('--prefer-version', $pinnedVersion)
+# --prefer-version is the npm launcher's; a pinned copilot.exe is already one version and is checked as it is.
+$copilotPrefix = $CopilotExe ? @() : @('--prefer-version', $pinnedVersion)
+$verified = Get-CopilotVersion -ExtraArgs $copilotPrefix
 if ($verified -ne $pinnedVersion) { throw "Copilot CLI ran version $verified instead of the pinned $pinnedVersion." }
-$copilotPrefix = @('--prefer-version', $pinnedVersion)
+if ($CheckCopilot) { Write-Host "Copilot CLI $verified ($copilotExe) is ready for $($runList.Count) agent session(s)."; Remove-Item -Recurse -Force -LiteralPath $tempRoot -ErrorAction SilentlyContinue; return }
 
 # --- Output ------------------------------------------------------------------------------
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot "results\$(Get-Date -Format 'yyyyMMdd-HHmmss')" }

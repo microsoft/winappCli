@@ -164,12 +164,15 @@ function ConvertFrom-AgentsRun {
 function Invoke-AgentsTrial {
     <#
       One skill-loading trial: benchmarks\agents\run.ps1 for one base prompt, the both configuration (both plugins
-      installed), one iteration. Writes trial-result.json from the run's runs.jsonl record.
+      installed), one iteration. Writes trial-result.json from the run's runs.jsonl record. -CheckOnly starts it the same way
+      but stops after Copilot CLI is resolved and version-checked, before any agent session (no credits).
     #>
     param(
         [Parameter(Mandatory)]$Row, [Parameter(Mandatory)][string]$AttemptDir, [Parameter(Mandatory)][string]$RepoRoot,
         [Parameter(Mandatory)][string]$CopilotVersion, [int]$TimeoutMinutes = 30,
-        [string]$WinappDir, [hashtable]$PluginDirs, [string]$Release
+        [string]$WinappDir, [hashtable]$PluginDirs, [string]$Release,
+        # The pinned copilot.exe every track runs; without it the agents harness would look up 'copilot' on PATH.
+        [string]$CopilotExe, [switch]$CheckOnly
     )
     $agents = Join-Path $RepoRoot 'benchmarks\agents'
     $set = (Test-Path -LiteralPath (Join-Path $agents "scenarios\heldout\$($Row.scenario)")) ? 'heldout' : 'dev'
@@ -177,9 +180,12 @@ function Invoke-AgentsTrial {
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $agents 'run.ps1'), '-Set', $set, '-Scenario', $Row.scenario, '-Variant', 'base',
         '-Configuration', 'both', '-Model', $Row.model, '-Iterations', '1', '-OutDir', $out, '-CopilotVersion', $CopilotVersion)
     if ($PluginDirs) { $argList += @('-WinAppPlugin', $PluginDirs.winapp, '-WinUIPlugin', $PluginDirs.winui) }
+    if ($CopilotExe) { $argList += @('-CopilotExe', $CopilotExe) }
+    if ($CheckOnly) { $argList += '-CheckCopilot'; $TimeoutMinutes = 5 }
     $envs = ($Release -and $Release -ne 'dev') ? @{ BENCH_RELEASE = $Release } : @{}
     if ($WinappDir) { $envs.PATH = "$WinappDir;$env:PATH" }
     $r = Invoke-LoggedCommand -File (Get-Process -Id $PID).Path -Arguments $argList -WorkingDirectory $RepoRoot -Environment $envs -LogPath (Join-Path $AttemptDir 'runner.log') -TimeoutMinutes $TimeoutMinutes
+    if ($CheckOnly) { return [pscustomobject]@{ TrialPath = $null; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut } }
     $runs = Join-Path $out 'runs.jsonl'
     $line = (Test-Path -LiteralPath $runs) ? @(Get-Content -LiteralPath $runs | Where-Object { $_.Trim() })[-1] : $null
     $trialPath = $null
