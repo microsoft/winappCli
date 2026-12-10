@@ -131,8 +131,7 @@ internal sealed partial class LearnSearchClient(HttpClient httpClient, ILogger<L
                     || !properties.TryGetProperty("query", out var querySchema)
                     || querySchema.ValueKind != JsonValueKind.Object
                     || !querySchema.TryGetProperty("type", out var queryType)
-                    || queryType.ValueKind != JsonValueKind.String
-                    || queryType.GetString() != "string")
+                    || !AcceptsString(queryType))
                 {
                     throw new InvalidDataException("Microsoft Learn no longer advertises the expected microsoft_docs_search query input.");
                 }
@@ -313,6 +312,29 @@ internal sealed partial class LearnSearchClient(HttpClient httpClient, ILogger<L
             // Cleanup cannot discard valid docs or exceed the search's remaining deadline.
             _logger.LogDebug(ex, "Microsoft Learn session cleanup could not complete");
         }
+    }
+
+    // JSON Schema allows "type" to be a single name or an array of names, such as ["string", "null"].
+    private static bool AcceptsString(JsonElement type)
+    {
+        if (type.ValueKind == JsonValueKind.String)
+        {
+            return type.GetString() == "string";
+        }
+        if (type.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+        var acceptsString = false;
+        foreach (var entry in type.EnumerateArray())
+        {
+            if (entry.ValueKind != JsonValueKind.String)
+            {
+                return false;
+            }
+            acceptsString |= entry.GetString() == "string";
+        }
+        return acceptsString;
     }
 
     private static JsonElement RequiredObject(JsonElement element, string name)
