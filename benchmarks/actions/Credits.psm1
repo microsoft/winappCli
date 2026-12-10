@@ -15,7 +15,12 @@ function Get-TrialCredits {
     # No price means no estimate; a run must never pass its credit cap by costing 0.
     if ($null -eq $price) { throw "credits-per-trial.json has no price for $Model on $Track. Add one before running it." }
     $agent = [double]$price
-    if ($WithJudge) { $agent += [double]($Table['judgePerTrial']?[$Track] ?? 0) }
+    if ($WithJudge) {
+        # A number for the whole track, or { "default": n, "byScenario": { "<scenario>": n } } when judging costs differ by app.
+        $judge = $Table['judgePerTrial']?[$Track]
+        if ($judge -is [hashtable]) { $judge = $judge['byScenario']?[$Scenario] ?? $judge['default'] }
+        $agent += [double]($judge ?? 0)
+    }
     $agent
 }
 

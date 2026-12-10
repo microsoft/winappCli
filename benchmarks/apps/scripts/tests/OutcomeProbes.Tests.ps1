@@ -209,4 +209,19 @@ Describe 'Invoke-InstallerProbe.ps1 -HandoverDir (GitHub-hosted runners)' {
         $second = Invoke-Handover 'two' { param($h) } -Trial 'other-trial'
         $second.Result.harnessError | Should -Match 'at most one installer trial'
     }
+
+    It 'offers the Windows App Runtime the app was restored against, from the trial''s own NuGet folder (2.x included)' -Skip:(-not (Get-Command powershell.exe -ErrorAction SilentlyContinue)) {
+        # Each trial restores into its own NuGet folder, named only in the project's obj\project.assets.json.
+        $root = Join-Path $TestDrive 'wasdk2'
+        $arch = $env:PROCESSOR_ARCHITECTURE -match 'ARM64' ? 'arm64' : 'x64'
+        $msixDir = "$root\agent-nuget\microsoft.windowsappsdk.runtime\2.7.2\tools\MSIX\win10-$arch"
+        New-Item -ItemType Directory -Force $msixDir, "$root\app\obj" | Out-Null
+        $stage = Join-Path $TestDrive 'wasdk2-msix'; New-Item -ItemType Directory -Force $stage | Out-Null
+        '<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Identity Name="Microsoft.WindowsAppRuntime.2" Version="2.7.2.0" Publisher="CN=Microsoft Corporation" ProcessorArchitecture="$arch" /></Package>' | Set-Content "$stage\AppxManifest.xml"
+        Compress-Archive "$stage\AppxManifest.xml" "$msixDir\Microsoft.WindowsAppRuntime.2.zip"; Rename-Item "$msixDir\Microsoft.WindowsAppRuntime.2.zip" 'Microsoft.WindowsAppRuntime.2.msix'
+        @{ packageFolders = @{ "$root\agent-nuget\" = @{} } } | ConvertTo-Json -Depth 3 | Set-Content "$root\app\obj\project.assets.json"
+        $r = Invoke-Handover 'wasdk2' $script:answer
+        $index = Get-Content -Raw "$($r.Handover)\request\bundle\frameworks\index.json" | ConvertFrom-Json
+        @($index | Where-Object name -eq 'Microsoft.WindowsAppRuntime.2').version | Should -Be '2.7.2.0' -Because $r.Output
+    }
 }
