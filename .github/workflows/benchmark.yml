@@ -538,6 +538,8 @@ jobs:
           $out
           if ($LASTEXITCODE -eq 0 -or $out -notmatch 'stand-in rehearsal') { throw 'publish-results.ps1 did not refuse the stand-in rehearsal.' }
           'Publishing refused the stand-in rehearsal, as it must.' | Add-Content $env:GITHUB_STEP_SUMMARY
+          # The refusal's exit code would otherwise become this step's result.
+          exit 0
 
       - name: Build the dashboard
         if: always() && steps.collect.outcome != 'skipped'
