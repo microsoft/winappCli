@@ -394,6 +394,14 @@ if (-not $SkipPreflight) {
         $needed = @(@($mine | ForEach-Object model) + $judges | Select-Object -Unique)
         foreach ($a in Test-ModelAnswers -CopilotExe $copilotExe -Model $needed) { if (-not $a.Ok) { & $refuse "Model $($a.Model) didn't answer a one-word request ($($a.Detail)). Check sign-in (copilot /login) and model access." } }
     }
+    # The skill-loading harness starts its own Copilot CLI. Start it once the way a trial does, up to the version check, so a
+    # broken start stops the shard here, in a stand-in rehearsal too, rather than failing every trial of the track.
+    $agentsRow = $mine | Where-Object { $config.tracks.($_.track).runner -eq 'agents' } | Select-Object -First 1
+    if ($agentsRow -and (Test-Path $copilotExe)) {
+        $checkDir = Join-Path $runDir 'logs\agents-check'; New-Item -ItemType Directory -Force $checkDir | Out-Null
+        $c = Invoke-AgentsTrial -Row ([pscustomobject]$agentsRow) -AttemptDir $checkDir -RepoRoot $repo -CopilotVersion $copilotVersion -CopilotExe $copilotExe -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName -CheckOnly
+        if ($c.ExitCode -ne 0 -or $c.TimedOut) { & $refuse "The skill-loading harness couldn't start Copilot CLI $copilotVersion (exit $($c.ExitCode)); see $checkDir\runner.err.log." }
+    }
 }
 Exit-IfRefused
 Add-PhaseTime 'preflight'
@@ -563,7 +571,7 @@ foreach ($row in $mine) {
         } elseif ($config.tracks.($row.track).runner -eq 'apps') {
             Invoke-AppsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -Release $releaseName -Commit $commit -JudgeModel $judge -WinappDir $winappDir
         } elseif ($config.tracks.($row.track).runner -eq 'agents') {
-            Invoke-AgentsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName
+            Invoke-AgentsTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -CopilotExe $copilotExe -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName
         } else {
             Invoke-TasksTrial -Row ([pscustomobject]$row) -AttemptDir $attemptDir -RepoRoot $repo -CopilotVersion $copilotVersion -WinappDir $winappDir -PluginDirs $pluginDirs -Release $releaseName -Isolation $tasksIsolation
         }
