@@ -13,7 +13,7 @@ What you'll do: set up 4 identical boxes once, start a run with one command, che
 | Boxes | 4 Dev Boxes in the **WinDevelopment** project, region **East US 2**, size **Standard_D32s_v5** (32 vCPU, 128 GB). `benchmarks\runner-profile.json` lists the exact requirements, including the allowed image versions; a release run refuses a box that doesn't match. Name them `winappcli-benchmark-1` to `-4`. Boxes of one size can have different CPU models; each trial records which. |
 | Accounts | Your own corporate sign-in, on all 4 boxes and your machine. The boxes and your machine share the folder `winapp-benchmark` in your **work OneDrive** (OneDrive for Business, the folder in `$env:OneDriveCommercial`, such as `C:\Users\<you>\OneDrive - Microsoft\winapp-benchmark`). Don't use `$env:OneDrive`: on some boxes it points to a personal OneDrive. |
 | Time | Setup: about 30 minutes per box, once. A full release run: an estimated 1.7 days per box with 4 boxes (1,060 trials, about 159 agent-hours, from the plan; the plan prints its estimate); on GitHub Actions: see the Actions runbook. See [Expected durations](#expected-durations). |
-| Credits | A full release run is an estimated 35,000 credits. Ask before starting one. |
+| Credits | A full release run is an estimated 86,000 credits, from run 3's measured cost per trial: app builds about 80,600 (Opus about 46,600 of that), skill scenarios about 1,350, skill loading about 3,550. Ask before starting one. |
 | Windows Sandbox | Skill scenarios and the installer check run in Windows Sandbox through its `wsb` command. Setup turns the feature on; `wsb` itself comes from the Microsoft Store (see [Troubleshooting](#troubleshooting) if it's missing). |
 
 ## 1. Create the boxes (once)
