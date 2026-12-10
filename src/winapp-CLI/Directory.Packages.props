@@ -35,6 +35,9 @@
     <!-- NuGet.Packaging 8.0.0 still brings in 8.0.1, which has CVE-2026-70162 and CVE-2026-84008. Drop this
          pin once NuGet.Packaging depends on a fixed version. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
+    <!-- Transitive dependencies bring in System.Text.Json 11.0.0, which has CVE-2026-128145
+         (GHSA-jhxf-6qff-p2jg). Drop this pin once they depend on a fixed version. -->
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
     <!-- Native debugging engine bits for WinUI stowed-exception triage (the run debug-output flag).
          Restore-only (ExcludeAssets="all"): pins versions and populates the NuGet global cache for
          dev/CI; the published single-file CLI resolves these at runtime from the cache or downloads
