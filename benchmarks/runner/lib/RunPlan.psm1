@@ -399,6 +399,8 @@ function Get-HarnessErrorReason {
     # The named reason for a retryable harness error, or $null when the trial must not be retried.
     param([AllowNull()][string]$Outcome, [AllowNull()][string]$ErrorText)
     if ($Outcome -ne 'harness-error') { return $null }
+    # The service refused the model (run.ps1 names it): retrying the same request seconds later can't help.
+    if ($ErrorText -match '^model unavailable:') { return $null }
     foreach ($k in $script:RetryableHarnessErrors.Keys) { if ($ErrorText -match $script:RetryableHarnessErrors[$k]) { return $k } }
     return $null
 }

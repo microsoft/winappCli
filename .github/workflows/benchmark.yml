@@ -520,7 +520,8 @@ jobs:
         env:
           RUN_ID: ${{ needs.plan.outputs.run_id }}
         run: |
-          if (-not (Test-Path "collected/$env:RUN_ID")) { throw 'collect.ps1 wrote no release folder.' }
+          # collect.ps1 refuses a run with a missing shard before writing anything; its message is in the step above.
+          if (-not (Test-Path "collected/$env:RUN_ID")) { 'Skipped: collect.ps1 combined nothing (see the step above), so there is nothing to check.' | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY; exit 0 }
           $v = (node benchmarks/runner/integrity.mjs --release-folder "collected/$env:RUN_ID") -join "`n" | ConvertFrom-Json
           $r = $v.result
           $line = "Integrity rules: $($v.ok ? 'pass' : 'fail'). $($r.planned) planned, $($r.valid) valid, $($r.agentFailures) agent failures, $($r.harnessErrors) harness errors, $($r.missing) missing, $($r.retriedTrials) retried."
@@ -545,7 +546,9 @@ jobs:
         if: always() && steps.collect.outcome != 'skipped'
         env:
           RUN_ID: ${{ needs.plan.outputs.run_id }}
-        run: node benchmarks/dashboard/build.mjs --data collected --label $env:RUN_ID --out site
+        run: |
+          if (-not (Test-Path "collected/$env:RUN_ID")) { 'Skipped: no release folder to build a dashboard from.'; exit 0 }
+          node benchmarks/dashboard/build.mjs --data collected --label $env:RUN_ID --out site
 
       - name: Upload the release folder
         if: always() && steps.collect.outcome != 'skipped'
