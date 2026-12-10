@@ -19,9 +19,12 @@ export interface HarnessRetryDeps {
   log: (msg: string) => void;
 }
 
-/** True when the trial has no real result because our tooling failed after the app was built. */
+/** Harness errors that judging the same app again can't change: the installer check gets the same framework packages. */
+const DETERMINISTIC_HARNESS_ERRORS = [/^Installer check could not supply the Microsoft framework package/];
+
+/** True when the trial has no real result because our tooling failed after the app was built, and a retry could change that. */
 export function needsHarnessRetry(entry: RunEntry): boolean {
-  return !!entry.harnessError && !!entry.builds;
+  return !!entry.harnessError && !!entry.builds && !DETERMINISTIC_HARNESS_ERRORS.some((re) => re.test(entry.harnessError!));
 }
 
 /**

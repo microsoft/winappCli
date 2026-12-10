@@ -64,6 +64,13 @@ test("no retry while the desktop stays locked, and none for agent failures", asy
   assert.equal(d2.calls(), 0);
 });
 
+test("a missing framework package in the installer check is not re-judged: the same app gets the same packages", async () => {
+  const e = entry({ harnessError: "Installer check could not supply the Microsoft framework package(s) the Store would install: Microsoft.WindowsAppRuntime.2" });
+  const d = deps(() => {});
+  assert.equal(await retryHarnessErrors(e, d.deps), 0);
+  assert.equal(d.calls(), 0);
+});
+
 test("the trial file records how many times judging was retried", () => {
   const input: TrialResultInput = {
     release: "dev", commit: "a".repeat(40), scenario: "calc", condition: "cli-only", model: "m",
