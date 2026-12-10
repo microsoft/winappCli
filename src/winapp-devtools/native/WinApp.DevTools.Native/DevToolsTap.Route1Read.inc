@@ -212,7 +212,7 @@ static void Route1ReadRows(InstanceHandle wire, std::wstring& outType, std::wstr
 static DevToolsWriteOutcome Route1Write(InstanceHandle wire, const std::wstring& prop, const std::wstring& type,
                                    const std::wstring& value, bool confirmBindingReplace, std::wstring* reason);
 static bool Route1Clear(InstanceHandle wire, const std::wstring& prop);
-static bool Route1Resolve(InstanceHandle wire, const std::wstring& prop, const std::wstring& resourceName, bool asTheme);
+static HRESULT Route1Resolve(InstanceHandle wire, const std::wstring& prop, const std::wstring& resourceName, bool asTheme);
 static bool Route1Bind(InstanceHandle wire, const std::wstring& op, const std::wstring& prop,
                        const std::wstring& payload, const std::wstring& mode, std::wstring* outJson);
 static bool Route1Source(InstanceHandle wire, std::wstring& outFile, unsigned int& outLine, unsigned int& outCol);

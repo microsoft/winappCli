@@ -94,11 +94,20 @@ static std::vector<std::wstring> SplitFields(const std::wstring& v, size_t count
     return out;
 }
 
-// Prefer authoredKind for origin; fall back to valueSource when no authored expression exists.
-// A resource-resolved Local value is not necessarily an authored literal.
+static const std::wstring& ResourceKindOf(const DevToolsCardRow& r)
+{
+    return r.source == kDevToolsReadLiveEditSource ? r.liveResourceKind : r.authoredKind;
+}
+
+static const std::wstring& ResourceKeyOf(const DevToolsCardRow& r)
+{
+    return r.source == kDevToolsReadLiveEditSource ? r.liveResourceKey : r.authoredKey;
+}
+
 static std::wstring OriginLabel(const DevToolsCardRow& r)
 {
-    return DevToolsRead_OriginLabel(r.authoredKind, r.authored, r.authoredKey, r.binding, r.source, true);
+    return DevToolsRead_OriginLabel(r.authoredKind, r.authored, r.authoredKey, r.binding, r.source, true,
+                                     false, r.liveResourceKind, r.liveResourceKey);
 }
 
 // One line explaining what the origin means, used as the pill's tooltip. Written per KIND rather than per
