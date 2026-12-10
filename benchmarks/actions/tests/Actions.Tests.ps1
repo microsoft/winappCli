@@ -115,6 +115,19 @@ Describe 'plan-release.ps1' {
         $r.Text | Should -Match 'over max_credits'
     }
 
+    It 'prices a stand-in rehearsal too, so a trial with no price stops the rehearsal, not the paid run' {
+        $c = Get-Content -Raw $appsConfig | ConvertFrom-Json
+        $c.models = @('claude-haiku-5.5', 'unpriced-model-1')
+        $unpriced = Join-Path $TestDrive 'run-config-unpriced.json'
+        $c | ConvertTo-Json -Depth 20 | Set-Content $unpriced
+        $ok = Invoke-Plan ($paid + @('-StandIn'))
+        $ok.Exit | Should -Be 0 -Because $ok.Text
+        $ok.Text | Should -Match 'needs max_credits of at least \d+'
+        $r = Invoke-Plan @('-Release', 'v0.9.0', '-Commit', ('a' * 40), '-ConfigPath', $unpriced, '-StandIn')
+        $r.Exit | Should -Not -Be 0
+        $r.Text | Should -Match 'no price for unpriced-model-1'
+    }
+
     It 'never plans a release that holds a scenario marked privateUntilRelease, even a rehearsal' {
         $tasks = Join-Path $TestDrive 'tasks'
         New-Item -ItemType Directory -Force "$tasks\find-api-telemetry-upgrade" | Out-Null

@@ -148,10 +148,10 @@ A release run measures the full release plan, like the 4 boxes do. Rehearse it f
 gh workflow run benchmark.yml --repo microsoft/winappCli -f mode=release -f product=v0.9.0 -f max_parallel=20
 ```
 
-Then start the paid run with the credit cap you got approved:
+The rehearsal's plan job also prints the cap the paid run needs ("A paid run of this plan needs max_credits of at least ..."). Then start the paid run with the credit cap you got approved, at or above that number:
 
 ```powershell
-gh workflow run benchmark.yml --repo microsoft/winappCli -f mode=release -f product=v0.9.0 -f dry_run=false -f max_credits=60000 -f max_parallel=40
+gh workflow run benchmark.yml --repo microsoft/winappCli -f mode=release -f product=v0.9.0 -f dry_run=false -f max_credits=86000 -f max_parallel=40
 ```
 
 What happens:

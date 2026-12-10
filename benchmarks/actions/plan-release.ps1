@@ -17,7 +17,7 @@
 #>
 param(
     [Parameter(Mandatory)][string]$Release,
-    # A no-credit rehearsal with the harness's stand-in runner (run.ps1 -StandIn): no cap, no estimate.
+    # A no-credit rehearsal with the harness's stand-in runner (run.ps1 -StandIn): no cap; it prints the paid estimate.
     [switch]$StandIn,
     # The credit cap the person starting the run approved. Required unless -StandIn.
     [double]$MaxCredits,
@@ -53,19 +53,19 @@ $skill = @($plan.rows | Where-Object { $config.tracks.($_.track).runner -eq 'tas
 $skillScenarios = @($skill | ForEach-Object scenario | Select-Object -Unique)
 if ($skillScenarios) {
     $private = @(Get-PrivateScenarios -Scenario $skillScenarios -TasksRoot ($TasksRoot ? $TasksRoot : (Join-Path $repo 'benchmarks\tasks\tasks')))
-    if ($private) { throw "The release plan holds $($private -join ', '), marked privateUntilRelease. This workflow's logs and artifacts are public, so it never runs a hidden scenario." }    $refusal = Get-TasksHarnessRefusal -RepoRoot $repo -Scenario $skillScenarios -Setup @($skill | ForEach-Object setup | Select-Object -Unique) -Model @($skill | ForEach-Object model | Select-Object -Unique)
+    if ($private) { throw "The release plan holds $($private -join ', '), marked privateUntilRelease. This workflow's logs and artifacts are public, so it never runs a hidden scenario." }
+    $refusal = Get-TasksHarnessRefusal -RepoRoot $repo -Scenario $skillScenarios -Setup @($skill | ForEach-Object setup | Select-Object -Unique) -Model @($skill | ForEach-Object model | Select-Object -Unique)
     # A stand-in runs no agent, so the tasks harness never sees its rows; a paid release must pass its rules.
     if ($refusal -and $StandIn) { Write-Warning "A paid release would be refused now. The tasks harness says: $refusal" }
     elseif ($refusal) { throw "The tasks harness refuses the release's skill scenarios: $refusal" }
 }
 
 # --- Credits -------------------------------------------------------------------------------------------------
-$estimate = 0
-if (-not $StandIn) {
-    $credits = Get-CreditTable
-    $estimate = [Math]::Round(($plan.rows | ForEach-Object { Get-TrialCredits -Table $credits -Track $_.track -Scenario $_.scenario -Model $_.model -Setup $_.setup -WithJudge } | Measure-Object -Sum).Sum)
-    if ($estimate -gt $MaxCredits) { throw "The estimate ($estimate credits for $($plan.rows.Count) trials, judge included) is over max_credits ($MaxCredits). Enter the cap you got approved as max_credits." }
-}
+# A stand-in rehearsal prices the plan too, so a trial with no price stops the rehearsal rather than the paid run,
+# and the rehearsal shows the cap the paid run needs.
+$credits = Get-CreditTable
+$estimate = [Math]::Round(($plan.rows | ForEach-Object { Get-TrialCredits -Table $credits -Track $_.track -Scenario $_.scenario -Model $_.model -Setup $_.setup -WithJudge } | Measure-Object -Sum).Sum)
+if (-not $StandIn -and $estimate -gt $MaxCredits) { throw "The estimate ($estimate credits for $($plan.rows.Count) trials, judge included) is over max_credits ($MaxCredits). Enter the cap you got approved as max_credits." }
 
 # --- Matrices ------------------------------------------------------------------------------------------------
 $rowsOf = @{}; foreach ($r in $plan.rows) { if (-not $rowsOf.ContainsKey($r.shard)) { $rowsOf[$r.shard] = [System.Collections.Generic.List[object]]::new() }; $rowsOf[$r.shard].Add($r) }
@@ -103,7 +103,7 @@ $byKind = $entries | Group-Object { $_.kind } | ForEach-Object { "$($_.Count) $(
 $summary = @(
     "Release $runId on GitHub-hosted runners: $($plan.rows.Count) trials in $($plan.shards) shards ($($byKind -join ', ')), plan $($plan.planHash)."
     $packedMinutes ? "Packed shards: $([Math]::Round(($packedMinutes | Measure-Object -Average).Average)) expected minutes on average, at most $(($packedMinutes | Measure-Object -Maximum).Maximum) (box times; the job limit is 360)." : $null
-    $StandIn ? 'Stand-in rehearsal: no agent, no credits.' : "About $estimate credits, judge included (cap $MaxCredits)."
+    $StandIn ? "Stand-in rehearsal: no agent, no credits. A paid run of this plan needs max_credits of at least $estimate (judge included)." : "About $estimate credits, judge included (cap $MaxCredits)."
     "At once: $perMatrix per general matrix ($used in use), $($out.parallel_installer) installer shards."
 ) | Where-Object { $_ }
 if ($env:GITHUB_STEP_SUMMARY) { $summary | Add-Content $env:GITHUB_STEP_SUMMARY }
