@@ -2322,6 +2322,12 @@ async function readAppTarget(dotnet: string, csproj: string, props: string[], wo
   return app;
 }
 
+/** The full name of a package the agent installed that winapp run refuses to replace, from its error output. */
+export function agentInstallBlockingLaunch(output: string): string | undefined {
+  if (!/already installed as a non-development-mode package/i.test(output)) return undefined;
+  return output.match(/identity \('([\w.\-]+)'\)/)?.[1];
+}
+
 /** Default WinApp launch flow (packaged/unpackaged WinUI). */
 async function defaultWinappLaunch(
   workDir: string,
@@ -2376,6 +2382,14 @@ async function defaultWinappLaunch(
         90_000,
         false
       );
+      // The agent may have installed its own MSIX (an installer test). winapp run won't replace a package installed that
+      // way, so remove it and launch again rather than scoring a working app as "doesn't run".
+      const blocking = agentInstallBlockingLaunch(result.output);
+      if (result.exitCode !== 0 && blocking) {
+        log(`  The agent's own install of ${blocking} blocks the launch; removing it and launching again.`);
+        await runProcess("powershell", ["-NoProfile", "-Command", `Remove-AppxPackage -Package '${blocking}' -ErrorAction SilentlyContinue`], workDir, () => {}, 60_000, false);
+        result = await runProcess(toolchain.executable, args, workDir, callbacks.onOutput, 90_000, false);
+      }
       // WinApp rejects the MSIX-only options for unpackaged apps
       // (WindowsPackageType=None, possibly set via Directory.Build.props), so
       // retry without them rather than scoring a working app as "doesn't run".
