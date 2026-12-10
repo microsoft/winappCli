@@ -238,7 +238,7 @@ internal class DevToolsCommentsAddCommand : Command, IShortDescription, IHelpExa
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CommentStoreCorruptException or JsonException)
                 {
-                    return Task.FromResult(Fail(ansiConsole, json, ex.Message));
+                    return Task.FromResult(Fail(ansiConsole, json, Helpers.CliErrorText.Of(ex)));
                 }
                 if (previous is null)
                 {
@@ -402,7 +402,7 @@ internal class DevToolsCommentsAddCommand : Command, IShortDescription, IHelpExa
             }
             catch (Exception ex)
             {
-                return Task.FromResult(Fail(ansiConsole, json, ex.Message));
+                return Task.FromResult(Fail(ansiConsole, json, Helpers.CliErrorText.Of(ex)));
             }
         }
     }

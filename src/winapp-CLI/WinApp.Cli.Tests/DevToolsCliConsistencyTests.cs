@@ -49,6 +49,16 @@ public class DevToolsCliConsistencyTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void ResourceKeyFileErrorsReadAsSentences()
+    {
+        Assert.AreEqual(@"File not found: C:\app\Main.xaml",
+            CliErrorText.Of(new FileNotFoundException(@"IO_FileNotFound_FileName, C:\app\Main.xaml", @"C:\app\Main.xaml")));
+        Assert.AreEqual(@"Folder not found: C:\a, b", CliErrorText.Of(new DirectoryNotFoundException(@"IO_PathNotFound_Path, C:\a, b")));
+        Assert.AreEqual("The comment store is corrupt.", CliErrorText.Of(new IOException("The comment store is corrupt.")),
+            "A message that is already a sentence is kept.");
+    }
+
+    [TestMethod]
     public void StagingLockNamesTheRunningProcess()
     {
         var denied = new UnauthorizedAccessException("Access to the path is denied.") { HResult = unchecked((int)0x80070005) };
