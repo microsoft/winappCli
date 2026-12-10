@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import sysconfig
 from unittest.mock import patch
 import venv
 
@@ -98,7 +99,7 @@ class RuntimeTests(ProjectTest):
         self.assertTrue(runtime.runtime_key(info, self.project))
 
         user_base = self.root / "userbase"
-        user_site = user_base / f"Python{sys.version_info.major}{sys.version_info.minor}" / "site-packages"
+        user_site = Path(sysconfig.get_path("purelib", f"{os.name}_user", {"userbase": str(user_base)}))
         user_site.mkdir(parents=True)
         (user_site / "user_pkg.py").write_text("VALUE = 42\n", encoding="utf-8")
         sys_venv = self.root / "sys-venv"
