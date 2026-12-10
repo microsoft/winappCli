@@ -19,7 +19,7 @@ param(
     # One replay per value: 0 is no limit; 4 pins each app to 4 cores.
     [int[]]$Cores = @(0),
     # A zip of .nupkg files the apps need, added as an extra package source (for machines whose feed lacks new packages).
-    [string]$PackagesUrl,
+    [string]$PackagesUrl = 'https://github.com/Jaylyn-Barbee/winapp-actions-probe/releases/download/replay-apps-2/crash-apps-packages.zip',
     # After building, zip every package the apps restored into this file, for -PackagesUrl elsewhere.
     [string]$ExportPackagesTo,
     [string]$DotnetDir = 'C:\winapp-bench\dotnet',
