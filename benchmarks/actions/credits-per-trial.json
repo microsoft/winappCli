@@ -1,5 +1,5 @@
 {
-  "$comment": "AI credits per trial, used by plan-matrix.ps1 to price a run before it starts. average: agent session only, by track and model. skill-scenarios Sonnet, GPT and Haiku: wave 1 calibration means over 450 trials (Dec 8, 2026). skill-scenarios Opus: the spec's Opus add-on (60,374 credits) minus 108 app trials at run 3's Opus mean, over 720 tasks trials. app-builds Opus: run 3 actual, 29,774 credits over 81 trials. app-builds Sonnet and GPT: solved from the spec's 21,566 credits for 108 trials per model with Haiku at 0.144x Sonnet. app-builds Haiku: 0.144x Sonnet. byScenario: a measured mean per setup that replaces the average for that scenario and model; calc on Sonnet is run 3's 3 valid trials per setup (nanoAiu in each results.json). judgePerTrial: the judge's credits are recorded in no trial file yet (usage.judgeNanoAiu is null), so this is an allowance, not a measurement. Replace a number with a measured mean when a run measures it. skill-loading (one copilot -p session, answer included): Sonnet, GPT and Opus are the October agents baseline, unverified (no results file in this checkout); Haiku has no measurement, so 1.5 is a cautious stand-in until a run measures it.",
+  "$comment": "AI credits per trial, used by plan-matrix.ps1 to price a run before it starts. average: agent session only, by track and model. skill-scenarios Sonnet, GPT and Haiku: wave 1 calibration means over 450 trials (Dec 8, 2026). skill-scenarios Opus: the spec's Opus add-on (60,374 credits) minus 108 app trials at run 3's Opus mean, over 720 tasks trials. app-builds Opus: run 3 actual, 29,774 credits over 81 trials. app-builds Sonnet and GPT: solved from the spec's 21,566 credits for 108 trials per model with Haiku at 0.144x Sonnet. app-builds Haiku: 0.144x Sonnet. byScenario: a measured mean per setup that replaces the average for that scenario and model; calc on Sonnet is run 3's 3 valid trials per setup (nanoAiu in each results.json). judgePerTrial: measured usage.judgeNanoAiu (judge GPT-6.1 Sol, Haiku-built apps) on GitHub-hosted runners, Dec 9-10, 2026, harness-error trials left out: calc 22.1 (12 trials), download-watcher 42.2 (2), markdown-editor 58.7 (2), native-aot-photo-library 38.0 (2); default is the mean of those four app means (40.3) for apps not measured yet. Apps built by stronger models may cost more to judge. Replace a number with a measured mean when a run measures it. skill-loading (one copilot -p session, answer included): Sonnet, GPT and Opus are the October agents baseline, unverified (no results file in this checkout); Haiku: 0.45, measured over 12 prompts on Dec 10, 2026.",
   "average": {
     "skill-scenarios": {
       "claude-sonnet-5.5": 9.56,
@@ -16,7 +16,7 @@
     "skill-loading": {
       "claude-sonnet-5.5": 6.1,
       "gpt-6.1-sol": 7.18,
-      "claude-haiku-5.5": 1.5,
+      "claude-haiku-5.5": 0.45,
       "claude-opus-5.5": 16.04
     }
   },
@@ -32,7 +32,15 @@
     }
   },
   "judgePerTrial": {
-    "app-builds": 25,
+    "app-builds": {
+      "default": 40.3,
+      "byScenario": {
+        "calc": 22.1,
+        "download-watcher": 42.2,
+        "markdown-editor": 58.7,
+        "native-aot-photo-library": 38.0
+      }
+    },
     "skill-scenarios": 0,
     "skill-loading": 0
   }

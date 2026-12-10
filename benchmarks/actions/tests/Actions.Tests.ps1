@@ -20,6 +20,16 @@ BeforeAll {
     }
 }
 
+Describe 'Credits.psm1' {
+    It 'adds the judge price for the app when the table has one, else the track default' {
+        Import-Module (Join-Path $dir 'Credits.psm1') -Force
+        $table = @{ average = @{ 'app-builds' = @{ m = 10 } }; judgePerTrial = @{ 'app-builds' = @{ default = 30; byScenario = @{ calc = 20 } }; 'skill-scenarios' = 0 } }
+        Get-TrialCredits -Table $table -Track 'app-builds' -Scenario 'calc' -Model 'm' -WithJudge | Should -Be 30
+        Get-TrialCredits -Table $table -Track 'app-builds' -Scenario 'other' -Model 'm' -WithJudge | Should -Be 40
+        Get-TrialCredits -Table $table -Track 'app-builds' -Scenario 'calc' -Model 'm' | Should -Be 10
+    }
+}
+
 Describe 'plan-matrix.ps1' {
     It 'gives every trial its own matrix entry' {
         $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'app-builds', '-Scenario', 'calc', '-Model', 'claude-sonnet-5.5', '-Setup', 'barebones,cli-only', '-Trials', '2', '-MaxCredits', '1000', '-RunKey', '7')

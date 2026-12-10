@@ -56,7 +56,25 @@ function Invoke-Wsb([string[]]$Arguments, [int]$TimeoutSeconds = 120) {
     } finally { Remove-Item $o, $e -ErrorAction SilentlyContinue }
 }
 
-function Get-StoreFrameworks([string]$Arch) {
+function Get-AppNuGetRoots([string[]]$Paths) {
+    # The NuGet folders the agent's own restore used (each trial restores into its own folder), read from the project's
+    # obj\project.assets.json above each installer: the framework packages the app was built against are there.
+    $roots = @()
+    foreach ($path in $Paths) {
+        $dir = Split-Path -Parent $path
+        for ($i = 0; $dir -and $i -lt 8; $i++) {
+            $assets = Join-Path $dir 'obj\project.assets.json'
+            if (Test-Path -LiteralPath $assets) {
+                try { $roots += @((Get-Content -Raw -LiteralPath $assets | ConvertFrom-Json).packageFolders.PSObject.Properties.Name) } catch { Write-Log "$assets unreadable: $($_.Exception.Message)" }
+                break
+            }
+            $dir = Split-Path -Parent $dir
+        }
+    }
+    @($roots | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\', '/') } | Select-Object -Unique)
+}
+
+function Get-StoreFrameworks([string]$Arch, [string[]]$NuGetRoots = @()) {
     # Framework packages the Store gives a teammate's PC: the newest Windows App Runtime framework of each version in
     # this machine's NuGet cache (1.x names its file Microsoft.WindowsAppRuntime.1.6.msix, 2.x Microsoft.WindowsAppRuntime.2.msix),
     # and the VCLibs desktop framework from the Windows SDK. Cached with an index.json.
@@ -64,7 +82,7 @@ function Get-StoreFrameworks([string]$Arch) {
     $index = Join-Path $dir 'index.json'
     New-Item -ItemType Directory -Force $dir | Out-Null
     $nuget = $env:NUGET_PACKAGES; if (-not $nuget) { $nuget = Join-Path $env:USERPROFILE '.nuget\packages' }
-    $found = @(Get-ChildItem $nuget -Directory -Filter 'microsoft.windowsappsdk*' -ErrorAction SilentlyContinue | ForEach-Object {
+    $found = @(@($nuget) + @($NuGetRoots) | Select-Object -Unique | ForEach-Object { Get-ChildItem $_ -Directory -Filter 'microsoft.windowsappsdk*' -ErrorAction SilentlyContinue } | ForEach-Object {
             Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem (Join-Path $_.FullName "tools\MSIX\win10-$Arch") -Filter 'Microsoft.WindowsAppRuntime.*.msix' -ErrorAction SilentlyContinue }
         } | Where-Object { $_.Name -match '^Microsoft\.WindowsAppRuntime\.\d+(\.\d+)?\.msix$' })
     $vclibs = Join-Path ${env:ProgramFiles(x86)} "Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs.Desktop\14.0\Appx\Retail\$Arch"
@@ -169,7 +187,9 @@ try {
         $guestReq.dependencies += "C:\probe\in\deps\$name"
     }
     $guestReq | ConvertTo-Json -Depth 5 | Set-Content "$stage\in\request.json" -Encoding UTF8
-    $frameworks = Get-StoreFrameworks -Arch $arch
+    $appNuGet = Get-AppNuGetRoots -Paths @($req.candidates | ForEach-Object { $_.path })
+    if ($appNuGet) { Write-Log "app NuGet folders: $($appNuGet -join '; ')" }
+    $frameworks = Get-StoreFrameworks -Arch $arch -NuGetRoots $appNuGet
 
     if ($HandoverDir) {
         # The same folders the Sandbox maps, as files: C:\probe\scripts, in, frameworks and winapp on the clean runner.
