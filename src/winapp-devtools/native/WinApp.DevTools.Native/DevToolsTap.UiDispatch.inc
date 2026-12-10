@@ -311,7 +311,7 @@ static PriorLocalValue ReadPriorLocalValue(InstanceHandle h, unsigned int idx, c
                     prior.liveThemeResource = true;
                 }
                 prior.resourceRestorable = row.source == kDevToolsReadLiveEditSource ||
-                    (row.source == L"Local" && row.authoredKind == L"literal");
+                    (row.source == L"Local" && (row.authoredKind.empty() || row.authoredKind == L"literal"));
                 if (row.source == L"Local" && !row.authoredKey.empty() &&
                     (row.authoredKind == L"themeResource" || row.authoredKind == L"staticResource")) {
                     winrt::Windows::Foundation::IInspectable expected{nullptr};
@@ -376,6 +376,9 @@ static void ClearOriginatedError()
     if (SUCCEEDED(GetRestrictedErrorInfo(&info)) && info) info->Release();
 }
 
+// Defined in DevToolsTap.EditRpc.inc. A literal write forgets an assigned key; a clear forgets any edit record.
+static void SessionEditForget(unsigned long long wire, const std::wstring& prop, bool resourceOnly);
+
 // Set a literal property: CreateInstance from a XAML type-converter literal, then SetProperty. UI thread.
 static HRESULT SetLiteral(InstanceHandle h, const std::wstring& prop, const std::wstring& type, const std::wstring& value,
                           std::wstring* error = nullptr)
@@ -421,6 +424,7 @@ static HRESULT SetLiteral(InstanceHandle h, const std::wstring& prop, const std:
         const unsigned long long wire = PackWire_nolock(h);
         ReleaseSRWLockShared(&g_censusLock);
         DevToolsBindingRow_NoteLiveWrite(wire, prop);
+        SessionEditForget(wire, prop, /*resourceOnly*/ true);
         // Read the property once now, so the edit records the value it wrote before the app can write its own.
         std::vector<DevToolsReadProp> written;
         const std::set<std::wstring> only{ prop };
@@ -442,6 +446,7 @@ static HRESULT ClearLiteral(InstanceHandle h, const std::wstring& prop)
         const unsigned long long wire = PackWire_nolock(h);
         ReleaseSRWLockShared(&g_censusLock);
         DevToolsBindingRow_ForgetLiveWrite(wire, prop);
+        SessionEditForget(wire, prop, /*resourceOnly*/ false);
     }
     return hr;
 }

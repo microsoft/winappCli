@@ -886,6 +886,21 @@ int main()
         OnToolbarLostFocus(nullptr, nullptr);
         ToolbarFocusLeftProc(nullptr, 0, 0, 0);
         check(!g_aRowOpen && pill.visibility == 0, "toolbar visibility", "focus leaving with the pointer away collapses the bar");
+        // Focus a UI Automation command hands back to the app keeps the bar open for the next command, once.
+        ShowARow(true);
+        g_toolbarFocusWithin = 1; g_barKeptAt = GetTickCount64();
+        OnToolbarLostFocus(nullptr, nullptr);
+        ToolbarFocusLeftProc(nullptr, 0, 0, 0);
+        check(g_aRowOpen && bar.visibility == 0, "toolbar visibility", "focus returned after an automation command keeps the bar open");
+        g_toolbarFocusWithin = 1;
+        OnToolbarLostFocus(nullptr, nullptr);
+        ToolbarFocusLeftProc(nullptr, 0, 0, 0);
+        check(!g_aRowOpen && pill.visibility == 0, "toolbar visibility", "the next focus leave collapses the bar as before");
+        ShowARow(true);
+        g_toolbarFocusWithin = 1; g_barKeptAt = GetTickCount64() - 1000;
+        OnToolbarLostFocus(nullptr, nullptr);
+        ToolbarFocusLeftProc(nullptr, 0, 0, 0);
+        check(!g_aRowOpen && pill.visibility == 0, "toolbar visibility", "an old automation hand-back does not keep the bar open");
         g_canvasStatics = g_aRow = g_railL = nullptr;
         for (auto& snap : g_snapUi) snap = nullptr;
         g_toolbarVisible = false;
