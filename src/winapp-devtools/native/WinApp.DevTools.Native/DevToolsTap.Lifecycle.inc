@@ -189,6 +189,7 @@ static void FollowAppForeground(HWND hwnd)
 static void CALLBACK OnAppForeground(HWINEVENTHOOK, DWORD, HWND hwnd, LONG, LONG, DWORD, DWORD)
 {
     FollowAppForeground(hwnd);
+    TapSurfaceCheck_ui();
 }
 
 static void OnOverlayTreeChanged()
@@ -429,6 +430,8 @@ struct DevToolsTap : IObjectWithSite
             if (init.cliSibling) {
                 init.cliExe = GuestSiblingWriterPath();
                 if (init.cliExe.empty()) init.guestInitializationError = L"sibling-writer-unavailable";
+            } else if (init.cliBeside && init.cliExe.empty()) {
+                init.cliExe = GuestSiblingWriterPath();
             }
             g_guestInitializationError.store(init.guestInitializationError);
         }
