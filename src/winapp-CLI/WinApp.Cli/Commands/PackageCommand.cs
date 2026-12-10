@@ -314,11 +314,24 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
             if (inputFolders.Length == 1 && !Directory.Exists(inputFolders[0].FullName))
             {
                 var projectFile = new FileInfo(inputFolders[0].FullName);
-                if (projectFile.Name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                var isDotnetProject = projectFile.Name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
+                var isCppProject = !isDotnetProject && ProjectRunService.IsCppProject(projectFile);
+                // Report context before validation and the build so a failed package still records what
+                // kind of project was packaged. A missing project file has nothing to classify.
+                if ((isDotnetProject || isCppProject) && projectFile.Exists)
+                {
+                    ProjectContextEvent.Log("package", () =>
+                        projectContextDetector.DetectProject(projectFile) with
+                        {
+                            Packaging = ProjectContextPackaging.Packaged,
+                        });
+                }
+
+                if (isDotnetProject)
                 {
                     return await RunProjectModeAsync(parseResult, projectFile, cancellationToken);
                 }
-                if (ProjectRunService.IsCppProject(projectFile))
+                if (isCppProject)
                 {
                     return await RunCppProjectModeAsync(parseResult, projectFile, cancellationToken);
                 }

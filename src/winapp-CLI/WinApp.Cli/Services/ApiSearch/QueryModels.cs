@@ -22,6 +22,12 @@ internal readonly record struct ApiQueryResult<T>(ApiQueryOutcome Outcome, strin
 {
     public bool IsOk => Outcome == ApiQueryOutcome.Ok;
 
+    /// <summary>
+    /// Directory of the indexed project that answered, set for failures too. Null when no
+    /// project answered (the SDK scope, or no project could be resolved).
+    /// </summary>
+    public string? AnsweringProjectDir { get; init; }
+
     public static ApiQueryResult<T> Ok(T data) => new(ApiQueryOutcome.Ok, null, data);
     public static ApiQueryResult<T> NoProject(string message) => new(ApiQueryOutcome.NoProject, message, null);
     public static ApiQueryResult<T> InvalidInput(string message) => new(ApiQueryOutcome.InvalidInput, message, null);
