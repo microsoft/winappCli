@@ -58,14 +58,15 @@ function Invoke-Wsb([string[]]$Arguments, [int]$TimeoutSeconds = 120) {
 
 function Get-StoreFrameworks([string]$Arch) {
     # Framework packages the Store gives a teammate's PC: the newest Windows App Runtime framework of each version in
-    # this machine's NuGet cache, and the VCLibs desktop framework from the Windows SDK. Cached with an index.json.
+    # this machine's NuGet cache (1.x names its file Microsoft.WindowsAppRuntime.1.6.msix, 2.x Microsoft.WindowsAppRuntime.2.msix),
+    # and the VCLibs desktop framework from the Windows SDK. Cached with an index.json.
     $dir = Join-Path $env:LOCALAPPDATA "winapp-benchmarks\store-frameworks\$Arch"
     $index = Join-Path $dir 'index.json'
     New-Item -ItemType Directory -Force $dir | Out-Null
     $nuget = $env:NUGET_PACKAGES; if (-not $nuget) { $nuget = Join-Path $env:USERPROFILE '.nuget\packages' }
     $found = @(Get-ChildItem $nuget -Directory -Filter 'microsoft.windowsappsdk*' -ErrorAction SilentlyContinue | ForEach-Object {
-            Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem (Join-Path $_.FullName "tools\MSIX\win10-$Arch") -Filter 'Microsoft.WindowsAppRuntime.1.*.msix' -ErrorAction SilentlyContinue }
-        } | Where-Object { $_.Name -match '^Microsoft\.WindowsAppRuntime\.\d+\.\d+\.msix$' })
+            Get-ChildItem $_.FullName -Directory -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem (Join-Path $_.FullName "tools\MSIX\win10-$Arch") -Filter 'Microsoft.WindowsAppRuntime.*.msix' -ErrorAction SilentlyContinue }
+        } | Where-Object { $_.Name -match '^Microsoft\.WindowsAppRuntime\.\d+(\.\d+)?\.msix$' })
     $vclibs = Join-Path ${env:ProgramFiles(x86)} "Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs.Desktop\14.0\Appx\Retail\$Arch"
     $found += @(Get-ChildItem $vclibs -Filter '*.appx' -ErrorAction SilentlyContinue)
     $byName = @{}
