@@ -581,10 +581,16 @@ foreach ($row in $mine) {
         if ($v1 -and $result.PSObject.Properties['App'] -and $result.App -and -not $v1.Contains('app')) { $v1['app'] = $result.App }
         if (-not $v1) {
             # The runner exited without a trial file (crash, worker exit, kill): a harness error, never a result.
-            $why = ${result}?.TimedOut ? 'runner killed after its time limit' : "no trial file (runner exited $(${result}?.ExitCode))"
+            $failReason = ($result -and $result.PSObject.Properties['FailReason']) ? $result.FailReason : $null
+            $why = if (${result}?.TimedOut) { 'runner killed after its time limit' }
+                # The service refused the model: not a worker crash, and retrying at once can't help. Not retried.
+                elseif ($failReason -match '(?i)model is not supported|model "[^"]+" is not available') { "model unavailable: $failReason" }
+                elseif ($failReason) { "no trial file (runner exited $(${result}?.ExitCode)): $failReason" }
+                else { "no trial file (runner exited $(${result}?.ExitCode))" }
+            $spent = ($result -and $result.PSObject.Properties['NanoAiu']) ? $result.NanoAiu : $null
             $v1 = @{ scenario = $row.scenario; model = $row.model; trial = $row.trial; arm = $row.setup; set = 'tuning'; startedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
                 outcome = 'harness-error'; passed = $false; error = $why; improvements = @{ met = 0; total = 0 }; checks = @()
-                usage = @{ tokens = @{ input = 0; output = 0; cacheRead = 0 }; nanoAiu = $null; wallClockMs = 0 } }
+                usage = @{ tokens = @{ input = 0; output = 0; cacheRead = 0 }; nanoAiu = $spent; wallClockMs = 0 } }
         }
         $judgeHash = $row.track -eq 'app-builds' ? (Get-FileTreeHash -Path (Join-Path $apps 'common\validate-winui.prompt.md') -Root $repo) : $null
         # The judge's credits, only for an apps trial that wrote its trial file (an interrupted trial has none).

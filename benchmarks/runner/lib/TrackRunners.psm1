@@ -67,7 +67,29 @@ function Invoke-AppsTrial {
         ($rel -split '[\\/]').Count -eq 2 -and $rel -notmatch '(^|[\\/])(app|runs|\.attempts)([\\/]|$)' -and (Test-Path (Join-Path $_.DirectoryName 'results.json'))
     } | Select-Object -First 1
     $trialPath = $file ? $file.FullName : $null
-    return [pscustomobject]@{ TrialPath = $trialPath; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut; App = (Get-AppsTrialApp -TrialPath $trialPath); JudgeNanoAiu = (Get-AppsJudgeNanoAiu -TrialPath $trialPath) }
+    $failure = $trialPath ? $null : (Get-AppsSessionFailure -AttemptDir $AttemptDir)
+    return [pscustomobject]@{ TrialPath = $trialPath; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut; App = (Get-AppsTrialApp -TrialPath $trialPath); JudgeNanoAiu = (Get-AppsJudgeNanoAiu -TrialPath $trialPath)
+        FailReason = ${failure}?.Reason; NanoAiu = ${failure}?.NanoAiu }
+}
+
+function Get-AppsSessionFailure {
+    <#
+      When the apps harness wrote no trial file: its own reason (results.json fail_reason, for example "sdk_session_failed:
+      … 400 The requested model is not supported") and the credits the agent session used before it stopped, summed from
+      the session's assistant.usage events, so a failed attempt's spend is still counted.
+    #>
+    param([Parameter(Mandatory)][string]$AttemptDir)
+    $results = Get-ChildItem $AttemptDir -Recurse -Filter results.json -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '[\\/](app|\.attempts)[\\/]' } | Select-Object -First 1
+    if (-not $results) { return $null }
+    $reason = try { (Get-Content -Raw -LiteralPath $results.FullName | ConvertFrom-Json).fail_reason } catch { $null }
+    $nano = 0.0
+    $events = Join-Path $results.DirectoryName 'session-logs-dir\build-events.jsonl'
+    if (Test-Path -LiteralPath $events) {
+        foreach ($line in Select-String -LiteralPath $events -SimpleMatch '"type":"assistant.usage"') {
+            try { $n = ($line.Line | ConvertFrom-Json -AsHashtable).data['copilotUsage']?['totalNanoAiu']; if ($n) { $nano += [double]$n } } catch { }
+        }
+    }
+    [pscustomobject]@{ Reason = $reason; NanoAiu = ($nano -gt 0 ? [long]$nano : $null) }
 }
 
 function Get-AppsResults([string]$TrialPath) {
@@ -196,4 +218,4 @@ function Invoke-AgentsTrial {
     return [pscustomobject]@{ TrialPath = $trialPath; ExitCode = $r.ExitCode; TimedOut = $r.TimedOut }
 }
 
-Export-ModuleMember -Function ConvertTo-CommandLine, Invoke-LoggedCommand, Invoke-AppsTrial, Get-AppsTrialApp, Get-AppsJudgeNanoAiu, Invoke-TasksTrial, ConvertFrom-AgentsRun, Invoke-AgentsTrial
+Export-ModuleMember -Function ConvertTo-CommandLine, Invoke-LoggedCommand, Invoke-AppsTrial, Get-AppsSessionFailure, Get-AppsTrialApp, Get-AppsJudgeNanoAiu, Invoke-TasksTrial, ConvertFrom-AgentsRun, Invoke-AgentsTrial

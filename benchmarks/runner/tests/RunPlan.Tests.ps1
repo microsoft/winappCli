@@ -272,6 +272,9 @@ Describe 'Retry policy' {
         # Every requirement not-run usually means the app crashed; rerunning the agent would hide a real failure.
         (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'Validation ruled on no requirements' -Attempt 1).Retry | Should -BeFalse
     }
+    It 'never retries a model the service refused, even when the reason quotes a number like 401' {
+        (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'model unavailable: sdk_session_failed: exit 1 — Execution failed: 400 The requested model is not supported. (Request ID: 2401:401:0)' -Attempt 1).Retry | Should -BeFalse
+    }
     It 'does not retry a harness error it cannot name' {
         (Get-RetryDecision -Outcome 'harness-error' -ErrorText 'something new' -Attempt 1).Retry | Should -BeFalse
     }
