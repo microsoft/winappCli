@@ -174,12 +174,12 @@ Leave out `dry_run=false` for a dry run. The plan job refuses the run under the 
 
 ### The installer check (G4, G5)
 
-For `markdown-editor` and `text-editor`, whose prompts ask for an installer, the installer check runs on a second, fresh runner that plays the teammate's clean PC, as Windows Sandbox does on a box. The trial's job starts it as a separate **Clean-PC installer check** run of this workflow, waits for it, and scores the trial the same way. These jobs run at most 8 at a time and take about 15 minutes longer. If the clean-PC run fails or doesn't report within 40 minutes, the trial ends as a harness error, as a failed Sandbox does.
+For `markdown-editor` and `text-editor`, whose prompts ask for an installer, the installer check runs on a second, fresh runner that plays the teammate's clean PC, as Windows Sandbox does on a box. Each such trial job is paired with a **clean PC** job in the same run, which installs the trial's installer on its own runner and hands the result back; the trial is scored the same way. These jobs run at most 8 at a time and take a few minutes longer. If the clean-PC job fails or doesn't report within 40 minutes, the trial ends as a harness error, as a failed Sandbox does. A clean-PC job ends with its trial's result, so rerunning failed jobs reruns both.
 
 ### Set up once (a repository admin)
 
 - An environment named `benchmark` with required reviewers, deployment branches limited to `main`, and no secrets. Approving it starts a paid run.
-- An environment named `benchmark-run` with no reviewers and deployment branches limited to `main`, holding the secret `BENCHMARK_COPILOT_TOKEN`: a fine-grained token with only the **Copilot Requests** permission. Its owner's Copilot credits pay for runs. Set it with `gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark-run --repo microsoft/winappCli`, which prompts for the value. Only jobs that wait for the approval use it.
+- An environment named `benchmark-run` with no reviewers and deployment branches limited to `main`, holding the secret `BENCHMARK_COPILOT_TOKEN`: a fine-grained token with only the **Copilot Requests** permission. Its owner's Copilot credits pay for runs. Only a repository admin can set it: `gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark-run --repo microsoft/winappCli`, which prompts for the value. The token owner gives the admin a new token each time it expires. Only jobs that wait for the approval use it.
 - An environment named `benchmark-dryrun`, with no secrets and no reviewers.
 
 ### How a runner differs from a box
@@ -193,12 +193,12 @@ The clean runner for the installer check is a Windows Server 2025 developer imag
 | Message | What to do |
 | --- | --- |
 | `This runner has image ..., but this run started on ...` or `This runner has Windows ..., Visual Studio ...` | GitHub updated the runner image during the run, and the new one differs where it matters. The refused jobs spent no credits. Start a new run; rerunning only the failed jobs keeps the old expectation. |
-| `The BENCHMARK_COPILOT_TOKEN secret is expired or revoked` | Create a new token with only Copilot Requests, then run the `gh secret set` command above. |
+| `The BENCHMARK_COPILOT_TOKEN secret is expired or revoked` | Create a new token with only Copilot Requests, and have a repository admin store it with the `gh secret set` command above. |
 | `The estimate (...) is over max_credits` | Enter the cap you got approved as `max_credits` (0 refuses every paid run), or pick fewer trials. |
 | `This paid run has no Copilot token` | Add the `BENCHMARK_COPILOT_TOKEN` secret to the `benchmark-run` environment (above). |
 | `This shard's plan is ..., but the run's plan job computed ...` | The shard ran on another harness commit or tag. Start a new run. |
 | `... planned trials have no result` or collect says `Shard(s) ... are missing` | Open the failed job's log. Rerun the failed jobs on the same run, then rerun the collect job. |
-| `installer check on a clean runner: ...` | The trial's installer check couldn't run (the message names the clean-PC run). The trial is a harness error and spent its credits. Open the linked **Clean-PC installer check** run to see why. |
+| `installer check on a clean runner: ...` | The trial's installer check couldn't run. The trial is a harness error and spent its credits. Open the trial's **clean PC** job in the same run to see why. |
 
 ## Expected durations
 
