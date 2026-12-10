@@ -67,10 +67,8 @@ Describe 'Python identity guide and console sample' {
         foreach ($directory in @($guideDir, $existingDir)) {
             New-Item -ItemType Directory -Path $directory | Out-Null
             Copy-Item -LiteralPath (Join-Path $sampleDir 'app.py') -Destination $directory
-            Copy-Item -LiteralPath (Join-Path $sampleDir 'requirements.txt') -Destination $directory
         }
         Copy-Item -LiteralPath (Join-Path $sampleDir 'pyproject.toml') -Destination $existingDir
-        Copy-Item -LiteralPath (Join-Path $sampleDir 'requirements-dev.txt') -Destination $existingDir
         $tool = Join-Path $tempDir 'tool'
         Invoke-SampleCommand $Python @('-I', '-m', 'venv', $tool) | Out-Null
         $script:toolPython = Join-Path $tool 'Scripts\python.exe'
@@ -121,7 +119,7 @@ p.write_text(tomlkit.dumps(d), encoding="utf-8")
                 Should -Be 0
             Invoke-SampleCommand $Python @('-I', '-m', 'venv', '.venv') $guideDir | Out-Null
             Invoke-SampleCommand (Join-Path $guideDir '.venv\Scripts\python.exe') @(
-                '-I', '-m', 'pip', 'install', '-r', '.\requirements.txt') $guideDir | Out-Null
+                '-I', '-m', 'pip', 'install', '-e', '.\.winapp\python\winapp_bindings') $guideDir | Out-Null
             [xml]$manifest = Get-Content -LiteralPath (Join-Path $guideDir 'Package.appxmanifest') -Raw
             $manifest.Package.Identity.Name = $identityName.Substring(0, $identityName.Length - '.debug'.Length)
             $manifest.Save((Join-Path $guideDir 'Package.appxmanifest'))
@@ -139,8 +137,7 @@ p.write_text(tomlkit.dumps(d), encoding="utf-8")
             $package.Count | Should -Be 1
             $output | Should -Be "Package Family Name: $($package[0].PackageFamilyName)"
             $record = Get-Content -LiteralPath (Join-Path $guideDir '.winapp\python-identity.json') -Raw | ConvertFrom-Json
-            $record.state | Should -Be 'ready'
-            $record.entry | Should -Not -Be (Join-Path $guideDir '.venv\Scripts\python.exe')
+            $record.full_name | Should -Be $package[0].PackageFullName
         }
 
         It 'Clears only the development identity and preserves ordinary execution' -Skip:$script:skip {
@@ -169,7 +166,7 @@ p.write_text(tomlkit.dumps(d), encoding="utf-8")
             Join-Path $existingDir '.venv' | Should -Not -Exist
             Invoke-SampleCommand $Python @('-I', '-m', 'venv', '.venv') $existingDir | Out-Null
             Invoke-SampleCommand (Join-Path $existingDir '.venv\Scripts\python.exe') @(
-                '-I', '-m', 'pip', 'install', '-r', '.\requirements.txt') $existingDir | Out-Null
+                '-I', '-m', 'pip', 'install', '-e', '.\.winapp\python\winapp_bindings') $existingDir | Out-Null
             (Invoke-SampleCommand (Join-Path $existingDir '.venv\Scripts\python.exe') @('.\app.py') $existingDir).Trim() |
                 Should -Be 'Not packaged'
         }
@@ -177,10 +174,9 @@ p.write_text(tomlkit.dumps(d), encoding="utf-8")
         It 'Builds a console application directory with Python and dynamic bindings' -Skip:$script:skip {
             $script:appPython = Join-Path $existingDir '.venv\Scripts\python.exe'
             Invoke-SampleCommand $appPython @(
-                '-I', '-m', 'pip', 'install', '-r', '.\requirements-dev.txt') $existingDir | Out-Null
-            Invoke-SampleCommand $appPython @('-I', '-B', '-m', 'PyInstaller', '--clean', '--noconfirm',
-                '--onedir', '--console', '--name', 'PythonIdentity',
-                '--collect-all', 'dynwinrt', '--collect-all', 'winapp_bindings', '.\app.py') $existingDir |
+                '-I', '-m', 'pip', 'install', 'pyinstaller>=6,<7') $existingDir | Out-Null
+            Invoke-SampleCommand (Join-Path $existingDir '.venv\Scripts\pyinstaller.exe') @(
+                '--noconfirm', '--name', 'PythonIdentity', '.\app.py') $existingDir |
                 Out-Null
             $script:dist = Join-Path $existingDir 'dist\PythonIdentity'
             Join-Path $dist 'PythonIdentity.exe' | Should -Exist

@@ -13,7 +13,7 @@ Use this skill when:
 - **Testing sparse package behavior** specifically — `AllowExternalContent`, `TrustedLaunch`, etc.
 - **Registering identity without copying files** — `create-debug-identity` leaves the exe in place
 
-> **Prefer `winapp run` for most frameworks.** If your exe is inside your build output folder (.NET, C++, Rust, Flutter, Tauri), use `winapp run <build-output>` instead — it registers a full loose layout package and launches the app, simulating an MSIX install. Use `create-debug-identity` only when `winapp run` doesn't fit your scenario.
+> **Prefer `winapp run` for most frameworks.** If your exe is inside your build output folder (.NET, C++, Rust, Flutter, Tauri), use `winapp run <build-output>` instead — it registers a full loose layout package and launches the app, simulating an MSIX install. For Python scripts, install `microsoft-winappcli` and use `winapp run --identity .\app.py` (clean up with `winapp identity clear`); see `winapp-frameworks`. Use `create-debug-identity` only when `winapp run` doesn't fit your scenario.
 
 ## Parallel packaged worktrees
 

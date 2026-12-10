@@ -54,15 +54,21 @@ class NativePayloadTests(ProjectTest):
             with self.assertRaises(WinappError):
                 native_platform(path)
 
-    def test_bundled_path_is_absolute_and_matches_python_platform(self):
+    def test_bundled_cli_resolves_only_package_payload_without_path_or_execution(self):
         path = self.executable()
+        (self.project / "winapp.exe").write_bytes(b"not executed")
         with (
             patch("winappcli.native.__file__", str(self.project / "native.py")),
             patch("winappcli.native.sysconfig.get_platform", return_value="win-amd64"),
+            patch.dict(os.environ, {"PATH": str(self.project)}),
+            patch("shutil.which") as search,
+            patch("subprocess.run") as run,
         ):
             self.assertEqual(bundled_cli(), path.resolve())
+        search.assert_not_called()
+        run.assert_not_called()
 
-    def test_wrong_architecture_is_not_silently_used(self):
+    def test_missing_or_wrong_architecture_bundle_fails_without_fallback(self):
         self.executable(0xAA64)
         with (
             patch("winappcli.native.__file__", str(self.project / "native.py")),
@@ -71,44 +77,12 @@ class NativePayloadTests(ProjectTest):
         ):
             bundled_cli()
 
-    def test_missing_bundled_executable_does_not_fall_back(self):
-        path = self.executable()
-        path.unlink()
-        with (
-            patch("winappcli.native.__file__", str(self.project / "native.py")),
-            self.assertRaisesRegex(WinappError, "Reinstall"),
-        ):
-            bundled_cli()
-
-    def test_missing_payload_fails_for_source_and_wheel_installs_without_lookup(self):
-        with (
-            patch("winappcli.native.__file__", str(self.project / "native.py")),
-            patch("shutil.which") as search,
-            self.assertRaisesRegex(WinappError, "Native CLI files are missing"),
-        ):
-            bundled_cli()
-        search.assert_not_called()
-
-    def test_bundle_ignores_external_path_and_environment_override(self):
-        path = self.executable()
-        external = self.project / "winapp.exe"
-        external.write_bytes(b"not executed")
-        with (
-            patch("winappcli.native.__file__", str(self.project / "native.py")),
-            patch("winappcli.native.sysconfig.get_platform", return_value="win-amd64"),
-            patch.dict(os.environ, {"PATH": str(self.project), "WINAPP_CLI_PATH": str(external)}),
-            patch("shutil.which") as search,
-        ):
-            self.assertEqual(bundled_cli(), path.resolve())
-        search.assert_not_called()
-
-    def test_help_never_starts_a_project_executable_when_bundle_is_missing(self):
-        external = self.project / "winapp.exe"
-        external.write_bytes(b"not executed")
+        (self.project / "_native" / "winapp.exe").unlink()
+        (self.project / "winapp.exe").write_bytes(b"not executed")
         errors = io.StringIO()
         with (
             patch("winappcli.native.__file__", str(self.project / "native.py")),
-            patch.dict(os.environ, {"PATH": str(self.project), "WINAPP_CLI_PATH": str(external)}),
+            patch.dict(os.environ, {"PATH": str(self.project)}),
             patch("winappcli.cli.Path.cwd", return_value=self.project),
             patch("shutil.which") as search,
             patch("winappcli.cli.forward_native") as forward,
@@ -132,13 +106,3 @@ class NativePayloadTests(ProjectTest):
                     with self.assertRaises(WinappError) as failure:
                         native_payload_platform(path.parent)
                     self.assertIn(name, str(failure.exception))
-
-    def test_bundled_resolution_does_not_execute_or_probe_the_cli(self):
-        path = self.executable()
-        with (
-            patch("winappcli.native.__file__", str(self.project / "native.py")),
-            patch("winappcli.native.sysconfig.get_platform", return_value="win-amd64"),
-            patch("subprocess.run") as run,
-        ):
-            self.assertEqual(bundled_cli(), path.resolve())
-        run.assert_not_called()

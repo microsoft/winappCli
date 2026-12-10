@@ -384,6 +384,7 @@ static const int kChipH         = 28;
 // dragHandle(24)+margin(2) + Pick(30)+Comments(34)+Inspect(30)+Layout(30)+Theme(30) + sep(1)+margin(6) +
 // Pin(24) + 7*Spacing(3) = 232 DIP; chrome = 2*Border(1) + 2*Padding(6) = 14 DIP.
 static const int kBarW          = 286;
+// The "Highlight updates" toggle widens the bar when the app's Reactor reports component renders.
 static const int kBarH          = 36;
 static const int kSnapW         = 112;
 static const int kSnapH         = 32;
@@ -537,6 +538,7 @@ static DevToolsCardReadInputFn  g_cardReadInput = nullptr;
 static DevToolsCardScopeFn      g_cardScope = nullptr;
 static DevToolsCardFreezeFn     g_cardFreeze = nullptr;
 static DevToolsSourceReadFn     g_srcRead = nullptr;
+static DevToolsCSharpSourceReadFn g_csharpRead = nullptr;
 static DevToolsDeclaredFn       g_isDeclared = nullptr;
 static DevToolsHostBackdropFn   g_hostBackdropRead = nullptr;
 
@@ -569,7 +571,7 @@ static const GUID IID_KeyEventHandler_Del =
 
 // One agile COM delegate implementation for BOTH handler types (RoutedEventHandler and DragDeltaEventHandler
 // share the IUnknown + Invoke(void*, void*) ABI shape; only the QI'd IID differs). Static, process-lifetime
-// (AddRef/Release are no-ops via DevToolsSinkBase), agile like the existing UiHandler.
+// (static sinks are never deleted by DevToolsSinkBase), agile like the existing UiHandler.
 // The sink is agile/free-threaded through DevToolsSinkBase, matching the other event sinks.
 struct EventSink : DevToolsSinkBase
 {

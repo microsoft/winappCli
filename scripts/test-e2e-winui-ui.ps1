@@ -491,6 +491,31 @@ if (-not $devPid) {
     if ($after.Output -notmatch "Content: x") { Write-TestPass "TitleBar.Content keeps its value" }
     else { Write-TestFail "TitleBar.Content keeps its value" $after.Output }
 
+    # The in-app toolbar is driven by AutomationId through UI Automation, the way an agent or a screen reader does,
+    # not by screen position.
+    Assert-WinappSuccess "toolbar chip opens the toolbar" @("ui", "invoke", "DevToolsToolbarExpand", "-a", "$devPid") | Out-Null
+    $toolbarSearch = Invoke-Winapp @("ui", "search", "DevToolsToolbarMore", "-a", "$devPid")
+    # Match the element's name: colored output puts escape codes between the AutomationId and its type.
+    if ($toolbarSearch.ExitCode -eq 0 -and $toolbarSearch.Output -match '"More options"') {
+        Write-TestPass "search finds a toolbar button by its exact AutomationId"
+    } else {
+        Write-TestFail "search finds a toolbar button by its exact AutomationId" "Exit $($toolbarSearch.ExitCode): $($toolbarSearch.Output)"
+    }
+    foreach ($state in @("On", "Off")) {
+        Assert-WinappSuccess "toolbar Select element invoked ($state)" @("ui", "invoke", "DevToolsToolbarPick", "-a", "$devPid") | Out-Null
+        Assert-WinappSuccess "toolbar Select element reports $state" @("ui", "wait-for", "DevToolsToolbarPick", "-a", "$devPid", "-p", "ToggleState", "--value", $state, "-t", "3000") | Out-Null
+    }
+    Assert-WinappSuccess "toolbar More options opens its menu" @("ui", "invoke", "DevToolsToolbarMore", "-a", "$devPid") | Out-Null
+    Assert-WinappSuccess "More options menu shows Hide toolbar" @("ui", "wait-for", "DevToolsMenuHideToolbar", "-a", "$devPid", "-t", "3000") | Out-Null
+    Assert-WinappSuccess "Hide toolbar menu item invoked" @("ui", "invoke", "DevToolsMenuHideToolbar", "-a", "$devPid") | Out-Null
+    Assert-WinappSuccess "Hide toolbar hides the toolbar" @("ui", "wait-for", "DevToolsToolbar", "-a", "$devPid", "--gone", "-t", "3000") | Out-Null
+    Assert-WinappSuccess "Overlay.show brings the toolbar back" @("devtools", "call", "Overlay.show", "-a", "$devPid") | Out-Null
+    if ((Invoke-Winapp @("ui", "search", "DevToolsToolbarOpenWindow", "-a", "$devPid")).Output -notmatch '"Open DevTools window"') {
+        Assert-WinappSuccess "toolbar chip reopens the toolbar" @("ui", "invoke", "DevToolsToolbarExpand", "-a", "$devPid") | Out-Null
+    }
+    Assert-WinappSuccess "toolbar Open DevTools is back" @("ui", "wait-for", "DevToolsToolbarOpenWindow", "-a", "$devPid", "-t", "3000") | Out-Null
+    Assert-WinappSuccess "toolbar Open DevTools invoked" @("ui", "invoke", "DevToolsToolbarOpenWindow", "-a", "$devPid") | Out-Null
+
     # Opening the DevTools window and switching between it and the app changes window activation.
     $null = Invoke-Winapp @("devtools", "call", "Window.open", "-a", "$devPid")
     $null = Invoke-Winapp @("ui", "wait-for", "WinAppDevToolsTree", "-a", "$devPid", "-t", "10000")
@@ -876,6 +901,39 @@ if (-not $devPid) {
         Assert-WinappSuccess "clear the property filter after resource editing" @("ui", "set-value", "PropFilter", "", "-w", $inspectorHwnd) | Out-Null
     } catch {
         Write-TestFail "native resource suggestions stage and explicitly apply a resource" $_.Exception.Message
+    }
+    # Each selection updates the details pane in place (#1283). Rebuilding it left memory behind in WinUI for every
+    # selection, so the pane must be the same element afterwards and memory must level off.
+    try {
+        $paneHandles = foreach ($name in @("CounterButton", "InputTextBox", "FeatureCheckBox", "SubmitButton")) {
+            ((Invoke-Winapp @("devtools", "search", $name, "-a", "$devPid", "--json")).Output | ConvertFrom-Json).matches[0].handle
+        }
+        $selectAll = {
+            param([int]$Count)
+            for ($i = 0; $i -lt $Count; $i++) {
+                $null = Invoke-Winapp @("devtools", "call", "Selection.select", "handle=$($paneHandles[$i % $paneHandles.Count])", "-a", "$devPid")
+            }
+        }
+        $filterId = {
+            ((Invoke-Winapp @("ui", "get-property", "WinAppDevToolsPropFilter", "-w", $inspectorHwnd, "--json")).Output | ConvertFrom-Json).elementId
+        }
+        & $selectAll 1
+        $before = & $filterId
+        & $selectAll 2
+        $after = & $filterId
+        if ($before -and $before -eq $after) { Write-TestPass "selecting another element updates the same properties pane" $after }
+        else { Write-TestFail "selecting another element updates the same properties pane" "filter element $before became $after" }
+        & $selectAll 50
+        Start-Sleep -Milliseconds 1500
+        $warm = (Get-Process -Id $devPid).PrivateMemorySize64
+        & $selectAll 200
+        Start-Sleep -Milliseconds 1500
+        $perHundredMb = ((Get-Process -Id $devPid).PrivateMemorySize64 - $warm) / 1MB / 2
+        # About 1 MB per 100 selections in place; rebuilding the pane grew about 15 MB.
+        if ($perHundredMb -lt 4) { Write-TestPass "memory levels off across selections" ("{0:N1} MB per 100 selections" -f $perHundredMb) }
+        else { Write-TestFail "memory levels off across selections" ("{0:N1} MB per 100 selections" -f $perHundredMb) }
+    } catch {
+        Write-TestFail "selections reuse the properties pane" $_.Exception.Message
     }
     for ($i = 0; $i -lt 10; $i++) {
         $null = Invoke-Winapp @("ui", "focus", "-w", $inspectorHwnd)

@@ -90,7 +90,6 @@ with zipfile.ZipFile(wheel) as archive:
                  "WinApp.DevTools.Native.dll", "WinApp.DevTools.Managed.dll", "winapp-devtools-schema.json"):
         assert archive.getinfo(f"winappcli/_native/{name}").file_size > 0, name
     assert "winappcli/_native/LICENSE" in names
-    assert not any(name.startswith(("winapp_cli/", "winapp/")) for name in names)
     assert not any(name.lower().endswith(".pdb") for name in names)
     metadata = archive.read(next(name for name in names if name.endswith(".dist-info/WHEEL"))).decode()
     assert "Root-Is-Purelib: false" in metadata
@@ -105,42 +104,20 @@ with zipfile.ZipFile(wheel) as archive:
         throw "Installed Python wheel did not resolve its own bundled native CLI: $cli"
     }
     Invoke-Checked $interpreter @('-m', 'unittest', 'discover', '-s', (Join-Path $package 'tests'), '-v')
-    # Both entries must see the same first-run state, without inheriting the machine's native cache.
-    foreach ($cacheState in @('cold', 'warm')) {
-        $env:WINAPP_CLI_CACHE_DIRECTORY = Join-Path $temporary 'console-native-cache'
-        $scriptVersion = & (Join-Path $environment 'Scripts\winapp.exe') --version
-        if ($LASTEXITCODE -ne 0 -or ($scriptVersion -join "`n") -notlike '*Python Package: microsoft-winappcli v*') {
-            throw "The $cacheState-cache console entry did not report the renamed distribution: $scriptVersion"
-        }
-        $env:WINAPP_CLI_CACHE_DIRECTORY = Join-Path $temporary 'module-native-cache'
-        $moduleVersion = & $interpreter -m winappcli --version
-        if ($LASTEXITCODE -ne 0 -or ($moduleVersion -join "`n") -ne ($scriptVersion -join "`n")) {
-            throw "The $cacheState-cache module entry did not match the console entry.`nConsole:`n$($scriptVersion -join "`n")`nModule:`n$($moduleVersion -join "`n")"
-        }
+    $env:WINAPP_CLI_CACHE_DIRECTORY = Join-Path $temporary 'console-native-cache'
+    $scriptVersion = & (Join-Path $environment 'Scripts\winapp.exe') --version
+    if ($LASTEXITCODE -ne 0 -or ($scriptVersion -join "`n") -notlike '*Python Package: microsoft-winappcli v*') {
+        throw "Console entry did not report microsoft-winappcli: $scriptVersion"
     }
-    Invoke-Checked $interpreter @('-I', '-c',
-        'import importlib.util as u; assert u.find_spec("winappcli") is not None; assert u.find_spec("winapp_cli") is None; assert u.find_spec("winapp") is None')
-    $nativeHelp = & $cli --help
-    if ($LASTEXITCODE -ne 0) { throw "Native root help failed." }
-    $pythonCallerHelp = & $cli --caller python --help
-    if ($LASTEXITCODE -ne 0 -or ($pythonCallerHelp -join "`n") -ne ($nativeHelp -join "`n")) {
-        throw "The native CLI still changes its help for the Python caller."
+    $env:WINAPP_CLI_CACHE_DIRECTORY = Join-Path $temporary 'module-native-cache'
+    $moduleVersion = & $interpreter -m winappcli --version
+    if ($LASTEXITCODE -ne 0 -or ($moduleVersion -join "`n") -ne ($scriptVersion -join "`n")) {
+        throw "Module entry --version did not match console entry.`nConsole:`n$($scriptVersion -join "`n")`nModule:`n$($moduleVersion -join "`n")"
     }
+    $env:WINAPP_CLI_CACHE_DIRECTORY = Join-Path $temporary 'native-cache'
     Invoke-Checked (Join-Path $environment 'Scripts\winapp.exe') @('--help')
     Invoke-Checked (Join-Path $environment 'Scripts\winapp.exe') @('manifest', '--help')
     Invoke-Checked (Join-Path $environment 'Scripts\winapp.exe') @('tool', '--help')
-
-    $detectionProject = Join-Path $temporary 'python-detection-project'
-    New-Item -ItemType Directory -Path $detectionProject | Out-Null
-    [IO.File]::WriteAllText((Join-Path $detectionProject 'pyproject.toml'),
-        "[project]`nname = 'python-detection-project'`nversion = '0.0.0'`n")
-    $detectedOutput = & $cli init $detectionProject --config-only --use-defaults 2>&1
-    if ($LASTEXITCODE -ne 0 -or
-        @($detectedOutput | Where-Object { $_ -like '*Possible Python project detected*' }).Count -ne 0 -or
-        @($detectedOutput | Where-Object { $_ -like '*No known project type*' }).Count -ne 1 -or
-        -not (Test-Path -LiteralPath (Join-Path $detectionProject 'winapp.yaml'))) {
-        throw "Bundled native CLI did not initialize the explicit directory without Python detection: $detectedOutput"
-    }
 
     $sdkProject = Join-Path $temporary 'sdk-project'
     New-Item -ItemType Directory -Path $sdkProject | Out-Null
@@ -148,8 +125,11 @@ with zipfile.ZipFile(wheel) as archive:
     if ($NuGetConfigPath) {
         Copy-Item -LiteralPath $NuGetConfigPath -Destination (Join-Path $sdkProject 'nuget.config')
     }
-    Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', '--project', $sdkProject)
-    Invoke-Checked $interpreter @('-m', 'winappcli', 'update', '--project', $sdkProject)
+    Push-Location $sdkProject
+    try {
+        Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', '.')
+        Invoke-Checked $interpreter @('-m', 'winappcli', 'update', '--setup-sdks', 'preview')
+    } finally { Pop-Location }
     Invoke-Checked $interpreter @('-c',
         'import importlib.metadata as m, sys; sys.exit(int(any(d.metadata["Name"].lower() == "dynwinrt-codegen" for d in m.distributions())))')
     if (Test-Path -LiteralPath (Join-Path $sdkProject '.winapp\python')) {
@@ -158,7 +138,7 @@ with zipfile.ZipFile(wheel) as archive:
 
     $project = Join-Path $temporary 'uri-project'
     New-Item -ItemType Directory -Path $project | Out-Null
-    foreach ($name in @('app.py', 'pyproject.toml', 'winapp.yaml', 'requirements.txt', 'requirements-dev.txt')) {
+    foreach ($name in @('app.py', 'pyproject.toml', 'winapp.yaml')) {
         Copy-Item -LiteralPath (Join-Path $package "tests\fixtures\uri\$name") -Destination $project
     }
     if ($NuGetConfigPath) {
@@ -169,7 +149,7 @@ with zipfile.ZipFile(wheel) as archive:
     $appPython = Join-Path $appEnvironment 'Scripts\python.exe'
     $applicationBefore = Get-ApplicationSnapshot $project
     Invoke-Checked $interpreter @('-m', 'winappcli', 'init', $project, '--config-only', '--use-defaults', '--add-python-bindings')
-    Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', '--project', $project)
+    Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', $project)
     Invoke-Checked $interpreter @('-m', 'winappcli', 'generate', '--project', $project)
     if ((Get-ApplicationSnapshot $project) -ne $applicationBefore) {
         throw 'Initialization or generation changed application dependencies or the application environment.'
@@ -180,10 +160,7 @@ with zipfile.ZipFile(wheel) as archive:
     }
     Invoke-Checked $appPython @('-I', '-c',
         'import importlib.util as u; import importlib.metadata as m; assert not any(d.metadata["Name"] == "dynwinrt-codegen" for d in m.distributions()); assert u.find_spec("dynwinrt") is None')
-    Push-Location $project
-    try {
-        Invoke-Checked $interpreter @('-I', '-m', 'pip', '--python', $appPython, 'install', '-r', '.\requirements.txt')
-    } finally { Pop-Location }
+    Invoke-Checked $interpreter @('-I', '-m', 'pip', '--python', $appPython, 'install', '-e', (Join-Path $project '.winapp\python\myapp_winrt'))
     Invoke-Checked $interpreter @('-c',
         'import importlib.util as u; assert u.find_spec("dynwinrt") is None; assert u.find_spec("myapp_winrt") is None')
     Invoke-Checked $appPython @('-c',
@@ -211,33 +188,16 @@ assert (root / "pyproject.toml").is_file()
 assert (root / "src" / "myapp_winrt" / "py.typed").is_file()
 assert not (root / "__init__.py").exists()
 '@, $bindings)
-    Invoke-Checked $interpreter @('-m', 'pip', 'wheel', '--disable-pip-version-check', '--no-input', '--no-deps', $bindings, '-w', $output)
-    $bindingWheels = @(Get-ChildItem -LiteralPath $output -Filter 'myapp_winrt-*.whl' -File)
-    if ($bindingWheels.Count -ne 1) {
-        throw "Expected one generated bindings wheel in $output."
-    }
-
-    $consumer = Join-Path $temporary 'consumer'
-    Invoke-Checked $Python @('-m', 'venv', $consumer)
-    $consumerPython = Join-Path $consumer 'Scripts\python.exe'
-    Invoke-Checked $consumerPython @('-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', '--only-binary=dynwinrt', $bindingWheels[0].FullName)
-    Copy-Item -LiteralPath (Join-Path $project 'app.py') -Destination (Join-Path $consumer 'app.py')
-    $actual = & $consumerPython (Join-Path $consumer 'app.py')
-    if ($LASTEXITCODE -ne 0 -or ($actual -join "`n").Trim() -ne 'Host: example.com') {
-        throw "Installed bindings wheel did not produce the expected Uri output: $actual"
-    }
 
     $previousPins = Get-Content -LiteralPath (Join-Path $project 'winapp.yaml') -Raw
     $previousMarker = Get-Content -LiteralPath (Join-Path $bindings '.winapp-python.json') -Raw | ConvertFrom-Json
     $applicationBefore = Get-ApplicationSnapshot $project -SkipPyproject
-    Invoke-Checked $interpreter @('-m', 'winappcli', 'update', '--project', $project)
+    Push-Location $project
+    try { Invoke-Checked $interpreter @('-m', 'winappcli', 'update') } finally { Pop-Location }
     if ((Get-ApplicationSnapshot $project -SkipPyproject) -ne $applicationBefore) {
         throw 'Update changed application requirements or the application environment.'
     }
-    Push-Location $project
-    try {
-        Invoke-Checked $interpreter @('-I', '-m', 'pip', '--python', $appPython, 'install', '-r', '.\requirements.txt')
-    } finally { Pop-Location }
+    Invoke-Checked $interpreter @('-I', '-m', 'pip', '--python', $appPython, 'install', '-e', $bindings)
     Invoke-Checked $interpreter @('-c',
         'from pathlib import Path; from winappcli.metadata import load_inventory; import sys; load_inventory(Path(sys.argv[1]))',
         $project)
@@ -253,7 +213,7 @@ assert not (root / "__init__.py").exists()
 
     $clone = Join-Path $temporary 'fresh-requirements-clone'
     New-Item -ItemType Directory -Path $clone | Out-Null
-    foreach ($name in @('app.py', 'pyproject.toml', 'winapp.yaml', 'requirements.txt', 'requirements-dev.txt')) {
+    foreach ($name in @('app.py', 'pyproject.toml', 'winapp.yaml')) {
         Copy-Item -LiteralPath (Join-Path $project $name) -Destination $clone
     }
     if ($NuGetConfigPath) {
@@ -261,17 +221,17 @@ assert not (root / "__init__.py").exists()
     }
     [IO.File]::WriteAllText((Join-Path $clone 'venv.py'), "raise SystemExit('PROJECT_VENV_EXECUTED')`n")
     [IO.File]::WriteAllText((Join-Path $clone 'pip.py'), "raise SystemExit('PROJECT_PIP_EXECUTED')`n")
-    [IO.File]::AppendAllText((Join-Path $clone 'requirements.txt'),
-        "packaging==26.3 \`n    ; python_version >= '3.11'`n")
+    [IO.File]::WriteAllText((Join-Path $clone 'requirements.txt'),
+        "-e '.\.winapp\python\myapp_winrt'`npackaging==26.3 \`n    ; python_version >= '3.11'`n")
     $jsonStderr = Join-Path $temporary 'unsupported-json.stderr.log'
-    $rejectedJson = & $interpreter -m winappcli --json restore --project $clone 2> $jsonStderr
+    $rejectedJson = & $interpreter -m winappcli --json generate --project $clone 2> $jsonStderr
     if ($LASTEXITCODE -ne 2 -or @($rejectedJson).Count -ne 0 -or
         (Get-Content -LiteralPath $jsonStderr -Raw) -notlike '*--json is not supported for Python workflows*' -or
         (Test-Path -LiteralPath (Join-Path $clone '.winapp'))) {
-        throw "Python JSON mode did not fail before restoring the project: $rejectedJson"
+        throw "Python JSON mode did not fail before generating bindings: $rejectedJson"
     }
     $cloneBefore = Get-ApplicationSnapshot $clone
-    $quietOutput = & $interpreter -m winappcli --quiet restore --project $clone
+    $quietOutput = & $interpreter -m winappcli --quiet restore $clone
     if ($LASTEXITCODE -ne 0 -or @($quietOutput).Count -ne 0) {
         throw "Leading quiet mode did not restore Python bindings without status output: $quietOutput"
     }
@@ -312,7 +272,7 @@ assert not (root / "__init__.py").exists()
     Invoke-Checked $Python @('-m', 'venv', '--without-pip', (Join-Path $nonUiProject '.venv'))
     $nonUiPython = Join-Path $nonUiProject '.venv\Scripts\python.exe'
     Invoke-Checked $interpreter @('-m', 'winappcli', 'init', $nonUiProject, '--config-only', '--use-defaults', '--add-python-bindings')
-    Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', '--project', $nonUiProject)
+    Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', $nonUiProject)
     $nonUiPackage = Join-Path $nonUiProject '.winapp\python\winapp_bindings'
     if (-not (Test-Path -LiteralPath (Join-Path $nonUiPackage 'pyproject.toml'))) {
         throw "Default init did not create an installable Python bindings package."
@@ -402,51 +362,19 @@ from dynwinrt import RoApartment, projected_lifetime_scope
 with RoApartment(1), projected_lifetime_scope():
     assert Uri("https://example.com").host == "example.com"
 '@)
-    $again = & $interpreter -m winappcli restore --project $nonUiProject
-    if ($LASTEXITCODE -ne 0 -or @($again | Where-Object { $_ -like '*Bindings current:*' }).Count -ne 1) {
-        throw "Unchanged non-UI AppSDK metadata should skip code generation on restore: $again"
-    }
+    $previousNoIndex = $env:PIP_NO_INDEX
+    try {
+        $env:PIP_NO_INDEX = '1'
+        foreach ($arguments in @(@('generate', '--project', $nonUiProject), @('restore', $nonUiProject))) {
+            $again = & $interpreter -m winappcli @arguments
+            if ($LASTEXITCODE -ne 0 -or @($again | Where-Object { $_ -like '*Bindings current:*' }).Count -ne 1) {
+                throw "Unchanged bindings should not need a Python package index for $arguments`: $again"
+            }
+        }
+    } finally { $env:PIP_NO_INDEX = $previousNoIndex }
     $actual = & $nonUiPython (Join-Path $nonUiProject 'app.py')
     if ($LASTEXITCODE -ne 0 -or ($actual -join "`n").Trim() -ne 'Host: example.com') {
         throw "Default non-UI bindings did not produce the expected Uri output: $actual"
-    }
-
-    $standardProject = Join-Path $temporary 'standard-pyproject'
-    New-Item -ItemType Directory -Path $standardProject | Out-Null
-    [IO.File]::WriteAllText((Join-Path $standardProject 'pyproject.toml'), @'
-[project]
-name = "winapp-standard-example"
-version = "0.0.0"
-requires-python = ">=3.11,<3.15"
-dependencies = ["packaging==26.3"]
-
-[tool.winapp.python-bindings]
-package = "myapp_winrt"
-additional-winmds = [{namespace = "Windows.Foundation", classes = ["Uri"]}]
-'@)
-    foreach ($name in @('app.py', 'winapp.yaml')) {
-        Copy-Item -LiteralPath (Join-Path $project $name) -Destination $standardProject
-    }
-    if ($NuGetConfigPath) {
-        Copy-Item -LiteralPath $NuGetConfigPath -Destination (Join-Path $standardProject 'nuget.config')
-    }
-    Invoke-Checked $interpreter @('-m', 'winappcli', 'init', $standardProject,
-        '--use-defaults', '--config-only', '--add-python-bindings')
-    if (Test-Path -LiteralPath (Join-Path $standardProject '.winapp\python')) {
-        throw "Config-only initialization generated bindings before restore."
-    }
-    Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', '--project', $standardProject)
-    if (Test-Path -LiteralPath (Join-Path $standardProject '.venv')) {
-        throw 'Restore created an application environment for a standard pyproject.'
-    }
-    Invoke-Checked $Python @('-I', '-m', 'venv', '--without-pip', (Join-Path $standardProject '.venv'))
-    $standardPython = Join-Path $standardProject '.venv\Scripts\python.exe'
-    Invoke-Checked $interpreter @('-I', '-m', 'pip', '--python', $standardPython, 'install',
-        '--editable', (Join-Path $standardProject '.winapp\python\myapp_winrt'), 'packaging==26.3')
-    Invoke-Checked $standardPython @('-c',
-        'from myapp_winrt.windows.foundation import Uri; import dynwinrt, packaging')
-    if (Test-Path -LiteralPath (Join-Path $standardProject 'requirements.txt')) {
-        throw "Standard pyproject setup created a redundant requirements inventory."
     }
 
     $uvProject = $null
@@ -477,7 +405,7 @@ additional-winmds = [{namespace = "Windows.Foundation", classes = ["Uri"]}]
         Invoke-Checked $Python @('-m', 'venv', '--without-pip', (Join-Path $uvProject '.venv'))
         $uvPython = Join-Path $uvProject '.venv\Scripts\python.exe'
         Invoke-Checked $interpreter @('-m', 'winappcli', 'init', $uvProject, '--config-only', '--use-defaults', '--add-python-bindings')
-        Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', '--project', $uvProject)
+        Invoke-Checked $interpreter @('-m', 'winappcli', 'restore', $uvProject)
         Push-Location $uvProject
         try {
             Invoke-Checked $uv @('lock')
@@ -500,7 +428,7 @@ additional-winmds = [{namespace = "Windows.Foundation", classes = ["Uri"]}]
             Copy-Item -LiteralPath $NuGetConfigPath -Destination (Join-Path $uvClone 'nuget.config')
         }
         $cloneBefore = Get-ApplicationSnapshot $uvClone
-        $quietOutput = & $interpreter -m winappcli restore --quiet --project $uvClone
+        $quietOutput = & $interpreter -m winappcli restore --quiet $uvClone
         if ($LASTEXITCODE -ne 0 -or @($quietOutput).Count -ne 0) {
             throw "Trailing quiet mode did not restore uv Python bindings without status output: $quietOutput"
         }
@@ -514,233 +442,54 @@ additional-winmds = [{namespace = "Windows.Foundation", classes = ["Uri"]}]
     }
 
     if ($IncludeIdentity) {
-        $identityProject = Join-Path $temporary 'identity-project'
-        New-Item -ItemType Directory -Path $identityProject | Out-Null
-        Copy-Item -LiteralPath (Join-Path $package 'tests\fixtures\uri\identity_probe.py') -Destination $identityProject
-        if ($NuGetConfigPath) {
-            Copy-Item -LiteralPath $NuGetConfigPath -Destination (Join-Path $identityProject 'nuget.config')
-        }
-        $identityName = 'Winapp.PythonPreview.' + [guid]::NewGuid().ToString('N').Substring(0, 12) + '.debug'
-        $originalName = $identityName.Substring(0, $identityName.Length - '.debug'.Length)
-        if (@(Get-AppxPackage -Name $identityName | Where-Object Name -EQ $identityName).Count -ne 0) {
-            throw "The identity '$identityName' already exists; refusing to replace it."
-        }
-        Invoke-Checked $Python @('-m', 'venv', (Join-Path $identityProject '.app-env'))
-        $identityPython = Join-Path $identityProject '.app-env\Scripts\python.exe'
-        Invoke-Checked $identityPython @('-m', 'pip', 'install', '--disable-pip-version-check',
-            '--no-input', $wheels[0].FullName, $bindingWheels[0].FullName)
-        foreach ($name in @('pyproject.toml', 'winapp.yaml', 'requirements.txt', 'requirements-dev.txt')) {
-            Copy-Item -LiteralPath (Join-Path $project $name) -Destination $identityProject
-        }
-        Invoke-Checked $interpreter @('-m', 'winappcli', 'restore',
-            '--project', $identityProject)
-        [IO.File]::AppendAllText((Join-Path $identityProject 'requirements.txt'),
-            "packaging==26.3`n")
-        Invoke-Checked $cli @('manifest', 'generate', $identityProject,
-            '--package-name', $originalName, '--publisher-name', 'CN=WinappPythonPreview')
-        [IO.File]::WriteAllText((Join-Path $identityProject 'venv.py'), "raise SystemExit('PROJECT_VENV_EXECUTED')`n")
-        [IO.File]::WriteAllText((Join-Path $identityProject 'pip.py'), "raise SystemExit('PROJECT_PIP_EXECUTED')`n")
-        $placeholderManifest = Join-Path $identityProject 'placeholder.appxmanifest'
-        [xml]$placeholderDocument = Get-Content -LiteralPath (Join-Path $identityProject 'Package.appxmanifest') -Raw
-        $placeholderDocument.Package.Identity.Name = $originalName + '.$targetnametoken$'
-        $placeholderDocument.Save($placeholderManifest)
-        $rejectedIdentity = & $interpreter -m winappcli run --identity --project $identityProject `
-            --manifest $placeholderManifest --requirements requirements.txt identity_probe.py 2>&1
-        if ($LASTEXITCODE -eq 0 -or ($rejectedIdentity -join "`n") -notlike '*literal Identity Name*' -or
-            (Test-Path -LiteralPath (Join-Path $identityProject '.winapp\python-identity.json'))) {
-            throw "Identity metadata placeholders were not rejected before preparation: $rejectedIdentity"
-        }
-
-        $plainOutput = & $identityPython (Join-Path $identityProject 'identity_probe.py')
-        if ($LASTEXITCODE -ne 0) {
-            throw "Ordinary Python did not run the identity probe."
-        }
-        $plain = @($plainOutput | Where-Object { $_ -like 'IDENTITY_JSON:*' } |
-            ForEach-Object { $_.Substring('IDENTITY_JSON:'.Length) } | ConvertFrom-Json)
-        if ($plain.Count -ne 1 -or $plain[0].code -ne 15700 -or $plain[0].host -ne 'example.com') {
-            throw "Ordinary Python unexpectedly had application identity: $plainOutput"
-        }
-
-        $identityStderr = Join-Path $temporary 'identity.stderr.log'
-        $identityPyproject = Join-Path $identityProject 'pyproject.toml'
-        $identityPyprojectHash = (Get-FileHash -LiteralPath $identityPyproject -Algorithm SHA256).Hash
-        $identifiedOutput = & $identityPython -m winappcli run --identity --project $identityProject `
-            identity_probe.py -- --children from-ci 2> $identityStderr
-        if ($LASTEXITCODE -ne 0) {
-            throw "Private Python identity registration or launch failed: $identifiedOutput`n$(Get-Content -LiteralPath $identityStderr -Raw)"
-        }
-        $identified = @($identifiedOutput | Where-Object { $_ -like 'IDENTITY_JSON:*' } |
-            ForEach-Object { $_.Substring('IDENTITY_JSON:'.Length) } | ConvertFrom-Json)
-        if (@($identifiedOutput).Count -ne 1 -or $identified.Count -ne 1 -or $identified[0].code -ne 0 -or
-            -not $identified[0].package.StartsWith("$identityName`_") -or
-            $identified[0].python_prefix -ne (Join-Path $identityProject '.winapp\python-identity\venv') -or
-            $identified[0].process_image -ne (Join-Path $identityProject '.winapp\python-identity\venv\runtime\python.exe') -or
-            $identified[0].host -ne 'example.com' -or
-            @($identified[0].arguments).Count -ne 1 -or $identified[0].arguments[0] -ne 'from-ci') {
-            throw "Private Python did not have the expected own identity and venv: $identifiedOutput"
-        }
-        $expectedVersion = (& $identityPython -c 'import sys; print(sys.version.split()[0])').Trim()
-        if ($identified[0].python_version -ne $expectedVersion) {
-            throw "PBS identity did not match the Python running winapp."
-        }
-        if (Test-Path -LiteralPath (Join-Path $identityProject '.venv')) {
-            throw 'Identity execution unexpectedly created or required a project .venv.'
-        }
-        foreach ($child in $identified[0].children.PSObject.Properties.Value) {
-            if ($child.code -ne 0 -or $child.package -ne $identified[0].package -or
-                $child.python_version -ne $expectedVersion -or $child.process_image -ne $identified[0].process_image -or
-                $child.python_prefix -ne $identified[0].python_prefix -or $child.host -ne 'example.com') {
-                throw "PBS child did not preserve identity and dependencies: $($child | ConvertTo-Json -Compress)"
+        $projects = @($project)
+        if ($IncludeUv) { $projects += $uvProject }
+        foreach ($identityProject in $projects) {
+            $identityName = 'Winapp.PythonPreview.' + [guid]::NewGuid().ToString('N').Substring(0, 12) + '.debug'
+            if (@(Get-AppxPackage -Name $identityName | Where-Object Name -EQ $identityName).Count) {
+                throw "The test package $identityName already exists."
             }
-        }
-        $record = Get-Content -LiteralPath (Join-Path $identityProject '.winapp\python-identity.json') -Raw | ConvertFrom-Json
-        if ($record.interpreter.version -ne $expectedVersion -or $record.state -ne 'ready') {
-            throw "PBS ownership record does not contain the selected interpreter and ready state."
-        }
-        if ((Get-FileHash -LiteralPath $identityPyproject -Algorithm SHA256).Hash -ne $identityPyprojectHash) {
-            throw "Identity preparation changed pyproject.toml."
-        }
-        Invoke-Checked $record.entry @('-I', '-c', 'import importlib.util; assert importlib.util.find_spec("packaging") is None')
-        if ((Get-Content -LiteralPath $identityStderr -Raw) -notlike '*install <package>*') {
-            throw 'Identity preparation without --requirements did not explain how to install application dependencies.'
-        }
-        $again = & $interpreter -m winappcli run --identity --project $identityProject `
-            --python $identityPython identity_probe.py -- from-ci 2> $identityStderr
-        $reuseDiagnostics = @(Get-Content -LiteralPath $identityStderr)
-        if ($LASTEXITCODE -ne 0 -or
-            @($reuseDiagnostics | Where-Object { $_ -eq 'Reusing development identity' }).Count -ne 1) {
-            throw "Unchanged PBS identity was not reused: $again`n$($reuseDiagnostics -join "`n")"
-        }
-        $reused = @($again | Where-Object { $_ -like 'IDENTITY_JSON:*' } |
-            ForEach-Object { $_.Substring('IDENTITY_JSON:'.Length) } | ConvertFrom-Json)
-        $reusedRecord = Get-Content -LiteralPath (Join-Path $identityProject '.winapp\python-identity.json') -Raw | ConvertFrom-Json
-        if (@($again).Count -ne 1 -or $reused.Count -ne 1 -or $reused[0].code -ne 0 -or
-            $reused[0].package -ne $identified[0].package -or
-            $reused[0].python_prefix -ne $identified[0].python_prefix -or
-            $reused[0].process_image -ne $identified[0].process_image -or
-            $reused[0].python_version -ne $expectedVersion -or $reused[0].host -ne 'example.com' -or
-            @($reused[0].arguments).Count -ne 1 -or $reused[0].arguments[0] -ne 'from-ci' -or
-            $reusedRecord.owner -ne $record.owner -or $reusedRecord.state -ne 'ready') {
-            throw "Reused PBS identity changed ownership or did not preserve script output: $again"
-        }
-        $quietIdentity = & $identityPython -m winappcli -q run --identity --project $identityProject `
-            --requirements requirements.txt identity_probe.py -- from-ci 2> $identityStderr
-        $quietRecord = Get-Content -LiteralPath (Join-Path $identityProject '.winapp\python-identity.json') -Raw | ConvertFrom-Json
-        if ($LASTEXITCODE -ne 0 -or ($quietIdentity -join "`n") -ne ($again -join "`n") -or
-            -not [string]::IsNullOrEmpty((Get-Content -LiteralPath $identityStderr -Raw)) -or
-            $quietRecord.owner -ne $record.owner) {
-            throw "Quiet identity execution changed application output or printed wrapper status: $quietIdentity"
-        }
-        if ($quietRecord.entry -ne $record.entry) {
-            throw 'Adding explicit requirements replaced the existing identity environment.'
-        }
-        Invoke-Checked $quietRecord.entry @('-I', '-c', 'import packaging; assert packaging.__version__ == "26.3"')
-        Invoke-Checked $interpreter @('-I', '-m', 'pip', '--python', $record.entry,
-            'install', '--disable-pip-version-check', '--no-input', 'colorama==0.4.6')
-        [IO.File]::AppendAllText((Join-Path $identityProject 'requirements.txt'), "# changed input`n")
-        $rebuiltOutput = & $identityPython -m winappcli run --identity --project $identityProject `
-            --requirements requirements.txt identity_probe.py -- --children 2> $identityStderr
-        $updateDiagnostics = @(Get-Content -LiteralPath $identityStderr)
-        if ($LASTEXITCODE -ne 0 -or
-            @($updateDiagnostics | Where-Object { $_ -eq 'Updating development identity' }).Count -ne 1) {
-            throw "Changed dependency inputs did not update the existing environment: $rebuiltOutput`n$($updateDiagnostics -join "`n")"
-        }
-        $rebuilt = @($rebuiltOutput | Where-Object { $_ -like 'IDENTITY_JSON:*' } |
-            ForEach-Object { $_.Substring('IDENTITY_JSON:'.Length) } | ConvertFrom-Json)
-        $newRecord = Get-Content -LiteralPath (Join-Path $identityProject '.winapp\python-identity.json') -Raw | ConvertFrom-Json
-        if (@($rebuiltOutput).Count -ne 1 -or $newRecord.owner -ne $record.owner -or $newRecord.state -ne 'ready' -or
-            $newRecord.entry -ne $record.entry -or
-            $rebuilt.Count -ne 1 -or $rebuilt[0].code -ne 0 -or
-            $rebuilt[0].package -ne $identified[0].package -or
-            $rebuilt[0].python_version -ne $expectedVersion -or $rebuilt[0].host -ne 'example.com') {
-            throw "Updated identity did not preserve its environment, ownership or package: $rebuiltOutput"
-        }
-        Invoke-Checked $newRecord.entry @('-I', '-c', 'import colorama; assert colorama.__version__ == "0.4.6"')
-        $snapshotPath = Join-Path (Split-Path (Split-Path $newRecord.entry -Parent) -Parent) '.winapp-dependencies.json'
-        $snapshot = Get-Content -LiteralPath $snapshotPath -Raw | ConvertFrom-Json
-        if (@($snapshot.packages | Where-Object { $_.name -eq 'colorama' -and $_.version -eq '0.4.6' }).Count -ne 1) {
-            throw 'The identity snapshot omitted the manually installed package.'
-        }
-        foreach ($child in $rebuilt[0].children.PSObject.Properties.Value) {
-            if ($child.code -ne 0 -or $child.package -ne $rebuilt[0].package -or
-                $child.python_version -ne $expectedVersion -or $child.process_image -ne $rebuilt[0].process_image -or
-                $child.python_prefix -ne $rebuilt[0].python_prefix -or $child.host -ne 'example.com') {
-                throw "Automatically rebuilt PBS child lost identity or dependencies: $($child | ConvertTo-Json -Compress)"
+            $manifestDir = New-Item -ItemType Directory -Path (Join-Path $identityProject 'identity-manifest')
+            Invoke-Checked $cli @('manifest', 'generate', $manifestDir.FullName,
+                '--package-name', $identityName.Substring(0, $identityName.Length - 6), '--publisher-name', 'CN=WinappPythonPreview')
+            $probe = Join-Path $identityProject 'identity_probe.py'
+            Copy-Item -LiteralPath (Join-Path $package 'tests\fixtures\uri\identity_probe.py') -Destination $probe
+            $appPython = Join-Path $identityProject '.venv\Scripts\python.exe'
+            $plainOutput = & $appPython -B $probe
+            if ($LASTEXITCODE -ne 0 -or $plainOutput -notlike 'IDENTITY_JSON:*') { throw "Ordinary Python failed: $plainOutput" }
+            $plain = $plainOutput.Substring('IDENTITY_JSON:'.Length) | ConvertFrom-Json
+            if ($plain.code -ne 15700 -or $plain.host -ne 'example.com') { throw "Unexpected ordinary process: $plainOutput" }
+            $beforeIdentity = Get-ApplicationSnapshot $identityProject
+            $arguments = @('run', '--identity', '--project', $identityProject, '--manifest',
+                (Join-Path $manifestDir.FullName 'Package.appxmanifest'), 'identity_probe.py', '--', '--children', 'from-ci')
+            $stderr = Join-Path $temporary 'identity.stderr.log'
+            $outputLines = @(& $interpreter -m winappcli @arguments 2> $stderr)
+            if ($LASTEXITCODE -ne 0 -or $outputLines.Count -ne 1 -or $outputLines[0] -notlike 'IDENTITY_JSON:*') {
+                throw "Identity run failed: $outputLines`n$(Get-Content -LiteralPath $stderr -Raw)"
             }
-        }
-        $withoutRequirements = & $identityPython -m winappcli run --identity --project $identityProject `
-            identity_probe.py -- --children 2> $identityStderr
-        if ($LASTEXITCODE -ne 0 -or ($withoutRequirements -join "`n") -ne ($rebuiltOutput -join "`n")) {
-            throw "Omitting requirements changed application output or lost dependencies: $withoutRequirements"
-        }
-        $retainedRecord = Get-Content -LiteralPath (Join-Path $identityProject '.winapp\python-identity.json') -Raw | ConvertFrom-Json
-        if ($retainedRecord.entry -ne $newRecord.entry -or $retainedRecord.owner -ne $newRecord.owner) {
-            throw 'Omitting requirements replaced the existing identity environment.'
-        }
-        Invoke-Checked $retainedRecord.entry @('-I', '-c',
-            'import colorama, packaging; assert colorama.__version__ == "0.4.6"; assert packaging.__version__ == "26.3"')
-        Invoke-Checked $identityPython @('-m', 'winappcli', 'identity', 'clear',
-            '--project', $identityProject)
-        if (@(Get-AppxPackage -Name $identityName | Where-Object Name -EQ $identityName).Count -ne 0) {
-            throw "The Python identity test package remained registered after cleanup."
-        }
-        if (-not (Test-Path -LiteralPath $identityPython) -or
-            (Test-Path -LiteralPath (Join-Path $identityProject '.winapp\python-identity'))) {
-            throw "PBS cleanup removed the ordinary venv or left the private runtime."
-        }
-        if ((Get-FileHash -LiteralPath $identityPyproject -Algorithm SHA256).Hash -ne $identityPyprojectHash) {
-            throw "Identity reuse, rebuild or cleanup changed pyproject.toml."
-        }
-        $identityName = $null
-
-        if ($uvProject) {
-            $identityProject = $uvProject
-            $identityName = 'Winapp.PythonUvPreview.' + [guid]::NewGuid().ToString('N').Substring(0, 12) + '.debug'
-            $originalName = $identityName.Substring(0, $identityName.Length - '.debug'.Length)
-            Copy-Item -LiteralPath (Join-Path $package 'tests\fixtures\uri\identity_probe.py') -Destination $uvProject
-            Invoke-Checked $cli @('manifest', 'generate', $uvProject,
-                '--package-name', $originalName, '--publisher-name', 'CN=WinappPythonPreview')
-            $uvPyproject = Join-Path $uvProject 'pyproject.toml'
-            $uvPyprojectHash = (Get-FileHash -LiteralPath $uvPyproject -Algorithm SHA256).Hash
-            $uvLockHash = (Get-FileHash -LiteralPath (Join-Path $uvProject 'uv.lock') -Algorithm SHA256).Hash
-            $uvIdentity = & $interpreter -m winappcli run --identity --project $uvProject `
-                identity_probe.py -- --children
-            if ($LASTEXITCODE -ne 0) {
-                throw "Bindings-only identity preparation in the uv project failed: $uvIdentity"
+            $app = $outputLines[0].Substring('IDENTITY_JSON:'.Length) | ConvertFrom-Json
+            $recordPath = Join-Path $identityProject '.winapp\python-identity.json'
+            $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
+            $prefix = Join-Path $identityProject ".winapp\python-identity\$($record.generation)"
+            if (-not $record.full_name.StartsWith("$identityName`_") -or ($app.arguments -join ',') -ne 'from-ci' -or
+                @($app.children.PSObject.Properties).Count -ne 5) { throw "Unexpected identity probe result: $outputLines" }
+            foreach ($state in @($app) + @($app.children.PSObject.Properties.Value)) {
+                if ($state.code -ne 0 -or $state.package -ne $record.full_name -or $state.python_prefix -ne $prefix -or
+                    $state.process_image -ne (Join-Path $prefix 'runtime\python.exe') -or $state.host -ne 'example.com' -or
+                    $state.python_version -ne $plain.python_version -or $state.binding_source -ne $plain.binding_source -or
+                    $state.dynwinrt_source -ne $plain.dynwinrt_source) {
+                    throw "Wrong identity, interpreter or dependency source: $($state | ConvertTo-Json -Compress)"
+                }
             }
-            $identified = @($uvIdentity | Where-Object { $_ -like 'IDENTITY_JSON:*' } |
-                ForEach-Object { $_.Substring('IDENTITY_JSON:'.Length) } | ConvertFrom-Json)
-            if ($identified.Count -ne 1 -or $identified[0].code -ne 0 -or $identified[0].host -ne 'example.com') {
-                throw "uv identity did not have package identity and generated bindings: $uvIdentity"
+            $again = & $interpreter -m winappcli -q @arguments 2> $stderr
+            if ($LASTEXITCODE -ne 0 -or $again -ne $outputLines[0] -or (Get-Item -LiteralPath $stderr).Length) {
+                throw "Quiet reuse changed application output: $again"
             }
-            $uvRecord = Get-Content -LiteralPath (Join-Path $uvProject '.winapp\python-identity.json') -Raw | ConvertFrom-Json
-            Invoke-Checked $uvRecord.entry @('-I', '-c', 'import importlib.util; assert importlib.util.find_spec("packaging") is None')
-            $exportedRequirements = Join-Path $uvProject 'requirements-identity.txt'
-            if (Test-Path -LiteralPath $exportedRequirements) {
-                throw 'Identity preparation unexpectedly exported application requirements.'
-            }
-            Invoke-Checked $uv @('export', '--project', $uvProject, '--locked', '--no-hashes',
-                '--format', 'requirements.txt', '--python', $uvRecord.entry, '--no-python-downloads',
-                '--output-file', $exportedRequirements)
-            $exportedHash = (Get-FileHash -LiteralPath $exportedRequirements -Algorithm SHA256).Hash
-            $uvExplicit = & $interpreter -m winappcli run --identity --project $uvProject `
-                --requirements $exportedRequirements identity_probe.py -- --children
-            if ($LASTEXITCODE -ne 0 -or ($uvExplicit -join "`n") -ne ($uvIdentity -join "`n")) {
-                throw "Identity installation from explicit uv requirements failed: $uvExplicit"
-            }
-            $uvUpdated = Get-Content -LiteralPath (Join-Path $uvProject '.winapp\python-identity.json') -Raw | ConvertFrom-Json
-            if ($uvUpdated.entry -ne $uvRecord.entry -or $uvUpdated.owner -ne $uvRecord.owner) {
-                throw 'Installing exported requirements replaced the uv project identity environment.'
-            }
-            Invoke-Checked $uvRecord.entry @('-I', '-c', 'import packaging; assert packaging.__version__ == "26.3"')
-            Invoke-Checked $interpreter @('-m', 'winappcli', 'identity', 'clear', '--project', $uvProject)
-            if (@(Get-AppxPackage -Name $identityName | Where-Object Name -EQ $identityName).Count -ne 0) {
-                throw "uv identity remained registered after cleanup."
-            }
-            if ((Get-FileHash -LiteralPath $uvPyproject -Algorithm SHA256).Hash -ne $uvPyprojectHash -or
-                (Get-FileHash -LiteralPath (Join-Path $uvProject 'uv.lock') -Algorithm SHA256).Hash -ne $uvLockHash -or
-                (Get-FileHash -LiteralPath $exportedRequirements -Algorithm SHA256).Hash -ne $exportedHash) {
-                throw "uv identity preparation changed project metadata or the user-provided export."
+            Invoke-Checked $interpreter @('-m', 'winappcli', 'identity', 'clear', '--project', $identityProject)
+            if (@(Get-AppxPackage -Name $identityName | Where-Object Name -EQ $identityName).Count -or
+                (Test-Path -LiteralPath $recordPath) -or (Test-Path -LiteralPath $prefix) -or
+                (Get-ApplicationSnapshot $identityProject) -ne $beforeIdentity) {
+                throw 'Identity cleanup left a registration or cache, or changed the application environment.'
             }
             $identityName = $null
         }

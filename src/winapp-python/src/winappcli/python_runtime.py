@@ -1,78 +1,75 @@
 # Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 # Licensed under the MIT License.
 
+"""Select the application's Python and build a private Windows identity host from it."""
+
+from dataclasses import dataclass
 import hashlib
-from http.client import HTTPException
 import json
 import os
-from dataclasses import asdict, dataclass
-from pathlib import Path, PurePosixPath, PureWindowsPath
-import re
+from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
-import tarfile
-import tempfile
-from urllib.error import URLError
-from urllib.parse import unquote, urlparse
-from urllib.request import Request, urlopen
 
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
 from .errors import WinappError
-from .paths import local_path
+from .paths import is_reparse_link, local_path, resolved_local_path
 from .tools import run_tool
 
-# Catalog from uv 0.13.1. Update the commit and raw-file digest together.
-CATALOG_COMMIT = "62faed3351cfee2121b3c28b937b1f4b93233a93"
-CATALOG_SHA256 = "929d88b43f30bc657b480cdba1aa67dc413a446721e29c795320e2ecf24ea093"
-CATALOG_URL = (
-    f"https://raw.githubusercontent.com/astral-sh/uv/{CATALOG_COMMIT}/"
-    "crates/uv-python-managed/download-metadata.json"
-)
-MAX_CATALOG_BYTES = 8 * 1024 * 1024
-MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
-MAX_EXTRACTED_BYTES = 1024 * 1024 * 1024
+EXCLUDED_STDLIB = frozenset({"site-packages", "test", "idlelib", "turtledemo"})
+
 PROBE = """
-import json, sys, sysconfig
-debug_flag = sysconfig.get_config_var("Py_DEBUG")
-is_debug = bool(debug_flag) if debug_flag is not None else hasattr(sys, "gettotalrefcount")
+import json, os, site, sys, sysconfig
+sites = [p for p in site.getsitepackages() if os.path.basename(p).lower() == "site-packages"]
+if not os.environ.get("PYTHONNOUSERSITE"):
+    include_user = sys.prefix == sys.base_prefix
+    if not include_user:
+        cfg = os.path.join(sys.prefix, "pyvenv.cfg")
+        if os.path.isfile(cfg):
+            with open(cfg, encoding="utf-8", errors="replace") as stream:
+                for line in stream:
+                    k, sep, v = line.partition("=")
+                    if sep and k.strip().lower() == "include-system-site-packages":
+                        include_user = v.strip().lower() == "true"
+                        break
+    if include_user:
+        user_base = os.environ.get("PYTHONUSERBASE") or site.getuserbase()
+        user_site = sysconfig.get_path("purelib", f"{os.name}_user", {"userbase": user_base})
+        if user_site and os.path.isdir(user_site):
+            base_norm = os.path.normcase(os.path.abspath(sys.base_prefix))
+            index = next(
+                (i for i, p in enumerate(sites)
+                 if os.path.normcase(os.path.abspath(p)).startswith(base_norm + os.sep)),
+                len(sites),
+            )
+            sites.insert(index, user_site)
 print(json.dumps({
     "version": sys.version.split()[0], "implementation": sys.implementation.name,
     "platform": sysconfig.get_platform(), "os": sys.platform,
-    "free_threaded": bool(sysconfig.get_config_var("Py_GIL_DISABLED")),
-    "debug": is_debug,
-    "prefix": sys.prefix, "base_prefix": sys.base_prefix
+    "standard_abi": not (sysconfig.get_config_var("Py_GIL_DISABLED") or
+                         sysconfig.get_config_var("Py_DEBUG") or hasattr(sys, "gettotalrefcount")),
+    "prefix": sys.prefix, "base": sys.base_prefix, "base_exe": sys._base_executable,
+    "sites": sites,
 }))
 """
 
 
 @dataclass(frozen=True)
 class Interpreter:
-    version: str
-    architecture: str
-    free_threaded: bool = False
-    debug: bool = False
+    version: Version
+    platform: str
+    prefix: Path
+    base: Path
+    base_exe: Path
+    sites: tuple[Path, ...]
+    standard_abi: bool
 
     @property
-    def variant(self) -> str:
-        return "+".join(name for name, enabled in (
-            ("freethreaded", self.free_threaded), ("debug", self.debug)
-        ) if enabled)
-
-    def document(self) -> dict:
-        return asdict(self)
-
-
-@dataclass(frozen=True)
-class Distribution:
-    interpreter: Interpreter
-    build: str
-    url: str
-    sha256: str
-
-    def document(self) -> dict:
-        return asdict(self)
+    def dll(self) -> Path:
+        return self.base / f"python{self.version.major}{self.version.minor}.dll"
 
 
 def clean_python_environment() -> dict[str, str]:
@@ -82,225 +79,120 @@ def clean_python_environment() -> dict[str, str]:
     return environment
 
 
+def application_environment(venv: Path) -> dict[str, str]:
+    env = clean_python_environment()
+    env["VIRTUAL_ENV"] = str(venv)
+    env["PATH"] = str(venv / "Scripts") + os.pathsep + env.get("PATH", "")
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
 def select_identity_python(project: Path, selected: Path | None = None) -> Path:
+    env = project / ".venv"
     if selected is not None:
-        executable = local_path(project / selected)
+        candidate = project / selected
+    elif os.path.lexists(env):
+        candidate = env / "Scripts" / "python.exe"
+    elif (project / ".python-version").is_file():
+        raise WinappError("Prepare the project's pinned Python environment (for uv, run 'uv sync'), "
+                          "or pass --python <python.exe>.")
     else:
-        executable = local_path(Path(sys.executable))
+        candidate = Path(sys.executable)
+    executable = local_path(candidate, allow_root_link=True)
     if executable.suffix.lower() != ".exe" or not executable.is_file():
-        raise WinappError(
-            f"Selected Python interpreter not found: {executable}. "
-            "Pass --python <path-to-python.exe> to select an existing Windows CPython interpreter."
-        )
+        raise WinappError(f"Selected Python interpreter not found: {executable}. "
+                          "Prepare the application environment or pass --python <python.exe>.")
     return executable
 
 
-def probe_interpreter(
-    executable: Path, project: Path, *, require_venv: bool = False,
-) -> Interpreter:
+def probe_interpreter(executable: Path, project: Path, *, require_venv: bool = False) -> Interpreter:
     try:
-        result = subprocess.run(
-            [str(executable), "-I", "-c", PROBE], cwd=project,
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-            env=clean_python_environment(), timeout=30, check=False,
-        )
+        result = subprocess.run([str(executable), "-I", "-B", "-c", PROBE], cwd=project,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                env=clean_python_environment(), timeout=30, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise WinappError(f"Could not probe selected Python at {executable}: {error}") from error
+        raise WinappError(f"Could not probe Python at {executable}: {error}") from error
     if result.returncode:
-        raise WinappError(
-            f"Selected Python could not start (exit {result.returncode}): "
-            f"{(result.stderr or result.stdout).strip()}. Recreate that environment and retry."
-        )
+        raise WinappError(f"Selected Python could not start: {executable}. {(result.stderr or result.stdout).strip()}")
     try:
-        data = json.loads(result.stdout)
-    except json.JSONDecodeError as error:
-        raise WinappError(f"Selected Python returned invalid interpreter information: {result.stdout}") from error
-    architectures = {"win-amd64": "x86_64", "win-arm64": "aarch64", "win32": "i686"}
-    if (
-        not isinstance(data, dict) or data.get("implementation") != "cpython"
-        or data.get("os") != "win32" or data.get("platform") not in architectures
-        or not isinstance(data.get("version"), str)
-        or any(type(data.get(key)) is not bool for key in ("free_threaded", "debug"))
-    ):
-        raise WinappError("Selected Python must be Windows CPython with a known architecture.")
-    if require_venv:
-        if any(not isinstance(data.get(key), str) or not data[key] for key in ("prefix", "base_prefix")):
-            raise WinappError("Selected Python returned invalid virtual environment information.")
-        if Path(data["prefix"]) == Path(data["base_prefix"]):
-            raise WinappError(
-                f"This operation requires a virtual environment, but {executable} is not one. "
-                "Recreate that environment before retrying; no global packages were changed."
-            )
-    try:
-        parsed = Version(data["version"])
-    except InvalidVersion as error:
-        raise WinappError(f"Invalid selected Python version: {data['version']}") from error
-    if len(parsed.release) != 3 or parsed.local is not None or parsed.dev is not None:
-        raise WinappError(f"No exact PBS release can be selected for Python {parsed}.")
-    return Interpreter(str(parsed), architectures[data["platform"]], data["free_threaded"], data["debug"])
+        data = json.loads(result.stdout.strip().splitlines()[-1])
+        if (not isinstance(data, dict) or data.get("implementation") != "cpython" or data.get("os") != "win32"
+            or data.get("platform") not in ("win-amd64", "win-arm64") or type(data.get("standard_abi")) is not bool
+            or not isinstance(data.get("version"), str) or not isinstance(data.get("sites"), list) or not data["sites"]):
+            raise ValueError("expected Windows x64 or ARM64 CPython with site-packages")
+        paths = [data.get("prefix"), data.get("base"), data.get("base_exe"), *data["sites"]]
+        if any(not isinstance(p, str) or not Path(p).is_absolute() for p in paths):
+            raise ValueError("expected absolute interpreter paths")
+        base = resolved_local_path(Path(paths[1]))
+        base_exe = resolved_local_path(Path(paths[2]))
+        sites = tuple(dict.fromkeys(resolved_local_path(Path(p)) for p in data["sites"]))
+        info = Interpreter(Version(data["version"]), data["platform"], Path(paths[0]), base, base_exe,
+                           sites, data["standard_abi"])
+    except (ValueError, IndexError) as error:
+        raise WinappError(f"Unsupported Python interpreter at {executable}: {error}") from error
+    if require_venv and (resolved_local_path(info.prefix) == info.base or info.prefix != executable.parent.parent):
+        raise WinappError(f"Expected the selected virtual environment at {executable}, got {info.prefix}.")
+    return info
 
 
-def _read_catalog() -> dict:
-    try:
-        request = Request(CATALOG_URL, headers={"User-Agent": "microsoft-winappcli", "Accept": "application/json"})
-        with urlopen(request, timeout=60) as response:
-            payload = response.read(MAX_CATALOG_BYTES + 1)
-    except (URLError, OSError, HTTPException) as error:
-        raise WinappError(f"Could not read the PBS download catalog: {error}. Check network access and retry.") from error
-    if len(payload) > MAX_CATALOG_BYTES:
-        raise WinappError("The PBS download catalog exceeds the supported size.")
-    if hashlib.sha256(payload).hexdigest() != CATALOG_SHA256:
-        raise WinappError("PBS catalog SHA-256 mismatch; no runtime will be downloaded.")
-    try:
-        document = json.loads(payload)
-    except (UnicodeError, json.JSONDecodeError) as error:
-        raise WinappError(f"Invalid PBS download catalog: {error}.") from error
-    if not isinstance(document, dict):
-        raise WinappError("The PBS download catalog is not an object.")
-    return document
+def file_digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def validate_distribution(distribution: Distribution) -> None:
-    url = urlparse(distribution.url)
-    filename = unquote(url.path.rsplit("/", 1)[-1])
-    if (
-        url.scheme != "https" or url.netloc != "github.com" or url.query or url.fragment
-        or not re.fullmatch(r"\d{8}", distribution.build)
-        or not url.path.startswith(
-            f"/astral-sh/python-build-standalone/releases/download/{distribution.build}/"
-        )
-        or not re.match(r"^cpython-" + re.escape(distribution.interpreter.version) + r"[+-]", filename)
-        or "install_only" not in filename or not filename.endswith(".tar.gz")
-        or not re.fullmatch(r"[a-f0-9]{64}", distribution.sha256)
-    ):
-        raise WinappError("PBS metadata does not identify a checksum-verified publisher release archive.")
+def runtime_key(info: Interpreter, project: Path) -> str:
+    base = resolved_local_path(info.base)
+    base_exe = resolved_local_path(info.base_exe)
+    dll = base / f"python{info.version.major}{info.version.minor}.dll"
+    resolved_project = resolved_local_path(project)
+    cache = resolved_project / ".winapp" / "python-identity"
+    if (info.version.major != 3 or not 11 <= info.version.minor <= 14 or not info.standard_abi
+        or base_exe != base / "python.exe" or (base / "conda-meta").exists()
+        or "windowsapps" in (part.lower() for part in base.parts) or any(base.glob("python*._pth"))
+        or not (base / "Lib" / "venv" / "__init__.py").is_file() or not (base / "DLLs").is_dir()
+        or not dll.is_file()):
+        raise WinappError(f"Cannot copy this Python layout for identity: {base}. Pass --python with a standard "
+                          "Windows CPython 3.11-3.14 x64 or ARM64 installation or its virtual environment. "
+                          "Store, conda, embedded, debug and free-threaded layouts are not supported.")
+    sites = [resolved_local_path(p) for p in info.sites]
+    prefix = resolved_local_path(info.prefix)
+    if resolved_project.is_relative_to(base) or any(p.is_relative_to(cache) for p in (base, prefix, *sites)):
+        raise WinappError("The source Python and the project's private identity runtime must not overlap.")
+    return hashlib.sha256(json.dumps([
+        str(base), str(info.version), info.platform, [str(p) for p in sites],
+        file_digest(base_exe), file_digest(dll),
+        file_digest(resolved_local_path(prefix / "pyvenv.cfg")) if prefix != base else None,
+    ]).encode()).hexdigest()
 
 
-def resolve_distribution(interpreter: Interpreter, catalog: dict | None = None) -> Distribution:
-    if catalog is None:
-        catalog = _read_catalog()
-    version = Version(interpreter.version)
-    prerelease = "" if version.pre is None else f"{version.pre[0]}{version.pre[1]}"
-    matches = []
-    for entry in catalog.values():
-        if not isinstance(entry, dict):
-            continue
-        arch = entry.get("arch")
-        if (
-            entry.get("name") != "cpython" or entry.get("os") != "windows"
-            or entry.get("libc") != "none" or not isinstance(arch, dict)
-            or arch.get("family") != interpreter.architecture or arch.get("variant") is not None
-            or (entry.get("major"), entry.get("minor"), entry.get("patch")) != version.release
-            or entry.get("prerelease", "") != prerelease
-            or (entry.get("variant") or "") != interpreter.variant
-        ):
-            continue
-        if any(not isinstance(entry.get(key), str) for key in ("build", "url", "sha256")):
-            raise WinappError("The matching PBS catalog entry has incomplete download metadata.")
-        distribution = Distribution(interpreter, entry["build"], entry["url"], entry["sha256"])
-        validate_distribution(distribution)
-        matches.append(distribution)
-    if len(matches) != 1:
-        raise WinappError(
-            f"No unique PBS distribution matches CPython {interpreter.version} "
-            f"{interpreter.architecture} {interpreter.variant or 'standard ABI'}. "
-            "No other Python version or ABI will be substituted. "
-            "Upgrade microsoft-winappcli for a newer catalog, or pass --python with an interpreter "
-            "covered by this release."
-        )
-    return matches[0]
+def prepare_runtime(venv: Path, info: Interpreter, *, verbose: bool) -> None:
+    base = resolved_local_path(info.base)
+    base_exe = resolved_local_path(info.base_exe)
+    runtime = venv / "runtime"
+    runtime.mkdir(parents=True, exist_ok=False)
+    for source in (base_exe, *base.glob("pythonw.exe"),
+                   *base.glob("*.dll"), *base.glob("LICENSE*.txt")):
+        shutil.copy2(local_path(source, boundary=base), runtime / source.name)
 
+    def excluded(directory: str, names: list[str]) -> set[str]:
+        in_lib = Path(directory) == base / "Lib"
+        skip = {n for n in names if n == "__pycache__" or (in_lib and n.lower() in EXCLUDED_STDLIB)}
+        for name in set(names) - skip:
+            source = Path(directory) / name
+            if is_reparse_link(source.lstat()):
+                raise WinappError(f"Cannot copy a linked Python runtime file: {source}. Select another Python.")
+        return skip
 
-def distribution_from_document(document: object, interpreter: Interpreter) -> Distribution:
-    if not isinstance(document, dict) or document.get("interpreter") != interpreter.document():
-        raise WinappError("The recorded PBS runtime does not match the selected Python interpreter.")
-    if any(not isinstance(document.get(key), str) for key in ("build", "url", "sha256")):
-        raise WinappError("The recorded PBS download metadata is incomplete.")
-    distribution = Distribution(interpreter, document["build"], document["url"], document["sha256"])
-    validate_distribution(distribution)
-    return distribution
-
-
-def _download(distribution: Distribution, destination: Path) -> None:
-    digest = hashlib.sha256()
-    total = 0
-    try:
-        with urlopen(distribution.url, timeout=60) as response, destination.open("xb") as output:
-            while chunk := response.read(1024 * 1024):
-                total += len(chunk)
-                if total > MAX_ARCHIVE_BYTES:
-                    raise WinappError("PBS runtime archive exceeds the supported size.")
-                digest.update(chunk)
-                output.write(chunk)
-    except (URLError, OSError, HTTPException) as error:
-        raise WinappError(f"Could not download the selected PBS runtime: {error}. Check network access and retry.") from error
-    if digest.hexdigest() != distribution.sha256:
-        raise WinappError("PBS archive SHA-256 mismatch; no downloaded Python executable will be run.")
-
-
-def extract_runtime(archive: Path, destination: Path) -> None:
-    total = 0
-    try:
-        with tarfile.open(archive, "r:gz") as bundle:
-            for count, member in enumerate(bundle, 1):
-                parts = PurePosixPath(member.name.replace("\\", "/"))
-                if (
-                    count > 100_000 or member.size < 0 or parts.is_absolute()
-                    or ".." in parts.parts or not parts.parts or parts.parts[0] != "python"
-                    or any(":" in part or PureWindowsPath(part).is_reserved() for part in parts.parts)
-                    or not (member.isfile() or member.isdir())
-                ):
-                    raise WinappError(f"Unsafe or unsupported member in the PBS archive: {member.name}")
-                total += member.size
-                if total > MAX_EXTRACTED_BYTES:
-                    raise WinappError("Expanded PBS runtime exceeds the supported size.")
-                if len(parts.parts) == 1:
-                    if not member.isdir():
-                        raise WinappError("The PBS archive root must be a directory.")
-                    continue
-                target = local_path(destination.joinpath(*parts.parts[1:]), boundary=destination)
-                if member.isdir():
-                    target.mkdir(parents=True, exist_ok=True)
-                else:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    stream = bundle.extractfile(member)
-                    if stream is None:
-                        raise WinappError(f"Could not read PBS archive member: {member.name}")
-                    with stream, target.open("xb") as output:
-                        shutil.copyfileobj(stream, output)
-    except (tarfile.TarError, EOFError) as error:
-        raise WinappError(f"Invalid PBS runtime archive: {error}") from error
-
-
-def prepare_runtime(
-    project: Path, root: Path, distribution: Distribution, *, verbose: bool = False,
-    environment_name: str = "venv",
-) -> tuple[Path, Path, Path]:
-    if not re.fullmatch(r"venv(?:-[a-f0-9]{32})?", environment_name):
-        raise WinappError("Invalid private runtime generation name.")
-    environment = local_path(root / environment_name, boundary=root)
-    runtime = environment / "runtime"
-    if verbose:
-        print(
-            f"Preparing project-private CPython {distribution.interpreter.version} "
-            f"{distribution.interpreter.architecture} from PBS...", flush=True,
-        )
-    with tempfile.TemporaryDirectory(prefix=".pbs-", dir=root) as temporary:
-        archive = Path(temporary) / "python.tar.gz"
-        _download(distribution, archive)
-        runtime.mkdir(parents=True)
-        extract_runtime(archive, runtime)
-    names = ("python.exe", "python_d.exe") if distribution.interpreter.debug else ("python.exe",)
-    executable = next((runtime / name for name in names if (runtime / name).is_file()), None)
-    if executable is None or not (runtime / "Lib" / "os.py").is_file():
-        raise WinappError("The selected PBS archive does not contain a complete supported Windows runtime.")
-    if probe_interpreter(executable, project) != distribution.interpreter:
-        raise WinappError("Downloaded PBS interpreter does not match the project version, architecture or ABI.")
-    subprocess_environment = clean_python_environment()
-    run_tool([str(executable), "-I", "-m", "venv", str(environment)], project,
-             verbose=verbose, environment=subprocess_environment)
-    entry = next((environment / "Scripts" / name for name in names
-                  if (environment / "Scripts" / name).is_file()), None)
-    if entry is None:
-        raise WinappError("PBS could not create the project's identity virtual environment.")
-    return environment, runtime, entry
+    for name in ("Lib", "DLLs", "tcl"):
+        source = local_path(base / name, boundary=base)
+        if source.is_dir():
+            shutil.copytree(source, runtime / name, ignore=excluded)
+    # Windows multiprocessing starts sys._base_executable, not necessarily the venv launcher.
+    # Create the venv with the copy so both the application and its workers use the registered EXE.
+    run_tool([str(runtime / "python.exe"), "-I", "-B", "-m", "venv", "--without-pip", str(venv)],
+             runtime, verbose=verbose, environment=clean_python_environment())
+    site_dir = local_path(venv / "Lib" / "site-packages", boundary=venv)
+    # addsitedir processes editable installs' own .pth files; a plain path line doesn't.
+    (site_dir / "winapp-project.pth").write_text(
+        "".join(f"import site; site.addsitedir({ascii(str(resolved_local_path(path)))})\n" for path in info.sites),
+        encoding="ascii")

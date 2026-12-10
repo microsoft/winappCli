@@ -3,6 +3,9 @@
 
 # Using winapp CLI with Python
 
+> [!IMPORTANT]
+> Python support in WinApp CLI is in **Preview** and experimental.
+
 This guide creates a Python console app that checks its Windows package identity, the app registration required by some Windows APIs. Run it normally to see **Not packaged**, then with `winapp run --identity` to print its package family name.
 
 For complete source, see the [Python identity sample](../../samples/python-identity).
@@ -11,7 +14,7 @@ For complete source, see the [Python identity sample](../../samples/python-ident
 
 - **Windows 11**.
 - **Windows CPython 3.11-3.14**, x64 or ARM64.
-- **winapp**, installed from PyPI:
+- **The Python edition of winapp (Preview).** For a local build from this repository, [install the wheel from your winapp build](../../src/winapp-python/docs/development.md#install-and-try-the-local-wheel). When published to PyPI:
 
 ```powershell
 python -m pip install --upgrade microsoft-winappcli
@@ -27,7 +30,10 @@ Use this Python package's `winapp` command below. If `winapp` resolves to anothe
 ```powershell
 mkdir python-identity
 cd .\python-identity
+python -m venv .venv
 ```
+
+Skip `python -m venv .venv` if `.venv` already exists. Both the identity run and the packaging step below use the packages installed in this environment.
 
 ## 2. Initialize the project
 
@@ -35,7 +41,7 @@ cd .\python-identity
 winapp init . --use-defaults --add-python-bindings
 ```
 
-This prepares SDKs, a manifest and icons, creates `pyproject.toml`, and generates a bindings package under `.winapp\python\winapp_bindings`. If the native step prints `No known project type`, continue when Python setup reports **Python bindings generated**.
+This prepares SDKs, a manifest and icons, creates `pyproject.toml`, and generates a bindings package under `.winapp\python\winapp_bindings`. If the native step prints `No known project type`, continue when Python setup reports **Python bindings generated** or **Bindings current**.
 
 To use the Windows SDK's `Package` API, replace `additional-winmds = []` in the `[tool.winapp.python-bindings]` table in `pyproject.toml` with:
 
@@ -51,22 +57,27 @@ This adds `Package` without removing the default Windows App SDK bindings. Keep 
 winapp generate
 ```
 
+Install the generated bindings into `.venv` (this also installs `dynwinrt`):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e .\.winapp\python\winapp_bindings
+```
+
 ## 3. Add the identity check
 
 Create `app.py`:
 
 ```python
-from dynwinrt import RoApartment, has_package_identity, projected_lifetime_scope
+from dynwinrt import has_package_identity
 from winapp_bindings.windows.application_model import Package
 
 
 def main() -> int:
-    with RoApartment(1), projected_lifetime_scope():
-        if not has_package_identity():
-            print("Not packaged")
-            return 0
-        package = Package.get_current()
-        print(f"Package Family Name: {package.id.family_name}")
+    if not has_package_identity():
+        print("Not packaged")
+        return 0
+    package = Package.get_current()
+    print(f"Package Family Name: {package.id.family_name}")
     return 0
 
 
@@ -76,19 +87,7 @@ if __name__ == "__main__":
 
 ## 4. Run without identity
 
-Install the generated bindings into an ordinary Python environment.
-
-Create `requirements.txt`:
-
-```text
--e '.\.winapp\python\winapp_bindings'
-```
-
-Then install and run:
-
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r .\requirements.txt
 .\.venv\Scripts\python.exe .\app.py
 ```
 
@@ -97,8 +96,6 @@ Expected application stdout:
 ```text
 Not packaged
 ```
-
-Skip environment creation if `.venv` already exists. Keep this environment for packaging in step 7; the identity run below uses its own private Python.
 
 ## 5. Run with identity
 
@@ -111,10 +108,12 @@ winapp run --identity .\app.py
 Expected output has this shape:
 
 ```text
-Package Family Name: your-project.debug_publisherhash
+Package Family Name: python-identity.debug_publisherhash
 ```
 
-The runner prepares a private environment matching the Python running winapp, installs the generated bindings, and registers a development package. It does not change your shared Python or ordinary `.venv`. The package name comes from the manifest and publisher.
+winapp uses the project's `.venv` and its installed packages by default, running a private copy under `.winapp` with package identity. To use another environment, pass `--python .\my-env\Scripts\python.exe`.
+
+Identity requires a standard x64 or ARM64 CPython 3.11-3.14 installation (conda, Microsoft Store, embedded, debug, and free-threaded layouts are not supported).
 
 ## 6. Clean up development identity
 
@@ -122,35 +121,27 @@ The runner prepares a private environment matching the Python running winapp, in
 winapp identity clear
 ```
 
-This unregisters the development package and deletes its private environment, including manually installed packages. It preserves ordinary environments, generated bindings, project files and application data.
-
-If cleanup reports an incomplete update, nothing is cleared. For a project you trust, repeat its original identity command to recover the update, then retry cleanup. Do not run an unfamiliar project solely to clear it.
+This removes this project's development registration and private runtime, not `.venv`, its packages, or application data. If another project owns the same package name, clear it from that project or use a different identity in your manifest.
 
 ## 7. Package as MSIX
 
-Build an application directory with PyInstaller, then package that directory with winapp. Use the ordinary `.venv` from [step 4](#4-run-without-identity), not the private identity environment.
+Build an application directory with PyInstaller, then package that directory with winapp. Use the ordinary `.venv` from [step 1](#1-prepare-the-python-project), not the private identity environment.
 
 ### Build the application directory
 
-Create `requirements-dev.txt` next to `requirements.txt` to add the packaging tool:
-
-```text
--r requirements.txt
-pyinstaller>=6,<7
-```
-
-Install it and build the console application:
+Install PyInstaller into `.venv`:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r .\requirements-dev.txt
-.\.venv\Scripts\python.exe -I -B -m PyInstaller `
-  --clean --noconfirm --onedir --console --name PythonIdentity `
-  --collect-all dynwinrt `
-  --collect-all winapp_bindings `
-  .\app.py
+.\.venv\Scripts\python.exe -m pip install pyinstaller
 ```
 
-The output is `dist\PythonIdentity\PythonIdentity.exe` plus Python and its dependencies. Keep the entire directory: both `--collect-all` options include dynamically loaded modules and package data. Running the EXE directly still prints `Not packaged`.
+Build the console application:
+
+```powershell
+.\.venv\Scripts\pyinstaller.exe --noconfirm --name PythonIdentity .\app.py
+```
+
+This creates `dist\PythonIdentity\PythonIdentity.exe` along with the bundled Python runtime and dependencies. Running it directly still prints `Not packaged`.
 
 ### Add a console alias
 
@@ -192,13 +183,11 @@ Add-AppxPackage .\dist\PythonIdentity.msix
 PythonIdentity.exe
 ```
 
-The installed app prints its package family name instead of `Not packaged`. If Windows cannot find the command, open a new terminal and check the app execution alias in Windows Settings.
+The installed app prints its package family name instead of `Not packaged`, without needing a separate Python installation.
 
-Users do not need a separate Python installation. On another machine, install any Windows App Runtime framework dependency declared in the manifest before installing the MSIX.
-
-To install a rebuilt package, increase `Version` in `Package.appxmanifest` first. Uninstall the app through Windows Settings when finished; `winapp identity clear` only removes the development identity. If the certificate was trusted only for this test, remove it from **Certificates (Local Computer) > Trusted People**.
+To reinstall after code changes, increment `Version` in `Package.appxmanifest` first. Uninstall the app through Windows Settings when finished.
 
 ## Next steps
 
-- [Python WinUI sample](../../samples/python-winui): counter launched with ordinary Python.
+- [Python identity sample](../../samples/python-identity): runnable sample project for this guide.
 - [CLI reference](../usage.md): manifests, certificates, signing and packaging.

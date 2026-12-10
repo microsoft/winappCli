@@ -6,7 +6,7 @@ dependencies = []
 
 [tool.winapp.python-bindings]
 package = "winapp_bindings"
-codegen-version = "0.1.0rc24"
+codegen-version = "0.1.0rc25"
 additional-winmds = [
     { namespace = "Windows.ApplicationModel", classes = ["Package"] },
 ]

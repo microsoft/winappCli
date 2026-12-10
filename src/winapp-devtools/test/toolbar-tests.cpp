@@ -10,6 +10,9 @@
 #include <utility>
 #include "DevToolsTestCheck.h"
 
+#include <regex>
+#include <set>
+
 static std::string ReadText(const std::filesystem::path& path)
 {
     std::ifstream input(path, std::ios::binary);
@@ -109,8 +112,8 @@ static void TestToolbarContract()
         "the toolbar badge measures its text while the inspector retains the native InfoBadge");
     Check(windowShell.find("<NavigationView x:Name=\"InspectorNav\"") != std::string::npos &&
           window.find("DevToolsXC::TreeView") != std::string::npos &&
-          xaml.find("<ToggleSplitButton x:Name=\"DevToolsProtoComments\"") != std::string::npos &&
-          xaml.find("<MenuFlyout x:Name=\"DevToolsMoreMenu\"") != std::string::npos,
+          xaml.find("<ToggleSplitButton x:Name=\"DevToolsToolbarComments\"") != std::string::npos &&
+          xaml.find("<MenuFlyout x:Name=\"DevToolsMenu\"") != std::string::npos,
         "scaling keeps native navigation, tree, split button and toolbar menus");
     Check(tag(windowShell, "DetailsHeader").find("MinHeight=\"52\"") != std::string::npos &&
           tag(windowShell, "DetailsHeader").find("Grid.Row=\"0\"") != std::string::npos &&
@@ -200,20 +203,20 @@ static void TestToolbarContract()
             "read-only expansion provides each production provenance target");
 
     for (const std::string& id : {
-            "DevToolsProtoPick", "DevToolsProtoComments", "DevToolsProtoInspect",
-            "DevToolsProtoLayout", "DevToolsProtoTheme", "DevToolsProtoPin" }) {
+            "DevToolsToolbarPick", "DevToolsToolbarComments", "DevToolsToolbarOpenWindow",
+            "DevToolsToolbarLayout", "DevToolsToolbarTheme", "DevToolsMenuKeepToolbarOpen" }) {
         Check(CountOf(xaml, "x:Name=\"" + id + "\"") == 1,
                      (id + " has exactly one namescope entry").c_str());
     }
-    Check(CountOf(xaml, "AutomationProperties.AutomationId=\"DevToolsProtoTheme\"") == 1,
+    Check(CountOf(xaml, "AutomationProperties.AutomationId=\"DevToolsToolbarTheme\"") == 1,
                  "Theme has exactly one stable AutomationId");
-    Check(xaml.find("<ToggleButton x:Name=\"DevToolsProtoLayout\"") != std::string::npos &&
+    Check(xaml.find("<ToggleButton x:Name=\"DevToolsToolbarLayout\"") != std::string::npos &&
                      xaml.find("ToolTip=\"Show layout adorners") == std::string::npos,
                  "Layout adorners is a toggle for UI Automation, with a tooltip that holds in both states");
     Check(xaml.find("ToolTip=\"Layout adorners: margin, padding and alignment of the element you hover or select\"") != std::string::npos,
                  "the Layout adorners tooltip says they show for the hovered or selected element, not the whole app");
-    Check(xaml.find("<ToggleButton x:Name=\"DevToolsProtoPick\"") != std::string::npos &&
-                     overlay.find("ProtoSetToggle(L\"DevToolsProtoPick\", L\"DevToolsPickOn\", L\"DevToolsPickOff\", on);") != std::string::npos,
+    Check(xaml.find("<ToggleButton x:Name=\"DevToolsToolbarPick\"") != std::string::npos &&
+                     overlay.find("ProtoSetToggle(L\"DevToolsToolbarPick\", L\"DevToolsPickOn\", L\"DevToolsPickOff\", on);") != std::string::npos,
                  "Select element is a toggle whose state UI Automation reads, like Comment mode");
     const auto themeStart = xaml.find("<ResourceDictionary.ThemeDictionaries>");
     const auto themeEnd = xaml.find("</ResourceDictionary.ThemeDictionaries>", themeStart);
@@ -248,43 +251,43 @@ static void TestToolbarContract()
     }
     Check(CountOf(xaml, "HighContrastAdjustment=\"None\"") == 2,
         "only the two custom system-aware selected mode surfaces opt out of automatic contrast adjustment");
-    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsProtoPin\"") != std::string::npos &&
+    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsMenuKeepToolbarOpen\"") != std::string::npos &&
                      xaml.find("x:Name=\"DevToolsPinOn\"") == std::string::npos &&
                      xaml.find("DevToolsProtoPinDot") == std::string::npos &&
-                     overlay.find("ProtoSetToggle(L\"DevToolsProtoPin\", L\"\", L\"\", on);") != std::string::npos,
+                     overlay.find("ProtoSetToggle(L\"DevToolsMenuKeepToolbarOpen\", L\"\", L\"\", on);") != std::string::npos,
                  "Keep toolbar open uses the standard menu check state without a duplicated check visual");
     Check(xaml.find("ToolTipService.ToolTip=\"Switch app theme\"") != std::string::npos,
                  "Theme tooltip is short enough not to clip at the window edge");
     Check(xaml.find("AutomationProperties.Name=\"Switch app theme\"") != std::string::npos,
                  "Theme's accessible name matches its tooltip");
-    const size_t themeButtonAt = xaml.find("<Button x:Name=\"DevToolsProtoTheme\"");
+    const size_t themeButtonAt = xaml.find("<Button x:Name=\"DevToolsToolbarTheme\"");
     const size_t themeButtonEnd = xaml.find("</Button>", themeButtonAt);
     const std::string themeButton = themeButtonAt != std::string::npos && themeButtonEnd != std::string::npos
         ? xaml.substr(themeButtonAt, themeButtonEnd - themeButtonAt) : std::string();
     Check(themeButton.find("<PathIcon") != std::string::npos &&
                      themeButton.find("Data=\"F1 M8 2.4C11.0928 2.4 13.6 4.9072 13.6 8C13.6 11.0928 11.0928 13.6 8 13.6V2.4Z") != std::string::npos,
                  "Theme uses the half-filled circle Dark Theme icon");
-    const size_t inspectPos = xaml.find("x:Name=\"DevToolsProtoInspect\"");
-    const size_t morePos = xaml.find("x:Name=\"DevToolsProtoMore\"");
-    const size_t moreMenu = xaml.find("x:Name=\"DevToolsMoreMenu\"");
+    const size_t inspectPos = xaml.find("x:Name=\"DevToolsToolbarOpenWindow\"");
+    const size_t morePos = xaml.find("x:Name=\"DevToolsToolbarMore\"");
+    const size_t moreMenu = xaml.find("x:Name=\"DevToolsMenu\"");
     Check(inspectPos < morePos &&
-                     CountOf(xaml.substr(inspectPos, morePos - inspectPos), "x:Name=\"DevToolsProto") == 1 &&
-                     moreMenu < xaml.find("x:Name=\"DevToolsProtoPin\"") &&
-                     moreMenu < xaml.find("x:Name=\"DevToolsHideToolbar\"") &&
-                     moreMenu < xaml.find("x:Name=\"DevToolsStartEnabled\""),
+                     CountOf(xaml.substr(inspectPos, morePos - inspectPos), "x:Name=\"DevToolsToolbar") == 1 &&
+                     moreMenu < xaml.find("x:Name=\"DevToolsMenuKeepToolbarOpen\"") &&
+                     moreMenu < xaml.find("x:Name=\"DevToolsMenuHideToolbar\"") &&
+                     moreMenu < xaml.find("x:Name=\"DevToolsMenuStartByDefault\""),
                  "the bar ends with Open DevTools and More, whose menu holds Hide, Keep open and the start mode");
     // ToggleMenuFlyoutItem exposes the check state through UIA TogglePattern.
-    for (const char* id : { "DevToolsStartEnabled", "DevToolsStartShown" })
+    for (const char* id : { "DevToolsMenuStartByDefault", "DevToolsMenuShowToolbar" })
         Check(xaml.find(std::string("<ToggleMenuFlyoutItem x:Name=\"") + id + "\"") != std::string::npos,
                      (std::string(id) + " is a toggle item").c_str());
     Check(xaml.find("<MenuFlyoutItem Text=\"LAUNCH PREFERENCES\" IsEnabled=\"False\" FontSize=\"12\"") != std::string::npos &&
                      xaml.find("Text=\"Start DevTools by default\"") != std::string::npos &&
                      overlay.find("SetStartModeUi(DefaultMode());") != std::string::npos &&
-                     overlay.find("ProtoSetToggle(L\"DevToolsStartEnabled\", L\"\", L\"\", mode != \"off\");") != std::string::npos &&
-                     overlay.find("ProtoSetPartVisible(L\"DevToolsStartShown\", mode != \"off\");") != std::string::npos,
+                     overlay.find("ProtoSetToggle(L\"DevToolsMenuStartByDefault\", L\"\", L\"\", mode != \"off\");") != std::string::npos &&
+                     overlay.find("ProtoSetPartVisible(L\"DevToolsMenuShowToolbar\", mode != \"off\");") != std::string::npos,
                  "the start-mode header is not a focus stop; opening re-checks the saved mode and hides Show toolbar while off");
     // A run that starts with DevTools off never syncs Show toolbar, so turning DevTools back on must read it as on.
-    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsStartShown\" Text=\"Show toolbar\" IsChecked=\"True\"") != std::string::npos,
+    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsMenuShowToolbar\" Text=\"Show toolbar\" IsChecked=\"True\"") != std::string::npos,
                  "Show toolbar starts checked, so turning DevTools back on saves on rather than headless");
     Check(xaml.find("DevToolsStartOffHint") == std::string::npos && overlay.find("g_reopenMoreMenu") == std::string::npos,
                  "turning DevTools off shows no extra hint row and does not reopen the menu");
@@ -297,7 +300,7 @@ static void TestToolbarContract()
                          overlay.find("e.Cancel(true);") != std::string::npos,
                      "flipping a launch preference keeps the menu open and updates it in place");
     }
-    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsToggleMarkers\"") != std::string::npos &&
+    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsCommentsMenuShowMarkers\"") != std::string::npos &&
                      xaml.find("AutomationProperties.Name=\"Show comment markers\"") != std::string::npos &&
                      overlay.find("DevToolsToggleMarkersText") == std::string::npos,
                  "Show comment markers is a checked toggle whose label never flips");
@@ -545,15 +548,14 @@ static void TestToolbarContract()
                      windowShell.find("<NavigationViewItem x:Name=\"CommentsTabBtn\"") != std::string::npos &&
                      windowShell.find("<InfoBadge x:Name=\"CommentsBadge\"") > windowShell.find("<NavigationViewItem x:Name=\"CommentsTabBtn\""),
                  "native NavigationView items report the showing view through SelectionItemPattern, and Comments carries the open count");
-    // Computed | Set sits beside the property filter, inside the fragment a view change rebuilds. The rebuild
-    // runs after the selection event, then gives keyboard focus back to the new selector if the old one had it.
+    // Computed | Set sits beside the property filter. A view change refreshes the pane in place, so the selector,
+    // and its keyboard focus, stay.
     Check(windowShell.find("PropViewSelector") == std::string::npos &&
                      window.find("<SelectorBar x:Name=\\\"PropViewSelector\\\"") != std::string::npos &&
-                     window.find("if (!queue || !queue.TryEnqueue(rebuild)) rebuild();") != std::string::npos &&
-                     window.find("*token = bar.Loaded(") != std::string::npos &&
-                     window.find("if (const auto item = loaded.SelectedItem())") != std::string::npos &&
-                     window.find("if (!item.Focus(DevToolsX::FocusState::Keyboard))") != std::string::npos,
-                 "the property view selector keeps keyboard focus across the rebuild it causes");
+                     window.find("g_propView = view;") != std::string::npos &&
+                     window.find("ShowPropsForNode(g_selWire, g_selLabel, g_selBreadcrumb, /*force*/ true);") != std::string::npos &&
+                     window.find("bar.Loaded(") == std::string::npos,
+                 "the property view selector stays in place, with its focus, when the view changes");
     Check(windowShell.find("<ToggleButton x:Name=\"PickBtn\"") != std::string::npos &&
                      windowShell.find("<ToggleButton x:Name=\"FocusBtn\"") != std::string::npos,
                  "inspector pick and focus modes expose TogglePattern through standard ToggleButtons");
@@ -634,8 +636,8 @@ static void TestToolbarContract()
                      window.find("AutomationProperties.Name=\\\"Copy path for: \" + subject") != std::string::npos,
                  "every always-on action names the comment it acts on, so N rows are not N identical names");
     // Always-VISIBLE is not always-PRESENT (part 3): the SET of actions is still the association answer.
-    Check(window.find("if (g_xamlHandlerPresent) {") != std::string::npos,
-                 "which actions exist still depends on whether anything opens .xaml");
+    Check(window.find("if (csharp ? g_csHandlerPresent : g_xamlHandlerPresent) {") != std::string::npos,
+                 "which actions exist still depends on whether anything opens the file's type (.xaml, or .cs for a C# comment)");
     // One writer updates total-versus-placed text without reparsing the list.
     Check(window.find("return DevToolsCommentText::OffscreenNote(offscreen);") != std::string::npos &&
                      window.find("static std::wstring CommentsOffscreenNote(size_t offscreen)") != std::string::npos,
@@ -701,22 +703,37 @@ static void TestToolbarContract()
                  "the inspector's Comment action saves through the in-app comment writer");
     Check(overlay.find("static EventSink g_protoSink[25];") != std::string::npos,
                  "toolbar owns independent pointer, click, resize and focus sinks");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoPick\", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarHighlightUpdates\", g_protoSink[10], &ThenReturnFocus<&OnHighlightUpdatesClick>);") != std::string::npos &&
+                     xaml.find("x:Name=\"DevToolsToolbarHighlightUpdates\" Visibility=\"Collapsed\"") != std::string::npos &&
+                     xaml.find("x:Name=\"DevToolsChipErrors\" Visibility=\"Collapsed\"") != std::string::npos &&
+                     xaml.find("x:Name=\"DevToolsBarErrors\" Visibility=\"Collapsed\"") != std::string::npos,
+                 "Highlight updates and the Reactor error badge start hidden and are wired by name");
+    // Binding a sink replaces its callback, so two controls on one sink both run the last handler bound: the pill
+    // once ran Highlight updates instead of opening the bar.
+    {
+        const std::regex wired(R"(wire(?:NamedClick|UiEvent)\([^;]*?g_protoSink\[(\d+)\])");
+        std::set<std::string> slots;
+        bool unique = true;
+        for (std::sregex_iterator it(overlay.begin(), overlay.end(), wired), end; it != end; ++it)
+            unique = slots.insert((*it)[1].str()).second && unique;
+        Check(unique && slots.size() >= 15, "each toolbar control has its own event sink");
+    }
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarPick\", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);") != std::string::npos,
                  "Pick is wired by namescope identity, and gives focus back to the app after a command run through UI Automation");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoComments\", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);") != std::string::npos &&
-                     overlay.find("WireToolbarMenu(L\"DevToolsCommentsMenu\", L\"DevToolsProtoComments\");") != std::string::npos &&
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarComments\", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);") != std::string::npos &&
+                     overlay.find("WireToolbarMenu(L\"DevToolsCommentsMenu\", L\"DevToolsToolbarComments\");") != std::string::npos &&
                      overlay.find("split.IsCheckedChanged(") != std::string::npos &&
                      overlay.find("if (g_syncingCommentToggle) return;") != std::string::npos,
                  "the split primary action changes comment mode without a loop when domain state synchronizes it");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoInspect\", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarOpenWindow\", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);") != std::string::npos,
                  "Inspect is wired by namescope identity");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoLayout\", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarLayout\", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);") != std::string::npos,
                  "Layout is wired by namescope identity");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoTheme\", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarTheme\", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);") != std::string::npos,
                  "Theme is wired by namescope identity");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoPin\", g_protoSink[7], &OnPinClick);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsMenuKeepToolbarOpen\", g_protoSink[7], &OnPinClick);") != std::string::npos,
                  "Pin is wired by namescope identity");
-    Check(xaml.find("<ToggleSplitButton x:Name=\"DevToolsProtoComments\"") != std::string::npos &&
+    Check(xaml.find("<ToggleSplitButton x:Name=\"DevToolsToolbarComments\"") != std::string::npos &&
                      xaml.find("<ToggleSplitButton.Flyout>") != std::string::npos &&
                      CountOf(xaml, "<MenuFlyout x:Name=") == 2 &&
                      xaml.find("DevToolsProtoCommentsMenu") == std::string::npos &&

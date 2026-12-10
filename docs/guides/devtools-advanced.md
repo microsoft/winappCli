@@ -15,8 +15,9 @@ winapp devtools comments list --status open --json
 Complete the [Windows Sandbox prerequisites](../sandbox-execution.md#before-you-start)
 first. The project builds on your machine; the app, toolbar and inspector run in
 Sandbox. DevTools is off by default there, so pass `--devtools on` (or `headless`). It
-needs a project with XAML sources; build-output folders and .NET file-based apps aren't
-supported. Host and guest need matching winapp and DevTools engines.
+needs a project with XAML sources or a [Reactor](devtools-reactor.md) project;
+build-output folders and .NET file-based apps aren't supported. Host and guest need
+matching winapp and DevTools engines.
 
 Use `--on sandbox --app <pid>` with a PID from `winapp devtools list --on sandbox`, or
 the returned `appSelector`. Discovery doesn't start or repair Sandbox: after it is
@@ -30,6 +31,10 @@ Sandbox, so read them on the host without `--on sandbox`:
 ```powershell
 winapp devtools comments list --source-root C:\src\MyApp
 ```
+
+A Reactor project can launch with or without XAML files; its `.cs` files (outside
+`bin`, `obj` and hidden folders) are copied with its XAML, so comments in the guest
+anchor to C# call sites.
 
 To attach to an app already running in the guest, use `winapp devtools list --on
 sandbox --include-available`, then `winapp devtools attach --on sandbox --app <pid>`.
@@ -55,10 +60,27 @@ saved until you pass `--source-root <project folder>` (the folder with its proje
 They then go to the same [comment store](#comment-storage-and-advanced-authoring) as with
 `winapp run`, so both show the same comments and markers.
 
-Late attachment can't add the .NET startup hook or source information recorded at
-launch, so binding operations and source locations need an app started by `winapp run`.
-Binding diagnosis needs .NET: in Native AOT (`winapp run . --aot`) and C++ apps it
-reports `unavailable`. Connections are local-only.
+For a .NET 8 or later app, `attach` also loads the managed agent, so binding
+diagnosis and the Reactor component tree, state and handlers work as they do after
+`winapp run`. `attach` prints `Managed agent: loaded` (`"managedAgent": "loaded"`
+with `--json`). It loads the agent only into an app that runs as you at your
+integrity level, so it skips an elevated app. When the agent can't load, `attach`
+still succeeds and says why:
+
+| Message says | What to do |
+|---|---|
+| `turns off .NET startup hooks` | Run a Debug build, or set `<StartupHookSupport>true</StartupHookSupport>`. Trimmed builds turn them off. |
+| `no .NET diagnostics port` | The app sets `DOTNET_EnableDiagnostics=0`. Relaunch it with `winapp run`. |
+| `needs .NET 8 or later` | Relaunch the app with `winapp run`. |
+| `same user and integrity level` | Attach from a terminal that runs as the app's user, at the app's elevation. |
+
+Native AOT and C++ apps have no .NET runtime to load the agent into: `attach` reports
+`"managedAgent": "none"`, binding diagnosis reports `unavailable`, and native tree and
+property inspection still work. A Reactor app launched by `winapp run` still shows its
+components, call sites and C# names without the agent; see
+[Native AOT, trimmed and attached apps](devtools-reactor.md#native-aot-trimmed-and-attached-apps).
+Late attachment can't recover what is recorded only at launch: XAML source locations
+and Reactor C# call sites. Connections are local-only.
 
 ### Visual UI prerequisites
 
@@ -94,6 +116,11 @@ to the current live tree: inspect again after the app replaces an element or res
 predicate. `search` matches text from realized elements, not bindings; when nothing in
 your XAML matches, it searches the whole tree (for example, items created from data)
 and says so. A search with no match exits nonzero.
+
+`--with 'Background==#123456'` compares a brush's solid color, not its appearance on
+screen. A `LinearGradientBrush` or `AcrylicBrush` never equals a solid color, so `==`
+excludes it and `!=` includes it without making the search incomplete. A solid
+brush whose color can't be read still counts as unknown.
 
 `get-property` and `set-property` with `--of-type`/`--with` instead of a selector need
 exactly one provable match. Zero, several, unreadable or truncated matches refuse the
@@ -135,7 +162,11 @@ winapp devtools comments add SaveButton -a 12345 --text "Make this label clearer
 - `--from-selection` comments on the element picked in the toolbar.
 - `--file`, `--name` and `--text` work without a running app; a `--name` that matches
   one element in the file anchors to it.
-- `--id <id>` replaces that comment; `delete <id>` removes it.
+- `--file App.cs --line 35` in a Reactor project anchors to the one Reactor call site on
+  that line (`--column` picks among several). In other projects a `.cs` file keeps the
+  plain file and line.
+- `--id <id>` replaces that comment; with `--from-selection` or `--from-element` and no
+  `--text`, it re-anchors the comment and keeps its text. `delete <id>` removes it.
 - `--source-root <dir>` picks the project; `list --project` filters a shared store;
   `list`, `get`, `update` and `delete` with `-a <pid>` use that app's project, even
   from another folder. An explicit `--source-root` takes precedence. Comment reads
@@ -176,6 +207,60 @@ relaunch for stale build output; re-add the comment if its source declaration ch
 This also applies to the host comments shown in Sandbox. Refreshing never changes a
 saved comment's identity.
 
+## Element references
+
+`get-property` (without a property name) and the DevTools window's **References**
+section list the elements this element points at, and the ones that point at it,
+through `AutomationProperties.LabeledBy`, `DescribedBy`, `FlowsTo`, `FlowsFrom` and
+`XYFocusUp`/`Down`/`Left`/`Right`, whether XAML or Reactor's `.LabeledBy()` and
+`.XYFocusRight()` set them:
+
+```text
+  References:
+    XYFocusRight → Button Clear all  ↺ cycle
+    Button Clear all → this (XYFocusRight)  ↺ cycle
+```
+
+`↺ cycle` means following the same property comes back to this element. `--json`
+returns the edges as `references`, with each target's handle.
+
+A target that exists but isn't in the live tree, such as a label on an unselected tab
+or in a closed popup, reads `LabeledBy → TextBlock (not shown)`; in `--json` the edge
+has `pending: true` and no handle.
+
+In a Reactor app, a reference can also name an element that hasn't been created yet, such
+as a button on a tab that isn't open. The line names the element Reactor expects and
+says it isn't shown (`XYFocusRight → Button (not shown)`), the same way.
+
+## Look up and change resources
+
+```powershell
+winapp devtools get-resource AccentFillColorDefaultBrush
+winapp devtools set-resource AccentFillColorDefaultBrush "#FFC42B1C" --scope app
+```
+
+`get-resource <key> [selector]` shows where a resource key resolves for an element
+(the window's content when you pass no selector) and its value for that element's
+theme: the element's resources, its ancestors', then the application's.
+`set-resource <key> <value> [selector]` changes it live. With `--scope app` (the
+default without a selector) it replaces the key where the application defines it,
+for the current theme; with `--scope element` (the default with a selector) it adds
+or replaces the key in that element's own resources. Brushes and colors take
+`#RRGGBB` or `#AARRGGBB`; other values are parsed to the key's current type.
+
+`{ThemeResource}` references and Reactor `ThemeRef`s pick up the new value;
+`{StaticResource}` references keep the value they loaded. The change is in memory
+only; restart the app to undo it. Both commands work in XAML and Reactor apps that run on
+.NET with the managed DevTools agent loaded (`winapp run --devtools on` or
+`winapp devtools attach`), not in Native AOT or C++ apps.
+
+`set-resource` reads the value back after the app has re-rendered. If the app's own
+code sets the key again on every render (a Reactor `.Set(b => b.Resources[...] = ...)`),
+the command fails with `resource-reverted` and shows the value that is live now and,
+when known, the C# line that creates the element; change the key in that code instead.
+A new `--scope app` key in an app whose `Application.Resources` is a
+`XamlControlsResources` (as in Reactor apps) goes into a dictionary merged into it.
+
 ## JSON output
 
 `winapp run --json`'s `devTools` fields are listed under [devtools](../usage.md#devtools) in the
@@ -208,6 +293,35 @@ as `handle=123`. The protocol is experimental (`protocolVersion` `"0"`); methods
 change. `Overlay.getState` reports where the toolbar is hosted: `uiLayer` (above the app)
 or `popup`, a fallback that sits under the app's open dialogs.
 
+A client that keeps its connection open can subscribe instead of polling.
+`Comment.enable` sends `Comment.changed` when the app's comments change, from any client,
+the CLI or the toolbar, for example `{"reason":"added","id":"c1","total":3}`.
+`Surface.enable` sends `Surface.changed` when an app window opens or closes, or the
+active surface changes, for example
+`{"reason":"added","surfaceCount":2,"activeSurface":"MainWindow"}`. `reason` is left
+out when several things changed at once; read `Comment.list` or `Surface.list` for the
+full state. `Focus.changed` names the focused element's `type` and `name` (its x:Name)
+with its `handle`. `Surface.setActive` fails with `surface-unsupported` for a window
+whose content has no layout panel; list its elements with `VisualTree.enumerate` and
+the `rootHandle` from `Surface.list`. When `.winapp/ui-comments.json` can't be read,
+`Comment.list` fails with `comment-store-corrupt` and the same message
+`winapp devtools comments list` shows; once the file is fixed or deleted, the next
+`Comment.list` lists the comments again.
+`Selection.arm` brings the app's window to the front, so the next click lands in the app.
+Writing a property's XAML value back with `HotReload.setProperty` makes `Property.get`
+report it as XAML (`Local`) again instead of a DevTools edit.
+
+In a Reactor app, `Reactor.enable` subscribes the connection to `Reactor.changed`
+events: state changes, unmounts, render and swallowed errors, warnings, hot reload
+and windows opening or closing, each with a `kind` and `level`. Pass `renders:=true`
+to also receive each batch of component renders with the elements' handles; this is
+off by default because it is the costly one. `Reactor.logs` returns the warnings and
+errors kept since launch (`since:=<seq>` for newer ones, `level=error|warning|info`).
+
+```powershell
+winapp devtools call Reactor.logs level=error -a 12345
+```
+
 ### Read a binding path natively
 
 ```powershell
@@ -231,6 +345,74 @@ source; restore re-reads the source and is not an undo. The inspector offers **R
 binding** on a property you edited. `Binding.clearValue` (managed) and
 `HotReload.clearProperty` (native) clear a local value.
 
+### Assign a resource or a binding
+
+These do what the inspector's resource and binding editors do. Each takes `handle` or
+`name`, like `HotReload.setProperty`:
+
+```powershell
+winapp devtools call Resource.assign handle=123 prop=Foreground key=AccentBrush theme:=true -a 12345
+winapp devtools call Binding.install handle=123 prop=Text path=Vm.Title mode=TwoWay -a 12345
+winapp devtools call Binding.writeSource handle=123 prop=Text value="Draft" -a 12345
+```
+
+- `Resource.list handle=123 prop=Foreground` lists the keys whose values fit the property:
+  the ones in scope from the element up to the application, then keys its XAML uses, then
+  the WinUI theme brushes. `partial: true` means some dictionaries couldn't be read or the
+  list hit its size limit.
+- `Resource.assign` sets a `{StaticResource}` key, or a `{ThemeResource}` key with
+  `theme:=true`. An unknown key fails with `resource-not-found` and puts back the previous
+  value; `error.data.restored` says whether that worked. Over a binding DevTools can't save
+  (for example in a C++ app, which has no managed agent), it only tries keys it finds in the
+  resource dictionaries in scope. Any other key fails with `resource-unconfirmed` and
+  changes nothing; clear the property first to assign it anyway. Over a TwoWay `{x:Bind}`,
+  the new value can reach the app's data, which undo doesn't put back; `warning` says so.
+- `Binding.walk handle=123 prop=Text path=Vm.Title` checks a path before you install it. It
+  takes `handle` only, not `name`. `resolves` says whether the path resolves against the
+  DataContext, and `verdict` says why not. A path whose last property exists but is null
+  resolves. A path through a password fails with `refused-secret`, as `Binding.install` does.
+- `Binding.install` replaces the property's binding with a new `{Binding}` on the
+  DataContext. Use it to switch an `{x:Bind}` property to `{Binding}`; the app's compiled
+  bindings can still overwrite the property when they next update. Converter, source and
+  other options are not kept; `warning` lists them. It takes property paths only, such as
+  `Account.Name`; an indexed path like `Items[0]` fails with `bad-path`. A path that reads
+  a password, or whose value prints one (such as a record with a `Password` member, a list
+  of such records, or a dictionary with a `Password` key), fails with `refused-secret`.
+  DevTools puts the previous value back when it can; the message says if it couldn't, or
+  if it had to refresh the page's compiled bindings to do it.
+- `Binding.writeSource` writes through a TwoWay `{Binding}` to its source and keeps the
+  binding. It needs the managed agent, which `winapp run --devtools on` and
+  `winapp devtools attach` load into a .NET app. It has no `undo`: by the time you undo,
+  the binding may point at another record. To put the value back, call it again with
+  `sourceBefore`. That field is missing when the old value has no text form (for example
+  null) or is very long.
+
+When `Binding.install` or `Binding.writeSource` can't make the change, or `Resource.assign`
+can't remove a binding before assigning a key, it fails with `binding-unavailable` and the
+error message says why. `Binding.install` also fails this way, and puts the previous value
+back, when the app's DevTools agent doesn't answer its password check (for example while
+the app is busy); try again.
+
+`Resource.assign` and `Binding.install` return `before`, `after` and `undo`: the calls to
+run, in order, to put back what the edit replaced. For example, undoing `Binding.install`
+over the text `Hello` first clears the new binding, so the old text isn't written into the
+app's data:
+
+```json
+"undo": [
+  {"method": "HotReload.clearProperty", "params": {"handle": "123", "prop": "Text"}},
+  {"method": "HotReload.setProperty", "params": {"handle": "123", "prop": "Text", "type": "String", "value": "Hello"}}
+]
+```
+
+In a .NET app with the managed agent, replacing an app binding or `{x:Bind}` saves it
+first, so `undo` ends with `Binding.restore`, which puts that saved binding back. A later
+`Binding.capture` doesn't replace it. For `{x:Bind}` it passes `confirmOwnerRebind`, which
+refreshes every
+compiled binding on the owner. When nothing can be put back exactly (no managed agent, or a
+brush with partial opacity), `undo` is empty and `undoReason` says why. Changes apply to the
+running app only; your .xaml is unchanged.
+
 ## Troubleshooting
 
 The common cases are in [When something fails](devtools.md#when-something-fails).
@@ -249,7 +431,7 @@ The common cases are in [When something fails](devtools.md#when-something-fails)
 ### An app whose alias starts a launcher
 
 When the app's execution alias starts a different exe (a launcher) than its main
-executable, `winapp run --devtools` can't start the app. Start it through its own alias
+executable, `winapp run --devtools on` can't start the app. Start it through its own alias
 with source info turned on, then attach:
 
 ```powershell

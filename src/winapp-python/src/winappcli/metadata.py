@@ -62,11 +62,11 @@ def packages_hash(project: Path) -> str:
             if isinstance(item, dict) else {}
         )
         if (not isinstance(item, dict) or len(fields) != len(item)
-                or set(fields) != {"name", "version"} or any(
+                or not {"name", "version"}.issubset(fields) or any(
                     not isinstance(fields[key], str) or not fields[key].strip()
                     for key in ("name", "version")
                 )):
-            raise WinappError(f"Each package in {source} must have only string name and version fields.")
+            raise WinappError(f"Each package in {source} must have string name and version fields.")
         name = fields["name"].lower()
         if name in names:
             raise WinappError(f"Duplicate package name in {source}: {fields['name']}")
@@ -75,7 +75,7 @@ def packages_hash(project: Path) -> str:
     return hashlib.sha256("\n".join(sorted(lines)).encode("utf-8")).hexdigest()
 
 
-def load_inventory(project: Path) -> WinmdInventory:
+def load_inventory(project: Path, config_directory: Path | None = None) -> WinmdInventory:
     source = local_path(project / ".winapp" / "winmds.lock.json", boundary=project)
     if not source.is_file():
         raise WinappError(f"Missing {source}. {RESTORE_HINT}")
@@ -85,13 +85,13 @@ def load_inventory(project: Path) -> WinmdInventory:
         raise WinappError(f"Invalid metadata inventory {source}: {error}. {RESTORE_HINT}") from error
     if not isinstance(inventory, dict) or inventory.get("schema") != 3:
         raise WinappError(f"Unsupported metadata inventory schema in {source}. {RESTORE_HINT}")
-    if inventory.get("yaml_packages_hash") != packages_hash(project):
+    if inventory.get("yaml_packages_hash") != packages_hash(config_directory or project):
         raise WinappError(f"winapp.yaml has changed or its inventory hash is missing. {RESTORE_HINT}")
 
     cache_name = inventory.get("nuget_cache_dir")
     if not isinstance(cache_name, str) or not Path(cache_name).is_absolute():
         raise WinappError(f"The inventory has no absolute NuGet cache directory. {RESTORE_HINT}")
-    cache = local_path(Path(cache_name))
+    cache = local_path(Path(cache_name), allow_root_link=True)
     if cache == cache.parent or not cache.is_dir():
         raise WinappError(f"The inventory has an invalid NuGet cache directory. {RESTORE_HINT}")
     packages = inventory.get("packages")
@@ -112,7 +112,7 @@ def load_inventory(project: Path) -> WinmdInventory:
             not isinstance(entry, str) or not Path(entry).is_absolute() for entry in entries
         ):
             raise WinappError(f"Invalid metadata paths in {source}. {RESTORE_HINT}")
-        resolved = tuple(winmd_path(Path(entry), boundary=cache) for entry in entries)
+        resolved = tuple(winmd_path(Path(entry), boundary=cache, allow_root_link=True) for entry in entries)
         paths.extend(resolved)
         entries_by_package.append(WinmdPackage(package["name"], package["version"], resolved))
         if entries and package["name"].lower() in {
@@ -133,8 +133,7 @@ def read_inventory(project: Path) -> tuple[Path, ...]:
     return load_inventory(project).winmds
 
 
-def select_metadata(config: BindingsConfig) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
-    inventory = load_inventory(config.project)
+def select_metadata(config: BindingsConfig, inventory: WinmdInventory) -> tuple[tuple[Path, ...], tuple[Path, ...]]:
     emit: list[Path] = [entry.path for entry in config.additional_winmds
                         if entry.path is not None and not entry.classes]
     refs: list[Path] = [

@@ -28,6 +28,7 @@ static HRESULT ObserveBindingAgile(AgileReferenceOptions, REFIID, IUnknown*, IAg
 #undef DevToolsGetTextBoxHeader
 #undef DevToolsGetPlaceholderText
 #include <condition_variable>
+#include <future>
 #include <iomanip>
 #include <sstream>
 
@@ -148,10 +149,12 @@ static HRESULT ObserveMutation(InstanceHandle handle, const std::wstring& proper
     return S_OK;
 }
 
-static std::wstring PushCommentSnapshot(long long generation, const std::wstring& commentId, int resolved = 0)
+static std::wstring PushCommentSnapshot(long long generation, const std::wstring& commentId, int resolved = 0,
+                                        const std::wstring& store = L"")
 {
     const auto request = DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Internal.setComments\","
         L"\"params\":{\"generation\":" + std::to_wstring(generation) + L",\"resolved\":" + std::to_wstring(resolved) +
+        (store.empty() ? std::wstring() : L",\"store\":\"" + DevToolsJsonEscape(store) + L"\"") +
         L",\"comments\":[{\"id\":\"" + commentId + L"\",\"text\":\"t\"}]}}");
     std::wstring reply;
     std::thread caller([&] { reply = HandleRpc(nullptr, request); });
@@ -425,6 +428,101 @@ static void CheckSecretRedaction(const std::function<void(bool,const char*)>& ch
     g_diag=nullptr;g_vts3=nullptr;
 }
 
+// A Reactor hook follows the XAML rule by its name: only a name ending in "Password" is a secret, shown redacted and
+// never written.
+static void CheckReactorSecretHooks(const std::function<void(bool,const char*)>& check)
+{
+    DevToolsJson component;
+    check(DevToolsJsonParse(LR"({"state":"ok","hooks":[
+        {"index":0,"kind":"state","value":"\"hunter2\"","canSet":true,"editable":true},
+        {"index":1,"kind":"state","value":"\"abc123\"","canSet":true,"editable":true}]})", component),
+        "a Reactor.component answer parses");
+    auto& hooks = component.obj[L"hooks"].arr;
+    TapReactorApplyHookName(hooks[0], L"password", 12);
+    TapReactorApplyHookName(hooks[1], L"ApiToken", 13);
+    check(hooks[0].GetString(L"value") == kDevToolsRedacted && hooks[0].GetBool(L"redacted", false) &&
+        !hooks[0].GetBool(L"editable", true) && hooks[0].GetString(L"name") == L"password",
+        "a hook named password is redacted and not editable");
+    check(hooks[1].GetString(L"value") == L"\"abc123\"" && !hooks[1].GetBool(L"redacted", false) &&
+        hooks[1].GetBool(L"editable", false), "a hook named ApiToken is shown, as a XAML property of that name would be");
+    const std::wstring refusal = TapReactorSecretRefusal(component, L"0");
+    check(refusal.find(L"\"state\":\"refused\"") != std::wstring::npos && refusal.find(L"\"code\":\"secret\"") != std::wstring::npos,
+        "Reactor.setState refuses the hook named password");
+    check(TapReactorSecretRefusal(component, L"1").empty() && TapReactorSecretRefusal(component, L"9").empty(),
+        "and lets any other hook through to the app");
+
+    // `var dark = UseIsDarkTheme(); var (password, setPassword) = UseState("hunter2");`: Reactor names slot 0 `dark`
+    // and cannot place `password`, so DevTools cannot tell which hook holds it.
+    std::vector<DevToolsReactorPublished::Hook> published(2);
+    published[0].name = L"dark"; published[0].indexed = true;
+    published[1].name = L"password"; published[1].indexed = false;
+    check(TapReactorSecretUnplaced(published), "a password hook Reactor could not place makes the hooks uncertain");
+    published[1].name = L"ApiToken";
+    check(!TapReactorSecretUnplaced(published), "an unplaced hook with any other name does not");
+    DevToolsJson uncertain;
+    check(DevToolsJsonParse(LR"({"state":"ok","hooks":[
+        {"index":0,"kind":"state","type":"string","value":"\"hunter2\"","canSet":true,"editable":true,"name":"dark"},
+        {"index":1,"kind":"state","type":"int","value":"3","canSet":true,"editable":true},
+        {"index":2,"kind":"ref","value":"\"x\""},
+        {"index":3,"kind":"effect"}]})", uncertain), "an uncertain Reactor.component answer parses");
+    auto& slots = uncertain.obj[L"hooks"].arr;
+    TapReactorRedactTextHooks(uncertain.obj[L"hooks"]);
+    check(slots[0].GetString(L"value") == kDevToolsRedacted && slots[0].GetBool(L"redacted", false) &&
+        !slots[0].GetBool(L"editable", true), "a text hook is hidden and not editable, whatever its name");
+    check(slots[2].GetString(L"value") == kDevToolsRedacted && slots[2].GetBool(L"redacted", false),
+        "so is a value of unknown type");
+    check(slots[1].GetString(L"value") == L"3" && !slots[1].GetBool(L"redacted", false) && slots[1].GetBool(L"editable", false),
+        "a number is still shown and editable");
+    check(!slots[3].Find(L"value") && !slots[3].GetBool(L"redacted", false), "a hook with no value is left alone");
+    check(!TapReactorSecretRefusal(uncertain, L"0").empty() && TapReactorSecretRefusal(uncertain, L"1").empty(),
+        "Reactor.setState refuses the hidden hook and lets the number through");
+
+    // `var (pwd, setPwd) = UseState("hunter2"); ... PasswordBox(pwd, setPwd)`: the hook is named pwd, but its value
+    // goes where a password goes, so it is hidden like one.
+    wchar_t temp[MAX_PATH]{};
+    GetTempPathW(MAX_PATH, temp);
+    const std::wstring source = std::wstring(temp) + L"winapp-pwd-" + std::to_wstring(GetCurrentProcessId()) + L".cs";
+    const std::string body =
+        "class Login3 : Component\r\n{\r\n    public override Element Render()\r\n    {\r\n"
+        "        var (pwd, setPwd) = UseState(\"hunter2\");\r\n        var (user, setUser) = UseState(\"bob\");\r\n"
+        "        return VStack(TextBox(user, setUser), PasswordBox(pwd, setPwd));\r\n    }\r\n}\r\n";
+    const HANDLE file = CreateFileW(source.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+        DWORD written = 0;
+        WriteFile(file, body.data(), (DWORD)body.size(), &written, nullptr);
+        CloseHandle(file);
+    }
+    std::wstring escaped;
+    for (const wchar_t c : source) { if (c == L'\\') escaped += L'\\'; escaped += c; }
+    DevToolsJson boxed;
+    check(DevToolsJsonParse(L"{\"state\":\"ok\",\"definition\":{\"fileOnDisk\":\"" + escaped + L"\",\"line\":4,\"column\":5},"
+        L"\"hooks\":[{\"index\":0,\"kind\":\"state\",\"value\":\"\\\"hunter2\\\"\",\"canSet\":true,\"editable\":true,\"name\":\"pwd\"},"
+        L"{\"index\":1,\"kind\":\"state\",\"value\":\"\\\"bob\\\"\",\"canSet\":true,\"editable\":true,\"name\":\"user\"}]}", boxed),
+        "a Reactor.component answer with a PasswordBox parses");
+    TapReactorRedactPasswordVariables(TapReactorPasswordVariables(boxed), boxed.obj[L"hooks"]);
+    const auto& box = boxed.obj[L"hooks"].arr;
+    check(box[0].GetString(L"value") == kDevToolsRedacted && box[0].GetBool(L"redacted", false) && !box[0].GetBool(L"editable", true),
+        "a hook passed to a PasswordBox is redacted and not editable, whatever its name");
+    check(box[1].GetString(L"value") == L"\"bob\"" && !box[1].GetBool(L"redacted", false), "a hook passed to a TextBox is shown");
+    check(!TapReactorSecretRefusal(boxed, L"0").empty() && TapReactorSecretRefusal(boxed, L"1").empty(),
+        "Reactor.setState refuses the PasswordBox hook");
+    // `var dark = UseIsDarkTheme(); var (pwd, setPwd) = UseState(...)`: Reactor can't place pwd, so any text hook may be it.
+    std::vector<DevToolsReactorPublished::Hook> afterDark(2);
+    afterDark[0].name = L"dark"; afterDark[0].indexed = true;
+    afterDark[1].name = L"pwd"; afterDark[1].indexed = false;
+    check(TapReactorSecretUnplaced(afterDark, TapReactorPasswordVariables(boxed)),
+        "an unplaced hook passed to a PasswordBox makes the hooks uncertain");
+    check(!TapReactorSecretUnplaced(afterDark), "an unplaced pwd the body doesn't pass to a PasswordBox does not");
+    DevToolsJson none, screen;
+    check(DevToolsJsonParse(LR"({"state":"none","reason":"no Reactor component renders this element"})", none) &&
+          DevToolsJsonParse(LR"({"state":"none","reason":"the window shows Reactor's error screen","errorScreen":true})", screen),
+          "Reactor.component none answers parse");
+    check(TapReactorNoComponentRefusal(none).find(L"\"code\":\"no-component\"") != std::wstring::npos &&
+          TapReactorNoComponentRefusal(screen).find(L"\"code\":\"reactor-error-screen\"") != std::wstring::npos,
+          "with no component, Reactor.setState refuses as the agent would, without writing");
+    DeleteFileW(source.c_str());
+}
+
 // AccessKey="" reaches the chain as a null "0" handle with an Object value type, though the property is a String.
 struct EmptyStringTreeService : TextTreeService {
     using TextTreeService::TextTreeService;
@@ -692,6 +790,7 @@ struct EffectiveDiagnostics : BindingDiagnostics
 struct EffectiveTree : TextTreeService
 {
     std::wstring name = L"FontFamily", type = L"Microsoft.UI.Xaml.Media.FontFamily";
+    std::wstring declaringType, rawValue;
     bool bound = false;
     bool nullValue = false;
     bool reportHandle = true;
@@ -708,9 +807,10 @@ struct EffectiveTree : TextTreeService
         for (unsigned i = 0; i < *pc; ++i) {
             auto& row = (*values)[i];
             SysFreeString(row.PropertyName); row.PropertyName = SysAllocString(name.c_str());
+            SysFreeString(row.DeclaringType); row.DeclaringType = SysAllocString(declaringType.c_str());
             SysFreeString(row.Type); row.Type = SysAllocString(type.c_str());
             SysFreeString(row.ValueType); row.ValueType = SysAllocString(type.c_str());
-            SysFreeString(row.Value); row.Value = SysAllocString(reportHandle ? L"902" : L"");
+            SysFreeString(row.Value); row.Value = SysAllocString(reportHandle ? L"902" : rawValue.c_str());
             row.MetadataBits = static_cast<MetadataBit>((reportHandle ? IsValueHandle : 0) |
                 (bound ? IsValueBindingExpression : 0));
         }
@@ -721,6 +821,55 @@ static void CheckEffectiveValues(const std::function<void(bool,const char*)>& ch
 {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     CheckSearchText(check);
+    {
+        InputTextBox owner;
+        EffectiveTree tree(owner);
+        tree.name = L"FontSize"; tree.type = L"Windows.Foundation.Double"; tree.reportHandle = false;
+        g_vts3 = &tree;
+        for (const auto* declaringType : {L"Microsoft.UI.Xaml.Controls.TextBlock",
+                L"Microsoft.UI.Xaml.Controls.RichTextBlock", L"Microsoft.UI.Xaml.Controls.Control",
+                L"Microsoft.UI.Xaml.Controls.ContentPresenter",
+                L"Example.CustomControl", L""}) {
+            tree.declaringType = declaringType;
+            const bool mayInherit = tree.declaringType.rfind(L"Microsoft.UI.Xaml.Controls.", 0) == 0;
+            for (const auto source : {BaseValueSourceDefault, BaseValueSourceLocal,
+                    BaseValueSourceStyle, static_cast<BaseValueSource>(5)}) {
+                tree.source = source;
+                for (const auto* value : {L"14", L"26", L"32"}) {
+                    tree.rawValue = value;
+                    std::vector<DevToolsReadProp> props;
+                    check(SUCCEEDED(ReadCuratedProps(901, &props, nullptr)) && props.size() == 1,
+                        "FontSize provenance read succeeds");
+                    if (props.size() != 1) continue;
+                    const auto& prop = props[0];
+                    const std::wstring expected = source == BaseValueSourceDefault
+                        ? (mayInherit ? L"Default or inherited" : L"Default")
+                        : source == BaseValueSourceLocal ? L"Local"
+                        : source == BaseValueSourceStyle ? L"Style" : L"Inherited";
+                    DevToolsJson json;
+                    check(DevToolsJsonParse(DevToolsRead_SerializeProps(901, props, L"noSourceInfo"), json) &&
+                        json.Find(L"props") && json.Find(L"props")->arr[0].GetString(L"origin") == expected &&
+                        json.Find(L"props")->arr[0].GetString(L"value") == value,
+                        "FontSize origin qualifies only known framework defaults, independently of the numeric value");
+                    check(prop.source == (source == BaseValueSourceDefault ? L"Default" : expected) &&
+                        prop.writeType == L"Double",
+                        "FontSize keeps its raw source and write capability");
+                    const auto card = ToCardRow(prop);
+                    check(card.source == prop.source &&
+                        card.chain.size() == 4 && card.chain[0].source == expected &&
+                        card.chain[1].source == L"Default",
+                        "inspector keeps raw source and qualifies only the winning chain entry");
+                }
+            }
+        }
+        tree.name = L"Width"; tree.declaringType = L"Microsoft.UI.Xaml.Controls.TextBlock";
+        tree.source = BaseValueSourceDefault;
+        std::vector<DevToolsReadProp> props;
+        ReadCuratedProps(901, &props, nullptr);
+        check(props.size() == 1 && !props[0].defaultMayBeInherited && props[0].source == L"Default",
+            "an unrelated default property is not labeled as possibly inherited");
+        g_vts3 = nullptr;
+    }
     {
         InputTextBox owner;
         EffectiveTree tree(owner);
@@ -1133,6 +1282,567 @@ static int GuestNegotiation(int argc, wchar_t** argv)
 
 #include "query-runtime-tests.inc"
 
+// ResolveResource answers S_OK for a missing key; the failure arrives on the resource-error callback and the lookup
+// clears the property. Models both, plus the literal write the restore uses.
+struct ResourceTreeService : TextTreeService {
+    bool local = true;
+    bool bound = false;
+    std::wstring pending;
+    std::vector<std::wstring> resolved;
+    using TextTreeService::TextTreeService;
+    HRESULT STDMETHODCALLTYPE GetPropertyValuesChain(InstanceHandle handle,unsigned int* sc,PropertyChainSource** sources,
+        unsigned int* pc,PropertyChainValue** values) override {
+        const HRESULT hr=TextTreeService::GetPropertyValuesChain(handle,sc,sources,pc,values);
+        if(SUCCEEDED(hr) && !local) (*values)[0].PropertyChainIndex=1;
+        if(SUCCEEDED(hr) && bound) (*values)[0].MetadataBits=static_cast<MetadataBit>(static_cast<long long>((*values)[0].MetadataBits)|0x10);
+        // An animation shows its own value; the element's local value (the text) sits under it, overridden.
+        if(SUCCEEDED(hr) && animated){
+            auto* v=*values;
+            (*sources)[1].Source=static_cast<BaseValueSource>(12);
+            SysFreeString(v[0].Value); v[0].Value=SysAllocString(L"Animated");
+            SysFreeString(v[0].ValueType); v[0].ValueType=SysAllocString(L"Windows.Foundation.String");
+            v[0].MetadataBits=None; v[0].PropertyChainIndex=1;
+            if(local && (bound || !text.text.empty())){
+                SysFreeString(v[1].Value); v[1].Value=SysAllocString(bound ? L"{Binding}" : text.text.c_str());
+                SysFreeString(v[1].ValueType); v[1].ValueType=SysAllocString(L"Windows.Foundation.String");
+                v[1].Index=0; v[1].Overridden=true; v[1].PropertyChainIndex=0;
+                v[1].MetadataBits=bound ? static_cast<MetadataBit>(0x10) : None;
+            }
+        }
+        return hr;
+    }
+    bool animated = false;
+    HRESULT STDMETHODCALLTYPE ResolveResource(InstanceHandle,LPCWSTR key,ResourceType,unsigned int) override {
+        resolved.push_back(key);
+        if(std::wstring(key)==L"Missing"){
+            AcquireSRWLockExclusive(&g_resErrLock);++g_resErr.seq;ReleaseSRWLockExclusive(&g_resErrLock);
+            local=false;text.text.clear();
+            return S_OK;
+        }
+        // Like a TwoWay binding left in place: the value goes through it to the source, and the binding stays.
+        if(bound){ text.text=L"from "+std::wstring(key); writtenThrough=true; return S_OK; }
+        local=true;text.text=L"from "+std::wstring(key);
+        return S_OK;
+    }
+    bool writtenThrough = false;
+    HRESULT STDMETHODCALLTYPE CreateInstance(BSTR,BSTR value,InstanceHandle* out) override {pending=value;*out=0x5000;return S_OK;}
+    HRESULT STDMETHODCALLTYPE SetProperty(InstanceHandle,InstanceHandle value,unsigned int) override {
+        if(value!=0x5000) return E_INVALIDARG;
+        local=true;text.text=pending;return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE ClearProperty(InstanceHandle,unsigned int) override {
+        if(failClear) return E_FAIL;
+        local=false;bound=false;text.text.clear();return S_OK;
+    }
+    bool failClear = false;
+};
+
+static void CheckResourceAssign(const std::function<void(bool,const char*)>& check)
+{
+    TextDiagnostics diagnostics;
+    ResourceTreeService tree(diagnostics.text);
+    auto* previousDiagnostics=g_diag; auto* previousService=g_vts3;
+    g_diag=&diagnostics;g_vts3=&tree;
+    g_slots.clear(); g_freeSlots.clear(); g_ihToSlot.clear(); g_nameOf.clear(); g_byName.clear(); g_type.clear();
+    { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+    MintSlot_nolock(901);
+    g_type[901]=L"Microsoft.UI.Xaml.Controls.TextBox"; g_nameOf[901]=L"Title";
+    const auto handle=std::to_wstring(PackWire_nolock(901));
+    g_dispatcher=reinterpret_cast<IInspectable*>(1);
+    g_testEnqueueUiOperation=QueryEnqueue;
+    DevToolsTrust_InitializePosture(DevToolsAccess::Mutation);
+    auto assign=[&](const std::wstring& target,const wchar_t* key){
+        DevToolsJson parsed;
+        DevToolsJsonParse(HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Resource.assign\","
+            L"\"params\":{"+target+L",\"prop\":\"Text\",\"key\":\""+key+L"\"}}")),parsed);
+        return parsed;
+    };
+
+    diagnostics.text.text=L"Hello";
+    auto missing=assign(L"\"handle\":\""+handle+L"\"",L"Missing");
+    const DevToolsJson* error=missing.Find(L"error");
+    check(error && error->GetString(L"message").find(L"'Missing' was not found")!=std::wstring::npos &&
+        error->Find(L"data") && error->Find(L"data")->GetString(L"token")==L"resource-not-found",
+        "Resource.assign reports an unknown key as an error even though ResolveResource answered S_OK");
+    check(error && error->Find(L"data") && error->Find(L"data")->GetBool(L"restored",false) &&
+        tree.local && diagnostics.text.text==L"Hello" && tree.pending==L"Hello",
+        "and writes the previous literal back after the failed lookup cleared it");
+
+    auto assigned=assign(L"\"name\":\"Title\"",L"Greeting");
+    const DevToolsJson* result=assigned.Find(L"result");
+    check(result && result->GetString(L"after")==L"from Greeting" && result->GetString(L"before")==L"Hello" &&
+        result->GetString(L"kind")==L"staticResource" && !result->Find(L"previousKind"),
+        "a key the app has is assigned by name, reporting the value before and after");
+    {
+        std::wstring kind, assignedKey;
+        check(DevToolsBindingRow_LiveResource(std::stoull(handle), L"Text", &kind, &assignedKey) &&
+            kind==L"staticResource" && assignedKey==L"Greeting",
+            "the assignment is recorded as a DevTools resource, as set-property --resource records it");
+    }
+    const DevToolsJson* undoList=result ? result->Find(L"undo") : nullptr;
+    const DevToolsJson* undo=undoList && undoList->type==DevToolsJsonType::Array && undoList->arr.size()==1 ? &undoList->arr[0] : nullptr;
+    check(undo && undo->GetString(L"method")==L"HotReload.setProperty" && undo->Find(L"params") &&
+        undo->Find(L"params")->GetString(L"value")==L"Hello" && undo->Find(L"params")->GetString(L"handle")==handle,
+        "and answers with the literal write that undoes it, addressed by handle");
+
+    tree.resolved.clear();
+    auto again=assign(L"\"handle\":\""+handle+L"\"",L"Missing");
+    check(again.Find(L"error") && tree.local && diagnostics.text.text==L"from Greeting" &&
+        tree.resolved==std::vector<std::wstring>{L"Missing",L"Greeting"},
+        "a failed key after an earlier assignment re-assigns that earlier key, not its resolved value");
+    {
+        // A missing key on a property an animation is showing puts back the element's own value under it.
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        const std::wstring saved=diagnostics.text.text;
+        diagnostics.text.text=L"Hello"; tree.local=true; tree.animated=true;
+        auto animated=assign(L"\"handle\":\""+handle+L"\"",L"Missing");
+        const DevToolsJson* data=animated.Find(L"error") ? animated.Find(L"error")->Find(L"data") : nullptr;
+        check(data && data->GetString(L"token")==L"resource-not-found" && data->GetBool(L"restored",false) &&
+            tree.local && diagnostics.text.text==L"Hello",
+            "a missing key on an animated property puts back the value under the animation instead of clearing it");
+        // A binding under the animation is protected like any binding: with no saved copy, an unconfirmed key is refused.
+        tree.bound=true; tree.resolved.clear();
+        auto boundUnder=assign(L"\"handle\":\""+handle+L"\"",L"Missing");
+        check(boundUnder.Find(L"error") && boundUnder.Find(L"error")->Find(L"data") &&
+            boundUnder.Find(L"error")->Find(L"data")->GetString(L"token")==L"resource-unconfirmed" && tree.bound && tree.resolved.empty(),
+            "a missing key on an animated property whose own value is a binding leaves the binding in place");
+        tree.bound=false;        tree.animated=false; diagnostics.text.text=saved; tree.local=true;
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        assign(L"\"handle\":\""+handle+L"\"",L"Greeting");
+    }
+    auto chained=assign(L"\"handle\":\""+handle+L"\"",L"Other");
+    const DevToolsJson* chainedList=chained.Find(L"result") ? chained.Find(L"result")->Find(L"undo") : nullptr;
+    const DevToolsJson* chainedUndo=chainedList && chainedList->type==DevToolsJsonType::Array && chainedList->arr.size()==1 ? &chainedList->arr[0] : nullptr;
+    check(chainedUndo && chainedUndo->GetString(L"method")==L"Resource.assign" &&
+        chainedUndo->Find(L"params")->GetString(L"key")==L"Greeting",
+        "and the undo of a second assignment re-assigns the first key");
+    {
+        // set-property --resource records only the DevTools write, not a session record; undo still names its key.
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        auto afterCli=assign(L"\"handle\":\""+handle+L"\"",L"Greeting");
+        const DevToolsJson* list=afterCli.Find(L"result") ? afterCli.Find(L"result")->Find(L"undo") : nullptr;
+        const DevToolsJson* step=list && list->type==DevToolsJsonType::Array && list->arr.size()==1 ? &list->arr[0] : nullptr;
+        check(step && step->GetString(L"method")==L"Resource.assign" && step->Find(L"params")->GetString(L"key")==L"Other",
+            "a key assigned by another DevTools write is undone by key, not as the value it produced");
+        assign(L"\"handle\":\""+handle+L"\"",L"Other");
+    }
+
+    const std::wstring beforeSecret=diagnostics.text.text;
+    DevToolsJson secret;
+    DevToolsJsonParse(HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Binding.install\","
+        L"\"params\":{\"handle\":\""+handle+L"\",\"prop\":\"Text\",\"path\":\"Vm.Password\"}}")),secret);
+    check(secret.Find(L"error") && secret.Find(L"error")->GetInt(L"code",0)==DevToolsErr::RefusedUnsafe &&
+        secret.Find(L"error")->Find(L"data") && secret.Find(L"error")->Find(L"data")->GetString(L"token")==L"refused-secret" &&
+        diagnostics.text.text==beforeSecret,
+        "Binding.install refuses a path that reads a secret before touching the property, with its own token");
+    for (const wchar_t* indexed : {L"Pairs[0].Value", L"Accounts[0].Pairs[1].Value", L"Items[0]"}) {
+        DevToolsJson refusedIndexer;
+        DevToolsJsonParse(HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Binding.install\","
+            L"\"params\":{\"handle\":\""+handle+L"\",\"prop\":\"Text\",\"path\":\""+indexed+L"\"}}")),refusedIndexer);
+        check(refusedIndexer.Find(L"error") && refusedIndexer.Find(L"error")->Find(L"data") &&
+            refusedIndexer.Find(L"error")->Find(L"data")->GetString(L"token")==L"bad-path" && diagnostics.text.text==beforeSecret,
+            "Binding.install refuses an indexed path, whose entries DevTools can't check for a password, before touching the property");
+    }
+
+    DevToolsJson listed;
+    DevToolsJsonParse(HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Resource.list\","
+        L"\"params\":{\"handle\":\""+handle+L"\",\"prop\":\"Text\"}}")),listed);
+    const DevToolsJson* keys=listed.Find(L"result") ? listed.Find(L"result")->Find(L"keys") : nullptr;
+    check(keys && keys->type==DevToolsJsonType::Array && listed.Find(L"result")->GetBool(L"partial",false),
+        "Resource.list answers with a key list, partial when the element has no resource scope to search");
+    DevToolsJson unknown;
+    DevToolsJsonParse(HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Resource.list\","
+        L"\"params\":{\"handle\":\""+handle+L"\",\"prop\":\"NoSuchProperty\"}}")),unknown);
+    check(unknown.Find(L"error") && unknown.Find(L"error")->Find(L"data") &&
+        unknown.Find(L"error")->Find(L"data")->GetString(L"token")==L"unknown-property",
+        "and refuses a property the element does not have");
+    {
+        // Writing the XAML value back over the wire makes the property read as XAML again, not as a DevTools edit.
+        tree.local=true; tree.bound=false; diagnostics.text.text=L"Authored";
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        DevToolsBindingRow_ForgetLiveWrite(std::stoull(handle), L"Text");
+        g_protocolOriginals.clear();
+        g_testAuthoredLiteral=true;
+        auto write=[&](const wchar_t* text){
+            HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"HotReload.setProperty\","
+                L"\"params\":{\"handle\":\""+handle+L"\",\"prop\":\"Text\",\"type\":\"String\",\"value\":\""+text+L"\"}}"));
+        };
+        write(L"Edited");
+        const bool marked=DevToolsBindingRow_WasWrittenLive(std::stoull(handle), L"Text");
+        write(L"Authored");
+        check(marked && !DevToolsBindingRow_WasWrittenLive(std::stoull(handle), L"Text") && diagnostics.text.text==L"Authored",
+            "a protocol write that puts the XAML value back drops the DevTools mark, so the property reads as XAML");
+        g_protocolOriginals.clear();
+        g_testAuthoredLiteral=false;
+        DevToolsReadProp themed; themed.name=L"Text"; themed.source=L"Local"; themed.value=L"Caption";
+        themed.authoredKind=L"themeResource";
+        DevToolsReadProp literal=themed; literal.authoredKind=L"literal";
+        DevToolsReadProp unknownSource=themed; unknownSource.authoredKind.clear();
+        check(ProtocolOriginalEligible(literal) && !ProtocolOriginalEligible(themed) && !ProtocolOriginalEligible(unknownSource),
+            "only a XAML literal is remembered; writing a ThemeResource's current text back keeps the DevTools mark");
+    }
+    { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+    g_testEnqueueUiOperation=nullptr; g_dispatcher=nullptr;
+    g_slots.clear(); g_freeSlots.clear(); g_ihToSlot.clear(); g_nameOf.clear(); g_type.clear();
+    g_diag=previousDiagnostics; g_vts3=previousService;
+}
+
+// Stands in for the managed agent's pipe: answers each binding op with `answer(op)` and records the ops it saw.
+struct FakeBindingAgent {
+    std::function<std::wstring(const std::wstring&)> answer;
+    std::vector<std::wstring> ops;
+    std::mutex mutex;
+    std::atomic<bool> stopping{false};
+    std::wstring name=L"\\\\.\\pipe\\winapp-devtools-binding-"+std::to_wstring(GetCurrentProcessId());
+    HANDLE pipe=INVALID_HANDLE_VALUE;
+    std::thread thread;
+    explicit FakeBindingAgent(std::function<std::wstring(const std::wstring&)> reply):answer(std::move(reply)) {
+        pipe=CreateNamedPipeW(name.c_str(),PIPE_ACCESS_DUPLEX|FILE_FLAG_FIRST_PIPE_INSTANCE,PIPE_TYPE_BYTE|PIPE_WAIT,1,4096,4096,0,nullptr);
+        if(pipe!=INVALID_HANDLE_VALUE) thread=std::thread([this]{Serve();});
+    }
+    ~FakeBindingAgent() {
+        if(pipe==INVALID_HANDLE_VALUE) return;
+        stopping=true;
+        HANDLE wake=CreateFileW(name.c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_EXISTING,0,nullptr);
+        if(wake!=INVALID_HANDLE_VALUE) CloseHandle(wake);
+        thread.join();
+        CloseHandle(pipe);
+    }
+    std::vector<std::wstring> Ops() { std::lock_guard<std::mutex> lock(mutex); return ops; }
+    bool Exact(void* value,DWORD bytes) {
+        auto target=static_cast<char*>(value);
+        while(bytes){ DWORD got=0; if(!ReadFile(pipe,target,bytes,&got,nullptr)||!got) return false; target+=got; bytes-=got; }
+        return true;
+    }
+    bool Field(std::string* out) {
+        DWORD size=0;
+        if(!Exact(&size,4)||size>65536) return false;
+        out->assign(size,'\0');
+        return !size || Exact(out->data(),size);
+    }
+    void Serve() {
+        while(!stopping) {
+            if(!ConnectNamedPipe(pipe,nullptr) && GetLastError()!=ERROR_PIPE_CONNECTED) break;
+            char header[9]; DWORD length=0; std::string op,prop,authored;
+            if(!stopping && Exact(header,9) && std::string(header,9)=="BINDING2\n" && Exact(&length,4) && length<=65536) {
+                std::vector<char> packet(length);
+                if(Exact(packet.data(),length) && Field(&op) && Field(&prop) && Field(&authored)) {
+                    const std::wstring wide(op.begin(),op.end());
+                    { std::lock_guard<std::mutex> lock(mutex); ops.push_back(wide); }
+                    const std::string reply="BINDING2 "+DevToolsToUtf8(answer(wide))+"\n";
+                    DWORD sent=0; WriteFile(pipe,reply.data(),static_cast<DWORD>(reply.size()),&sent,nullptr);
+                    FlushFileBuffers(pipe);
+                }
+            }
+            DisconnectNamedPipe(pipe);
+        }
+    }
+};
+
+// Runs each UI turn on its own thread, so the binding relay (which refuses to run on the UI thread) can be reached.
+static HRESULT AgentThreadEnqueue(void*,IUnknown* handler,bool* enqueued)
+{
+    IDispatcherQueueHandler* callback=nullptr;
+    const HRESULT hr=handler->QueryInterface(IID_PPV_ARGS(&callback));
+    if(FAILED(hr)) return hr;
+    *enqueued=true;
+    std::thread([callback]{
+        const HRESULT com=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
+        callback->Invoke(); callback->Release();
+        if(SUCCEEDED(com)) CoUninitialize();
+    }).detach();
+    return S_OK;
+}
+
+static std::function<void(InstanceHandle,const std::wstring&)> g_bindingInstallFake;
+static std::wstring g_bindingInstallMode;
+static std::wstring g_bindingInstallAnswer;
+static std::wstring FakeBindingInstall(InstanceHandle ih,const std::wstring& prop,const std::wstring& path,const std::wstring& mode)
+{
+    g_bindingInstallMode=mode;
+    if(g_bindingInstallFake) g_bindingInstallFake(ih,path);
+    return g_bindingInstallAnswer;
+}
+
+static void CheckBindingEdits(const std::function<void(bool,const char*)>& check)
+{
+    TextDiagnostics diagnostics;
+    ResourceTreeService tree(diagnostics.text);
+    auto* previousDiagnostics=g_diag; auto* previousService=g_vts3;
+    g_diag=&diagnostics;g_vts3=&tree;
+    g_slots.clear(); g_freeSlots.clear(); g_ihToSlot.clear(); g_nameOf.clear(); g_byName.clear(); g_type.clear();
+    { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+    MintSlot_nolock(901);
+    g_type[901]=L"Microsoft.UI.Xaml.Controls.TextBox"; g_nameOf[901]=L"Title";
+    const auto handle=std::to_wstring(PackWire_nolock(901));
+    g_dispatcher=reinterpret_cast<IInspectable*>(1);
+    g_testEnqueueUiOperation=QueryEnqueue;
+    g_testBindingInstall=FakeBindingInstall;
+    DevToolsTrust_InitializePosture(DevToolsAccess::Mutation);
+    auto call=[](const std::wstring& method,const std::wstring& params){
+        DevToolsJson parsed;
+        DevToolsJsonParse(HandleRpc(nullptr,DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\""+method+
+            L"\",\"params\":{"+params+L"}}")),parsed);
+        return parsed;
+    };
+    auto token=[](const DevToolsJson& reply){
+        const DevToolsJson* error=reply.Find(L"error");
+        return error && error->Find(L"data") ? error->Find(L"data")->GetString(L"token") : std::wstring();
+    };
+    // The relay needs an MTA caller that is not the UI thread, as a pipe connection thread is.
+    auto callAgent=[&call](const std::wstring& method,const std::wstring& params){
+        DevToolsJson reply;
+        std::thread caller([&]{ reply=call(method,params); });
+        caller.join();
+        return reply;
+    };
+    const std::wstring target=L"\"handle\":\""+handle+L"\",\"prop\":\"Text\"";
+
+    // A successful install, with no managed agent to ask about secrets.
+    diagnostics.text.text=L"Hello"; tree.local=true;
+    g_bindingInstallFake=[&](InstanceHandle,const std::wstring& path){ diagnostics.text.text=L"bound "+path; };
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-1\"}";
+    auto installed=call(L"Binding.install",target+L",\"path\":\"Vm.Title\",\"mode\":\"twoway\"");
+    const DevToolsJson* result=installed.Find(L"result");
+    const DevToolsJson* undo=result ? result->Find(L"undo") : nullptr;
+    check(result && result->GetString(L"state")==L"bound" && result->GetString(L"before")==L"Hello" &&
+        result->GetString(L"after")==L"bound Vm.Title" && result->GetString(L"mode")==L"TwoWay" && g_bindingInstallMode==L"TwoWay",
+        "Binding.install reports the value the new binding produces, and takes mode in any letter case");
+    check(undo && undo->type==DevToolsJsonType::Array && undo->arr.size()==2 &&
+        undo->arr[0].GetString(L"method")==L"HotReload.clearProperty" &&
+        undo->arr[1].GetString(L"method")==L"HotReload.setProperty" && undo->arr[1].Find(L"params")->GetString(L"value")==L"Hello" &&
+        result->GetString(L"warning").find(L"prior managed capture")==std::wstring::npos,
+        "and its undo clears the binding before writing the literal back; the warning has no window-only note");
+
+    // Wrong JSON types are refused before anything is touched.
+    diagnostics.text.text=L"Hello";
+    for (const wchar_t* bad : {L",\"path\":\"Vm.Title\",\"mode\":null", L",\"path\":true", L",\"path\":\"Vm.Title\",\"mode\":\"Sideways\""})
+        check(token(call(L"Binding.install",target+bad))==L"bad-args" && diagnostics.text.text==L"Hello",
+            "Binding.install refuses a mode or path of the wrong type or value");
+    check(token(call(L"Binding.install",L"\"handle\":7,\"prop\":\"Text\",\"path\":\"Vm.Title\""))==L"bad-args",
+        "and a numeric handle");
+
+    // An install the runtime refused is an error, not a result.
+    g_bindingInstallFake=nullptr;
+    g_bindingInstallAnswer=L"{\"state\":\"unavailable\",\"reason\":\"the XAML runtime refused the binding\"}";
+    auto refused=call(L"Binding.install",target+L",\"path\":\"Vm.Title\"");
+    check(token(refused)==L"binding-unavailable" && refused.Find(L"error")->GetInt(L"code",0)==DevToolsErr::CapabilityUnsupported &&
+        refused.Find(L"error")->GetString(L"message").find(L"refused the binding")!=std::wstring::npos && diagnostics.text.text==L"Hello",
+        "a binding the runtime would not install is reported as an error that says why");
+    // The property may have changed without ending in the new binding: put back what was there.
+    g_bindingInstallFake=[&](InstanceHandle,const std::wstring& path){ diagnostics.text.text=L"bound "+path; };
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"x\",\"uncertain\":\"the XAML runtime reported an error while setting it\"}";
+    auto uncertain=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
+    check(token(uncertain)==L"binding-unavailable" && !uncertain.Find(L"result") &&
+        uncertain.Find(L"error")->Find(L"data")->GetBool(L"restored",false) && diagnostics.text.text==L"Hello" &&
+        uncertain.Find(L"error")->GetString(L"message").find(L"Nothing was changed")==std::wstring::npos,
+        "an install that errored but may have changed the property puts the previous value back and says so");
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"False\",\"after\":\"\",\"uncertain\":\"the property did not show a binding afterwards\"}";
+    auto vanished=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
+    check(token(vanished)==L"binding-unavailable" && vanished.Find(L"error")->Find(L"data")->GetBool(L"restored",false) &&
+        diagnostics.text.text==L"Hello",
+        "and so does a set that succeeded but left no binding to read back");
+    tree.bound=true;
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"x\",\"uncertain\":\"the XAML runtime reported an error while setting it\"}";
+    auto either=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
+    check(token(either)==L"binding-unavailable" && !either.Find(L"error")->Find(L"data")->GetBool(L"restored",true) &&
+        either.Find(L"error")->GetString(L"message").find(L"may show either binding")!=std::wstring::npos,
+        "without a saved copy of an app binding, it says the property may show either binding instead of claiming no change");
+    tree.bound=false; diagnostics.text.text=L"Hello"; tree.local=true; g_bindingInstallFake=nullptr;
+
+    // A bound property with no saved copy of its binding (no agent): only a key the inspector can see is tried.
+    tree.bound=true; tree.resolved.clear();
+    auto unconfirmed=call(L"Resource.assign",target+L",\"key\":\"Missing\"");
+    check(token(unconfirmed)==L"resource-unconfirmed" && tree.resolved.empty() && tree.bound && diagnostics.text.text==L"Hello",
+        "Resource.assign does not risk an app binding it could not save on a key it cannot find");
+    tree.bound=false;
+
+    check(token(call(L"Binding.walk",target+L",\"path\":5"))==L"bad-args", "Binding.walk refuses a path that is not a string");
+    for (const wchar_t* secretPath : {L"Creds.Password.Value", L"AdminPassword.Value", L"Settings[DbPassword]"}) {
+        auto secretWalk=call(L"Binding.walk",target+L",\"path\":\""+secretPath+L"\"");
+        check(token(secretWalk)==L"refused-secret" && secretWalk.Find(L"error")->GetInt(L"code",0)==DevToolsErr::RefusedUnsafe &&
+            !secretWalk.Find(L"result"),
+            "Binding.walk refuses a proposed path through a secret before walking it, as Binding.install does");
+    }
+    auto badPath=call(L"Binding.walk",target+L",\"path\":\"Vm..Title\"");
+    check(badPath.Find(L"result") && badPath.Find(L"result")->GetString(L"state")==L"bad-path" &&
+        !badPath.Find(L"result")->GetBool(L"resolves",true),
+        "and answers a malformed proposed path as not resolving, without walking it");
+
+    // With a managed agent: secrets the path does not name, held originals and source writes.
+    g_testEnqueueUiOperation=AgentThreadEnqueue;
+    {
+        FakeBindingAgent agent([](const std::wstring& op) -> std::wstring {
+            if(op==L"diagnose") return L"{\"state\":\"evaluated\",\"redacted\":true}";
+            return L"{\"state\":\"none\"}";
+        });
+        diagnostics.text.text=L"Hello";
+        g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ diagnostics.text.text=L"Login { User = ada, Password = hunter2 }"; };
+        g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-2\"}";
+        auto leak=callAgent(L"Binding.install",target+L",\"path\":\"CurrentLogin\"");
+        check(token(leak)==L"refused-secret" && leak.Find(L"error")->Find(L"data")->GetBool(L"restored",false) &&
+            diagnostics.text.text==L"Hello" && leak.Find(L"error")->GetString(L"message").find(L"hunter2")==std::wstring::npos &&
+            agent.Ops().empty(),
+            "Binding.install puts the old value back when the new value's text prints a password, with no agent needed");
+        g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ diagnostics.text.text=L""; };
+        auto later=callAgent(L"Binding.install",target+L",\"path\":\"Selected\"");
+        check(token(later)==L"refused-secret" && diagnostics.text.text==L"Hello" &&
+            agent.Ops()==std::vector<std::wstring>{L"diagnose"},
+            "and when the agent redacts it, as for a member that is null now but holds a password-printing type");
+    }
+    {
+        // A loaded agent that can't answer (a timeout, an oversized reply) is no check at all, so the install goes.
+        std::wstring diagnoseAnswer=L"{\"state\":\"unavailable\",\"reason\":\"the binding transfer timed out\"}";
+        FakeBindingAgent agent([&](const std::wstring& op) -> std::wstring {
+            return op==L"diagnose" ? diagnoseAnswer : std::wstring(L"{\"state\":\"none\"}");
+        });
+        diagnostics.text.text=L"Hello"; tree.local=true; tree.bound=false;
+        g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ diagnostics.text.text=L"System.Collections.Generic.Dictionary`2"; };
+        g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-7\"}";
+        auto unanswered=callAgent(L"Binding.install",target+L",\"path\":\"Creds\"");
+        check(token(unanswered)==L"binding-unavailable" && unanswered.Find(L"error")->Find(L"data")->GetBool(L"restored",false) &&
+            diagnostics.text.text==L"Hello",
+            "Binding.install does not keep a binding the loaded agent could not check, and puts the old value back");
+        diagnoseAnswer=L"{\"state\":\"unavailable\",\"reason\":\"'Text' is not a dependency property on TextBox\"}";
+        check(callAgent(L"Binding.install",target+L",\"path\":\"Title\"").Find(L"result")!=nullptr,
+            "CONTROL: a property the agent can't see gets the text check alone, as in an app without the agent");
+    }
+    {
+        // A secret refused over a binding DevTools installed earlier: the rollback reinstalls that binding and does
+        // not save the refused one as the app's original.
+        FakeBindingAgent agent([](const std::wstring&) -> std::wstring { return L"{\"state\":\"none\"}"; });
+        diagnostics.text.text=L"Hello"; tree.bound=false; tree.local=true;
+        g_bindingInstallFake=[&](InstanceHandle,const std::wstring& path){
+            diagnostics.text.text=path==L"Current" ? L"Login { User = ada, Password = hunter2 }" : L"bound "+path;
+            tree.bound=true;
+        };
+        g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"bound Name\"}";
+        auto first=callAgent(L"Binding.install",target+L",\"path\":\"Name\"");
+        check(first.Find(L"result") && diagnostics.text.text==L"bound Name", "a first install over a literal");
+        auto secretOverInstalled=callAgent(L"Binding.install",target+L",\"path\":\"Current\"");
+        const auto ops=agent.Ops();
+        check(token(secretOverInstalled)==L"refused-secret" && secretOverInstalled.Find(L"error")->Find(L"data")->GetBool(L"restored",false) &&
+            diagnostics.text.text==L"bound Name" &&
+            std::find(ops.begin(),ops.end(),std::wstring(L"captureoriginal"))==ops.end(),
+            "a refused secret over an installed binding puts that binding back and saves nothing in its place");
+        tree.bound=false;
+    }
+    {
+        // A key over a TwoWay binding DevTools saved: the binding is cleared first, so the key never reaches the data.
+        FakeBindingAgent agent([](const std::wstring& op) -> std::wstring {
+            if(op==L"captureoriginal") return L"{\"state\":\"captured\",\"restoreKind\":\"binding\"}";
+            return L"{\"state\":\"none\"}";
+        });
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        diagnostics.text.text=L"Hello"; tree.bound=true; tree.local=true; tree.writtenThrough=false;
+        auto assigned=callAgent(L"Resource.assign",target+L",\"key\":\"Greeting\"");
+        const DevToolsJson* a=assigned.Find(L"result");
+        const DevToolsJson* aUndo=a ? a->Find(L"undo") : nullptr;
+        check(a && a->GetString(L"after")==L"from Greeting" && !tree.writtenThrough && !tree.bound &&
+            aUndo && aUndo->arr.size()==1 && aUndo->arr[0].GetString(L"method")==L"Binding.restore",
+            "Resource.assign over a saved binding clears it first, so nothing is written through to the app's data");
+        tree.bound=false;
+    }
+    {
+        FakeBindingAgent agent([](const std::wstring& op) -> std::wstring {
+            if(op==L"captureoriginal") return L"{\"state\":\"captured\",\"restoreKind\":\"binding\"}";
+            return L"{\"state\":\"released\"}";
+        });
+        tree.bound=true;
+        g_bindingInstallFake=nullptr;
+        g_bindingInstallAnswer=L"{\"state\":\"unavailable\",\"reason\":\"the XAML runtime refused the binding\"}";
+        auto failed=callAgent(L"Binding.install",target+L",\"path\":\"Vm.Title\"");
+        check(token(failed)==L"binding-unavailable" &&
+            agent.Ops()==std::vector<std::wstring>{L"captureoriginal",L"releaseoriginal"},
+            "a failed install lets go of the original binding it saved, so a later capture is not misreported");
+        tree.bound=false;
+    }
+    {
+        // The protocol's restore asks for the original a protocol edit saved; the in-app window's own "restore" doesn't.
+        FakeBindingAgent agent([](const std::wstring&) -> std::wstring { return L"{\"state\":\"restored\"}"; });
+        callAgent(L"Binding.restore",target);
+        callAgent(L"Binding.restore",target+L",\"confirmOwnerRebind\":true");
+        check(agent.Ops()==std::vector<std::wstring>{L"restoreoriginal",L"restoreoriginalconfirmed"},
+            "Binding.restore uses the protocol's restore of a saved original, leaving the window's restore as on main");
+    }
+    {
+        // An earlier edit already holds the app's original: a failed second edit must not let go of it.
+        FakeBindingAgent agent([](const std::wstring& op) -> std::wstring {
+            if(op==L"captureoriginal") return L"{\"state\":\"captured\",\"restoreKind\":\"binding\",\"heldOriginal\":\"True\"}";
+            return L"{\"state\":\"released\"}";
+        });
+        tree.bound=true;
+        g_bindingInstallAnswer=L"{\"state\":\"unavailable\",\"reason\":\"the XAML runtime refused the binding\"}";
+        auto failed=callAgent(L"Binding.install",target+L",\"path\":\"Vm.Title\"");
+        check(token(failed)==L"binding-unavailable" && agent.Ops()==std::vector<std::wstring>{L"captureoriginal"},
+            "a failed edit keeps an original an earlier edit saved, so Binding.restore can still undo that edit");
+        tree.bound=false;
+    }
+    {
+        // The value that prints a password cannot be removed: the error says it is still there.
+        FakeBindingAgent agent([](const std::wstring&) -> std::wstring { return L"{\"state\":\"none\"}"; });
+        diagnostics.text.text=L"Hello"; tree.local=true; tree.failClear=true;
+        g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ diagnostics.text.text=L"Login { User = ada, Password = hunter2 }"; };
+        g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-3\"}";
+        auto stuck=callAgent(L"Binding.install",target+L",\"path\":\"CurrentLogin\"");
+        check(token(stuck)==L"refused-secret" && !stuck.Find(L"error")->Find(L"data")->GetBool(L"restored",true) &&
+            stuck.Find(L"error")->GetString(L"message").find(L"still in place")!=std::wstring::npos,
+            "a rollback whose clear fails says the new value is still in place, not that it was cleared");
+        tree.failClear=false;
+    }
+    {
+        // A literal written over an installed TwoWay binding goes through it and keeps it, so its record stays.
+        { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+        const unsigned long long wire=PackWire_nolock(901);
+        SessionEditNoteBinding(wire, L"Text", L"Vm.Title", L"TwoWay", L"expr-5");
+        RunOnUiThread([]() -> HRESULT { return SetLiteral(901, L"Text", L"String", L"typed"); });
+        DevToolsSessionEdit kept;
+        check(SessionEditFind(wire, L"Text", &kept) && !kept.resource && kept.path==L"Vm.Title",
+            "a literal write keeps the record of a binding DevTools installed");
+        RunOnUiThread([]() -> HRESULT { return ClearLiteral(901, L"Text"); });
+        check(!SessionEditFind(wire, L"Text", &kept), "and a clear forgets it");
+    }
+    {
+        std::wstring writeAnswer;
+        FakeBindingAgent agent([&](const std::wstring&) { return writeAnswer; });
+        writeAnswer=L"{\"state\":\"wroteSource\",\"before\":\"Hello\",\"after\":\"Hi\",\"sourceTarget\":\"Vm.Title\",\"sourceBefore\":\"Hello\\nthere\",\"bound\":\"True\"}";
+        auto wrote=callAgent(L"Binding.writeSource",target+L",\"value\":\"Hi\"");
+        const DevToolsJson* w=wrote.Find(L"result");
+        check(w && w->GetString(L"state")==L"wroteSource" && w->GetString(L"sourceBefore")==L"Hello\nthere" &&
+            !w->Find(L"undo") && agent.Ops()==std::vector<std::wstring>{L"writesourceprotocol"},
+            "Binding.writeSource asks for the protocol's write, which reports the source's old value exactly, and no undo");
+        check(token(callAgent(L"Binding.writeSource",target))==L"bad-args", "and says value is required when it is missing");
+        writeAnswer=L"{\"state\":\"unavailable\",\"reason\":\"this binding is OneWay, so its source cannot be written\"}";
+        auto oneWay=callAgent(L"Binding.writeSource",target+L",\"value\":\"Hi\"");
+        check(token(oneWay)==L"binding-unavailable" &&
+            oneWay.Find(L"error")->GetString(L"message").find(L"OneWay")!=std::wstring::npos,
+            "a source write that cannot happen is an error that says why");
+    }
+
+    // A literal written after a key forgets the key, so the next edit's undo puts the literal back.
+    g_testEnqueueUiOperation=QueryEnqueue;
+    { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+    diagnostics.text.text=L"Hello"; tree.local=true;
+    check(call(L"Resource.assign",target+L",\"key\":\"Greeting\"").Find(L"result")!=nullptr, "a key is assigned");
+    RunOnUiThread([]() -> HRESULT { return SetLiteral(901, L"Text", L"String", L"from Greeting"); });
+    auto afterLiteral=call(L"Resource.assign",target+L",\"key\":\"Other\"");
+    const DevToolsJson* literalUndo=afterLiteral.Find(L"result") ? afterLiteral.Find(L"result")->Find(L"undo") : nullptr;
+    check(literalUndo && literalUndo->arr.size()==1 && literalUndo->arr[0].GetString(L"method")==L"HotReload.setProperty",
+        "a literal written over a key, even one with the same text, is undone as that literal");
+
+    // The new methods, and Binding.restore, run inside a window or root scope like HotReload.setProperty.
+    const std::wstring rootScope=L",\"root\":\""+handle+L"\"";
+    for (const wchar_t* method : {L"Resource.assign", L"Resource.list", L"Binding.install", L"Binding.writeSource", L"Binding.restore"})
+        check(token(call(method,target+rootScope))!=L"window-scope-unsupported", "each edit method accepts a root scope");
+    check(token(call(L"Overlay.show",rootScope.substr(1)))==L"window-scope-unsupported",
+        "CONTROL: a process-wide method still refuses one");
+
+    g_bindingInstallFake=nullptr; g_testBindingInstall=nullptr;
+    { std::lock_guard<std::mutex> lock(g_sessionEditsMutex); g_sessionEdits.clear(); }
+    g_testEnqueueUiOperation=nullptr; g_dispatcher=nullptr;
+    g_slots.clear(); g_freeSlots.clear(); g_ihToSlot.clear(); g_nameOf.clear(); g_type.clear();
+    g_diag=previousDiagnostics; g_vts3=previousService;
+}
 static void CheckMalformedMutationHandles(const std::function<void(bool, const char*)>& check)
 {
     TextDiagnostics diagnostics;
@@ -1145,6 +1855,20 @@ static void CheckMalformedMutationHandles(const std::function<void(bool, const c
     g_dispatcher = reinterpret_cast<IInspectable*>(1);
     g_testEnqueueUiOperation = QueryEnqueue;
     g_testPropertyMutation = ObserveMutation;
+    const auto checkMalformedRead = [&check](const std::wstring& malformed) {
+        for (const auto& [method, key, extra] : std::initializer_list<std::tuple<const wchar_t*, const wchar_t*, const wchar_t*>>{
+                {L"Property.get", L"handle", L""}, {L"Layout.get", L"handle", L""}, {L"Source.get", L"handle", L""},
+                {L"Resource.resolve", L"handle", L",\"prop\":\"Text\""}, {L"VisualTree.enumerate", L"rootHandle", L""}}) {
+            const auto response = HandleRpc(nullptr, DevToolsRpcParse(
+                L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + std::wstring(method) + L"\",\"params\":{\"" +
+                key + L"\":\"" + malformed + L"\"" + extra + L"}}"));
+            DevToolsJson parsed;
+            check(DevToolsJsonParse(response, parsed) && parsed.Find(L"error") &&
+                parsed.Find(L"error")->GetInt(L"code", 0) == DevToolsErr::InvalidParams && !parsed.Find(L"result") &&
+                response.find(L"canonical non-zero decimal") != std::wstring::npos,
+                "malformed read handle returns invalid parameters with the handle rule, not another element's data");
+        }
+    };
     for (const auto& malformed : {handle + L"abc", handle + L",456", L"0" + handle, L" " + handle,
         handle + L" ", L"+" + handle, L"-" + handle, std::wstring(L"0x123"),
         std::wstring(L"18446744073709551616"), std::wstring(L"")}) {
@@ -1168,7 +1892,23 @@ static void CheckMalformedMutationHandles(const std::function<void(bool, const c
             check(HandleCommand(command) == L"ERR bad-args", "private mutation bridge rejects the full malformed handle");
         check(g_mutatedHandle == 0 && g_queryDispatches == dispatches,
             "malformed targeting never dispatches UI work or invokes a mutation callback");
+        if (malformed.empty()) continue;
+        checkMalformedRead(malformed);
+        check(g_queryDispatches == dispatches, "malformed read handles never dispatch UI work");
     }
+    // '|' separates bridge fields, so a read must reject it before the line is split.
+    const auto dispatchesBeforePipe = g_queryDispatches;
+    checkMalformedRead(handle + L"|5");
+    check(g_queryDispatches == dispatchesBeforePipe, "a handle containing '|' never dispatches a read");
+    const auto enumerate = [](const std::wstring& params) {
+        return HandleRpc(nullptr, DevToolsRpcParse(
+            L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"VisualTree.enumerate\",\"params\":{" + params + L"}}"));
+    };
+    const auto wholeTree = enumerate(L"");
+    for (const auto* absent : {L"null", L"\"\""})
+        check(enumerate(L"\"rootHandle\":" + std::wstring(absent)) == wholeTree &&
+            wholeTree.find(L"canonical non-zero decimal") == std::wstring::npos,
+            "an empty or null rootHandle enumerates the whole tree, the same as omitting it");
     for (const auto* invalid : {L"0", L"null", L"true", L"[]"}) {
         for (const auto* method : {L"HotReload.setProperty", L"HotReload.clearProperty"}) {
             g_mutatedHandle = 0;
@@ -1204,6 +1944,65 @@ static void CheckMalformedMutationHandles(const std::function<void(bool, const c
         check(response.find(L"\"result\":") != std::wstring::npos && DevToolsOverlay_GetHighlightHandle() == 0,
             "string and numeric zero retain RPC clear and deselect semantics");
     }
+    // A '|' in a structural field would shift the '|'-delimited bridge fields into a different write.
+    for (const auto* params : {
+            L"\"method\":\"HotReload.setProperty\",\"params\":{\"name\":\"Target|Text|String|x\",\"prop\":\"Tag\",\"type\":\"String\",\"value\":\"hi\"}",
+            L"\"method\":\"HotReload.setProperty\",\"params\":{\"name\":\"Target\",\"prop\":\"Text|String|x\",\"type\":\"String\",\"value\":\"hi\"}",
+            L"\"method\":\"HotReload.setProperty\",\"params\":{\"name\":\"Target\",\"prop\":\"Text\",\"type\":\"String|x\",\"value\":\"hi\"}",
+            L"\"method\":\"HotReload.clearProperty\",\"params\":{\"name\":\"Target|Text\",\"prop\":\"Tag\"}",
+            L"\"method\":\"HotReload.clearProperty\",\"params\":{\"name\":\"Target\",\"prop\":\"Text|Tag\"}"}) {
+        g_mutatedHandle = 0;
+        const auto dispatches = g_queryDispatches;
+        const auto response = HandleRpc(nullptr, DevToolsRpcParse(
+            L"{\"jsonrpc\":\"2.0\",\"id\":1," + std::wstring(params) + L"}"));
+        DevToolsJson parsed;
+        check(DevToolsJsonParse(response, parsed) && parsed.Find(L"error") &&
+            parsed.Find(L"error")->GetInt(L"code", 0) == DevToolsErr::InvalidParams &&
+            g_mutatedHandle == 0 && g_queryDispatches == dispatches,
+            "a '|' in name, prop or type is rejected before any mutation");
+    }
+    g_mutatedHandle = 0;
+    check(HandleCommand(L"hotreload.clearprop|Target|Text|Tag") == L"ERR bad-args" && g_mutatedHandle == 0,
+        "private clear bridge rejects extra fields");
+    // A resource write reaches the engine as hotreload.setres; a key that isn't in scope comes back as InvalidParams.
+    g_testResourceAssignment = [](InstanceHandle, const std::wstring&, const std::wstring& key, bool, std::wstring* error) {
+        if (key == L"KnownBrush") return S_OK;
+        if (error) *error = L"resource-not-found|Resource '" + key + L"' was not found.";
+        return HRESULT_FROM_WIN32(ERROR_RESOURCE_NAME_NOT_FOUND);
+    };
+    for (const auto* key : {L"KnownBrush", L"MissingBrush"}) {
+        DevToolsJson parsed;
+        const bool parsedOk = DevToolsJsonParse(HandleRpc(nullptr, DevToolsRpcParse(
+            L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"HotReload.setProperty\",\"params\":{\"name\":\"Target\","
+            L"\"prop\":\"Foreground\",\"resource\":\"theme\",\"value\":\"" + std::wstring(key) + L"\"}}")), parsed);
+        if (std::wstring(key) == L"KnownBrush")
+            check(parsedOk && parsed.Find(L"result") && !parsed.Find(L"error"), "an in-scope resource key is assigned");
+        else
+            check(parsedOk && parsed.Find(L"error") &&
+                parsed.Find(L"error")->GetInt(L"code", 0) == DevToolsErr::InvalidParams,
+                "a resource key that isn't in scope returns invalid parameters");
+    }
+    g_testResourceAssignment = nullptr;
+    // A Brush property takes a Brush or a Color resource and nothing else; value-type pairs WinUI may convert are
+    // left to the runtime.
+    const std::wstring brushProp = L"Microsoft.UI.Xaml.Media.Brush";
+    check(!ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Media.SolidColorBrush", true, brushProp) &&
+        !ResourceTypeKnownMismatch(L"Windows.UI.Color", false, brushProp),
+        "a Brush or Color resource fits a Brush property");
+    check(ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Style", false, brushProp) &&
+        ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Media.FontFamily", false, brushProp) &&
+        ResourceTypeKnownMismatch(L"String", false, brushProp) &&
+        ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Thickness", false, brushProp),
+        "a Style, FontFamily, String or Thickness resource is refused for a Brush property");
+    check(!ResourceTypeKnownMismatch(L"Double", false, L"Microsoft.UI.Xaml.GridLength") &&
+        !ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Thickness", false, L"Double") &&
+        !ResourceTypeKnownMismatch(L"Double", false, L"Windows.UI.Text.FontWeight") &&
+        ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Style", false, L"Double") &&
+        !ResourceTypeKnownMismatch(L"", false, brushProp),
+        "value-type pairs and unknown types are left to the runtime; a Style on a Double is refused");
+    check(ResourceTypeKnownMismatch(L"Microsoft.UI.Xaml.Media.FontFamily", false, L"Double") &&
+        !ResourceTypeKnownMismatch(L"String", false, L"Microsoft.UI.Xaml.Media.FontFamily"),
+        "a FontFamily resource is refused for a Double property; a String on a FontFamily is left to the runtime");
     g_diag = previousDiagnostics;
 }
 
@@ -1308,6 +2107,153 @@ static void CheckTreeDeltasFollowSubscription(const std::function<void(bool,cons
         ParentChildRelation relation{}; VisualElement element{}; element.Handle = handle;
         g_treeCb.OnVisualTreeChange(relation, element, Remove);
     }
+}
+
+// Comment.changed and Surface.changed: when each fires and what it names.
+static void CheckCommentAndSurfaceEvents(const std::function<void(bool,const char*)>& check)
+{
+    check(DevToolsEvents_DomainBit(L"Comment") == DevToolsDomain_Comment &&
+          DevToolsEvents_DomainBit(L"Surface") == DevToolsDomain_Surface &&
+          DevToolsDomain_Comment != DevToolsDomain_Surface && DevToolsDomain_Surface > DevToolsDomain_Reactor,
+          "Comment and Surface each have their own subscription bit");
+
+    auto comment = [](const wchar_t* id, const wchar_t* text) {
+        DevToolsWindowComment c; c.id = id; c.text = text; return c;
+    };
+    const std::vector<DevToolsWindowComment> one{ comment(L"a", L"x") };
+    const std::vector<DevToolsWindowComment> two{ comment(L"a", L"x"), comment(L"b", L"y") };
+    check(TapCommentChange(one, 0, one, 0).empty(), "an unchanged comment set raises no event");
+    check(TapCommentChange(one, 0, two, 0) == L"{\"reason\":\"added\",\"id\":\"b\",\"total\":2}", "one new comment is added");
+    check(TapCommentChange(two, 0, one, 0) == L"{\"reason\":\"deleted\",\"id\":\"b\",\"total\":1}",
+          "one comment gone with no new resolved one is deleted");
+    check(TapCommentChange(two, 1, one, 2) == L"{\"reason\":\"resolved\",\"id\":\"b\",\"total\":1}",
+          "one comment gone while the resolved count grows is resolved");
+    check(TapCommentChange(one, 1, two, 0) == L"{\"reason\":\"updated\",\"id\":\"b\",\"total\":2}",
+          "a reopened comment is updated");
+    check(TapCommentChange(one, 0, { comment(L"a", L"edited") }, 0) == L"{\"reason\":\"updated\",\"id\":\"a\",\"total\":1}",
+          "an edited comment is updated");
+    check(TapCommentChange({}, 0, two, 0) == L"{\"total\":2}", "several changes at once name no reason or id");
+    check(TapCommentChange(one, 2, one, 1) == L"{\"total\":1}", "a change only to resolved comments still raises an event");
+
+    TapSurfaceSeen seen;
+    check(TapSurfaceChange(seen, { 1, 2 }, 1, L"Main") == L"{\"reason\":\"added\",\"surfaceCount\":2,\"activeSurface\":\"Main\"}",
+          "the first surfaces reported are added");
+    check(TapSurfaceChange(seen, { 1, 2 }, 1, L"Main").empty(), "the same surfaces and active one raise no event");
+    check(TapSurfaceChange(seen, { 1, 2 }, 2, L"Second") == L"{\"reason\":\"active\",\"surfaceCount\":2,\"activeSurface\":\"Second\"}",
+          "switching the active surface is reported");
+    check(TapSurfaceChange(seen, { 1 }, 1, L"Main") == L"{\"reason\":\"removed\",\"surfaceCount\":1,\"activeSurface\":\"Main\"}",
+          "a closed window is removed");
+    check(TapSurfaceChange(seen, { 3 }, 3, L"Other") == L"{\"surfaceCount\":1,\"activeSurface\":\"Other\"}",
+          "a window opened while another closed names no reason");
+
+    const auto name = L"\\\\.\\pipe\\winapp-devtools-comment-event-test-" + std::to_wstring(GetCurrentProcessId());
+    HANDLE server = CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 1, 65536, 65536, 0, nullptr);
+    HANDLE client = server == INVALID_HANDLE_VALUE ? INVALID_HANDLE_VALUE
+        : CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    DevToolsConn* conn = client == INVALID_HANDLE_VALUE ? nullptr : DevToolsEvents_Register(server);
+    if (!conn) { check(false, "comment event test pipe"); return; }
+    auto readThrough = [&](const char* marker) {
+        DevToolsEvents_EnqueueResponse(conn, std::wstring(L"{\"marker\":\"") + std::wstring(marker, marker + strlen(marker)) + L"\"}");
+        std::string text;
+        for (int i = 0; i < 300 && text.find(marker) == std::string::npos; ++i) {
+            DWORD available = 0;
+            if (PeekNamedPipe(client, nullptr, 0, nullptr, &available, nullptr) && available) {
+                std::string chunk(available, '\0');
+                DWORD read = 0;
+                if (ReadFile(client, chunk.data(), available, &read, nullptr)) text.append(chunk.data(), read);
+            } else Sleep(10);
+        }
+        return text;
+    };
+    g_commentsGeneration = -1;
+    PushCommentSnapshot(20, L"first");
+    const auto unsubscribed = readThrough("first");
+    DevToolsEvents_SetDomain(conn, DevToolsDomain_Comment, true);
+    PushCommentSnapshot(21, L"first");
+    const auto unchanged = readThrough("second");
+    PushCommentSnapshot(22, L"next");
+    const auto changed = readThrough("third");
+    check(unsubscribed.find("first") != std::string::npos && unsubscribed.find("Comment.changed") == std::string::npos,
+          "no Comment.changed is sent while nobody subscribes to Comment");
+    check(unchanged.find("second") != std::string::npos && unchanged.find("Comment.changed") == std::string::npos,
+          "a push that changes nothing sends no Comment.changed");
+    check(changed.find("\"method\":\"Comment.changed\"") != std::string::npos && changed.find("\"total\":1") != std::string::npos,
+          "a Comment subscriber hears a push that changed the comments");
+
+    // Comment.list reports a store that no longer parses, as `winapp devtools comments list` does.
+    wchar_t tempDir[MAX_PATH]{};
+    GetTempPathW(MAX_PATH, tempDir);
+    const std::wstring store = std::wstring(tempDir) + L"winapp-comment-store-test-" + std::to_wstring(GetCurrentProcessId()) + L".json";
+    auto writeStore = [&](const char* text) {
+        HANDLE file = CreateFileW(store.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        DWORD written = 0;
+        if (file != INVALID_HANDLE_VALUE) { WriteFile(file, text, static_cast<DWORD>(strlen(text)), &written, nullptr); CloseHandle(file); }
+    };
+    auto list = [] {
+        return HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Comment.list\",\"params\":{}}"));
+    };
+    writeStore("{\"version\":1,\"comments\":[]}");
+    PushCommentSnapshot(23, L"stored", 0, store);
+    check(list().find(L"\"stored\"") != std::wstring::npos, "Comment.list lists the pushed comments while their store parses");
+    writeStore("{ not json");
+    const auto corrupt = list();
+    check(corrupt.find(L"comment-store-corrupt") != std::wstring::npos && corrupt.find(L"\"stored\"") == std::wstring::npos &&
+          corrupt.find(L"Fix or delete the file") != std::wstring::npos,
+          "Comment.list reports a store broken by hand instead of its last comments");
+    writeStore("{\"version\":1,\"comments\":[]}");
+    HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"Internal.setComments\",\"params\":{\"store\":\"" +
+        DevToolsJsonEscape(store) + L"\",\"storeError\":\"UI comments store is corrupt: version 2\"}}"));
+    check(list().find(L"version 2") != std::wstring::npos, "and the error the CLI reported when it could not read the store");
+    PushCommentSnapshot(1, L"stored", 0, store);
+    check(list().find(L"\"stored\"") != std::wstring::npos,
+          "a later push that read the store clears the error, even when the repaired file restarts its generation");
+    PushCommentSnapshot(30, L"kept", 0, store);
+    writeStore("{ not json");
+    check(list().find(L"comment-store-corrupt") != std::wstring::npos, "a store broken by hand while the app runs is reported");
+    DeleteFileW(store.c_str());
+    PushCommentSnapshot(2, L"fresh", 0, store);
+    const auto afterDelete = list();
+    check(afterDelete.find(L"\"fresh\"") != std::wstring::npos && afterDelete.find(L"\"kept\"") == std::wstring::npos,
+          "after that store is deleted, the CLI's reload replaces the old comments even though its generation starts over");
+    DeleteFileW(store.c_str());
+    {
+        std::lock_guard<std::mutex> lock(g_commentsMutex);
+        g_commentsStore.clear();
+        g_commentsStoreError.clear();
+        g_commentsStoreSeenBroken = false;
+    }
+
+    // A response too big for the pipe holds the writer, so the next two events wait in the queue together.
+    DevToolsEvents_SetDomain(conn, DevToolsDomain_Surface, true);
+    DevToolsEvents_SetDomain(conn, DevToolsDomain_Focus, true);
+    DevToolsEvents_EnqueueResponse(conn, L"{\"filler\":\"" + std::wstring(200000, L'x') + L"\"}");
+    Sleep(100);
+    TapBroadcastSurfaceChanged(L"{\"reason\":\"active\",\"surfaceCount\":2,\"activeSurface\":\"Second\"}");
+    DevToolsEvents_Broadcast(DevToolsDomain_Focus, DevToolsRpcEvent(L"Focus.changed", L"{\"generation\":1}", L"null"),
+                             DevToolsCoalesce_KeepNewest, L"changed");
+    const auto both = readThrough("fourth");
+    check(both.find("\"method\":\"Surface.changed\"") != std::string::npos && both.find("\"method\":\"Focus.changed\"") != std::string::npos,
+          "a queued Surface.changed and Focus.changed are both delivered, neither replaces the other");
+
+    // Focus.changed names what took focus, so a client can label it without another call.
+    const unsigned long long lastPick = g_lastPickHandle.load();
+    AcquireSRWLockExclusive(&g_censusLock);
+    g_type[7301] = L"Microsoft.UI.Xaml.Controls.ComboBoxItem"; g_nameOf[7301] = L"ItemB"; MintSlot_nolock(7301);
+    ReleaseSRWLockExclusive(&g_censusLock);
+    OnOverlayFocused(7301);
+    const auto focused = readThrough("fifth");
+    check(focused.find("\"type\":\"Microsoft.UI.Xaml.Controls.ComboBoxItem\"") != std::string::npos &&
+          focused.find("\"name\":\"ItemB\"") != std::string::npos,
+          "Focus.changed carries the focused element's type and x:Name");
+    AcquireSRWLockExclusive(&g_censusLock);
+    g_type.erase(7301); g_nameOf.erase(7301); FreeSlot_nolock(7301);
+    ReleaseSRWLockExclusive(&g_censusLock);
+    g_lastPickHandle.store(lastPick);
+    DevToolsEvents_Unregister(conn);
+    CloseHandle(client);
+    CloseHandle(server);
+    g_commentsGeneration = -1;
 }
 
 int wmain(int argc, wchar_t** argv)
@@ -1429,6 +2375,7 @@ int wmain(int argc, wchar_t** argv)
     check(!CardReadInputBridge(&input, &unchanged), "unsupported input is refused");
     CheckCuratedText(check);
     CheckSecretRedaction(check);
+    CheckReactorSecretHooks(check);
     {
         const std::wstring settings = DevToolsSettingsFile(L"Probe");
         wchar_t profile[MAX_PATH] = L"";
@@ -1443,6 +2390,8 @@ int wmain(int argc, wchar_t** argv)
     CheckCensusFollowsReparentsAndParentlessRemoves(check);
     CheckTreeDeltasFollowSubscription(check);
     CheckQueries(check);
+    CheckResourceAssign(check);
+    CheckBindingEdits(check);
     DevToolsTrust_InitializePosture(DevToolsAccess::Mutation);
     {
         wchar_t self[MAX_PATH]{};
@@ -1501,6 +2450,211 @@ int wmain(int argc, wchar_t** argv)
     const auto negotiated = call(L"DevTools.negotiate");
     check(negotiated.find(L"Comment.add") != std::wstring::npos, "real host-dependent methods remain implemented");
     check(negotiated.find(L"Internal.") == std::wstring::npos, "internal methods are not advertised");
+    check(negotiated.find(L"\"reactor\":{\"present\":false,\"agent\":\"absent\"}") != std::wstring::npos,
+          "negotiate says an app without Reactor and without a managed agent has no Reactor");
+    {
+        const auto described = call(L"Reactor.describe");
+        check(described.find(L"\"state\":\"absent\"") != std::wstring::npos &&
+              described.find(L"\"nodes\":[]") != std::wstring::npos,
+              "Reactor.describe answers absent without walking the tree");
+        // A cached Reactor element counts as authored only while its census slot still has the generation it was
+        // described at; a reused slot is a different element.
+        CensusSnapshot cs;
+        cs.type[11] = L"Microsoft.UI.Xaml.Controls.Button";
+        cs.type[12] = L"Microsoft.UI.Xaml.Controls.TextBlock";
+        cs.wire[11] = 1101;
+        cs.wire[12] = 1299;
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        g_reactorAnnotations.clear();
+        g_reactorByWire.clear();
+        for (const auto& [ih, wire] : { std::pair<InstanceHandle, unsigned long long>{ 11, 1101 }, { 12, 1201 }, { 13, 1301 } }) {
+            ReactorAnnotation annotation;
+            annotation.wire = wire;
+            annotation.element = L"Button";
+            g_reactorAnnotations[ih] = annotation;
+            g_reactorByWire[wire] = ih;
+        }
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        std::set<InstanceHandle> authored;
+        TapReactorAddAuthored(cs, authored);
+        check(authored == std::set<InstanceHandle>{ 11 }, "Reactor-authored elements join the authored set by live wire only");
+        check(TapReactorAuthoredWire(1101) && !TapReactorAuthoredWire(1299),
+              "the inspector asks the same Reactor-authored set by wire");
+
+        // What every surface shows for a Reactor element comes from the same annotation.
+        ReactorAnnotation button;
+        button.wire = 1101;
+        button.element = L"Button";
+        button.key = L"inc";
+        button.file = L"C:\\src\\TaskBoard\\App.cs";
+        button.line = 74;
+        button.owner = L"Counter";
+        check(TapReactorLabel(button) == L"Button" && TapReactorShortSource(button) == L"App.cs:74",
+              "an element reads as its kind and its call site as File.cs:line");
+        const std::wstring searchText = TapReactorSearchText(button);
+        check(searchText.find(L"key=inc") != std::wstring::npos && searchText.find(L"App.cs:74") != std::wstring::npos,
+              "search matches an element by key and by call site");
+        const std::wstring match = TapReactorMatchJson(button);
+        check(match.find(L"\"owner\":\"Counter\"") != std::wstring::npos && match.find(L"\"line\":74") != std::wstring::npos,
+              "a search match carries the rendering component and the call site");
+        ReactorAnnotation counter;
+        counter.wire = 1201;
+        counter.element = L"Component";
+        counter.component = L"Counter";
+        check(TapReactorLabel(counter) == L"<Counter>" &&
+              TapReactorSearchText(counter).find(L"<Counter>") != std::wstring::npos,
+              "a component element reads and matches as <Counter>");
+        ReactorAnnotation root;
+        root.wire = 1301;
+        root.element = L"VStack";
+        root.host = true;
+        root.hostKind = L"window";
+        root.windowKey = L"Settings";
+        root.rootName = L"SettingsPage";
+        root.mountFile = L"C:\\nowhere\\App.cs";
+        root.mountLine = 12;
+        const std::wstring surface = TapReactorSurfaceJson(root);
+        check(TapReactorLabel(root) == L"<SettingsPage>" &&
+              surface.find(L"\"root\":{\"kind\":\"class\",\"name\":\"SettingsPage\"}") != std::wstring::npos &&
+              surface.find(L"\"mountLine\":12") != std::wstring::npos && surface.find(L"\"windowKey\":\"Settings\"") != std::wstring::npos,
+              "Surface.list names a window's Reactor root and where it was mounted");
+        {
+            ReactorSource named;
+            named.node = counter;
+            named.exact = true;
+            check(TapReactorSourceJson(named).find(L"\"name\"") == std::wstring::npos,
+                  "Source.get's Reactor part has no name for an element assigned to no variable");
+            named.node.name = L"SaveButton";
+            named.node.nameSource = L"csharp-variable";
+            check(TapReactorSourceJson(named).find(L"\"name\":\"SaveButton\",\"nameSource\":\"csharp-variable\"") != std::wstring::npos,
+                  "Source.get's Reactor part names the C# variable, so a comment on the element keeps it like an x:Name");
+        }
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        g_reactorAnnotations[11] = button;
+        g_reactorAnnotations[12] = counter;
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        std::vector<DevToolsWindowNode> rows(3);
+        rows[0].handle = 1101; rows[0].type = L"Microsoft.UI.Xaml.Controls.Button";
+        rows[1].handle = 1201; rows[1].type = L"Microsoft.UI.Xaml.Controls.Border";
+        rows[2].handle = 1299; rows[2].type = L"Microsoft.UI.Xaml.Controls.TextBlock";
+        TapReactorLabelNodes(rows);
+        check(rows[0].reactorLabel.empty() && rows[0].reactorSource == L"key=inc  App.cs:74",
+              "an inspector row keeps a matching WinUI type and shows the key and call site");
+        check(rows[1].reactorLabel == L"<Counter>" && rows[2].reactorLabel.empty() && rows[2].reactorSource.empty(),
+              "a component row reads <Counter>; a control no Reactor element produced is unchanged");
+        {
+            // A ReactorHostControl selected by its XAML x:Name sits above the island root it renders, so get-state
+            // through it still names the root component's hooks.
+            ReactorAnnotation island;
+            island.wire = 1401;
+            island.host = true;
+            island.hostKind = L"island";
+            island.rootName = L"LibPanel";
+            DevToolsReactorPublished::Hook on;
+            on.name = L"on";
+            island.hooks = { on };
+            AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+            g_reactorAnnotations[14] = island;
+            ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+            g_parent[14] = 15; g_parent[15] = 16; // island root -> ContentPresenter -> ReactorHostControl
+            const auto hosted = TapReactorHostedRootHooks(16, L"LibPanel");
+            check(hosted.size() == 1 && hosted[0].name == L"on", "a host control above an island root names its root's hooks");
+            check(TapReactorHostedRootHooks(16, L"OtherPanel").empty(), "but not for another root component");
+            check(TapReactorHostedRootHooks(17, L"LibPanel").empty(), "and not from an element the island is not inside");
+            g_parent.erase(14); g_parent.erase(15);
+        }
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        g_reactorAnnotations.clear();
+        g_reactorByWire.clear();
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        check(call(L"Reactor.element").find(L"\"error\"") != std::wstring::npos, "Reactor.element requires a handle");
+        check(DevToolsProtocolFindMethod(L"Reactor.element") != nullptr, "Reactor.element is a protocol method");
+        for (const auto* method : { L"Reactor.component", L"Reactor.setState", L"Reactor.rerender", L"Reactor.invokeHandler",
+                                    L"Resource.get", L"Resource.set" }) {
+            check(DevToolsProtocolFindMethod(method) != nullptr, "each Reactor component and resource method is a protocol method");
+            check(call(method).find(L"\"error\"") != std::wstring::npos, "and requires its parameters");
+        }
+        const auto* setState = DevToolsProtocolFindMethod(L"Reactor.setState");
+        const auto* component = DevToolsProtocolFindMethod(L"Reactor.component");
+        const auto* resourceSet = DevToolsProtocolFindMethod(L"Resource.set");
+        check(setState && setState->access == DevToolsAccess::Mutation && resourceSet && resourceSet->access == DevToolsAccess::Mutation &&
+              component && component->access == DevToolsAccess::Read, "writes need Mutation access; reading a component needs Read");
+        auto callWith = [&](const wchar_t* method, const wchar_t* params) {
+            DevToolsRpcRequest request{};
+            request.method = method;
+            request.hasId = true;
+            request.idRaw = L"1";
+            DevToolsJsonParse(params, request.params);
+            return HandleRpc(nullptr, request);
+        };
+        check(callWith(L"Reactor.setState", L"{\"handle\":\"1\",\"hook\":-1,\"value\":\"1\"}").find(L"\"error\"") != std::wstring::npos,
+              "a negative hook index is refused before the app is asked");
+        check(callWith(L"Resource.set", L"{\"handle\":\"1\",\"key\":\"K\",\"value\":\"1\",\"scope\":\"window\"}").find(L"\"error\"") != std::wstring::npos,
+              "Resource.set takes only element or app scope");
+
+        // Reactor trace events: the agent's stream fills the kept log and the error count. With no app
+        // dispatcher the overlay refresh is skipped; an earlier test's fake dispatcher token must not be posted to.
+        auto* const dispatcherBeforeReactor = g_dispatcher;
+        g_dispatcher = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(g_reactorPumpLock);
+            g_reactorLog.clear();
+            g_reactorErrors = 0;
+        }
+        TapReactorPumpLine("EVENT {\"seq\":1,\"kind\":\"renderError\",\"level\":\"error\",\"event\":\"RenderError\",\"log\":true,\"replay\":true,\"component\":\"Counter\"}");
+        TapReactorPumpLine("EVENT {\"seq\":2,\"kind\":\"state\",\"level\":\"verbose\",\"event\":\"StateChange\"}");
+        TapReactorPumpLine("EVENT {\"seq\":3,\"kind\":\"warning\",\"level\":\"warning\",\"event\":\"Warning\",\"log\":true,\"message\":\"m\"}");
+        TapReactorPumpLine("not an event line");
+        TapReactorPumpLine("EVENT {broken");
+        {
+            std::lock_guard<std::mutex> lock(g_reactorPumpLock);
+            check(g_reactorLog.size() == 2 && g_reactorLog[0].severity == 3 && g_reactorLog[1].seq == 3,
+                  "warnings and errors are kept in order; state changes and malformed lines are not");
+            check(g_reactorErrors == 1, "a render error counts toward the overlay's error badge, replayed or not");
+            g_reactorLog.clear();
+            g_reactorErrors = 0;
+            g_reactorWarnings = 0;
+        }
+        // Keyed-list bailouts (Reactor's old dev menu was the only place they showed) count once each on the badge.
+        TapReactorPumpLine("EVENT {\"seq\":4,\"kind\":\"keyedList\",\"level\":\"warning\",\"event\":\"KeyedListDiagnostic\",\"log\":true,\"control\":\"ListView\",\"problem\":\"duplicateKey\",\"count\":1,\"first\":true}");
+        TapReactorPumpLine("EVENT {\"seq\":5,\"kind\":\"keyedList\",\"level\":\"warning\",\"event\":\"KeyedListDiagnostic\",\"log\":true,\"control\":\"ListView\",\"problem\":\"duplicateKey\",\"count\":4}");
+        {
+            std::lock_guard<std::mutex> lock(g_reactorPumpLock);
+            check(g_reactorLog.size() == 2, "both keyed-list entries are kept in the log");
+            check(g_reactorWarnings == 1 && g_reactorErrors == 0,
+                  "a keyed-list bailout counts on the badge once; firing again is logged but not counted");
+            g_reactorLog.clear();
+            g_reactorWarnings = 0;
+        }
+        check(DevToolsProtocolFindMethod(L"Reactor.logs") != nullptr && DevToolsProtocolFindMethod(L"Reactor.enable") != nullptr,
+              "Reactor.logs and Reactor.enable are protocol methods");
+        check(call(L"Reactor.logs").find(L"\"state\":\"absent\"") != std::wstring::npos,
+              "Reactor.logs answers absent in an app without Reactor");
+        check(callWith(L"Reactor.logs", L"{\"level\":\"loud\"}").find(L"bad-args") != std::wstring::npos &&
+              callWith(L"Reactor.logs", L"{\"since\":-1}").find(L"\"error\"") != std::wstring::npos,
+              "Reactor.logs refuses an unknown level or a negative seq");
+        check(callWith(L"Reactor.enable", L"{\"renders\":1}").find(L"bad-args") != std::wstring::npos,
+              "Reactor.enable takes renders as a boolean");
+        check(callWith(L"Reactor.enable", L"{\"renders\":true}").find(L"\"enabled\":true") != std::wstring::npos &&
+              call(L"Reactor.disable").find(L"\"enabled\":false") != std::wstring::npos,
+              "the Reactor domain is enabled and disabled like the others");
+
+        // A comment marker's anchor for a Reactor element names its project-relative call site.
+        ReactorAnnotation site;
+        site.file = L"C:\\nowhere\\TaskBoard\\App.cs";
+        site.line = 74;
+        site.column = 13;
+        site.element = L"Button";
+        site.key = L"inc";
+        site.owner = L"Counter";
+        const auto encoded = DevToolsReactorAnchor::Encode(TapReactorSiteOf(site));
+        DevToolsReactorAnchor::Site decoded;
+        check(DevToolsReactorAnchor::Decode(encoded, &decoded) && decoded.file == L"App.cs" && decoded.line == 74 &&
+              decoded.column == 13 && decoded.owner == L"Counter" && decoded.key == L"inc",
+              "a Reactor element's marker anchor carries its call site, key and component");
+        check(TapResolveAnchor(encoded.c_str()) == 0, "an anchor no live element matches resolves to nothing");
+        g_dispatcher = dispatcherBeforeReactor;
+    }
     for (const auto* method : { L"Internal.pageInspectable", L"Internal.contentRoot", L"DevTools.cancel" }) {
         const auto response = call(method);
         check(response.find(std::to_wstring(DevToolsErr::MethodNotFound)) != std::wstring::npos,
@@ -1542,6 +2696,7 @@ int wmain(int argc, wchar_t** argv)
               "a push that counts resolved comments is accepted");
         g_commentsGeneration = -1;
     }
+    CheckCommentAndSurfaceEvents(check);
     {
         // A comment set larger than one pipe line arrives in parts and is applied once, from the last part.
         auto part = [](const std::wstring& batch, int index, int count, const std::wstring& data) {
@@ -1710,6 +2865,111 @@ int wmain(int argc, wchar_t** argv)
         AcquireSRWLockExclusive(&g_sourceUriLock);
         g_sourceInfo.clear();
         ReleaseSRWLockExclusive(&g_sourceUriLock);
+    }
+    {
+        // Reactor.component asks about one element. While a list churns elsewhere (the cache is never current), an
+        // element already described is answered from the cache, a new one gets a description of its own subtree,
+        // and a whole-tree refresh describes once instead of retrying while the tree keeps changing.
+        static int describes = 0;
+        static InstanceHandle described = 1;
+        g_testReactorDescribeOnce = [](InstanceHandle subtree, bool* complete) {
+            ++describes;
+            described = subtree;
+            *complete = false;
+            g_treeEpoch.fetch_add(1);
+            return true;
+        };
+        static bool exactAnswer = true;
+        g_testReactorAgent = [](unsigned long long, const wchar_t*) -> std::wstring {
+            return std::wstring(L"{\"state\":\"ok\",\"exact\":") + (exactAnswer ? L"true" : L"false") +
+                   L",\"component\":{\"kind\":\"class\",\"name\":\"VRow\"},"
+                   L"\"hooks\":[{\"index\":0,\"kind\":\"state\",\"value\":\"0\"}]}";
+        };
+        {
+            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+            g_reactorStatus = TapReactorStatus{};
+            g_reactorStatus.present = true;
+            g_reactorStatus.agent = L"ok";
+            g_reactorStatus.annotations = L"agent";
+            g_reactorStatusAt = GetTickCount64();
+        }
+        MintSlot_nolock(7001);
+        MintSlot_nolock(7002);
+        MintSlot_nolock(7003);
+        const auto row = PackWire_nolock(7001), fresh = PackWire_nolock(7002), inner = PackWire_nolock(7003);
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        ReactorAnnotation vrow;
+        vrow.wire = row;
+        vrow.element = L"Component";
+        vrow.component = L"VRow";
+        DevToolsReactorPublished::Hook clicks;
+        clicks.name = L"clicks";
+        vrow.hooks.push_back(clicks);
+        g_reactorAnnotations[7001] = vrow;
+        g_reactorCacheWhole = false;
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+
+        const std::wstring known = CmdReactorComponent(row);
+        check(describes == 0 && known.find(L"\"name\":\"clicks\"") != std::wstring::npos,
+              "Reactor.component on a described element asks the agent only, and names hooks from the cache");
+        CmdReactorComponent(fresh);
+        check(describes == 1 && described == 7002,
+              "a component the cache does not know yet gets one description of its own subtree, not the whole tree");
+        describes = 0;
+        exactAnswer = false;
+        CmdReactorComponent(inner);
+        check(describes == 2 && described == 0,
+              "an element inside a component the cache does not know yet: its subtree, then the whole tree to find the component");
+        exactAnswer = true;
+        describes = 0;
+        TapReactorRefreshAuthored();
+        check(describes == 1 && described == 0, "a whole-tree refresh describes once while the tree keeps changing");
+
+        g_testReactorDescribeOnce = nullptr;
+        g_testReactorAgent = nullptr;
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        g_reactorAnnotations.clear();
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        {
+            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+            g_reactorStatus = TapReactorStatus{};
+            g_reactorStatusAt = 0;
+            g_reactorKnownAbsent.store(false);
+        }
+        {
+            // The UI thread asks this on every tree change; a probe holds the status lock across a pipe exchange.
+            std::unique_lock<std::mutex> probe(g_reactorStatusLock);
+            auto asked = std::async(std::launch::async, [] { return TapReactorMaybePresent(); });
+            const bool answered = asked.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+            probe.unlock();
+            check(answered && asked.get(), "TapReactorMaybePresent answers while a Reactor probe holds the status lock");
+        }
+    }
+    {
+        // Classification under churn: an element a Reactor call site created needs no XAML source read, and one that
+        // left the tree since the snapshot has nothing left to read; neither leaves `search` incomplete forever.
+        MintSlot_nolock(7101);
+        const auto rowWire = PackWire_nolock(7101);
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        ReactorAnnotation row;
+        row.wire = rowWire;
+        row.element = L"Component";
+        row.component = L"ChurnRow";
+        g_reactorAnnotations[7101] = row;
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        CensusSnapshot cs;
+        cs.type[7101] = L"Microsoft.UI.Xaml.Controls.Border";
+        cs.type[7102] = L"Microsoft.UI.Xaml.Controls.TextBlock";
+        cs.wire[7101] = rowWire;
+        cs.wire[7102] = rowWire + 1; // re-created since: its handle no longer resolves
+        cs.parent[7102] = 7101;
+        cs.children[7101] = { 7102 };
+        const AuthoredVerdicts verdicts = ClassifyAuthored(cs, true);
+        check(!verdicts.err && !verdicts.truncated && verdicts.authored.count(7101) == 1,
+              "a Reactor element is classified without a source read, and a re-created one does not block completion");
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        g_reactorAnnotations.clear();
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
     }
     const HRESULT apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     check(SUCCEEDED(apartment), "binding test COM initialization");

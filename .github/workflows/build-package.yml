@@ -5,19 +5,132 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+  merge_group:
+    types: [ checks_requested ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
   contents: read
   actions: read
 
-# Supersede only older runs of the same PR, never main or manual builds.
+# Supersede only older runs of the same PR, never main, merge queue, or manual builds.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # PRs and merge groups that change only Markdown in docs\ or the repo root skip the build
+  # and test lanes. docs\npm-usage.md (checked by npm tests) and docs\guides\python.md
+  # (checked by python-identity sample tests) count as code, and so does every non-Markdown
+  # file (docs\ holds a schema that CLI tests read). Push and manual runs always build.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+      restore: ${{ steps.classify.outputs.restore }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+
+    - name: Classify changed files
+      id: classify
+      shell: pwsh
+      env:
+        EVENT: ${{ github.event_name }}
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        MQ_BASE: ${{ github.event.merge_group.base_sha }}
+        MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+      run: |
+        $range = switch ($env:EVENT) {
+          'pull_request' { "$env:PR_BASE...$env:PR_HEAD" }
+          'merge_group' { "$env:MQ_BASE..$env:MQ_HEAD" }
+          default { $null }
+        }
+        $code = $true
+        # Only PRs and merge groups add package versions that the package age check compares.
+        $restore = $false
+        if ($range) {
+          # --no-renames lists a moved file's old path too, so moving code into docs\ still builds.
+          $files = @(git diff --name-only --no-renames $range)
+          if ($LASTEXITCODE -ne 0) { throw "git diff $range failed" }
+          $codeFiles = @($files | Where-Object {
+            $_ -eq 'docs/npm-usage.md' -or $_ -eq 'docs/guides/python.md' -or $_ -notlike '*.md' -or ($_ -like '*/*' -and $_ -notlike 'docs/*')
+          })
+          # An empty diff is not evidence of a docs-only change.
+          $code = $files.Count -eq 0 -or $codeFiles.Count -gt 0
+          $restoreFiles = @($files | Where-Object {
+            $_ -match '\.(csproj|props|targets)$|(^|/)nuget\.config$' -or
+            $_ -in 'scripts/test-package-age.ps1', '.github/workflows/build-package.yml'
+          })
+          $restore = $files.Count -eq 0 -or $restoreFiles.Count -gt 0
+          Write-Host "$($files.Count) changed file(s); $($codeFiles.Count) need the full build; $($restoreFiles.Count) affect package restore."
+        }
+        "code=$($code.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+        "restore=$($restore.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+  # The scripts Pester suite ports the real docs and checks their links and tables.
+  docs-tests:
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    runs-on: windows-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Run docs port tests
+      run: |
+        $pester = Get-Module -Name Pester -ListAvailable | Where-Object { $_.Version.Major -ge 5 } | Sort-Object Version -Descending | Select-Object -First 1
+        if (-not $pester) { throw 'Pester 5 is required.' }
+        Import-Module $pester -Force
+        $config = New-PesterConfiguration
+        $config.Run.Path = 'scripts/tests/validate-mslearn-docs.Tests.ps1'
+        $config.Run.Exit = $true
+        $config.Output.Verbosity = 'Detailed'
+        Invoke-Pester -Configuration $config
+
+  # Publish each CLI architecture and build each DevTools engine on its own runner;
+  # build-artifacts then combines and packages them.
+  build-parts:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        stage: [Cli, Engine]
+        arch: [x64, arm64]
+    name: build-parts (${{ matrix.stage }} ${{ matrix.arch }})
+    runs-on: windows-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0  # Required for build number calculation
+
+    - name: Install .NET Core
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Build ${{ matrix.stage }} ${{ matrix.arch }}
+      env:
+        STAGE: ${{ matrix.stage }}
+        ARCH: ${{ matrix.arch }}
+      run: .\scripts\build-cli.ps1 -Stage $env:STAGE -Architecture $env:ARCH -SkipTests -SkipDocs
+
+    - name: Upload part
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: part-${{ matrix.stage }}-${{ matrix.arch }}
+        path: artifacts/${{ matrix.stage == 'Cli' && 'cli' || 'devtools' }}/win-${{ matrix.arch }}/
+        if-no-files-found: error
+        overwrite: true
+
   build-artifacts:
+    needs: build-parts
     runs-on: windows-latest
     steps:
     - name: Checkout
@@ -26,7 +139,7 @@ jobs:
         fetch-depth: 0  # Required for build number calculation
     
     - name: Install .NET Core
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: 10.0.x
     
@@ -40,11 +153,35 @@ jobs:
       with:
         python-version: '3.12'
         architecture: x64
+
+    - name: Download CLI x64
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: part-Cli-x64
+        path: artifacts/cli/win-x64
+
+    - name: Download CLI arm64
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: part-Cli-arm64
+        path: artifacts/cli/win-arm64
+
+    - name: Download engine x64
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: part-Engine-x64
+        path: artifacts/devtools/win-x64
+
+    - name: Download engine arm64
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: part-Engine-arm64
+        path: artifacts/devtools/win-arm64
     
-    # Build both architectures and packages together; validation consumes these
+    # Combine both architectures and package them; validation consumes these
     # same-run artifacts on separate runners without republishing.
     - name: Build and package (awaiting validation)
-      run: .\scripts\build-cli.ps1 -SkipTests -SkipDocs
+      run: .\scripts\build-cli.ps1 -Stage Package -SkipTests -SkipDocs
 
     - name: Package Python platform wheels from the same CLI publishes
       run: .\scripts\package-python.ps1
@@ -130,6 +267,9 @@ jobs:
         - lane: Cli-2
           suite: Cli
           shard: 2
+        - lane: Cli-4
+          suite: Cli
+          shard: 4
         - lane: Auxiliary
           suite: Auxiliary
           shard: 0
@@ -145,7 +285,7 @@ jobs:
         fetch-depth: 0
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: 10.0.x
 
@@ -187,7 +327,14 @@ jobs:
 
   validate-python:
     needs: build-artifacts
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { os: windows-latest, arch: x64, python: '3.12', wheel: win_amd64 }
+        - { os: windows-11-arm, arch: arm64, python: '3.13', wheel: win_arm64 }
+        - { os: windows-11-arm, arch: arm64, python: '3.14', wheel: win_arm64 }
+    runs-on: ${{ matrix.os }}
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -195,8 +342,8 @@ jobs:
     - name: Setup Python
       uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
       with:
-        python-version: '3.12'
-        architecture: x64
+        python-version: ${{ matrix.python }}
+        architecture: ${{ matrix.arch }}
 
     - name: Setup uv for Python project dependency tests
       run: python -m pip install --disable-pip-version-check --no-input uv==0.12.1
@@ -213,15 +360,16 @@ jobs:
 
     - name: Test Python wrapper and generated wheels
       run: |
-        $wheels = @(Get-ChildItem -LiteralPath .\artifacts\python -Filter 'microsoft_winappcli-*-py3-none-win_amd64.whl')
-        if ($wheels.Count -ne 1) { throw "Expected one x64 Python platform wheel." }
-        .\scripts\test-python.ps1 -WheelPath $wheels[0].FullName -IncludeIdentity -IncludeUv
+        $wheels = @(Get-ChildItem -LiteralPath .\artifacts\python -Filter 'microsoft_winappcli-*-py3-none-${{ matrix.wheel }}.whl')
+        if ($wheels.Count -ne 1) { throw "Expected one ${{ matrix.wheel }} Python platform wheel." }
+        .\scripts\test-python.ps1 -WheelPath $wheels[0].FullName -OutputDirectory .\artifacts\python-validation -IncludeIdentity -IncludeUv
 
     - name: Upload Python preview wheels
+      if: matrix.arch == 'x64'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: python-preview
-        path: artifacts/python/*.whl
+        path: artifacts/python/microsoft_winappcli-*.whl
         if-no-files-found: error
         overwrite: true
 
@@ -240,34 +388,33 @@ jobs:
 
     - name: Validate CLI schema and plugin manifests
       env:
-        IS_PR: ${{ github.event_name == 'pull_request' }}
-      run: .\scripts\validate-llm-docs.ps1 -FailOnDrift:($env:IS_PR -eq 'true')
+        PRE_MERGE: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+      run: .\scripts\validate-llm-docs.ps1 -FailOnDrift:($env:PRE_MERGE -eq 'true')
 
+    - name: Validate shipped DevTools engines
+      run: |
+        .\scripts\test-devtools-engine.ps1 -EngineRoot .\artifacts\cli
+        if (-not $?) { throw 'Published engine validation failed' }
+
+  # Builds its own engine and test fixtures, so it starts without waiting for build-artifacts.
   validate-devtools:
-    needs: build-artifacts
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: |
           8.0.x
           10.0.x
 
-    - name: Download CLI binaries
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: cli-binaries
-        path: artifacts/cli
-
-    - name: Validate shipped engines and native source contracts
+    - name: Validate native source contracts
       run: |
-        .\scripts\test-devtools-engine.ps1 -EngineRoot .\artifacts\cli
-        if (-not $?) { throw 'Published engine validation failed' }
-        # Test builds never replace the downloaded payload consumed by other gates.
+        # Test builds never write to artifacts\cli, which other gates consume.
         .\src\winapp-devtools\build-devtools.ps1 -Configuration Release -Arch x64 -EngineOut .\artifacts\validation-devtools\win-x64
         if (-not $? -or $LASTEXITCODE -ne 0) { throw 'Native DevTools validation failed' }
 
@@ -304,9 +451,33 @@ jobs:
         if-no-files-found: error
         overwrite: true
 
+  # GitHub restores from nuget.org, but the ADO build restores only from pde-oss_Internal, which
+  # refuses most nuget.org versions until they are about 7 days old. Fail before merge instead of
+  # breaking the ADO build on main. Uses only public nuget.org data, so it works for forks.
+  package-age:
+    needs: changes
+    if: needs.changes.outputs.restore == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0  # The base commit is restored too
+
+    - name: Install .NET Core
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Check that new package versions are old enough for the internal feed
+      env:
+        BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      run: .\scripts\test-package-age.ps1 -BaseRef $env:BASE
+
   # Called locally, within this run and with the PR token, including for forks.
   samples:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     needs: build-artifacts
     uses: ./.github/workflows/test-samples.yml
     with:
@@ -314,17 +485,20 @@ jobs:
 
   # Keep the existing branch-protection check name outside the reusable workflow.
   test-samples-result:
-    if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: samples
+    if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+    needs: [changes, samples]
     runs-on: ubuntu-latest
     steps:
     - name: Check results
       shell: pwsh
       env:
+        CHANGES_RESULT: ${{ needs.changes.result }}
+        CODE: ${{ needs.changes.outputs.code }}
         SAMPLE_RESULT: ${{ needs.samples.result }}
       run: |
-        if ($env:SAMPLE_RESULT -ne 'success') {
-          throw "Sample validation did not succeed ($env:SAMPLE_RESULT)"
+        $expected = if ($env:CODE -eq 'true') { 'success' } else { 'skipped' }
+        if ($env:CHANGES_RESULT -ne 'success' -or $env:SAMPLE_RESULT -ne $expected) {
+          throw "Sample validation did not meet the required outcome ($env:SAMPLE_RESULT, expected $expected)"
         }
 
   metrics:
@@ -375,6 +549,13 @@ jobs:
         name: validation-results-Cli-2
         path: artifacts/TestResults
 
+    - name: Download CLI shard 4 results
+      if: ${{ !cancelled() }}
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: validation-results-Cli-4
+        path: artifacts/TestResults
+
     - name: Download native integration and managed test results
       if: ${{ !cancelled() }}
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -412,7 +593,8 @@ jobs:
     - name: Report build metrics
       # Failed main/manual validation still publishes test-results above, but
       # must not promote failed measurements to the main comparison baseline.
-      if: github.event_name == 'pull_request' || (needs.validate-tests.result == 'success' && needs.validate-python.result == 'success' && needs.validate-devtools.result == 'success')
+      # Merge queue runs have no PR to comment on and must not touch the baseline.
+      if: github.event_name != 'merge_group' && (github.event_name == 'pull_request' || (needs.validate-tests.result == 'success' && needs.validate-python.result == 'success' && needs.validate-devtools.result == 'success'))
       uses: ./.github/actions/report-metrics
       with:
         github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -434,7 +616,7 @@ jobs:
         reg add "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /v "AllowDevelopmentWithoutDevLicense" /d 1 /f
 
     - name: Setup .NET 10
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: "10.0.x"
 
@@ -530,20 +712,29 @@ jobs:
         overwrite: true
 
   # Retain the original required check, but only turn it green after every lane.
+  # metrics only reports results, so the check does not wait for it.
+  # Docs-only changes expect every build and test lane to be skipped and docs-tests to pass.
+  # package-age runs only when a PR or merge group changes restore inputs, so it is expected exactly then.
   build-and-package:
     if: always()
-    needs: [build-artifacts, validate-tests, validate-python, validate-docs, validate-devtools, e2e-test-ui, samples, metrics]
+    needs: [changes, docs-tests, build-parts, build-artifacts, validate-tests, validate-python, validate-docs, validate-devtools, e2e-test-ui, samples, package-age]
     runs-on: ubuntu-latest
     steps:
     - name: Require all build and validation jobs
       shell: pwsh
       env:
         NEEDS_JSON: ${{ toJSON(needs) }}
-        IS_PR: ${{ github.event_name == 'pull_request' }}
+        PRE_MERGE: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
       run: |
         $results = $env:NEEDS_JSON | ConvertFrom-Json -AsHashtable
+        $code = $results['changes'].outputs.code -eq 'true'
         foreach ($job in $results.Keys) {
-          $expected = if ($job -eq 'samples' -and $env:IS_PR -ne 'true') { 'skipped' } else { 'success' }
+          $expected = if ($job -eq 'changes') { 'success' }
+            elseif ($job -eq 'package-age') { if ($results['changes'].outputs.restore -eq 'true') { 'success' } else { 'skipped' } }
+            elseif ($job -eq 'docs-tests') { if ($code) { 'skipped' } else { 'success' } }
+            elseif (-not $code) { 'skipped' }
+            elseif ($job -eq 'samples' -and $env:PRE_MERGE -ne 'true') { 'skipped' }
+            else { 'success' }
           if ($results[$job].result -ne $expected) {
             throw "$job did not meet the required outcome: $($results[$job].result) (expected $expected)"
           }

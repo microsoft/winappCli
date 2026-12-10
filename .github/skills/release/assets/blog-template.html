@@ -1,0 +1,218 @@
+<a href="https://devblogs.microsoft.com/ifdef-windows/wp-content/uploads/sites/61/2026/09/winapp-cli-v0.7.0-hero-950.webp"><img class="wp-image-1419 aligncenter" src="https://devblogs.microsoft.com/ifdef-windows/wp-content/uploads/sites/61/2026/09/winapp-cli-v0.7.0-hero-950-300x162.webp" alt="WinApp CLI 0.7.0 release hero image" width="928" height="501" /></a>
+
+Windows App Development CLI v0.7.0 has shipped, and we're excited to share it. Here are the highlights:
+<ul>
+ 	<li><strong>Windows Sandbox execution</strong>: run, debug, and UI-automate your app inside a throwaway Windows Sandbox, never installing it on your host, plus a new <code class="language-default">winapp target</code> family for driving the guest.</li>
+ 	<li><strong>Native AOT</strong>: build and launch a Native AOT app with package identity in a single <code class="language-default">winapp run</code>.</li>
+ 	<li><strong>One-step project packaging</strong>: <code class="language-default">winapp pack</code> works straight from a .NET project, with no separate build or publish step.</li>
+ 	<li><strong>Single-file apps</strong>: run a single <code class="language-default">.cs</code> file with full package identity.</li>
+ 	<li><strong><code class="language-default">winapp find-api</code></strong>: search the exact API surface a project references.</li>
+ 	<li><strong><a href="https://github.com/microsoft/microsoft-ui-reactor/tree/main">Reactor </a>(MVU) templates</strong>: scaffold pure-C# WinUI apps with <code class="language-default">winapp new</code> (experimental).</li>
+ 	<li><strong>Scoped and typed UI automation</strong>: more precise selectors, plus coordinated automation for agents driving apps concurrently.</li>
+ 	<li><strong>Standalone NuGet packages</strong>: use WinApp's UI Automation engine and WinUI analyzer in your own projects.</li>
+</ul>
+Grab it with <code class="language-default">winget install Microsoft.WinAppCLI</code>, or head to <a href="https://github.com/microsoft/winappCli">the repo</a> for npm and other install options.
+
+&nbsp;
+
+[cta-button text="Get started with the Windows App Development CLI" url="https://github.com/microsoft/winappCli" color="btn-primary" align="left"]
+
+Here's a tour of what's new.
+<h2>Run and automate your app in Windows Sandbox</h2>
+<div>
+
+The new <code class="language-default">--on sandbox</code> option runs your app inside a persistent <a href="https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-overview">Windows Sandbox</a> instead of on your desktop. You build on your machine as usual, and WinApp deploys, registers, launches, and UI-automates the app inside the guest. The app is never installed on your host, and there is no silent host fallback: a command that asks for the Sandbox runs there or fails.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Build on the host, then run and automate inside the Sandbox
+winapp run . --on sandbox --detach
+winapp ui inspect --on sandbox -a MyApp
+winapp ui invoke SubmitButton --on sandbox -a MyApp</code></pre>
+<code class="language-default">--detach</code> returns after launch so the next command can inspect the app. The Sandbox stays running between commands and rebuilds, which keeps the inspect, act, and verify loop fast. Every <code class="language-default">winapp ui</code> verb accepts <code class="language-default">--on sandbox</code>, and app names, PIDs, window handles, and selectors are all resolved inside the guest.
+
+[embed]https://www.youtube.com/watch?v=vJpDo3aQhOI[/embed]
+
+&nbsp;
+
+WinApp also provisions what the guest needs to run your app. It reads the app's package dependencies, Windows App SDK requirements, and <code class="language-default">*.runtimeconfig.json</code>, then installs the missing supported runtimes in the guest, using your host caches where it can, rather than on your machine.
+
+</div>
+<h3>The new <code class="language-default">winapp target</code> command family</h3>
+<div>
+
+Driving the guest involves more than launching an app, so v0.7.0 adds a <code class="language-default">winapp target</code> command family for inspecting the Sandbox, moving files in and out, running setup commands, and capturing the whole guest desktop.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Check guest readiness, deployments, and windows (no VM is started)
+winapp target snapshot sandbox --json
+
+# Run setup and diagnostics as the guest user
+winapp target exec sandbox -- dotnet --info
+
+# Copy files in and out (paths are relative to the guest work root)
+winapp target push sandbox .\setup.ps1 Setup\setup.ps1
+winapp target pull sandbox Results .\results
+
+# Capture the whole native guest desktop, not just one app window
+winapp target screenshot sandbox -o .\sandbox.png
+winapp target record sandbox --duration-sec 20 --frames -o .\sandbox.mp4</code></pre>
+Captures and recordings always land on the host, even when you omit <code class="language-default">-o</code>, and target screenshots are unscaled so their pixel coordinates map directly to coordinate-input verbs like <code class="language-default">ui drag</code> and <code class="language-default">ui touch --at</code>. For agents driving the guest concurrently, set <code class="language-default">WINAPP_UI_WORKFLOW_ID</code> to the same value across cooperating commands so they share a UI turn. See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/sandbox-execution.md">Windows Sandbox execution guide</a> for prerequisites, runtime provisioning, and the full workflow.
+
+</div>
+<h2>Publish Native AOT apps with package identity</h2>
+<div>
+
+<code class="language-default">winapp run</code> can now build and launch a Native AOT app straight from your project. Set <code class="language-default">PublishAot</code> in the project and pass <code class="language-default">--aot</code>, and WinApp runs <code class="language-default">dotnet publish</code> with your AOT configuration, then launches that output with package identity. There's no separate publish step and no hunting for the folder, and it supports x64 and ARM64 projects.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># In the project file:
+# &lt;PropertyGroup&gt;&lt;PublishAot&gt;true&lt;/PublishAot&gt;&lt;/PropertyGroup&gt;
+
+winapp run . --aot
+winapp run . --aot -c Release   # use -p PublishAot=true for a one-time override
+</code></pre>
+</div>
+<!-- Screenshot placeholder: `winapp run . --aot` output -->
+<h2>Package a .NET project in one step</h2>
+<div>
+
+<code class="language-default">winapp pack</code> now works straight from a .NET project, with no separate build or publish step in between. Point it at a <code class="language-default">.csproj</code> and it builds, packages, and (with <code class="language-default">--cert</code>) signs in one step, mirroring <code class="language-default">run</code>'s project mode. No separate <code class="language-default">dotnet build</code> and no locating the output folder.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Build, package, and sign straight from a project
+winapp pack .\MyApp.csproj -c Release --arch arm64 --cert .\devcert.pfx</code></pre>
+</div>
+<h2>Run single-file .NET apps with package identity</h2>
+<div>
+
+.NET 10 lets you run a single <code class="language-default">.cs</code> file with no project file. Point <code class="language-default">winapp run</code> at it and WinApp builds the file, generates a manifest from its <code class="language-default">#:property</code> directives, and launches it with package identity, so <code class="language-default">Package.Current</code>, app notifications, <code class="language-default">ApplicationData</code>, and on-device AI all work. Arguments pass through to your app just as <code class="language-default">dotnet run</code> does.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default">// counter.cs: a single-file app, no .csproj
+#:property OutputType=WinExe
+#:property TargetFramework=net10.0-windows10.0.22621.0
+#:property UseWinUI=true
+#:property WinAppPackageName=com.contoso.counter
+#:property WinAppDisplayName=Contoso Counter
+
+// ... your app code ...</code></pre>
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Build the single file and launch it with package identity
+winapp run counter.cs</code></pre>
+</div>
+<!-- Screenshot placeholder: `winapp run counter.cs` launching a file-based app with identity -->
+
+<a href="https://devblogs.microsoft.com/ifdef-windows/wp-content/uploads/sites/61/2026/09/single-file-sample.webp"><img class="wp-image-1424 aligncenter" src="https://devblogs.microsoft.com/ifdef-windows/wp-content/uploads/sites/61/2026/09/single-file-sample-300x180.webp" alt="WinApp single file support terminal output." width="795" height="477" /></a>
+<h2>Search the API surface with <code class="language-default">winapp find-api</code></h2>
+<div>
+
+Where v0.6's <code class="language-default">find-ui</code> searches WinUI samples, the new <code class="language-default">winapp find-api</code> searches the API surface: the types, members, and enums a project references. It builds a local index from your project's restored NuGet and SDK packages, so answers reflect the API you can compile against rather than a model's recollection of it. It's built for AI coding agents, with <code class="language-default">--json</code> output and non-zero exit codes on missing symbols, and it works just as well typed by hand.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Search types and members by intent
+winapp find-api "language model"
+
+# List a type's properties, events, and methods
+winapp find-api members Microsoft.UI.Xaml.Controls.NavigationView
+
+# Verify specific properties exist before generating code
+winapp find-api check-property InfoBar Severity IsOpen Message Title
+
+# Explore the machine's Windows SDK before any project exists
+winapp find-api "acrylic brush" --project sdk</code></pre>
+The index is built on first use and refreshed automatically when the project is restored, so restore first with <code class="language-default">winapp restore</code> or <code class="language-default">dotnet restore</code>. From a directory with no project or solution, <code class="language-default">find-api</code> answers from the machine-wide Windows SDK scope, so you can explore APIs offline before scaffolding anything. Negative answers are qualified when the index is incomplete, so an agent won't treat "not indexed" as "does not exist."
+
+</div>
+<h2>Scaffold Reactor (MVU) apps with <code class="language-default">winapp new</code></h2>
+<div>
+
+<code class="language-default">winapp new</code> can now scaffold <a href="https://github.com/microsoft/microsoft-ui-reactor/tree/main"><strong>Reactor</strong></a> templates. Where the existing XAML templates define the UI in markup with a C# code-behind, Reactor templates are pure C# with no XAML, using an MVU (Model-View-Update) pattern. The template list is read live from the installed pack, so run <code class="language-default">winapp new --list</code> to see the current set.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Blank Reactor app (pure C#, no XAML)
+winapp new --name MyApp --template reactor
+
+# Reactor app demonstrating the MVU pattern
+winapp new --name MyApp --template reactor-mvu
+
+# NavigationView and TabView starters are available too
+winapp new --name MyApp --template reactor-navview
+winapp new --name MyApp --template reactor-tabview</code></pre>
+Reactor templates are experimental. They reference the prerelease <code class="language-default">Microsoft.UI.Reactor</code> packages, whose APIs can change or be removed, and they require the .NET 10 SDK or newer. <code class="language-default">winapp new</code> marks them (Experimental) in <code class="language-default">--list</code> and the interactive picker, sets <code class="language-default">"Experimental": true</code> in <code class="language-default">--json</code>, and never chooses one as the default template. On an older SDK it fails up front with the version it needs rather than scaffolding a project you can't build. To search Reactor sample code, pass <code class="language-default">--source reactor</code> to <code class="language-default">find-ui</code>.
+
+</div>
+<h2>Scoped and typed UI automation queries</h2>
+<div>
+
+The <code class="language-default">winapp ui</code> engine can now target elements more precisely. Queries accept a scope and type filter, so you can search under a specific subtree, restrict to a control type, or match by class name instead of walking the whole tree. This makes the selectors that agents generate deterministic and repeatable.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Scope a search to a subtree and a control type
+winapp ui search "Welcome to MyApp" -a myapp --root MailRow --type Text --class-name TextBlock
+
+# Read a typed property from a scoped element
+winapp ui get-property Subject -a myapp --root MailRow --property Value</code></pre>
+Alongside scoped, typed queries, this release adds a typed geometry context for element bounds, exposes whole-document <code class="language-default">TextPattern</code> formatting through <code class="language-default">get-property</code>, and makes explicit <code class="language-default">invoke</code> actions run a specific action rather than guessing a control's default. Because these live in the shared UI Automation engine, they apply whether you automate your local desktop or a Sandbox guest.
+
+</div>
+<h2>Use the UI automation engine as a library on NuGet</h2>
+<div>
+
+The engine behind <code class="language-default">winapp ui</code> now ships as standalone NuGet packages, so you can inspect and drive Windows apps from your own test and automation code without shelling out to the CLI. It works against any framework: WinUI 3, WPF, WinForms, and Win32.
+
+</div>
+<ul>
+ 	<li><strong><code class="language-default">Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation</code></strong>: the Windows UI Automation (UIA) engine that powers <code class="language-default">winapp ui</code>. It provides element-tree inspection, semantic selectors, UIA pattern interaction, input injection for keyboard, mouse, touch, and pen, and window capture.</li>
+ 	<li><strong><code class="language-default">Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation.Recording</code></strong>: window and element video recording. It captures a window or element region at a fixed cadence and encodes it to H.264 MP4 through Media Foundation, with optional timestamped JPEG frame bundles. It's split from the main package so projects that only inspect and drive UI don't take a dependency on SkiaSharp.</li>
+</ul>
+<h2>Add the WinUI analyzer to your own build</h2>
+<div>
+
+The WinUI 3 Roslyn analyzer the CLI relies on is now available on its own as <code class="language-default">Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer</code>. Add the package to a project and it runs at build time, surfacing issues in your editor and in CI, whether or not you use the rest of WinApp.
+
+</div>
+<div>
+
+It catches UWP-to-WinUI 3 API compatibility problems, data-driven migration suggestions, runtime and XAML layout pitfalls such as incorrect <code class="language-default">x:Bind</code> usage, MVVM and Community Toolkit pattern regressions, and interop bugs across WebView2, COM, and AI. To keep false positives low, rules resolve symbols through the semantic model and verify the containing namespace before reporting, rather than matching on identifier names alone. No rule ships as an error by default, so it won't unexpectedly break your build; you opt into build-breaking enforcement per rule through <code class="language-default">.editorconfig</code>.
+
+</div>
+<pre class="prettyprint language-default"><code class="language-default"># Turn a specific rule into a build error
+# .editorconfig
+[*.cs]
+dotnet_diagnostic.WUI0001.severity = error</code></pre>
+<h2>Other notable changes</h2>
+<ul>
+ 	<li><strong>Clearer install failures</strong>: a failed registration now explains <code class="language-default">0x80073CF9</code> in plain language instead of surfacing a bare HRESULT.</li>
+ 	<li><strong>Agent Plugins 1.0</strong>: the WinApp plugin now conforms to the Agent Plugins 1.0 specification, with new contributor skills for code-quality pre-checks and the PR lifecycle.</li>
+ 	<li><strong>Consolidated security guidance</strong>: a new <a href="https://github.com/microsoft/winappCli/blob/main/docs/security.md">security guidance page</a> collects developer-facing security guidance in one place, linked from the README.</li>
+</ul>
+<h2>Bug fixes</h2>
+<ul>
+ 	<li><strong>Certificates</strong>: <code class="language-default">cert install</code> now accepts a public <code class="language-default">.cer</code>; <code class="language-default">cert generate</code> rejects malformed and empty publisher distinguished names instead of silently falling back to your user name, and reports the public default password under <code class="language-default">--json</code>.</li>
+ 	<li>Fixed composite <code class="language-default">ui screenshot</code> ignoring <code class="language-default">--quiet</code>, and corrected screenshot host-path reporting.</li>
+ 	<li>Fixed incomplete UI Automation descendant searches and empty UI values falling through to accessibility labels.</li>
+ 	<li>Fixed incorrect <code class="language-default">x:Bind</code> analyzer diagnostics and stopped shipping IntelliSense XML the CLI could not read.</li>
+</ul>
+<h2>Security &amp; infrastructure</h2>
+<ul>
+ 	<li>Build tools are now verified to be Microsoft-signed before they run, and the build fails if any shipped binary is unsigned.</li>
+ 	<li>Added a OneFuzz harness for the ZIP range extractor and fixed a bounds gap it found.</li>
+ 	<li>Upgraded SkiaSharp and Svg.Skia past the libexpat CVE.</li>
+</ul>
+<h2>Get started today</h2>
+That's v0.7.0: run and automate your app in an isolated Windows Sandbox, search the APIs a project references, work offline with real Gallery samples, publish Native AOT in one step, and build on WinApp's own engines. It's in public preview today, and we build these releases around the feedback we get. Tell us what's working, and what isn't, by filing issues on our <a href="https://github.com/microsoft/WinAppCli">GitHub repository</a>, where you'll also find the docs and guides.
+
+<strong>Install via WinGet:</strong>
+<pre class="prettyprint language-default"><code class="language-default">winget install microsoft.winappcli</code></pre>
+<strong>Install via npm:</strong>
+<pre class="prettyprint language-default"><code class="language-default">npm install --save-dev @microsoft/winappcli</code></pre>
+Happy building!

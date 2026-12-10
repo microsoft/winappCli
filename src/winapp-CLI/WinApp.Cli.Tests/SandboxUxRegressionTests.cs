@@ -53,7 +53,7 @@ public class SandboxUxRegressionTests
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
-        var firewall = harness.Cli.Operations.FindIndex(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var firewall = harness.Cli.Operations.FindIndex(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         var launch = harness.Cli.Operations.FindIndex(op => op.StartsWith("launch-agent", StringComparison.Ordinal));
 
         Assert.IsGreaterThanOrEqualTo(0, firewall, "The inbound allow rule must be created.");
@@ -88,12 +88,11 @@ public class SandboxUxRegressionTests
             "The agent port must be assigned by the host, not left as 0.");
         Assert.IsLessThanOrEqualTo(WindowsSandboxBackend.MaxAgentPort, material.Port);
 
-        var rule = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var rule = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
 
-        StringAssert.Contains(rule, $"-LocalPort {material.Port}");
-        StringAssert.Contains(rule, "-Program $agent");
-        StringAssert.Contains(rule, "-Direction Inbound");
-        StringAssert.Contains(rule, "-Protocol TCP");
+        Assert.Contains($"localport={material.Port} ", rule);
+        Assert.Contains("program=\"", rule);
+        Assert.Contains("dir=in action=allow protocol=TCP", rule);
     }
 
     /// <summary>The assigned port stays inside the dynamic range.</summary>
@@ -393,7 +392,7 @@ public class SandboxUxRegressionTests
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
-        CollectionAssert.AreEqual(ColdPreparationPhases, progress.Messages);
+        Assert.AreSequenceEqual(ColdPreparationPhases, progress.Messages);
     }
 
     [TestMethod]
@@ -402,7 +401,7 @@ public class SandboxUxRegressionTests
         var logger = new CapturingLogger<LoggerTargetProgress>();
         using var error = new StringWriter();
         new LoggerTargetProgress(logger, () => error).Report("Starting Windows Sandbox...");
-        StringAssert.Contains(error.ToString(), "Starting Windows Sandbox...");
+        Assert.Contains("Starting Windows Sandbox...", error.ToString());
     }
 
     [TestMethod]
@@ -445,14 +444,14 @@ public class SandboxUxRegressionTests
                 "src", "winapp-CLI", "WinApp.Cli", "Commands", "ExecutionTargetUiRouter.cs"),
             TestContext.CancellationToken);
 
-        StringAssert.Contains(
-            source,
+        Assert.Contains(
             "requirements.RequiresRealInput",
+            source,
             "The guest request must carry the verb's own input requirement, not a constant.");
 
-        StringAssert.Contains(
-            source,
+        Assert.Contains(
             "PrepareTargetOptions.ReadOnly",
+            source,
             "A read-only verb must be able to prepare the target without an interactive desktop.");
 
         Assert.IsFalse(
@@ -473,9 +472,9 @@ public class SandboxUxRegressionTests
                 "src", "winapp-CLI", "WinApp.Cli", "Commands", "ExecutionTargetUiRouter.cs"),
             TestContext.CancellationToken);
 
-        StringAssert.Contains(
-            source,
+        Assert.Contains(
             "catch (OperationCanceledException) when (!interrupt.IsCancellationRequested)",
+            source,
             "An internal timeout must be distinguished from the user pressing Ctrl+C.");
     }
 

@@ -495,7 +495,7 @@ internal class NewCommand : Command, IShortDescription
             // Resolve and ensure the template pack (install latest / keep installed / explicit /
             // prompt-to-update), returning the version now in use. --list keeps an installed pack as-is
             // (no update prompt) but installs the latest when none is present.
-            var (packOk, packVersion, packError) = await ResolveTemplatePackAsync(
+            var (packOk, packVersion, latestTemplateVersion, updateAvailable, packError) = await ResolveTemplatePackAsync(
                 workingDir, mode, explicitVersion, useDefaults, forListing: list, sdkVersion, isJson, quiet, cancellationToken);
             if (!packOk)
             {
@@ -554,7 +554,12 @@ internal class NewCommand : Command, IShortDescription
                 var listVersion = installedCopies.Count > 1 ? null : packVersion;
                 if (isJson)
                 {
-                    PrintListJson(listVersion, templates, null);
+                    PrintListJson(
+                        listVersion,
+                        templates,
+                        null,
+                        listVersion is null ? null : latestTemplateVersion,
+                        listVersion is null ? null : updateAvailable);
                 }
                 else if (!quiet)
                 {
@@ -835,9 +840,25 @@ internal class NewCommand : Command, IShortDescription
                 return ExitScaffoldFailed;
             }
 
+            // dotnet new exits 0 even when its post actions (pin the Version="*" packages, restore) failed,
+            // which leaves a project that can't build. Restore records its errors in the project's assets file;
+            // item templates are skipped because that file belongs to the existing project they were added to.
+            var restoreErrors = entry.IsProject ? ReadRestoreErrors(outputDir) : null;
+
             if (isJson)
             {
-                PrintJson(true, entry.ShortName, name!, outputDir.FullName, null, entry.IsExperimental, packVersion);
+                PrintJson(true, entry.ShortName, name!, outputDir.FullName, null, entry.IsExperimental, packVersion,
+                    restoreErrors is null ? null : new NewRestoreResult { Errors = restoreErrors });
+            }
+            else if (restoreErrors is not null)
+            {
+                // A warning, so it also shows under --quiet. The exit code stays 0, like dotnet new's.
+                var relative = Path.GetRelativePath(currentDir.FullName, outputDir.FullName);
+                logger.LogWarning(
+                    "{Warning}  Created WinUI {Kind} {Name} at {Path}, but its NuGet packages didn't restore:{NewLine}{Errors}{NewLine}Fix the errors above, then run: dotnet restore \"{Relative}\"",
+                    UiSymbols.Warning, ProjectKind(entry), name, outputDir.FullName, Environment.NewLine,
+                    string.Join(Environment.NewLine, restoreErrors.Select(e => "    " + (e.Code is null ? e.Message : $"{e.Code}: {e.Message}").Replace("\n", "\n    ", StringComparison.Ordinal))),
+                    Environment.NewLine, relative);
             }
             else if (!quiet)
             {
@@ -845,6 +866,50 @@ internal class NewCommand : Command, IShortDescription
             }
 
             return ExitSuccess;
+        }
+
+        /// <summary>
+        /// Returns the errors restore recorded in <c>obj\project.assets.json</c> under <paramref name="projectDir"/>,
+        /// or null when restore succeeded or left no readable assets file. Restore rewrites that file on every
+        /// run (and skips it only when nothing changed), so it reflects this project's current restore result.
+        /// </summary>
+        internal static List<NewRestoreError>? ReadRestoreErrors(DirectoryInfo projectDir)
+        {
+            JsonDocument document;
+            try
+            {
+                document = JsonDocument.Parse(File.ReadAllText(Path.Join(projectDir.FullName, "obj", "project.assets.json")));
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+
+            using (document)
+            {
+                if (document.RootElement.ValueKind is not JsonValueKind.Object
+                    || !document.RootElement.TryGetProperty("logs", out var logs)
+                    || logs.ValueKind is not JsonValueKind.Array)
+                {
+                    return null;
+                }
+
+                static string? Get(JsonElement e, string property)
+                    => e.TryGetProperty(property, out var v) && v.ValueKind is JsonValueKind.String ? v.GetString() : null;
+
+                var errors = logs.EnumerateArray()
+                    .Where(log => log.ValueKind is JsonValueKind.Object && string.Equals(Get(log, "level"), "Error", StringComparison.OrdinalIgnoreCase))
+                    .Select(log => new NewRestoreError
+                    {
+                        Code = Get(log, "code"),
+                        // NuGet quotes the full source URL, which can carry a signed query string or user-info.
+                        Message = NugetErrorMessage.Redact((Get(log, "message") ?? "Unknown restore error").Replace("\r\n", "\n", StringComparison.Ordinal)),
+                    })
+                    // NuGet logs some errors (e.g. NU1301) once per target framework.
+                    .DistinctBy(e => (e.Code, e.Message))
+                    .ToList();
+                return errors.Count > 0 ? errors : null;
+            }
         }
 
         /// <summary>Classifies the raw <c>--template-version</c> value into a mode plus explicit version.</summary>
@@ -877,11 +942,12 @@ internal class NewCommand : Command, IShortDescription
 
         /// <summary>
         /// Resolves and installs the template pack according to <paramref name="mode"/>, returning the
-        /// version now in use. See <see cref="VersionMode"/> for the per-mode behaviour. In
+        /// version now in use and update availability when the feed state is authoritative. See
+        /// <see cref="VersionMode"/> for the per-mode behaviour. In
         /// non-interactive contexts (<paramref name="useDefaults"/>) or when only listing
         /// (<paramref name="forListing"/>) a stale installed pack is kept rather than prompting.
         /// </summary>
-        private async Task<(bool Ok, string? Version, string? Error)> ResolveTemplatePackAsync(
+        private async Task<(bool Ok, string? Version, string? LatestVersion, bool? UpdateAvailable, string? Error)> ResolveTemplatePackAsync(
             DirectoryInfo cwd, VersionMode mode, string? explicitVersion, bool useDefaults, bool forListing,
             Version sdkVersion, bool isJson, bool quiet, CancellationToken cancellationToken)
         {
@@ -893,10 +959,10 @@ internal class NewCommand : Command, IShortDescription
                 case VersionMode.Installed:
                     if (installed is null)
                     {
-                        return (false, null,
+                        return (false, null, null, null,
                             $"No WinUI template pack is installed to use with '--template-version {InstalledVersionKeyword}'. Re-run without it (or with '--template-version {LatestVersionKeyword}') to install the latest pack.");
                     }
-                    return (true, installed, null);
+                    return (true, installed, null, null, null);
 
                 case VersionMode.Explicit:
                 {
@@ -909,11 +975,13 @@ internal class NewCommand : Command, IShortDescription
                     var pinned = installedVersions.FirstOrDefault(v => NuGetVersionHelper.Compare(v, explicitVersion!) is 0);
                     if (pinned is not null)
                     {
-                        return (true, pinned, null);
+                        return (true, pinned, null, null, null);
                     }
 
                     var (ok, err) = await InstallPackWithSpinnerAsync(cwd, explicitVersion, sdkVersion, isJson, quiet, cancellationToken);
-                    return ok ? (true, explicitVersion, null) : (false, null, err);
+                    return ok
+                        ? (true, explicitVersion, null, null, null)
+                        : (false, null, null, null, err);
                 }
 
                 case VersionMode.Latest:
@@ -923,9 +991,10 @@ internal class NewCommand : Command, IShortDescription
                         var (ok, err) = await InstallPackWithSpinnerAsync(cwd, version: null, sdkVersion, isJson, quiet, cancellationToken);
                         if (!ok)
                         {
-                            return (false, null, err);
+                            return (false, null, null, null, err);
                         }
-                        return (true, await QueryInstalledPackVersionAsync(cwd, cancellationToken), null);
+                        var resolved = await QueryInstalledPackVersionAsync(cwd, cancellationToken);
+                        return (true, resolved, null, null, null);
                     }
 
                     // A pack is installed: only replace it with a strictly newer feed version. A floating
@@ -935,18 +1004,19 @@ internal class NewCommand : Command, IShortDescription
                     var (checkSucceeded, feedLatest) = await WithSpinnerAsync(
                         "Checking for WinUI template pack updates...",
                         () => GetLatestAvailableVersionAsync(cwd, installed, cancellationToken));
+                    var comparison = feedLatest is null ? 0 : NuGetVersionHelper.Compare(installed, feedLatest);
 
-                    if (!checkSucceeded)
+                    if (!checkSucceeded || comparison is null)
                     {
                         // Fail rather than keep the installed pack: the caller explicitly asked for the
                         // latest, and a silent success would let automation build from stale templates.
-                        return (false, null,
+                        return (false, null, null, null,
                             $"Could not check the feed for a newer WinUI template pack (installed: {installed}). Check your network and NuGet sources, or re-run with '--template-version {InstalledVersionKeyword}' to use the installed pack. Re-run with --verbose for details.");
                     }
 
                     templateUpdateThrottle.Record(installed, feedLatest);
 
-                    if (feedLatest is null || NuGetVersionHelper.Compare(installed, feedLatest) is not int cmp || cmp >= 0)
+                    if (feedLatest is null || comparison >= 0)
                     {
                         if (!isJson && !quiet)
                         {
@@ -954,11 +1024,13 @@ internal class NewCommand : Command, IShortDescription
                                 "{Info}  Installed WinUI template pack {Version} is already the latest available.",
                                 UiSymbols.Info, installed);
                         }
-                        return (true, installed, null);
+                        return (true, installed, null, false, null);
                     }
 
                     var (updated, updateErr) = await InstallPackWithSpinnerAsync(cwd, feedLatest, sdkVersion, isJson, quiet, cancellationToken);
-                    return updated ? (true, feedLatest, null) : (false, null, updateErr);
+                    return updated
+                        ? (true, feedLatest, null, false, null)
+                        : (false, null, null, null, updateErr);
                 }
 
                 case VersionMode.Default:
@@ -970,57 +1042,57 @@ internal class NewCommand : Command, IShortDescription
                         var (ok, err) = await InstallPackWithSpinnerAsync(cwd, version: null, sdkVersion, isJson, quiet, cancellationToken);
                         if (!ok)
                         {
-                            return (false, null, err);
+                            return (false, null, null, null, err);
                         }
-                        return (true, await QueryInstalledPackVersionAsync(cwd, cancellationToken), null);
+                        var resolved = await QueryInstalledPackVersionAsync(cwd, cancellationToken);
+                        return (true, resolved, null, null, null);
                     }
 
                     // Installed: only offer an update when the pack is actually behind the feed. The
                     // feed round-trip is throttled to once a day so back-to-back invocations (e.g. list
                     // then scaffold) don't each pay the latency; between checks the cached result is reused.
-                    string? latest;
-                    if (templateUpdateThrottle.TryGetRecentLatest(installed, out var cachedLatest))
+                    var checkSucceeded = templateUpdateThrottle.TryGetRecentLatest(installed, out var latest);
+                    var comparison = latest is null ? 0 : NuGetVersionHelper.Compare(installed, latest);
+                    if (!checkSucceeded || comparison is null)
                     {
-                        latest = cachedLatest;
-                    }
-                    else
-                    {
-                        var (checkSucceeded, feedLatest) = await WithSpinnerAsync(
+                        (checkSucceeded, latest) = await WithSpinnerAsync(
                             "Checking for WinUI template pack updates...",
                             () => GetLatestAvailableVersionAsync(cwd, installed, cancellationToken));
-                        latest = feedLatest;
+                        comparison = latest is null ? 0 : NuGetVersionHelper.Compare(installed, latest);
 
-                        // Only throttle a check that actually reached the feed. A transient failure must
-                        // retry on the next run rather than be cached as "up-to-date" for a day.
-                        if (checkSucceeded)
+                        if (checkSucceeded && comparison is not null)
                         {
                             templateUpdateThrottle.Record(installed, latest);
                         }
                     }
 
-                    var isStale = latest is not null
-                        && NuGetVersionHelper.Compare(installed, latest) is int cmp && cmp < 0;
-
-                    if (!isStale)
+                    if (!checkSucceeded || comparison is null)
                     {
-                        return (true, installed, null);
+                        return (true, installed, null, null, null);
+                    }
+
+                    if (latest is null || comparison >= 0)
+                    {
+                        return (true, installed, null, false, null);
                     }
 
                     // In non-interactive contexts (or when merely listing) keep the installed pack:
                     // updating it is a global, machine-wide side effect the caller didn't opt into.
                     if (useDefaults || forListing)
                     {
-                        return (true, installed, null);
+                        return (true, installed, latest, true, null);
                     }
 
                     var update = await PromptUpdateAsync(installed!, latest!, cancellationToken);
                     if (!update)
                     {
-                        return (true, installed, null);
+                        return (true, installed, latest, true, null);
                     }
 
                     var (updated, updateErr) = await InstallPackWithSpinnerAsync(cwd, latest, sdkVersion, isJson, quiet, cancellationToken);
-                    return updated ? (true, latest, null) : (false, null, updateErr);
+                    return updated
+                        ? (true, latest, null, false, null)
+                        : (false, null, null, null, updateErr);
                 }
             }
         }
@@ -1659,7 +1731,7 @@ internal class NewCommand : Command, IShortDescription
             return (null, unparseable);
         }
 
-        private void PrintJson(bool created, string? templateShortName, string name, string path, string? error, bool? experimental = null, string? templateVersion = null)
+        private void PrintJson(bool created, string? templateShortName, string name, string path, string? error, bool? experimental = null, string? templateVersion = null, NewRestoreResult? restore = null)
         {
             var result = new NewCommandResult
             {
@@ -1669,6 +1741,7 @@ internal class NewCommand : Command, IShortDescription
                 Name = name,
                 Path = path,
                 TemplateVersion = templateVersion,
+                Restore = restore,
                 Error = error
             };
 
@@ -1678,12 +1751,19 @@ internal class NewCommand : Command, IShortDescription
             ansiConsole.Profile.Out.Writer.WriteLine(json);
         }
 
-        private void PrintListJson(string? templateVersion, IReadOnlyList<WinUiTemplateEntry>? templates, string? error)
+        private void PrintListJson(
+            string? templateVersion,
+            IReadOnlyList<WinUiTemplateEntry>? templates,
+            string? error,
+            string? latestTemplateVersion = null,
+            bool? updateAvailable = null)
         {
             var result = new NewListResult
             {
                 Listed = error is null,
                 TemplateVersion = templateVersion,
+                LatestTemplateVersion = latestTemplateVersion,
+                UpdateAvailable = updateAvailable,
                 Templates = templates?.Select(t => new NewTemplateInfo
                 {
                     ShortName = t.ShortName,
@@ -1716,7 +1796,24 @@ internal sealed class NewCommandResult
     public string? Name { get; set; }
     public string? Path { get; set; }
     public string? TemplateVersion { get; set; }
+
+    /// <summary>
+    /// Present only when the project was created but its NuGet packages didn't restore, so it won't build
+    /// until those errors are fixed. <see cref="Created"/> stays true.
+    /// </summary>
+    public NewRestoreResult? Restore { get; set; }
     public string? Error { get; set; }
+}
+
+internal sealed class NewRestoreResult
+{
+    public List<NewRestoreError>? Errors { get; set; }
+}
+
+internal sealed class NewRestoreError
+{
+    public string? Code { get; set; }
+    public string Message { get; set; } = string.Empty;
 }
 
 internal sealed class NewTemplateInfo
@@ -1735,6 +1832,8 @@ internal sealed class NewListResult
 {
     public bool Listed { get; set; }
     public string? TemplateVersion { get; set; }
+    public string? LatestTemplateVersion { get; set; }
+    public bool? UpdateAvailable { get; set; }
     public List<NewTemplateInfo>? Templates { get; set; }
     public string? Error { get; set; }
 }

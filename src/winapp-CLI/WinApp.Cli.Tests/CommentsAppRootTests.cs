@@ -44,7 +44,8 @@ public class CommentsAppRootTests
     private string StorePath(string project) => _store.GetStorePath(new DirectoryInfo(project));
 
     private (int Exit, string Output, RecordingPusher Pusher) Run(string verb,
-        Func<uint, CancellationToken, string?> reader, bool json = true, string? explicitRoot = null, bool withApp = true, int pid = 4321)
+        Func<uint, CancellationToken, string?> reader, bool json = true, string? explicitRoot = null, bool withApp = true, int pid = 4321,
+        params string[] extra)
     {
         using var console = new TestConsole();
         console.Profile.Width = 4096;
@@ -55,7 +56,7 @@ public class CommentsAppRootTests
         (Command Command, AsynchronousCommandLineAction Handler) operation = verb switch
         {
             "list" => (new DevToolsCommentsListCommand(), new DevToolsCommentsListCommand.Handler(
-                _store, resolver, cwd, console, NullLogger<DevToolsCommentsListCommand>.Instance, target) { ReadSourceRoot = reader }),
+                _store, resolver, cwd, console, NullLogger<DevToolsCommentsListCommand>.Instance, target, pusher) { ReadSourceRoot = reader }),
             "get" => (new DevToolsCommentsGetCommand(), new DevToolsCommentsGetCommand.Handler(
                 _store, resolver, cwd, console, target) { ReadSourceRoot = reader }),
             "update" => (new DevToolsCommentsUpdateCommand(), new DevToolsCommentsUpdateCommand.Handler(
@@ -70,6 +71,7 @@ public class CommentsAppRootTests
         if (withApp) { args.AddRange(["--app", "4321"]); }
         if (json) { args.Add("--json"); }
         if (explicitRoot is not null) { args.AddRange(["--source-root", explicitRoot]); }
+        args.AddRange(extra);
         var parsed = operation.Command.Parse(args.ToArray());
         Assert.IsEmpty(parsed.Errors);
         return (operation.Handler.InvokeAsync(parsed).GetAwaiter().GetResult(), console.Output, pusher);
@@ -90,15 +92,30 @@ public class CommentsAppRootTests
         });
 
         Assert.AreEqual(0, exit, output);
-        StringAssert.Contains(output, "App A comment");
+        Assert.Contains("App A comment", output);
         Assert.IsFalse(output.Contains("App B comment", StringComparison.Ordinal));
-        CollectionAssert.AreEqual(before, File.ReadAllBytes(StorePath(_cwd)));
+        Assert.AreSequenceEqual(before, File.ReadAllBytes(StorePath(_cwd)));
         AssertMutation(verb, _app);
         if (verb is "update" or "delete")
         {
             Assert.AreEqual(_app, pusher.SourceRoot);
             Assert.AreEqual(StorePath(_app), pusher.StorePath);
         }
+        else
+        {
+            Assert.IsNull(pusher.Pid, "reading comments does not refresh the app");
+        }
+    }
+
+    [TestMethod]
+    public void RefreshApp_PushesTheAppsStoreBeforeListing()
+    {
+        var (exit, output, pusher) = Run("list", (_, _) => _app, extra: "--refresh-app");
+
+        Assert.AreEqual(0, exit, output);
+        Assert.AreEqual(4321u, pusher.Pid);
+        Assert.AreEqual(_app, pusher.SourceRoot);
+        Assert.Contains("App A comment", output);
     }
 
     [TestMethod]
@@ -112,7 +129,7 @@ public class CommentsAppRootTests
             explicitRoot: _app);
 
         Assert.AreEqual(0, exit, output);
-        StringAssert.Contains(output, "App A comment");
+        Assert.Contains("App A comment", output);
         AssertMutation(verb, _app);
         Assert.AreEqual(CommentStatus.Open, _store.Get(StorePath(_cwd), "shared-id")!.Status);
     }
@@ -129,9 +146,9 @@ public class CommentsAppRootTests
 
         Assert.AreEqual(1, exit, output);
         var payload = JsonSerializer.Deserialize(output, CommentsJsonContext.Default.CommentResultPayload)!;
-        StringAssert.Contains(payload.Error!, "No comment store found");
-        StringAssert.Contains(payload.Error!, emptyProject);
-        CollectionAssert.AreEqual(before, File.ReadAllBytes(StorePath(_cwd)));
+        Assert.Contains("No comment store found", payload.Error!);
+        Assert.Contains(emptyProject, payload.Error!);
+        Assert.AreSequenceEqual(before, File.ReadAllBytes(StorePath(_cwd)));
         Assert.IsFalse(File.Exists(StorePath(emptyProject)));
     }
 
@@ -146,9 +163,9 @@ public class CommentsAppRootTests
         var (exit, output, _) = Run(verb, (_, _) => throw new AssertFailedException("Offline command connected."), withApp: false);
 
         Assert.AreEqual(0, exit, output);
-        StringAssert.Contains(output, "App B comment");
+        Assert.Contains("App B comment", output);
         AssertMutation(verb, _cwd);
-        CollectionAssert.AreEqual(before, File.ReadAllBytes(StorePath(_app)));
+        Assert.AreSequenceEqual(before, File.ReadAllBytes(StorePath(_app)));
     }
 
     [TestMethod]
@@ -174,8 +191,8 @@ public class CommentsAppRootTests
             }, json);
 
             Assert.AreEqual(1, exit, output);
-            StringAssert.Contains(output, "--devtools on");
-            StringAssert.Contains(output, "--source-root");
+            Assert.Contains("--devtools on", output);
+            Assert.Contains("--source-root", output);
             Assert.IsFalse(output.Contains("App B comment", StringComparison.Ordinal));
             Assert.IsFalse(output.Contains("DevToolsProtocolException", StringComparison.Ordinal));
             if (json)
@@ -187,9 +204,9 @@ public class CommentsAppRootTests
             }
             else
             {
-                StringAssert.Contains(output, "Error:");
+                Assert.Contains("Error:", output);
             }
-            CollectionAssert.AreEqual(before, File.ReadAllBytes(StorePath(_cwd)));
+            Assert.AreSequenceEqual(before, File.ReadAllBytes(StorePath(_cwd)));
             Assert.IsNull(pusher.StorePath, "A failed root lookup must not refresh another store.");
         }
     }
@@ -219,9 +236,9 @@ public class CommentsAppRootTests
         Assert.AreEqual(1, exit, output);
         var payload = JsonSerializer.Deserialize(output, CommentsJsonContext.Default.CommentResultPayload)!;
         Assert.IsFalse(payload.Ok);
-        StringAssert.Contains(payload.Error!, "DevTools is unavailable");
-        StringAssert.Contains(payload.Error!, "--source-root");
-        CollectionAssert.AreEqual(before, File.ReadAllBytes(StorePath(_cwd)));
+        Assert.Contains("DevTools is unavailable", payload.Error!);
+        Assert.Contains("--source-root", payload.Error!);
+        Assert.AreSequenceEqual(before, File.ReadAllBytes(StorePath(_cwd)));
     }
 
     private void AssertMutation(string verb, string project)
@@ -247,10 +264,12 @@ public class CommentsAppRootTests
     {
         public string? SourceRoot { get; private set; }
         public string? StorePath { get; private set; }
+        public uint? Pid { get; private set; }
 
         public (int Total, int Placed)? Push(uint pid, string fallbackRoot, string? sourceRootOverride = null,
             CancellationToken cancellationToken = default)
         {
+            Pid = pid;
             SourceRoot = fallbackRoot;
             return (0, 0);
         }

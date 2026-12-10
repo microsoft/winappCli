@@ -6,8 +6,11 @@ import json
 import multiprocessing
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from ctypes import wintypes
 
+import dynwinrt
+import myapp_winrt
 from dynwinrt import RoApartment, projected_lifetime_scope
 from myapp_winrt.windows.foundation import Uri
 
@@ -36,6 +39,7 @@ def state():
         "code": code, "package": name, "process_image": image.value,
         "python_prefix": sys.prefix, "base_prefix": sys.base_prefix,
         "python_version": sys.version.split()[0], "host": host,
+        "binding_source": myapp_winrt.__file__, "dynwinrt_source": dynwinrt.__file__,
         "arguments": [arg for arg in sys.argv[1:] if arg != "--children"],
     }
 
@@ -89,4 +93,7 @@ if __name__ == "__main__":
             "subprocess": child_state(sys.executable),
             "bare_python": child_state("python"),
         }
+        with ProcessPoolExecutor(max_workers=1) as pool:
+            output["children"]["pool"] = pool.submit(state).result(timeout=30)
+            output["children"]["grandchild"] = pool.submit(worker_state).result(timeout=45)
     print("IDENTITY_JSON:" + json.dumps(output))

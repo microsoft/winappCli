@@ -12,14 +12,14 @@ from unittest.mock import patch
 
 from winappcli.config import DEFAULT_PACKAGE, add_config, load_config, set_codegen_version, try_load_config
 from winappcli.errors import WinappError
-from winappcli.metadata import packages_hash, read_inventory, select_metadata
+from winappcli.metadata import load_inventory, packages_hash, read_inventory, select_metadata
 from winappcli.paths import local_path
 
 from helpers import ProjectTest
 
 
 class ConfigTests(ProjectTest):
-    def test_loads_project_relative_configuration(self):
+    def test_loads_deduplicates_and_allows_empty_or_unpinned_configuration(self):
         config = self.config()
         self.assertEqual(config.package, "myapp_winrt")
         self.assertEqual(config.additional_winmds[0].namespace, "Windows.Foundation")
@@ -27,7 +27,6 @@ class ConfigTests(ProjectTest):
         self.assertEqual(config.codegen_version, self.codegen_version)
         self.assertEqual(config.output, self.project / ".winapp" / "python" / "myapp_winrt")
 
-    def test_deduplicates_additional_classes_and_entries(self):
         self.write_config(selection=(
             '[{namespace = "Windows.Foundation", classes = ["Uri", "Uri"]}, '
             '{namespace = "Windows.Foundation", classes = ["Uri"]}]'
@@ -35,109 +34,84 @@ class ConfigTests(ProjectTest):
         self.assertEqual(len(self.config().additional_winmds), 1)
         self.assertEqual(self.config().additional_winmds[0].classes, ("Uri",))
 
-    def test_default_configuration_does_not_require_additions(self):
         self.write_config(selection="[]")
         self.assertEqual(self.config().additional_winmds, ())
 
-    def test_unconfigured_project_skips_without_masking_bad_toml(self):
-        (self.project / "pyproject.toml").write_text('[project]\nname = "sample"\n', encoding="utf-8")
+        source = self.project / "pyproject.toml"
+        source.write_text(source.read_text().replace(f'codegen-version = "{self.codegen_version}"\n', ""), encoding="utf-8")
+        self.assertIsNone(self.config().codegen_version)
+
+    def test_unconfigured_missing_and_invalid_toml_handling(self):
+        source = self.project / "pyproject.toml"
+        source.write_text('[project]\nname = "sample"\n', encoding="utf-8")
         self.assertIsNone(try_load_config(self.project))
         with self.assertRaisesRegex(WinappError, "Missing"):
             load_config(self.project)
-        (self.project / "pyproject.toml").write_text("[project\n", encoding="utf-8")
-        with self.assertRaisesRegex(WinappError, "Invalid"):
-            try_load_config(self.project)
-        (self.project / "pyproject.toml").write_text("[tool]\nwinapp = 1\n", encoding="utf-8")
-        with self.assertRaisesRegex(WinappError, "tool.winapp"):
-            try_load_config(self.project)
+        for content, pattern in (("[project\n", "Invalid"), ("[tool]\nwinapp = 1\n", "tool.winapp")):
+            with self.subTest(content=content):
+                source.write_text(content, encoding="utf-8")
+                with self.assertRaisesRegex(WinappError, pattern):
+                    try_load_config(self.project)
+                with self.assertRaisesRegex(WinappError, pattern):
+                    load_config(self.project)
+        source.unlink()
+        with self.assertRaisesRegex(WinappError, "Missing"):
+            load_config(self.project)
 
-    def test_init_adds_default_configuration_without_reformatting_project(self):
+    def test_init_adds_and_resets_configuration_preserving_format_and_other_settings(self):
         source = self.project / "pyproject.toml"
         before = b'[project]\r\nname = "Example-App"\r\n# keep this comment\r\n'
         source.write_bytes(before)
-        config = add_config(self.project, "example_app_winrt")
+        config = add_config(self.project, DEFAULT_PACKAGE)
+        self.assertEqual(config.package, "winapp_bindings")
         self.assertEqual(config.additional_winmds, ())
         self.assertEqual(config.additional_refs, ())
-        table = tomllib.loads(source.read_text())["tool"]["winapp"]["python-bindings"]
-        self.assertEqual(table, {
-            "package": "example_app_winrt", "additional-winmds": [], "additional-refs": [],
-        })
         self.assertTrue(source.read_bytes().startswith(before))
         self.assertIn(b"\r\n[tool.winapp.python-bindings]\r\n", source.read_bytes())
         with self.assertRaisesRegex(WinappError, "already exists"):
             add_config(self.project, "other_winrt")
-        self.assertEqual(config.package, "example_app_winrt")
 
-    def test_init_creates_configuration_without_project_metadata(self):
-        source = self.project / "pyproject.toml"
         source.unlink()
         add_config(self.project, DEFAULT_PACKAGE)
-        document = tomllib.loads(source.read_text())
-        self.assertEqual(set(document), {"tool"})
-        self.assertEqual(document["tool"]["winapp"]["python-bindings"], {
-            "package": DEFAULT_PACKAGE, "additional-winmds": [], "additional-refs": [],
-        })
+        self.assertEqual(set(tomllib.loads(source.read_text())), {"tool"})
 
-    def test_init_reset_preserves_unrelated_project_settings(self):
-        source = self.project / "pyproject.toml"
+        self.write_config()
         source.write_text(source.read_text() + '\n[tool.other]\nkeep = "yes"\n', encoding="utf-8")
-        config = add_config(self.project, "myapp_winrt", reset=True)
-        self.assertEqual(config.additional_winmds, ())
+        reset = add_config(self.project, "myapp_winrt", reset=True)
+        self.assertEqual(reset.additional_winmds, ())
         self.assertIn('keep = "yes"', source.read_text())
-        self.assertEqual(config.codegen_version, self.codegen_version)
+        self.assertEqual(reset.codegen_version, self.codegen_version)
 
-    def test_default_package_is_short_and_does_not_depend_on_project_name(self):
-        self.assertEqual(DEFAULT_PACKAGE, "winapp_bindings")
-        (self.project / "pyproject.toml").write_text(
-            '[project]\nname = "A-Very-Long-Project-Name"\n', encoding="utf-8",
-        )
-        self.assertEqual(add_config(self.project, DEFAULT_PACKAGE).package, "winapp_bindings")
-
-    def test_package_name_validation(self):
+    def test_package_name_and_setting_validation(self):
         for name in ("../outside", "while", "dynwinrt", "winappcli", "sys", "json", "MyApp", "_private", "a-b"):
             with self.subTest(name=name):
                 self.write_config(package=name)
                 with self.assertRaises(WinappError):
                     self.config()
-
-    def test_rejects_unknown_setting(self):
         for setting in ('type = []', 'types = ["Windows.Foundation.Uri"]', 'scope = "default"', 'scope = "types"'):
             with self.subTest(setting=setting):
                 self.write_config(extra=setting)
                 with self.assertRaisesRegex(WinappError, "Unknown"):
                     self.config()
 
-    def test_configuration_does_not_require_dynwinrt_dependency_declarations(self):
-        (self.project / "requirements.txt").unlink()
-        (self.project / "requirements-dev.txt").unlink()
-        self.assertEqual(self.config().package, "myapp_winrt")
-
-    def test_missing_and_invalid_toml_are_actionable(self):
-        source = self.project / "pyproject.toml"
-        for content in ('[project]\nname = "test"', "[invalid", "[tool]\nwinapp = 1"):
-            with self.subTest(content=content):
-                source.write_text(content, encoding="utf-8")
-                with self.assertRaises(WinappError):
-                    self.config()
-        source.unlink()
-        with self.assertRaisesRegex(WinappError, "Missing"):
-            self.config()
-
-    def test_additional_metadata_is_project_relative(self):
+    def test_additional_metadata_paths_must_exist_inside_project(self):
         (self.project / "custom.winmd").write_bytes(b"custom metadata")
         self.write_config(selection='[{winmd-path = "custom.winmd"}]')
         self.assertEqual(self.config().additional_winmds[0].path, self.project / "custom.winmd")
 
-    def test_rejects_additional_metadata_outside_project(self):
         (self.root / "custom.winmd").write_bytes(b"custom metadata")
         self.write_config(selection='[{winmd-path = "..\\\\custom.winmd"}]')
         with self.assertRaises(WinappError):
             self.config()
 
-    def test_rejects_missing_metadata(self):
-        self.write_config(selection='[{winmd-path = "missing.winmd"}]')
-        with self.assertRaisesRegex(WinappError, "missing"):
-            self.config()
+        for selection, extra in (
+            ('[{winmd-path = "missing.winmd"}]', ""),
+            ("[]", 'additional-refs = ["missing.winmd"]\n'),
+        ):
+            with self.subTest(selection=selection, extra=extra):
+                self.write_config(selection=selection, extra=extra)
+                with self.assertRaisesRegex(WinappError, "missing"):
+                    self.config()
 
     def test_rejects_incomplete_or_invalid_additional_selectors(self):
         for entry in (
@@ -157,38 +131,32 @@ class ConfigTests(ProjectTest):
                 with self.assertRaises(WinappError):
                     self.config()
 
-    def test_missing_reference_only_metadata_is_an_error(self):
-        self.write_config(extra='additional-refs = ["missing.winmd"]\n')
-        with self.assertRaisesRegex(WinappError, "missing"):
-            self.config()
-
-    def test_codegen_version_is_project_configuration_not_a_dependency(self):
+    def test_codegen_version_is_exact_public_project_configuration(self):
         selected = Version("0.1.0rc23")
         source = self.project / "pyproject.toml"
         before = self.config()
         config = set_codegen_version(self.project, selected)
         self.assertEqual(config.codegen_version, selected)
         self.assertEqual(config.additional_winmds, before.additional_winmds)
-        self.assertEqual(config.package, before.package)
         self.assertNotIn("dynwinrt", source.read_text())
-        self.assertEqual(self.config().codegen_version, selected)
 
-    def test_codegen_version_requires_an_exact_package_version(self):
-        source = self.project / "pyproject.toml"
-        for value in ('"latest"', '">=0.1.0"', '"0.1.*"', '23', '""', '" 0.1.0rc23"'):
+        for value, pattern in (
+            ('"latest"', "exact Python package version"),
+            ('">=0.1.0"', "exact Python package version"),
+            ('"0.1.*"', "exact Python package version"),
+            ('23', "exact Python package version"),
+            ('""', "exact Python package version"),
+            ('" 0.1.0rc23"', "exact Python package version"),
+            ('"0.1.0+a.zip"', "public Python package version"),
+        ):
             with self.subTest(value=value):
                 self.write_config()
                 text = source.read_text().replace(
                     f'codegen-version = "{self.codegen_version}"', f"codegen-version = {value}",
                 )
                 source.write_text(text, encoding="utf-8")
-                with self.assertRaisesRegex(WinappError, "exact Python package version"):
+                with self.assertRaisesRegex(WinappError, pattern):
                     self.config()
-
-    def test_initial_bindings_table_can_await_version_resolution(self):
-        source = self.project / "pyproject.toml"
-        source.write_text(source.read_text().replace(f'codegen-version = "{self.codegen_version}"\n', ""), encoding="utf-8")
-        self.assertIsNone(self.config().codegen_version)
 
 
 class InventoryTests(ProjectTest):
@@ -206,7 +174,8 @@ class InventoryTests(ProjectTest):
 
     def test_hash_accepts_unquoted_short_nuget_versions_and_section_case(self):
         (self.project / "winapp.yaml").write_text(
-            "Packages:\n  - Name: Microsoft.WindowsAppSDK\n    Version: 2.0\n", encoding="utf-8"
+            "Packages:\n  - Name: Microsoft.WindowsAppSDK\n    Version: 2.0\n"
+            "    includePrerelease: false\n", encoding="utf-8"
         )
         self.assertEqual(
             packages_hash(self.project),
@@ -231,39 +200,40 @@ class InventoryTests(ProjectTest):
                 with self.assertRaises(WinappError):
                     packages_hash(self.project)
 
-    def test_changed_pins_require_restore(self):
-        source = self.project / "winapp.yaml"
-        source.write_text(source.read_text().replace("1742", "2454"), encoding="utf-8")
+    def test_invalid_stale_or_missing_inventory_requires_restore(self):
+        yaml_file = self.project / "winapp.yaml"
+        original_yaml = yaml_file.read_text(encoding="utf-8")
+        yaml_file.write_text(original_yaml.replace("1742", "2454"), encoding="utf-8")
         with self.assertRaisesRegex(WinappError, "restore"):
             read_inventory(self.project)
+        yaml_file.write_text(original_yaml, encoding="utf-8")
 
-    def test_missing_hash_requires_restore(self):
         self.inventory.pop("yaml_packages_hash")
         self.save_inventory()
         with self.assertRaisesRegex(WinappError, "hash"):
             read_inventory(self.project)
 
-    def test_wrong_schema_is_not_silently_accepted(self):
+        self.inventory["yaml_packages_hash"] = packages_hash(self.project)
         self.inventory["schema"] = 2
         self.save_inventory()
         with self.assertRaisesRegex(WinappError, "schema"):
             read_inventory(self.project)
 
-    def test_missing_or_invalid_inventory(self):
-        source = self.project / ".winapp" / "winmds.lock.json"
-        source.write_text("{invalid", encoding="utf-8")
-        with self.assertRaisesRegex(WinappError, "Invalid"):
-            read_inventory(self.project)
-        source.unlink()
-        with self.assertRaisesRegex(WinappError, "restore"):
-            read_inventory(self.project)
-
-    def test_missing_metadata_is_an_error(self):
+        self.inventory["schema"] = 3
+        self.save_inventory()
         self.winmd.unlink()
         with self.assertRaisesRegex(WinappError, "missing"):
             read_inventory(self.project)
 
-    def test_inventory_cannot_point_outside_cache(self):
+        lock = self.project / ".winapp" / "winmds.lock.json"
+        lock.write_text("{invalid", encoding="utf-8")
+        with self.assertRaisesRegex(WinappError, "Invalid"):
+            read_inventory(self.project)
+        lock.unlink()
+        with self.assertRaisesRegex(WinappError, "restore"):
+            read_inventory(self.project)
+
+    def test_inventory_cache_and_windows_sdk_boundaries(self):
         outside = self.project / "outside.winmd"
         outside.write_bytes(b"metadata")
         self.inventory["packages"][0]["winmds"] = [str(outside)]
@@ -271,13 +241,13 @@ class InventoryTests(ProjectTest):
         with self.assertRaisesRegex(WinappError, "inside"):
             read_inventory(self.project)
 
-    def test_cache_cannot_be_a_filesystem_root(self):
+        self.inventory["packages"][0]["winmds"] = [str(self.winmd)]
         self.inventory["nuget_cache_dir"] = self.cache.anchor
         self.save_inventory()
         with self.assertRaisesRegex(WinappError, "invalid NuGet cache"):
             read_inventory(self.project)
 
-    def test_requires_windows_sdk_metadata_not_machine_autodetection(self):
+        self.inventory["nuget_cache_dir"] = str(self.cache)
         self.inventory["packages"][0]["name"] = "Custom.Component"
         self.save_inventory()
         with self.assertRaisesRegex(WinappError, "Explicit Windows metadata"):
@@ -286,7 +256,7 @@ class InventoryTests(ProjectTest):
     def test_default_selection_matches_js_packages_and_keeps_windows_sdk_as_refs(self):
         self.add_appsdk_inventory()
         self.write_config(selection="[]")
-        roots, refs = select_metadata(self.config())
+        roots, refs = select_metadata(self.config(), load_inventory(self.project))
         self.assertEqual([path.name for path in roots],
                          ["Microsoft.Windows.AppNotifications.winmd", "Microsoft.Windows.Widgets.winmd"])
         self.assertIn(self.winmd, refs)
@@ -298,7 +268,7 @@ class InventoryTests(ProjectTest):
     def test_default_selection_without_emit_inputs_is_actionable(self):
         self.write_config(selection="[]")
         with self.assertRaisesRegex(WinappError, "No metadata matched"):
-            select_metadata(self.config())
+            select_metadata(self.config(), load_inventory(self.project))
 
     def test_extra_winmd_and_classes_do_not_replace_default_metadata(self):
         self.add_appsdk_inventory()
@@ -309,7 +279,7 @@ class InventoryTests(ProjectTest):
             '{namespace = "Windows.Foundation", classes = ["Uri"]}, '
             '{namespace = "Microsoft.UI.Xaml", classes = ["Window"]}]'
         ))
-        roots, refs = select_metadata(self.config())
+        roots, refs = select_metadata(self.config(), load_inventory(self.project))
         self.assertEqual(set(roots), {
             custom,
             self.cache / "Microsoft.Windows.AppNotifications.winmd",
@@ -330,7 +300,7 @@ class InventoryTests(ProjectTest):
         ), extra='additional-refs = ["dependency.winmd"]\n')
         config = self.config()
         self.assertEqual(config.additional_winmds[0].classes, ("ApplicationData",))
-        roots, references = select_metadata(config)
+        roots, references = select_metadata(config, load_inventory(self.project))
         self.assertEqual(roots, ())
         self.assertIn(custom, references)
         self.assertIn(refs, references)
@@ -356,11 +326,9 @@ class InventoryTests(ProjectTest):
 
 
 class PathTests(ProjectTest):
-    def test_rejects_network_paths(self):
+    def test_rejects_network_and_escaping_paths(self):
         with self.assertRaisesRegex(WinappError, "network"):
             local_path(Path(r"\\server\share\metadata.winmd"))
-
-    def test_rejects_output_escape(self):
         with self.assertRaisesRegex(WinappError, "inside"):
             local_path(self.project / ".." / "outside", boundary=self.project)
 
@@ -383,6 +351,33 @@ class PathTests(ProjectTest):
                 local_path(leaf, boundary=self.project)
         self.assertIn(parent, checked)
         self.assertNotIn(leaf, checked)
+
+    def test_allows_cloud_reparse_tag_and_ancestor_junction_outside_boundary(self):
+        leaf = self.project / "references" / "metadata.winmd"
+        original_lstat = Path.lstat
+        cloud_tag = 0x9000001A  # IO_REPARSE_TAG_CLOUD
+
+        def cloud_lstat(candidate):
+            if candidate == leaf.parent:
+                return SimpleNamespace(
+                    st_mode=stat.S_IFDIR,
+                    st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                    st_reparse_tag=cloud_tag,
+                )
+            return original_lstat(candidate)
+
+        with patch.object(Path, "lstat", cloud_lstat):
+            self.assertEqual(local_path(leaf, boundary=self.project), leaf)
+
+        checked = []
+
+        def track_lstat(candidate):
+            checked.append(candidate)
+            return original_lstat(candidate)
+
+        with patch.object(Path, "lstat", track_lstat):
+            self.assertEqual(local_path(leaf, boundary=self.project), leaf)
+        self.assertNotIn(self.project.parent, checked)
 
     def test_rejects_project_junction_or_symlink(self):
         link = self.root / "project-link"

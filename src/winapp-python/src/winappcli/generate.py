@@ -11,28 +11,46 @@ import stat
 import tempfile
 import tomllib
 import uuid
-from collections.abc import Callable
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
-from packaging.version import InvalidVersion, Version
+from packaging.version import Version
 
-from .config import BindingsConfig
+from .config import BindingsConfig, set_codegen_version
+from .dependencies import install_codegen, temporary_codegen_python
 from .errors import WinappError
-from .metadata import load_inventory, select_metadata
-from .paths import check_output_tree, local_path, unique_paths
-from .tools import run_tool
+from .metadata import WinmdInventory, load_inventory, select_metadata
+from .paths import check_output_tree, is_reparse_link, local_path, unique_paths
+from .progress import Workflow
+from .tools import codegen_supports_spec, find_codegen, run_tool
 
 MARKER = ".winapp-python.json"
 IGNORED_OUTPUT_DIRS = frozenset({".b", ".dynwinrt-build", "__pycache__", "build", "dist"})
 BOOTSTRAP_DLL = "Microsoft.WindowsAppRuntime.Bootstrap.dll"
 
 
+@contextmanager
+def prepare_codegen(
+    project: Path, version: Version | None, *, verbose: bool = False, progress: Workflow | None = None,
+) -> Iterator[tuple[Path, Version]]:
+    with temporary_codegen_python(project, verbose=verbose) as python:
+        with progress.step("Install generator") if progress else nullcontext() as step:
+            install_codegen(project, python, version, verbose=verbose)
+            executable, selected = find_codegen(project, version, python)
+            if version is None:
+                set_codegen_version(project, selected)
+            if step:
+                step.complete(f"Codegen: {selected}")
+        yield executable, selected
+
+
 def _bootstrap_inputs(
-    config: BindingsConfig, *, verbose: bool = False,
+    config: BindingsConfig, inventory: WinmdInventory, *, verbose: bool = False,
 ) -> tuple[str | None, tuple[Path, ...]]:
     versions = [
-        package.version for package in load_inventory(config.project).packages
+        package.version for package in inventory.packages
         if package.name.lower() == "microsoft.windowsappsdk"
     ]
     if len(versions) > 1:
@@ -63,9 +81,8 @@ def _hash_file(digest, path: Path) -> None:
 
 def _inputs_digest(
     config: BindingsConfig, roots: tuple[Path, ...], refs: tuple[Path, ...], codegen_version: Version,
-    bootstrap_version: str | None, bootstrap_dlls: tuple[Path, ...],
+    bootstrap_version: str | None, bootstrap_dlls: tuple[Path, ...], inventory: WinmdInventory,
 ) -> str:
-    inventory = load_inventory(config.project)
     digest = hashlib.sha256(json.dumps({
         "package": config.package,
         "codegen": str(codegen_version),
@@ -103,7 +120,7 @@ def _output_stamp(directory: Path) -> str:
             if name in IGNORED_OUTPUT_DIRS or name.endswith(".egg-info"):
                 continue
             details = (Path(root) / name).lstat()
-            if stat.S_ISLNK(details.st_mode) or getattr(details, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            if is_reparse_link(details):
                 raise WinappError(f"A generated directory is a symlink or junction: {Path(root) / name}")
             checked.append(name)
         directories[:] = sorted(checked)
@@ -112,7 +129,7 @@ def _output_stamp(directory: Path) -> str:
                 continue
             path = Path(root) / name
             details = path.lstat()
-            if stat.S_ISLNK(details.st_mode) or getattr(details, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            if is_reparse_link(details):
                 raise WinappError(f"A generated file is a symlink or junction: {path}")
             digest.update(path.relative_to(directory).as_posix().encode("utf-8"))
             digest.update(f"|{details.st_size}|{details.st_mtime_ns}\n".encode("ascii"))
@@ -165,59 +182,34 @@ def validate_generated_package(
         ]
     except InvalidRequirement as error:
         raise WinappError(f"Codegen produced an invalid runtime dependency: {error}") from error
+    specifiers = list(runtime[0].specifier) if len(runtime) == 1 else []
+    exact_pin = len(specifiers) == 1 and specifiers[0].operator == "==" and "*" not in specifiers[0].version
+    bounded_range = (
+        any(s.operator in {">=", "=="} and "*" not in s.version for s in specifiers)
+        and any(s.operator in {"<", "<="} and "*" not in s.version for s in specifiers)
+        and all(s.operator in {">=", "<", "<="} and "*" not in s.version for s in specifiers)
+    )
     if (
         len(runtime) != 1 or runtime[0].url or runtime[0].marker
-        or len(runtime[0].specifier) != 1
-        or next(iter(runtime[0].specifier)).operator != "=="
-        or "*" in next(iter(runtime[0].specifier)).version
+        or not (exact_pin or bounded_range)
         or not runtime[0].specifier.contains(codegen_version, prereleases=True)
     ):
         raise WinappError("The generated dynwinrt runtime pin does not match codegen; previous output was preserved.")
 
 
-def require_current_package(config: BindingsConfig) -> Path:
-    output = local_path(config.output, boundary=config.project)
-    marker = local_path(output / MARKER, boundary=config.project)
-    if not marker.is_file():
-        raise WinappError("Configured Python bindings have not been generated. Run 'winapp restore' first.")
-    try:
-        owner = json.loads(marker.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as error:
-        raise WinappError("Invalid generated bindings marker; run 'winapp generate --force'.") from error
-    if (
-        not isinstance(owner, dict) or owner.get("schema") != 1 or owner.get("package") != config.package
-        or not isinstance(owner.get("codegen_version"), str)
-    ):
-        raise WinappError("Invalid generated bindings marker; run 'winapp generate --force'.")
-    try:
-        selected = Version(owner["codegen_version"])
-    except InvalidVersion as error:
-        raise WinappError("Invalid generated codegen version; run 'winapp generate --force'.") from error
-    if config.codegen_version is None or selected != config.codegen_version:
-        raise WinappError("Generated bindings do not match the project's codegen-version. Run 'winapp restore'.")
-    roots, refs = select_metadata(config)
-    bootstrap_version, bootstrap_dlls = _bootstrap_inputs(config)
-    if (
-        owner.get("inputs_digest") != _inputs_digest(
-            config, roots, refs, selected, bootstrap_version, bootstrap_dlls,
-        )
-        or owner.get("files_stamp") != _output_stamp(output)
-    ):
-        raise WinappError("Generated Python bindings are stale or changed. Run 'winapp restore' before identity execution.")
-    validate_generated_package(output, config, selected, check_tree=False)
-    return output
-
-
 def generate(
-    config: BindingsConfig, executable: Path, codegen_version: Version, *, verbose: bool = False, force: bool = False,
-    report: Callable[[str], None] | None = None,
+    config: BindingsConfig, executable: Path | None, codegen_version: Version, *, verbose: bool = False,
+    force: bool = False, progress: Workflow | None = None, inventory: WinmdInventory | None = None,
+    supports_spec: bool | None = None,
 ) -> Path:
     if config.codegen_version is None or codegen_version != config.codegen_version:
         raise WinappError("Codegen does not match the project's codegen-version; bindings were not changed.")
-    emit_winmds, refs = select_metadata(config)
-    bootstrap_version, bootstrap_dlls = _bootstrap_inputs(config, verbose=verbose)
+    if inventory is None:
+        inventory = load_inventory(config.project)
+    emit_winmds, refs = select_metadata(config, inventory)
+    bootstrap_version, bootstrap_dlls = _bootstrap_inputs(config, inventory, verbose=verbose)
     inputs_digest = _inputs_digest(
-        config, emit_winmds, refs, codegen_version, bootstrap_version, bootstrap_dlls,
+        config, emit_winmds, refs, codegen_version, bootstrap_version, bootstrap_dlls, inventory,
     )
     output = local_path(config.output, boundary=config.project)
     marker = output / MARKER
@@ -235,37 +227,47 @@ def generate(
             and cache.get("files_stamp") == _output_stamp(output)
         ):
             validate_generated_package(output, config, codegen_version, check_tree=False)
-            message = f"Bindings current: {config.package}"
-            if report is None:
-                print(message, flush=True)
-            else:
-                report(message)
+            print(f"Bindings current: {config.package}", flush=True)
             if verbose:
                 print(f"Bindings output: {output}", flush=True)
             return output
     validate_output(output, config.package)
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory(prefix=".generate-", dir=output.parent) as temporary:
+    with (
+        (prepare_codegen(config.project, codegen_version, verbose=verbose, progress=progress)
+         if executable is None else nullcontext((executable, codegen_version))) as (tool, _),
+        progress.step("Generate bindings") if progress else nullcontext(),
+        tempfile.TemporaryDirectory(prefix=".generate-", dir=output.parent) as temporary,
+    ):
         staging = Path(temporary)
         # Codegen derives Python import names from the output leaf, so keep that leaf stable.
         generated = staging / config.package
         all_metadata = unique_paths([*emit_winmds, *refs])
-        passes: list[tuple[tuple[Path, ...], tuple[Path, ...], str | None, tuple[str, ...]]] = []
+        batch_spec = codegen_supports_spec(tool) if supports_spec is None else supports_spec
+        passes: list[tuple[tuple[Path, ...], tuple[Path, ...], str | None, tuple[str, ...], tuple[str, ...]]] = []
         if emit_winmds:
-            passes.append((emit_winmds, refs, None, ()))
-        for entry in config.additional_winmds:
-            if entry.classes:
-                roots = (entry.path,) if entry.path is not None else ()
-                references = tuple(path for path in all_metadata if path not in roots)
-                passes.append((roots, references, entry.namespace, entry.classes))
-        for index, (roots, references, namespace, classes) in enumerate(passes):
+            passes.append((emit_winmds, refs, None, (), ()))
+        spec_entries = [entry for entry in config.additional_winmds if entry.classes and entry.path is None]
+        if batch_spec and len(spec_entries) > 1:
+            qualified = tuple(
+                f"{entry.namespace}.{name}" for entry in spec_entries for name in entry.classes
+            )
+            passes.append(((), all_metadata, None, (), qualified))
+            remaining = [entry for entry in config.additional_winmds if entry.classes and entry.path is not None]
+        else:
+            remaining = [entry for entry in config.additional_winmds if entry.classes]
+        for entry in remaining:
+            roots = (entry.path,) if entry.path is not None else ()
+            references = tuple(path for path in all_metadata if path not in roots)
+            passes.append((roots, references, entry.namespace, entry.classes, ()))
+        for index, (roots, references, namespace, classes, spec_classes) in enumerate(passes):
             emit_list = staging / f"inputs-{index}.txt"
             ref_list = staging / f"references-{index}.txt"
             emit_list.write_text("".join(f"{path}\n" for path in roots), encoding="utf-8")
             ref_list.write_text("".join(f"{path}\n" for path in references), encoding="utf-8")
             args = [
-                str(executable), "generate", "--lang", "py",
+                str(tool), "generate", "--lang", "py",
                 "--winmd-list", str(emit_list), "--ref-list", str(ref_list),
                 "--output", str(generated),
             ]
@@ -273,10 +275,18 @@ def generate(
                 args.extend(("--winappsdk-version", bootstrap_version))
                 for dll in bootstrap_dlls:
                     args.extend(("--winappsdk-bootstrap-path", str(dll)))
-            if namespace is not None:
-                args.extend(("--namespace", namespace))
-            if classes:
-                args.extend(("--class-name", ",".join(classes)))
+            if spec_classes:
+                spec_path = staging / f"spec-{index}.json"
+                spec_path.write_text(
+                    json.dumps({"version": 1, "namespaces": [], "classes": list(spec_classes)}),
+                    encoding="utf-8",
+                )
+                args.extend(("--spec", str(spec_path)))
+            else:
+                if namespace is not None:
+                    args.extend(("--namespace", namespace))
+                if classes:
+                    args.extend(("--class-name", ",".join(classes)))
             run_tool(args, config.project, verbose=verbose)
         validate_generated_package(generated, config, codegen_version)
         (generated / MARKER).write_text(json.dumps({
@@ -302,11 +312,8 @@ def generate(
             raise
         if had_output:
             shutil.rmtree(backup)
-    message = f"Bindings generated: {config.package}"
-    if report is None:
-        print(message, flush=True)
-    else:
-        report(message)
+    print(f"Python bindings generated: {output.relative_to(config.project)}", flush=True)
+    print("Install this package into your application environment with your package manager.", flush=True)
     if verbose:
         print(f"Bindings output: {output}", flush=True)
     return output

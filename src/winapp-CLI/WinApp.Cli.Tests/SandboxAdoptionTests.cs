@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using WinApp.Cli.ExecutionTargets.Abstractions;
 using WinApp.Cli.ExecutionTargets.GuestAgent;
 using WinApp.Cli.ExecutionTargets.Orchestration;
@@ -36,7 +37,7 @@ public class SandboxAdoptionTests
             harness.Backend.EnsureConnectedAsync(new EnsureTargetOptions(true), TestContext.CancellationToken));
 
         Assert.AreEqual(ExecutionTargetErrorCodes.AgentUpgradeFailed, error.Error.Code);
-        StringAssert.Contains(error.Message, name);
+        Assert.Contains(name, error.Message);
         Assert.IsEmpty(harness.Cli.Operations);
     }
 
@@ -133,7 +134,7 @@ public class SandboxAdoptionTests
             throw ExecutionTargetException.Create(ExecutionTargetErrorCodes.TransportFailed, "Connect timed out");
         };
 
-        var connection = await harness.Backend.TryReconnectAsync(TestContext.CancellationToken);
+        var connection = await harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken);
         Assert.IsNull(connection);
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, attempts, "Repair must not repeat the same failed warm connection timeout.");
@@ -368,7 +369,7 @@ public class SandboxAdoptionTests
         var enumerations = harness.Cli.ListCalls;
         var operations = harness.Cli.Operations.Count;
 
-        Assert.IsNull(await harness.Backend.TryReconnectAsync(TestContext.CancellationToken));
+        Assert.IsNull(await harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken));
         Assert.AreEqual(enumerations, harness.Cli.ListCalls);
         Assert.AreEqual(operations, harness.Cli.Operations.Count);
         Assert.AreEqual(before.Revision, harness.ReadState()!.Revision);
@@ -407,7 +408,7 @@ public class SandboxAdoptionTests
             return Task.FromResult<IGuestTransport>(host);
         };
 
-        var connection = await harness.Backend.TryReconnectAsync(TestContext.CancellationToken);
+        var connection = await harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken);
 
         Assert.IsNotNull(connection);
         Assert.AreEqual(before.BootstrappedEpoch, connection.Epoch.Value);
@@ -416,6 +417,89 @@ public class SandboxAdoptionTests
         Assert.AreEqual(enumerations, harness.Cli.ListCalls, "A warm preparation must not enumerate Sandbox.");
         Assert.AreEqual(operations, harness.Cli.Operations.Count);
         Assert.AreEqual(before.Revision, harness.ReadState()!.Revision);
+    }
+
+    [TestMethod]
+    [DataRow(true, false, 1, true)]
+    [DataRow(true, true, 0, false)]
+    [DataRow(false, false, 0, false)]
+    public async Task WarmReconnect_OpensAWindowOnlyWhenAnInteractiveCommandHasNone(
+        bool interactive, bool userHasWindow, int expectedConnects, bool expectedClientConnected)
+    {
+        // A Sandbox whose only live window is on a desktop the user cannot see (an agent tool's
+        // private desktop) still reports a working session, so the guest alone cannot reveal it.
+        using var harness = new AdoptionHarness();
+        harness.Cli.SetRunning(ManualInstanceId);
+        await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
+        harness.MarkBootstrapped();
+        harness.Windows.UserHasWindow = userHasWindow;
+        var connectsBefore = harness.Cli.Operations.Count(op => op.StartsWith("connect:", StringComparison.Ordinal));
+        var connectsAtHandshake = -1;
+        var pair = new LoopbackTransportPair();
+        await using var host = pair.Host;
+        await using var guest = pair.Guest;
+        harness.Backend.ReconnectTransport = (_, _, _) =>
+        {
+            connectsAtHandshake = harness.Cli.Operations.Count(op => op.StartsWith("connect:", StringComparison.Ordinal));
+            return Task.FromResult<IGuestTransport>(host);
+        };
+
+        var connection = await harness.Backend.TryReconnectAsync(
+            new EnsureTargetOptions(interactive), TestContext.CancellationToken);
+
+        Assert.IsNotNull(connection);
+        Assert.AreEqual(expectedClientConnected, connection.ClientConnected);
+
+        // The window comes only after the handshake proves the Sandbox is running.
+        Assert.AreEqual(connectsBefore, connectsAtHandshake);
+        Assert.AreEqual(
+            connectsBefore + expectedConnects,
+            harness.Cli.Operations.Count(op => op.StartsWith("connect:", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task WarmReconnect_ConnectThatLeavesNoWorkingWindow_FailsInsteadOfReportingReady()
+    {
+        // A hidden viewer keeps the guest reporting input, so only the user's desktop shows the
+        // new window failed.
+        using var harness = new AdoptionHarness();
+        harness.Cli.SetRunning(ManualInstanceId);
+        await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
+        harness.MarkBootstrapped();
+        harness.Windows.UserHasWindow = false;
+        harness.Windows.ConnectShowsWindow = false;
+        var pair = new LoopbackTransportPair();
+        await using var host = pair.Host;
+        await using var guest = pair.Guest;
+        harness.Backend.ReconnectTransport = (_, _, _) => Task.FromResult<IGuestTransport>(host);
+
+        var ex = await Assert.ThrowsExactlyAsync<ExecutionTargetException>(() => harness.Backend.TryReconnectAsync(
+            EnsureTargetOptions.Interactive, TestContext.CancellationToken));
+
+        Assert.AreEqual(ExecutionTargetErrorCodes.NoInteractiveSession, ex.Error.Code);
+        // Reopening runs this same connect, so the error must not send the user back to it.
+        Assert.IsNull(ex.Error.NextCommand);
+    }
+
+    [TestMethod]
+    public async Task WarmReconnect_ToASandboxThatEnded_OpensNoWindow()
+    {
+        // A state record can outlive its Sandbox. Connecting to it would leave an error window on
+        // the user's screen.
+        using var harness = new AdoptionHarness();
+        harness.Cli.SetRunning(ManualInstanceId);
+        await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
+        harness.MarkBootstrapped();
+        harness.Windows.UserHasWindow = false;
+        var connectsBefore = harness.Cli.Operations.Count(op => op.StartsWith("connect:", StringComparison.Ordinal));
+        harness.Backend.ReconnectTransport = (_, _, _) =>
+            throw ExecutionTargetException.Create(ExecutionTargetErrorCodes.TransportFailed, "Sandbox ended");
+
+        Assert.IsNull(await harness.Backend.TryReconnectAsync(
+            EnsureTargetOptions.Interactive, TestContext.CancellationToken));
+        Assert.AreEqual(
+            connectsBefore,
+            harness.Cli.Operations.Count(op => op.StartsWith("connect:", StringComparison.Ordinal)));
     }
 
     [TestMethod]
@@ -465,7 +549,7 @@ public class SandboxAdoptionTests
         harness.Backend.ReconnectTransport = (_, _, _) => throw new AssertFailedException("Not a warm owned endpoint.");
         var enumerations = harness.Cli.ListCalls;
 
-        Assert.IsNull(await harness.Backend.TryReconnectAsync(TestContext.CancellationToken));
+        Assert.IsNull(await harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken));
         Assert.AreEqual(enumerations, harness.Cli.ListCalls);
     }
 
@@ -488,7 +572,7 @@ public class SandboxAdoptionTests
         });
         harness.Backend.ReconnectTransport = (_, _, _) => throw new AssertFailedException("Invalid material.");
 
-        Assert.IsNull(await harness.Backend.TryReconnectAsync(TestContext.CancellationToken));
+        Assert.IsNull(await harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken));
     }
 
     [TestMethod]
@@ -514,7 +598,7 @@ public class SandboxAdoptionTests
                 GuestTcpTransport.EstablishAsync(client, peerMaterial, TestContext.CancellationToken));
         }, TestContext.CancellationToken);
 
-        Assert.IsNull(await harness.Backend.TryReconnectAsync(TestContext.CancellationToken));
+        Assert.IsNull(await harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken));
         await serving;
         var enumerations = harness.Cli.ListCalls;
         harness.Backend.ReconnectTransport = (_, _, _) => throw new AssertFailedException("Do not retry a rejected generation.");
@@ -540,7 +624,7 @@ public class SandboxAdoptionTests
         }, TestContext.CancellationToken);
 
         var error = await Assert.ThrowsExactlyAsync<ExecutionTargetException>(() =>
-            harness.Backend.TryReconnectAsync(TestContext.CancellationToken));
+            harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken));
         await dropping;
         Assert.AreEqual(ExecutionTargetErrorCodes.AgentBusy, error.Error.Code);
         Assert.AreEqual(operations, harness.Cli.Operations.Count);
@@ -562,7 +646,7 @@ public class SandboxAdoptionTests
             throw new AssertFailedException("The probe must cancel.");
         };
 
-        Assert.IsNull(await harness.Backend.TryReconnectAsync(TestContext.CancellationToken));
+        Assert.IsNull(await harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken));
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
         Assert.AreEqual(1, attempts);
     }
@@ -582,7 +666,7 @@ public class SandboxAdoptionTests
             throw new AssertFailedException("The caller must cancel.");
         };
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => harness.Backend.TryReconnectAsync(cancelled.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, cancelled.Token));
     }
 
     [TestMethod]
@@ -595,7 +679,7 @@ public class SandboxAdoptionTests
         var material = harness.ReadMaterial();
         harness.Backend.ReconnectTransport = (_, _, _) =>
             throw ExecutionTargetException.Create(ExecutionTargetErrorCodes.TransportFailed, "Old endpoint");
-        Assert.IsNull(await harness.Backend.TryReconnectAsync(TestContext.CancellationToken));
+        Assert.IsNull(await harness.Backend.TryReconnectAsync(EnsureTargetOptions.ReadOnly, TestContext.CancellationToken));
 
         var state = harness.ReadState()!;
         var epoch = ExecutionTargetEpoch.Create(ManualInstanceId, "new-boot");
@@ -699,7 +783,7 @@ public class SandboxAdoptionTests
             harness.Cli.Operations.Any(op => op.Contains("AllowDevelopmentWithoutDevLicense", StringComparison.Ordinal)),
             "Developer Mode is machine-wide and nothing has set it in a guest winapp did not start.");
         Assert.IsTrue(
-            harness.Cli.Operations.Any(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal)),
+            harness.Cli.Operations.Any(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal)),
             "The agent's inbound rule must be created in an adopted guest too.");
     }
 
@@ -711,7 +795,7 @@ public class SandboxAdoptionTests
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
-        CollectionAssert.AreEqual(
+        Assert.AreSequenceEqual(
             Array.Empty<string>(),
             harness.Cli.Stopped,
             "A Sandbox winapp did not start must survive whatever winapp fails at.");
@@ -752,7 +836,7 @@ public class SandboxAdoptionTests
         {
             Assert.AreNotEqual(@"C:\WinAppBootstrap", share, "Fixed guest paths can collide with a previous manager.");
             Assert.AreNotEqual(@"C:\WinAppBootstrapResult", share);
-            StringAssert.StartsWith(share, @"C:\WinAppBootstrap", StringComparison.Ordinal);
+            Assert.StartsWith(@"C:\WinAppBootstrap", share, StringComparison.Ordinal);
         }
 
         Assert.AreEqual(2, shares.Distinct(StringComparer.OrdinalIgnoreCase).Count());
@@ -772,7 +856,7 @@ public class SandboxAdoptionTests
         var firstPaths = GuestSharePaths(first);
         var secondPaths = GuestSharePaths(second);
 
-        CollectionAssert.AreNotEqual(
+        Assert.AreNotSequenceEqual(
             firstPaths,
             secondPaths,
             "Each generation must map its own guest paths, so a stale mapping cannot be mistaken for the current one.");
@@ -791,9 +875,9 @@ public class SandboxAdoptionTests
 
         foreach (var share in shares)
         {
-            StringAssert.Contains(
-                launch,
+            Assert.Contains(
                 share,
+                launch,
                 StringComparison.Ordinal,
                 "The agent must be told the folders this generation actually mapped.");
         }
@@ -809,15 +893,16 @@ public class SandboxAdoptionTests
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
-        var rule = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var rule = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         var bootstrapShare = GuestSharePaths(harness)
             .Single(path => !path.StartsWith(@"C:\WinAppBootstrapResult", StringComparison.Ordinal));
 
         var launch = harness.Cli.Operations.Single(op => op.StartsWith("launch-agent:", StringComparison.Ordinal));
         var executable = launch.Split('"')[1];
-        StringAssert.StartsWith(executable, bootstrapShare + @"\payload-", StringComparison.Ordinal);
-        StringAssert.EndsWith(executable, @"\" + GuestAgentCommandNames.BinaryName, StringComparison.Ordinal);
-        StringAssert.Contains(rule, $"$agent='{executable}'", StringComparison.Ordinal);
+        Assert.StartsWith(bootstrapShare + @"\payload-", executable, StringComparison.Ordinal);
+        Assert.EndsWith(@"\" + GuestAgentCommandNames.BinaryName, executable, StringComparison.Ordinal);
+        Assert.AreEqual(executable, FirewallProgram(rule));
+        Assert.AreEqual(2, rule.Split($@"program=""{executable}""").Length - 1, "Cleanup and the new rule both name this agent.");
     }
 
     [TestMethod]
@@ -828,19 +913,18 @@ public class SandboxAdoptionTests
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
-        var rule = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var rule = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         var material = harness.ReadMaterial();
         var expectedName = $"WinApp-Sandbox-Agent-{WindowsSandboxBackend.EpochToken(new ExecutionTargetEpoch(material.TargetEpoch))}";
+        var program = FirewallProgram(rule);
 
-        StringAssert.Contains(rule, $"$rule='{expectedName}'");
-        StringAssert.Contains(rule, "Get-NetFirewallApplicationFilter -Program $agent -PolicyStore ActiveStore");
-        StringAssert.Contains(rule, "Remove-NetFirewallRule -Name $existingRule.Name -PolicyStore ActiveStore");
-        StringAssert.Contains(rule, "Remove-NetFirewallRule -Name $existingRule.Name -PolicyStore PersistentStore");
-        StringAssert.Contains(rule, "Remove-NetFirewallRule -Name $rule -PolicyStore ActiveStore");
-        StringAssert.Contains(rule, "Remove-NetFirewallRule -Name $rule -PolicyStore PersistentStore");
-        StringAssert.Contains(rule, "New-NetFirewallRule -Name $rule");
-        Assert.DoesNotContain("Get-NetFirewallRule -PolicyStore ActiveStore", rule, StringComparison.Ordinal);
-        Assert.DoesNotContain("$_ | Get-NetFirewallApplicationFilter", rule, StringComparison.Ordinal);
+        // Every delete is scoped to this agent's program or this generation's name, never all rules.
+        Assert.AreEqual(expectedName, FirewallRuleName(rule));
+        var deletes = rule.Split('&').Where(step => step.Contains("delete rule", StringComparison.Ordinal)).ToList();
+        Assert.HasCount(2, deletes);
+        Assert.Contains($@"delete rule name=all program=""{program}""", deletes[0]);
+        Assert.Contains($@"delete rule name=""{expectedName}""", deletes[1]);
+        Assert.DoesNotContain("powershell", rule, StringComparison.OrdinalIgnoreCase);
     }
 
     [TestMethod]
@@ -849,18 +933,16 @@ public class SandboxAdoptionTests
         using var harness = new AdoptionHarness();
         harness.Cli.SetRunning(ManualInstanceId);
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
-        var first = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var first = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         harness.Cli.Operations.Clear();
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
-        var repaired = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
-        var assignment = first[first.IndexOf("$rule=", StringComparison.Ordinal)..];
-        assignment = assignment[..assignment.IndexOf(';')];
+        var repaired = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
 
-        StringAssert.Contains(repaired, assignment);
+        Assert.AreEqual(FirewallRuleName(first), FirewallRuleName(repaired));
         Assert.IsLessThan(
-            repaired.IndexOf("New-NetFirewallRule", StringComparison.Ordinal),
-            repaired.IndexOf("Remove-NetFirewallRule", StringComparison.Ordinal));
+            repaired.IndexOf("add rule", StringComparison.Ordinal),
+            repaired.IndexOf("delete rule", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -870,21 +952,19 @@ public class SandboxAdoptionTests
         harness.Cli.SetRunning(ManualInstanceId);
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
         var epoch = harness.ReadMaterial().TargetEpoch;
-        var first = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
+        var first = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
         File.WriteAllText(Path.Join(harness.BinaryDirectory, GuestAgentCommandNames.BinaryName), "rebuilt winapp");
         harness.Cli.Operations.Clear();
 
         await harness.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
         Assert.AreEqual(epoch, harness.ReadMaterial().TargetEpoch, "Agent repair must retain package ownership.");
-        var repaired = harness.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
-        var originalAgent = first[first.IndexOf("$agent=", StringComparison.Ordinal)..first.IndexOf(';')];
-        Assert.DoesNotContain(originalAgent, repaired, StringComparison.Ordinal, "A rebuilt bundle must use its own immutable path.");
+        var repaired = harness.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
+        Assert.DoesNotContain(FirewallProgram(first), repaired, StringComparison.Ordinal, "A rebuilt bundle must use its own immutable path.");
         var expectedName = $"WinApp-Sandbox-Agent-{WindowsSandboxBackend.EpochToken(new ExecutionTargetEpoch(epoch))}";
-        StringAssert.Contains(repaired, $"$rule='{expectedName}'");
-        StringAssert.Contains(repaired, "Remove-NetFirewallRule -Name $rule -PolicyStore ActiveStore");
-        Assert.IsLessThan(repaired.IndexOf("New-NetFirewallRule", StringComparison.Ordinal),
-            repaired.IndexOf("Remove-NetFirewallRule -Name $rule", StringComparison.Ordinal),
+        Assert.AreEqual(expectedName, FirewallRuleName(repaired));
+        Assert.IsLessThan(repaired.IndexOf("add rule", StringComparison.Ordinal),
+            repaired.IndexOf($@"delete rule name=""{expectedName}""", StringComparison.Ordinal),
             "The previous bundle's generation rule must be removed before reusing its name.");
     }
 
@@ -899,12 +979,16 @@ public class SandboxAdoptionTests
         await second.RunUntilAgentLaunchAsync(TestContext.CancellationToken);
 
         Assert.AreNotEqual(first.ReadMaterial().TargetEpoch, second.ReadMaterial().TargetEpoch);
-        var firstRule = first.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
-        var secondRule = second.Cli.Operations.Single(op => op.Contains("New-NetFirewallRule", StringComparison.Ordinal));
-        var assignment = firstRule[firstRule.IndexOf("$rule=", StringComparison.Ordinal)..];
-        assignment = assignment[..assignment.IndexOf(';')];
-        Assert.DoesNotContain(assignment, secondRule, StringComparison.Ordinal);
+        var firstRule = first.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
+        var secondRule = second.Cli.Operations.Single(op => op.Contains("advfirewall firewall add rule", StringComparison.Ordinal));
+        Assert.DoesNotContain(FirewallRuleName(firstRule), secondRule, StringComparison.Ordinal);
     }
+
+    private static string FirewallRuleName(string command) =>
+        Regex.Match(command, @"add rule name=""([^""]+)""").Groups[1].Value;
+
+    private static string FirewallProgram(string command) =>
+        Regex.Match(command, @"add rule .* program=""([^""]+)""").Groups[1].Value;
 
     [TestMethod]
     public async Task ManyGenerations_ArePrunedWithoutTouchingTheCurrentOne()
@@ -965,7 +1049,7 @@ public class SandboxAdoptionTests
     {
         using var harness = new AdoptionHarness();
         harness.Cli.SetRunning(ManualInstanceId);
-        harness.Cli.GuestExitCodes["New-NetFirewallRule"] = 1;
+        harness.Cli.GuestExitCodes["advfirewall firewall add rule"] = 1;
 
         var failure = await Assert.ThrowsExactlyAsync<ExecutionTargetException>(
             () => harness.Backend.EnsureConnectedAsync(
@@ -1041,8 +1125,7 @@ public class SandboxAdoptionTests
                 new EnsureTargetOptions(true), TestContext.CancellationToken));
 
         Assert.AreEqual(ExecutionTargetErrorCodes.InputNotReady, failure.Error.Code);
-        StringAssert.Contains(failure.Error.NextCommand!.Command, "wsb connect", StringComparison.Ordinal);
-        Assert.IsTrue(failure.Error.NextCommand.Advisory);
+        Assert.IsNull(failure.Error.NextCommand, "The window was just reopened; reopening it again cannot help.");
         Assert.AreEqual(
             1,
             harness.Cli.Operations.Count(op => op.StartsWith("connect:", StringComparison.Ordinal)),
@@ -1204,12 +1287,13 @@ public class SandboxAdoptionTests
             File.WriteAllText(Path.Join(_root.FullName, "libHarfBuzzSharp.dll"), "harfbuzz");
 
             Lifecycle = new WindowsSandboxLifecycle(Cli, stateStore);
+            Windows = new NoOpWindowController();
             Backend = new WindowsSandboxBackend(
                 Cli,
                 Lifecycle,
                 directories,
                 new StaticBinaryProvider(binary),
-                new NoOpWindowController(),
+                Windows,
                 setup: null,
                 stateStore)
             {
@@ -1226,6 +1310,9 @@ public class SandboxAdoptionTests
         }
 
         public AdoptionSandboxCli Cli { get; }
+
+        /// <summary>What the host's Sandbox windows look like.</summary>
+        public NoOpWindowController Windows { get; }
 
         public WindowsSandboxLifecycle Lifecycle { get; }
 
@@ -1510,12 +1597,24 @@ public class SandboxAdoptionTests
 
     private sealed class NoOpWindowController : IWindowsSandboxWindowController
     {
+        /// <summary>Whether the user's desktop shows a Sandbox window.</summary>
+        public bool UserHasWindow { get; set; } = true;
+
+        /// <summary>Whether a connect leaves a working window on the user's desktop.</summary>
+        public bool ConnectShowsWindow { get; set; } = true;
+
+        public bool HasUsableClient() => UserHasWindow;
+
         public WindowsSandboxWindowSnapshot Capture() => new(default);
 
         public Task<SandboxClientWindow?> PlaceConnectedClientAsync(
             WindowsSandboxWindowSnapshot snapshot,
             SandboxConnectAttempt attempt,
-            CancellationToken cancellationToken) => Task.FromResult<SandboxClientWindow?>(null);
+            CancellationToken cancellationToken)
+        {
+            UserHasWindow |= ConnectShowsWindow;
+            return Task.FromResult<SandboxClientWindow?>(null);
+        }
 
         public SandboxClientWindow ResolveClient(SandboxClientWindow? remembered) =>
             throw new NotSupportedException("These tests never capture the target's desktop.");

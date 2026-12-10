@@ -25,7 +25,6 @@ on:
           - maui-app
           - node-winui
           - packaging-cli
-          - python-winui
           - python-identity
           - rust-app
           - sparse-app
@@ -48,7 +47,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
-    - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: '10.0.x'
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -89,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [cpp-app, cpp-winui-app, dotnet-app, dotnet-file-app, electron, flutter-app, maui-app, node-winui, packaging-cli, python-winui, python-identity, rust-app, sparse-app, tauri-app, wpf-app, winui-app, winui-solution, winui-unpackaged-app]
+        sample: [cpp-app, cpp-winui-app, dotnet-app, dotnet-file-app, electron, flutter-app, maui-app, node-winui, packaging-cli, python-identity, rust-app, sparse-app, tauri-app, wpf-app, winui-app, winui-solution, winui-unpackaged-app]
     runs-on: windows-latest
     name: ${{ matrix.sample }}
 
@@ -169,7 +168,7 @@ jobs:
       if: >-
         steps.check.outputs.skip != 'true' &&
         contains(fromJson('["dotnet-app", "dotnet-file-app", "wpf-app", "sparse-app", "packaging-cli", "electron", "maui-app", "winui-app", "winui-solution", "winui-unpackaged-app"]'), matrix.sample)
-      uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: '10.0.x'
 
@@ -192,9 +191,26 @@ jobs:
       if: >-
         steps.check.outputs.skip != 'true' &&
         matrix.sample == 'flutter-app'
-      uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-      with:
-        channel: stable
+      shell: pwsh
+      # Pinned to one release's commit, like actions are pinned to a full SHA (org rule), so builds
+      # are repeatable. To update, change both values to a stable tag and the commit it points to.
+      env:
+        FLUTTER_VERSION: '3.50.2'
+        FLUTTER_COMMIT: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
+      run: |
+        $flutterRoot = Join-Path $env:RUNNER_TEMP 'flutter'
+        git init --quiet $flutterRoot
+        git -C $flutterRoot -c core.longpaths=true fetch --quiet --depth 1 https://github.com/flutter/flutter.git $env:FLUTTER_COMMIT
+        if ($LASTEXITCODE -ne 0) { throw "Fetching Flutter $env:FLUTTER_VERSION ($env:FLUTTER_COMMIT) failed" }
+        git -C $flutterRoot -c core.longpaths=true checkout --quiet FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "Checking out Flutter $env:FLUTTER_VERSION failed" }
+        # The Flutter tool reads its version from a git tag, which a commit fetch doesn't bring.
+        git -C $flutterRoot tag $env:FLUTTER_VERSION
+        $flutterBin = Join-Path $flutterRoot 'bin'
+        & (Join-Path $flutterBin 'flutter.bat') --version
+        if ($LASTEXITCODE -ne 0) { throw "flutter --version failed" }
+        Add-Content -Path $env:GITHUB_PATH -Value $flutterBin
+        Add-Content -Path $env:GITHUB_ENV -Value "FLUTTER_ROOT=$flutterRoot"
 
     - name: Setup Rust
       if: >-

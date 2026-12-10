@@ -180,7 +180,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         return results;
     }
 
-    /// <summary>The root of WinUI DevTools' in-app toolbar and markers, which inspect and search leave out.</summary>
+    /// <summary>The root of WinUI DevTools' in-app toolbar and markers, which inspect and search leave out unless a search names one of its AutomationIds exactly.</summary>
     internal const string DevToolsChromeAutomationId = "DevToolsOverlay";
 
     private static bool IsDevToolsChrome(IUIAutomationElement element) =>
@@ -208,12 +208,16 @@ internal sealed partial class UiAutomationService : IUiAutomation
         return ids;
     }
 
-    private List<IUIAutomationElement> WithoutDevToolsChrome(IUIAutomationElement windowRoot, List<IUIAutomationElement> found)
+    // An element whose AutomationId is exactly the query is the one the caller named, so it is kept even in the chrome.
+    private List<IUIAutomationElement> WithoutDevToolsChrome(IUIAutomationElement windowRoot, List<IUIAutomationElement> found, string? query)
     {
         if (found.Count == 0) { return found; }
         var chrome = DevToolsChromeIdentities(windowRoot);
-        return chrome.Count == 0 ? found : found.Where(e => TryGetElementIdentity(e) is not { } id || !chrome.Contains(id)).ToList();
+        return chrome.Count == 0 ? found : found.Where(e => HasAutomationId(e, query) || TryGetElementIdentity(e) is not { } id || !chrome.Contains(id)).ToList();
     }
+
+    private static bool HasAutomationId(IUIAutomationElement element, string? automationId) =>
+        automationId is not null && string.Equals(SafeGetBstr(() => element.get_CurrentAutomationId()), automationId, StringComparison.Ordinal);
 
     public Task<UiElement[]> InspectAsync(UiTarget uiTarget, string? elementId, int depth, CancellationToken ct)
     {
@@ -549,7 +553,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
             var exactMatches = FindExactAutomationIdMatches(root, selector.Query, maxResults, ct);
             var found = WithoutDevToolsChrome(root, exactMatches.Count > 0
                 ? exactMatches
-                : FindPreferredQueryMatches(root, selector, maxResults, ct));
+                : FindPreferredQueryMatches(root, selector, maxResults, ct), selector.Query);
             foreach (var el in found)
             {
                 var uiEl = ToUiElement(el, "", ref nextElementId);
@@ -588,7 +592,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
                         var exactMatches = FindExactAutomationIdMatches(windowRoot, selector.Query, remaining, ct);
                         var windowFound = WithoutDevToolsChrome(windowRoot, exactMatches.Count > 0
                             ? exactMatches
-                            : FindPreferredQueryMatches(windowRoot, selector, remaining, ct));
+                            : FindPreferredQueryMatches(windowRoot, selector, remaining, ct), selector.Query);
                         foreach (var el in windowFound)
                         {
                             var uiEl = ToUiElement(el, "", ref nextElementId);

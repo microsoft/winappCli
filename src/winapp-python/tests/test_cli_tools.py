@@ -1,7 +1,7 @@
 # Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 # Licensed under the MIT License.
 
-from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from contextlib import chdir, nullcontext, redirect_stderr, redirect_stdout
 import io
 import os
 from pathlib import Path
@@ -11,9 +11,9 @@ from unittest.mock import patch
 
 from packaging.version import Version
 
-from winappcli.cli import _prepare_codegen, main
+from winappcli.cli import main
 from winappcli.errors import WinappError
-from winappcli.generate import generate as generate_bindings
+from winappcli.generate import generate as generate_bindings, prepare_codegen
 from winappcli.tools import find_codegen, forward_native, run_tool
 
 from helpers import ProjectTest
@@ -30,57 +30,48 @@ class ToolTests(ProjectTest):
         self.native = self.root / "native winapp.exe"
         self.native.write_bytes(b"fake executable")
 
-    def test_codegen_uses_project_interpreter_scripts_directory(self):
+    def test_find_codegen_checks_location_version_and_capabilities(self):
+        full_caps = (
+            "lang.py\nselector.namespace-class\ninput.winmd-list\n"
+            "input.ref-list\npython.winappsdk-bootstrap-config\n"
+        )
         with (
             patch("winappcli.tools.installed_codegen_version", return_value=Version("0.1.0rc21")),
-            patch("winappcli.tools.run_tool", return_value=(
-                "lang.py\nselector.namespace-class\ninput.winmd-list\ninput.ref-list\npython.winappsdk-bootstrap-config\n"
-            )),
+            patch("winappcli.tools.run_tool", return_value=full_caps),
         ):
-            self.assertEqual(find_codegen(self.project, Version("0.1.0rc21"), self.python), self.codegen)
+            self.assertEqual(find_codegen(self.project, Version("0.1.0rc21"), self.python),
+                             (self.codegen, Version("0.1.0rc21")))
 
-    def test_codegen_version_mismatch_has_exact_install_hint(self):
         with (
             patch("winappcli.tools.installed_codegen_version", return_value=Version("0.1.0rc20")),
             self.assertRaisesRegex(WinappError, "dynwinrt-codegen==0.1.0rc21"),
         ):
             find_codegen(self.project, Version("0.1.0rc21"), self.python)
 
-    def test_codegen_missing_does_not_fall_back_to_path(self):
+        for caps, pattern in (
+            ("something-else", "capabilities"),
+            ("lang.py\nselector.namespace-class\ninput.winmd-list\ninput.ref-list\n",
+             "python.winappsdk-bootstrap-config"),
+        ):
+            with (
+                self.subTest(pattern=pattern),
+                patch("winappcli.tools.installed_codegen_version", return_value=Version("0.1.0rc24")),
+                patch("winappcli.tools.run_tool", return_value=caps),
+                self.assertRaisesRegex(WinappError, pattern),
+            ):
+                find_codegen(self.project, Version("0.1.0rc24"), self.python)
+
         self.codegen.unlink()
-        with patch("shutil.which") as search:
-            with self.assertRaisesRegex(WinappError, "generator environment"):
-                find_codegen(self.project, Version("0.1.0rc21"), self.python)
+        with patch("shutil.which") as search, self.assertRaises(WinappError) as failure:
+            find_codegen(self.project, Version("0.1.0rc21"), self.python)
         search.assert_not_called()
+        message = str(failure.exception)
+        self.assertIn("generator environment", message)
+        self.assertIn("winapp restore", message)
+        self.assertIn(str(self.project), message)
+        self.assertNotIn("python -m pip", message)
 
-    def test_codegen_repair_hint_uses_the_tool_instead_of_ambient_python(self):
-        self.codegen.unlink()
-        with self.assertRaises(WinappError) as failure:
-            find_codegen(self.project, Version("0.1.0rc21"), self.python)
-        self.assertIn("winapp restore", str(failure.exception))
-        self.assertIn(str(self.project), str(failure.exception))
-        self.assertNotIn("--python", str(failure.exception))
-        self.assertNotIn("python -m pip", str(failure.exception))
-
-    def test_codegen_requires_list_file_support(self):
-        with (
-            patch("winappcli.tools.installed_codegen_version", return_value=Version("0.1.0rc21")),
-            patch("winappcli.tools.run_tool", return_value="something-else"),
-            self.assertRaisesRegex(WinappError, "capabilities"),
-        ):
-            find_codegen(self.project, Version("0.1.0rc21"), self.python)
-
-    def test_codegen_requires_bootstrap_configuration_support(self):
-        with (
-            patch("winappcli.tools.installed_codegen_version", return_value=Version("0.1.0rc24")),
-            patch("winappcli.tools.run_tool", return_value=(
-                "lang.py\nselector.namespace-class\ninput.winmd-list\ninput.ref-list\n"
-            )),
-            self.assertRaisesRegex(WinappError, "python.winappsdk-bootstrap-config"),
-        ):
-            find_codegen(self.project, Version("0.1.0rc24"), self.python)
-
-    def test_process_failure_surfaces_output(self):
+    def test_run_tool_surfaces_failures_and_hides_credentials(self):
         result = subprocess.CompletedProcess(["fake.exe"], 9, "real diagnostic")
         with patch("winappcli.tools.subprocess.run", return_value=result) as launch:
             with self.assertRaisesRegex(WinappError, "exit 9.*\nreal diagnostic"):
@@ -88,59 +79,51 @@ class ToolTests(ProjectTest):
         self.assertEqual(launch.call_args.args[0], ["fake.exe", "an argument with spaces"])
         self.assertNotIn("shell", launch.call_args.kwargs)
 
-    def test_verbose_output_does_not_echo_dependency_credentials(self):
         arguments = ["fake.exe", "privatepkg @ https://user:CANARY_TOKEN@example.invalid/pkg.whl"]
-        result = subprocess.CompletedProcess(arguments, 0, "installer diagnostic\n")
         output = io.StringIO()
-        with patch("winappcli.tools.subprocess.run", return_value=result) as launch:
-            with redirect_stdout(output):
-                run_tool(arguments, self.project, verbose=True)
-        self.assertEqual(launch.call_args.args[0], arguments)
+        with (
+            patch("winappcli.tools.subprocess.run", return_value=subprocess.CompletedProcess(arguments, 0, "installer diagnostic\n")),
+            redirect_stdout(output),
+        ):
+            run_tool(arguments, self.project, verbose=True)
         self.assertNotIn("CANARY_TOKEN", output.getvalue())
         self.assertIn("installer diagnostic", output.getvalue())
 
-    def test_missing_process_is_actionable(self):
         with patch("winappcli.tools.subprocess.run", side_effect=FileNotFoundError("missing")):
             with self.assertRaisesRegex(WinappError, "Could not start"):
                 run_tool(["missing.exe"], self.project)
 
-    def test_generic_native_forwarding_keeps_streams_and_exit_status(self):
-        with patch("winappcli.tools.subprocess.run",
-                   return_value=subprocess.CompletedProcess([], 37)) as launch:
-            self.assertEqual(
-                forward_native(self.native, ["package", "--help"], self.project), 37,
-            )
-        self.assertEqual(launch.call_args.args[0], [
-            str(self.native), "package", "--help",
-        ])
-        self.assertEqual(launch.call_args.kwargs["cwd"], self.project)
-        self.assertNotIn("capture_output", launch.call_args.kwargs)
-
-    def test_init_forwarding_inherits_stdio_and_does_not_inject_command_options(self):
-        arguments = ["init", "some project", "--setup-sdks", "preview", "--use-defaults"]
-        with patch("winappcli.tools.subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as launch:
-            self.assertEqual(forward_native(self.native, arguments, self.project), 0)
-        self.assertEqual(launch.call_args.args[0], [str(self.native), *arguments])
-        self.assertEqual(launch.call_args.kwargs["env"]["WINAPP_CLI_CALLER"], "python")
-        self.assertNotIn("stdout", launch.call_args.kwargs)
-        self.assertNotIn("stderr", launch.call_args.kwargs)
-        self.assertNotIn("stdin", launch.call_args.kwargs)
-        self.assertNotIn("capture_output", launch.call_args.kwargs)
-
-    def test_native_caller_is_set_without_mutating_the_parent_environment(self):
+    def test_native_forwarding_preserves_stdio_and_caller_env(self):
         with (
             patch.dict(os.environ, {"WINAPP_CLI_CALLER": "parent"}),
-            patch("winappcli.tools.subprocess.run", return_value=subprocess.CompletedProcess([], 0, "")) as launch,
+            patch("winappcli.tools.subprocess.run", return_value=subprocess.CompletedProcess([], 37, "")) as launch,
         ):
+            self.assertEqual(forward_native(self.native, ["package", "--help"], self.project), 37)
+            self.assertEqual(launch.call_args.args[0], [str(self.native), "package", "--help"])
+            self.assertEqual(launch.call_args.kwargs["cwd"], self.project)
+            self.assertEqual(launch.call_args.kwargs["env"]["WINAPP_CLI_CALLER"], "python")
+            self.assertEqual(os.environ["WINAPP_CLI_CALLER"], "parent")
+            for stream in ("stdin", "stdout", "stderr", "capture_output"):
+                self.assertNotIn(stream, launch.call_args.kwargs)
+
+            launch.return_value = subprocess.CompletedProcess([], 0, "")
             run_tool(["winapp.exe", "restore", str(self.project)], self.project)
             self.assertEqual(launch.call_args.kwargs["env"]["WINAPP_CLI_CALLER"], "python")
             self.assertEqual(os.environ["WINAPP_CLI_CALLER"], "parent")
 
-            run_tool(["codegen.exe", "capabilities"], self.project)
-            run_tool(["pip.exe", "install"], self.project, environment=dict(os.environ))
-
-            forward_native(self.native, ["init", "--use-defaults"], self.project)
-            self.assertEqual(os.environ["WINAPP_CLI_CALLER"], "parent")
+    def test_native_windows_status_survives_the_python_process_exit(self):
+        if sys.platform != "win32":
+            self.skipTest("Windows DWORD exit status")
+        # Return the access-violation status deliberately, without causing a crash.
+        with_child = (
+            "from pathlib import Path\n"
+            "from unittest.mock import patch\n"
+            "from winappcli.cli import main\n"
+            "import sys\n"
+            "with patch('winappcli.cli.bundled_cli', return_value=Path(sys.executable)):\n"
+            "    sys.exit(main(['-c', 'import sys; sys.exit(-1073741819)']))"
+        )
+        self.assertEqual(subprocess.run([sys.executable, "-c", with_child]).returncode, 0xC0000005)
 
 
 class CliTests(ProjectTest):
@@ -160,15 +143,17 @@ class CliTests(ProjectTest):
             self.addCleanup(patcher.stop)
 
     def invoke(self, *arguments):
-        with redirect_stdout(self.stdout), redirect_stderr(self.stderr):
-            return main([*arguments, "--project", str(self.project)])
+        with chdir(self.project), redirect_stdout(self.stdout), redirect_stderr(self.stderr):
+            return main(list(arguments))
 
     def test_generate_does_not_restore_or_install_application_dependencies(self):
-        with patch("winappcli.cli._prepare_codegen", return_value=nullcontext((Path("codegen.exe"), self.project_python, self.codegen_version))):
-            with patch("winappcli.cli.generate", return_value=self.config().output) as generate:
-                with patch("winappcli.cli.run_tool") as restore:
-                    with patch("winappcli.dependencies.run_tool") as install:
-                        self.assertEqual(self.invoke("generate"), 0)
+        with (
+            patch("winappcli.generate.prepare_codegen", return_value=nullcontext((Path("codegen.exe"), self.codegen_version))),
+            patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as generate,
+            patch("winappcli.cli.run_tool") as restore,
+            patch("winappcli.dependencies.run_tool") as install,
+        ):
+            self.assertEqual(self.invoke("generate"), 0)
         generate.assert_called_once()
         restore.assert_not_called()
         install.assert_not_called()
@@ -177,14 +162,31 @@ class CliTests(ProjectTest):
 
     def test_restore_precedes_codegen_without_application_install(self):
         order = []
-        with patch("winappcli.cli._prepare_codegen", return_value=nullcontext((Path("codegen.exe"), self.project_python, self.codegen_version))):
-            with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-                with patch("winappcli.cli.run_tool", side_effect=lambda *a, **kw: order.append("restore")) as run:
-                    with patch("winappcli.cli.generate", side_effect=lambda *a, **kw: order.append("generate") or self.config().output):
-                        self.assertEqual(self.invoke("restore"), 0)
+        with (
+            patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+            patch("winappcli.cli.forward_native", side_effect=lambda *a: order.append("restore") or 0) as run,
+            patch("winappcli.cli.generate", side_effect=lambda *a, **kw: order.append("generate")),
+        ):
+            self.assertEqual(self.invoke("restore", "."), 0)
         self.assertEqual(order, ["restore", "generate"])
-        self.assertEqual(run.call_args.args[0], ["winapp.exe", "restore", str(self.project)])
-        self.assertEqual(run.call_args.kwargs, {"verbose": False})
+        run.assert_called_once_with(Path("winapp.exe"), ["restore", "."], self.project)
+
+    def test_restore_subdirectory_generates_from_the_config_directory_native_used(self):
+        settings = self.root / "shared config"
+        settings.mkdir()
+        (self.project / "winapp.yaml").rename(settings / "winapp.yaml")
+        arguments = ["restore", "--config-dir", settings.name, self.project.name]
+        with (
+            chdir(self.root), redirect_stdout(self.stdout), redirect_stderr(self.stderr),
+            patch("winappcli.cli.bundled_cli", return_value=Path("native.exe")),
+            patch("winappcli.cli.forward_native", return_value=0) as native,
+            patch("winappcli.generate.prepare_codegen", return_value=nullcontext((Path("codegen.exe"), self.codegen_version))),
+            patch("winappcli.generate.run_tool", side_effect=self.fake_codegen),
+        ):
+            self.assertEqual(main(arguments), 0, self.stderr.getvalue())
+        native.assert_called_once_with(Path("native.exe"), arguments, self.root)
+        self.assertTrue(self.config().output.is_dir())
+        self.assertFalse((settings / ".winapp").exists())
 
     def test_output_options_before_or_after_commands_keep_python_workflows(self):
         cases = (
@@ -204,19 +206,18 @@ class CliTests(ProjectTest):
                         self.subTest(command=command, flags=flags, leading=leading),
                         patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
                         patch("winappcli.cli.run_tool") as native,
-                        patch("winappcli.cli.forward_native") as forward,
+                        patch("winappcli.cli.forward_native", return_value=0) as forward,
                         patch("winappcli.cli._bindings_after_sdk",
                               side_effect=lambda *a, **kw: print("Python bindings completed")) as bindings,
                     ):
                         self.assertEqual(self.invoke(*arguments), 0)
                         bindings.assert_called_once()
                         self.assertEqual(bindings.call_args.kwargs["verbose"], verbose)
-                        forward.assert_not_called()
-                        self.assertEqual(native.call_count, {"restore": 1, "update": 2, "generate": 0}[command])
-                        for call in native.call_args_list:
-                            self.assertEqual(call.kwargs["verbose"], verbose)
-                            self.assertEqual("-v" in call.args[0], verbose)
-                            self.assertNotIn("--verbose", call.args[0])
+                        if command == "generate":
+                            forward.assert_not_called()
+                        else:
+                            forward.assert_called_once_with(Path("winapp.exe"), [command, *flags], self.project)
+                        self.assertEqual(native.call_count, int(command == "update"))
                         if quiet:
                             self.assertEqual(self.stdout.getvalue(), "")
                         else:
@@ -224,7 +225,7 @@ class CliTests(ProjectTest):
 
     def test_python_json_and_conflicting_or_invalid_output_options_fail_before_work(self):
         commands = (
-            ["restore"], ["update"], ["generate"], ["identity", "clear"],
+            ["generate"], ["identity", "clear"],
             ["run", "--project", str(self.project), "app.py"],
             ["run", "--identity", "--project", str(self.project), "app.py"],
         )
@@ -261,25 +262,48 @@ class CliTests(ProjectTest):
     def test_quiet_python_workflow_keeps_error_diagnostics(self):
         with (
             patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-            patch("winappcli.cli.run_tool", side_effect=WinappError("SDK restore failed")),
+            patch("winappcli.cli.forward_native", return_value=0),
+            patch("winappcli.cli._bindings_after_sdk", side_effect=WinappError("binding generation failed")),
         ):
             self.assertEqual(self.invoke("--quiet", "restore"), 1)
         self.assertEqual(self.stdout.getvalue(), "")
-        self.assertIn("error: SDK restore failed", self.stderr.getvalue())
+        self.assertIn("error: binding generation failed", self.stderr.getvalue())
 
-    def test_verbose_sdk_failure_includes_native_diagnostics(self):
-        def fail_native(arguments, *args, **kwargs):
-            self.assertEqual(arguments[-1], "-v")
-            raise WinappError("cppwinrt : error Value 'project' is not supported")
-
+    def test_sdk_json_keeps_stdout_native_only(self):
         with (
             patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-            patch("winappcli.cli.run_tool", side_effect=fail_native),
-            patch("winappcli.cli._bindings_after_sdk") as bindings,
+            patch("winappcli.cli.forward_native", side_effect=lambda *a: print('{"result":0}') or 0) as forward,
+            patch("winappcli.cli._bindings_after_sdk", side_effect=lambda *a, **kw: print("Python progress")) as bindings,
         ):
-            self.assertEqual(self.invoke("--verbose", "restore"), 1)
-        bindings.assert_not_called()
-        self.assertIn("cppwinrt : error Value 'project' is not supported", self.stderr.getvalue())
+            self.assertEqual(self.invoke("--json", "restore", "."), 0)
+        forward.assert_called_once_with(Path("winapp.exe"), ["restore", "--json", "."], self.project)
+        bindings.assert_called_once()
+        self.assertEqual(self.stdout.getvalue(), '{"result":0}\n')
+
+    def test_nested_restore_creates_child_winapp_before_native_and_cleans_on_failure(self):
+        parent_winapp = self.root / ".winapp"
+        parent_winapp.mkdir()
+        child = self.root / "nested-app"
+        child.mkdir()
+        (child / "winapp.yaml").write_text("packages: []\n", encoding="utf-8")
+        (child / "pyproject.toml").write_text(
+            '[tool.winapp.python-bindings]\npackage = "demo"\ncodegen-version = "0.1.0rc24"\n',
+            encoding="utf-8",
+        )
+        existed_during_native = []
+
+        def fake_native(_exe, _args, _cwd):
+            existed_during_native.append((child / ".winapp").is_dir())
+            return 1
+
+        with (
+            chdir(self.root), redirect_stdout(self.stdout), redirect_stderr(self.stderr),
+            patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+            patch("winappcli.cli.forward_native", side_effect=fake_native),
+        ):
+            self.assertEqual(main(["restore", ".\\nested-app"]), 1)
+        self.assertEqual(existed_during_native, [True])
+        self.assertFalse((child / ".winapp").exists())
 
     def test_identity_clear_output_options_work_at_each_command_level(self):
         for arguments in (
@@ -297,113 +321,48 @@ class CliTests(ProjectTest):
                 native.assert_not_called()
                 self.assertEqual(self.stdout.getvalue(), "")
 
-    def test_restore_failure_stops_generation(self):
-        with patch("winappcli.cli._prepare_codegen", return_value=nullcontext((Path("codegen.exe"), self.project_python, self.codegen_version))):
-            with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-                with patch("winappcli.cli.run_tool", side_effect=WinappError("restore failed")):
-                    with patch("winappcli.cli.generate") as generate:
-                        self.assertEqual(self.invoke("restore"), 1)
-        generate.assert_not_called()
-        self.assertIn("restore failed", self.stderr.getvalue())
-
-    def test_generator_install_failure_returns_nonzero(self):
-        with patch("winappcli.cli._prepare_codegen", side_effect=WinappError("pip failed")):
-            self.assertEqual(self.invoke("generate"), 1)
-        self.assertIn("pip failed", self.stderr.getvalue())
-
-    def test_binding_rename_generates_without_rewriting_application_sources(self):
-        self.write_config(package="renamed_bindings")
-        source = self.project / "pyproject.toml"
-        source.write_text(
-            '[project]\nname="example"\ndependencies=["myapp-winrt"]\n'
-            "[tool.uv.sources]\nmyapp-winrt = { path = '.\\.winapp\\python\\myapp_winrt', editable = true }\n"
-            + source.read_text(), encoding="utf-8",
-        )
-        before = source.read_bytes()
-        with (
-            patch("winappcli.cli._prepare_codegen", return_value=nullcontext((Path("codegen.exe"), self.project_python, self.codegen_version))),
-            patch("winappcli.cli.generate", return_value=self.config().output),
-            patch("winappcli.dependencies.run_tool") as install,
-        ):
-            self.assertEqual(self.invoke("generate"), 0)
-        install.assert_not_called()
-        self.assertIn("renamed_bindings", self.stdout.getvalue())
-        self.assertIn("Install this package into your application environment", self.stdout.getvalue())
-        self.assertNotIn("Python bindings ready", self.stdout.getvalue())
-        self.assertEqual(source.read_bytes(), before)
-
-    def test_prepare_codegen_uses_the_project_pin_and_preserves_configuration(self):
-        selected = self.codegen_version
+    def test_prepare_codegen_resolves_records_and_validates_project_pin(self):
         source = self.project / "pyproject.toml"
         before = source.read_bytes()
         with (
-            patch("winappcli.cli.temporary_codegen_python", return_value=nullcontext(self.project_python)),
-            patch("winappcli.cli.install_codegen") as install,
-            patch("winappcli.cli.installed_codegen_version", return_value=selected),
-            patch("winappcli.cli.find_codegen", return_value=Path("codegen.exe")),
+            patch("winappcli.generate.temporary_codegen_python", return_value=nullcontext(self.project_python)),
+            patch("winappcli.generate.install_codegen") as install,
+            patch("winappcli.generate.find_codegen", return_value=(Path("codegen.exe"), self.codegen_version)),
         ):
-            for _ in range(2):
-                with _prepare_codegen(self.project, selected) as prepared:
-                    self.assertEqual(prepared, (Path("codegen.exe"), self.project_python, selected))
-        self.assertEqual(install.call_count, 2)
-        install.assert_called_with(self.project, self.project_python, selected, verbose=False)
+            with prepare_codegen(self.project, self.codegen_version) as prepared:
+                self.assertEqual(prepared, (Path("codegen.exe"), self.codegen_version))
+        install.assert_called_once_with(self.project, self.project_python, self.codegen_version, verbose=False)
         self.assertEqual(source.read_bytes(), before)
 
-    def test_missing_latest_codegen_metadata_is_not_replaced_with_a_default_version(self):
-        with (
-            patch("winappcli.cli.temporary_codegen_python", return_value=nullcontext(self.project_python)),
-            patch("winappcli.cli.install_codegen"),
-            patch("winappcli.cli.installed_codegen_version", return_value=None),
-            patch("winappcli.cli.find_codegen") as find,
-            self.assertRaisesRegex(WinappError, "installer did not provide"),
+        self.project_python.with_name("dynwinrt-codegen.exe").touch()
+        for requested, installed, pattern in (
+            (None, None, "installer did not provide"),
+            (self.codegen_version, Version("0.1.0rc23"), "project requires"),
         ):
-            with _prepare_codegen(self.project, None):
-                self.fail("Missing metadata was accepted")
-        find.assert_not_called()
-
-    def test_generated_version_uses_the_resolved_project_pin(self):
-        selected = self.codegen_version
-        source = self.project / "pyproject.toml"
-        before = source.read_bytes()
-        with (
-            patch("winappcli.cli._prepare_codegen", return_value=nullcontext((Path("codegen.exe"), self.project_python, selected))),
-            patch("winappcli.cli.generate", return_value=self.config().output) as generate,
-        ):
-            self.assertEqual(self.invoke("generate"), 0)
-        self.assertEqual(generate.call_args.args[2], selected)
+            with (
+                self.subTest(requested=requested, installed=installed),
+                patch("winappcli.generate.temporary_codegen_python", return_value=nullcontext(self.project_python)),
+                patch("winappcli.generate.install_codegen"),
+                patch("winappcli.tools.installed_codegen_version", return_value=installed),
+                self.assertRaisesRegex(WinappError, pattern),
+            ):
+                with prepare_codegen(self.project, requested):
+                    self.fail("Invalid codegen metadata was accepted")
         self.assertEqual(source.read_bytes(), before)
 
-    def test_first_setup_records_the_resolved_version_without_changing_selections(self):
-        source = self.project / "pyproject.toml"
         source.write_text(source.read_text().replace(f'codegen-version = "{self.codegen_version}"\n', ""), encoding="utf-8")
-        expected = self.config()
+        expected_winmds = self.config().additional_winmds
         selected = Version("0.1.0rc23")
         with (
-            patch("winappcli.cli.temporary_codegen_python", return_value=nullcontext(self.project_python)),
-            patch("winappcli.cli.install_codegen") as install,
-            patch("winappcli.cli.installed_codegen_version", return_value=selected),
-            patch("winappcli.cli.find_codegen", return_value=Path("codegen.exe")),
+            patch("winappcli.generate.temporary_codegen_python", return_value=nullcontext(self.project_python)),
+            patch("winappcli.generate.install_codegen") as install,
+            patch("winappcli.generate.find_codegen", return_value=(Path("codegen.exe"), selected)),
         ):
-            with _prepare_codegen(self.project, None):
+            with prepare_codegen(self.project, None):
                 pass
         install.assert_called_once_with(self.project, self.project_python, None, verbose=False)
         self.assertEqual(self.config().codegen_version, selected)
-        self.assertEqual(self.config().additional_winmds, expected.additional_winmds)
-
-    def test_installer_version_mismatch_does_not_change_project_or_generate(self):
-        source = self.project / "pyproject.toml"
-        before = source.read_bytes()
-        with (
-            patch("winappcli.cli.temporary_codegen_python", return_value=nullcontext(self.project_python)),
-            patch("winappcli.cli.install_codegen"),
-            patch("winappcli.cli.installed_codegen_version", return_value=Version("0.1.0rc23")),
-            patch("winappcli.cli.find_codegen") as find,
-            self.assertRaisesRegex(WinappError, "project requires"),
-        ):
-            with _prepare_codegen(self.project, self.codegen_version):
-                self.fail("Wrong codegen version was accepted")
-        find.assert_not_called()
-        self.assertEqual(source.read_bytes(), before)
+        self.assertEqual(self.config().additional_winmds, expected_winmds)
 
     def test_restore_and_generate_do_not_resolve_a_missing_pin(self):
         source = self.project / "pyproject.toml"
@@ -412,8 +371,8 @@ class CliTests(ProjectTest):
             with self.subTest(command=command):
                 with (
                     patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-                    patch("winappcli.cli.run_tool"),
-                    patch("winappcli.cli._prepare_codegen") as prepare,
+                    patch("winappcli.cli.forward_native", return_value=0),
+                    patch("winappcli.generate.temporary_codegen_python") as prepare,
                     patch("winappcli.cli.generate") as generate,
                 ):
                     self.assertEqual(self.invoke(command), 1)
@@ -421,31 +380,15 @@ class CliTests(ProjectTest):
                 generate.assert_not_called()
                 self.assertIn("no codegen-version recorded", self.stderr.getvalue())
 
-    def test_explicit_update_advances_the_project_version_and_uses_it_for_generation(self):
-        selected = Version("0.1.0rc23")
-        with (
-            patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-            patch("winappcli.cli.run_tool"),
-            patch("winappcli.cli.temporary_codegen_python", return_value=nullcontext(self.project_python)),
-            patch("winappcli.cli.install_codegen") as install,
-            patch("winappcli.cli.installed_codegen_version", return_value=selected),
-            patch("winappcli.cli.find_codegen", return_value=Path("codegen.exe")),
-            patch("winappcli.cli.generate", return_value=self.config().output) as generate,
-        ):
-            self.assertEqual(self.invoke("update"), 0)
-        install.assert_called_once_with(self.project, self.project_python, None, verbose=False)
-        self.assertEqual(self.config().codegen_version, selected)
-        self.assertEqual(generate.call_args.args[0].codegen_version, selected)
-        self.assertEqual(generate.call_args.args[2], selected)
-
-    def test_failed_update_resolution_preserves_the_project_version(self):
+    def test_update_advances_codegen_version_or_preserves_pin_on_failure(self):
         source = self.project / "pyproject.toml"
         before = source.read_bytes()
         with (
             patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+            patch("winappcli.cli.forward_native", return_value=0),
             patch("winappcli.cli.run_tool"),
-            patch("winappcli.cli.temporary_codegen_python", return_value=nullcontext(self.project_python)),
-            patch("winappcli.cli.install_codegen", side_effect=WinappError("package source unavailable")),
+            patch("winappcli.generate.temporary_codegen_python", return_value=nullcontext(self.project_python)),
+            patch("winappcli.generate.install_codegen", side_effect=WinappError("package source unavailable")),
             patch("winappcli.cli.generate") as generate,
         ):
             self.assertEqual(self.invoke("update"), 1)
@@ -453,7 +396,22 @@ class CliTests(ProjectTest):
         self.assertEqual(source.read_bytes(), before)
         self.assertIn("package source unavailable", self.stderr.getvalue())
 
-    def test_every_binding_workflow_installs_in_a_new_environment_even_when_output_is_current(self):
+        selected = Version("0.1.0rc23")
+        with (
+            patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+            patch("winappcli.cli.forward_native", return_value=0),
+            patch("winappcli.cli.run_tool"),
+            patch("winappcli.generate.temporary_codegen_python", return_value=nullcontext(self.project_python)),
+            patch("winappcli.generate.install_codegen") as install,
+            patch("winappcli.generate.find_codegen", return_value=(Path("codegen.exe"), selected)),
+            patch("winappcli.cli.generate", return_value=self.config().output) as generate,
+        ):
+            self.assertEqual(self.invoke("update"), 0)
+        install.assert_called_once_with(self.project, self.project_python, None, verbose=False)
+        self.assertEqual(self.config().codegen_version, selected)
+        self.assertEqual(generate.call_args.args[2], selected)
+
+    def test_current_bindings_skip_generator_setup_but_force_and_update_still_prepare_it(self):
         environments = []
         application = self.project_python.read_bytes()
         configurations = (self.project / "pyproject.toml").read_bytes()
@@ -471,32 +429,36 @@ class CliTests(ProjectTest):
             self.assertTrue(Path(arguments[0]).is_file(), "Generator was removed before generation")
             return self.fake_codegen(arguments, project, **kwargs)
 
+        init = ["init", ".", "--use-defaults", "--add-python-bindings"]
         commands = [
-            [command, "--project", str(self.project)] for command in ("generate", "generate", "restore", "update")
-        ] + [
-            ["init", str(self.project), "--use-defaults", "--add-python-bindings"],
-            ["init", str(self.project), "--use-defaults", "--add-python-bindings", "--config-only"],
+            (["generate"], 1, 1), (["generate"], 1, 1), (["restore", "."], 1, 1),
+            (init, 1, 1), (["generate", "--force"], 2, 2), (["update"], 3, 2),
+            ([*init, "--config-only"], 4, 2),
         ]
         with (
-            patch("winappcli.dependencies.run_tool"),
+            patch("winappcli.dependencies.run_tool") as create_environment,
             patch("winappcli.dependencies.probe_interpreter"),
-            patch("winappcli.cli.install_codegen", side_effect=install),
-            patch("winappcli.cli.installed_codegen_version", return_value=self.codegen_version),
-            patch("winappcli.cli.find_codegen", side_effect=lambda project, selected, python: python.with_name("dynwinrt-codegen.exe")),
+            patch("winappcli.generate.install_codegen", side_effect=install),
+            patch("winappcli.generate.find_codegen", side_effect=lambda project, selected, python: (
+                python.with_name("dynwinrt-codegen.exe"), self.codegen_version)),
             patch("winappcli.generate.run_tool", side_effect=generate) as generator,
             patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
             patch("winappcli.cli.run_tool"),
             patch("winappcli.cli.forward_native", return_value=0),
-            redirect_stdout(self.stdout), redirect_stderr(self.stderr),
+            chdir(self.project), redirect_stdout(self.stdout), redirect_stderr(self.stderr),
         ):
-            for arguments in commands:
+            for arguments, installs, generations in commands:
                 with self.subTest(arguments=arguments):
                     self.assertEqual(main(arguments), 0, self.stderr.getvalue())
-                    self.assertFalse(environments[-1].exists())
+                    self.assertEqual(create_environment.call_count, installs)
+                    self.assertEqual(len(environments), installs)
+                    self.assertEqual(generator.call_count, generations)
                     self.assertFalse(list((self.project / ".winapp").glob(".codegen-*")))
-        self.assertEqual(len(environments), len(commands))
-        self.assertEqual(len(set(environments)), len(commands))
-        self.assertEqual(generator.call_count, 1)
+            self.winmd.write_bytes(b"updated SDK metadata")
+            self.assertEqual(main(["restore", "."]), 0)
+            self.assertEqual(len(environments), 5)
+            self.assertEqual(generator.call_count, 3)
+        self.assertEqual(len(set(environments)), len(environments))
         self.assertTrue(self.config().output.is_dir())
         self.assertEqual(self.project_python.read_bytes(), application)
         self.assertEqual((self.project / "pyproject.toml").read_bytes(), configurations)
@@ -517,18 +479,18 @@ class CliTests(ProjectTest):
                 python.with_name("dynwinrt-codegen.exe").touch()
 
             def find(project, selected, python):
+                if phase == "metadata":
+                    raise WinappError("Missing codegen metadata")
                 if phase == "capabilities":
                     raise WinappError("missing capabilities")
-                return python.with_name("dynwinrt-codegen.exe")
+                return python.with_name("dynwinrt-codegen.exe"), selected
 
             with (
                 self.subTest(phase=phase),
                 patch("winappcli.dependencies.run_tool"),
                 patch("winappcli.dependencies.probe_interpreter"),
-                patch("winappcli.cli.install_codegen", side_effect=install),
-                patch("winappcli.cli.installed_codegen_version",
-                      return_value=None if phase == "metadata" else self.codegen_version),
-                patch("winappcli.cli.find_codegen", side_effect=find),
+                patch("winappcli.generate.install_codegen", side_effect=install),
+                patch("winappcli.generate.find_codegen", side_effect=find),
                 patch("winappcli.generate.run_tool",
                       side_effect=KeyboardInterrupt if phase == "interrupt" else WinappError("generation failed")),
             ):
@@ -539,107 +501,110 @@ class CliTests(ProjectTest):
             self.assertEqual({path: path.read_bytes() for path in output.rglob("*") if path.is_file()}, before)
             self.assertEqual((self.project / "pyproject.toml").read_bytes(), configuration)
 
-    def test_missing_config_is_an_error_not_a_noop(self):
-        (self.project / "pyproject.toml").unlink()
+    def test_unconfigured_projects_error_on_generate_and_skip_on_sdk_commands(self):
+        (self.project / "pyproject.toml").write_text('[project]\nname = "app"\n', encoding="utf-8")
         self.assertEqual(self.invoke("generate"), 1)
         self.assertIn("python-bindings", self.stderr.getvalue())
 
-    def test_restore_without_python_opt_in_only_restores_sdk(self):
-        (self.project / "pyproject.toml").unlink()
-        with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-            with patch("winappcli.cli.run_tool") as native:
-                with patch("winappcli.cli.find_codegen") as codegen:
-                    self.assertEqual(self.invoke("restore"), 0)
-        native.assert_called_once()
-        codegen.assert_not_called()
-        self.assertIn("no Python bindings configuration", self.stdout.getvalue())
+        for command in (["restore"], ["update"]):
+            with (
+                self.subTest(command=command),
+                patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+                patch("winappcli.cli.forward_native", return_value=0) as native,
+                patch("winappcli.generate.find_codegen") as codegen,
+            ):
+                self.assertEqual(self.invoke(*command), 0)
+            native.assert_called_once()
+            codegen.assert_not_called()
 
-    def test_unconfigured_restore_without_yaml_uses_normal_native_behavior(self):
         (self.project / "pyproject.toml").unlink()
         (self.project / "winapp.yaml").unlink()
         with (
             patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-            patch("winappcli.cli.run_tool") as native,
-            patch("winappcli.cli.temporary_codegen_python") as environment,
+            patch("winappcli.cli.forward_native", return_value=0) as native,
+            patch("winappcli.generate.temporary_codegen_python") as environment,
         ):
-            self.assertEqual(self.invoke("restore"), 0)
-        native.assert_called_once_with(
-            ["winapp.exe", "restore", str(self.project)], self.project, verbose=False,
-        )
+            self.assertEqual(self.invoke("restore", str(self.project)), 0)
+        native.assert_called_once_with(Path("winapp.exe"), ["restore", str(self.project)], self.project)
         environment.assert_not_called()
 
-    def test_removed_install_flag_is_rejected(self):
-        with self.assertRaises(SystemExit) as failure:
-            self.invoke("restore", "--install")
-        self.assertEqual(failure.exception.code, 2)
+    def test_upstream_failures_stop_binding_generation(self):
+        for command, status in (("restore", 37), ("update", 19)):
+            with (
+                self.subTest(command=command),
+                patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+                patch("winappcli.cli.forward_native", return_value=status),
+                patch("winappcli.cli.generate") as codegen,
+            ):
+                self.assertEqual(self.invoke(command), status)
+            codegen.assert_not_called()
 
-    def test_generation_rejects_application_interpreter_selection_before_work(self):
-        selected = Path(".custom\\Scripts\\python.exe")
-        for command in ("restore", "generate", "update"):
-            with self.subTest(command=command):
-                with (
-                    patch("winappcli.cli.temporary_codegen_python") as environment,
-                    patch("winappcli.cli.bundled_cli") as native,
-                    patch("winappcli.cli._bindings_after_sdk") as bindings,
-                    self.assertRaises(SystemExit) as failure,
-                ):
-                    self.invoke(command, "--python", str(selected))
-                self.assertEqual(failure.exception.code, 2)
-                bindings.assert_not_called()
-                environment.assert_not_called()
-                native.assert_not_called()
-
-    def test_update_runs_full_native_update_and_restore_before_regeneration(self):
-        order = []
-        with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-            with patch("winappcli.cli.run_tool", side_effect=lambda args, *a, **kw: order.append(args[1])) as run:
-                with patch("winappcli.cli._bindings_after_sdk", side_effect=lambda *a, **kw: order.append("generate")):
-                    self.assertEqual(self.invoke("update", "--channel", "preview"), 0)
-        self.assertEqual(order, ["update", "restore", "generate"])
-        self.assertEqual(run.call_args_list[0].args[0],
-                         ["winapp.exe", "update", "--setup-sdks", "preview"])
-        self.assertEqual(run.call_args_list[1].args[0], ["winapp.exe", "restore", str(self.project)])
-        for invocation in run.call_args_list:
-            self.assertEqual(invocation.args[1], self.project)
-            self.assertEqual(invocation.kwargs, {"verbose": False})
-
-    def test_update_restore_failure_stops_binding_generation_and_installation(self):
         with (
             patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-            patch("winappcli.cli.run_tool", side_effect=["update succeeded", WinappError("restore failed")]) as native,
+            patch("winappcli.cli.forward_native", return_value=0),
+            patch("winappcli.cli.run_tool", side_effect=WinappError("restore failed")) as restore,
             patch("winappcli.cli._bindings_after_sdk") as bindings,
         ):
             self.assertEqual(self.invoke("update"), 1)
-        self.assertEqual([call.args[0][1] for call in native.call_args_list], ["update", "restore"])
+        restore.assert_called_once()
         bindings.assert_not_called()
         self.assertIn("restore failed", self.stderr.getvalue())
 
-    def test_update_without_python_configuration_does_not_load_codegen(self):
-        (self.project / "pyproject.toml").unlink()
-        with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-            with patch("winappcli.cli.run_tool") as native:
-                with patch("winappcli.cli.find_codegen") as codegen:
-                    self.assertEqual(self.invoke("update"), 0)
-        native.assert_called_once()
-        codegen.assert_not_called()
+        with patch("winappcli.generate.prepare_codegen", side_effect=WinappError("pip failed")):
+            self.assertEqual(self.invoke("generate"), 1)
+        self.assertIn("pip failed", self.stderr.getvalue())
 
-    def test_update_failure_does_not_generate_or_install_bindings(self):
-        with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-            with patch("winappcli.cli.run_tool", side_effect=WinappError("feed failure")):
-                with patch("winappcli.cli.generate") as codegen:
-                    self.assertEqual(self.invoke("update"), 1)
-        codegen.assert_not_called()
-        self.assertIn("feed failure", self.stderr.getvalue())
+    def test_native_sdk_errors_are_not_reparsed_or_hidden(self):
+        for arguments in (
+            ["restore", "--install"], ["restore", "--project", "."], ["update", "--channel", "preview"],
+            ["restore", "--python", "custom.exe"], ["update", "--python", "custom.exe"],
+        ):
+            with (
+                self.subTest(arguments=arguments),
+                patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+                patch("winappcli.cli.forward_native", return_value=2) as native,
+                patch("winappcli.cli.try_load_config") as config,
+            ):
+                self.assertEqual(self.invoke(*arguments), 2)
+                native.assert_called_once_with(Path("winapp.exe"), arguments, self.project)
+                config.assert_not_called()
 
-    def test_removed_native_override_is_not_consumed_by_the_wrapper(self):
-        with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")) as locate:
-            with patch("winappcli.cli.forward_native", return_value=2) as native:
-                self.assertEqual(main(["--winapp", "selected.exe", "cert", "info", "--json"]), 2)
-        locate.assert_called_once_with()
-        self.assertEqual(native.call_args.args[1], ["--winapp", "selected.exe", "cert", "info", "--json"])
+    def test_generation_rejects_application_interpreter_selection_before_work(self):
+        with (
+            patch("winappcli.generate.temporary_codegen_python") as environment,
+            self.assertRaises(SystemExit) as failure,
+        ):
+            self.invoke("generate", "--python", ".custom\\Scripts\\python.exe")
+        self.assertEqual(failure.exception.code, 2)
+        environment.assert_not_called()
+
+    def test_update_runs_restore_before_generation_unless_sdks_skipped(self):
+        order = []
+        with (
+            patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+            patch("winappcli.cli.forward_native", side_effect=lambda *a: order.append("update") or 0) as native,
+            patch("winappcli.cli.run_tool", side_effect=lambda args, *a, **kw: order.append(args[1])) as restore,
+            patch("winappcli.cli._bindings_after_sdk", side_effect=lambda *a, **kw: order.append("generate")),
+        ):
+            self.assertEqual(self.invoke("update", "--setup-sdks", "preview"), 0)
+        self.assertEqual(order, ["update", "restore", "generate"])
+        native.assert_called_once_with(Path("winapp.exe"), ["update", "--setup-sdks", "preview"], self.project)
+        restore.assert_called_once_with(["winapp.exe", "restore"], self.project, verbose=False)
+
+        with (
+            patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+            patch("winappcli.cli.forward_native", return_value=0) as native,
+            patch("winappcli.cli.run_tool") as restore,
+            patch("winappcli.cli._bindings_after_sdk") as bindings,
+        ):
+            self.assertEqual(self.invoke("update", "--setup-sdks=none"), 0)
+        native.assert_called_once_with(Path("winapp.exe"), ["update", "--setup-sdks=none"], self.project)
+        restore.assert_not_called()
+        bindings.assert_not_called()
 
     def test_native_forwarding_keeps_output_options(self):
         for arguments in (
+            ["package", "--help"],
             ["--quiet", "package", "--help"],
             ["--json", "false", "cert", "info", "--verbose=false"],
             ["-v", "tool", "--help"],
@@ -655,53 +620,33 @@ class CliTests(ProjectTest):
                 locate.assert_called_once_with()
                 self.assertEqual(native.call_args.args[1], arguments)
 
-    def test_native_word_is_not_a_wrapper_escape(self):
-        arguments = ["native", "cert", "info", "--json"]
-        with (
-            patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-            patch("winappcli.cli.forward_native", return_value=2) as native,
-        ):
-            self.assertEqual(main(arguments), 2)
-        self.assertEqual(native.call_args.args[1], arguments)
-
-    def test_other_native_commands_are_forwarded_without_python_config(self):
-        (self.project / "pyproject.toml").unlink()
-        with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-            with patch("winappcli.cli.forward_native", return_value=0) as native:
-                self.assertEqual(main(["package", "--help"]), 0)
-        self.assertEqual(native.call_args.args[1], ["package", "--help"])
-
-    def test_native_run_application_options_do_not_select_wrapper_commands(self):
-        for argument in ("--help", "-h", "--identity"):
-            with self.subTest(argument=argument):
-                arguments = ["run", ".\\dist", "--", argument]
-                with (
-                    patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-                    patch("winappcli.cli.forward_native", return_value=37) as native,
-                    patch("winappcli.cli.run_with_identity") as identity,
-                    redirect_stdout(self.stdout), redirect_stderr(self.stderr),
-                ):
-                    self.assertEqual(main(arguments), 37)
-                self.assertEqual(native.call_args.args[1], arguments)
-                identity.assert_not_called()
-
     def test_native_run_inputs_and_options_are_forwarded_unchanged(self):
-        for arguments in (
-            ["run"],
-            ["run", ".\\dist"],
-            ["run", ".\\App.exe"],
-            ["run", ".\\App.csproj", "-c", "Release"],
-            ["run", ".\\App.vcxproj", "--arch", "arm64"],
-            ["run", ".\\App.sln", "--project", "App"],
-            ["run", "--args", "input.py", ".\\dist"],
-            ["run", "--exe", "launcher.py", ".\\dist"],
-            ["run", ".\\App.csproj", "--identity"],
-            ["run", "--identity", ".\\dist"],
-            ["--quiet", "run", ".\\dist"],
-            ["--json", "run", ".\\App.exe"],
-            ["run", "--json", ".\\dist"],
-            ["-v", "false", "run", "--json=true", ".\\App.csproj"],
-            ["run", "--quiet", "false", "--args", "input.py", ".\\dist"],
+        directory = self.project / "build.py"
+        directory.mkdir()
+        for arguments, expected in (
+            (["run"], ["run"]),
+            (["run", ".\\dist"], ["run", ".\\dist"]),
+            (["run", ".\\App.exe"], ["run", ".\\App.exe"]),
+            (["run", ".\\App.csproj", "-c", "Release"], ["run", ".\\App.csproj", "-c", "Release"]),
+            (["run", ".\\App.vcxproj", "--arch", "arm64"], ["run", ".\\App.vcxproj", "--arch", "arm64"]),
+            (["run", ".\\App.sln", "--project", "App"], ["run", ".\\App.sln", "--project", "App"]),
+            (["run", "--project", str(self.project), str(directory)],
+             ["run", "--project", str(self.project), str(directory)]),
+            (["run", ".\\dist", "--", "--help"], ["run", ".\\dist", "--", "--help"]),
+            (["run", ".\\dist", "--", "--identity"], ["run", ".\\dist", "--", "--identity"]),
+            (["run", "--args", "input.py", ".\\dist"], ["run", "--args", "input.py", ".\\dist"]),
+            (["run", "--args", "-h", ".\\dist"], ["run", "--args", "-h", ".\\dist"]),
+            (["run", "--args", "-v foo", ".\\dist"], ["run", "--args", "-v foo", ".\\dist"]),
+            (["run", "--json=bogus", "."], ["run", "--json=bogus", "."]),
+            (["run", "-verbose", "."], ["run", "-verbose", "."]),
+            (["run", "--exe", "launcher.py", ".\\dist"], ["run", "--exe", "launcher.py", ".\\dist"]),
+            (["run", ".\\App.csproj", "--identity"], ["run", ".\\App.csproj", "--identity"]),
+            (["run", "--identity", ".\\dist"], ["run", "--identity", ".\\dist"]),
+            (["--quiet", "run", ".\\dist"], ["run", "--quiet", ".\\dist"]),
+            (["--json", "run", ".\\App.exe"], ["run", "--json", ".\\App.exe"]),
+            (["run", "--json", ".\\dist"], ["run", "--json", ".\\dist"]),
+            (["-v", "false", "run", "--json=true", ".\\App.csproj"], ["run", "-v", "false", "--json=true", ".\\App.csproj"]),
+            (["run", "--quiet", "false", "--args", "input.py", ".\\dist"], ["run", "--quiet", "false", "--args", "input.py", ".\\dist"]),
         ):
             with (
                 self.subTest(arguments=arguments),
@@ -711,46 +656,67 @@ class CliTests(ProjectTest):
             ):
                 self.assertEqual(main(arguments), 37)
                 locate.assert_called_once_with()
-                self.assertEqual(native.call_args.args[1], arguments)
+                self.assertEqual(native.call_args.args[1], expected)
                 identity.assert_not_called()
 
     def test_ordinary_python_run_is_rejected_without_launching_or_preparing_any_environment(self):
         (self.project / "app.py").write_text("raise RuntimeError('must not execute')", encoding="utf-8")
         (self.project / "pyproject.toml").write_text("invalid metadata", encoding="utf-8")
-        for has_venv in (True, False):
-            if not has_venv:
-                self.project_python.unlink()
-            for arguments in (
-                ["run", ".\\app.py"],
-                ["run", "--project", str(self.project), "missing.PY"],
-                ["--quiet", "run", "app.py"],
-                ["run", "-q", "app.py", "--", "--identity"],
-                ["run", "app.py", "--identity", "--help"],
+        for arguments in (
+            ["run", ".\\app.py"],
+            ["run", "--project", str(self.project), "missing.PY"],
+            ["--quiet", "run", "app.py"],
+            ["run", "-q", "app.py", "--", "--identity"],
+            ["run", "--project", str(self.project), "--python", "selected", "app.py"],
+            ["run", "--project", str(self.project), "--manifest", "selected", "app.py"],
+        ):
+            self.stdout.seek(0)
+            self.stdout.truncate()
+            self.stderr.seek(0)
+            self.stderr.truncate()
+            with (
+                self.subTest(arguments=arguments),
+                patch("winappcli.cli.Path.cwd", return_value=self.project),
+                patch("subprocess.run") as launch,
+                patch("winappcli.cli.bundled_cli") as native,
+                patch("winappcli.cli.run_with_identity") as identity,
+                patch("winappcli.generate.temporary_codegen_python") as environment,
+                redirect_stdout(self.stdout), redirect_stderr(self.stderr),
             ):
-                self.stdout.seek(0)
-                self.stdout.truncate()
-                self.stderr.seek(0)
-                self.stderr.truncate()
-                with (
-                    self.subTest(has_venv=has_venv, arguments=arguments),
-                    patch("winappcli.cli.Path.cwd", return_value=self.project),
-                    patch("subprocess.run") as launch,
-                    patch("winappcli.cli.bundled_cli") as native,
-                    patch("winappcli.cli.run_with_identity") as identity,
-                    patch("winappcli.cli.temporary_codegen_python") as environment,
-                    redirect_stdout(self.stdout), redirect_stderr(self.stderr),
-                ):
-                    self.assertEqual(main(arguments), 1)
-                self.assertEqual(self.stdout.getvalue(), "")
-                self.assertIn("Python scripts require --identity", self.stderr.getvalue())
-                self.assertIn("your own Python interpreter or project manager", self.stderr.getvalue())
-                launch.assert_not_called()
-                native.assert_not_called()
-                identity.assert_not_called()
-                environment.assert_not_called()
-                self.assertEqual(self.project_python.is_file(), has_venv)
+                self.assertEqual(main(arguments), 1)
+            self.assertEqual(self.stdout.getvalue(), "")
+            self.assertIn("require --identity", self.stderr.getvalue())
+            launch.assert_not_called()
+            native.assert_not_called()
+            identity.assert_not_called()
+            environment.assert_not_called()
 
-    def test_python_run_output_options_are_forwarded_to_identity_preparation(self):
+    def test_unsupported_or_missing_python_run_args_fail_cleanly(self):
+        (self.project / "app.py").write_text("", encoding="utf-8")
+        for arguments, expected in (
+            (["run", "--identity", "--detach", "app.py"], "Pass script arguments after '--'"),
+            (["run", "app.py", "--detach", "--identity"], "Pass script arguments after '--'"),
+            (["run", "--identity", "app.py", "--detach"], "Pass script arguments after '--'"),
+            (["run", "--identity"], "required: script"),
+        ):
+            self.stderr.seek(0)
+            self.stderr.truncate()
+            with (
+                self.subTest(arguments=arguments),
+                patch("winappcli.cli.Path.cwd", return_value=self.project),
+                patch("winappcli.cli.bundled_cli") as native,
+                patch("winappcli.cli.run_with_identity") as identity,
+                self.assertRaises(SystemExit) as failure,
+                redirect_stdout(self.stdout), redirect_stderr(self.stderr),
+            ):
+                main(arguments)
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn(expected, self.stderr.getvalue())
+            native.assert_not_called()
+            identity.assert_not_called()
+
+    def test_identity_run_forwards_options_script_args_and_exit_codes(self):
+        (self.project / "app.py").write_text("", encoding="utf-8")
         for flags, verbose, quiet in (
             (["--quiet"], False, True), (["-v", "TRUE"], True, False),
             (["--quiet=false", "--verbose=false"], False, False),
@@ -770,28 +736,11 @@ class CliTests(ProjectTest):
                     self.assertEqual(identity.call_args.kwargs["quiet"], quiet)
                     self.assertEqual(identity.call_args.args[2], ["--json"])
 
-    def test_build_output_directory_named_py_is_still_a_native_input(self):
-        directory = self.project / "build.py"
-        directory.mkdir()
-        arguments = ["run", "--project", str(self.project), str(directory)]
-        with (
-            patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
-            patch("winappcli.cli.forward_native", return_value=37) as native,
-            patch("winappcli.cli.run_with_identity") as identity,
-        ):
-            self.assertEqual(main(arguments), 37)
-        self.assertEqual(native.call_args.args[1], arguments)
-        identity.assert_not_called()
-
-    def test_identity_application_flags_stay_with_the_script(self):
-        (self.project / "app.py").write_text("", encoding="utf-8")
         for suffix in (
             ["--", "--identity", "--help", "two words"],
-            ["--identity", "--help", "two words"],
             ["--", "--project", "elsewhere", "--python", "custom.exe"],
-            ["--quiet", "--verbose", "false", "--json", "true"],
-            ["--", "-q", "FALSE", "-v=true", "--json=false"],
-            ["--winapp", "application-argument.exe"],
+            ["--", "--quiet", "--verbose", "false", "--json", "true"],
+            ["--", "--", "--identity"],
         ):
             with (
                 self.subTest(suffix=suffix),
@@ -801,73 +750,44 @@ class CliTests(ProjectTest):
                 patch("winappcli.cli.forward_native") as native,
                 redirect_stdout(self.stdout), redirect_stderr(self.stderr),
             ):
-                self.assertEqual(main(["run", "--identity", "app.py", *suffix]), 37)
-                expected = suffix[1:] if suffix[0] == "--" else suffix
-                self.assertEqual(identity.call_args.args[2], expected)
+                self.assertEqual(main(["run", "--identity", ".\\app.py", *suffix]), 37)
+                self.assertEqual(identity.call_args.args[0], self.project)
+                self.assertIsNone(identity.call_args.kwargs["python_option"])
+                self.assertEqual(identity.call_args.args[2], suffix[1:])
                 native.assert_not_called()
 
-    def test_identity_only_options_are_not_silently_ignored_by_ordinary_run(self):
-        for option in ("--python", "--requirements", "--manifest"):
+        for status, expected in ((37, 37), (0xC0000005, -1073741819)):
             with (
-                self.subTest(option=option),
-                patch("subprocess.run") as launch,
-                patch("winappcli.cli.bundled_cli") as native,
-                redirect_stdout(self.stdout), redirect_stderr(self.stderr),
+                self.subTest(status=status),
+                patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+                patch("winappcli.cli.run_with_identity", return_value=status) as launch,
             ):
-                self.assertEqual(main([
-                    "run", "--project", str(self.project), option, "selected", "app.py",
-                ]), 1)
-                launch.assert_not_called()
-                native.assert_not_called()
-                self.assertIn("require --identity", self.stderr.getvalue())
+                self.assertEqual(self.invoke(
+                    "run", "app.py", "--identity", "--project", str(self.project),
+                    "--python", ".custom\\Scripts\\python.exe", "--", "two words",
+                ), expected)
+                self.assertEqual(launch.call_args.kwargs["python_option"], Path(".custom\\Scripts\\python.exe"))
+                self.assertEqual(launch.call_args.args[2], ["two words"])
 
-    def test_identity_run_requires_a_script(self):
-        with (
-            self.assertRaises(SystemExit) as failure,
-            redirect_stdout(self.stdout), redirect_stderr(self.stderr),
-        ):
-            main(["run", "--identity"])
-        self.assertEqual(failure.exception.code, 2)
-        self.assertIn("required: script", self.stderr.getvalue())
-
-    def test_identity_clear_dispatches_without_generator_or_native_cli(self):
+    def test_identity_clear_and_leading_global_value_options(self):
         with patch("winappcli.cli.clear_identity", return_value=0) as clear:
             with patch("winappcli.cli.bundled_cli") as native:
                 self.assertEqual(self.invoke("identity", "clear"), 0)
         clear.assert_called_once_with(self.project)
         native.assert_not_called()
 
-    def test_identity_script_args_and_exit_code_are_preserved(self):
-        (self.project / "app.py").write_text("print('hi')", encoding="utf-8")
-        with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-            with patch("winappcli.cli.run_with_identity", return_value=37) as launch:
-                self.assertEqual(main([
-                    "run", "--identity", "--project", str(self.project),
-                    "app.py", "--", "--flag", "two words",
-                ]), 37)
-        self.assertEqual(launch.call_args.args[2], ["--flag", "two words"])
-
-    def test_identity_short_command_uses_current_project_and_default_python(self):
         with (
             patch("winappcli.cli.Path.cwd", return_value=self.project),
             patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")),
+            patch("winappcli.cli._bindings_after_sdk") as bindings,
             patch("winappcli.cli.run_with_identity", return_value=0) as launch,
         ):
-            self.assertEqual(main(["run", "--identity", ".\\app.py"]), 0)
-        self.assertEqual(launch.call_args.args[0], self.project)
-        self.assertIsNone(launch.call_args.kwargs["python_option"])
-        self.assertIsNone(launch.call_args.kwargs["requirements_option"])
-
-    def test_identity_python_override_and_requirements_are_forwarded(self):
-        with patch("winappcli.cli.bundled_cli", return_value=Path("winapp.exe")):
-            with patch("winappcli.cli.run_with_identity", return_value=0) as launch:
-                self.assertEqual(main([
-                    "run", "--identity", "--project", str(self.project),
-                    "--python", ".custom\\Scripts\\python.exe", "--requirements", "deps.txt",
-                    "app.py",
-                ]), 0)
-        self.assertEqual(launch.call_args.kwargs["python_option"], Path(".custom\\Scripts\\python.exe"))
-        self.assertEqual(launch.call_args.kwargs["requirements_option"], Path("deps.txt"))
+            self.assertEqual(main(["--caller", "ci", "generate"]), 0)
+            self.assertEqual(main(["--project-framework=python", "generate"]), 0)
+            self.assertEqual(main(["--caller", "ci", "-q", "run", "--identity", "app.py"]), 0)
+        self.assertEqual(bindings.call_count, 2)
+        self.assertEqual(launch.call_args.args[1], Path("app.py"))
+        self.assertTrue(launch.call_args.kwargs["quiet"])
 
     def test_non_windows_reports_supported_platform(self):
         with patch("winappcli.cli.sys.platform", "linux"):

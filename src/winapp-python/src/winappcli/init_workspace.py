@@ -10,12 +10,13 @@ import sys
 
 from .errors import WinappError
 from .metadata import load_inventory, packages_hash
-from .paths import local_path
+from .paths import is_reparse_link, local_path
 
-VALUE_OPTIONS = frozenset({
+GLOBAL_VALUE_OPTIONS = frozenset({"--caller", "--project-framework", "--guest-comments", "--guest-inspection"})
+VALUE_OPTIONS = GLOBAL_VALUE_OPTIONS | {
     "--config-dir", "--setup-sdks", "--exe", "--name", "--publisher",
-    "--output-dir", "--caller", "--project-framework", "--on",
-})
+    "--output-dir", "--on",
+}
 BOOLEAN_OPTIONS = frozenset({
     "--use-defaults", "--no-prompt", "--config-only", "--sparse",
     "--ignore-config", "--no-config", "--no-gitignore", "--force",
@@ -34,19 +35,26 @@ BOOLEAN_ALIASES = {
 
 
 @dataclass(frozen=True)
-class InitWorkspace:
+class NativeWorkspace:
     project: Path | None
     config_directory: Path | None
-    config_only: bool
-    skip_bindings: bool
+    flags: frozenset[str]
+    setup_sdks: str
+
+    @property
+    def config_only(self) -> bool:
+        return "--config-only" in self.flags
+
+    @property
+    def skip_bindings(self) -> bool:
+        return self.setup_sdks == "none" or not self.flags.isdisjoint({"--sparse", "--ignore-config"})
 
 
-def resolve_init_workspace(arguments: list[str], directory: Path, *, noninteractive: bool) -> InitWorkspace:
+def resolve_native_workspace(arguments: list[str], directory: Path, *, noninteractive: bool) -> NativeWorkspace:
     values: dict[str, str] = {}
     booleans: dict[str, bool] = {}
     positional: list[str] = []
     uncertain = False
-    command_seen = False
     index = 0
     while index < len(arguments):
         argument = arguments[index]
@@ -54,9 +62,6 @@ def resolve_init_workspace(arguments: list[str], directory: Path, *, noninteract
         if argument == "--":
             positional.extend(arguments[index:])
             break
-        if argument == "init" and not command_seen:
-            command_seen = True
-            continue
         name, separator, value = argument.partition("=")
         if not separator and argument.startswith("-"):
             name, separator, value = argument.partition(":")
@@ -83,18 +88,16 @@ def resolve_init_workspace(arguments: list[str], directory: Path, *, noninteract
     project = None
     if not uncertain and len(positional) <= 1:
         if positional:
-            project = local_path(directory / positional[0])
+            project = directory / positional[0]
         elif defaults or noninteractive:
-            project = local_path(directory)
+            project = directory
     config_directory = (
-        local_path(directory / values["--config-dir"])
+        directory / values["--config-dir"]
         if "--config-dir" in values else None
     )
-    return InitWorkspace(
-        project, config_directory, booleans.get("--config-only", False),
-        booleans.get("--sparse", False)
-        or booleans.get("--ignore-config", False)
-        or values.get("--setup-sdks", "").lower() == "none",
+    return NativeWorkspace(
+        project, config_directory, frozenset(k for k, enabled in booleans.items() if enabled),
+        values.get("--setup-sdks", "").lower(),
     )
 
 
@@ -128,8 +131,7 @@ def find_init_workspaces(directory: Path, *, config_only: bool) -> list[Path]:
                     if entry.name.startswith(".") or entry.name.lower() in IGNORED_DIRECTORIES:
                         continue
                     info = entry.stat(follow_symlinks=False)
-                    if (stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode)
-                            and not getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    if stat.S_ISDIR(info.st_mode) and not is_reparse_link(info):
                         children.append(Path(entry.path))
                 pending.extend(sorted(children, key=lambda path: str(path).lower()))
         except PermissionError as error:

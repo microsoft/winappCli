@@ -5,6 +5,7 @@
 // Generated wrappers keep HRESULT/ref-lifetime explicit; local COM delegates publish their IIDs.
 #include "DevToolsWindow.h"
 #include "DevToolsInspectorAcceptance.h"
+#include "DevToolsInspectorPlacement.h"
 #include "DevToolsSourcePath.h"
 #include "DevToolsThreadGuard.h"
 #include "DevToolsProjected.h"
@@ -14,6 +15,7 @@
 #include <shlwapi.h>
 #pragma comment(lib, "shlwapi.lib")
 #include <shcore.h>
+#include <ShellScalingApi.h>
 #pragma comment(lib, "shcore.lib")
 #include <commctrl.h>
 #pragma comment(lib, "comctl32.lib")
@@ -33,6 +35,7 @@
 #include "DevToolsPickRoute.h"
 #include "DevToolsPerf.h"
 #include "DevToolsResourceInline.h"
+#include "DevToolsResourceKeys.h"
 #include <algorithm>
 #include "DevToolsSink.h"
 #include "DevToolsProtocol.h"
@@ -46,6 +49,8 @@
 #include "DevToolsSettings.h"
 #include "DevToolsText.h"
 #include "DevToolsShellOpen.h"
+#define DEVTOOLS_COMPONENT_PANEL_WINRT
+#include "DevToolsComponentPanel.h"
 #include "DevToolsLiveRows.h"
 #include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
 #include <winrt/Microsoft.UI.Xaml.Shapes.h>
@@ -324,6 +329,7 @@ static std::wstring ShortType(const std::wstring& t)
 #include "DevToolsWindow.TreeRefresh.inc"
 #include "DevToolsWindow.PropsLayout.inc"
 #include "DevToolsWindow.PaneRows.inc"
+#include "DevToolsWindow.PaneReuse.inc"
 #include "DevToolsWindow.KindModel.inc"
 #include "DevToolsWindow.Editors.inc"
 #include "DevToolsWindow.Expansion.inc"

@@ -10,7 +10,7 @@ from packaging.version import Version
 from winappcli.config import set_codegen_version
 from winappcli.errors import WinappError
 from winappcli.generate import (
-    BOOTSTRAP_DLL, MARKER, generate, require_current_package, validate_output,
+    BOOTSTRAP_DLL, MARKER, generate, validate_output,
 )
 from winappcli.metadata import packages_hash
 
@@ -49,7 +49,7 @@ class GenerationTests(ProjectTest):
         self.assertTrue((output / MARKER).is_file())
         self.assertEqual(list(output.parent.iterdir()), [output])
 
-    def test_unknown_output_is_never_overwritten(self):
+    def test_unknown_output_and_foreign_marker_are_never_overwritten(self):
         output = self.config().output
         output.mkdir(parents=True)
         note = output / "handwritten.py"
@@ -59,6 +59,9 @@ class GenerationTests(ProjectTest):
                 generate(self.config(), Path("codegen.exe"), self.codegen_version)
         tool.assert_not_called()
         self.assertEqual(note.read_text(), "keep me")
+        (output / MARKER).write_text('{"schema": 1, "package": "someone_else"}', encoding="utf-8")
+        with self.assertRaisesRegex(WinappError, "Unrecognized"):
+            validate_output(output, "myapp_winrt")
 
     def test_failed_codegen_preserves_previous_output(self):
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen):
@@ -89,23 +92,76 @@ class GenerationTests(ProjectTest):
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen):
             output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
 
-        def mismatch(arguments, project, **kwargs):
+        for replacement in ("dynwinrt==0.1.0rc20", "dynwinrt>=0.1.0", "dynwinrt>=0.1.0rc25,<0.2.0"):
+            def mismatch(arguments, project, *, dep=replacement, **kwargs):
+                self.fake_codegen(arguments, project, **kwargs)
+                generated = Path(arguments[arguments.index("--output") + 1]) / "pyproject.toml"
+                generated.write_text(
+                    generated.read_text().replace("dynwinrt==0.1.0-preview.21", dep), encoding="utf-8",
+                )
+                return ""
+
+            with self.subTest(dep=replacement), patch("winappcli.generate.run_tool", side_effect=mismatch):
+                with self.assertRaisesRegex(WinappError, "runtime pin"):
+                    generate(self.config(), Path("codegen.exe"), self.codegen_version, force=True)
+            self.assertIn("0.1.0-preview.21", (output / "pyproject.toml").read_text())
+
+    def test_bounded_runtime_abi_contract_pin_and_spec_batching_work_with_rc25(self):
+        self.add_appsdk_inventory()
+        self.codegen_version = Version("0.1.0rc25")
+        self.write_config(selection=(
+            '[{namespace = "Windows.Foundation", classes = ["Uri"]}, '
+            '{namespace = "Windows.Storage", classes = ["ApplicationData"]}]'
+        ))
+        spec_payloads = []
+
+        def fake_rc25(arguments, project, **kwargs):
+            if "--spec" in arguments:
+                payload = json.loads(Path(arguments[arguments.index("--spec") + 1]).read_text(encoding="utf-8"))
+                spec_payloads.append(payload)
+                output = Path(arguments[arguments.index("--output") + 1])
+                source = output / "src" / output.name
+                source.mkdir(parents=True, exist_ok=True)
+                for qname in payload["classes"]:
+                    (source / f"{qname.rsplit('.', 1)[-1]}.py").write_text("# generated\n", encoding="utf-8")
+                return ""
             self.fake_codegen(arguments, project, **kwargs)
             generated = Path(arguments[arguments.index("--output") + 1]) / "pyproject.toml"
             generated.write_text(
-                generated.read_text().replace("0.1.0-preview.21", "0.1.0rc20"), encoding="utf-8",
+                generated.read_text().replace("dynwinrt==0.1.0-preview.25", "dynwinrt>=0.1.0rc25,<0.2.0"),
+                encoding="utf-8",
             )
             return ""
 
-        with patch("winappcli.generate.run_tool", side_effect=mismatch):
-            with self.assertRaisesRegex(WinappError, "runtime pin"):
-                generate(self.config(), Path("codegen.exe"), self.codegen_version, force=True)
-        self.assertIn("0.1.0-preview.21", (output / "pyproject.toml").read_text())
+        with patch("winappcli.generate.run_tool", side_effect=fake_rc25) as tool:
+            output = generate(self.config(), Path("codegen.exe"), self.codegen_version, supports_spec=True)
+        self.assertEqual(tool.call_count, 2)
+        self.assertEqual(spec_payloads, [{
+            "version": 1,
+            "namespaces": [],
+            "classes": ["Windows.Foundation.Uri", "Windows.Storage.ApplicationData"],
+        }])
+        self.assertTrue((output / "src" / "myapp_winrt" / "Uri.py").exists())
+        self.assertTrue((output / "src" / "myapp_winrt" / "ApplicationData.py").exists())
+        self.assertIn("dynwinrt>=0.1.0rc25,<0.2.0", (output / "pyproject.toml").read_text())
 
-    def test_missing_generated_package_is_not_success(self):
+    def test_missing_or_legacy_root_layout_generated_package_fails(self):
         with patch("winappcli.generate.run_tool", return_value=""):
             with self.assertRaisesRegex(WinappError, "installable"):
                 generate(self.config(), Path("codegen.exe"), self.codegen_version)
+        self.assertFalse(self.config().output.exists())
+
+        def root_layout(arguments, project, **kwargs):
+            self.fake_codegen(arguments, project, **kwargs)
+            output = Path(arguments[arguments.index("--output") + 1])
+            (output / "src" / "myapp_winrt" / "__init__.py").rename(output / "__init__.py")
+            return ""
+
+        with (
+            patch("winappcli.generate.run_tool", side_effect=root_layout),
+            self.assertRaisesRegex(WinappError, "installable"),
+        ):
+            generate(self.config(), Path("codegen.exe"), self.codegen_version)
         self.assertFalse(self.config().output.exists())
 
     def test_swap_failure_restores_previous_directory(self):
@@ -125,23 +181,33 @@ class GenerationTests(ProjectTest):
         self.assertTrue((output / "src" / "myapp_winrt" / "Uri.py").is_file())
         self.assertEqual(list(output.parent.iterdir()), [output])
 
-    def test_unchanged_inputs_skip_codegen_but_changed_metadata_regenerates(self):
+    def test_cache_reuses_unchanged_inputs_and_invalidates_on_changes(self):
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
             output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
             self.assertEqual(tool.call_count, 1)
+
             self.winmd.write_bytes(b"changed metadata")
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
             self.assertEqual(tool.call_count, 2)
-        self.assertTrue((output / "src" / "myapp_winrt" / "Uri.py").is_file())
 
-    def test_modifying_a_generated_file_invalidates_the_cache(self):
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
-            (output / "src" / "myapp_winrt" / "Uri.py").write_text("# user changed generated code", encoding="utf-8")
+            (output / "src" / "myapp_winrt" / "Uri.py").write_text("# user edited", encoding="utf-8")
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertEqual(tool.call_count, 2)
-        self.assertEqual((output / "src" / "myapp_winrt" / "Uri.py").read_text(), "# generated\n")
+            self.assertEqual(tool.call_count, 3)
+            self.assertEqual((output / "src" / "myapp_winrt" / "Uri.py").read_text(), "# generated\n")
+
+            marker = output / MARKER
+            state = json.loads(marker.read_text())
+            del state["codegen_version"]
+            marker.write_text(json.dumps(state), encoding="utf-8")
+            generate(self.config(), Path("codegen.exe"), self.codegen_version)
+            self.assertEqual(tool.call_count, 4)
+
+            self.write_config(selection='[{namespace = "Windows.Storage", classes = ["ApplicationData"]}]')
+            generate(self.config(), Path("codegen.exe"), self.codegen_version)
+            self.assertEqual(tool.call_count, 5)
+        self.assertFalse((output / "src" / "myapp_winrt" / "Uri.py").exists())
+        self.assertTrue((output / "src" / "myapp_winrt" / "ApplicationData.py").exists())
 
     def test_default_sdk_generation_passes_policy_inputs_without_type_filter(self):
         self.add_appsdk_inventory()
@@ -185,61 +251,36 @@ class GenerationTests(ProjectTest):
                 for architecture in ("x64", "arm64")
             ])
         self.assertFalse(list(output.rglob("_winapp_runtime.py")))
-        self.assertEqual(require_current_package(self.config()), output)
 
-    def test_bootstrap_version_tracks_the_restored_sdk_product_version(self):
+    def test_bootstrap_version_bytes_architectures_and_config_invalidate_cache(self):
         self.add_appsdk_inventory()
         self.write_config(selection="[]")
+        x64_dll = self.project / ".winapp" / "bin" / "x64" / BOOTSTRAP_DLL
+        arm64_dll = self.project / ".winapp" / "bin" / "arm64" / BOOTSTRAP_DLL
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
             output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
             self.change_appsdk_version("2.5.1")
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
-            generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertEqual(tool.call_count, 2)
-        arguments = tool.call_args.args[0]
-        self.assertEqual(arguments[arguments.index("--winappsdk-version") + 1], "2.5")
-        self.assertEqual(require_current_package(self.config()), output)
+            self.assertEqual(tool.call_args.args[0][tool.call_args.args[0].index("--winappsdk-version") + 1], "2.5")
 
-    def test_changed_bootstrap_bytes_invalidate_generation_and_identity_reuse(self):
-        self.add_appsdk_inventory()
-        self.write_config(selection="[]")
-        dll = self.project / ".winapp" / "bin" / "x64" / BOOTSTRAP_DLL
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
-            dll.write_bytes(b"replacement Bootstrap")
-            with self.assertRaisesRegex(WinappError, "stale or changed"):
-                require_current_package(self.config())
+            x64_dll.write_bytes(b"replacement Bootstrap")
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
-            generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertEqual(tool.call_count, 2)
-        bundled = output / "src" / "myapp_winrt" / "_native" / "winappsdk" / "x64" / BOOTSTRAP_DLL
-        self.assertEqual(bundled.read_bytes(), dll.read_bytes())
+            bundled = output / "src" / "myapp_winrt" / "_native" / "winappsdk" / "x64" / BOOTSTRAP_DLL
+            self.assertEqual(bundled.read_bytes(), b"replacement Bootstrap")
 
-    def test_removing_and_restoring_an_architecture_invalidates_the_cache(self):
-        self.add_appsdk_inventory()
-        self.write_config(selection="[]")
-        dll = self.project / ".winapp" / "bin" / "arm64" / BOOTSTRAP_DLL
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
-            dll.unlink()
+            arm64_dll.unlink()
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
             self.assertEqual(tool.call_args.args[0].count("--winappsdk-bootstrap-path"), 1)
             self.assertFalse((output / "src" / "myapp_winrt" / "_native" / "winappsdk" / "arm64").exists())
-            dll.write_bytes(b"restored arm64 Bootstrap")
+            arm64_dll.write_bytes(b"restored arm64 Bootstrap")
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertEqual(tool.call_count, 3)
-        self.assertEqual(tool.call_args.args[0].count("--winappsdk-bootstrap-path"), 2)
+            self.assertEqual(tool.call_args.args[0].count("--winappsdk-bootstrap-path"), 2)
 
-    def test_deleted_generated_bootstrap_config_is_regenerated(self):
-        self.add_appsdk_inventory()
-        self.write_config(selection="[]")
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
             config = output / "src" / "myapp_winrt" / "_winappsdk.json"
             config.unlink()
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertEqual(tool.call_count, 2)
-        self.assertTrue(config.is_file())
+            self.assertTrue(config.is_file())
+        self.assertEqual(tool.call_count, 6)
 
     def test_missing_bootstrap_dlls_preserve_previous_output(self):
         self.add_appsdk_inventory()
@@ -256,14 +297,12 @@ class GenerationTests(ProjectTest):
         tool.assert_not_called()
         self.assertEqual((output / MARKER).read_bytes(), before)
 
-    def test_windows_sdk_only_generation_has_no_bootstrap_options(self):
+    def test_bootstrap_options_omitted_without_stable_appsdk(self):
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
             output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
         self.assertNotIn("--winappsdk-version", tool.call_args.args[0])
-        self.assertNotIn("--winappsdk-bootstrap-path", tool.call_args.args[0])
         self.assertFalse((output / "src" / "myapp_winrt" / "_winappsdk.json").exists())
 
-    def test_preview_sdk_bindings_still_generate_without_stable_bootstrap_config(self):
         self.add_appsdk_inventory()
         self.change_appsdk_version("2.5.1-preview1")
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
@@ -272,20 +311,6 @@ class GenerationTests(ProjectTest):
         self.assertNotIn("--winappsdk-bootstrap-path", tool.call_args.args[0])
         self.assertFalse((output / "src" / "myapp_winrt" / "_winappsdk.json").exists())
 
-    def test_old_root_layout_is_not_accepted_as_a_src_package(self):
-        def root_layout(arguments, project, **kwargs):
-            self.fake_codegen(arguments, project, **kwargs)
-            output = Path(arguments[arguments.index("--output") + 1])
-            (output / "src" / "myapp_winrt" / "__init__.py").rename(output / "__init__.py")
-            return ""
-
-        with (
-            patch("winappcli.generate.run_tool", side_effect=root_layout),
-            self.assertRaisesRegex(WinappError, "installable"),
-        ):
-            generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertFalse(self.config().output.exists())
-
     def test_build_outputs_do_not_make_installed_src_bindings_stale(self):
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
             output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
@@ -293,7 +318,6 @@ class GenerationTests(ProjectTest):
                 directory = output / relative
                 directory.mkdir(parents=True)
                 (directory / "metadata").write_text("build output", encoding="utf-8")
-            self.assertEqual(require_current_package(self.config()), output)
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
         self.assertEqual(tool.call_count, 1)
 
@@ -308,13 +332,6 @@ class GenerationTests(ProjectTest):
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
         tool.assert_not_called()
         self.assertFalse(self.config().output.exists())
-
-    def test_marker_for_another_package_is_rejected(self):
-        output = self.config().output
-        output.mkdir(parents=True)
-        (output / MARKER).write_text('{"schema": 1, "package": "someone_else"}', encoding="utf-8")
-        with self.assertRaisesRegex(WinappError, "Unrecognized"):
-            validate_output(output, "myapp_winrt")
 
     def test_default_output_and_extra_class_passes_are_combined_before_publication(self):
         self.add_appsdk_inventory()
@@ -353,18 +370,6 @@ class GenerationTests(ProjectTest):
         with patch("winappcli.generate.run_tool", side_effect=verify):
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
 
-    def test_extra_selector_change_invalidates_generation_without_metadata_change(self):
-        self.add_appsdk_inventory()
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
-            before = tool.call_count
-            self.write_config(selection='[{namespace = "Windows.Storage", classes = ["ApplicationData"]}]')
-            generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertEqual(tool.call_count, before + 2)
-        self.assertFalse((output / "src" / "myapp_winrt" / "Uri.py").exists())
-        self.assertTrue((output / "src" / "myapp_winrt" / "ApplicationData.py").exists())
-        self.assertTrue((output / "src" / "myapp_winrt" / "AppNotification.py").exists())
-
     def test_project_codegen_version_update_regenerates_matching_runtime(self):
         source = self.project / "pyproject.toml"
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
@@ -379,23 +384,12 @@ class GenerationTests(ProjectTest):
         self.assertEqual(marker["codegen_version"], "0.1.0rc23")
         self.assertIn("dynwinrt==0.1.0-preview.23", (output / "pyproject.toml").read_text())
         self.assertIn('codegen-version = "0.1.0rc23"', source.read_text())
-        self.assertNotIn("dependencies", source.read_text())
-        self.assertEqual(require_current_package(self.config()), output)
 
-    def test_generated_version_is_not_limited_to_the_winapp_release(self):
-        self.codegen_version = Version("0.2.0")
-        set_codegen_version(self.project, self.codegen_version)
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen):
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertEqual(require_current_package(self.config()), output)
-
-    def test_project_version_change_requires_regeneration_before_identity_reuse(self):
+    def test_mismatched_generator_does_not_overwrite_previous_output(self):
         with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen):
             output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
         before = (output / "pyproject.toml").read_bytes()
         set_codegen_version(self.project, Version("0.1.0rc23"))
-        with self.assertRaisesRegex(WinappError, "project's codegen-version"):
-            require_current_package(self.config())
         with (
             patch("winappcli.generate.run_tool") as tool,
             self.assertRaisesRegex(WinappError, "Codegen does not match"),
@@ -403,31 +397,3 @@ class GenerationTests(ProjectTest):
             generate(self.config(), Path("codegen.exe"), self.codegen_version)
         tool.assert_not_called()
         self.assertEqual((output / "pyproject.toml").read_bytes(), before)
-
-    def test_missing_codegen_marker_version_cannot_reuse_the_cache(self):
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen) as tool:
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
-            marker = output / MARKER
-            state = json.loads(marker.read_text())
-            del state["codegen_version"]
-            marker.write_text(json.dumps(state), encoding="utf-8")
-            generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        self.assertEqual(tool.call_count, 2)
-
-    def test_identity_uses_generated_version_without_looking_up_latest(self):
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen):
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        with patch("winappcli.generate.run_tool") as tool:
-            self.assertEqual(require_current_package(self.config()), output)
-        tool.assert_not_called()
-
-    def test_invalid_generated_version_is_an_explicit_identity_error(self):
-        with patch("winappcli.generate.run_tool", side_effect=self.fake_codegen):
-            output = generate(self.config(), Path("codegen.exe"), self.codegen_version)
-        marker = output / MARKER
-        original = json.loads(marker.read_text())
-        for value in (None, 23, "latest"):
-            with self.subTest(value=value):
-                marker.write_text(json.dumps({**original, "codegen_version": value}), encoding="utf-8")
-                with self.assertRaisesRegex(WinappError, "Invalid generated"):
-                    require_current_package(self.config())

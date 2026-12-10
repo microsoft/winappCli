@@ -18,6 +18,9 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
     public DevToolsProtocolError? LastError { get; private set; }
     public string? LastConnectionError => LastError?.Message;
 
+    /// <summary>The window (-w) every request is scoped to, if any.</summary>
+    public long? Window => window;
+
     public DevToolsProtocolResponse Request(string method, Action<Utf8JsonWriter>? writeParams = null,
         int timeoutMs = DefaultTimeoutMs, CancellationToken cancellationToken = default)
     {
@@ -160,9 +163,34 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
                 }
                 var token = error.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object &&
                     data.TryGetProperty("token", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
-                return DevToolsProtocolResponse.Failure(new(codeValue, token ?? "unknown", message.GetString()!));
+                return DevToolsProtocolResponse.Failure(new(codeValue, token ?? "unknown", message.GetString()!)
+                {
+                    DataJson = data.ValueKind == JsonValueKind.Object ? DataWithoutToken(data) : null,
+                });
             }
         }
+    }
+
+    // The members of an error's `data` other than its token, as a JSON object; null when there are none.
+    internal static string? DataWithoutToken(JsonElement data)
+    {
+        var members = data.EnumerateObject().Where(member => member.Name != "token").ToList();
+        if (members.Count == 0)
+        {
+            return null;
+        }
+
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            foreach (var member in members)
+            {
+                member.WriteTo(writer);
+            }
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
     public DevToolsProtocolResponse Hello(int timeoutMs = 4000, CancellationToken cancellationToken = default) =>
@@ -249,10 +277,11 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
     internal const int CommentPartBudget = 56 * 1024;
 
     /// <param name="resolved">How many resolved comments the project has; they are not drawn, but the Comments pane counts them.</param>
+    /// <param name="store">The store file these comments came from, so the app's Comment.list can tell when it goes bad.</param>
     public DevToolsProtocolResponse SetComments(IReadOnlyList<TapComment> comments, long generation, int resolved = 0,
-        int timeoutMs = DefaultTimeoutMs, CancellationToken cancellationToken = default)
+        int timeoutMs = DefaultTimeoutMs, string? store = null, CancellationToken cancellationToken = default)
     {
-        var payload = CommentSetJson(comments, generation, resolved);
+        var payload = CommentSetJson(comments, generation, resolved, store);
         var parts = SplitCommentPayload(payload);
         if (parts.Count == 1)
         {
@@ -260,6 +289,10 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
             {
                 w.WriteNumber("generation", generation);
                 w.WriteNumber("resolved", resolved);
+                if (store is not null)
+                {
+                    w.WriteString("store", store);
+                }
                 WriteComments(w, comments);
             }, timeoutMs, cancellationToken);
         }
@@ -285,7 +318,15 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
         return response;
     }
 
-    internal static string CommentSetJson(IReadOnlyList<TapComment> comments, long generation, int resolved = 0)
+    /// <summary>Tells the app its comment store can't be read, so Comment.list reports that instead of its last comments.</summary>
+    public DevToolsProtocolResponse SetCommentStoreError(string store, string error, CancellationToken cancellationToken = default) =>
+        Request("Internal.setComments", w =>
+        {
+            w.WriteString("store", store);
+            w.WriteString("storeError", error);
+        }, DefaultTimeoutMs, cancellationToken);
+
+    internal static string CommentSetJson(IReadOnlyList<TapComment> comments, long generation, int resolved = 0, string? store = null)
     {
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
@@ -293,6 +334,10 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
             w.WriteStartObject();
             w.WriteNumber("generation", generation);
             w.WriteNumber("resolved", resolved);
+            if (store is not null)
+            {
+                w.WriteString("store", store);
+            }
             WriteComments(w, comments);
             w.WriteEndObject();
         }
@@ -346,7 +391,8 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
         parts.Add(payload[start..]);
         return parts;
     }
-    public DevToolsProtocolResponse RequestEnumerate(string? rootHandle, int? depth, bool authored = false, CancellationToken cancellationToken = default) =>
+    public DevToolsProtocolResponse RequestEnumerate(string? rootHandle, int? depth, bool authored = false, bool annotate = false,
+        CancellationToken cancellationToken = default) =>
         Request("VisualTree.enumerate", w =>
         {
             if (!string.IsNullOrEmpty(rootHandle))
@@ -361,7 +407,11 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
             {
                 w.WriteBoolean("authored", true);
             }
-        }, authored ? DefaultTimeoutMs : CensusReadTimeoutMs, cancellationToken);
+            if (annotate)
+            {
+                w.WriteBoolean("annotate", true);
+            }
+        }, annotate ? ReactorDescribeTimeoutMs : authored ? DefaultTimeoutMs : CensusReadTimeoutMs, cancellationToken);
 
     public DevToolsProtocolResponse RequestFind(string query, bool appAuthoredOnly, CancellationToken cancellationToken = default) => Request("VisualTree.find", w =>
     {
@@ -373,6 +423,58 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
     public DevToolsProtocolResponse RequestProperties(string handle, CancellationToken cancellationToken = default) => Request("Property.get", w => w.WriteString("handle", handle), cancellationToken: cancellationToken);
     public DevToolsProtocolResponse RequestLayout(string handle, CancellationToken cancellationToken = default) => Request("Layout.get", w => w.WriteString("handle", handle), cancellationToken: cancellationToken);
     public DevToolsProtocolResponse RequestSource(string handle, CancellationToken cancellationToken = default) => Request("Source.get", w => w.WriteString("handle", handle), cancellationToken: cancellationToken);
+    public const int ReactorDescribeTimeoutMs = 30000;
+    public DevToolsProtocolResponse RequestReactorDescribe(CancellationToken cancellationToken = default) =>
+        Request("Reactor.describe", timeoutMs: ReactorDescribeTimeoutMs, cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestReferences(string handle, CancellationToken cancellationToken = default) =>
+        Request("Property.references", w => w.WriteString("handle", handle), cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestReactorElement(string handle, CancellationToken cancellationToken = default) =>
+        Request("Reactor.element", w => w.WriteString("handle", handle), timeoutMs: ReactorDescribeTimeoutMs, cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestReactorComponent(string handle, CancellationToken cancellationToken = default) =>
+        Request("Reactor.component", w => w.WriteString("handle", handle), timeoutMs: ReactorDescribeTimeoutMs, cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestReactorSetState(string handle, int hook, string value, CancellationToken cancellationToken = default) =>
+        Request("Reactor.setState", w =>
+        {
+            w.WriteString("handle", handle);
+            w.WriteNumber("hook", hook);
+            w.WriteString("value", value);
+        }, timeoutMs: ReactorDescribeTimeoutMs, cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestReactorLogs(long since, string level, CancellationToken cancellationToken = default) =>
+        Request("Reactor.logs", w =>
+        {
+            w.WriteNumber("since", since);
+            w.WriteString("level", level);
+        }, timeoutMs: 8000, cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestReactorRerender(string handle, CancellationToken cancellationToken = default) =>
+        Request("Reactor.rerender", w => w.WriteString("handle", handle), timeoutMs: ReactorDescribeTimeoutMs, cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestReactorInvokeHandler(string handle, string handlerEvent, string? value, CancellationToken cancellationToken = default) =>
+        Request("Reactor.invokeHandler", w =>
+        {
+            w.WriteString("handle", handle);
+            w.WriteString("event", handlerEvent);
+            if (value is not null)
+            {
+                w.WriteString("value", value);
+            }
+        }, timeoutMs: ReactorDescribeTimeoutMs, cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestResourceGet(string handle, string key, bool fromElement, CancellationToken cancellationToken = default) =>
+        Request("Resource.get", w =>
+        {
+            w.WriteString("handle", handle);
+            w.WriteString("key", key);
+            if (fromElement)
+            {
+                w.WriteBoolean("fromElement", true);
+            }
+        }, cancellationToken: cancellationToken);
+    public DevToolsProtocolResponse RequestResourceSet(string handle, string key, string value, string scope, CancellationToken cancellationToken = default) =>
+        Request("Resource.set", w =>
+        {
+            w.WriteString("handle", handle);
+            w.WriteString("key", key);
+            w.WriteString("value", value);
+            w.WriteString("scope", scope);
+        }, cancellationToken: cancellationToken);
     public DevToolsProtocolResponse RequestBindingDiagnosis(string handle, string property, CancellationToken cancellationToken = default) => Request("Binding.diagnose", w =>
     {
         w.WriteString("handle", handle);
@@ -385,5 +487,16 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
             w.WriteString("prop", property);
             w.WriteString("type", type);
             w.WriteString("value", value);
+        }, cancellationToken: cancellationToken);
+
+    /// <summary>Assigns <c>{ThemeResource key}</c> (<paramref name="kind"/> theme) or <c>{StaticResource key}</c> (static).</summary>
+    public DevToolsProtocolResponse RequestSetResource(string handle, string property, string kind, string key, CancellationToken cancellationToken = default) =>
+        Request("HotReload.setProperty", w =>
+        {
+            w.WriteString("handle", handle);
+            w.WriteString("prop", property);
+            w.WriteString("type", string.Empty);
+            w.WriteString("value", key);
+            w.WriteString("resource", kind);
         }, cancellationToken: cancellationToken);
 }

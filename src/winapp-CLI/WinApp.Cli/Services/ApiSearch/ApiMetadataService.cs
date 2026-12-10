@@ -118,7 +118,7 @@ internal sealed class ApiMetadataService(
             return ApiQueryResult<ApiRefreshOutput>.NoProject(writeError);
         }
 
-        string? runtimePath = ApiCacheBuilder.DetectWinAppSdkRuntime();
+        IReadOnlyList<string> runtimePaths = ApiCacheBuilder.DetectWinAppSdkRuntimes();
 
         // 'refresh --project sdk' rebuilds the machine-wide scope explicitly (the
         // only way to pick up a newly installed Windows SDK / WinAppSDK runtime).
@@ -158,7 +158,7 @@ internal sealed class ApiMetadataService(
         }
 
         ApiRefreshOutput output = ApiCacheBuilder.BuildCache(
-            projectDir, cacheDir, scan, runtimePath, dir => nugetService.GetNuGetGlobalPackagesDir(dir).FullName, onProgress, force);
+            projectDir, cacheDir, scan, runtimePaths, dir => nugetService.GetNuGetGlobalPackagesDir(dir).FullName, onProgress, force);
 
         // Nothing to index here means there is no project in this directory, which is
         // exactly when queries fall back to the SDK scope — so build that instead of
@@ -265,8 +265,11 @@ internal sealed class ApiMetadataService(
         // A failure has no payload to stamp, so its caveats are attached to the message
         // instead — otherwise the one answer a caller acts on hardest ("not found") is the
         // one that never says the index was partial.
-        return result.WithCaveats(resolved.Manifest.Caveats);
+        return result.WithCaveats(resolved.Manifest.Caveats) with { AnsweringProjectDir = AnsweringProjectDir(resolved) };
     }
+
+    private static string? AnsweringProjectDir(ResolvedScope resolved) =>
+        resolved.IsSdk || string.IsNullOrEmpty(resolved.Manifest?.ProjectDir) ? null : resolved.Manifest.ProjectDir;
 
     /// <summary>
     /// Resolves the manifest once and runs a batch query against it, stamping scope onto
@@ -302,15 +305,17 @@ internal sealed class ApiMetadataService(
         }
 
         var results = query(cacheDir, resolved.Manifest);
+        string? answeringProjectDir = AnsweringProjectDir(resolved);
         for (int i = 0; i < results.Count; i++)
         {
             (string key, ApiQueryResult<T> result) = results[i];
             if (result.Data is IApiScopedOutput scoped)
             {
                 StampScope(scoped, resolved);
+                results[i] = (key, result with { AnsweringProjectDir = answeringProjectDir });
                 continue;
             }
-            results[i] = (key, result.WithCaveats(resolved.Manifest.Caveats));
+            results[i] = (key, result.WithCaveats(resolved.Manifest.Caveats) with { AnsweringProjectDir = answeringProjectDir });
         }
         return results;
     }

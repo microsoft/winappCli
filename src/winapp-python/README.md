@@ -17,7 +17,7 @@ Follow the [Python guide](https://github.com/microsoft/WinAppCli/blob/main/docs/
 
 ## Usage
 
-Use Windows CPython 3.11-3.14, x64 or ARM64. Install the tool from PyPI:
+Use Windows CPython 3.11-3.14, x64 or ARM64. To try an unpublished build, [install its local wheel](https://github.com/microsoft/WinAppCli/blob/main/src/winapp-python/docs/development.md#install-and-try-the-local-wheel). For a release published to PyPI:
 
 ```powershell
 python -m pip install --upgrade microsoft-winappcli
@@ -34,7 +34,7 @@ From your Python project directory, initialize SDKs and enable bindings:
 winapp init --use-defaults --add-python-bindings
 ```
 
-The command prepares a temporary generator environment, records its version and generates an installable bindings package. It does not create or change your application `.venv`, dependencies or lockfiles. Install the generated package with your existing manager; see the [pip example](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/python.md#4-run-without-identity). `--use-defaults` preserves existing binding selections and recorded versions.
+The command records the generator version and creates an installable bindings package. It does not create or change your application `.venv`, dependencies or lockfiles. Install the generated package with your existing manager; see the [pip example](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/python.md#2-initialize-the-project). `--use-defaults` preserves existing binding selections and recorded versions.
 
 Pass a project directory to target it explicitly. Interactive init without a directory asks you to confirm the bindings target from usable SDK configurations after native setup; see [initialize the project](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/python.md#2-initialize-the-project).
 
@@ -45,9 +45,11 @@ Pass a project directory to target it explicitly. Interactive init without a dir
 | Command | What it does |
 | --- | --- |
 | [`init`](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/python.md#2-initialize-the-project) | Initialize SDKs and Windows project files; enable Python bindings with `--add-python-bindings`. |
-| `restore` | Restore pinned SDKs and the generator, then generate bindings before your manager installs application dependencies. |
-| `update` | Update SDK and generator pins, restore SDKs and regenerate bindings; synchronize application dependencies afterward. |
+| `restore .\my-project` | Restore that project's pinned SDKs. If Python bindings are configured there, regenerate them with the pinned generator. |
+| `update --setup-sdks preview` | Update SDKs in the current directory and refresh any configured Python bindings. Omit `--setup-sdks preview` for stable SDKs. |
 | [`generate`](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/python.md#2-initialize-the-project) | Regenerate bindings after editing `additional-winmds` or `additional-refs`. |
+
+When inputs and generated files are unchanged, `generate` and `restore` report `Bindings current` without installing the Python generator. `restore` still restores the native SDKs first. Use `generate --force` to rebuild.
 
 **Run Python:**
 
@@ -55,12 +57,12 @@ For ordinary execution, use your application interpreter, package manager or IDE
 
 | Command | What it does |
 | --- | --- |
-| [`run --identity`](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/python.md#5-run-with-identity) | Prepare generated bindings in a private environment, optionally install `--requirements`, then run with package identity. |
+| [`run --identity`](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/python.md#5-run-with-identity) | Run with package identity using a private copy of local Python and the application's already-installed packages. |
 | [`identity clear`](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/python.md#6-clean-up-development-identity) | Remove the development registration and private environment while preserving application data. |
 
 For identity runs, preparation status goes to stderr. The script's stdout, stderr and exit code pass through unchanged, so `winapp run --identity .\app.py > output.txt` keeps wrapper status out of the output file.
 
-Use `winapp run --help` for interpreter selection, optional `--requirements` and output options. The runner prints a pip command targeting its private environment for manual package installation.
+Use `--python <python.exe>` to select an application environment other than the project's `.venv`.
 
 **Shared Windows tools:**
 
@@ -80,7 +82,7 @@ winapp manifest --help
 winapp tool --help
 ```
 
-`restore --help` and `update --help` show Python workflow options; `run --help` separates Python scripts from native inputs such as executables and .NET projects.
+`restore --help` and `update --help` show the native options. For a Python script, put its own flags after `--`: `winapp run .\app.py --identity -- --verbose` passes `--verbose` to the script.
 
 See the [CLI reference](https://github.com/microsoft/WinAppCli/blob/main/docs/usage.md) for the complete native command list. The Python preview does not automatically bundle a Python application for production MSIX distribution.
 
@@ -89,11 +91,9 @@ See the [CLI reference](https://github.com/microsoft/WinAppCli/blob/main/docs/us
 - [File an issue, feature request or bug](https://github.com/microsoft/WinAppCli/issues); check for an existing report first.
 - Send feedback to <windowsdevelopertoolkit@microsoft.com>.
 
-## Samples
+## Sample
 
 The [Python identity sample](https://github.com/microsoft/WinAppCli/blob/main/samples/python-identity/README.md) demonstrates ordinary and identity-backed console execution, cleanup and manual PyInstaller/MSIX packaging.
-
-The [Python WinUI sample](https://github.com/microsoft/WinAppCli/blob/main/samples/python-winui/README.md) provides an in-memory counter. It uses the generated package's Bootstrap configuration for ordinary execution and skips Bootstrap when run with development identity.
 
 ## Development
 

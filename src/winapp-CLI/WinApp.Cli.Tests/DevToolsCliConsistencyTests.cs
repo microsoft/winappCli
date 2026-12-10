@@ -49,14 +49,24 @@ public class DevToolsCliConsistencyTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void ResourceKeyFileErrorsReadAsSentences()
+    {
+        Assert.AreEqual(@"File not found: C:\app\Main.xaml",
+            CliErrorText.Of(new FileNotFoundException(@"IO_FileNotFound_FileName, C:\app\Main.xaml", @"C:\app\Main.xaml")));
+        Assert.AreEqual(@"Folder not found: C:\a, b", CliErrorText.Of(new DirectoryNotFoundException(@"IO_PathNotFound_Path, C:\a, b")));
+        Assert.AreEqual("The comment store is corrupt.", CliErrorText.Of(new IOException("The comment store is corrupt.")),
+            "A message that is already a sentence is kept.");
+    }
+
+    [TestMethod]
     public void StagingLockNamesTheRunningProcess()
     {
         var denied = new UnauthorizedAccessException("Access to the path is denied.") { HResult = unchecked((int)0x80070005) };
-        StringAssert.Contains(RunFailure.Describe(denied, [8316, 24984]), "still running from this build (PID 8316, 24984)");
-        StringAssert.Contains(RunFailure.Describe(denied, []), "Access was denied");
+        Assert.Contains("still running from this build (PID 8316, 24984)", RunFailure.Describe(denied, [8316, 24984]));
+        Assert.Contains("Access was denied", RunFailure.Describe(denied, []));
         Assert.IsFalse(RunFailure.Describe(new Win32Exception(2), [8316]).Contains("8316", StringComparison.Ordinal),
             "Only a lock failure is blamed on a running process.");
-        CollectionAssert.Contains(RunFailure.ProcessesRunningFrom(Environment.ProcessPath!).ToArray(), Environment.ProcessId);
+        Assert.Contains(Environment.ProcessId, RunFailure.ProcessesRunningFrom(Environment.ProcessPath!).ToArray());
         Assert.AreEqual(0, RunFailure.ProcessesRunningFrom(Path.Combine(Path.GetTempPath(), "winapp-not-running.exe")).Count);
     }
 
@@ -82,7 +92,7 @@ public class DevToolsCliConsistencyTests : BaseCommandTests
                 Path.Combine(layout.FullName, "App.exe"), "-n 30 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
             try
             {
-                CollectionAssert.AreEqual(secondaryApplication ? Array.Empty<int>() : new[] { app.Id },
+                Assert.AreSequenceEqual(secondaryApplication ? Array.Empty<int>() : new[] { app.Id },
                     RunFailure.ProcessesRunningFromLayout(layout).ToArray());
             }
             finally
@@ -107,7 +117,7 @@ public class DevToolsCliConsistencyTests : BaseCommandTests
             DevToolsProtocolJsonContext.Default.DevToolsAttachPayload);
         foreach (var json in new[] { list, attach, DevToolsJson.Result(7, "{}"), DevToolsJson.Error(7, "failed") })
         {
-            StringAssert.Contains(json, "\"processId\": 7");
+            Assert.Contains("\"processId\": 7", json);
             Assert.IsFalse(json.Contains("\"pid\"", StringComparison.Ordinal), json);
         }
     }
@@ -129,6 +139,29 @@ public class DevToolsCliConsistencyTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void DevToolsUiTip_NamesTheCommandThatListsTheToolbarForTheSameTarget()
+    {
+        var previousTarget = Environment.GetEnvironmentVariable(UiCommandAdvice.TargetVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(UiCommandAdvice.TargetVariable, null);
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -a 4242'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("4242", null)));
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -a 'Today''s Tasks''", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("Today's Tasks", null)));
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -a 'Budget $HOME''", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("Budget $HOME", null)));
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -w 99'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("ignored", 99)));
+            Assert.DoesNotContain("DevToolsOverlay", DevToolsUiTip.TextFor(null), "an inspect of one element skips the toolbar hint");
+
+            Environment.SetEnvironmentVariable(UiCommandAdvice.TargetVariable, "test-provider:agent");
+            Assert.Contains("'winapp ui inspect DevToolsOverlay -a 4242 --on test-provider:agent'", DevToolsUiTip.TextFor(DevToolsUiTip.TargetArguments("4242", null)),
+                "a guest run keeps the target it was forwarded to");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(UiCommandAdvice.TargetVariable, previousTarget);
+        }
+    }
+
+    [TestMethod]
     public void DevToolsUiTip_FollowsOnlyInspect()
     {
         Assert.IsTrue(DevToolsUiTip.ShownAfter(GetRequiredService<UiInspectCommand>()));
@@ -146,7 +179,7 @@ public class DevToolsCliConsistencyTests : BaseCommandTests
         var collapsed = XamlSourceExclusion.Collapse(warnings)!;
         Assert.HasCount(2, collapsed);
         Assert.AreEqual(94, collapsed[0].Count);
-        StringAssert.Contains(collapsed[0].Reason, "Rebuild");
+        Assert.Contains("Rebuild", collapsed[0].Reason);
         Assert.IsNull(collapsed[1].Count);
         Assert.IsNull(XamlSourceExclusion.Collapse([]));
     }

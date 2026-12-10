@@ -9,7 +9,8 @@
 Shared step templates live in [`templates/`](templates):
 
 - [`build-env.yaml`](templates/build-env.yaml) — agent setup (.NET, Node, Python, internal NuGet/npm/PyPI feeds and their auth). Shared by CI and release.
-- [`build.yaml`](templates/build.yaml) — the build, packaging, optional ESRP signing, signature verification, and artifact publishing.
+- [`build.yaml`](templates/build.yaml) — the build, packaging, optional ESRP signing, signature verification, and artifact publishing. It runs no tests.
+- [`test-jobs.yaml`](templates/test-jobs.yaml) — the test suites, as parallel jobs in the `Build` stage: CLI shards 1, 2 and 4, UI Automation, Node/analyzer/Pester, DevTools native tests, and Python wheel metadata and wrapper tests. They run on separate unsigned agents instead of the signing job. Later stages depend on the whole `Build` stage, so a failing lane still blocks every release stage. CI tests the `Build` job's artifacts. The release tests an unsigned copy of the same stable build (`BuildForTests`) for the CLI/NuGet lanes so they don't wait for signing, and validates `Build`'s `python-package` artifact on its own test agent. That copy uses the committed find-ui corpus, so the `Build` job runs the find-ui corpus, search and ranking tests on the corpus it refreshed and ships.
 - [`release-assets.yaml`](templates/release-assets.yaml) — renames built packages to the unversioned asset names the release publishes. Used twice: as a preflight dry-run on a copy in the `Build` stage (where a checkout exists, so the result can be verified by a tested script), and for real in `Release_GitHub` (which has no checkout).
 
 > **Why templates and not scripts for release jobs.** 1ES release jobs
@@ -29,7 +30,7 @@ Queue **WinDevCLI - Release** manually with the **`publishPrereleaseNugets`** pa
 (optionally set `prereleaseNugetVersion`; blank auto-computes `version.json` + `-prerelease.<build>`).
 That adds two stages — `Prerelease_Nugets_Build` and `Prerelease_Nugets_Publish` — which pack just
 those three packages (`package-nuget.ps1 -SkipCliPackage`, so the CLI tools package is never built),
-ESRP-sign them, and push only them via the `NuGet-WinAppCLI` service connection.
+ESRP-sign them, and publish only them to nuget.org through ESRP Release (see [Publishing to nuget.org](#publishing-to-nugetorg)).
 
 Both stages are gated on the parameter, which **defaults false**, so they are pruned at *compile*
 time on every scheduled rehearsal and every real `rel/v*` release — they are absent from the graph
@@ -52,10 +53,88 @@ Notes:
 - Run it from a **non-`rel/v*`, non-`main`** branch to also keep the `main`-gated rehearsal stages
   (WinGet, MS Learn, credentials) out of the run. The unconditional `Build` stage still runs
   regardless — that is the cost of folding this into the release pipeline rather than a separate one.
-- The push runs as `NuGet-WinAppCLI`, which owns the `Microsoft.Windows.SDK.BuildTools.*` reserved
-  prefix, so no personal namespace ownership is needed. The run branch must be allowed by the Branch
-  control checks on `NuGet-WinAppCLI` and the signing connection.
+- The run branch must be allowed by the Branch control check on the signing connection, which
+  ESRP Release also uses to publish.
 - A successful push is an immutable nuget.org publish — bump the prerelease number per attempt.
+
+---
+
+## Publishing to nuget.org
+
+Both `Release_NuGet` and `Prerelease_Nugets_Publish` hand the signed `.nupkg` files to ESRP Release
+(`EsrpRelease@14`, `contenttype: NuGet`), which pushes them to nuget.org. No job in this pipeline
+contacts `api.nuget.org`, which keeps the pipeline compliant with the `CFSClean` network isolation
+policy. That policy blocks direct pushes to nuget.org.
+
+ESRP only publishes package IDs that are onboarded for our ESRP client. A new package ID needs a
+scope update with the ESRP Release team before its first release. Otherwise the release fails with
+`ErrorCode 2201: Tenant is not allowed to publish`.
+
+---
+
+## Plugin catalog PRs
+
+The `winui` and `winappcli` plugins are also listed in two catalogs that pin a release:
+[microsoft/win-dev-skills](https://github.com/microsoft/win-dev-skills) and
+[github/awesome-copilot](https://github.com/github/awesome-copilot). When a maintainer marks a
+GitHub release as a full release (this pipeline publishes it as a prerelease), the
+[`Update plugin catalogs`](../.github/workflows/update-plugin-catalogs.yml) workflow opens a PR in
+each catalog. The PR sets each listing's `source.ref` to the tag, `source.sha` to the commit the
+tag points at, and `version` to the release version. The win-dev-skills PR also adds a
+`CHANGELOG.md` bullet. Catalog maintainers review and merge them as usual.
+
+The workflow skips a catalog that already pins this release or a newer one, or where the bot
+account already has an open PR for this release. PRs opened by anyone else don't count. It never
+pins a prerelease or a tag like `v1.0.0-preview.1`. PRs are only ever opened by the copy of the
+workflow on `main`: the release event starts a run on `main`, and runs from other branches can
+only dry-run.
+
+To see what it would do, without opening PRs:
+
+```powershell
+gh workflow run update-plugin-catalogs.yml -f tag=v0.8.0 -f dry_run=true
+# or locally:
+$env:GH_TOKEN = gh auth token
+node scripts/plugin-catalogs/update-plugin-catalogs.mjs --tag v0.8.0 --dry-run
+```
+
+The run summary shows each catalog's diff and PR body. A dry run can't see the bot's open PRs, so
+it says it would open one even if the bot already has. To open the PRs by hand, for example after
+fixing a failed run:
+
+```powershell
+gh workflow run update-plugin-catalogs.yml --ref main -f tag=v0.8.0 -f dry_run=false
+```
+
+### One-time setup
+
+We can't push branches to either catalog repo, so the PRs come from forks owned by the account
+behind a token:
+
+1. Pick a bot account that owns nothing but these forks. It needs no access to either catalog
+   repo, and it must sign the Microsoft CLA on its first win-dev-skills PR.
+2. On that account, create a classic personal access token with the `public_repo` and `workflow`
+   scopes. Syncing a fork copies upstream changes to `.github/workflows`, which GitHub refuses
+   without `workflow`. That scope also lets the token change workflows in any repo the account can
+   push to, which is why the account should own nothing else. A fine-grained token or a GitHub App
+   can't open a PR in a repo owned by another organization. If the account is a microsoft org
+   member, authorize the token for SSO.
+3. A repo admin creates a `plugin-catalogs` environment that only `main` can use, and stores the
+   token there, not as a repository secret. A repository secret could be read by a workflow on any
+   branch.
+
+   ```powershell
+   gh api -X PUT repos/microsoft/winappCli/environments/plugin-catalogs `
+     -F "deployment_branch_policy[protected_branches]=false" `
+     -F "deployment_branch_policy[custom_branch_policies]=true"
+   gh api -X POST repos/microsoft/winappCli/environments/plugin-catalogs/deployment-branch-policies `
+     -f name=main -f type=branch
+   gh secret set PLUGIN_CATALOG_PR_TOKEN -R microsoft/winappCli --env plugin-catalogs
+   ```
+
+On first use the workflow forks both catalog repos into that account, and it syncs each fork's
+`main` before every PR. When the token expires, the run fails with an authentication error in its
+summary. Replace the secret in the `plugin-catalogs` environment, then rerun the workflow.
 
 ---
 
@@ -116,11 +195,9 @@ Publishing and signing are gated as follows:
 | Symbol publication | whole stage omitted |
 | npm publish (ESRP Release) | whole stage omitted |
 | PyPI publish (ESRP Release) | whole stage omitted |
-| nuget.org push (`Release_NuGet`) | whole stage omitted |
+| nuget.org publish (`Release_NuGet`, ESRP Release) | whole stage omitted |
 | WinGet fork sync + `--submit` | `WINGET_SUBMIT` env, `'false'` unless `rel/v*` |
 | MS Learn push + PR | `MSLEARN_PUBLISH` env, `'false'` unless `rel/v*` |
-
-Before the first PyPI release, confirm that ESRP authorizes npm's existing signing identity to publish `microsoft-winappcli`.
 
 Where a step is a shell script rather than a task, the gate is a **YAML-conditional environment
 variable** that the script branches on. The condition stays at compile time, and the variable is
@@ -162,13 +239,6 @@ Everything else, for real:
   and nothing is published, but it proves the connection exists, this pipeline is authorized to
   use it, **and the workload-identity federation credential still works** — the part that silently
   rotates or gets de-authorized under ES policy changes.
-- **The network path to nuget.org.** A plain HTTPS GET of `https://api.nuget.org/v3/index.json`
-  proves a release could reach the endpoint it pushes to, under the same network isolation policy
-  the release runs. Nothing is published and the API key is not exercised. This is a canary for the
-  break it was added after: 1ES centrally onboarded this pipeline to the `CFSClean` policy, which
-  DNS-blackholes `api.nuget.org`, and because the rehearsal skips `Release_NuGet` it stayed green
-  for weeks while a release could no longer publish. If this step fails, the release push is
-  already dead — the step prints the triage path.
 
 ### Limitations
 
@@ -177,15 +247,14 @@ Everything else, for real:
   is therefore also rehearsal-inert — see [Signing and Code Sign Validation](#signing-and-code-sign-validation).
 - **Code Sign Validation reports every first-party binary as unsigned.** Expected, and not
   actionable: nothing was signed. See the same section before filing anything.
-- **Connection existence is not credential validity.** `github-service-connection` and
-  `NuGet-WinAppCLI` are checked for existence and readiness only; nothing authenticates the secret
-  inside them without publishing.
-  **Two connections cannot be verified at all.** `github-service-connection` is consumed only by
-  `GitHubRelease@1`, whose every action mutates, and `NuGet-WinAppCLI` carries an API key that is
-  only validated on push. There is deliberately no check for them — a metadata lookup would prove
-  nothing about the credential, and it is better to say so than to fake coverage. They are covered
-  the moment you cut a real release. The `NuGet-WinAppCLI` **credential** is still unverified this
-  way — only the network path to `api.nuget.org` is checked, which is a different question.
+- **Connection existence is not credential validity.** `github-service-connection` is checked for
+  existence and readiness only; nothing authenticates the secret inside it without publishing.
+  **It cannot be verified at all**, because it is consumed only by `GitHubRelease@1`, whose every
+  action mutates. There is deliberately no check for it — a metadata lookup would prove nothing
+  about the credential, and it is better to say so than to fake coverage. It is covered the moment
+  you cut a real release.
+- **ESRP's NuGet onboarding is not checked.** The signing identity's token is verified, but whether
+  ESRP may publish each package is only known when a release runs.
 - **The publish calls themselves never run.** The rehearsal validates their preconditions, not the
   final API call.
 
@@ -225,6 +294,7 @@ week is exactly when an external policy change slips in unnoticed.
 | Failing step | Usually means |
 |---|---|
 | Build CLI | An internal feed, package or SDK dependency changed, or a real code break. Compare against the last green CI run. |
+| A test job (`CLI tests`, `UI Automation tests`, `Node, analyzer and Pester tests`, `DevTools native tests`) | A test failed. Read the job log. Test reports (`.trx`, and Pester `.xml`) are in that job's `test-results-<lane>-<attempt>` artifact. Compare against the same lane on GitHub Actions. |
 | Replace Stubbed Files | The internal telemetry package or its feed permissions changed. CI does not run this. |
 | Generate Release Notes | `GITHUB_TOKEN_2` expired or lost access. Cannot fail the build — it falls back to a git-log changelog. |
 | `Preflight - assert asset name contract` | Package naming changed, or an architecture stopped building. Fix `templates/release-assets.yaml` — `Release_GitHub` uses the same copy. Note this gate is **not** rehearsal-only; it fails real releases too, by design. |
@@ -233,6 +303,7 @@ week is exactly when an external policy change slips in unnoticed.
 | WinGet (rehearsal path) | `wingetcreate`, the installer downloads, or the manifest schema changed. A real submission would fail the same way. |
 | MS Learn (rehearsal path) | A doc edit landed that the port or validation script rejects. |
 | `Verify shipped binaries are signed` | A binary is shipping unsigned. Read the failure line — it names each file, using `container!/path` for anything nested. See [Signing and Code Sign Validation](#signing-and-code-sign-validation). |
+| `🛡 Guardian: Post Analysis` in **SDL Sources Analysis** | A source scanner (PSScriptAnalyzer runs only here, not in CI) found a new issue. Fix it. If it is under `benchmarks/`, which is not shipped, copy its entry from the run's `drop_sdl_sources` artifact (`.gdnsuppress`) into `.config/guardian/.gdnsuppress` and add a `justification`. 1ES PT cannot exclude a folder from the scan. |
 
 ### Running it on demand
 

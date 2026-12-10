@@ -177,89 +177,59 @@ version = "0.1.0.dev0"
         Get-Content -LiteralPath (Join-Path $fixture 'artifacts\keep.txt') | Should -Be 'unrelated artifact'
     }
 
-    It 'selects ARM64 when the chosen Python is ARM64' {
+    It 'supports ARM64 auto-detection, explicit architecture, and All' {
         $packageTestState.PythonPlatform = 'win_arm64'
-
         & $copiedScript -BuildCli @options
+        @($publishes.Runtime) | Should -Be @('win-arm64')
+        @($probes.Platform) | Should -Be @('win_arm64')
 
-        $publishes.Count | Should -Be 1
-        $publishes[0].Runtime | Should -Be 'win-arm64'
-        $probes[0].Platform | Should -Be 'win_arm64'
-    }
-
-    It 'honors an explicit target architecture' {
+        $publishes.Clear(); $probes.Clear(); $wheels.Clear()
+        $packageTestState.PythonPlatform = 'win_amd64'
         & $copiedScript -BuildCli -Architecture arm64 @options
+        @($publishes.Runtime) | Should -Be @('win-arm64')
 
-        $publishes.Count | Should -Be 1
-        $publishes[0].Runtime | Should -Be 'win-arm64'
-    }
-
-    It 'builds both architectures only when explicitly requested' {
+        $publishes.Clear(); $probes.Clear(); $wheels.Clear()
         & $copiedScript -BuildCli -Architecture All @options
-
         @($publishes.Runtime) | Should -Be @('win-x64', 'win-arm64')
         @($probes.Platform) | Should -Be @('win_amd64', 'win_arm64')
         $wheels.Count | Should -Be 2
     }
 
-    It 'preserves package-only behavior without publishing the CLI' {
-        & $copiedScript @options
-
-        $publishes.Count | Should -Be 0
-        $wheels.Count | Should -Be 2
-        @($wheels.Executable | ForEach-Object Trim) | Should -Be @('existing win-x64', 'existing win-arm64')
-        $packageTestState.Engines.Count | Should -Be 0
-    }
-
-    It 'copies nested companion files from the complete selected publish' {
+    It 'packages existing publishes with nested companion files without rebuilding' {
         $directory = Join-Path $fixture 'artifacts\cli\win-x64\resources'
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $directory 'payload.json') -Value '{}'
-        & $copiedScript -Architecture x64 @options
+
+        & $copiedScript @options
+
+        $publishes.Count | Should -Be 0
+        $packageTestState.Engines.Count | Should -Be 0
+        $wheels.Count | Should -Be 2
+        @($wheels.Executable | ForEach-Object Trim) | Should -Be @('existing win-x64', 'existing win-arm64')
         $wheels[0].Files | Should -Contain 'resources\payload.json'
     }
 
-    It 'rejects an executable-only publish instead of producing an incomplete wheel' {
-        Remove-Item -LiteralPath (Join-Path $fixture 'artifacts\cli\win-x64\libSkiaSharp.dll')
-        { & $copiedScript -Architecture x64 @options } | Should -Throw '*publish is incomplete*'
-        $wheels.Count | Should -Be 0
-    }
-
-    It 'does not package the CLI when its same-build engines fail' {
-        $packageTestState.EngineExit = 17
-        { & $copiedScript -BuildCli @options } | Should -Throw '*DevTools engine build failed*'
-        $wheels.Count | Should -Be 0
-    }
-
-    It 'uses the repository base version for stable native and Python packages' {
+    It 'maps stable, explicit prerelease, and version.json versions accurately' {
         $packageTestState.NativeVersion = '0.7.2'
-
         & $copiedScript -BuildCli -Stable @options
-
         $wheels[0].Version | Should -Be '0.7.2'
         $publishes[0].Arguments | Should -Contain '/p:InformationalVersion=0.7.2'
-    }
 
-    It 'accepts a shared prerelease version and maps only its format for Python' {
+        $publishes.Clear(); $wheels.Clear()
         $packageTestState.NativeVersion = '0.8.1-feature-name.123'
-
         & $copiedScript -BuildCli -Version '0.8.1-feature-name.123' @options
-
         $wheels[0].Version | Should -Be '0.8.1.dev123'
         $publishes[0].Arguments | Should -Contain '/p:InformationalVersion=0.8.1-feature-name.123'
         $publishes[0].Arguments | Should -Contain '/p:AssemblyVersion=0.8.1.123'
-    }
 
-    It 'takes version changes from version.json rather than the source pyproject placeholder' {
+        $publishes.Clear(); $wheels.Clear()
         Set-Content -LiteralPath (Join-Path $fixture 'version.json') -Value '{"version":"0.9.0"}'
         $packageTestState.NativeVersion = '0.9.0-prerelease.37'
-
         & $copiedScript -BuildCli @options
-
         $wheels[0].Version | Should -Be '0.9.0.dev37'
     }
 
-    It 'rejects malformed and conflicting shared build versions before publishing' {
+    It 'rejects malformed, conflicting, mismatched, or unstageable versions before packaging' {
         foreach ($value in @('latest', '0.7', '0.7.2.dev37', '0.7.2-preview')) {
             { & $copiedScript -BuildCli -Version $value @options } |
                 Should -Throw '*Unsupported shared build version*'
@@ -267,90 +237,69 @@ version = "0.1.0.dev0"
         { & $copiedScript -BuildCli -Version '0.7.2-prerelease.37' -Stable @options } |
             Should -Throw '*Unsupported shared build version*'
         $publishes.Count | Should -Be 0
-        $wheels.Count | Should -Be 0
-    }
 
-    It 'does not bundle stale native artifacts under a new Python package version' {
         $packageTestState.NativeVersion = '0.7.1'
-
         { & $copiedScript @options } | Should -Throw '*does not match shared build version*'
 
-        $wheels.Count | Should -Be 0
-    }
-
-    It 'reports staging version failures without modifying source metadata or packaging' {
+        $packageTestState.NativeVersion = '0.7.2-prerelease.37'
         $packageTestState.VersionStageExit = 13
-
         { & $copiedScript -BuildCli @options } | Should -Throw '*Failed to set the Python version*'
-
         $wheels.Count | Should -Be 0
         Get-Content -LiteralPath (Join-Path $fixture 'src\winapp-python\pyproject.toml') -Raw |
             Should -Match 'version = "0.1.0.dev0"'
     }
 
-    It 'rejects a local build combined with an existing-publish override' {
+    It 'rejects invalid inputs, incomplete publishes, and unsupported build Pythons' {
         { & $copiedScript -BuildCli -CliPath (Join-Path $fixture 'artifacts\cli') @options } |
             Should -Throw '*not both*'
 
-        $publishes.Count | Should -Be 0
-        $wheels.Count | Should -Be 0
-    }
-
-    It 'rejects unsupported Python before native publishing' {
         $packageTestState.PythonPlatform = 'win32'
-
         { & $copiedScript -BuildCli @options } | Should -Throw '*Unsupported build Python platform*'
 
-        $publishes.Count | Should -Be 0
-    }
-
-    It 'surfaces Python probe failures before native publishing' {
+        $packageTestState.PythonPlatform = 'win_amd64'
         $packageTestState.PythonProbeExit = 13
-
         { & $copiedScript -BuildCli @options } | Should -Throw '*Windows CPython*'
-
         $publishes.Count | Should -Be 0
-    }
 
-    It 'does not package stale binaries after a native publish fails' {
-        $packageTestState.FailedRuntime = 'win-x64'
-
-        { & $copiedScript -BuildCli @options } | Should -Throw '*Native CLI publish failed for x64*'
-
+        $packageTestState.PythonProbeExit = 0
+        Remove-Item -LiteralPath (Join-Path $fixture 'artifacts\cli\win-x64\libSkiaSharp.dll')
+        { & $copiedScript -Architecture x64 @options } | Should -Throw '*publish is incomplete*'
         $wheels.Count | Should -Be 0
-        Get-Content -LiteralPath (Join-Path $fixture 'artifacts\cli\win-x64\winapp.exe') |
-            Should -Be 'existing win-x64'
-        Split-Path $publishes[0].Output -Parent | Should -Not -Exist
     }
 
-    It 'refuses to package a native architecture mismatch' {
+    It 'cleans up staging and restores caller environment on build, engine, arch, or wheel failure' {
+        $packageTestState.EngineExit = 17
+        { & $copiedScript -BuildCli @options } | Should -Throw '*DevTools engine build failed*'
+        $wheels.Count | Should -Be 0
+        $packageTestState.EngineExit = 0
+
+        $publishes.Clear(); $wheels.Clear()
         $packageTestState.NativeProbeExit = 19
-
         { & $copiedScript -BuildCli @options } | Should -Throw '*wrong architecture*'
-
         $wheels.Count | Should -Be 0
         $publishes[0].Output | Should -Not -Exist
-    }
+        $packageTestState.NativeProbeExit = 0
 
-    It 'cleans its staging directory when wheel creation fails' {
+        $publishes.Clear(); $wheels.Clear()
         $packageTestState.WheelExit = 23
-
         { & $copiedScript -BuildCli @options } | Should -Throw '*Failed to build the x64 Python wheel*'
-
         $wheels[0].Stage | Should -Not -Exist
         $publishes[0].Output | Should -Not -Exist
-    }
+        $packageTestState.WheelExit = 0
 
-    It 'restores the caller environment after native publishing fails' {
+        $publishes.Clear(); $wheels.Clear()
         $packageTestState.FailedRuntime = 'win-x64'
         $originalPath = $env:PATH
         $originalPlatform = $env:Platform
         try {
             $env:Platform = 'x64'
-            { & $copiedScript -BuildCli @options } | Should -Throw '*Native CLI publish failed*'
-
+            { & $copiedScript -BuildCli @options } | Should -Throw '*Native CLI publish failed for x64*'
+            $wheels.Count | Should -Be 0
             $env:PATH | Should -BeExactly $originalPath
             $env:Platform | Should -BeExactly 'x64'
+            Get-Content -LiteralPath (Join-Path $fixture 'artifacts\cli\win-x64\winapp.exe') |
+                Should -Be 'existing win-x64'
+            Split-Path $publishes[0].Output -Parent | Should -Not -Exist
         } finally {
             $env:PATH = $originalPath
             $env:Platform = $originalPlatform

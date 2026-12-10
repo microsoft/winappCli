@@ -175,11 +175,14 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
         const bool supported = m == L"DevTools.negotiate" || m == L"DevTools.ping" ||
             m == L"VisualTree.enumerate" || m == L"VisualTree.find" || m == L"VisualTree.query" ||
             m == L"VisualTree.getPreviews" || m == L"VisualTree.getAppAuthored" ||
-            m == L"Property.get" || m == L"Property.setQuery" || m == L"Layout.get" ||
+            m == L"Property.get" || m == L"Property.setQuery" || m == L"Layout.get" || m == L"Property.references" ||
             m == L"Source.get" || m == L"Resource.resolve" || m == L"Binding.walk" ||
-            m == L"Binding.diagnose" || m == L"HotReload.setProperty" || m == L"HotReload.clearProperty" ||
+            m == L"Binding.diagnose" || m == L"Binding.restore" || m == L"HotReload.setProperty" || m == L"HotReload.clearProperty" ||
+            m == L"Resource.assign" || m == L"Resource.list" || m == L"Binding.install" || m == L"Binding.writeSource" ||
             m == L"Surface.list" || m == L"Surface.setActive" || m == L"Overlay.highlight" ||
-            m == L"Selection.select" || m == L"Internal.pick" || m == L"Selection.arm";
+            m == L"Selection.select" || m == L"Internal.pick" || m == L"Selection.arm" || m == L"Reactor.describe" ||
+            m == L"Reactor.element" || m == L"Reactor.component" || m == L"Reactor.setState" || m == L"Reactor.rerender" ||
+            m == L"Reactor.invokeHandler" || m == L"Resource.get" || m == L"Resource.set";
         if (!supported) return DevToolsRpcError(id, DevToolsErr::InvalidParams,
             L"This operation cannot be constrained to a window; no process-wide operation was performed.",
             L"window-scope-unsupported");
@@ -213,6 +216,9 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             DevToolsEvents_MarkNegotiated(conn));
         capabilities.pop_back();
         capabilities += L",\"guestComments\":" + DevToolsOverlay_GuestCommentsJson();
+        // Whether this is a Microsoft.UI.Reactor app and whether its components can be read, so a client asks
+        // for Reactor information only when there is some. Cached and UI-thread free.
+        capabilities += L",\"reactor\":" + TapReactorStatusJson(TapReactorStatusNow()) + L"}";
         if (const auto error = g_guestInitializationError.load()) {
             capabilities += L",\"guestInitializationError\":\"" + std::wstring(error) + L"\"";
         }
@@ -294,17 +300,27 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
         return HandleQuery(id, p, m == L"Property.setQuery");
     if (m == L"VisualTree.enumerate") {
         std::wstring root = p.GetString(L"rootHandle", L"");
+        unsigned long long rootWire = 0;
+        if (!root.empty() && !DevToolsParseWireHandle(root, false, &rootWire))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams,
+                               L"rootHandle must be a canonical non-zero decimal string", L"bad-args");
         const DevToolsJson* authoredParam = p.Find(L"authored");
         if (authoredParam && authoredParam->type != DevToolsJsonType::Bool) {
             return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"authored must be a boolean", L"bad-args");
         }
         const bool authored = authoredParam && authoredParam->b;
+        const DevToolsJson* annotateParam = p.Find(L"annotate");
+        if (annotateParam && annotateParam->type != DevToolsJsonType::Bool) {
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"annotate must be a boolean", L"bad-args");
+        }
+        const bool annotate = annotateParam && annotateParam->b;
         std::wstring line = L"visualtree.enumerate";
         // Positional bridge line: every earlier field has to be present once a later one is, so `authored`
         // with no explicit depth still lands in slot 3 rather than being read as the depth.
-        if (!root.empty() || p.HasKey(L"depth") || authored) line += L"|" + root;
-        if (p.HasKey(L"depth") || authored) line += L"|" + std::to_wstring(p.GetInt(L"depth", -1));
-        if (authored) line += L"|1";
+        if (!root.empty() || p.HasKey(L"depth") || authored || annotate) line += L"|" + root;
+        if (p.HasKey(L"depth") || authored || annotate) line += L"|" + std::to_wstring(p.GetInt(L"depth", -1));
+        if (authored || annotate) line += authored ? L"|1" : L"|0";
+        if (annotate) line += L"|1";
         return BridgeJson(id, line);
     }
     if (m == L"VisualTree.find") {
@@ -339,10 +355,22 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
         return BridgeJson(id, L"visualtree.previews|" + list);
     }
 
+    if (m == L"Property.get" || m == L"Layout.get" || m == L"Source.get" || m == L"Resource.resolve") {
+        // Validate the whole handle before it is joined into a '|'-delimited bridge line.
+        unsigned long long wire = 0;
+        if (!DevToolsParseWireHandle(p.GetString(L"handle"), false, &wire))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams,
+                               L"handle must be a canonical non-zero decimal string", L"bad-args");
+    }
     if (m == L"Property.get")      return BridgeJson(id, L"property.get|" + p.GetString(L"handle"));
     if (m == L"Layout.get")        return BridgeJson(id, L"layout.get|" + p.GetString(L"handle"));
+    if (m == L"Property.references") return BridgeJson(id, L"property.references|" + p.GetString(L"handle"));
     if (m == L"Source.get")        return BridgeJson(id, L"element.source|" + p.GetString(L"handle"));
     if (m == L"Resource.resolve")  return BridgeJson(id, L"resource.resolve|" + p.GetString(L"handle") + L"|" + p.GetString(L"prop"));
+    if (m == L"Resource.assign")     return RpcResourceAssign(conn, id, p);
+    if (m == L"Resource.list")       return RpcResourceList(id, p);
+    if (m == L"Binding.install")     return RpcBindingInstall(conn, id, p);
+    if (m == L"Binding.writeSource") return RpcBindingWriteSource(conn, id, p);
 
     if (m == L"Binding.walk") {
         const std::wstring handle = p.GetString(L"handle");
@@ -352,8 +380,30 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             return DevToolsRpcError(id, DevToolsErr::InvalidParams,
                                L"handle must be a canonical non-zero decimal string and prop is required",
                                L"bad-args");
-        std::wstring reply = CmdBindingWalk(wire, prop);
+        // `path` checks a proposed {Binding} path against the DataContext, as the inspector's path box does.
+        const DevToolsJson* proposed = p.Find(L"path");
+        if (proposed && (proposed->type != DevToolsJsonType::String || proposed->str.empty()))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"path must be a non-empty string.", L"bad-args");
+        if (proposed) {
+            if (const std::wstring why = DevToolsPathSyntax_Reason(proposed->str); !why.empty())
+                return DevToolsRpcResult(id, L"{\"path\":\"" + DevToolsJsonEscape(proposed->str) +
+                    L"\",\"expressionSource\":\"proposed\",\"state\":\"bad-path\",\"reason\":\"" + DevToolsJsonEscape(why) +
+                    L"\",\"segments\":[],\"resolves\":false,\"verdict\":\"" + DevToolsJsonEscape(why) + L"\"}");
+            // The same rule Binding.install refuses by: a walk would print values below the secret segment.
+            if (DevToolsPathNamesSecret(proposed->str))
+                return DevToolsRpcError(id, DevToolsErr::RefusedUnsafe,
+                    L"'" + proposed->str + L"' reads a secret; DevTools does not walk or bind a path through it.",
+                    L"refused-secret");
+        }
+        std::wstring reply = CmdBindingWalk(wire, prop, proposed ? proposed->str : std::wstring());
         if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);
+        if (proposed && reply.size() > 1 && reply.back() == L'}') {
+            bool resolves = false;
+            const std::wstring verdict = DevToolsPathWalk_Verdict(reply, DevToolsBindingRelay_AgentPresent(), &resolves);
+            reply.pop_back();
+            reply += std::wstring(L",\"resolves\":") + (resolves ? L"true" : L"false") +
+                     L",\"verdict\":\"" + DevToolsJsonEscape(verdict) + L"\"}";
+        }
         return DevToolsRpcResult(id, reply);
     }
 
@@ -368,9 +418,97 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
                                L"bad-args");
         const wchar_t* op = m == L"Binding.diagnose" ? L"diagnose"
                           : m == L"Binding.capture"  ? L"capture"
-                          : m == L"Binding.restore"  ? (p.GetBool(L"confirmOwnerRebind", false) ? L"restoreconfirmed" : L"restore")
+                          : m == L"Binding.restore"  ? (p.GetBool(L"confirmOwnerRebind", false) ? L"restoreoriginalconfirmed" : L"restoreoriginal")
                                                      : L"clear";
         std::wstring reply = CmdBindingOp(wire, op, prop);
+        if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);
+        return DevToolsRpcResult(id, reply);
+    }
+
+    if (m == L"Reactor.enable" || m == L"Reactor.disable") {
+        const bool enable = m == L"Reactor.enable";
+        bool renders = false;
+        if (const DevToolsJson* value = p.Find(L"renders")) {
+            if (value->type != DevToolsJsonType::Bool)
+                return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"renders must be a boolean", L"bad-args");
+            renders = value->b;
+        }
+        TapReactorSubscribe(conn, enable, renders);
+        return DevToolsRpcResult(id, enable ? L"{\"enabled\":true}" : L"{\"enabled\":false}");
+    }
+    if (m == L"Reactor.logs") {
+        if (const DevToolsJson* since = p.Find(L"since"); since && (since->type != DevToolsJsonType::Number || since->num < 0))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"since must be a non-negative integer", L"bad-args");
+        if (const DevToolsJson* level = p.Find(L"level"); level && (level->type != DevToolsJsonType::String ||
+            (level->str != L"error" && level->str != L"warning" && level->str != L"info")))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"level must be error, warning or info", L"bad-args");
+        return DevToolsRpcResult(id, CmdReactorLogs(p));
+    }
+    if (m == L"Reactor.describe") {
+        InstanceHandle subtree = 0;
+        if (const DevToolsJson* rootParam = p.Find(L"root")) {
+            unsigned long long rootWire = 0;
+            if (rootParam->type != DevToolsJsonType::String || !DevToolsParseWireHandle(rootParam->str, false, &rootWire))
+                return DevToolsRpcError(id, DevToolsErr::InvalidParams,
+                                   L"root must be a canonical non-zero decimal handle string", L"bad-args");
+            CensusSharedLock lock;
+            const wchar_t* error = nullptr;
+            if (!ResolveWire_nolock(rootWire, &subtree, &error))
+                return BridgeErrToRpc(id, std::wstring(L"ERR ") + (error ? error : L"stale-handle"));
+        }
+        std::wstring reply = CmdReactorDescribe(subtree);
+        if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);
+        return DevToolsRpcResult(id, reply);
+    }
+    if (m == L"Reactor.element") {
+        unsigned long long wire = 0;
+        if (!DevToolsParseWireHandle(p.GetString(L"handle"), false, &wire))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams,
+                               L"handle must be a canonical non-zero decimal string", L"bad-args");
+        std::wstring reply = CmdReactorElement(wire);
+        if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);
+        return DevToolsRpcResult(id, reply);
+    }
+    if (m == L"Reactor.component" || m == L"Reactor.rerender" || m == L"Reactor.setState" || m == L"Reactor.invokeHandler" ||
+        m == L"Resource.get" || m == L"Resource.set") {
+        unsigned long long wire = 0;
+        if (!DevToolsParseWireHandle(p.GetString(L"handle"), false, &wire))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams,
+                               L"handle must be a canonical non-zero decimal string", L"bad-args");
+        std::wstring reply;
+        if (m == L"Reactor.component") {
+            reply = CmdReactorComponent(wire);
+        } else if (m == L"Reactor.rerender") {
+            reply = CmdReactorAgent(wire, L"reactorrerender");
+        } else if (m == L"Reactor.setState") {
+            const DevToolsJson* hook = p.Find(L"hook");
+            const DevToolsJson* value = p.Find(L"value");
+            if (!hook || hook->type != DevToolsJsonType::Number || hook->num < 0 || hook->num > 100000 ||
+                hook->num != static_cast<double>(static_cast<long long>(hook->num)) ||
+                !value || value->type != DevToolsJsonType::String)
+                return DevToolsRpcError(id, DevToolsErr::InvalidParams,
+                                   L"hook must be a non-negative integer index and value a string", L"bad-args");
+            reply = CmdReactorSetState(wire, std::to_wstring(static_cast<long long>(hook->num)), value->str);
+        } else if (m == L"Reactor.invokeHandler") {
+            const std::wstring event = p.GetString(L"event");
+            if (event.empty())
+                return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"event is required, e.g. OnClick", L"bad-args");
+            reply = CmdReactorAgent(wire, L"reactorinvoke", event, p.GetString(L"value"));
+        } else {
+            const std::wstring key = p.GetString(L"key");
+            if (key.empty())
+                return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"key is required", L"bad-args");
+            if (m == L"Resource.get") {
+                reply = CmdReactorAgent(wire, L"resourceget", key, p.GetBool(L"fromElement", false) ? L"element" : L"", false);
+            } else {
+                const std::wstring scope = p.GetString(L"scope");
+                const DevToolsJson* value = p.Find(L"value");
+                if ((scope != L"element" && scope != L"app") || !value || value->type != DevToolsJsonType::String)
+                    return DevToolsRpcError(id, DevToolsErr::InvalidParams,
+                                       L"scope must be element or app and value a string", L"bad-args");
+                reply = CmdReactorAgent(wire, L"resourceset", key, scope + L"\n" + value->str, false);
+            }
+        }
         if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);
         return DevToolsRpcResult(id, reply);
     }
@@ -526,10 +664,22 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
                                L"handle must be a canonical non-zero decimal string", L"bad-args");
         if (handle.empty() && name.empty())
             return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"either handle or name is required", L"bad-args");
+        // The bridge line is '|'-delimited and only the trailing value may contain '|'.
+        if (HasBridgeDelimiter(name) || HasBridgeDelimiter(prop) || HasBridgeDelimiter(p.GetString(L"type")))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"name, prop and type cannot contain '|'", L"bad-args");
+        // `resource` assigns {ThemeResource value} or {StaticResource value}; `value` is then the bare key.
+        const std::wstring resource = p.GetString(L"resource");
+        if (p.HasKey(L"resource") && resource != L"theme" && resource != L"static")
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"resource must be theme or static", L"bad-args");
+        if (!resource.empty() && (value.empty() || HasBridgeDelimiter(value) ||
+                                  value.find_first_of(L" \t\r\n{},") != std::wstring::npos))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams,
+                               L"a resource key cannot be empty or contain spaces, braces, commas or '|'", L"bad-args");
         std::wstring target = handle.empty() ? name : (L"#" + handle);
-        std::wstring line = L"hotreload.setprop|" + target + L"|" +
-                            BridgeEscape(prop) + L"|" + BridgeEscape(p.GetString(L"type")) +
-                            L"|" + BridgeEscape(value);
+        std::wstring line = resource.empty()
+            ? L"hotreload.setprop|" + target + L"|" + BridgeEscape(prop) + L"|" + BridgeEscape(p.GetString(L"type")) +
+              L"|" + BridgeEscape(value)
+            : L"hotreload.setres|" + target + L"|" + BridgeEscape(prop) + L"|" + resource + L"|" + BridgeEscape(value);
         std::wstring reply = HandleCommand(line);
         if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);
         // Publish Property.changed with connection origin so a writer can ignore its own echo.
@@ -550,8 +700,10 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             ReleaseSRWLockShared(&g_censusLock);
         }
         std::wstring origin = conn ? (L"\"" + std::to_wstring(DevToolsEvents_ConnId(conn)) + L"\"") : std::wstring(L"null");
+        const std::wstring changedValue = resource.empty() ? value
+            : (resource == L"theme" ? L"{ThemeResource " : L"{StaticResource ") + value + L"}";
         std::wstring params = L"{\"handle\":\"" + std::to_wstring(wire) + L"\",\"name\":\"" + DevToolsJsonEscape(name) +
-                              L"\",\"prop\":\"" + DevToolsJsonEscape(prop) + L"\",\"value\":\"" + DevToolsJsonEscape(value) + L"\"}";
+                              L"\",\"prop\":\"" + DevToolsJsonEscape(prop) + L"\",\"value\":\"" + DevToolsJsonEscape(changedValue) + L"\"}";
         // Coalesce on the element's stable identity: the wire handle when we have one (so two clients editing
         // the same UNNAMED element still collapse to one keep-newest slot), else the name.
         std::wstring coalesceKey = wire ? std::to_wstring(wire) : name;
@@ -572,6 +724,8 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"either handle or name is required", L"bad-args");
         if (prop.empty())
             return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"prop is required", L"bad-args");
+        if (HasBridgeDelimiter(name) || HasBridgeDelimiter(prop))
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"name and prop cannot contain '|'", L"bad-args");
         std::wstring target = handle.empty() ? name : (L"#" + handle);
         std::wstring reply = HandleCommand(L"hotreload.clearprop|" + target + L"|" + BridgeEscape(prop));
         if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);
@@ -604,6 +758,36 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
 // timeout is failure. Inspector UI callers use the asynchronous path.
     constexpr DWORD kCliWaitMs = 60000;
     if (m == L"Comment.list") {
+        std::wstring store, storeError;
+        bool retry = false;
+        {
+            std::lock_guard<std::mutex> lock(g_commentsMutex);
+            store = g_commentsStore;
+            storeError = g_commentsStoreError;
+            const unsigned long long stamp = TapCommentStoreStamp(store);
+            retry = (!storeError.empty() || g_commentsStoreSeenBroken) && !store.empty() && stamp != g_commentsStoreErrorStamp;
+            if (retry) g_commentsStoreErrorStamp = stamp;
+        }
+        // The file changed since it was found unreadable: if it parses now (or is gone), the CLI (its only reader)
+        // pushes it again, so a fixed or deleted store clears the error.
+        if (retry && TapCommentStoreError(store).empty() && CliExeRegistered()) {
+            TapRunCli(L"devtools comments list --refresh-app --app " + std::to_wstring(GetCurrentProcessId()), kCliWaitMs);
+            std::lock_guard<std::mutex> lock(g_commentsMutex);
+            store = g_commentsStore;
+            storeError = g_commentsStoreError;
+        }
+        if (storeError.empty() && !store.empty()) {
+            storeError = TapCommentStoreError(store);
+            // Broken by hand while the app runs: remember it, so fixing or deleting the file reloads the comments.
+            std::lock_guard<std::mutex> lock(g_commentsMutex);
+            if (!storeError.empty() && !g_commentsStoreSeenBroken) {
+                g_commentsStoreSeenBroken = true;
+                g_commentsStoreErrorStamp = TapCommentStoreStamp(store);
+            }
+        }
+        if (!storeError.empty())
+            return DevToolsRpcError(id, DevToolsErr::InternalError, storeError, L"comment-store-corrupt",
+                                    L"\"store\":\"" + DevToolsJsonEscape(store) + L"\"");
         std::vector<DevToolsWindowComment> items;
         TapComments(&items);
         size_t placed = 0;
@@ -799,6 +983,8 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
         // One bounded pass; unresolved competing instances remain weak, never presumed absent.
         const auto classification = ClassifyAuthored(census);
         const wchar_t* reason = nullptr;
+        // A Reactor element's anchor is its call site, which a description of the element knows.
+        TapReactorRefreshFor(wire);
         TapAnchorOf(ih, &anchor, &unique, &reason);
         if (classification.err) { unique = false; reason = classification.err; }
         else if (classification.truncated && unique) { unique = false; reason = L"incomplete-source-census"; }
@@ -829,6 +1015,24 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             if (staged) return DevToolsRpcResult(id, L"{\"staged\":" + std::to_wstring(staged) + L"}");
             set = &joined;
         }
+        const std::wstring storePath = set->GetString(L"store");
+        // The CLI could not read the store: keep the last comments, but Comment.list reports the error instead.
+        if (const DevToolsJson* storeError = set->Find(L"storeError"); storeError && storeError->type == DevToolsJsonType::String) {
+            size_t total = 0;
+            bool changed = false;
+            {
+                std::lock_guard<std::mutex> lock(g_commentsMutex);
+                changed = g_commentsStoreError != storeError->str;
+                g_commentsStoreError = storeError->str;
+                if (!storePath.empty()) g_commentsStore = storePath;
+                g_commentsStoreErrorStamp = TapCommentStoreStamp(g_commentsStore);
+                total = g_comments.size();
+            }
+            if (changed)
+                DevToolsEvents_Broadcast(DevToolsDomain_Comment, DevToolsRpcEvent(L"Comment.changed",
+                    L"{\"total\":" + std::to_wstring(total) + L"}", L"null"), DevToolsCoalesce_None, L"");
+            return DevToolsRpcResult(id, L"{\"total\":" + std::to_wstring(total) + L",\"placed\":0,\"stale\":false}");
+        }
         auto items = std::make_shared<std::vector<DevToolsWindowComment>>();
         if (const DevToolsJson* arr = set->Find(L"comments")) {
             if (arr->type == DevToolsJsonType::Array) {
@@ -856,9 +1060,15 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
         auto placed = std::make_shared<size_t>(0);
         auto stale = std::make_shared<bool>(false);
         InstanceHandle root = RootVisual();
-        HRESULT hr = RunOnUiThread([items, placed, stale, root, generation, resolved]() -> HRESULT {
-            // Compared when applied, not when queued: a timed-out request can run after a newer one.
-            if (generation >= 0 && generation < g_commentsGeneration) {
+        HRESULT hr = RunOnUiThread([items, placed, stale, root, generation, resolved, storePath]() -> HRESULT {
+            // Compared when applied, not when queued: a timed-out request can run after a newer one. After a store
+            // error the next good read wins, since a repaired or deleted file can carry a lower generation.
+            bool recovering = false;
+            {
+                std::lock_guard<std::mutex> lock(g_commentsMutex);
+                recovering = !g_commentsStoreError.empty() || g_commentsStoreSeenBroken;
+            }
+            if (generation >= 0 && generation < g_commentsGeneration && !recovering) {
                 *stale = true;
                 return S_OK;
             }
@@ -870,13 +1080,24 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             HRESULT h = DevToolsOverlay_SetComments(g_diag, root, view.empty() ? nullptr : view.data(), view.size(),
                 placed.get(), generation >= 0);
             if (FAILED(h)) return h;
+            std::wstring changed;
             {
                 std::lock_guard<std::mutex> lock(g_commentsMutex);
+                changed = TapCommentChange(g_comments, g_commentsResolved, *items, resolved > 0 ? resolved : 0);
+                if (changed.empty() && !g_commentsStoreError.empty())
+                    changed = L"{\"total\":" + std::to_wstring(items->size()) + L"}";
+                g_commentsStoreError.clear();
+                g_commentsStoreSeenBroken = false;
+                if (!storePath.empty()) g_commentsStore = storePath;
                 g_comments = *items;
             }
             if (generation >= 0) g_commentsGeneration = generation;
+            g_commentsResolved = resolved > 0 ? resolved : 0;
             DevToolsWindow_SetResolvedCommentCount(resolved > 0 ? static_cast<size_t>(resolved) : 0);
             DevToolsWindow_RefreshComments();
+            if (!changed.empty())
+                DevToolsEvents_Broadcast(DevToolsDomain_Comment, DevToolsRpcEvent(L"Comment.changed", changed, L"null"),
+                                         DevToolsCoalesce_None, L"");
             return h;
         });
         if (FAILED(hr)) {
@@ -939,17 +1160,26 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
                            L"not-on-dispatcher", L"\"hresult\":\"" + HrStr(postHr) + L"\"");
     }
     if (m == L"VisualTree.enable" || m == L"Property.enable" ||
-        m == L"Selection.enable" || m == L"Overlay.enable") {
+        m == L"Selection.enable" || m == L"Overlay.enable" || m == L"Comment.enable" || m == L"Surface.enable") {
         std::wstring dom = m.substr(0, m.size() - 7);
         uint32_t bit = DevToolsEvents_DomainBit(dom);
         if (bit == 0) {
             return DevToolsRpcError(id, DevToolsErr::MethodNotFound, L"domain has no events: " + dom, L"no-events");
         }
+        // Surface changes are found by comparing with the last state, so the first subscriber records it first.
+        if (bit == DevToolsDomain_Surface && g_dispatcher) {
+            if (!DevToolsTreeWatch_Subscribe(&OnSurfaceTreeChanged)) Log(L"surface.changed: tree watch not armed");
+            if (SUCCEEDED(RunOnUiThread([conn]() {
+                    if (!DevToolsEvents_AnySubscribed(DevToolsDomain_Surface)) TapSurfaceCheck_ui(true);
+                    DevToolsEvents_SetDomain(conn, DevToolsDomain_Surface, true);
+                    return S_OK;
+                }))) return DevToolsRpcResult(id, L"{\"enabled\":true}");
+        }
         DevToolsEvents_SetDomain(conn, bit, true);
         return DevToolsRpcResult(id, L"{\"enabled\":true}");
     }
     if (m == L"VisualTree.disable" || m == L"Property.disable" ||
-        m == L"Selection.disable" || m == L"Overlay.disable") {
+        m == L"Selection.disable" || m == L"Overlay.disable" || m == L"Comment.disable" || m == L"Surface.disable") {
         std::wstring dom = m.substr(0, m.size() - 8);
         uint32_t bit = DevToolsEvents_DomainBit(dom);
         if (bit == 0) {

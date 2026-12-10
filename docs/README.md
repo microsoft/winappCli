@@ -78,6 +78,14 @@ For Electron projects, install via NPM:
 npm install @microsoft/winappcli --save-dev
 ```
 
+### Python (Preview)
+
+For Python projects, install the preview package from PyPI once published (or follow the [Python guide](guides/python.md) to install a local wheel):
+
+```powershell
+python -m pip install --upgrade microsoft-winappcli
+```
+
 ### GitHub Actions / Azure DevOps
 
 For CI/CD pipelines, use the [`setup-WinAppCli`](https://github.com/microsoft/setup-WinAppCli) action to automatically install the CLI on your runners/agents.
@@ -142,13 +150,14 @@ WinApp CLI works with WinUI and other app frameworks:
 | Rust | [Get started with Rust](guides/rust.md) |
 | Tauri | [Get started with Tauri](guides/tauri.md) |
 | Flutter | [Get started with Flutter](guides/flutter.md) |
+| Python (Preview) | [Get started with Python](guides/python.md) |
 
 Additional guides:
 - [Packaging an EXE/CLI](guides/packaging-cli.md): step-by-step guide for packaging an existing EXE/CLI as MSIX
 - [.NET file-based apps](guides/dotnet-file-based.md): run a single `.cs` file with package identity, no project file or manifest required
 - [Sparse packaging](guides/sparse.md): give an unpackaged app package identity with an identity-only (sparse) MSIX and external content
 - [Shell Completion](guides/shell-completion.md): enable tab completion for commands, options, and values in PowerShell, bash, zsh, and fish
-- [DevTools](guides/devtools.md): inspect a running WinUI 3 app, try live property changes, and leave comments for an agent ([advanced](guides/devtools-advanced.md))
+- [DevTools](guides/devtools.md): inspect a running WinUI 3 app, try live property changes, and leave comments for an agent ([advanced](guides/devtools-advanced.md), [Reactor apps](guides/devtools-reactor.md))
 - [Security guidance](security.md): what development certificates and Developer Mode change on your machine, how to handle `devcert.pfx`, and how to sign for production
 
 ## Commands overview
@@ -184,6 +193,7 @@ The [samples folder](https://github.com/microsoft/WinAppCli/tree/main/samples) o
 | [Rust app](https://github.com/microsoft/WinAppCli/tree/main/samples/rust-app) | Rust app that calls Windows APIs |
 | [Tauri app](https://github.com/microsoft/WinAppCli/tree/main/samples/tauri-app) | Tauri app with a Rust backend |
 | [Flutter app](https://github.com/microsoft/WinAppCli/tree/main/samples/flutter-app) | Flutter desktop app with package identity and the Windows App SDK |
+| [Python identity](https://github.com/microsoft/WinAppCli/tree/main/samples/python-identity) | Python console app with DynWinRT bindings and development package identity (Preview) |
 | [Sparse app](https://github.com/microsoft/WinAppCli/tree/main/samples/sparse-app) | WPF app with sparse packaging (identity-only MSIX) and an installer |
 
 ## Why package identity?

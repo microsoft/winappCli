@@ -95,7 +95,7 @@ public sealed class BindingDiagnosisTests
         using var result = JsonDocument.Parse(Walk(null, "", null, path, kind: kind));
         Assert.AreEqual("unavailable", result.RootElement.GetProperty("state").GetString());
         Assert.AreEqual(path, result.RootElement.GetProperty("path").GetString());
-        StringAssert.Contains(result.RootElement.GetProperty("reason").GetString()!, "syntax");
+        Assert.Contains("syntax", result.RootElement.GetProperty("reason").GetString()!);
     }
 
     [TestMethod]
@@ -119,7 +119,7 @@ public sealed class BindingDiagnosisTests
         Assert.AreEqual("evaluated", answer.GetProperty("state").GetString());
         Assert.AreEqual("NEW-NOT-NOTIFIED", answer.GetProperty("sourceValue").GetString());
         Assert.AreEqual("healthy", answer.GetProperty("targetValue").GetString());
-        StringAssert.Contains(answer.GetProperty("reason").GetString()!, "not checked");
+        Assert.Contains("not checked", answer.GetProperty("reason").GetString()!);
     }
 
     [TestMethod]
@@ -147,7 +147,7 @@ public sealed class BindingDiagnosisTests
         Assert.AreEqual("private", compiled.RootElement.GetProperty("sourceValue").GetString());
         using var runtime = JsonDocument.Parse(Walk(null, "", null, "cachedModels", new PrivateSource()));
         Assert.AreEqual("bad-segment", runtime.RootElement.GetProperty("state").GetString());
-        StringAssert.Contains(runtime.RootElement.GetProperty("reason").GetString()!, "no public property or field");
+        Assert.Contains("no public property or field", runtime.RootElement.GetProperty("reason").GetString()!);
     }
 
     private sealed class FormattingConverter : IValueConverter
@@ -187,13 +187,51 @@ public sealed class BindingDiagnosisTests
         public string Password { get; } = "hunter2";
     }
 
+    private sealed record Login(string User, string Password);
+
+    private sealed class AccountSource
+    {
+        public Login Account { get; } = new("ada", "hunter2");
+    }
+
+    [TestMethod]
+    public void AValueWhoseTypeHoldsAPasswordIsRedacted()
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate("Account", new AccountSource(), "Source", "{Binding}", "OneWay",
+            typeof(object), "Tag", () => new Login("ada", "hunter2")));
+        Assert.AreEqual("evaluated", result.RootElement.GetProperty("state").GetString());
+        Assert.IsFalse(result.RootElement.GetRawText().Contains("hunter2", StringComparison.Ordinal), result.RootElement.GetRawText());
+        Assert.AreEqual("<redacted>", result.RootElement.GetProperty("targetValue").GetString());
+        Assert.IsTrue(result.RootElement.GetProperty("redacted").GetBoolean());
+    }
+
+    private abstract record AuthState;
+
+    private sealed record SignedIn(string User, string Password) : AuthState;
+
+    private sealed record AppState(AuthState Auth, int Count);
+
+    private sealed class StateSource
+    {
+        public AppState State { get; } = new(new SignedIn("ada", "hunter2"), 1);
+    }
+
+    [TestMethod]
+    public void AValueThatPrintsAPasswordOfADerivedRecordIsRedacted()
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate("State", new StateSource(), "Source", "{Binding}", "OneWay",
+            typeof(object), "Tag", () => new AppState(new SignedIn("ada", "hunter2"), 1)));
+        Assert.IsFalse(result.RootElement.GetRawText().Contains("hunter2", StringComparison.Ordinal), result.RootElement.GetRawText());
+        Assert.IsTrue(result.RootElement.GetProperty("redacted").GetBoolean());
+    }
+
     [TestMethod]
     public void UnreadableTargetIsDisclosedWithoutChangingPathObservation()
     {
         using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate("Value", new Source(), "Source", "{Binding}", "OneWay",
             typeof(string), "Text", () => throw new InvalidOperationException("target unavailable")));
         Assert.AreEqual("evaluated", result.RootElement.GetProperty("state").GetString());
-        StringAssert.Contains(result.RootElement.GetProperty("targetUnavailable").GetString()!, "target unavailable");
+        Assert.Contains("target unavailable", result.RootElement.GetProperty("targetUnavailable").GetString()!);
         Assert.IsFalse(result.RootElement.TryGetProperty("targetValue", out _));
     }
 
@@ -218,5 +256,106 @@ public sealed class BindingDiagnosisTests
         using var result = JsonDocument.Parse(Walk(null, "", null, path, "whole-source"));
         Assert.AreEqual("evaluated", result.RootElement.GetProperty("state").GetString());
         Assert.AreEqual("whole-source", result.RootElement.GetProperty("sourceValue").GetString());
+    }
+
+    private enum Shade { Light, Dark }
+
+    [TestMethod]
+    public void WriteSourceUndoTextRoundTripsTheSourceValue()
+    {
+        Assert.AreEqual("Draft", BindingDiagnosis.SourceUndoText("Draft", typeof(string)));
+        Assert.AreEqual("", BindingDiagnosis.SourceUndoText("", typeof(string)));
+        Assert.AreEqual("0.1", BindingDiagnosis.SourceUndoText(0.1, typeof(double)));
+        Assert.AreEqual("42", BindingDiagnosis.SourceUndoText(42, typeof(int?)));
+        Assert.AreEqual("True", BindingDiagnosis.SourceUndoText(true, typeof(bool)));
+        Assert.AreEqual("Dark", BindingDiagnosis.SourceUndoText(Shade.Dark, typeof(Shade)));
+        Assert.IsNull(BindingDiagnosis.SourceUndoText(null, typeof(string)), "null has no text form to write back");
+        Assert.IsNull(BindingDiagnosis.SourceUndoText(new object(), typeof(object)), "an object cannot be written back as text");
+    }
+
+    [TestMethod]
+    public void SourceBeforeTextDecodesToTheExactSourceValue()
+    {
+        const string original = "first\r\nsecond\titem \"quoted\" \\ \u0001";
+        using var decoded = JsonDocument.Parse("\"" + BindingDiagnosis.JsonText(original) + "\"");
+        Assert.AreEqual(original, decoded.RootElement.GetString());
+    }
+
+    private sealed class SelectionSource
+    {
+        public Login? Selected { get; set; }
+    }
+
+    [TestMethod]
+    public void AMemberThatIsNullNowIsRedactedWhenItsDeclaredTypeHoldsAPassword()
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate("Selected", new SelectionSource(), "Source", "{Binding}", "OneWay",
+            typeof(string), "Text", () => ""));
+        Assert.IsTrue(result.RootElement.GetProperty("redacted").GetBoolean(), result.RootElement.GetRawText());
+    }
+
+    private sealed class CredentialSource
+    {
+        public Dictionary<string, string> Creds { get; } = new() { ["User"] = "ada", ["Password"] = "hunter2" };
+        public Dictionary<string, string> Labels { get; } = new() { ["Title"] = "Home" };
+        public List<KeyValuePair<string, string>> Pairs { get; } = [new("DbPassword", "hunter2")];
+        public List<object> Logins { get; } = [new Login("ada", "hunter2")];
+        public Dictionary<string, object> ById { get; } = new() { ["1"] = new Login("ada", "hunter2") };
+        public List<object> Names { get; } = ["ada", 7];
+    }
+
+    [TestMethod]
+    [DataRow("Creds")]
+    [DataRow("Creds.Values")]
+    [DataRow("Pairs")]
+    [DataRow("Logins")]
+    [DataRow("ById")]
+    public void ADictionaryKeyedPasswordIsRedacted_EvenThroughOneOfItsMembers(string path)
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate(path, new CredentialSource(), "Source", "{Binding}", "OneWay",
+            typeof(object), "ItemsSource", () => null));
+        Assert.IsTrue(result.RootElement.GetProperty("redacted").GetBoolean(), result.RootElement.GetRawText());
+        Assert.IsFalse(result.RootElement.GetRawText().Contains("hunter2", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow("Creds.Count", "2")]
+    [DataRow("Pairs.Count", "1")]
+    public void TheCountOfACollectionHoldingAPasswordIsShown(string path, string expected)
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate(path, new CredentialSource(), "Source", "{Binding}", "OneWay",
+            typeof(string), "Text", () => expected));
+        Assert.IsFalse(result.RootElement.TryGetProperty("redacted", out _), result.RootElement.GetRawText());
+        Assert.AreEqual(expected, result.RootElement.GetProperty("sourceValue").GetString());
+    }
+
+    [TestMethod]
+    [DataRow("Labels")]
+    [DataRow("Names")]
+    public void ADictionaryWithoutAPasswordKeyIsShown(string path)
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate(path, new CredentialSource(), "Source", "{Binding}", "OneWay",
+            typeof(object), "ItemsSource", () => null));
+        Assert.IsFalse(result.RootElement.TryGetProperty("redacted", out _), result.RootElement.GetRawText());
+    }
+
+    [TestMethod]
+    public void ASingleEntryKeyedPasswordIsRedacted()
+    {
+        using var result = JsonDocument.Parse(BindingDiagnosis.Evaluate("", new KeyValuePair<string, string>("DbPassword", "hunter2"),
+            "Source", "{Binding}", "OneWay", typeof(object), "DataContext", () => null));
+        Assert.IsTrue(result.RootElement.GetProperty("redacted").GetBoolean(), result.RootElement.GetRawText());
+    }
+
+    [TestMethod]
+    public void WriteSourceTextsAreBudgetedInUtf8Bytes()
+    {
+        // 6000 CJK characters are 18000 UTF-8 bytes: within a character count, over the relay's byte budget.
+        string wide = new('文', 6000);
+        string clipped = BindingDiagnosis.Clip(wide);
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(clipped) <= 4 * 1024 + 3, clipped.Length.ToString());
+        Assert.IsTrue(clipped.EndsWith("...", StringComparison.Ordinal));
+        Assert.IsNull(BindingDiagnosis.SourceBeforeJson(wide), "an old value too large for the reply is left out");
+        Assert.AreEqual("short", BindingDiagnosis.SourceBeforeJson("short"));
     }
 }

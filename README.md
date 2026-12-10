@@ -145,7 +145,7 @@ Additional guides:
 - [Sparse packaging](./docs/guides/sparse.md): give an unpackaged app package identity with an identity-only MSIX and external content
 - [Shell completion](./docs/guides/shell-completion.md): tab completion for commands, options, and values in PowerShell, bash, zsh, and fish
 - [.NET file-based apps](./docs/guides/dotnet-file-based.md): run a single `.cs` file with package identity, no project file or manifest required
-- [Python](./docs/guides/python.md): Windows API bindings, script identity and packaging; [unpackaged WinUI sample](./samples/python-winui)
+- [Python (Preview)](./docs/guides/python.md): generate Windows API bindings, run scripts with package identity, and package as MSIX
 - **Electron JS/TypeScript bindings** *(npm only)*: opt into auto-generated WinRT bindings via `winapp init --add-js-bindings`. See task-focused guides:
   - [File picker](/docs/guides/electron/js-file-picker.md) — open native Windows file/folder pickers from the renderer
   - [Toast notifications](/docs/guides/electron/js-notification.md) — show Windows toasts with actions
@@ -171,6 +171,12 @@ You can install the CLI for Electron projects via NPM:
 
 `npm install @microsoft/winappcli --save-dev`
 
+### Python (Preview)
+
+For Python projects (Windows CPython 3.11-3.14, x64 or ARM64), install from PyPI once published (or download **Python Wheels** from CI below):
+
+`python -m pip install --upgrade microsoft-winappcli`
+
 ### GitHub Actions / Azure DevOps
 
 For CI/CD pipelines on GitHub Actions or Azure DevOps, use the [`setup-WinAppCli`](https://github.com/microsoft/setup-WinAppCli?tab=readme-ov-file#setup-windows-app-developer-cli) action to automatically install the CLI on your runners/agents.
@@ -192,6 +198,7 @@ Download the latest CI build artifacts directly (no GitHub login required):
 | [**npm Package**](https://nightly.link/microsoft/WinAppCli/workflows/build-package/main/npm-package.zip) | `@microsoft/winappcli` .tgz package |
 | [**MSIX Packages**](https://nightly.link/microsoft/WinAppCli/workflows/build-package/main/msix-packages.zip) | MSIX installer bundle (self-signed) |
 | [**NuGet Packages**](https://nightly.link/microsoft/WinAppCli/workflows/build-package/main/nuget-packages.zip) | NuGet .nupkg packages |
+| [**Python Wheels**](https://nightly.link/microsoft/WinAppCli/workflows/build-package/main/python-package.zip) | `microsoft-winappcli` wheels (win-x64, win-arm64; Preview) |
 
 <details>
 <summary>Download links not working?</summary>
@@ -277,6 +284,7 @@ See also: [Security guidance](./docs/security.md) — what development certifica
 
 **Discovery** (agent-first — built for AI coding agents to ground generated code in real metadata and real samples, and usable by hand):
 
+- [`ask`](./docs/usage.md#ask) - Search WinUI samples and Microsoft Learn docs together, for example `winapp ask "how do I add a jump list?"` (questions are sent to Learn)
 - [`find-api`](./docs/usage.md#find-api) - Search and inspect the Windows/WinRT API surface (types, members, enums, namespaces) a project references
 - [`find-ui`](./docs/usage.md#find-ui) - Search WinUI controls & samples (WinUI 3 Gallery + Windows Community Toolkit, including its helpers, converters, and behaviors; Reactor is opt-in via `--source reactor`) for a working code example
 
@@ -312,6 +320,7 @@ This repository includes samples demonstrating how to use the CLI with various f
 | [Rust App](/samples/rust-app/README.md) | Rust application using Windows APIs |
 | [Tauri App](/samples/tauri-app/README.md) | Tauri cross-platform app with Rust backend |
 | [Flutter App](/samples/flutter-app/README.md) | Flutter desktop app with package identity and Windows App SDK |
+| [Python Identity](/samples/python-identity/README.md) | Python console app with DynWinRT bindings and development package identity (Preview) |
 | [Sparse App](/samples/sparse-app/README.md) | WPF app with production sparse packaging (identity-only MSIX) and an Inno Setup installer |
 
 ## 🧩 VS Code Extension
@@ -357,9 +366,7 @@ Need help or have questions about the Windows App Development CLI? Visit our **[
 
 ## Contributing
 
-This project welcomes contributions and suggestions.  Most contributions require you to agree to a Contributor License Agreement (CLA) declaring that you have the right to, and actually do, grant us the rights to use your contribution. For details, visit [Contributor License Agreements](https://cla.opensource.microsoft.com).
-
-When you submit a pull request, a CLA bot will automatically determine whether you need to provide a CLA and decorate the PR appropriately (e.g., status check, comment). Simply follow the instructions provided by the bot. You will only need to do this once across all repos using our CLA.
+This project welcomes contributions and suggestions. All contributors must sign a Contributor License Agreement (CLA). See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to file issues, open pull requests, sign the CLA, and the timelines for responding to review feedback.
 
 This project has adopted the [Microsoft Open Source Code of Conduct](https://opensource.microsoft.com/codeofconduct/).
 For more information see the [Code of Conduct FAQ](https://opensource.microsoft.com/codeofconduct/faq/) or contact [opencode@microsoft.com](mailto:opencode@microsoft.com) with any additional questions or comments.
@@ -384,7 +391,8 @@ Before pushing a PR, you can ask Copilot CLI (or any agent that reads skill
 files) to "review my PR" — the [`pr-review`](./.github/skills/pr-review/SKILL.md)
 skill fans out parallel sub-agents covering security, correctness and tests,
 CLI UX, alternative solutions, necessity and simplicity, shipping surfaces
-(docs/samples/packaging), and a different-model cross-check. It then builds and
+(docs/samples/packaging), with independent passes by Claude Opus, GPT, and
+Gemini Neon that then confirm or dispute each other's findings. It then builds and
 runs the CLI to validate the critical findings, and prints a short list to
 stdout.
 

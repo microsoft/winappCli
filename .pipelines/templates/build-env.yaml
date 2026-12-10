@@ -14,6 +14,16 @@ parameters:
   dotnetSixForEsrp: false
 
 steps:
+  # Component Detection's RustSbomDetector otherwise shells out to `cargo metadata`, which reaches
+  # index.crates.io to refresh the registry index. CFSClean network isolation blocks that public
+  # feed, so every job that checks out the repo (it contains two Rust samples) would report a
+  # blocked connection. DisableRustCliScan makes the detector read the committed Cargo.lock files
+  # instead, so component coverage is unchanged. It is set here so every job inherits it; it must be
+  # a job-scoped variable because a per-step env would not reach the injected Component Detection
+  # task. See https://github.com/microsoft/component-detection/blob/main/docs/detectors/rust.md
+  - pwsh: Write-Host "##vso[task.setvariable variable=DisableRustCliScan]true"
+    displayName: Skip Rust CLI scan in Component Detection
+
   - task: UseDotNet@2
     displayName: Setup .NET 10
     inputs:
@@ -36,6 +46,8 @@ steps:
     inputs:
       versionSpec: '3.12'
       architecture: x64
+    env:
+      PIP_INDEX_URL: https://packagefeedproxy.microsoft.io/pypi/simple/
 
   - pwsh: |
       Write-Host "##vso[task.setvariable variable=PIP_INDEX_URL]https://packagefeedproxy.microsoft.io/pypi/simple/"

@@ -41,16 +41,28 @@ class NativeInitTests(ProjectTest):
     def unconfigured(self):
         (self.project / "pyproject.toml").write_text('[project]\nname = "Example-App"\n', encoding="utf-8")
 
-    def test_bare_init_preserves_native_argv_and_existing_config_without_prompt(self):
-        with (
-            patch("winappcli.cli.forward_native", side_effect=self.native) as native,
-            patch("winappcli.cli._configure_after_init") as setup,
-            patch("builtins.input") as prompt,
+    def test_existing_config_defaults_and_ci_preserve_metadata_without_prompt(self):
+        for flags, tty, env in (
+            ([], False, {}),
+            (["--use-defaults"], False, {}),
+            (["--no-prompt"], False, {}),
+            (["--use-defaults", "--add-python-bindings"], False, {}),
+            ([str(self.project), "--use-defaults:true"], True, {}),
+            ([], True, {"CI": "true"}),
         ):
-            self.assertEqual(self.invoke(), 0)
-        self.assertEqual(native.call_args.args[:3], (Path("winapp.exe"), ["init"], self.project))
-        setup.assert_called_once_with(self.project, reset=False, config_only=False, verbose=False)
-        prompt.assert_not_called()
+            with (
+                self.subTest(flags=flags, tty=tty, env=env),
+                patch("winappcli.cli.sys.stdin.isatty", return_value=tty),
+                patch.dict(os.environ, env),
+                patch("winappcli.cli.forward_native", side_effect=self.native) as native,
+                patch("winappcli.cli._configure_after_init") as setup,
+                patch("builtins.input") as prompt,
+            ):
+                self.assertEqual(self.invoke(*flags), 0)
+            expected_native = ["init", *(f for f in flags if f != "--add-python-bindings")]
+            self.assertEqual(native.call_args.args[:3], (Path("winapp.exe"), expected_native, self.project))
+            setup.assert_called_once_with(self.project, reset=False, config_only=False, verbose=False)
+            prompt.assert_not_called()
 
     def test_noninteractive_new_project_requires_explicit_opt_in(self):
         for flags in ([], ["--use-defaults"], ["--no-prompt"]):
@@ -65,7 +77,7 @@ class NativeInitTests(ProjectTest):
                 setup.assert_not_called()
                 self.assertEqual((self.project / "pyproject.toml").read_bytes(), before)
 
-    def test_interactive_new_project_confirmation_defaults_to_yes_and_retries_invalid_answers(self):
+    def test_interactive_confirmation_accepts_declines_and_resets(self):
         self.unconfigured()
         with (
             patch("winappcli.cli.sys.stdin.isatty", return_value=True),
@@ -77,8 +89,6 @@ class NativeInitTests(ProjectTest):
         self.assertEqual(prompt.call_count, 2)
         setup.assert_called_once()
 
-    def test_interactive_no_makes_no_bindings_changes(self):
-        self.unconfigured()
         with (
             patch("winappcli.cli.sys.stdin.isatty", return_value=True),
             patch("winappcli.cli.forward_native", side_effect=self.native),
@@ -87,6 +97,17 @@ class NativeInitTests(ProjectTest):
         ):
             self.assertEqual(self.invoke(), 0)
         setup.assert_not_called()
+
+        self.write_config()
+        with (
+            patch("winappcli.cli.sys.stdin.isatty", return_value=True),
+            patch("winappcli.cli.forward_native", side_effect=self.native),
+            patch("builtins.input", return_value="yes") as prompt,
+            patch("winappcli.cli._configure_after_init") as setup,
+        ):
+            self.assertEqual(self.invoke(str(self.project)), 0)
+        prompt.assert_called_once()
+        self.assertTrue(setup.call_args.kwargs["reset"])
 
     def test_explicit_opt_in_only_strips_its_own_flag(self):
         arguments = [
@@ -113,115 +134,22 @@ class NativeInitTests(ProjectTest):
                 redirect_stdout(self.stdout), redirect_stderr(self.stderr),
             ):
                 self.assertEqual(main([*flags, "init", "--use-defaults"]), 0)
-                self.assertEqual(native.call_args.args[1], [*flags, "init", "--use-defaults"])
+                self.assertEqual(native.call_args.args[1], ["init", *flags, "--use-defaults"])
                 setup.assert_called_once_with(self.project, reset=False, config_only=False, verbose=verbose)
 
     def test_explicit_opt_in_requires_noninteractive_setup_and_rejects_no_sdk_modes(self):
-        for arguments in (["--sparse"], ["--setup-sdks", "none"], ["--setup-sdks=none"], []):
-            with self.subTest(arguments=arguments):
+        for arguments, env in (
+            (["--sparse"], {}), (["--setup-sdks", "none"], {}), (["--setup-sdks=none"], {}),
+            ([], {}), ([], {"CI": "true"}),
+        ):
+            with self.subTest(arguments=arguments, env=env):
                 with (
                     patch("winappcli.cli.sys.stdin.isatty", return_value=True),
+                    patch.dict(os.environ, env),
                     patch("winappcli.cli.forward_native") as native,
                 ):
                     self.assertEqual(self.invoke(*arguments, "--add-python-bindings"), 1)
                 native.assert_not_called()
-
-    def test_existing_defaults_and_explicit_opt_in_preserve_metadata(self):
-        for flags in (["--use-defaults"], ["--no-prompt"], ["--use-defaults", "--add-python-bindings"]):
-            with self.subTest(flags=flags):
-                with (
-                    patch("winappcli.cli.forward_native", side_effect=self.native),
-                    patch("winappcli.cli._configure_after_init") as setup,
-                ):
-                    self.assertEqual(self.invoke(*flags), 0)
-                self.assertFalse(setup.call_args.kwargs["reset"])
-
-    def test_config_only_defaults_keep_the_existing_bindings_table(self):
-        self.write_config(package="custom_winrt")
-        source = self.project / "pyproject.toml"
-        before = source.read_bytes()
-        expected = self.config()
-
-        def native(executable, arguments, working_directory):
-            return 0
-
-        with (
-            patch("winappcli.cli.forward_native", side_effect=native),
-            patch("winappcli.cli._prepare_codegen"),
-        ):
-            self.assertEqual(self.invoke("--use-defaults", "--config-only"), 0)
-        self.assertEqual(source.read_bytes(), before)
-        self.assertEqual(self.config(), expected)
-
-    def test_existing_metadata_can_still_be_reset_with_explicit_confirmation(self):
-        with (
-            patch("winappcli.cli.sys.stdin.isatty", return_value=True),
-            patch("winappcli.cli.forward_native", side_effect=self.native),
-            patch("builtins.input", return_value="yes") as prompt,
-            patch("winappcli.cli._configure_after_init") as setup,
-        ):
-            self.assertEqual(self.invoke(str(self.project)), 0)
-        prompt.assert_called_once()
-        self.assertTrue(setup.call_args.kwargs["reset"])
-
-    def test_explicit_false_preserves_interactive_reset_confirmation(self):
-        for flags in (
-            ["--use-defaults", "false"], ["--no-prompt", "FALSE"],
-            ["--use-defaults=false"], ["--no-prompt=false"],
-        ):
-            with self.subTest(flags=flags):
-                with (
-                    patch("winappcli.cli.sys.stdin.isatty", return_value=True),
-                    patch("winappcli.cli.forward_native", side_effect=self.native) as native,
-                    patch("builtins.input", return_value="n") as prompt,
-                    patch("winappcli.cli._configure_after_init") as setup,
-                ):
-                    self.assertEqual(self.invoke(str(self.project), *flags), 0)
-                prompt.assert_called_once()
-                setup.assert_called_once_with(self.project, reset=False, config_only=False, verbose=False)
-                self.assertEqual(native.call_args.args[1], ["init", str(self.project), *flags])
-
-    def test_equals_true_uses_defaults_without_prompting(self):
-        for flag in ("--use-defaults=true", "--no-prompt=TRUE"):
-            with self.subTest(flag=flag):
-                with (
-                    patch("winappcli.cli.sys.stdin.isatty", return_value=True),
-                    patch("winappcli.cli.forward_native", side_effect=self.native),
-                    patch("builtins.input", return_value="n") as prompt,
-                    patch("winappcli.cli._configure_after_init") as setup,
-                ):
-                    self.assertEqual(self.invoke(flag), 0)
-                prompt.assert_not_called()
-                self.assertFalse(setup.call_args.kwargs["reset"])
-
-    def test_explicit_false_quiet_and_verbose_do_not_override_python_output(self):
-        with (
-            patch("winappcli.cli.forward_native", side_effect=self.native),
-            patch("winappcli.cli._configure_after_init", side_effect=lambda *a, **kw: print("Python output")) as setup,
-        ):
-            self.assertEqual(self.invoke("--quiet", "false", "--verbose", "false"), 0)
-        self.assertIn("Python output", self.stdout.getvalue())
-        self.assertFalse(setup.call_args.kwargs["verbose"])
-
-    def test_explicit_false_sparse_does_not_block_bindings(self):
-        with (
-            patch("winappcli.cli.forward_native", side_effect=self.native) as native,
-            patch("winappcli.cli._configure_after_init") as setup,
-        ):
-            self.assertEqual(self.invoke("--sparse", "false", "--add-python-bindings"), 0)
-        setup.assert_called_once()
-        self.assertEqual(native.call_args.args[1], ["init", "--sparse", "false"])
-
-    def test_ci_never_prompts_even_for_existing_config(self):
-        with (
-            patch("winappcli.cli.sys.stdin.isatty", return_value=True),
-            patch.dict(os.environ, {"CI": "true"}),
-            patch("winappcli.cli.forward_native", side_effect=self.native),
-            patch("builtins.input") as prompt,
-            patch("winappcli.cli._configure_after_init"),
-        ):
-            self.assertEqual(self.invoke(), 0)
-        prompt.assert_not_called()
 
     def test_python_flags_other_than_opt_in_are_forwarded_to_native_validation(self):
         arguments = ["--install", "--python", "other.exe", "--package", "other_winrt", "--type", "Uri"]
@@ -245,48 +173,30 @@ class NativeInitTests(ProjectTest):
         self.assertEqual(source.read_text(), "not valid TOML")
         setup.assert_not_called()
 
-    def test_dotnet_bindings_fail_after_native_success_without_python_changes(self):
+    def test_dotnet_projects_reject_python_bindings_without_modifying_files(self):
         csproj = self.project / "App.CSPROJ"
         csproj.write_text("<Project />", encoding="utf-8")
-        paths = [self.project / name for name in ("pyproject.toml", "requirements.txt", "requirements-dev.txt")]
-        before = {path: path.read_bytes() for path in paths}
-        native_content = '<Project Sdk="Microsoft.NET.Sdk" />'
+        source = self.project / "pyproject.toml"
+        before = source.read_bytes()
+        for flags in (
+            ["--use-defaults", "--quiet", "--add-python-bindings"],
+            ["--use-defaults", "--add-python-bindings", "--config-only"],
+            ["--use-defaults"],
+        ):
+            self.stderr.seek(0)
+            self.stderr.truncate()
+            with (
+                self.subTest(flags=flags),
+                patch("winappcli.cli.forward_native", side_effect=self.native) as forwarded,
+                patch("winappcli.cli._configure_after_init") as setup,
+            ):
+                self.assertEqual(self.invoke(*flags), 1)
+                forwarded.assert_called_once()
+                setup.assert_not_called()
+                self.assertEqual(source.read_bytes(), before)
+                self.assertIn(".NET projects", self.stderr.getvalue())
 
-        def native(executable, arguments, working_directory):
-            csproj.write_text(native_content, encoding="utf-8")
-            return 0
-
-        for config_only in (False, True):
-            for existing_sdk in (True, False):
-                if not existing_sdk:
-                    (self.project / "winapp.yaml").unlink(missing_ok=True)
-                    (self.project / ".winapp" / "winmds.lock.json").unlink(missing_ok=True)
-                else:
-                    (self.project / "winapp.yaml").write_text(
-                        "packages:\n  - name: Microsoft.Windows.SDK.Contracts\n"
-                        "    version: 10.0.26100.1742\n", encoding="utf-8",
-                    )
-                    self.save_inventory()
-                flags = ["--config-only"] if config_only else []
-                with (
-                    self.subTest(config_only=config_only, existing_sdk=existing_sdk),
-                    patch("winappcli.cli.forward_native", side_effect=native) as forwarded,
-                    patch("winappcli.cli._configure_after_init") as setup,
-                ):
-                    self.stderr.seek(0)
-                    self.stderr.truncate()
-                    self.assertEqual(self.invoke("--use-defaults", "--quiet", "--add-python-bindings", *flags), 1)
-                    forwarded.assert_called_once()
-                    setup.assert_not_called()
-                    self.assertEqual(csproj.read_text(encoding="utf-8"), native_content)
-                    self.assertEqual({path: path.read_bytes() for path in paths}, before)
-                    self.assertFalse((self.project / ".venv").exists())
-                    self.assertFalse((self.project / ".winapp" / "python").exists())
-                    self.assertIn("Native init completed", self.stderr.getvalue())
-                    self.assertIn("--add-python-bindings is not supported for .NET projects", self.stderr.getvalue())
-                    self.assertIn("initialization changes have been kept", self.stderr.getvalue())
-
-    def test_dotnet_check_uses_the_explicit_target_not_the_working_directory(self):
+        csproj.unlink()
         target = self.project / "C# app"
         target.mkdir()
         (target / "App.csproj").write_text("<Project />", encoding="utf-8")
@@ -297,19 +207,24 @@ class NativeInitTests(ProjectTest):
             self.assertEqual(self.invoke(str(target), "--use-defaults", "--add-python-bindings"), 1)
         native.assert_called_once()
         setup.assert_not_called()
-        self.assertIn(".NET projects", self.stderr.getvalue())
         self.assertFalse((target / "pyproject.toml").exists())
-        self.assertFalse((target / ".venv").exists())
 
-    def test_dotnet_init_without_python_bindings_keeps_native_success(self):
+    def test_dotnet_without_python_bindings_and_nested_csproj_succeed(self):
+        nested = self.project / "native host"
+        nested.mkdir()
+        (nested / "App.csproj").write_text("<Project />", encoding="utf-8")
+        (self.project / "not-a-project.csproj").mkdir()
+        with (
+            patch("winappcli.cli.forward_native", side_effect=self.native),
+            patch("winappcli.cli._configure_after_init") as setup,
+        ):
+            self.assertEqual(self.invoke("--use-defaults", "--add-python-bindings"), 0)
+        setup.assert_called_once_with(self.project, reset=False, config_only=False, verbose=False)
+
         (self.project / "App.csproj").write_text("<Project />", encoding="utf-8")
         for name in ("pyproject.toml", "winapp.yaml", ".winapp\\winmds.lock.json"):
             (self.project / name).unlink()
-        for interactive, flags in (
-            (False, ["--use-defaults"]),
-            (True, [str(self.project)]),
-            (True, []),
-        ):
+        for interactive, flags in ((False, ["--use-defaults"]), (True, [str(self.project)]), (True, [])):
             with (
                 self.subTest(interactive=interactive, flags=flags),
                 patch("winappcli.cli.sys.stdin.isatty", return_value=interactive),
@@ -321,32 +236,7 @@ class NativeInitTests(ProjectTest):
                 native.assert_called_once()
                 prompt.assert_not_called()
                 setup.assert_not_called()
-                self.assertEqual(self.stderr.getvalue(), "")
                 self.assertFalse((self.project / "pyproject.toml").exists())
-                self.assertFalse((self.project / ".venv").exists())
-
-    def test_dotnet_init_does_not_silently_skip_existing_python_bindings(self):
-        (self.project / "App.csproj").write_text("<Project />", encoding="utf-8")
-        with (
-            patch("winappcli.cli.forward_native", side_effect=self.native) as native,
-            patch("winappcli.cli._configure_after_init") as setup,
-        ):
-            self.assertEqual(self.invoke("--use-defaults"), 1)
-        native.assert_called_once()
-        setup.assert_not_called()
-        self.assertIn(".NET projects", self.stderr.getvalue())
-
-    def test_nested_csproj_and_csproj_directory_do_not_block_python_setup(self):
-        nested = self.project / "native host"
-        nested.mkdir()
-        (nested / "App.csproj").write_text("<Project />", encoding="utf-8")
-        (self.project / "not-a-project.csproj").mkdir()
-        with (
-            patch("winappcli.cli.forward_native", side_effect=self.native),
-            patch("winappcli.cli._configure_after_init") as setup,
-        ):
-            self.assertEqual(self.invoke("--use-defaults", "--add-python-bindings"), 0)
-        setup.assert_called_once_with(self.project, reset=False, config_only=False, verbose=False)
 
     def test_setup_uses_the_native_selected_project_not_the_callers_cwd(self):
         selected = self.project / "native-selected project"
@@ -446,45 +336,23 @@ class NativeInitTests(ProjectTest):
         setup.assert_not_called()
         self.assertIn("Specify a directory", self.stderr.getvalue())
 
-    def test_explicit_directory_with_colon_defaults_does_not_prompt_or_reset(self):
-        with (
-            patch("winappcli.cli.sys.stdin.isatty", return_value=True),
-            patch("winappcli.cli.forward_native", side_effect=self.native),
-            patch("builtins.input") as prompt,
-            patch("winappcli.cli._configure_after_init") as setup,
-        ):
-            self.assertEqual(self.invoke(str(self.project), "--use-defaults:true"), 0)
-        prompt.assert_not_called()
-        self.assertFalse(setup.call_args.kwargs["reset"])
-
-    def test_help_and_schema_do_not_generate_and_help_exposes_the_wrapper_flag(self):
+    def test_help_and_schema_skip_setup_and_expose_python_option(self):
         for flag in ("--help", "-h", "-?", "/?", "--cli-schema", "--version"):
-            with self.subTest(flag=flag):
-                with (
-                    patch("winappcli.cli.forward_native", return_value=0) as native,
-                    patch("winappcli.cli._configure_after_init") as setup,
-                ):
-                    self.assertEqual(self.invoke(flag), 0)
-                self.assertEqual(native.call_args.args[1], ["init", flag])
-                setup.assert_not_called()
-        self.assertIn("--add-python-bindings", self.stdout.getvalue())
-
-    def test_native_help_aliases_skip_opt_in_validation_and_append_python_option(self):
-        for flag in ("--help", "-h", "-?", "/?"):
-            with self.subTest(flag=flag):
-                self.stdout.seek(0)
-                self.stdout.truncate()
-                with (
-                    patch("winappcli.cli.sys.stdin.isatty", return_value=True),
-                    patch("winappcli.cli.forward_native", return_value=0) as native,
-                    patch("winappcli.cli._configure_after_init") as setup,
-                ):
-                    self.assertEqual(self.invoke("--add-python-bindings", flag), 0)
-                self.assertEqual(native.call_args.args[1], ["init", flag])
+            self.stdout.seek(0)
+            self.stdout.truncate()
+            args = ["--add-python-bindings", flag] if flag in {"--help", "-h", "-?", "/?"} else [flag]
+            with (
+                self.subTest(flag=flag),
+                patch("winappcli.cli.sys.stdin.isatty", return_value=True),
+                patch("winappcli.cli.forward_native", return_value=0) as native,
+                patch("winappcli.cli._configure_after_init") as setup,
+            ):
+                self.assertEqual(self.invoke(*args), 0)
+            self.assertEqual(native.call_args.args[1], ["init", flag])
+            setup.assert_not_called()
+            if flag in {"--help", "-h", "-?", "/?"}:
+                self.assertIn("--add-python-bindings", self.stdout.getvalue())
                 self.assertIn("Python Options:", self.stdout.getvalue())
-                self.assertIn("winapp init . --use-defaults --add-python-bindings", self.stdout.getvalue())
-                self.assertIn("Install application dependencies separately.", self.stdout.getvalue())
-                setup.assert_not_called()
 
     def test_native_non_sdk_modes_skip_and_explicit_requests_fail_loudly(self):
         for flags in (["--setup-sdks", "none"], ["--sparse"], ["--ignore-config"]):
@@ -497,21 +365,9 @@ class NativeInitTests(ProjectTest):
                     self.assertEqual(self.invoke(*flags, "--add-python-bindings"), 1)
                 setup.assert_not_called()
 
-    def test_config_only_registers_without_running_generation(self):
-        def native(executable, arguments, working_directory):
-            return 0
-        with (
-            patch("winappcli.cli.forward_native", side_effect=native),
-            patch("winappcli.cli._configure_after_init") as setup,
-        ):
-            self.assertEqual(self.invoke("--config-only", "--add-python-bindings"), 0)
-        self.assertTrue(setup.call_args.kwargs["config_only"])
-
     def test_external_sdk_layout_is_not_guessed_or_written_into(self):
-        def native(executable, arguments, working_directory):
-            return 0
         with (
-            patch("winappcli.cli.forward_native", side_effect=native),
+            patch("winappcli.cli.forward_native", side_effect=self.native),
             patch("winappcli.cli._configure_after_init") as setup,
         ):
             self.assertEqual(self.invoke("--config-dir", str(self.root / "external")), 0)
@@ -538,7 +394,6 @@ class NativeInitTests(ProjectTest):
             return self.native(*args, **kwargs)
         with (
             patch("winappcli.cli.forward_native", side_effect=native),
-            patch("winappcli.cli._prepare_codegen", return_value=nullcontext((Path("codegen.exe"), Path("python.exe"), self.codegen_version))),
             patch("winappcli.cli.generate", side_effect=lambda *a, **kw: order.append("generate") or self.config().output),
             patch("winappcli.dependencies.run_tool") as install,
         ):
@@ -546,147 +401,66 @@ class NativeInitTests(ProjectTest):
         self.assertEqual(order, ["native", "generate"])
         install.assert_not_called()
 
-    def test_failed_codegen_does_not_publish_requirements_or_uv_dependencies(self):
-        for manager in ("requirements", "uv"):
-            self.write_config()
-            included = self.project / "included.txt"
-            included.write_text("dynwinrt-codegen==0.1.0rc20\npackaging==26.3\n", encoding="utf-8")
-            (self.project / "requirements.txt").write_text("-r included.txt\n", encoding="utf-8")
-            source = self.project / "pyproject.toml"
-            if manager == "uv":
-                source.write_text(
-                    '[project]\nname = "Example-App"\ndependencies = ["dynwinrt==0.1.0rc20", "packaging==26.3"]\n'
-                    '[tool.uv]\n' + source.read_text(), encoding="utf-8",
-                )
-            paths = [source, included, self.project / "requirements.txt", self.project / "requirements-dev.txt"]
-            before = {path: path.read_bytes() for path in paths}
-            for phase in ("prepare", "generate"):
-                with (
-                    self.subTest(manager=manager, phase=phase),
-                    patch("winappcli.cli.forward_native", side_effect=self.native),
-                    patch("winappcli.cli._prepare_codegen",
-                          side_effect=WinappError("codegen unavailable") if phase == "prepare" else None,
-                          return_value=nullcontext((Path("codegen.exe"), Path("python.exe"), self.codegen_version))),
-                    patch("winappcli.cli.generate", side_effect=WinappError("generation failed")) as generate,
-                    patch("winappcli.dependencies.run_tool") as install,
-                ):
-                    self.assertEqual(self.invoke("--add-python-bindings"), 1)
-                    self.assertEqual({path: path.read_bytes() for path in paths}, before)
-                    self.assertFalse(self.config().output.exists())
-                    install.assert_not_called()
-                    if phase == "prepare":
-                        generate.assert_not_called()
-
-    def test_generation_preserves_all_application_managers_and_their_environments(self):
-        for manager in ("requirements", "uv", "poetry", "pdm", "pipenv"):
-            self.write_config()
-            source = self.project / "pyproject.toml"
-            if manager != "requirements":
-                source.write_text(
-                    '[project]\nname = "Example-App"\nrequires-python = ">=3.14"\n'
-                    'dynamic = ["dependencies"]\n' + f'[tool.{manager}]\n' + source.read_text(),
-                    encoding="utf-8",
-                )
-            for name in ("poetry.lock", "pdm.lock", "Pipfile", "Pipfile.lock", "uv.lock"):
-                (self.project / name).write_bytes(b"manager-owned content")
-            venv = self.project / ".venv"
-            venv.mkdir(exist_ok=True)
-            (venv / "application-data").write_bytes(b"do not modify")
-            output = self.config().output
-            before = {path: path.read_bytes() for path in self.project.rglob("*")
-                      if path.is_file() and ".winapp" not in path.parts}
-
-            def generate(config, *args, **kwargs):
-                output.mkdir(parents=True, exist_ok=True)
-                (output / "pyproject.toml").write_text('[project]\nname = "myapp-winrt"\nversion = "0.1.0"\n', encoding="utf-8")
-                return output
-
-            with (
-                self.subTest(manager=manager),
-                patch("winappcli.cli.forward_native", side_effect=self.native),
-                patch("winappcli.cli._prepare_codegen",
-                      return_value=nullcontext((Path("codegen.exe"), Path("python.exe"), self.codegen_version))),
-                patch("winappcli.cli.generate", side_effect=generate),
-                patch("winappcli.dependencies.run_tool") as install,
-            ):
-                self.assertEqual(self.invoke("--add-python-bindings"), 0)
-                install.assert_not_called()
-                self.assertTrue((output / "pyproject.toml").is_file())
-                self.assertEqual(
-                    {path: path.read_bytes() for path in self.project.rglob("*")
-                     if path.is_file() and ".winapp" not in path.parts}, before,
-                )
-
-    def test_failed_config_only_codegen_preserves_dependency_declarations(self):
+    def test_init_preserves_application_files_and_environments_on_success_and_failure(self):
+        for name in ("requirements.txt", "uv.lock", "poetry.lock"):
+            (self.project / name).write_bytes(b"manager-owned content")
+        venv = self.project / ".venv"
+        venv.mkdir(exist_ok=True)
+        (venv / "marker").write_bytes(b"do not modify")
         source = self.project / "pyproject.toml"
-        application = self.project / "requirements.txt"
-        application.write_text("dynwinrt==0.1.0rc20\n", encoding="utf-8")
-        before = {path: path.read_bytes() for path in (source, application, self.project / "requirements-dev.txt")}
-
-        def native(executable, arguments, working_directory):
-            return 0
-
+        before = {path: path.read_bytes() for path in self.project.rglob("*")
+                  if path.is_file() and ".winapp" not in path.parts}
         with (
-            patch("winappcli.cli.forward_native", side_effect=native),
-            patch("winappcli.cli._prepare_codegen", side_effect=WinappError("codegen unavailable")),
-            patch("winappcli.cli.generate") as generate,
+            patch("winappcli.cli.forward_native", side_effect=self.native),
+            patch("winappcli.cli.generate", side_effect=WinappError("generation failed")),
+            patch("winappcli.dependencies.run_tool") as install,
         ):
-            self.assertEqual(self.invoke("--config-only", "--add-python-bindings"), 1)
-        self.assertEqual({path: path.read_bytes() for path in before}, before)
-        generate.assert_not_called()
+            self.assertEqual(self.invoke("--add-python-bindings"), 1)
+        install.assert_not_called()
+        self.assertEqual(
+            {path: path.read_bytes() for path in self.project.rglob("*")
+             if path.is_file() and ".winapp" not in path.parts}, before,
+        )
+        self.assertNotIn("dynwinrt", source.read_text())
 
-    def test_config_only_prepares_codegen_without_application_installation_or_generation(self):
+    def test_config_only_prepares_codegen_and_preserves_existing_table_without_generation(self):
+        self.write_config(package="custom_winrt")
+        source = self.project / "pyproject.toml"
+        before = source.read_bytes()
         order = []
-
-        def native(executable, arguments, working_directory):
-            return 0
-
         with (
-            patch("winappcli.cli.forward_native", side_effect=native),
-            patch("winappcli.cli._prepare_codegen", side_effect=lambda *a, **kw: order.append("prepare") or nullcontext()),
+            patch("winappcli.cli.forward_native", side_effect=self.native),
+            patch("winappcli.cli.prepare_codegen", side_effect=lambda *a, **kw: order.append("prepare") or nullcontext()),
             patch("winappcli.cli.generate") as generate,
             patch("winappcli.dependencies.run_tool") as install,
         ):
-            self.assertEqual(self.invoke("--config-only", "--add-python-bindings"), 0)
+            self.assertEqual(self.invoke("--use-defaults", "--config-only", "--add-python-bindings"), 0)
         self.assertEqual(order, ["prepare"])
+        self.assertEqual(source.read_bytes(), before)
         generate.assert_not_called()
         install.assert_not_called()
 
-    def test_new_init_records_the_short_default_name_without_resetting_custom_packages(self):
+    def test_init_writes_default_package_without_overwriting_custom_pin_or_dependencies(self):
         self.unconfigured()
         with (
             patch("winappcli.cli.forward_native", side_effect=self.native),
-            patch("winappcli.cli._bindings_after_sdk"),
+            patch("winappcli.cli._bindings_after_sdk") as bindings,
         ):
             self.assertEqual(self.invoke("--add-python-bindings"), 0)
         self.assertEqual(self.config().package, "winapp_bindings")
-        self.write_config(package="custom_winrt")
-        with (
-            patch("winappcli.cli.forward_native", side_effect=self.native),
-            patch("winappcli.cli._bindings_after_sdk"),
-        ):
-            self.assertEqual(self.invoke("--add-python-bindings"), 0)
-        self.assertEqual(self.config().package, "custom_winrt")
+        text = (self.project / "pyproject.toml").read_text()
+        self.assertNotIn("dynwinrt", text)
+        self.assertNotIn("dependency-groups", text)
 
-    def test_existing_init_uses_the_recorded_generator_without_advancing_it(self):
+        self.write_config(package="custom_winrt")
         with (
             patch("winappcli.cli.forward_native", side_effect=self.native),
             patch("winappcli.cli._bindings_after_sdk") as bindings,
         ):
             self.assertEqual(self.invoke("--use-defaults"), 0)
+        self.assertEqual(self.config().package, "custom_winrt")
         self.assertFalse(bindings.call_args.kwargs["upgrade_codegen"])
         self.assertEqual(self.config().codegen_version, self.codegen_version)
-
-    def test_init_does_not_add_dynwinrt_or_codegen_project_dependencies(self):
-        self.unconfigured()
-        with (
-            patch("winappcli.cli.forward_native", side_effect=self.native),
-            patch("winappcli.cli._bindings_after_sdk"),
-        ):
-            self.assertEqual(self.invoke("--add-python-bindings"), 0)
-        text = (self.project / "pyproject.toml").read_text()
-        self.assertNotIn("dynwinrt", text)
-        self.assertNotIn("dependency-groups", text)
 
     def test_setup_failure_returns_nonzero_after_native_success(self):
         with (

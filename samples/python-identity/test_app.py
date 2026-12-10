@@ -2,7 +2,7 @@
 # Licensed under the MIT License.
 
 import ast
-from contextlib import nullcontext, redirect_stdout
+from contextlib import redirect_stdout
 import importlib.util
 import io
 from pathlib import Path
@@ -16,8 +16,6 @@ from unittest.mock import Mock, patch
 class IdentitySampleTests(unittest.TestCase):
     def load_app(self, identified):
         runtime = ModuleType("dynwinrt")
-        runtime.RoApartment = Mock(return_value=nullcontext())
-        runtime.projected_lifetime_scope = Mock(return_value=nullcontext())
         runtime.has_package_identity = Mock(return_value=identified)
         application_model = ModuleType("winapp_bindings.windows.application_model")
         self.current = Mock(return_value=SimpleNamespace(id=SimpleNamespace(family_name="Example_hash")))

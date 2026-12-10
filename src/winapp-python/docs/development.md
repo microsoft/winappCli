@@ -46,7 +46,7 @@ Windows CPython 3.11-3.14, PowerShell 7, the .NET 10 SDK and Visual Studio C++ b
 
 The script selects the architecture of `python` by default, builds a fresh Release native CLI and DevTools engines, then packages the complete payload with the Python wrapper. It includes the license, omits PDBs and checks required files, version and executable architecture. Native publishing uses a temporary directory that is removed afterward; existing native publishes and unrelated artifacts are not deleted.
 
-The wheel is written to `artifacts\python`. Its version uses the same repository `version.json`, build number and prerelease label as native and npm packages. For example, shared version `0.7.2-prerelease.37` produces Python version `0.7.2.dev37` and an x64 wheel named `microsoft_winappcli-0.7.2.dev37-py3-none-win_amd64.whl`; ARM64 uses the corresponding `win_arm64` tag. Source `pyproject.toml` keeps its editable-development version; only the staged copy receives the build version. The script does not upload to PyPI, install or replace your tool, or package the counter application.
+The wheel is written to `artifacts\python`. Its version uses the same repository `version.json`, build number and prerelease label as native and npm packages. For example, shared version `0.7.2-prerelease.37` produces Python version `0.7.2.dev37` and an x64 wheel named `microsoft_winappcli-0.7.2.dev37-py3-none-win_amd64.whl`; ARM64 uses the corresponding `win_arm64` tag. Source `pyproject.toml` keeps its editable-development version; only the staged copy receives the build version. The script does not upload to PyPI or install or replace your tool.
 
 Use `-Stable` for the base release version, or `-Version <shared-build-version>` to consume a version already selected by the build. Existing native publishes must match that shared version; rebuild them or provide their correct `-Version` if packaging reports a mismatch.
 
@@ -105,20 +105,10 @@ $wheel = Get-ChildItem .\artifacts\python\microsoft_winappcli-*-py3-none-win_amd
   -IncludeIdentity -IncludeUv
 ```
 
-`-IncludeIdentity` exercises bindings-only preparation, optional explicit requirements, manual installs and in-place updates in the PBS runner, then cleans its test registrations; Windows Developer Mode is required. `-IncludeUv` requires uv and checks that generation leaves uv-owned files and application environments unchanged. With both switches, it also verifies that identity ignores the lockfile unless the user exports and explicitly supplies requirements. Both source and installed-wheel tests use the same bundled-CLI lookup.
+`-IncludeIdentity` checks the actual Windows package identity and process image in the script and its workers, reuse of the application's installed packages, and cleanup. It requires Windows Developer Mode. `-IncludeUv` checks that generation leaves uv-owned files unchanged; with both switches, identity uses the synced project environment without exporting or installing its dependencies.
 
-To validate the user-facing WinUI workflow with Pester 5:
-
-```powershell
-.\scripts\test-samples.ps1 -Samples python-winui,python-identity -WinappPath .\artifacts\python
-```
-
-## Update the identity runtime catalog
-
-The wheel pins its catalog in [`python_runtime.py`](../src/winappcli/python_runtime.py). To refresh it, choose an official stable uv release, resolve its tag to a full commit, and download `crates/uv-python-managed/download-metadata.json` at that commit. Compute the SHA-256 of the original file, without reformatting or filtering it:
+To validate the user-facing identity sample with Pester 5:
 
 ```powershell
-Get-FileHash .\download-metadata.json -Algorithm SHA256
+.\scripts\test-samples.ps1 -Samples python-identity -WinappPath .\artifacts\python
 ```
-
-Update `CATALOG_COMMIT`, `CATALOG_SHA256` and the release comment together. Check the exact Python versions and x64/ARM64 entries needed by the samples, then run the Python unit tests and installed-wheel identity workflow above. Catalog updates are deliberate source changes; wheel builds do not select the latest uv release automatically.

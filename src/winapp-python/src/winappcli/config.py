@@ -130,6 +130,10 @@ def try_load_config(project: Path) -> BindingsConfig | None:
             codegen_version = Version(value)
         except InvalidVersion as error:
             raise WinappError(f"[{CONFIG_TABLE}].codegen-version must be an exact Python package version: {value}") from error
+        if codegen_version.local is not None:
+            raise WinappError(
+                f"[{CONFIG_TABLE}].codegen-version must be a public Python package version, not a local version: {value}"
+            )
     package = _validate_package(config.get("package"))
     additional = _additional_winmds(project, config.get("additional-winmds", []))
     refs = tuple(

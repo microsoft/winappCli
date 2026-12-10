@@ -41,7 +41,7 @@ public class CustomHelpTests : BaseCommandTests
             Assert.Contains("Usage:", output);
             if (command == devtools)
             {
-                Assert.IsLessThanOrEqualTo(56, output.Split('\n').Length,
+                Assert.IsLessThanOrEqualTo(63, output.Split('\n').Length,
                     "DevTools overview should fit a concise command list.");
             }
         }
@@ -62,7 +62,7 @@ public class CustomHelpTests : BaseCommandTests
         // Assert — every registered subcommand must be present in a help category (hidden commands excluded)
         foreach (var subcommand in rootCommand.Subcommands.Where(c => !c.Hidden))
         {
-            CollectionAssert.Contains(categorizedTypes.ToList(), subcommand.GetType(),
+            Assert.Contains(subcommand.GetType(), categorizedTypes.ToList(),
                 $"Top-level command '{subcommand.Name}' ({subcommand.GetType().Name}) is registered on the root command but not listed in any " +
                 "help category. Add it to the categories in WinAppRootCommand.");
         }

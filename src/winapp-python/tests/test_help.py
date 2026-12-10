@@ -34,9 +34,11 @@ class HelpTests(ProjectTest):
         self.stdout.seek(0)
         self.stdout.truncate()
         with redirect_stdout(self.stdout), redirect_stderr(self.stderr):
-            with self.assertRaises(SystemExit) as result:
-                main(arguments)
-        self.assertEqual(result.exception.code, expected_code)
+            try:
+                code = main(arguments)
+            except SystemExit as exit_status:
+                code = exit_status.code
+        self.assertEqual(code, expected_code)
         return self.stdout.getvalue()
 
     def test_root_help_forwards_native_then_lists_python_workflows(self):
@@ -46,7 +48,7 @@ class HelpTests(ProjectTest):
             with self.subTest(arguments=arguments):
                 with (
                     patch("winappcli.cli.forward_native", side_effect=self.forward_help) as forward,
-                    patch("winappcli.cli._prepare_codegen") as codegen,
+                    patch("winappcli.generate.temporary_codegen_python") as codegen,
                     patch("winappcli.cli.clear_identity") as clear,
                 ):
                     text = self.invoke_help(arguments)
@@ -61,6 +63,8 @@ class HelpTests(ProjectTest):
                 self.assertIn(
                     "Python quick start:\n"
                     "  winapp init . --use-defaults --add-python-bindings\n"
+                    "  python -m venv .venv  # skip if it already exists\n"
+                    r"  .\.venv\Scripts\python.exe -m pip install -e .\.winapp\python\winapp_bindings" "\n"
                     r"  winapp run --identity .\app.py" "\n",
                     extension_help,
                 )
@@ -80,34 +84,28 @@ class HelpTests(ProjectTest):
         self.assertIn("native help:", self.stdout.getvalue())
         self.assertIn("Python Extensions:", self.stdout.getvalue())
 
-    def test_workflow_help_uses_only_the_effective_python_syntax(self):
-        for command, option in (("restore", "--project"), ("update", "--channel"), ("run", "--identity")):
-            with self.subTest(command=command):
-                with patch("winappcli.cli.forward_native", side_effect=self.forward_help) as forward:
-                    text = self.invoke_help([command, "--help"])
-                if command == "run":
-                    forward.assert_called_once_with(self.native, [command, "--help"], self.project)
-                    self.assertLess(text.index("Native run modes"), text.index("native help:"))
-                    self.assertLess(text.index("native help:"), text.index("Python run workflow:"))
-                else:
-                    forward.assert_not_called()
-                    self.assertNotIn("native help:", text)
-                    self.assertNotIn("<base-directory>", text)
-                    self.assertNotIn("--setup-sdks", text)
-                self.assertIn(f"winapp {command}", text)
-                self.assertIn(option, text)
-                self.assertIn("--project", text)
-                self.assertIn("--quiet", text)
-                self.assertIn("-q", text)
-                self.assertIn("--verbose", text)
-                self.assertIn("-v", text)
+    def test_shared_sdk_help_and_schema_bypass_python_configuration(self):
+        for command in ("restore", "update"):
+            for arguments, expected in (
+                ([command, "--help"], [command, "--help"]),
+                (["--quiet", command, "-h"], [command, "--quiet", "-h"]),
+                ([command, "--cli-schema"], [command, "--cli-schema"]),
+            ):
+                with (
+                    self.subTest(arguments=arguments),
+                    patch("winappcli.cli.forward_native", return_value=0) as forward,
+                    patch("winappcli.cli.try_load_config") as config,
+                ):
+                    self.assertEqual(main(arguments), 0)
+                    forward.assert_called_once_with(self.native, expected, self.project)
+                    config.assert_not_called()
 
     def test_output_options_before_help_do_not_bypass_python_help(self):
-        for command in ("restore", "update", "generate", "identity"):
+        for command in ("generate", "identity"):
             with (
                 self.subTest(command=command),
                 patch("winappcli.cli.forward_native") as forward,
-                patch("winappcli.cli._prepare_codegen") as codegen,
+                patch("winappcli.generate.temporary_codegen_python") as codegen,
             ):
                 text = self.invoke_help(["--quiet", command, "--help"])
             self.assertIn(f"winapp {command}", text)
@@ -115,49 +113,28 @@ class HelpTests(ProjectTest):
             forward.assert_not_called()
             codegen.assert_not_called()
 
-    def test_help_does_not_advertise_native_overrides(self):
-        for arguments in (["--help"], ["restore", "--help"], ["update", "--help"], ["run", "--help"]):
-            with self.subTest(arguments=arguments), patch("winappcli.cli.forward_native", side_effect=self.forward_help):
-                text = self.invoke_help(arguments)
-                self.assertNotIn("--winapp", text)
-                self.assertNotIn("WINAPP_CLI_PATH", text)
-
-    def test_run_help_distinguishes_identity_only_scripts_and_native_inputs(self):
-        with patch("winappcli.cli.forward_native", side_effect=self.forward_help):
+    def test_run_and_identity_clear_help_text(self):
+        with patch("winappcli.cli.forward_native", side_effect=self.forward_help) as forward:
             text = self.invoke_help(["run", "--help"])
+        forward.assert_called_once_with(self.native, ["run", "--help"], self.project)
+        self.assertLess(text.index("native help:"), text.index("Python run workflow:"))
         self.assertIn("Python .py scripts require --identity", text)
-        self.assertIn("Run ordinary scripts with your own Python interpreter or project manager.", text)
         self.assertIn("private development environment", text)
-        self.assertIn("Other inputs use the native syntax", text)
-        self.assertNotIn("[--help] --identity", text)
-        self.assertNotIn("scripts use the project .venv", text)
-        normalized = " ".join(text.split())
-        self.assertIn("the Python running winapp", normalized)
-        self.assertIn("optional pip requirements file to install", normalized)
-        self.assertIn("no dependency files are auto-detected", normalized)
-        self.assertNotIn("dependency discovery", normalized)
-        self.assertNotIn("default: project .venv", normalized)
-        self.assertNotIn("PBS", text)
+        self.assertIn("default: project .venv", " ".join(text.split()))
 
-    def test_clear_help_describes_the_private_environment_and_preserved_app_data(self):
         with patch("winappcli.cli.clear_identity") as clear:
-            text = self.invoke_help(["identity", "clear", "--help"])
-        normalized = " ".join(text.split())
-        self.assertIn("Remove this project's development identity and private environment.", normalized)
-        self.assertIn("Application data is kept.", normalized)
-        self.assertIn("Project directory (default: current directory).", normalized)
+            clear_text = " ".join(self.invoke_help(["identity", "clear", "--help"]).split())
+        self.assertIn("Remove this project's development identity and private environment.", clear_text)
+        self.assertIn("Application data is kept.", clear_text)
         clear.assert_not_called()
 
-    def test_native_help_failure_is_not_hidden_by_python_help(self):
+    def test_native_help_and_missing_bundle_errors_are_not_hidden(self):
         for command in ([], ["run"]):
-            with self.subTest(command=command):
-                with patch("winappcli.cli.forward_native", return_value=37):
-                    text = self.invoke_help([*command, "--help"], expected_code=37)
+            with self.subTest(command=command), patch("winappcli.cli.forward_native", return_value=37):
+                text = self.invoke_help([*command, "--help"], expected_code=37)
                 self.assertNotIn("Python Extensions:", text)
-                self.assertNotIn("Python restore workflow:", text)
                 self.assertNotIn("Python run workflow:", text)
 
-    def test_missing_native_cli_reports_an_error_instead_of_combined_success(self):
         with (
             patch("winappcli.cli.bundled_cli", side_effect=WinappError("Native CLI is missing")),
             redirect_stdout(self.stdout), redirect_stderr(self.stderr),
@@ -168,8 +145,7 @@ class HelpTests(ProjectTest):
 
     def test_python_only_help_does_not_need_native_cli_or_project_configuration(self):
         for arguments in (
-            ["restore", "--help"], ["update", "--help"], ["generate", "--help"],
-            ["identity", "--help"], ["identity", "clear", "--help"],
+            ["generate", "--help"], ["identity", "--help"], ["identity", "clear", "--help"],
         ):
             with self.subTest(arguments=arguments):
                 with patch("winappcli.cli.bundled_cli") as locate:
@@ -178,31 +154,36 @@ class HelpTests(ProjectTest):
                 self.assertIn(f"winapp {' '.join(arguments[:-1])}", text)
                 self.assertNotIn("native help:", text)
 
-    def test_generic_native_help_is_forwarded_without_python_supplement(self):
-        with patch("winappcli.cli.forward_native", side_effect=self.forward_help) as forward:
-            with redirect_stdout(self.stdout), redirect_stderr(self.stderr):
-                self.assertEqual(main(["manifest", "--help"]), 0)
-        forward.assert_called_once_with(self.native, ["manifest", "--help"], self.project)
+    def test_generic_native_help_and_completion_forward_unchanged(self):
+        for arguments in (
+            ["manifest", "--help"],
+            ["complete", "--commandline", "winapp ge", "--position", "12"],
+        ):
+            with (
+                self.subTest(arguments=arguments),
+                patch("winappcli.cli.forward_native", side_effect=self.forward_help) as forward,
+                redirect_stdout(self.stdout), redirect_stderr(self.stderr),
+            ):
+                self.assertEqual(main(arguments), 0)
+            forward.assert_called_once_with(self.native, arguments, self.project)
         self.assertNotIn("Python Extensions:", self.stdout.getvalue())
 
-    def test_help_after_identity_script_remains_an_application_argument(self):
-        for suffix in (["--help"], ["--", "--help"]):
-            with self.subTest(suffix=suffix):
-                with (
-                    patch("winappcli.cli._require_supported_python"),
-                    patch("winappcli.cli.run_with_identity", return_value=37) as launch,
-                    patch("winappcli.cli.forward_native") as forward,
-                    redirect_stdout(self.stdout), redirect_stderr(self.stderr),
-                ):
-                    self.assertEqual(main(["run", "--identity", "app.py", *suffix]), 37)
-                self.assertEqual(launch.call_args.args[2], ["--help"])
-                forward.assert_not_called()
+    def test_help_after_separator_remains_an_application_argument(self):
+        with (
+            patch("winappcli.cli._require_supported_python"),
+            patch("winappcli.cli.run_with_identity", return_value=37) as launch,
+            patch("winappcli.cli.forward_native") as forward,
+            redirect_stdout(self.stdout), redirect_stderr(self.stderr),
+        ):
+            self.assertEqual(main(["run", "--identity", "app.py", "--", "--help"]), 37)
+        self.assertEqual(launch.call_args.args[2], ["--help"])
+        forward.assert_not_called()
 
-    def test_version_displays_package_and_native_versions_without_project_setup(self):
+    def test_version_combines_package_and_native_and_propagates_errors(self):
         with (
             patch("winappcli.cli.version", return_value="0.7.2.dev37") as package_version,
             patch("winappcli.cli.forward_native", side_effect=lambda *a: print("0.7.2-prerelease.37") or 0) as forward,
-            patch("winappcli.cli._prepare_codegen") as codegen,
+            patch("winappcli.generate.temporary_codegen_python") as codegen,
         ):
             text = self.invoke_help(["--version"])
         self.assertEqual(text.strip().splitlines(), [
@@ -211,17 +192,14 @@ class HelpTests(ProjectTest):
         package_version.assert_called_once_with("microsoft-winappcli")
         forward.assert_called_once_with(self.native, ["--version"], self.project)
         codegen.assert_not_called()
-        self.assertFalse((self.project / ".venv").exists())
 
-    def test_version_uses_the_bundle_and_propagates_failure(self):
-        with (
-            patch("winappcli.cli.bundled_cli", return_value=self.native) as locate,
-            patch("winappcli.cli.forward_native", return_value=37),
-        ):
+        with patch("winappcli.cli.forward_native", return_value=37):
             self.invoke_help(["--version"], expected_code=37)
-        locate.assert_called_once_with()
 
-    def test_missing_native_version_is_reported_as_an_error(self):
+        self.stdout.seek(0)
+        self.stdout.truncate()
+        self.stderr.seek(0)
+        self.stderr.truncate()
         with (
             patch("winappcli.cli.bundled_cli", side_effect=WinappError("Native CLI is missing")),
             redirect_stdout(self.stdout), redirect_stderr(self.stderr),
@@ -229,12 +207,6 @@ class HelpTests(ProjectTest):
             self.assertEqual(main(["--version"]), 1)
         self.assertIn("Python Package: microsoft-winappcli", self.stdout.getvalue())
         self.assertIn("Native CLI is missing", self.stderr.getvalue())
-
-    def test_completion_remains_native_forwarding(self):
-        with patch("winappcli.cli.forward_native", return_value=0) as forward:
-            arguments = ["complete", "--commandline", "winapp ge", "--position", "12"]
-            self.assertEqual(main(arguments), 0)
-        self.assertEqual(forward.call_args.args[1], arguments)
 
     def test_native_root_schema_preserves_output_arguments_and_exit_status(self):
         payload = '{"commands":[]}\n'

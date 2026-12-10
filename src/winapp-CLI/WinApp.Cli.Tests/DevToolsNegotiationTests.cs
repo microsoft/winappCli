@@ -130,7 +130,7 @@ public class DevToolsNegotiationTests
         {
             serialized = serialized.Replace("\\u00E9", "\u00e9", StringComparison.OrdinalIgnoreCase)
                 .Replace("\\uD83D\\uDE00", "\U0001F600", StringComparison.OrdinalIgnoreCase);
-            StringAssert.Contains(serialized, "\U0001F600");
+            Assert.Contains("\U0001F600", serialized);
         }
         var overflowing = scenario.EndsWith("260", StringComparison.Ordinal);
         if (scenario.Contains("boundary", StringComparison.Ordinal))
@@ -158,11 +158,11 @@ public class DevToolsNegotiationTests
                     "boundary259" or "unicode-boundary259" or "readonly-fixture",
                     expected.MatchesAgent(metadata), await error);
             }
-            StringAssert.Contains(await error,
-                scenario == "first-local" || rejectedWriter || overflowing ? "writer-sibling=0" : "writer-sibling=1");
+            Assert.Contains(scenario == "first-local" || rejectedWriter || overflowing ? "writer-sibling=0" : "writer-sibling=1",
+                await error);
             if (scenario.Contains("boundary", StringComparison.Ordinal))
             {
-                StringAssert.Contains(await error, overflowing ? "errno=34 returned=0" : "errno=0 returned=259");
+                Assert.Contains(overflowing ? "errno=34 returned=0" : "errno=0 returned=259", await error);
             }
             if (scenario == "exact")
             {
@@ -177,7 +177,7 @@ public class DevToolsNegotiationTests
             {
                 Assert.AreEqual("unavailable", metadata.GetProperty("mode").GetString());
                 Assert.AreEqual(string.Empty, metadata.GetProperty("binding").GetString());
-                StringAssert.Contains(await error, "comment-unavailable=1");
+                Assert.Contains("comment-unavailable=1", await error);
             }
         }
         finally
@@ -255,16 +255,16 @@ public class DevToolsNegotiationTests
         var service = new DevToolsService(NullLogger<DevToolsService>.Instance, new NoComments(), context);
         var result = await service.ConnectAsync((uint)process.Id, false, DevToolsAccess.Mutation, CancellationToken.None);
         Assert.IsFalse(result.Connected);
-        StringAssert.Contains(result.Error!, expected);
+        Assert.Contains(expected, result.Error!);
         Assert.DoesNotContain(binding, result.Error!);
         Assert.DoesNotContain("private-", result.Error!);
         if (scenario == "protocol")
         {
-            StringAssert.Contains(result.Error!, "-32004");
-            StringAssert.Contains(result.Error!, "unauthorized");
+            Assert.Contains("-32004", result.Error!);
+            Assert.Contains("unauthorized", result.Error!);
             Assert.DoesNotContain("binding", result.Error!);
         }
-        CollectionAssert.AreEqual(NegotiationRequests, agent.Received);
+        Assert.AreSequenceEqual(NegotiationRequests, agent.Received);
     }
 
     [TestMethod]
@@ -288,6 +288,31 @@ public class DevToolsNegotiationTests
     }
 
     [TestMethod]
+    public void Initialization_SendsTheFullCliPathFromANetworkShare()
+    {
+        var directory = Directory.CreateTempSubdirectory("winapp-init-");
+        try
+        {
+            var cli = Path.Combine(directory.FullName, "winapp.exe");
+            File.WriteAllText(cli, "not executed");
+            var share = @"\\localhost\" + cli[0] + "$" + cli[2..];
+            if (!File.Exists(share))
+            {
+                Assert.Inconclusive("The administrative share " + share + " is not reachable on this machine.");
+            }
+            var init = DevToolsService.BuildInitializationData(DevToolsAccess.Mutation, null, cliPath: share,
+                stagedTapPath: Path.Combine(Path.GetDirectoryName(share)!, "WinApp.DevTools.Native.dll"));
+            using var document = JsonDocument.Parse(init);
+            Assert.AreEqual(share, document.RootElement.GetProperty("cliExe").GetString());
+            Assert.IsFalse(document.RootElement.TryGetProperty("cliBeside", out _), "the engine accepts cliBeside only for a drive-letter path");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Initialization_PreservesLocalWriterAndRefusesLongOpaqueGuestEpoch()
     {
         var directory = Directory.CreateTempSubdirectory("winapp-init-");
@@ -307,6 +332,12 @@ public class DevToolsNegotiationTests
             Assert.AreEqual(longCli, longDocument.RootElement.GetProperty("cliExe").GetString());
             Assert.ThrowsExactly<InvalidOperationException>(() =>
                 XamlDiagnosticsInjector.ValidateTransport("tap.dll", "udk.dll", longLocal));
+            var besideTap = Path.Combine(longDirectory.FullName, "WinApp.DevTools.Native.dll");
+            var beside = DevToolsService.BuildInitializationData(DevToolsAccess.Mutation, null, cliPath: longCli, stagedTapPath: besideTap);
+            using var besideDocument = JsonDocument.Parse(beside);
+            Assert.IsTrue(besideDocument.RootElement.GetProperty("cliBeside").GetBoolean());
+            Assert.IsFalse(besideDocument.RootElement.TryGetProperty("cliExe", out _));
+            XamlDiagnosticsInjector.ValidateTransport("tap.dll", "udk.dll", beside);
             using var context = new GuestCommentContext();
             var identity = new GuestProcessStart(123, 639253078372696999);
             context.Activate(identity, directory.FullName, default);

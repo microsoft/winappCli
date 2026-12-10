@@ -62,40 +62,49 @@ def installed_codegen_version(project: Path, python: Path) -> Version | None:
         raise WinappError("dynwinrt-codegen has invalid version metadata; reinstall the package.") from error
 
 
-def find_codegen(project: Path, expected_version: Version, python: Path) -> Path:
+_CODEGEN_CAPABILITIES: dict[Path, frozenset[str]] = {}
+
+
+def codegen_supports_spec(executable: Path) -> bool:
+    return "input.spec" in _CODEGEN_CAPABILITIES.get(executable, frozenset())
+
+
+def find_codegen(project: Path, expected_version: Version | None, python: Path) -> tuple[Path, Version]:
     executable = python.parent / "dynwinrt-codegen.exe"
-    install = subprocess.list2cmdline([
-        "winapp", "restore", "--project", str(project),
-    ])
-    required = f"dynwinrt-codegen=={expected_version}"
+    install = subprocess.list2cmdline(["winapp", "restore", str(project)])
+    required = f"dynwinrt-codegen=={expected_version}" if expected_version is not None else "dynwinrt-codegen"
     if not executable.is_file():
         raise WinappError(
             f"{required} is not installed in the generator environment. Run: {install}"
         )
     actual = installed_codegen_version(project, python)
     if actual is None:
-        raise WinappError(f"Missing {required} package metadata. Run: {install}")
-    if actual != expected_version:
-        raise WinappError(
-            f"Codegen resolved {required}, but the generator environment has {actual}. "
-            f"Run: {install}"
-        )
-    capabilities = set(run_tool([str(executable), "capabilities"], project).splitlines())
+        raise WinappError(f"The installer did not provide {required} package metadata. Run: {install}")
+    if expected_version is not None and actual != expected_version:
+        raise WinappError(f"The project requires {required}, but the generator environment has {actual}. Run: {install}")
+    capabilities = frozenset(run_tool([str(executable), "capabilities"], project).splitlines())
     missing = {
         "lang.py", "selector.namespace-class", "input.winmd-list", "input.ref-list",
         "python.winappsdk-bootstrap-config",
     } - capabilities
     if missing:
         raise WinappError(f"dynwinrt-codegen is missing required capabilities: {', '.join(sorted(missing))}")
-    return executable
+    _CODEGEN_CAPABILITIES[executable] = capabilities
+    return executable, actual
+
+
+def signed_exit_code(code: int) -> int:
+    # Windows subprocess returns a DWORD, but SystemExit needs a signed C int.
+    return code - (1 << 32) if code >= (1 << 31) else code
 
 
 def forward_native(executable: Path, args: list[str], project: Path) -> int:
     environment = _child_environment()
     try:
-        return subprocess.run(
+        result = subprocess.run(
             [str(executable), *args], cwd=project, check=False,
             env=environment,
-        ).returncode
+        )
+        return signed_exit_code(result.returncode)
     except OSError as error:
         raise WinappError(f"Could not start native winapp at {executable}: {error}") from error

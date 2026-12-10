@@ -49,10 +49,6 @@ class ProjectTest(unittest.TestCase):
             f'codegen-version = "{self.codegen_version}"\nadditional-winmds = {selection}\n{extra}',
             encoding="utf-8",
         )
-        (self.project / "requirements.txt").write_text("", encoding="utf-8")
-        (self.project / "requirements-dev.txt").write_text(
-            "-r requirements.txt\n", encoding="utf-8",
-        )
 
     def save_inventory(self):
         directory = self.project / ".winapp"

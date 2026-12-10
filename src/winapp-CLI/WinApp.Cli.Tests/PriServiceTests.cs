@@ -48,11 +48,16 @@ public class PriServiceTests
 
     private const string BasePriConfig = @"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>
 <resources targetOsVersion=""10.0.0"" majorVersion=""1"">
+  <packaging>
+    <autoResourcePackage qualifier=""Language"" />
+    <autoResourcePackage qualifier=""Scale"" />
+  </packaging>
   <index root=""\"" startIndexAt=""\"">
     <default>
       <qualifier name=""Language"" value=""en-US"" />
     </default>
     <indexer-config type=""folder"" qualifierDelimiter=""."" />
+    <indexer-config type=""resw"" convertDotsToSlashes=""true"" initialPath="""" />
     <indexer-config type=""PRI"" />
   </index>
 </resources>";
@@ -80,11 +85,36 @@ public class PriServiceTests
         await _service.CreatePriConfigAsync(_packageDir, _taskContext, candidates);
 
         var resfiles = await File.ReadAllTextAsync(Path.Combine(_packageDir.FullName, "pri.resfiles"));
-        StringAssert.Contains(resfiles, "Assets\\Logo.png");
-        StringAssert.Contains(resfiles, "Assets\\Splash.jpg");
-        StringAssert.Contains(resfiles, "Assets\\Icon.ico");
+        Assert.Contains("Assets\\Logo.png", resfiles);
+        Assert.Contains("Assets\\Splash.jpg", resfiles);
+        Assert.Contains("Assets\\Icon.ico", resfiles);
         Assert.IsFalse(resfiles.Contains("readme.txt", StringComparison.Ordinal));
         Assert.IsFalse(resfiles.Contains("app.dll", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task CreatePriConfigAsync_DiscoversLocalizedStringsWithoutManifestFileReferences()
+    {
+        _buildTools.Handler = (_, _) =>
+        {
+            File.WriteAllText(Path.Combine(_packageDir.FullName, "priconfig.xml"), BasePriConfig);
+            return ("", "");
+        };
+        var english = _packageDir.CreateSubdirectory("Strings\\en-US");
+        var french = _packageDir.CreateSubdirectory("Strings\\fr-FR");
+        File.WriteAllText(Path.Combine(english.FullName, "Resources.resw"), "<root />");
+        File.WriteAllText(Path.Combine(french.FullName, "Resources.RESW"), "<root />");
+        File.WriteAllText(Path.Combine(french.FullName, "readme.txt"), "not a resource");
+
+        await _service.CreatePriConfigAsync(_packageDir, _taskContext, ["Assets\\Logo.png"]);
+
+        var resfiles = await File.ReadAllLinesAsync(Path.Combine(_packageDir.FullName, "pri.resfiles"));
+        Assert.AreSequenceEqual(
+        [
+            "Assets\\Logo.png",
+            "Strings\\en-US\\Resources.resw",
+            "Strings\\fr-FR\\Resources.RESW",
+        ], resfiles);
     }
 
     [TestMethod]
@@ -101,9 +131,9 @@ public class PriServiceTests
         Assert.AreEqual(1, _buildTools.Invocations.Count);
         var (tool, args) = _buildTools.Invocations[0];
         Assert.AreEqual("makepri.exe", tool);
-        StringAssert.Contains(args, "createconfig");
-        StringAssert.Contains(args, "lang-fr-FR");
-        StringAssert.Contains(args, "/pv 10.0.1");
+        Assert.Contains("createconfig", args);
+        Assert.Contains("lang-fr-FR", args);
+        Assert.Contains("/pv 10.0.1", args);
     }
 
     [TestMethod]
@@ -119,12 +149,12 @@ public class PriServiceTests
 
         var xml = await File.ReadAllTextAsync(configPath.FullName);
         // A resfiles indexer-config must be appended.
-        StringAssert.Contains(xml, "type=\"resfiles\"");
+        Assert.Contains("type=\"resfiles\"", xml);
         // startIndexAt must be rewritten to the relative resfiles path.
-        StringAssert.Contains(xml, ".\\pri.resfiles");
+        Assert.Contains(".\\pri.resfiles", xml);
         // Folder indexer must be augmented with both qualifier flags (created since they were absent).
-        StringAssert.Contains(xml, "foldernameAsQualifier=\"true\"");
-        StringAssert.Contains(xml, "filenameAsQualifier=\"true\"");
+        Assert.Contains("foldernameAsQualifier=\"true\"", xml);
+        Assert.Contains("filenameAsQualifier=\"true\"", xml);
     }
 
     [TestMethod]
@@ -146,8 +176,8 @@ public class PriServiceTests
         var configPath = await _service.CreatePriConfigAsync(_packageDir, _taskContext, ["Logo.png"]);
 
         var xml = await File.ReadAllTextAsync(configPath.FullName);
-        StringAssert.Contains(xml, "foldernameAsQualifier=\"true\"");
-        StringAssert.Contains(xml, "filenameAsQualifier=\"true\"");
+        Assert.Contains("foldernameAsQualifier=\"true\"", xml);
+        Assert.Contains("filenameAsQualifier=\"true\"", xml);
         Assert.IsFalse(xml.Contains("=\"false\"", StringComparison.Ordinal), "Existing false flags should have been flipped to true.");
     }
 
@@ -174,7 +204,7 @@ public class PriServiceTests
 
         var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             _service.CreatePriConfigAsync(_packageDir, _taskContext, ["a.png"]));
-        StringAssert.Contains(ex.Message, "Failed to create PRI configuration");
+        Assert.Contains("Failed to create PRI configuration", ex.Message);
     }
 
     #endregion
@@ -242,7 +272,7 @@ public class PriServiceTests
 
         var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             _service.GeneratePriFileAsync(_packageDir, _taskContext));
-        StringAssert.Contains(ex.Message, "Failed to generate PRI file");
+        Assert.Contains("Failed to generate PRI file", ex.Message);
     }
 
     [TestMethod]
@@ -257,8 +287,8 @@ public class PriServiceTests
         await _service.GeneratePriFileAsync(_packageDir, _taskContext, customConfig, customOutput);
 
         var (_, invokedArgs) = _buildTools.Invocations[0];
-        StringAssert.Contains(invokedArgs, "custom.xml");
-        StringAssert.Contains(invokedArgs, "custom.pri");
+        Assert.Contains("custom.xml", invokedArgs);
+        Assert.Contains("custom.pri", invokedArgs);
     }
 
     #endregion
@@ -288,7 +318,7 @@ public class PriServiceTests
         var languages = await _service.ExtractLanguagesFromPriAsync(priFile, _taskContext, CancellationToken.None);
 
         string[] expected = ["en-US", "fr-FR"];
-        CollectionAssert.AreEqual(expected, languages);
+        Assert.AreSequenceEqual(expected, languages);
     }
 
     [TestMethod]
@@ -307,7 +337,7 @@ public class PriServiceTests
         var languages = await _service.ExtractLanguagesFromPriAsync(priFile, _taskContext, CancellationToken.None);
 
         string[] expected = ["de-DE"];
-        CollectionAssert.AreEqual(expected, languages);
+        Assert.AreSequenceEqual(expected, languages);
         Assert.IsNotNull(dumpPath);
         Assert.IsFalse(File.Exists(dumpPath), "The temporary dump file should be deleted after parsing.");
     }
@@ -351,6 +381,24 @@ public class PriServiceTests
         var languages = await _service.ExtractLanguagesFromPriAsync(priFile, _taskContext, CancellationToken.None);
 
         Assert.AreEqual(0, languages.Count);
+    }
+
+    #endregion
+
+    #region VerifyXamlResourcesAsync
+
+    [TestMethod]
+    public async Task VerifyXamlResourcesAsync_RejectedPri_LeavesReportingToTheCaller()
+    {
+        // The app still launches when its PRI can't be checked, so MakePri's own output must not print as an error.
+        var priFile = new FileInfo(Path.Combine(_packageDir.FullName, "resources.pri"));
+        File.WriteAllText(priFile.FullName, "not a pri");
+        _buildTools.Handler = (_, _) => throw new InvalidOperationException("makepri.exe execution failed");
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _service.VerifyXamlResourcesAsync(
+            priFile, new Dictionary<string, string>(), _taskContext, CancellationToken.None));
+
+        Assert.IsFalse(_buildTools.PrintErrors.Single());
     }
 
     #endregion
@@ -399,12 +447,12 @@ public class PriServiceTests
         Assert.AreEqual(1, _buildTools.Invocations.Count);
         var (tool, args) = _buildTools.Invocations[0];
         Assert.AreEqual("makepri.exe", tool);
-        StringAssert.StartsWith(args, "new ");
-        StringAssert.Contains(args, "/in \"Contoso.App\"");
+        Assert.StartsWith("new ", args);
+        Assert.Contains("/in \"Contoso.App\"", args);
         Assert.IsTrue(originalCopied, "The existing resources.pri should be indexed as original.pri.");
         Assert.IsTrue(unplatedCopied, "The unplated asset should be copied next to the resfiles list.");
         string[] expected = ["Assets\\AppList.png", "Assets\\AppList.targetsize-24_altform-unplated.png"];
-        CollectionAssert.AreEqual(expected, resfiles);
+        Assert.AreSequenceEqual(expected, resfiles);
         Assert.AreEqual("merged-pri", File.ReadAllText(Path.Combine(_packageDir.FullName, "resources.pri")));
     }
 
@@ -430,7 +478,7 @@ public class PriServiceTests
 
         Assert.IsTrue(merged);
         string[] expected = ["Assets\\Logo.png"];
-        CollectionAssert.AreEqual(expected, resfiles);
+        Assert.AreSequenceEqual(expected, resfiles);
     }
 
     [TestMethod]

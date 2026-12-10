@@ -35,7 +35,7 @@ internal partial class PriService(
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             await buildToolsService.RunBuildToolAsync(new MakePriTool(),
                 $"""dump /if "{priFile.FullName}" /of "{output}" /dt Detailed""", taskContext,
-                cancellationToken: timeout.Token).ConfigureAwait(false);
+                printErrors: false, cancellationToken: timeout.Token).ConfigureAwait(false);
             await using var dump = new FileStream(output, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (dump.Length > 64 * 1024 * 1024) { throw new InvalidDataException("The XAML PRI dump exceeds its 64 MiB limit."); }
             using var reader = XmlReader.Create(dump, new XmlReaderSettings
@@ -161,6 +161,9 @@ internal partial class PriService(
 
         priResourceCandidates = [.. priResourceCandidates
             .Where(path => MrtAssetHelper.PriIncludedExtensions.Contains(Path.GetExtension(path)))
+            // String resources are referenced by key (ms-resource:), not by manifest file paths.
+            .Concat(packageDir.EnumerateFiles("*.resw", SearchOption.AllDirectories)
+                .Select(file => Path.GetRelativePath(packageDir.FullName, file.FullName)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)];
 
@@ -191,6 +194,12 @@ internal partial class PriService(
             var resourcesNode = xmlDoc.SelectSingleNode("/resources");
             if (resourcesNode != null)
             {
+                // The layout is packed as one MSIX, so every candidate must stay in resources.pri.
+                // makepri's default <packaging> splits scales/languages into resources.*.pri files
+                // meant for separate resource packages, which a single MSIX never gets.
+                var packagingNode = resourcesNode.SelectSingleNode("packaging");
+                packagingNode?.ParentNode?.RemoveChild(packagingNode);
+
                 var indexNode = resourcesNode.SelectSingleNode("index");
                 if (indexNode != null)
                 {

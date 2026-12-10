@@ -7,14 +7,14 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
-from winappcli.init_workspace import find_init_workspaces, resolve_init_workspace
+from winappcli.init_workspace import find_init_workspaces, resolve_native_workspace
 
 from helpers import ProjectTest
 
 
 class InitWorkspaceTests(ProjectTest):
     def resolve(self, *arguments, noninteractive=False):
-        return resolve_init_workspace(["init", *arguments], self.project, noninteractive=noninteractive)
+        return resolve_native_workspace(list(arguments), self.project, noninteractive=noninteractive)
 
     def workspace(self, name):
         project = self.project / name
