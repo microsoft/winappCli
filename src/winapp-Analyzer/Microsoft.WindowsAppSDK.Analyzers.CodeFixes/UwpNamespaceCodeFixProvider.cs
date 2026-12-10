@@ -24,7 +24,6 @@ namespace Microsoft.WindowsAppSDK.Analyzers.CodeFixes;
 /// <list type="bullet">
 ///   <item><c>Windows.UI.Xaml[.Sub]</c> → <c>Microsoft.UI.Xaml[.Sub]</c></item>
 ///   <item><c>Windows.UI.Composition[.Sub]</c> → <c>Microsoft.UI.Composition[.Sub]</c></item>
-///   <item><c>Windows.ApplicationModel.Resources.Core[.Sub]</c> → <c>Microsoft.Windows.ApplicationModel.Resources[.Sub]</c></item>
 /// </list>
 /// </summary>
 [ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(UwpNamespaceCodeFixProvider))]
@@ -42,7 +41,6 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
     {
         ("Windows.UI.Xaml", "Microsoft.UI.Xaml", true),
         ("Windows.UI.Composition", "Microsoft.UI.Composition", false),
-        ("Windows.ApplicationModel.Resources.Core", "Microsoft.Windows.ApplicationModel.Resources", false),
     };
 
     private readonly FixAllProvider _fixAllProvider;
@@ -277,16 +275,6 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
 
             if (string.Equals(raw, uwpPrefix, StringComparison.Ordinal))
             {
-                // Importing Microsoft.Windows.ApplicationModel.Resources alongside
-                // Windows.ApplicationModel.Resources makes unqualified ResourceLoader ambiguous (CS0104).
-                if (string.Equals(uwpPrefix, "Windows.ApplicationModel.Resources.Core", StringComparison.Ordinal)
-                    && usingDirective.Alias is null
-                    && usingDirective.StaticKeyword.IsKind(SyntaxKind.None)
-                    && HasEnclosingPlainUsing(usingDirective, "Windows.ApplicationModel.Resources"))
-                {
-                    return false;
-                }
-
                 targetNamespace = winAppSdkPrefix;
                 return true;
             }
@@ -302,19 +290,6 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
                 }
 
                 targetNamespace = candidate;
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool HasEnclosingPlainUsing(UsingDirectiveSyntax usingDirective, string namespaceName)
-    {
-        for (var scope = usingDirective.Parent; scope is not null; scope = scope.Parent)
-        {
-            if (CodeFixHelpers.HasPlainUsingDirective(GetScopeUsings(scope), namespaceName))
-            {
                 return true;
             }
         }

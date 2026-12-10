@@ -12,10 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer` via
   `Microsoft.WindowsAppSDK.Analyzers.Package`. All fixers support Fix All
   (Document / Project / Solution and `dotnet format analyzers`):
-  - **`WUI0001` & `WUI1001` namespace `using` swaps:** `Windows.UI.Xaml` → `Microsoft.UI.Xaml`,
-    `Windows.UI.Composition` → `Microsoft.UI.Composition`, and
-    `Windows.ApplicationModel.Resources.Core` → `Microsoft.Windows.ApplicationModel.Resources`
-    with duplicate-`using` removal.
+  - **`WUI0001` & `WUI1001` namespace `using` swaps:** `Windows.UI.Xaml` → `Microsoft.UI.Xaml`
+    and `Windows.UI.Composition` → `Microsoft.UI.Composition` with duplicate-`using` removal.
   - **`WUI0003` dispatcher fixes:** `Dispatcher.HasThreadAccess` → `DispatcherQueue.HasThreadAccess`
     and unawaited `Dispatcher.RunAsync(CoreDispatcherPriority.{Low,Normal,High}, callback)` →
     `DispatcherQueue.TryEnqueue(...)` (unwrapping `new DispatchedHandler(...)`, dropping `_ = `,

@@ -114,7 +114,7 @@ Reports any UWP type/member listed in the [Microsoft Learn API mapping table](ht
 The full mapping table lives in [`ApiMappings.g.cs`](src/Microsoft.WindowsAppSDK.Analyzers/ApiMappings.g.cs) — adding a new mapping is a data PR (one new line + one test).
 
 **Code fix** (supports Fix All in Document / Project / Solution and `dotnet format analyzers --diagnostics WUI1001`):
-* Namespace `using` swaps with duplicate removal: `Windows.UI.Xaml` → `Microsoft.UI.Xaml`, `Windows.UI.Composition` → `Microsoft.UI.Composition`, and `Windows.ApplicationModel.Resources.Core` → `Microsoft.Windows.ApplicationModel.Resources`.
+* Namespace `using` swaps with duplicate removal: `Windows.UI.Xaml` → `Microsoft.UI.Xaml` and `Windows.UI.Composition` → `Microsoft.UI.Composition`.
 
 **Gating**: only fires in projects detected as **migrating from UWP** (see "Project context detection" below). Greenfield WinUI 3 projects see nothing.
 

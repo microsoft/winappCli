@@ -175,18 +175,18 @@ public sealed class UwpNamespaceCodeFixProviderTests
     }
 
     [Fact]
-    public async Task FixesWui1001CompositionAndResourcesCoreNamespaces()
+    public async Task FixesWui1001CompositionNamespace()
     {
         const string before = """
             using Windows.UI.Composition;
-            using Windows.ApplicationModel.Resources.Core;
+            using Windows.UI.Xaml;
 
             class C { }
             """;
 
         const string after = """
             using Microsoft.UI.Composition;
-            using Microsoft.Windows.ApplicationModel.Resources;
+            using Microsoft.UI.Xaml;
 
             class C { }
             """;
@@ -207,7 +207,7 @@ public sealed class UwpNamespaceCodeFixProviderTests
             class A { }
             """;
         const string doc2Before = """
-            using Windows.ApplicationModel.Resources.Core;
+            using Windows.UI.Xaml;
             class B { }
             """;
 
@@ -216,7 +216,7 @@ public sealed class UwpNamespaceCodeFixProviderTests
             class A { }
             """;
         const string doc2After = """
-            using Microsoft.Windows.ApplicationModel.Resources;
+            using Microsoft.UI.Xaml;
             class B { }
             """;
 
@@ -419,13 +419,15 @@ public sealed class UwpNamespaceCodeFixProviderTests
     }
 
     [Fact]
-    public async Task DoesNotOfferResourcesCoreFixWhenWindowsResourcesIsImportedInScope()
+    public async Task DoesNotOfferFixForResourcesCoreNamespace()
     {
         const string before = """
-            using Windows.ApplicationModel.Resources;
             using Windows.ApplicationModel.Resources.Core;
 
-            class C { }
+            class C
+            {
+                string S() => ResourceManager.Current.MainResourceMap.GetValue("Resources/Hi").ValueAsString;
+            }
             """;
 
         var result = await new CodeFixTest<ApiMappingAnalyzer, UwpNamespaceCodeFixProvider>()
@@ -435,6 +437,7 @@ public sealed class UwpNamespaceCodeFixProviderTests
 
         Assert.Contains(result.InitialDiagnostics, d => d.Id == DiagnosticIds.ApiMappingMatch);
         Assert.Empty(result.OfferedActions);
+        Assert.Equal(before, result.UpdatedSource);
     }
 
     [Fact]
@@ -447,11 +450,14 @@ public sealed class UwpNamespaceCodeFixProviderTests
             class C { }
             """;
 
-        var result = await new CodeFixTest<UwpApiAnalyzer, UwpNamespaceCodeFixProvider>()
-            .WithSource(before)
-            .RunSingleFixAsync();
+        var test = new CodeFixTest<UwpApiAnalyzer, UwpNamespaceCodeFixProvider>()
+            .WithSource(before);
 
-        Assert.Equal(2, result.InitialDiagnostics.Length);
-        Assert.Empty(result.OfferedActions);
+        var mediaElementResult = await test.RunSingleFixAsync(diagnosticIndex: 0);
+        var inkCanvasResult = await test.RunSingleFixAsync(diagnosticIndex: 1);
+
+        Assert.Equal(2, mediaElementResult.InitialDiagnostics.Length);
+        Assert.Empty(mediaElementResult.OfferedActions);
+        Assert.Empty(inkCanvasResult.OfferedActions);
     }
 }

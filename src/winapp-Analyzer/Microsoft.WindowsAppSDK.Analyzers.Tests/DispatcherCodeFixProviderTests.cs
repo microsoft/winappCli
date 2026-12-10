@@ -1138,13 +1138,60 @@ public sealed class DispatcherCodeFixProviderTests
             }
             """;
 
+        var test = new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
+            .WithSource(before, "Test0.cs")
+            .WithSource(WinUiStubs, "Stubs.cs");
+
+        var hasThreadAccessResult = await test.RunSingleFixAsync(diagnosticIndex: 0);
+        var runAsyncResult = await test.RunSingleFixAsync(diagnosticIndex: 1);
+
+        Assert.Equal(2, hasThreadAccessResult.InitialDiagnostics.Length);
+        Assert.Empty(hasThreadAccessResult.OfferedActions);
+        Assert.Empty(runAsyncResult.OfferedActions);
+    }
+
+    [Fact]
+    public async Task RunAsyncFixQualifiesPriorityWhenDispatchingUsingIsInsideConditionalDirective()
+    {
+        const string before = """
+            #if true
+            using Microsoft.UI.Dispatching;
+            #endif
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                void Update()
+                {
+                    Dispatcher.RunAsync(CoreDispatcherPriority.High, () => { });
+                }
+            }
+            """;
+
+        const string after = """
+            #if true
+            using Microsoft.UI.Dispatching;
+            #endif
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                void Update()
+                {
+                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () => { });
+                }
+            }
+            """;
+
         var result = await new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
             .WithSource(before, "Test0.cs")
             .WithSource(WinUiStubs, "Stubs.cs")
-            .RunSingleFixAsync();
+            .RunSingleFixAsync(expectedTitle: DispatcherCodeFixProvider.RunAsyncCodeFixTitle);
 
-        Assert.NotEmpty(result.InitialDiagnostics);
-        Assert.Empty(result.OfferedActions);
+        Assert.Equal(after, result.UpdatedSource);
+        Assert.Empty(result.RemainingDiagnostics);
     }
 
     [Fact]

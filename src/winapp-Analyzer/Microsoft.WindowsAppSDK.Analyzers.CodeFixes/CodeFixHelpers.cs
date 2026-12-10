@@ -136,6 +136,16 @@ internal static class CodeFixHelpers
         string expectedTypeName,
         out bool needsUsingDirective)
     {
+        // Fall back to a qualified name whenever conditional directives guard the using section
+        // (e.g. `#if DEBUG` / `#if WINDOWS`), even if the namespace is in scope for the active
+        // configuration — otherwise applying the fix in Debug can emit a name that fails in Release.
+        if (semanticModel.SyntaxTree.GetRoot() is CompilationUnitSyntax compilationUnit
+            && HasConditionalDirectivesInUsingArea(compilationUnit))
+        {
+            needsUsingDirective = false;
+            return false;
+        }
+
         var existingSymbols = semanticModel.LookupSymbols(position, name: expectedTypeName);
         if (existingSymbols.Length == 1
             && existingSymbols[0] is INamedTypeSymbol existingType
@@ -162,16 +172,6 @@ internal static class CodeFixHelpers
                 needsUsingDirective = false;
                 return false;
             }
-        }
-
-        // Fall back to a qualified name rather than modifying the file's top-level usings when
-        // conditional directives guard the using section (e.g. `#if DEBUG` / `#if WINDOWS`) or
-        // when importing the namespace could introduce CS0104 ambiguity (e.g. `using Windows.System;`).
-        if (semanticModel.SyntaxTree.GetRoot() is CompilationUnitSyntax compilationUnit
-            && HasConditionalDirectivesInUsingArea(compilationUnit))
-        {
-            needsUsingDirective = false;
-            return false;
         }
 
         if (WouldUsingCauseAmbiguity(semanticModel, position, expectedNamespace))
