@@ -130,14 +130,14 @@ if ($env:WINAPP_BENCH_COPILOT_TOKEN) {
     }
     catch { throw "Couldn't reach api.github.com to check the Copilot token: $($_.Exception.Message)" }
     if ($resp.StatusCode -eq 401) {
-        throw 'The BENCHMARK_COPILOT_TOKEN secret is expired or revoked (GitHub answered 401). Create a new fine-grained token with only the Copilot Requests permission at https://github.com/settings/personal-access-tokens/new, then run: gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark-run --repo <owner>/<repo>'
+        throw 'The BENCHMARK_COPILOT_TOKEN secret is expired or revoked (GitHub answered 401). Create a new fine-grained token with only the Copilot Requests permission at https://github.com/settings/personal-access-tokens/new, then a repository admin runs: gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark-run --repo <owner>/<repo>'
     }
     if ($resp.StatusCode -ne 200) { throw "Checking the Copilot token returned HTTP $($resp.StatusCode)." }
     $expires = "$($resp.Headers['github-authentication-token-expiration'])"
     Write-Host "Copilot token is valid$(if ($expires) { "; it expires $expires" } else { '; no expiry reported' })."
     [Environment]::SetEnvironmentVariable('COPILOT_GITHUB_TOKEN', $env:WINAPP_BENCH_COPILOT_TOKEN, 'User')
 } elseif ($RequireToken) {
-    throw 'This paid run has no Copilot token: the benchmark-run environment has no BENCHMARK_COPILOT_TOKEN secret. Create a fine-grained token with only the Copilot Requests permission at https://github.com/settings/personal-access-tokens/new, then run: gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark-run --repo <owner>/<repo>'
+    throw 'This paid run has no Copilot token: the benchmark-run environment has no BENCHMARK_COPILOT_TOKEN secret. Create a fine-grained token with only the Copilot Requests permission at https://github.com/settings/personal-access-tokens/new, then a repository admin runs: gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark-run --repo <owner>/<repo>'
 } else { Write-Warning 'No WINAPP_BENCH_COPILOT_TOKEN: trials will have no Copilot sign-in. Fine for dry runs and checker validation only.' }
 
 # --- The lane id every trial records -------------------------------------------------------------------------------

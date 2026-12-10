@@ -304,7 +304,7 @@ Describe 'installer-handover.ps1' {
         $start.Exit | Should -Be 0 -Because $start.Text
         $start.Outputs | Should -Match 'started=true'
         $start.Outputs | Should -Match 'handover=true'
-        $deliver = Invoke-Courier $h '-Deliver -UploadOutcome failure -RequestArtifact clean-pc-request-x'
+        $deliver = Invoke-Courier $h '-Deliver -UploadOutcome failure -ResultArtifact clean-pc-result-x'
         $deliver.Exit | Should -Be 3
         $deliver.Text | Should -Match 'trial finished'
         (Get-Content -Raw $seen | ConvertFrom-Json).harnessError | Should -Match 'uploading the installer for the clean-PC check failed \(failure\)'
@@ -315,6 +315,14 @@ Describe 'installer-handover.ps1' {
         $r.Exit | Should -Be 4
         $r.Text | Should -Match 'trial started'
         $r.Outputs | Should -Not -Match 'handover=true'
+    }
+
+    It 'refuses a clean-PC wait for a key that could change the artifact names it reads' {
+        $env:GH_TOKEN = 'x'; $env:GITHUB_REPOSITORY = 'o/r'; $env:GITHUB_RUN_ID = '1'; $env:GITHUB_RUN_ATTEMPT = '1'
+        try { $r = Invoke-Courier (Join-Path $TestDrive 'h3') '-Await -Key ''a&b=c'' -PollSeconds 1' }
+        finally { 'GH_TOKEN', 'GITHUB_REPOSITORY', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT' | ForEach-Object { Remove-Item "env:$_" -ErrorAction SilentlyContinue } }
+        $r.Exit | Should -Not -Be 0
+        $r.Text | Should -Match "unexpected key 'a&b=c'"
     }
 }
 

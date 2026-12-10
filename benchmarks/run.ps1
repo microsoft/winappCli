@@ -601,7 +601,7 @@ foreach ($row in $mine) {
 
         # A skill scenario on a hosted runner has already changed that runner (one run per runner), so it is never retried
         # there: its harness error is final, and rerunning the job gets a fresh runner.
-        $maxRetries = ($tasksIsolation -eq 'Runner' -and $config.tracks.($row.track).runner -ne 'apps') ? 0 : $retryPolicy.maxRetriesPerTrial
+        $maxRetries = ($tasksIsolation -eq 'Runner' -and $config.tracks.($row.track).runner -in @($config.hosted.oneTrialPerRunner)) ? 0 : $retryPolicy.maxRetriesPerTrial
         $decision = Get-RetryDecision -Outcome $v2.outcome -ErrorText ($v2.Contains('error') ? $v2.error : $null) -Attempt $rs.attempts -MaxRetries $maxRetries
         # A desktop that stopped drawing mid-trial (the idle lock, a Remote Desktop window closing) is the box, not a broken
         # harness: the next attempt waits for the desktop, so it doesn't count toward the 'in a row' stop. It still uses up retries.
