@@ -25,6 +25,7 @@
     <ProjectReference Include="..\WinApp.UIAutomation\WinApp.UIAutomation.csproj" />
     <ProjectReference Include="..\WinApp.UIAutomation.Recording\WinApp.UIAutomation.Recording.csproj" />
     <ProjectReference Include="..\WinApp.UIAutomation.TestSupport\WinApp.UIAutomation.TestSupport.csproj" />
+    <ProjectReference Include="..\WinApp.Accessibility.Worker\WinApp.Accessibility.Worker.csproj" />
   </ItemGroup>
 
 </Project>
