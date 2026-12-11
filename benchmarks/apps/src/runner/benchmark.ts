@@ -84,7 +84,7 @@ import { findVsMsBuild, msbuildRetryArgs } from "./vs-msbuild.js";
 import { failedBecauseOfAnalyzer, planWinUIAnalyzer, prepareWinUIAnalyzer, projectBuildFiles, WINUI_ANALYZER_PACKAGE, type WinUIAnalyzerRecord } from "./winui-analyzer.js";
 import { evaluateConcurrentProcessCommand, extractCommand } from "./process-safety.js";
 import { askedOutcomeIds } from "./asked-outcomes.js";
-import { removeLeftoverSignInEntries, runInstallerChecks, runNotificationCheck, runStartupCheck } from "./asked-outcomes-probes.js";
+import { installerProbeMode, removeLeftoverSignInEntries, runInstallerChecks, runNotificationCheck, runStartupCheck } from "./asked-outcomes-probes.js";
 import type { RunEntry, ScenarioConfig, AgentSetupConfig, GlobalConfig, AppTarget } from "../types.js";
 import { parse as parseYaml } from "yaml";
 import { platform } from "os";
@@ -2322,6 +2322,12 @@ async function readAppTarget(dotnet: string, csproj: string, props: string[], wo
   return app;
 }
 
+/** The full name of a package the agent installed that winapp run refuses to replace, from its error output. */
+export function agentInstallBlockingLaunch(output: string): string | undefined {
+  if (!/already installed as a non-development-mode package/i.test(output)) return undefined;
+  return output.match(/identity \('([\w.\-]+)'\)/)?.[1];
+}
+
 /** Default WinApp launch flow (packaged/unpackaged WinUI). */
 async function defaultWinappLaunch(
   workDir: string,
@@ -2376,6 +2382,14 @@ async function defaultWinappLaunch(
         90_000,
         false
       );
+      // The agent may have installed its own MSIX (an installer test). winapp run won't replace a package installed that
+      // way, so remove it and launch again rather than scoring a working app as "doesn't run".
+      const blocking = agentInstallBlockingLaunch(result.output);
+      if (result.exitCode !== 0 && blocking) {
+        log(`  The agent's own install of ${blocking} blocks the launch; removing it and launching again.`);
+        await runProcess("powershell", ["-NoProfile", "-Command", `Remove-AppxPackage -Package '${blocking}' -ErrorAction SilentlyContinue`], workDir, () => {}, 60_000, false);
+        result = await runProcess(toolchain.executable, args, workDir, callbacks.onOutput, 90_000, false);
+      }
       // WinApp rejects the MSIX-only options for unpackaged apps
       // (WindowsPackageType=None, possibly set via Directory.Build.props), so
       // retry without them rather than scoring a working app as "doesn't run".
@@ -4657,7 +4671,8 @@ async function runArtifactGates(
 /**
  * The outcome checks the scenario's prompt asks for (asked-outcomes.ts), all gates. `before-judge` runs G6 on the
  * running app. `after-judge` runs G7 (it restarts the app from its sign-in entry, so after the judge), then G4 and
- * G5 in Windows Sandbox. A probe that can't run makes the trial a harness error; a failed check fails the gate.
+ * G5 on a clean PC (Windows Sandbox, or a fresh runner on GitHub Actions). A probe that can't run makes the trial a
+ * harness error; a failed check fails the gate.
  */
 async function runAskedOutcomeChecks(
   phase: "before-judge" | "after-judge",
@@ -4686,7 +4701,7 @@ async function runAskedOutcomeChecks(
     harnessError = r.harnessError;
   }
   if (phase === "after-judge" && ids.includes("G4") && !harnessError) {
-    banner("INSTALLER CHECK (G4) IN WINDOWS SANDBOX", "📦");
+    banner(`INSTALLER CHECK (G4) ${installerProbeMode().where.toUpperCase()}`, "📦");
     const r = await runInstallerChecks(octx, {
       winappDir: dirname(resolveWinAppToolchain().executable),
       provideDotnet: ctx.globalConfig.outcome_checks?.installer_check_provides_dotnet === true,

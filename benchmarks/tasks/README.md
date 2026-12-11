@@ -94,6 +94,8 @@ pwsh benchmarks\tasks\run.ps1 -Summarize benchmarks\tasks\results\<stamp>
 | `-Validate` | | Runs `solve.ps1`, `break.ps1` and a no-op instead of an agent. Exits 1 unless every reference solution passes, every wrong solution misses at least one required check (`fail` or `partial`), and every no-op fails |
 | `-Variant <name>` | random | With `-Validate` only: the bug every selected task's `setup.ps1` must plant (for example `-Task winui-hidden-button -Variant overlay`), so each planted variant can be validated. Refused for a task whose `setup.ps1` has no `-Variant` parameter |
 | `-KeepSandbox` | off | Stops after the first run and leaves its Sandbox running with its staged input, for debugging. Stop it with `wsb stop --id <id>` |
+| `-Isolation Runner` | `Sandbox` | Runs the one selected run directly on a throwaway GitHub-hosted runner instead of in a Sandbox (hosted runners have no Sandbox). While the agent works, the repository is off the disk, so the agent sees only what a Sandbox maps in. It refuses anywhere else, and refuses more than one run. `benchmarks\run.ps1` picks it on a hosted runner; see [Run on GitHub-hosted runners](../RUNBOOK.md#run-on-github-hosted-runners) |
+| `-ValidateMode <modes>` | all three | With `-Validate` only: `solve`, `break` and/or `noop`, so each can run on its own runner |
 | `-OutDir <path>` | `results\<timestamp>` | Ignored by git. An existing folder resumes: runs already in its `runs.jsonl` are skipped except harness errors, which run again under a new run number. Every recorded attempt's credits count toward `-MaxCredits` |
 
 ## What each run does

@@ -111,3 +111,24 @@ Describe 'ConvertFrom-AgentsRun' {
         foreach ($t in $na, $he) { Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 | Should -BeTrue }
     }
 }
+
+Describe 'Get-AppsSessionFailure' {
+    It 'reads the apps harness''s own reason and the credits a session used when it wrote no trial file' {
+        $run = Join-Path $TestDrive 'attempt\run1\000_markdown-editor'; New-Item -ItemType Directory -Force "$run\session-logs-dir", "$run\app" | Out-Null
+        @{ fail_reason = 'sdk_session_failed: exit 1 — Execution failed: 400 The requested model is not supported.' } | ConvertTo-Json | Set-Content "$run\results.json"
+        # The agent's own workspace can't plant a results.json the harness reads.
+        @{ fail_reason = 'planted' } | ConvertTo-Json | Set-Content "$run\app\results.json"
+        @(
+            '{"type":"assistant.usage","data":{"model":"claude-haiku-5.5","copilotUsage":{"totalNanoAiu":164559500}}}'
+            '{"type":"tool.shell_output","data":{}}'
+            '{"type":"assistant.usage","data":{"model":"claude-haiku-5.5","copilotUsage":{"totalNanoAiu":835440500}}}'
+        ) | Set-Content "$run\session-logs-dir\build-events.jsonl"
+        $f = Get-AppsSessionFailure -AttemptDir (Join-Path $TestDrive 'attempt')
+        $f.Reason | Should -Match 'requested model is not supported'
+        $f.NanoAiu | Should -Be 1000000000
+    }
+    It 'returns nothing when the harness wrote no results.json' {
+        New-Item -ItemType Directory -Force (Join-Path $TestDrive 'empty') | Out-Null
+        Get-AppsSessionFailure -AttemptDir (Join-Path $TestDrive 'empty') | Should -BeNullOrEmpty
+    }
+}

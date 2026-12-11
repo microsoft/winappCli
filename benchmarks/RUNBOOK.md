@@ -1,6 +1,6 @@
 # Benchmark runbook
 
-How to run the winapp benchmark on the benchmark Dev Boxes, from creating a box to publishing a release run. You don't need anyone else's help to follow it. Development runs use the same commands with `-Dev`.
+How to run the winapp benchmark on the benchmark Dev Boxes, from creating a box to publishing a release run. You don't need anyone else's help to follow it. Development runs use the same commands with `-Dev`. Development runs can also run in GitHub Actions with no boxes: see [Run on GitHub-hosted runners](#run-on-github-hosted-runners).
 
 What you'll do: set up 4 identical boxes once, start a run with one command, check on it from your own machine, then collect the results.
 
@@ -135,6 +135,70 @@ pwsh benchmarks\remote.ps1 collect -Release v0.8.0
 ```
 
 This combines the 4 zips and checks the whole run. It prints `Complete` or a list of what's wrong (for example a missing box, too many harness errors, or a cell with fewer than 2 measured trials). Only a complete release run can be published; see [RESULTS-FORMAT.md](RESULTS-FORMAT.md#publishing-a-release). Opening the data pull request (`collect.ps1 -Release v0.8.0 -OpenPr`) waits until the team has decided how results are published.
+
+## Run on GitHub-hosted runners
+
+The benchmark can also run in GitHub Actions, with no box to set up and no one to sign in. Each job gets a fresh `windows-2025` runner. Start from the Actions tab (**Benchmark (GitHub-hosted runners)** > **Run workflow**) or with `gh workflow run`. A paid run waits until a reviewer of the `benchmark` environment approves it on the run page, once: the approval starts every job of that run.
+
+### A release run
+
+A release run measures the full release plan, like the 4 boxes do. Rehearse it first; the rehearsal costs no credits:
+
+```powershell
+gh workflow run benchmark.yml --repo microsoft/winappCli -f mode=release -f product=v0.9.0 -f max_parallel=20
+```
+
+The rehearsal's plan job also prints the cap the paid run needs ("A paid run of this plan needs max_credits of at least ..."). Then start the paid run with the credit cap you got approved. If the printed number is above it, stop and ask for a higher cap first:
+
+```powershell
+gh workflow run benchmark.yml --repo microsoft/winappCli -f mode=release -f product=v0.9.0 -f dry_run=false -f max_credits=95000 -f max_parallel=40
+```
+
+What happens:
+
+1. The plan job computes the release plan and splits it into shards, one runner each. A skill scenario changes its runner, so each skill-scenario trial gets a runner of its own; so does each trial of an app that asks for the installer check (`markdown-editor`, `text-editor`). The other trials are packed, about 6 to a runner, mixing models and scenarios. It refuses the run when the estimate for the whole plan is over `max_credits`, when the plan holds a scenario marked `privateUntilRelease`, or when the tasks harness refuses the plan (for example CLI + skills before the held-out draw). The run page shows the shard count, the estimate and the plan hash; the plan is the `release-plan` artifact.
+2. Each shard job prepares its runner, then runs `run.ps1 -Release v0.9.0 -Shard i/N` with every release check. It refuses to start when its Windows build or Visual Studio version differs from the plan job's runner, or when its plan differs. It uploads its shard zip (`shard-i`) and its run folder (`runs-shard-i`), with the token removed. The shards are spread over up to four matrices (GitHub allows 256 jobs in one). `max_parallel` is shared by the three general matrices; installer shards run at most 8 at a time on top of that (fewer when `max_parallel` is lower).
+3. The collect job combines every shard zip (`collect.ps1`), applies the completeness rules, previews publishing, and builds the dashboard. Download the `release-v0.9.0` and `dashboard-v0.9.0` artifacts. Opening the data pull request stays manual: download `release-v0.9.0`, then run `publish-results.ps1 -Path <folder>\v0.9.0 -OpenPr` (see [RESULTS-FORMAT.md](RESULTS-FORMAT.md#publishing-a-release)).
+
+The rehearsal (`dry_run`, the default) runs every shard the same way, with the harness's stand-in runner in place of the agent: no token, no credits. Its results are named `v0.9.0-standin`; publishing refuses them, and the collect job checks that it does. It doesn't check model access.
+
+### A dev run
+
+A dev run (`mode=dev`, the default) runs any subset, one trial per job:
+
+```powershell
+gh workflow run benchmark.yml --repo microsoft/winappCli -f product=v0.8.0 -f dry_run=false -f track=app-builds -f scenarios=calc -f models=claude-sonnet-5.5 -f trials=3 -f max_credits=600
+```
+
+Leave out `dry_run=false` for a dry run. The plan job refuses the run under the same rules as a release. The summary job prints one results table; it refuses a run with a planned trial that has no result, or one that mixed runner images or versions.
+
+### The installer check (G4, G5)
+
+For `markdown-editor` and `text-editor`, whose prompts ask for an installer, the installer check runs on a second, fresh runner that plays the teammate's clean PC, as Windows Sandbox does on a box. Each such trial job is paired with a **clean PC** job in the same run, which installs the trial's installer on its own runner and hands the result back; the trial is scored the same way. These jobs run at most 8 at a time and take a few minutes longer. If the clean-PC job fails or doesn't report within 40 minutes, the trial ends as a harness error, as a failed Sandbox does. A clean-PC job ends with its trial's result, so rerunning failed jobs reruns both.
+
+### Set up once (a repository admin)
+
+- An environment named `benchmark` with required reviewers, deployment branches limited to `main`, and no secrets. Approving it starts a paid run.
+- An environment named `benchmark-run` with no reviewers and deployment branches limited to `main`, holding the secret `BENCHMARK_COPILOT_TOKEN`: a fine-grained token with only the **Copilot Requests** permission. Its owner's Copilot credits pay for runs. Only a repository admin can set it: `gh secret set BENCHMARK_COPILOT_TOKEN --env benchmark-run --repo microsoft/winappCli`, which prompts for the value. The token owner gives the admin a new token each time it expires. Only jobs that wait for the approval use it.
+- An environment named `benchmark-dryrun`, with no secrets and no reviewers.
+
+### How a runner differs from a box
+
+A runner has Windows Server 2025, 4 cores, 16 GB and a 1024×768 screen. `runner-profile.json`'s `hosted` block pins that machine; the software pins (.NET, Build Tools, Copilot CLI) are the boxes'. GitHub updates the runner image weekly, so no image version is pinned. A release may span two runner images with the same Windows build and Visual Studio version, and each trial records which image it ran on (with its node and git versions); a dev run uses one image. Skill scenarios run directly on the runner instead of in a Sandbox, and are never retried on the same runner. While the agent works, the repository and its git history are off the disk (kept in an archive encrypted with a key only the harness holds), so, as in a Sandbox, the agent can't read checkers, reference solutions or other scenarios. The box-only checks (setup drift, the Dev Box stop schedule) don't apply; each trial records that in `machine.notes`. Hidden scenarios never run here, because logs and artifacts in this repository are public.
+
+The clean runner for the installer check is a Windows Server 2025 developer image too. Before the installer runs, .NET, the Windows App Runtime packages, the Visual C++ runtime and every developer tool folder on `PATH` are removed, so an installer that forgets to ship one of them fails as it would on a teammate's PC. Other parts of the image stay, and the installer runs as an administrator. Each result records what was removed (`installer-clean-pc.json` next to the trial's other outcome-check files).
+
+### If it stops
+
+| Message | What to do |
+| --- | --- |
+| `This runner has image ..., but this run started on ...` or `This runner has Windows ..., Visual Studio ...` | GitHub updated the runner image during the run, and the new one differs where it matters. The refused jobs spent no credits. Start a new run; rerunning only the failed jobs keeps the old expectation. |
+| `The BENCHMARK_COPILOT_TOKEN secret is expired or revoked` | Create a new token with only Copilot Requests, and have a repository admin store it with the `gh secret set` command above. |
+| `The estimate (...) is over max_credits` | Enter the cap you got approved as `max_credits` (0 refuses every paid run), or pick fewer trials. |
+| `This paid run has no Copilot token` | Add the `BENCHMARK_COPILOT_TOKEN` secret to the `benchmark-run` environment (above). |
+| `This shard's plan is ..., but the run's plan job computed ...` | The shard ran on another harness commit or tag. Start a new run. |
+| `... planned trials have no result` or collect says `Shard(s) ... are missing` | Open the failed job's log. Rerun the failed jobs on the same run, then rerun the collect job. |
+| `installer check on a clean runner: ...` | The trial's installer check couldn't run. The trial is a harness error and spent its credits. Open the trial's **clean PC** job in the same run to see why. |
 
 ## Expected durations
 

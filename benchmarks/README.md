@@ -5,6 +5,7 @@ Measures whether the winapp CLI and the winapp and winui agent skills (the plugi
 | You want to | Read |
 |---|---|
 | Run the benchmark on the benchmark boxes (setup, start, check, collect) | [RUNBOOK.md](RUNBOOK.md) |
+| Run a dev benchmark on GitHub-hosted runners (no boxes) | [RUNBOOK.md](RUNBOOK.md#run-on-github-hosted-runners) |
 | Understand a trial file, a run's plan and manifest, or how a release is published | [RESULTS-FORMAT.md](RESULTS-FORMAT.md) |
 | Change what a run contains (scenarios, models, trials, noise copies, retry and completeness thresholds) | [`runner\run-config.json`](runner/run-config.json), and add an entry to [`dashboard\method-changes.json`](dashboard/method-changes.json) when it changes results |
 | Change which checks count as user-facing or technique | [`runner\check-categories.json`](runner/check-categories.json) |
