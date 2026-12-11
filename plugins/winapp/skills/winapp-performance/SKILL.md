@@ -25,9 +25,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
 5. Run `winapp perf stop <id> --json` before closing the app.
 6. Start with
    `winapp perf analyze <directory> --from-marker scenario-start --to-marker scenario-end --json`
-   to compare mutually exclusive primary-UI-thread activity, the hottest parsed
-   XAML resources, and the detailed operation ranking. Use `--view parsing` over
-   the same range when the parsing preview needs full paging. Then query
+   to find observed response delays and compare primary-UI-thread activity, parsed resources and operation rankings. For a response-delay investigation, take `fromMs` and `toMs` from `windowExperience.responseDelays` and use `--from-ms`/`--to-ms` on subsequent summary, layout-call and GC queries. This narrows the investigation without assuming a root cause. The list previews the 10 longest intervals; check `responseDelaysOmitted`, narrow the range, and increase `--max-bytes` if `byteBudgetLimited`. Without observed delays, retain long-call candidates rather than declaring the app smooth. Use `--view parsing` over the same range when the parsing preview needs full paging. For scrolling or frame-work investigations, query
    `winapp perf analyze <directory> --view hotspots --from-marker scenario-start
    --to-marker scenario-end --json`; its default threshold is 16.67 ms and each
    row includes dominant direct child operations. Expand a
@@ -41,6 +39,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
    For overall resource cost, use `--view resources` over the same marker range;
    see the guide's
    [process counters](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#compare-process-resource-cost).
+   When .NET function evidence is needed, opt in before recording with `--stacks managed` (`run`: `--profile-stacks managed`). Query `--view managed-cpu` over the same marker range, or use a response-delay interval's `fromMs`, `toMs` and `threadId` with `--from-ms`, `--to-ms` and `--thread`. `--sort inclusive` ranks functions and `--sort count` ranks recorded call paths. A delay spent waiting or in native code can have no ranked managed observations; temporal overlap is not proof of cause. See [stack collection](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#find-managed-execution-hotspots) for endpoint requirements, overhead and limits.
    For app-side composition, query `--view calls --family composition` and
    `--view events --event DCompDeviceCommit` over the same marker range; see
    [composition submission](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#separate-xaml-work-from-composition-submission).
@@ -57,8 +56,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
    re-render; suggest combining them only when the passes that follow show
    several requests. See
    [Reactor components](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#find-expensive-reactor-components).
-7. Report observed cost, supporting event IDs, coverage gaps, and one concrete next
-   experiment. Preserve stdout when partial results accompany a nonzero exit code.
+7. Report the affected operation, observed response interval or elapsed-work candidate, supporting event IDs, coverage gaps, and one concrete next experiment. A proven cause or working fix is not required to report a supported performance concern. Preserve stdout when partial results accompany a nonzero exit code.
 
 ## Guardrails
 
@@ -85,11 +83,13 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
   modules, or waits. Sampled memory/thread maxima can miss brief spikes; missing
   samples are not zero resource use.
 - Trace-local element IDs are not UI Automation selectors.
+- Stack collection is opt-in and non-elevated. Managed observations exclude external samples and do not cover C++ execution. Never convert counts or counter deltas to function CPU milliseconds. Inspect `stackSamples` for unresolved frames, truncation, errors and loss.
 - Composition calls are elapsed API scopes, not GPU work or display latency.
   DComp device commits are notifications, not timed or displayed frames; check
   `directCompositionProvider` before interpreting missing events.
 - Call trees are instrumented operation scopes, not CPU stacks or visual trees.
   Keep exclusive scope time distinct from element self time.
+- Window `response-delayed` means a visible window did not answer the sampled 100 ms `WM_NULL` probe, including a first probe. Interval bounds are sampled, not exact freeze or click-to-display times. `recovered` refers to a recorded successful response, not displayed pixels; `observedFromMs`/`observedToMs` preserve full boundaries when the selected range clips them. For `perf start`, first observed/visible/responsive values begin at attach readiness, not startup.
 - GC is requested by default but may be unavailable. Check `gcCoverage` separately;
   missing events are not zero pauses. Background GC duration is not suspension time,
   and overlapping runtime suspension is not proof that GC blocked the native UI.

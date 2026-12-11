@@ -29,17 +29,23 @@ internal sealed class PerfCommand : Command, IShortDescription
         var output = new Option<string>("--output") { Description = "Empty capture directory to create.", Required = true };
         var duration = new Option<int>("--duration-sec") { Description = "Capture duration: 1-300 seconds.", DefaultValueFactory = _ => 30 };
         var size = new Option<int>("--max-size-mib") { Description = "Maximum raw ETL size: 1-1024 MiB.", DefaultValueFactory = _ => 512 };
+        var stacks = new Option<string>("--stacks")
+        {
+            Description = "Opt-in .NET execution samples: none (default) or managed. Counts are not exact function CPU time.",
+            DefaultValueFactory = _ => PerfStackModes.None,
+        }.AcceptOnlyFromAmong(PerfStackModes.None, PerfStackModes.Managed);
         start.Options.Add(app);
         start.Options.Add(output);
         start.Options.Add(duration);
         start.Options.Add(size);
+        start.Options.Add(stacks);
         Configure(start);
         start.SetAction(async (parse, token) => await ExecuteAsync(parse, async () =>
         {
             var resolved = await targetResolver.ResolveProcessAsync(parse.GetRequiredValue(app), token);
             using var target = Process.GetProcessById(resolved.ProcessId);
             var identity = PerfProcessIdentity.Read(target);
-            var registration = await service.PrepareAsync(parse.GetRequiredValue(output), parse.GetValue(duration), parse.GetValue(size), PerfProfileModes.Attach, token);
+            var registration = await service.PrepareAsync(parse.GetRequiredValue(output), parse.GetValue(duration), parse.GetValue(size), PerfProfileModes.Attach, token, parse.GetValue(stacks)!);
             var capture = await PerfCaptureService.BindAsync(registration, identity, "attached; startup not recorded", false, token);
             PrintCapture(capture, parse.GetValue(WinAppRootCommand.JsonOption), console, "start");
             return 0;
@@ -79,7 +85,7 @@ internal sealed class PerfCommand : Command, IShortDescription
 
         var analyze = new Command("analyze", "Query a finalized winapp capture directory. ETL stays authoritative; derived NDJSON is cached locally. Partial evidence is returned with nonzero exit status.");
         var directory = new Argument<string>("directory") { Description = "Capture directory containing capture.json and its ETL files." };
-        var view = new Option<string>("--view") { Description = "summary, parsing, elements, element, frames, hotspots, events, calls, call, gc, resources, or components (Microsoft.UI.Reactor apps).", DefaultValueFactory = _ => "summary" };
+        var view = new Option<string>("--view") { Description = "summary, parsing, elements, element, frames, hotspots, events, calls, call, gc, resources, components, or managed-cpu.", DefaultValueFactory = _ => "summary" };
         var limit = new Option<int>("--limit") { Description = "Rows per page, 1-100.", DefaultValueFactory = _ => 10 };
         var offset = new Option<int>("--offset") { Description = "Zero-based row offset.", DefaultValueFactory = _ => 0 };
         var maxBytes = new Option<int>("--max-bytes") { Description = "Whole JSON response byte budget, 4096-1048576.", DefaultValueFactory = _ => 16384 };
@@ -90,10 +96,10 @@ internal sealed class PerfCommand : Command, IShortDescription
         var elementId = new Option<string?>("--id") { Description = "Trace-local ID for --view element or --view call; optional interval ID for --view gc." };
         var type = new Option<string?>("--type") { Description = "Observed type substring for elements/element views." };
         var elementFilter = new Option<string?>("--element") { Description = "Trace-local element ID for the events view." };
-        var thread = new Option<uint?>("--thread") { Description = "Restrict to an ETW thread ID." };
+        var thread = new Option<uint?>("--thread") { Description = "Restrict to an OS thread ID." };
         var provider = new Option<string?>("--provider") { Description = "Provider GUID for the events view." };
         var eventFilter = new Option<string?>("--event") { Description = "Exact event name or evidence ID for the events view." };
-        var sort = new Option<string>("--sort") { Description = "Ranking: self, inclusive, or count for summary/elements/components; duration for gc.", DefaultValueFactory = _ => "self" };
+        var sort = new Option<string>("--sort") { Description = "self/inclusive/count for rankings; duration for gc. Stack views: leaf counts, inclusive method counts, or full call-path counts.", DefaultValueFactory = _ => "self" };
         var depth = new Option<int?>("--depth") { Description = "Expansion depth, 0-4. Defaults: call 2, element 0. Call trees show instrumented operations, not CPU stacks." };
         var family = new Option<string?>("--family") { Description = "Exact operation family for --view calls, for example layout, frames, composition, input, or initialization." };
         var minFrameMs = new Option<double?>("--min-frame-ms") { Description = "Minimum complete Frame or Reactor render-pass duration for --view hotspots. Default: 16.67 ms." };
@@ -114,11 +120,14 @@ internal sealed class PerfCommand : Command, IShortDescription
             PerfQuery.Validate(options);
             if (parse.GetResult(sort) is { Implicit: false } &&
                 !(options.View is "summary" or "elements" or "element" or "components" && options.Sort is "self" or "inclusive" or "count") &&
+                !(PerfStackQuery.IsStackView(options.View) && options.Sort is "self" or "inclusive" or "count") &&
                 !(options.View == "gc" && options.Sort == "duration"))
             {
-                throw new ArgumentException("--sort accepts self/inclusive/count for summary, element, and component rankings, or duration for GC. Calls, frames, and hotspots are longest-first; events and unsorted GC intervals are chronological.");
+                throw new ArgumentException("--sort accepts self/inclusive/count for summary, element, component, and stack rankings, or duration for GC. Calls, frames, and hotspots are longest-first; events and unsorted GC intervals are chronological.");
             }
-            var result = options.View == "resources"
+            var result = PerfStackQuery.IsStackView(options.View)
+                ? PerfStackQuery.Execute(PerfCaptureDocument.Load(parse.GetRequiredValue(directory)), options)
+                : options.View == "resources"
                 ? PerfQuery.ExecuteResources(PerfCaptureDocument.Load(parse.GetRequiredValue(directory)), options)
                 : PerfQuery.Execute(PerfAnalysisStore.Open(parse.GetRequiredValue(directory), token), options);
             var json = parse.GetValue(WinAppRootCommand.JsonOption);
@@ -141,6 +150,54 @@ internal sealed class PerfCommand : Command, IShortDescription
                 if (result.ProcessResources is { } processResources)
                 {
                     PrintResources(console, processResources);
+                }
+                if (result.WindowExperience is { } window)
+                {
+                    WriteSection(console, "Window experience");
+                    if (window.Status == "not-recorded")
+                    {
+                        console.WriteLine("Window evidence was not recorded for this capture.");
+                    }
+                    else if (window.Status == "not-observed")
+                    {
+                        console.WriteLine("No target top-level window was observed in the selected range.");
+                    }
+                    else
+                    {
+                        console.WriteLine($"First window observed: {Timing(window.FirstWindowObservedMs)} ms");
+                        console.WriteLine($"First visible observation: {Timing(window.FirstVisibleMs)} ms");
+                        console.WriteLine($"First responsive observation: {Timing(window.FirstResponsiveMs)} ms");
+                        console.WriteLine(
+                            $"Response delays: {window.ResponseDelayCount}; " +
+                            $"longest sampled interval: {Timing(window.LongestObservedResponseDelayMs)} ms; " +
+                            $"unrecovered: {window.UnrecoveredResponseDelayCount}");
+                        console.WriteLine(
+                            $"Sampling cadence: {window.RequestedCadenceMs} ms; " +
+                            $"response-probe timeout: {window.ProbeTimeoutMs} ms");
+                        if (window.ProbeErrorCount > 0)
+                        {
+                            console.WriteLine($"Response probe errors: {window.ProbeErrorCount}");
+                        }
+                        if (window.ResponseDelays.Count > 0)
+                        {
+                            console.WriteLine("Longest sampled response intervals (times relative to recording readiness):");
+                            foreach (var delay in window.ResponseDelays)
+                            {
+                                console.WriteLine(FormattableString.Invariant(
+                                    $"  {delay.FromMs:F3}-{delay.ToMs:F3} ms ({delay.DurationMs:F3} ms); window {delay.WindowHandle}; thread {delay.ThreadId}; {(delay.Recovered ? "recovered" : "unrecovered")} ({delay.EndReason})"));
+                                if (delay.FromMs != delay.ObservedFromMs || delay.ToMs != delay.ObservedToMs)
+                                {
+                                    console.WriteLine(FormattableString.Invariant(
+                                        $"    Observed span: {delay.ObservedFromMs:F3}-{(delay.ObservedToMs is { } end ? end.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) : "not recovered")} ms; clipped to the selected range."));
+                                }
+                            }
+                            console.WriteLine("Use --from-ms and --to-ms with an interval above to query its XAML/GC evidence.");
+                        }
+                        if (window.ResponseDelaysOmitted > 0)
+                        {
+                            console.WriteLine($"{window.ResponseDelaysOmitted} more response intervals; narrow the time range or increase --max-bytes.");
+                        }
+                    }
                 }
                 if (result.Activity is { } activity)
                 {
@@ -209,7 +266,15 @@ internal sealed class PerfCommand : Command, IShortDescription
                     }
                     WriteSection(console, "Components");
                 }
-                var columnHeaders = result.View == "resources"
+                if (result.StackSamples is { } stackSummary)
+                {
+                    console.WriteLine($"{stackSummary.Source}: {stackSummary.RankedSamples} ranked samples; " +
+                        $"{stackSummary.ExternalSamplesExcluded} external observations excluded.");
+                    console.WriteLine(result.Limitations[0]);
+                }
+                var columnHeaders = PerfStackQuery.IsStackView(result.View)
+                    ? $"{"Count",9}  Function / call path"
+                    : result.View == "resources"
                     ? $"{"Time ms",10} {"User CPU ms",12} {"Kernel CPU ms",14} {"Private MiB",12} {"Working MiB",12} {"Threads",8} {"Handles",8}"
                     : result.View == "parsing"
                     ? $"{"Resource",-42} {"Observed ms",11} {"Count",7}"
@@ -219,6 +284,11 @@ internal sealed class PerfCommand : Command, IShortDescription
                 console.MarkupLineInterpolated($"[grey]{columnHeaders}[/]");
                 foreach (var row in result.Rows)
                 {
+                    if (PerfStackQuery.IsStackView(result.View))
+                    {
+                        console.WriteLine($"{row.Count,9}  {row.Name}");
+                        continue;
+                    }
                     if (row.ResourceSample is { } sample)
                     {
                         console.WriteLine($"{row.TimeMs,10:F2} {sample.UserCpuMs,12:F2} {sample.KernelCpuMs,14:F2} {sample.Values.PrivateBytes / 1048576.0,12:F2} {sample.Values.WorkingSetBytes / 1048576.0,12:F2} {sample.Values.ThreadCount,8} {sample.Values.HandleCount,8}");
@@ -332,7 +402,7 @@ internal sealed class PerfCommand : Command, IShortDescription
                         console.WriteLine($"  More children: query --view call --id {row.Id} --depth 2.");
                     }
                 }
-                if (result.View is not ("summary" or "resources"))
+                if (result.View is not ("summary" or "resources" or "managed-cpu"))
                 {
                     console.WriteLine($"GC coverage: {result.GcCoverage?.Availability}; selected-range complete={result.GcCoverage?.Complete}. {result.GcCoverage?.Error}");
                 }

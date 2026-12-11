@@ -3,8 +3,10 @@
 
 using System.CommandLine;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
@@ -115,10 +117,83 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task OfflineManagedStacksRouteAndRenderWithoutXamlTraceFiles()
+    {
+        using var fixture = new PerfStackTests.Fixture([new(10010, 7, "managed", ["Leaf", "Root"])]);
+        fixture.Capture.Save();
+        var (stdout, stderr, code) = await InvokeProgramAsync(
+            ["perf", "analyze", fixture.Capture.Directory, "--view", "managed-cpu", "--sort", "count", "--json"]);
+
+        Assert.AreEqual(0, code, stderr);
+        using var json = JsonDocument.Parse(stdout);
+        var row = json.RootElement.GetProperty("rows")[0];
+        Assert.AreEqual("managed-execution-samples", row.GetProperty("kind").GetString());
+        Assert.AreEqual(1, row.GetProperty("count").GetInt32());
+        Assert.AreEqual("managed", json.RootElement.GetProperty("stackSamples").GetProperty("source").GetString());
+        Assert.IsFalse(row.TryGetProperty("inclusiveMs", out _));
+
+        Assert.AreEqual(0, await ParseAndInvokeWithCaptureAsync(GetRequiredService<PerfCommand>(),
+            ["analyze", fixture.Capture.Directory, "--view", "managed-cpu", "--sort", "count"]));
+        Assert.Contains("Root -> Leaf", TestAnsiConsole.Output);
+        Assert.Contains("Count", TestAnsiConsole.Output);
+        Assert.IsFalse(TestAnsiConsole.Output.Contains("GC coverage:", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task WindowDelaySelectsManagedExecutionOnTheSameThreadAndRange(bool externalOnly)
+    {
+        var type = externalOnly ? "external" : "managed";
+        string[] frames = externalOnly ? [] : ["Compute", "ClickHandler"];
+        using var fixture = new PerfStackTests.Fixture(
+        [
+            new(10009, 7, "managed", ["BeforeDelay"]),
+            new(10010, 7, type, frames),
+            new(10020, 7, type, frames),
+            new(10020, 8, "managed", ["OtherThread"]),
+            new(10040, 7, "managed", ["AfterRecovery"]),
+        ]);
+        fixture.Capture.WindowEvidence.Events.AddRange(
+        [
+            new(PerfWindowEventTypes.ResponseDelayed, 10010, 42, 7),
+            new(PerfWindowEventTypes.ResponseRecovered, 10040, 42, 7),
+        ]);
+        fixture.Capture.Save();
+        var capture = PerfCaptureDocument.Load(fixture.Capture.Directory);
+        var delay = PerfWindowExperienceBuilder.Create(capture, new(0, 200)).ResponseDelays.Single();
+
+        var (stdout, stderr, code) = await InvokeProgramAsync(
+            ["perf", "analyze", capture.Directory, "--view", "managed-cpu",
+                "--from-ms", delay.FromMs.ToString(CultureInfo.InvariantCulture),
+                "--to-ms", delay.ToMs.ToString(CultureInfo.InvariantCulture),
+                "--thread", delay.ThreadId!.Value.ToString(CultureInfo.InvariantCulture), "--json"]);
+
+        Assert.AreEqual(0, code, stderr);
+        using var json = JsonDocument.Parse(stdout);
+        var summary = json.RootElement.GetProperty("stackSamples");
+        Assert.AreEqual(2, summary.GetProperty("selectedObservations").GetInt64());
+        Assert.AreEqual(externalOnly ? 2 : 0, summary.GetProperty("externalSamplesExcluded").GetInt64());
+        var rows = json.RootElement.GetProperty("rows");
+        Assert.AreEqual(externalOnly ? 0 : 1, rows.GetArrayLength());
+        if (!externalOnly)
+        {
+            Assert.AreEqual("Compute", rows[0].GetProperty("name").GetString());
+            Assert.AreEqual(2, rows[0].GetProperty("count").GetInt32());
+        }
+    }
+
+    [TestMethod]
     [DataRow("perf start --app --output unused --json")]
     [DataRow("perf start --app 1 --output unused --json=not-bool")]
     [DataRow("perf start --output unused --json")]
     [DataRow("perf start --pid 1 --output unused --json")]
+    [DataRow("perf start --app 1 --output unused --stacks invalid --json")]
+    [DataRow("perf start --app 1 --output unused --stacks native --json")]
+    [DataRow("perf start --app 1 --output unused --stacks both --json")]
+    [DataRow("perf analyze missing --view native-stacks --json")]
+    [DataRow("perf analyze missing --view managed-cpu --sort duration --json")]
+    [DataRow("perf analyze missing --view managed-cpu --family layout --json")]
     [DataRow("perf unknown --json")]
     [DataRow("perf status not-a-capture --json")]
     [DataRow("perf stop not-a-capture --json")]
@@ -701,6 +776,81 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task DefaultConsoleReportShowsWindowExperienceWithoutClaimingAHang()
+    {
+        var windowEvidence = new PerfWindowEvidence
+        {
+            Events =
+            [
+                new(PerfWindowEventTypes.Observed, 1, 7, 73),
+                new(PerfWindowEventTypes.Visible, 2, 7, 73),
+                new(PerfWindowEventTypes.Responsive, 3, 7, 73),
+                new(PerfWindowEventTypes.ResponseDelayed, 10, 7, 73,
+                    nameof(PerfWindowProbeOutcome.Timeout), 1460),
+                new(PerfWindowEventTypes.ResponseRecovered, 20, 7, 73),
+            ],
+        };
+        var directory = CreateCachedAnalysis(
+            [new("frame", "Frame", "frames", 73, null, null, "f1", "f2", 0, 40, 40, null, "complete", 40)],
+            windowEvidence: windowEvidence);
+        try
+        {
+            var exitCode = await ParseAndInvokeWithCaptureAsync(
+                GetRequiredService<PerfCommand>(),
+                ["analyze", directory.FullName]);
+
+            Assert.AreEqual(0, exitCode);
+            Assert.Contains("Window experience", TestAnsiConsole.Output);
+            Assert.Contains("First visible observation: 2.000 ms", TestAnsiConsole.Output);
+            Assert.Contains("First responsive observation: 3.000 ms", TestAnsiConsole.Output);
+            Assert.Contains("Response delays: 1", TestAnsiConsole.Output);
+            Assert.Contains("longest sampled interval: 10.000 ms", TestAnsiConsole.Output);
+            Assert.Contains("Sampling cadence: 250 ms; response-probe timeout: 100 ms", TestAnsiConsole.Output);
+            Assert.Contains("10.000-20.000 ms (10.000 ms); window 7; thread 73; recovered", TestAnsiConsole.Output);
+            Assert.Contains("Use --from-ms and --to-ms", TestAnsiConsole.Output);
+            Assert.IsFalse(TestAnsiConsole.Output.Contains("startup", StringComparison.OrdinalIgnoreCase));
+            Assert.IsFalse(TestAnsiConsole.Output.Contains("stopped responding", StringComparison.OrdinalIgnoreCase));
+            Assert.IsFalse(TestAnsiConsole.Output.Contains("hang", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task PartialWindowEvidenceReturnsPartialData()
+    {
+        var windowEvidence = new PerfWindowEvidence
+        {
+            Events =
+            [
+                new(PerfWindowEventTypes.Observed, 1, 7, 73),
+                new(PerfWindowEventTypes.ProbeFailed, 2, 7, 73,
+                    nameof(PerfWindowProbeOutcome.AccessDenied), 5),
+            ],
+        };
+        var directory = CreateCachedAnalysis([], windowEvidence: windowEvidence);
+        try
+        {
+            var (stdout, stderr, code) = await InvokeProgramAsync(
+                ["perf", "analyze", directory.FullName, "--json"]);
+
+            Assert.AreEqual(1, code);
+            using var error = JsonDocument.Parse(stderr);
+            Assert.AreEqual("partial_data", error.RootElement.GetProperty("code").GetString());
+            using var result = JsonDocument.Parse(stdout);
+            Assert.AreEqual("partial", result.RootElement.GetProperty("windowExperience")
+                .GetProperty("status").GetString());
+            Assert.IsFalse(result.RootElement.GetProperty("coverage").GetProperty("complete").GetBoolean());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     [DataRow("summary", false)]
     [DataRow("parsing", false)]
     [DataRow("summary", true)]
@@ -951,6 +1101,108 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task SummaryJsonIncludesWindowExperienceWithinByteBudget()
+    {
+        var directory = CreateCachedAnalysis(
+            [new("frame", "Frame", "frames", 73, null, null, "f1", "f2", 0, 40, 40, null, "complete", 40)],
+            windowEvidence: new()
+            {
+                Events =
+                [
+                    new(PerfWindowEventTypes.Observed, 1, 7, 73),
+                    new(PerfWindowEventTypes.Visible, 2, 7, 73),
+                    new(PerfWindowEventTypes.Responsive, 3, 7, 73),
+                ],
+            });
+        try
+        {
+            var (stdout, stderr, code) = await InvokeProgramAsync(
+                ["perf", "analyze", directory.FullName, "--json", "--max-bytes", "4096"]);
+
+            Assert.AreEqual(0, code, stderr);
+            Assert.IsLessThanOrEqualTo(4096, Encoding.UTF8.GetByteCount(stdout));
+            using var json = JsonDocument.Parse(stdout);
+            var window = json.RootElement.GetProperty("windowExperience");
+            Assert.AreEqual("complete", window.GetProperty("status").GetString());
+            Assert.AreEqual(2d, window.GetProperty("firstVisibleMs").GetDouble());
+            Assert.AreEqual(3d, window.GetProperty("firstResponsiveMs").GetDouble());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task WindowOnlyRangePreservesIntervalsButDoesNotClaimZeroUiCost(bool idleCapture)
+    {
+        var directory = CreateCachedAnalysis(
+            idleCapture ? [] : [new("frame", "Frame", "frames", 73, null, null, "f1", "f2", 0, 40, 40, null, "complete", 40)],
+            windowEvidence: new()
+            {
+                Events = [
+                    new(PerfWindowEventTypes.Observed, 1, 7, 73),
+                    new(PerfWindowEventTypes.ResponseDelayed, 500, 7, 73),
+                    new(PerfWindowEventTypes.ResponseRecovered, 900, 7, 73),
+                ],
+            });
+        try
+        {
+            var (stdout, stderr, code) = await InvokeProgramAsync(
+                ["perf", "analyze", directory.FullName, "--from-ms", "400", "--to-ms", "1000", "--json"]);
+            Assert.AreEqual(1, code);
+            using var json = JsonDocument.Parse(stdout);
+            Assert.IsFalse(json.RootElement.GetProperty("coverage").GetProperty("complete").GetBoolean());
+            var interval = json.RootElement.GetProperty("windowExperience").GetProperty("responseDelays")[0];
+            Assert.AreEqual(500, interval.GetProperty("fromMs").GetDouble());
+            Assert.AreEqual(900, interval.GetProperty("toMs").GetDouble());
+            Assert.Contains("No usable requested performance evidence", stdout);
+            Assert.Contains("partial_data", stderr);
+            var explicitThread = await InvokeProgramAsync(
+                ["perf", "analyze", directory.FullName, "--from-ms", "400", "--to-ms", "1000", "--thread", "73", "--json"]);
+            Assert.AreEqual(1, explicitThread.ExitCode);
+            Assert.AreEqual("", explicitThread.Stdout);
+            Assert.Contains("Thread 73 has no complete WinUI activity", explicitThread.Stderr);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task ResponseIntervalsFitTheMinimumJsonBudgetWithoutLosingCounts()
+    {
+        var evidence = new PerfWindowEvidence();
+        for (var index = 0; index < 12; index++)
+        {
+            evidence.Events.Add(new(PerfWindowEventTypes.ResponseDelayed, 1, index + 1, (uint)index + 10));
+            evidence.Events.Add(new(PerfWindowEventTypes.ResponseRecovered, 20 + index, index + 1, (uint)index + 10));
+        }
+        var directory = CreateCachedAnalysis(
+            [new("frame", "Frame", "frames", 73, null, null, "f1", "f2", 0, 40, 40, null, "complete", 40)],
+            windowEvidence: evidence);
+        try
+        {
+            var (stdout, stderr, code) = await InvokeProgramAsync(
+                ["perf", "analyze", directory.FullName, "--json", "--max-bytes", "4096"]);
+            Assert.AreEqual(0, code, stderr);
+            Assert.IsLessThanOrEqualTo(4096, Encoding.UTF8.GetByteCount(stdout));
+            using var json = JsonDocument.Parse(stdout);
+            var window = json.RootElement.GetProperty("windowExperience");
+            Assert.AreEqual(12, window.GetProperty("responseDelayCount").GetInt32());
+            Assert.AreEqual(12, window.GetProperty("responseDelays").GetArrayLength() +
+                window.GetProperty("responseDelaysOmitted").GetInt32());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     [DataRow("pid")]
     [DataRow("name")]
     [DataRow("partial")]
@@ -1078,9 +1330,22 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    [DataRow("native")]
+    [DataRow("both")]
+    public async Task UnsupportedProfileStacksAreRejected(string stacks)
+    {
+        var (stdout, _, code) = await InvokeProgramAsync(
+            ["run", ".", "--profile", "unused", "--profile-stacks", stacks, "--json"]);
+        Assert.AreEqual(1, code);
+        using var error = JsonDocument.Parse(stdout);
+        Assert.Contains(stacks, error.RootElement.GetProperty("Error").GetString()!);
+    }
+
+    [TestMethod]
     [DataRow("--profile-duration-sec", "2")]
     [DataRow("--profile-max-size-mib", "2")]
     [DataRow("--profile-mode", "elevated")]
+    [DataRow("--profile-stacks", "managed")]
     public async Task ProfileSettingsWithoutProfileAreRejected(string option, string value)
     {
         var command = GetRequiredService<RunCommand>();
@@ -1172,7 +1437,8 @@ public class PerfCommandTests : BaseCommandTests
         IEnumerable<PerfEvent>? events = null,
         IEnumerable<PerfElement>? elements = null,
         PerfProcessResources? resources = null,
-        PerfProviderState? compositionState = null)
+        PerfProviderState? compositionState = null,
+        PerfWindowEvidence? windowEvidence = null)
     {
         var directory = Directory.CreateTempSubdirectory("WinApp-Perf-Console-");
         File.WriteAllBytes(Path.Join(directory.FullName, "trace.etl"), []);
@@ -1195,6 +1461,7 @@ public class PerfCommandTests : BaseCommandTests
             Providers = PerfProviders.All.Where(provider => provider.Id == PerfProviders.Xaml ||
                 compositionState is not null && provider.Id == PerfProviders.DirectComposition).ToArray(),
             ProviderStates = compositionState is null ? [] : [compositionState],
+            WindowEvidence = windowEvidence ?? new(),
         };
         capture.Save();
 

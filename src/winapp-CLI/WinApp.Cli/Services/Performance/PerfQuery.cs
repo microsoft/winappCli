@@ -127,6 +127,7 @@ internal sealed class PerfQueryResult
     public string? RootCallId { get; init; }
     public PerfGcCoverage? GcCoverage { get; init; }
     public PerfResourceSummary? ProcessResources { get; init; }
+    public PerfStackSummary? StackSamples { get; init; }
     public PerfProviderState? DirectCompositionProvider { get; init; }
     public uint? PrimaryUiThread { get; init; }
     public List<PerfActivityRow>? Activity { get; init; }
@@ -134,12 +135,13 @@ internal sealed class PerfQueryResult
     public List<PerfParsingResource>? ParsingResources { get; init; }
     public int? ParsingResourcesTotal { get; init; }
     public int? ParsingResourcesOmitted { get; set; }
+    public PerfWindowExperience? WindowExperience { get; init; }
     public Dictionary<uint, double> LayoutBusyMsByThread { get; init; } = [];
     public string[] Limitations { get; set; } =
     [
         "Durations and self time are elapsed time, not CPU time. Inclusive totals overlap.",
         "Frames are UI-side phases, not presented frames or FPS. Composition scopes measure app-side API elapsed time; device commits are notifications, not display completion. Temporal proximity is not causation.",
-        "Missing layout during compositor scrolling is inconclusive. CPU stacks, kernel waits and GPU are not recorded.",
+        "Missing layout during compositor scrolling is inconclusive. Kernel waits and GPU are not recorded. Opt-in .NET execution samples have a separate managed-cpu view.",
         "Process counters cover the bound process, not children; CPU deltas span observed samples only. One-second sampling can miss spikes and final counters after exit. Memory is not allocation attribution.",
         "Element IDs and addresses are trace-local; parents/source are observed metadata, not a complete visual tree or UIA mapping.",
         "Mean/max/p95 use complete calls wholly inside the range; boundary overlaps are reported separately.",
@@ -193,6 +195,7 @@ internal static class PerfQuery
         {
             "events" => manifest.Events > 0,
             "gc" => manifest.Events > 0,
+            "summary" => calls.Count > 0 || analysis.Capture.WindowEvidence.Events.Count > 0,
             _ => calls.Count > 0,
         };
         if (!hasRequestedEvidence)
@@ -211,11 +214,12 @@ internal static class PerfQuery
         var selectedGc = options.View == "gc" && options.Id is not null
             ? gc.SingleOrDefault(g => g.Id == options.Id) ?? throw new ArgumentException("The GC interval ID was not observed in this capture.") : null;
         var from = Marker(analysis, options.FromMarker) ?? options.FromMs ?? root?.StartMs ??
-            selectedGc?.StartMs ?? Math.Min(0, manifest.FirstEventMs!.Value);
+            selectedGc?.StartMs ?? Math.Min(0, manifest.FirstEventMs ?? 0);
         var to = Marker(analysis, options.ToMarker) ?? options.ToMs ??
             root?.EndMs ?? selectedGc?.EndMs ??
             (analysis.Capture.StopQpc is { } stopped ?
-                (stopped - analysis.Capture.ReadyQpc!.Value) * 1000.0 / analysis.Capture.Frequency : manifest.LastEventMs!.Value);
+                (stopped - analysis.Capture.ReadyQpc!.Value) * 1000.0 / analysis.Capture.Frequency :
+                manifest.LastEventMs ?? from);
         if (!double.IsFinite(from) || !double.IsFinite(to) || from > to)
         {
             throw new ArgumentException("The time range must be finite and ordered.");
@@ -230,7 +234,11 @@ internal static class PerfQuery
         uint? primaryUiThread = null;
         if (options.View is "summary" or "parsing")
         {
-            primaryUiThread = SelectPrimaryUiThread(calls, range, options.Thread);
+            if (calls.Count > 0 || options.View == "parsing" || options.Thread is not null)
+            {
+                primaryUiThread = SelectPrimaryUiThread(calls, range, options.Thread,
+                    options.View == "summary" && analysis.Capture.WindowEvidence.Events.Count > 0);
+            }
             if (options.View == "parsing")
             {
                 selectedThread = primaryUiThread;
@@ -312,7 +320,9 @@ internal static class PerfQuery
             gcAvailability == "observed" && gcErrors == 0 && gcIncomplete == 0 && manifest.CaptureReasons.Count == 0,
             Clip(gcState?.Error, 256));
         var activity = options.View is "summary" or "parsing"
-            ? AnalyzeActivity(calls, parsingEvents, primaryUiThread!.Value, range)
+            ? primaryUiThread is { } activityThread
+                ? AnalyzeActivity(calls, parsingEvents, activityThread, range)
+                : new ActivityAnalysis([], [])
             : null;
         PerfReactorPassSummary? passSummary = null;
         if (options.View == "gc")
@@ -437,6 +447,10 @@ internal static class PerfQuery
             }
         }
         var reasons = manifest.CaptureReasons.ToList();
+        if (options.View == "summary" && primaryUiThread is null)
+        {
+            reasons.Add("No usable requested performance evidence was recorded in the selected range. Exercise the UI while recording and retry.");
+        }
         var recordedEnd = analysis.Capture.StopQpc is { } stop && analysis.Capture.ReadyQpc is { } ready
             ? (stop - ready) * 1000.0 / analysis.Capture.Frequency : manifest.LastEventMs;
         if (from < Math.Min(0, manifest.FirstEventMs ?? 0) || to > recordedEnd)
@@ -450,6 +464,13 @@ internal static class PerfQuery
         if (options.View == "gc" && gcIncomplete > 0)
         {
             reasons.Add("Some managed garbage-collection or runtime-pause events have missing or inconsistent start/end events in the selected time range.");
+        }
+        var windowExperience = options.View == "summary"
+            ? PerfWindowExperienceBuilder.Create(analysis.Capture, range)
+            : null;
+        if (windowExperience?.Status == "partial")
+        {
+            reasons.Add("Window responsiveness evidence is incomplete because probe errors occurred or the event limit was reached.");
         }
         var page = rows.Skip(options.Offset).Take(options.Limit).ToList();
         var gcOverlapReliable = analysis.Capture.EventsLost == 0 &&
@@ -476,6 +497,7 @@ internal static class PerfQuery
             ParsingResources = options.View == "summary" ? activity!.Resources.Take(10).ToList() : null,
             ParsingResourcesTotal = options.View == "summary" ? activity!.Resources.Count : null,
             ParsingResourcesOmitted = options.View == "summary" ? Math.Max(0, activity!.Resources.Count - 10) : null,
+            WindowExperience = windowExperience,
             LayoutBusyMsByThread = busy.ToDictionary(p => p.Key, p => PerfAnalyzer.Union(p.Value)),
             Coverage = new(reasons.Count == 0, Clip(analysis.Capture.StartupCoverage, 160)!,
                 decodeErrors, analysis.Capture.EventsLost, analysis.Capture.BuffersLost,
@@ -543,7 +565,7 @@ internal static class PerfQuery
     private static double ClipOverlap(double start, double end, PerfRange range) =>
         Math.Max(0, Math.Min(end, range.ToMs) - Math.Max(start, range.FromMs));
 
-    private static uint SelectPrimaryUiThread(List<PerfCall> calls, PerfRange range, uint? requested)
+    private static uint? SelectPrimaryUiThread(List<PerfCall> calls, PerfRange range, uint? requested, bool allowMissing = false)
     {
         var complete = calls.Where(call => call.Status == "complete" && call.StartMs is not null && call.EndMs is not null &&
             Intersects(call, range)).ToList();
@@ -586,7 +608,11 @@ internal static class PerfQuery
             .OrderByDescending(candidate => candidate.Busy)
             .ThenBy(candidate => candidate.Thread)
             .FirstOrDefault();
-        return activityThread?.Thread ??
+        if (activityThread is not null)
+        {
+            return activityThread.Thread;
+        }
+        return allowMissing ? null :
             throw new InvalidDataException("No complete WinUI activity identifies a primary UI thread in the selected range.");
     }
 
@@ -1280,6 +1306,11 @@ internal static class PerfQuery
             {
                 operations.RemoveAt(operations.Count - 1);
             }
+            else if (result.WindowExperience is { ResponseDelays.Count: > 0 } window)
+            {
+                window.ResponseDelays.RemoveAt(window.ResponseDelays.Count - 1);
+                window.ResponseDelaysOmitted++;
+            }
             else if (result.ParsingResources is { Count: > 1 } resources)
             {
                 resources.RemoveAt(resources.Count - 1);
@@ -1363,12 +1394,12 @@ internal static class PerfQuery
 
     internal static void Validate(PerfQueryOptions options)
     {
-        if (options.View is not ("summary" or "parsing" or "elements" or "element" or "frames" or "hotspots" or "events" or "calls" or "call" or "gc" or "resources" or "components") ||
+        if (options.View is not ("summary" or "parsing" or "elements" or "element" or "frames" or "hotspots" or "events" or "calls" or "call" or "gc" or "resources" or "components" or "managed-cpu") ||
             options.Limit is < 1 or > 100 || options.Offset < 0 || options.MaxBytes is < 4096 or > 1048576 ||
             options.Sort is not ("self" or "inclusive" or "count" or "duration") || options.Depth is < 0 or > 4 ||
             options.MinFrameMs is { } minimum && (!double.IsFinite(minimum) || minimum < 0))
         {
-            throw new ArgumentException("Invalid query: views summary/parsing/elements/element/frames/hotspots/events/calls/call/gc/resources/components; limit 1-100; offset >=0; max-bytes 4096-1048576; sort self/inclusive/count/duration; depth 0-4; min-frame-ms finite and >=0.");
+            throw new ArgumentException("Invalid query: views summary/parsing/elements/element/frames/hotspots/events/calls/call/gc/resources/components/managed-cpu; limit 1-100; offset >=0; max-bytes 4096-1048576; sort self/inclusive/count/duration; depth 0-4; min-frame-ms finite and >=0.");
         }
         if (options.Id is not null && options.View is not ("element" or "call" or "gc") ||
             options.Depth is not null && options.View is not ("element" or "call") ||
@@ -1379,7 +1410,8 @@ internal static class PerfQuery
             options.Thread is not null && options.View is "gc" or "resources" ||
             options.View is "summary" or "elements" or "element" or "components" && options.Sort == "duration" ||
             options.View == "gc" && options.Sort is not ("self" or "duration") ||
-            options.View is not ("summary" or "parsing" or "elements" or "element" or "gc" or "components") && options.Sort != "self" ||
+            PerfStackQuery.IsStackView(options.View) && options.Sort == "duration" ||
+            options.View is not ("summary" or "parsing" or "elements" or "element" or "gc" or "components" or "managed-cpu") && options.Sort != "self" ||
             options.MinFrameMs is not null && options.View != "hotspots" ||
             options.FromMarker is not null && options.FromMs is not null || options.ToMarker is not null && options.ToMs is not null)
         {

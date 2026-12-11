@@ -29,6 +29,7 @@
     <CsWin32RunAsBuildTask>true</CsWin32RunAsBuildTask>
     <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
     
     <!-- Faster startup for single-file -->
     <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
@@ -134,7 +135,30 @@
   <ItemGroup>
     <ProjectReference Include="..\WinApp.UIAutomation\WinApp.UIAutomation.csproj" />
     <ProjectReference Include="..\WinApp.UIAutomation.Recording\WinApp.UIAutomation.Recording.csproj" />
+    <ProjectReference Include="..\WinApp.PerfCollector\WinApp.PerfCollector.csproj"
+                      ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;PublishSingleFile" />
   </ItemGroup>
+
+  <Target Name="CopyPerfCollector" AfterTargets="Build">
+    <MSBuild Projects="..\WinApp.PerfCollector\WinApp.PerfCollector.csproj"
+             Targets="GetTargetPath" Properties="Configuration=$(Configuration)"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishAot;PublishSingleFile">
+      <Output TaskParameter="TargetOutputs" ItemName="_PerfCollectorTarget" />
+    </MSBuild>
+    <ItemGroup>
+      <_PerfCollectorFiles Include="%(_PerfCollectorTarget.RootDir)%(_PerfCollectorTarget.Directory)**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PerfCollectorFiles)"
+          DestinationFiles="@(_PerfCollectorFiles->'$(OutDir)perf-collector\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishPerfCollector" AfterTargets="Publish">
+    <MSBuild Projects="..\WinApp.PerfCollector\WinApp.PerfCollector.csproj"
+             Targets="Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=true;PublishAot=false;PublishSingleFile=false;PublishDir=$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', 'perf-collector'))\" />
+  </Target>
 
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
