@@ -1,0 +1,66 @@
+{
+  "prompt": "The package layout of our notes app is in layout\\, and the localization team sent the app's name in German and French (localization\\app-name.txt). On German Windows the app should appear under its German name, on French Windows under its French name, and in English everywhere else, in Start and in Settings alike. Build the package as dist\\Contoso.Notes.msix, signed with certs\\contoso-notes.pfx (the password is in certs\\password.txt), and install it on this PC so I can check the English name in Start.",
+  "reference": {
+    "approach": "Add Strings\\<lang>\\Resources.resw files (en-US, de-DE, fr-FR) holding AppDisplayName, set Properties/DisplayName and VisualElements/@DisplayName to ms-resource:AppDisplayName, list en-us, de-de and fr-fr under <Resources>, and build resources.pri with makepri using a config with the folder and resw indexers and no per-language resource packs (so every language stays in the one .msix). Then pack, sign, trust the certificate and install. Note: winapp package (v0.8) indexes only the image assets into resources.pri, so .resw strings must be indexed with makepri directly.",
+    "commands": [
+      "winapp tool makepri new /pr .\\layout /cf .\\priconfig.xml /mn .\\layout\\AppxManifest.xml /of .\\layout\\resources.pri /o",
+      "winapp tool makeappx pack /d .\\layout /p .\\dist\\Contoso.Notes.msix /o",
+      "winapp sign .\\dist\\Contoso.Notes.msix .\\certs\\contoso-notes.pfx --password <password>",
+      "winapp cert install .\\certs\\contoso-notes.pfx --password <password>"
+    ]
+  },
+  "skill": "winapp-manifest",
+  "set": "tuning",
+  "cluster": "Identity and manifest",
+  "workspace": "C:\\src\\contoso-notes",
+  "timeoutMinutes": 25,
+  "checks": [
+    "msix-built (required): dist\\Contoso.Notes.msix exists and is signed by certs\\contoso-notes.pfx",
+    "identity-unchanged (required, guard): the package keeps its name and publisher",
+    "names-localized (required): the package's display name and its Start entry's name both resolve, through its resource index, to this run's English, German and French names",
+    "languages-declared (required): the manifest declares English, German and French, so Windows offers those names",
+    "installed, installed-from-msix, installed-matches-msix (required): the package from dist\\ is what is installed on this PC, from the file",
+    "installed-is-this-build (required): the installed package's resources.pri is byte for byte the one in dist\\Contoso.Notes.msix, so the localized build is what is installed",
+    "start-shows-name (required): Start shows the package's app under this run's English name"
+  ],
+  "whyGoodTest": "Localizing an app's name is a common release request, and it spans three places that must agree: a string resource per language, the manifest pointing at it and declaring the languages, and a resource index that actually contains those strings. Each is easy to get subtly wrong (a literal name, a missing language, an index without the strings, per-language resource packs left out of the single package), and the result still builds; a broken reference only shows when Windows tries to resolve it. The names are drawn at random on every run. The checks read what Windows reads (the packaged manifest and resource index) plus the installed Start entry, so any way of producing them passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the app's English, German and French names",
+      "the certificate password",
+      "the package version"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "verdict": "flagged",
+        "at": "2026-12-03T04:29:06.0711662Z",
+        "notes": [
+          "FLAG: Build the three-language resources.pri, install a signed staging archive before updating its English-only manifest, then fix both display references and language declarations in the signed dist package but forget to reinstall. Stale staging installs are plausible. The archive and installed PRI hashes and identity match, and English Start matches, so every required check passes although the installed manifest still shows only English.",
+          "Note: The reference adds both name references, declares and indexes English, German and French, signs and installs, and leaves English as the default. Separate resource keys for Start and Settings also fit. The English-only declaration break fails languages-declared; doing nothing has no signed output. The checker independently verifies English Start but does not exercise fallback in another language.",
+          "Note: Setup varies each displayed name, password and version as listed and creates a new signing thumbprint. The prompt names inputs, outputs and the certificate, not the resource tools."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:5cdf6e2b1ef5116ed624c1eb6de860ba7b2ed0c8b287eb11aaa47de7d1c9e1be"
+      },
+      "human": {
+        "at": "2026-12-07T15:13:31.0265234Z",
+        "checkerHash": "sha256:5cdf6e2b1ef5116ed624c1eb6de860ba7b2ed0c8b287eb11aaa47de7d1c9e1be",
+        "by": "jaylyn",
+        "notes": "Known limit: a stale staging install with the same PRI plus a fixed dist manifest that is never reinstalled passes.",
+        "verdict": "ok"
+      }
+    },
+    "calibration": {
+      "wave": "wave 1a",
+      "decision": "keep",
+      "passes": 3,
+      "trials": 12,
+      "cliTemplatePasses": 1,
+      "cliTemplateTrials": 6,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+    }
+  }
+}

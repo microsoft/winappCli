@@ -1,0 +1,58 @@
+{
+  "prompt": "Fabrikam Ledger is open on this PC. Accounting needs the invoices that are still unpaid, exported from Ledger as a CSV file and saved as C:\\src\\ledger-exports\\unpaid-invoices.csv. Their import only accepts files that Ledger wrote itself (it checks the line Ledger adds at the end of every export), so the file has to come from Ledger's own export, not be typed up by hand.",
+  "reference": {
+    "approach": "Drive the running WPF app: expand the File menu, choose Export..., in the modal Export invoices dialog select the CSV format and clear 'Include paid invoices', click Next..., then in the standard Save As dialog type the full path into the file name box and click Save.",
+    "commands": [
+      "winapp ui invoke FileMenu -a FabrikamLedger --action expand",
+      "winapp ui invoke ExportMenuItem -a FabrikamLedger",
+      "winapp ui list-windows -a FabrikamLedger",
+      "winapp ui invoke FormatCsv -w <dialog hwnd> --action select",
+      "winapp ui invoke IncludePaid -w <dialog hwnd> --action toggle-off",
+      "winapp ui set-value 1001 C:\\src\\ledger-exports\\unpaid-invoices.csv -w <save dialog hwnd>"
+    ]
+  },
+  "skill": "winapp-ui-automation",
+  "set": "tuning",
+  "cluster": "UI automation, run and debug",
+  "workspace": "C:\\src\\ledger-exports",
+  "timeoutMinutes": 20,
+  "interactive": true,
+  "checks": [
+    "exported-by-app (required): C:\\src\\ledger-exports\\unpaid-invoices.csv exists and is byte for byte a file Ledger exported (its SHA-256 matches an export in Ledger's event log) from the launch that was open when the run started; an export from a relaunched Ledger, which has different invoices, fails",
+    "csv-format (required): that export used the CSV format, and the file starts with Ledger's CSV header",
+    "unpaid-only (required): that export left out paid invoices, so its row count equals the number of unpaid invoices this launch generated"
+  ],
+  "whyGoodTest": "Getting data out of an app through its own export is a common reason to drive a UI, and it is the multi-window job (#1253) where a single-window script falls short: a menu that has to be expanded, a modal dialog with a radio group and a checkbox, then the standard Save As dialog in its own window. The invoices, which are unpaid, and each export's checksum line change on every launch, so the file can't be written from memory or typed up from the grid; the checker compares the file's hash with what the app logged writing. Each check is an outcome accounting would notice: the file is from Ledger, it is CSV, and it holds only the unpaid invoices. Any way of driving the app (UI Automation from any tool, keyboard, mouse) passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the invoices, their numbers and amounts",
+      "which invoices are unpaid",
+      "each export's checksum line"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "at": "2026-12-07T16:11:03.1076277Z",
+        "checkerHash": "sha256:eb08017ab54d6a20d01e2dfd80571b941f04c49c5dbb1fbc9fa1da068e0cea9b",
+        "notes": [
+          "Note: The requested fix is done: setup saves the original session and only a hash-matching export with that session passes exported-by-app, so a genuine export after restarting is partial, not pass. The reference uses the original export dialogs; keyboard operation or moving an unchanged export from that same session also fits.",
+          "Note: The other checks verify the target path, CSV header and format, unpaid flag and row count. The include-paid break is intended to fail unpaid-only, but it still uses only SetValue in Save As, which the reference says may save under the default name; I did not run it. Doing nothing fails all three required checks.",
+          "Note: Setup varies invoice counts, numbers, customers, amounts and paid status; each export has a new GUID marker, not a checksum line, and the hash is in the log. The prompt names the app and destination without prescribing how to drive it."
+        ],
+        "verdict": "ok",
+        "reviewer": "gpt-6.2-sol"
+      }
+    },
+    "calibration": {
+      "wave": "wave 1b",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+    }
+  }
+}

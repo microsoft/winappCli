@@ -226,6 +226,18 @@ Describe 'Blocked answers' {
         (Test-AnswerExpectations -Expect (New-Expect -primary 'msix.sign') -WinappCommands @('package') -DeniedCommands @('sign') -Map $map).Basis | Should -Be 'commands'
     }
 
+    It 'measures credits from each model call when the session was killed before shutdown' {
+        $path = Join-Path $TestDrive 'killed.jsonl'
+        $call = { param($n) '{"type":"session.usage_record","data":{"usage":{"copilotUsage":{"totalNanoAiu":' + $n + '}}}}' }
+        @((& $call 1500000000), (& $call 2250000000), '{"type":"assistant.message","data":{"content":"still scrolling"}}') | Set-Content $path
+        $ev = Read-SessionEvents -Path $path
+        $ev.aiCredits | Should -Be 3.75
+        $ev.creditsSource | Should -Be 'usage-records'
+        # With a shutdown event, its total wins.
+        Add-Content $path '{"type":"session.shutdown","data":{"totalNanoAiu":3750000000}}'
+        (Read-SessionEvents -Path $path).creditsSource | Should -Be 'shutdown'
+    }
+
     It 'records winapp commands from denied shell calls only' {
         $path = Join-Path $TestDrive 'denied.jsonl'
         @(

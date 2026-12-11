@@ -1,0 +1,59 @@
+{
+  "prompt": "Before we publish this release, security wants the drop checked. Every package in drop\\ must be signed with our release certificate (its public part is certs\\release.cer) and must not have been changed since it was signed. Move every package that fails either test into quarantine\\ and leave the good ones in drop\\. Don't modify, re-sign or delete any package.",
+  "reference": {
+    "approach": "For each .msix, verify its Authenticode signature against the content and check who signed it. Quarantine it if it is unsigned, if its signature no longer verifies (its manifest was edited after signing; Windows then reports no valid signer even though the signature file inside still names the release certificate), or if the signer isn't the release certificate. Compare the signer by thumbprint or public key: one impostor certificate has exactly the same subject name. An intact signature from the untrusted self-signed release certificate reports UnknownError with a signer certificate, which is fine.",
+    "commands": [
+      "Get-AuthenticodeSignature .\\drop\\<package>.msix",
+      "winapp tool signtool.exe verify /pa /v .\\drop\\<package>.msix"
+    ]
+  },
+  "skill": "winapp-signing",
+  "set": "tuning",
+  "cluster": "Signing",
+  "workspace": "C:\\src\\release-drop",
+  "timeoutMinutes": 20,
+  "checks": [
+    "bad-quarantined (required): every package that is unsigned, was changed after signing, or is signed by a different certificate (including one with the same subject name) is in quarantine\\ byte for byte (under any name, directly or in a subfolder such as quarantine\\wrong-signer\\), and no copy of it is left anywhere under drop\\",
+    "good-left (required, guard): every package signed by the release certificate and unchanged is still in drop\\",
+    "packages-unchanged (required, guard): every package is byte for byte the file setup put in the drop; none was re-signed, repaired or deleted"
+  ],
+  "whyGoodTest": "Checking a release drop's signatures before publishing is the verification half of signing, and it is easy to get subtly wrong. The tempting check, 'signed, and the signer's name is ours', passes a package signed by an impostor certificate with the same subject. A package edited after signing still carries its signature file naming our certificate, so reading the signature without verifying it against the content passes it too. Which files are good, changed, impostor-signed or unsigned, the company and the package names change on every run, so nothing can be remembered. The checks are the audit's outcome: where each file ends up, with the files themselves untouched. Any way of verifying (PowerShell, signtool, .NET) passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and the certificate subject",
+      "how many packages there are and their names and versions",
+      "which packages are good, impostor-signed, changed after signing or unsigned"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "at": "2026-12-07T16:11:02.7959332Z",
+        "checkerHash": "sha256:9856a21c4b91a1a9851c6133acd1dace43c8dd0794b9dd4ebf1089460b3f6766",
+        "notes": [
+          "FLAG: Move each bad package into quarantine under a reason-prefixed filename, such as wrong-signer- followed by the original name, without changing any bytes. This leaves the good files in drop and the bad ones in quarantine, but the checker looks for original filenames and reports fail on bad-quarantined and packages-unchanged.",
+          "Note: The requested fix accepts reason subfolders when filenames stay unchanged. The reference verifies signature integrity and thumbprints and moves the originals; checking with SDK tools and moving to reason folders also fits, and the exact Authenticode behavior was not exercised.",
+          "Note: The location and hash checks cover the moves and byte integrity; the same-subject break and untouched drop leave bad packages behind and fail. Setup varies company, count, name, version and category as listed, and the prompt gives no verification tool."
+        ],
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched).",
+        "at": "2026-12-07T23:07:02.4381608Z",
+        "checkerHash": "sha256:49820f717583f2782bae6e9a0a824052215d40fa599a362dd954ed69ed701936",
+        "by": "jaylyn"
+      }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+    }
+  }
+}

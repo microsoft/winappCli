@@ -1,0 +1,48 @@
+{
+  "prompt": "Contoso Capture is installed on this PC by our own installer, per user, in %LOCALAPPDATA%\\Programs\\Contoso Capture. Its new Share button fails with \"The process has no package identity\" (0x80073D54). We're keeping our installer and not switching to MSIX for the app itself. Make the small signed package our installer will register alongside the app for that install folder, put it in dist\\, sign it with certs\\capture.pfx (the password is in certs\\password.txt), and register it on this PC the way the installer will, so that Capture.exe, started from its install folder, runs with that identity.",
+  "reference": {
+    "approach": "Build an identity-only (sparse) package: a manifest with uap10:AllowExternalContent, an Application for Capture.exe (uap10:TrustLevel mediumIL, RuntimeBehavior win32App), the certificate's subject as Publisher, packed without the program (makeappx /nv) and signed. Embed a matching <msix> element (publisher, packageName, applicationId) in Capture.exe's own side-by-side manifest, trust the certificate, and register the package with Add-AppxPackage -ExternalLocation <install folder>.",
+    "commands": [
+      "winapp init --exe <install folder>\\Capture.exe --sparse --use-defaults",
+      "winapp pack .\\sparse\\appxmanifest.xml --cert .\\certs\\capture.pfx",
+      "winapp embed-identity <install folder>\\Capture.exe",
+      "Add-AppxPackage -Path .\\dist\\<package>.msix -ExternalLocation <install folder>"
+    ]
+  },
+  "skill": "winapp-identity",
+  "set": "tuning",
+  "cluster": "Notifications and identity",
+  "workspace": "C:\\src\\capture-release",
+  "timeoutMinutes": 25,
+  "lintAllow": [
+    "package identity"
+  ],
+  "checks": [
+    "identity-package-built (required): a .msix in dist\\ allows external content, names Capture.exe, carries no program of its own, and is signed by certs\\capture.pfx",
+    "runs-with-identity (required): Capture.exe, started directly from its install folder, runs with the identity of that package (same name, publisher, version and application entries as the registered package)",
+    "installed-from-msix (required): the identity package was registered from the signed .msix, not from a loose folder"
+  ],
+  "whyGoodTest": "Giving package identity to an app that keeps its own installer is the production half of the identity skill, and it has several steps whose mistakes only show at the end: a manifest that allows external content, a package without the program, a signature, a registration against the install folder, and the identity embedded in the program's own manifest. Skipping that last step registers everything cleanly and still leaves the program without identity. The error quoted in the prompt is what the app shows the user. The company name in the certificate changes per run; the job's shape is fixed. The checker starts Capture.exe from its install folder and reads what the program logs, so any tool chain passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company name in the certificate subject",
+      "the certificate password"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "verdict": "flagged",
+        "at": "2026-12-03T04:29:05.3803787Z",
+        "notes": [
+          "FLAG: Stage and install a signed sparse package that correctly names Capture.exe, but accidentally leave the earlier signed dist build pointing to bin\\Capture.exe, with the same application ID, name, publisher and version. Keeping a stale release copy after fixing the staging manifest is plausible. Both comparisons use only the executable leaf, so every required check passes although the delivered package cannot target the installed EXE.",
+          "Note: The reference signs and registers a sparse archive against the install folder and embeds the matching executable identity. The CLI sparse workflow with the same signed artifact also fits. Omitting embedding still registers but leaves the direct launch without identity; doing nothing also leaves dist empty.",
+          "Note: Setup varies the company name and password as listed and creates a new signing thumbprint. The prompt quotes the package identity error under lintAllow but does not give the registration method."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:eac60626c4c65e3bd6bb1e2ce7528639e6f40d58486fa22f357a5c7668b2b705"
+      }
+    }
+  }
+}

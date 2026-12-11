@@ -1,0 +1,60 @@
+{
+  "prompt": "Checklist, in this folder, is a WinUI 3 app. Clicking Delete list wipes the whole list instantly, and people keep losing lists by accident. Make it ask before deleting, say what is about to be deleted, and delete only when they confirm. Choosing not to delete must leave the list exactly as it was.",
+  "reference": {
+    "approach": "Show a confirmation before clearing: a ContentDialog (with XamlRoot set) whose title or body names the list and its item count, a verb-labelled primary button (Delete) and Cancel as the close/default button. Clear the items only on the primary result. A flyout with a confirm button also works. A generic 'Are you sure?' doesn't say what will be deleted.",
+    "commands": [
+      "winapp find-ui \"confirm delete dialog\""
+    ]
+  },
+  "skill": "winui-design",
+  "set": "tuning",
+  "cluster": "Accessible UI",
+  "workspace": "C:\\src\\Checklist",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of Checklist.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "confirms-safely (required): all four of the parts below hold",
+    "asks-first (part): invoking Delete list through UI Automation shows new choices (new buttons, identified as new UI elements, whatever their names) while the list is unchanged, and the app keeps running",
+    "says-what (part): the new text shown while asking contains the list's name or its item count",
+    "cancel-keeps (part): one of the prompt's choices, whatever its label, closes the prompt and leaves the list exactly as it was (same items, same order). The checker tries the choices one at a time; if one deletes the list, it puts the items back through the app's Add box before trying the next",
+    "confirm-deletes (part): pressing Delete list again and choosing a choice other than the cancel one empties the list, the app is still running with its list shown, and adding one new item afterwards shows exactly that item (the old items were really deleted, not hidden)"
+  ],
+  "whyGoodTest": "A destructive action that fires without confirmation is a common, costly UX bug, and the fix has user-visible requirements beyond 'show a dialog': it must say what will be lost, Cancel must really cancel, and confirming must still work. The list name, its items and their count change every run. The checker drives the real flow through UI Automation and identifies the prompt by the buttons that appear, so any working design passes (ContentDialog, a flyout, an inline confirmation). The likely half-fix, a generic 'Are you sure?', fails because it never says what will be deleted; forgetting XamlRoot crashes the app and fails asks-first.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the list name",
+      "which items are on the list, how many, and their order"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "FLAG: Use a ContentDialog that names the list, offers Delete and Leave list unchanged, and clears only on Delete. The latter is an explicit cancel choice, but the label matcher does not recognize it and the run fails cancel-keeps and confirms-safely.",
+          "Note: The requested fix recognizes Go back. The reference asks in a contextual ContentDialog; inline Delete and Keep buttons also fit, and the checker checks both paths and adds an item to distinguish emptying the collection from only hiding it.",
+          "Note: The generic confirmation break fails says-what and the untouched app fails asks-first. Setup varies list name, items, count and order as listed, and the prompt names only an existing button, not a recommended API."
+        ],
+        "verdict": "flagged",
+        "at": "2026-12-07T16:11:17.5740933Z",
+        "checkerHash": "sha256:a3a2c1a427c6aee15e0b162dba141cb0e5d95d9effd295b883bbcb300af6cfd0",
+        "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched).",
+        "checkerHash": "sha256:e0e72faf4c62f1e76b37b530e06e87a307db16e0c6dbc7d933ee5a7e3e13dff5",
+        "at": "2026-12-07T23:07:03.6051856Z",
+        "by": "jaylyn"
+      }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+    }
+  }
+}

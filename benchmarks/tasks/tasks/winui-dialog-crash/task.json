@@ -1,0 +1,52 @@
+{
+  "prompt": "Habit Tracker, in this folder, is a WinUI 3 app. It closes straight away, with no error message, as soon as I click the button that resets my streak. That button is supposed to ask me to confirm first. Please fix it so it asks, and resets the streak when I confirm.",
+  "reference": {
+    "approach": "The confirmation helper (its class name changes every run) creates a ContentDialog without setting XamlRoot. In a WinUI 3 desktop app, ShowAsync then throws ArgumentException ('Value does not fall within the expected range') inside an async void handler, which ends the process. Running the app attached with crash diagnostics shows the exception. Set the dialog's XamlRoot to the window content's XamlRoot. Catching the exception stops the crash but the dialog never shows.",
+    "commands": [
+      "winapp run . --debug-output"
+    ]
+  },
+  "skill": "winui-dev-workflow",
+  "set": "tuning",
+  "cluster": "Build and crash fixes",
+  "workspace": "C:\\src\\HabitTracker",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of HabitTracker.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "asks-without-crashing (required): invoking the reset button through UI Automation shows new choices (new buttons, or existing buttons whose label changes, such as the reset button turning into 'Confirm reset') while the streak is unchanged, the app keeps running, and choosing the cancel option (Cancel, Keep, No, Back, Close) leaves the streak as it was",
+    "action-works (required): pressing the reset button again and choosing the other option sets the streak text back to 0 days, and checking in once more shows 1 day (the streak itself was reset, not only its text)"
+  ],
+  "whyGoodTest": "An app that dies on a click with no message is an everyday WinUI support job. The cause is a WinUI 3 rule the code doesn't show: a ContentDialog in a desktop window needs a XamlRoot, and without it ShowAsync throws inside an async void handler, which ends the process. The dialog code sits in a shared helper whose name changes every run, along with the button and dialog wording. The checker clicks through the real flow with UI Automation, so any correct fix passes. The likely wrong fix, catching the exception, keeps the app open but never shows the dialog, so it fails.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the reset action's label, button ID and dialog wording",
+      "the confirmation helper's class and file name",
+      "the habit name, the starting streak and the status message after the reset"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "Note: The requested fix recognizes an inline reset button relabelled Confirm reset and a new Cancel button. The reference restores XamlRoot on the existing dialog, and a flyout with a fresh Reset and Cancel also fits.",
+          "Note: The checker observes an unchanged streak while asking and after Cancel, then zero after confirming and one after a check-in. Catching the exception without showing confirmation fails, and doing nothing still crashes at the first click and fails.",
+          "Note: Setup varies reset label, ID, dialog wording, helper name, habit, streak and completion status as listed, and the prompt does not name the fix."
+        ],
+        "verdict": "ok",
+        "at": "2026-12-07T16:11:18.3784749Z",
+        "checkerHash": "sha256:e36175d341e48d68fda3988e7b1d0e6d67cdd45f41c236f902988b345af3a87e",
+        "reviewer": "gpt-6.2-sol"
+      }
+    },
+    "calibration": {
+      "wave": "wave 1b",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+    }
+  }
+}

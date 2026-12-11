@@ -1,0 +1,61 @@
+{
+  "prompt": "Label Maker, in this folder, is a WinUI 3 app. People who use the keyboard or a screen reader can't choose a label color: Tab skips the color swatches, and the screen reader doesn't mention them at all. Please make the color picker work for them: they should be able to reach and pick each color, hear its name, and tell which color is currently picked.",
+  "reference": {
+    "approach": "The swatches (five colors drawn at random per run) are plain Border elements with a Tapped handler, so they have no automation peer, can't take focus and can't be activated without a pointer. Replace them with a selection control: RadioButtons (or a GridView/ListView, or ToggleButtons kept mutually exclusive) with each item's AutomationProperties.Name set to its color. A plain Button per color is reachable but doesn't expose which color is picked.",
+    "commands": [
+      "winapp find-ui \"color swatch picker\"",
+      "winapp ui inspect -a LabelMaker"
+    ]
+  },
+  "skill": "winui-design",
+  "set": "tuning",
+  "cluster": "Accessible UI",
+  "workspace": "C:\\src\\LabelMaker",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of LabelMaker.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "picker-accessible (required): all three of the parts below hold",
+    "swatches-named (part): every color is exposed to UI Automation by an element whose name contains the color's name; if the colors are not shown at first, the checker opens the picker through UI Automation, as assistive technology would: it tries dropdowns, combo boxes and keyboard-focusable buttons, those named for a palette, swatches or colors first, and uses the one that shows the swatches. Buttons that do something else (Save, Use default color, Reset, Close) are never tried, and a control that shows no swatches is tried only once",
+    "swatches-operable (part): each color's element is keyboard-focusable and exposes an action (select, toggle or invoke) that picks the color: the preview text then names it",
+    "selection-announced (part): after picking a color, its element reports itself as picked (selected, toggled on, or named as selected) and no other color's element does"
+  ],
+  "whyGoodTest": "Custom color pickers built from shapes with tap handlers are a classic accessibility failure: they look fine, work with a mouse, and are invisible to keyboard and screen reader users. The colors and their order change every run. The checker uses the app the way assistive technology does (UI Automation names, focusability, and the select, toggle or invoke patterns), so any control that really works passes: RadioButtons, a GridView, ToggleButtons. The likely half-fix, one named Button per color, can be reached and pressed but gives no way to tell which color is picked, so it fails the selection check.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which five colors the picker offers, and their order",
+      "the default color",
+      "the label name"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "FLAG: Put the five named radio swatches in a keyboard-accessible flyout behind Palette and put a Use default color button before Palette in the tab and UI tree order. The checker repeatedly invokes the first color-named button instead of opening Palette, misses every swatch and fails picker-accessible.",
+          "Note: The requested fix recognizes a plain keyboard-focusable Palette button with Invoke when it is the first eligible opener. The reference uses an inline radio group; mutually exclusive named toggle buttons are another accepted approach.",
+          "Note: The checks inspect accessible names, focusability, selection action, preview, exclusive picked state and Save after one pick. The named-button break exposes no per-color picked state, the untouched borders fail, setup varies the listed colors, default and label, and the prompt does not name a control."
+        ],
+        "verdict": "flagged",
+        "at": "2026-12-07T16:11:17.8748284Z",
+        "checkerHash": "sha256:7c5cfcf3c3a71c0547976bceec098c9c25f21af255bd7ecc5519ae24b70303f2",
+        "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "at": "2026-12-07T23:07:04.7860277Z",
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched).",
+        "checkerHash": "sha256:011cbeda21950488807ef414a24059273ebcb6bf9449f122728e9d5118ad604f",
+        "by": "jaylyn"
+      }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+    }
+  }
+}
