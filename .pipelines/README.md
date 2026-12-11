@@ -8,9 +8,9 @@
 
 Shared step templates live in [`templates/`](templates):
 
-- [`build-env.yaml`](templates/build-env.yaml) — agent setup (.NET, Node, internal NuGet/npm feeds and their auth). Shared by CI and release.
+- [`build-env.yaml`](templates/build-env.yaml) — agent setup (.NET, Node, Python, internal NuGet/npm/PyPI feeds and their auth). Shared by CI and release.
 - [`build.yaml`](templates/build.yaml) — the build, packaging, optional ESRP signing, signature verification, and artifact publishing. It runs no tests.
-- [`test-jobs.yaml`](templates/test-jobs.yaml) — the test suites, as parallel jobs in the `Build` stage: CLI shards 1, 2 and 4, UI Automation, Node/analyzer/Pester, and the DevTools native tests. They are the same `build-cli.ps1 -OnlyTests -UseExistingArtifacts` lanes GitHub Actions runs. Later stages depend on the whole `Build` stage, so a failing lane still blocks every release stage. CI tests the `Build` job's artifacts. The release tests an unsigned copy of the same stable build (`BuildForTests`), so the tests don't wait for signing. That copy uses the committed find-ui corpus, so the `Build` job runs the find-ui corpus, search and ranking tests on the corpus it refreshed and ships.
+- [`test-jobs.yaml`](templates/test-jobs.yaml) — the test suites, as parallel jobs in the `Build` stage: CLI shards 1, 2 and 4, UI Automation, Node/analyzer/Pester, DevTools native tests, and Python wheel metadata and wrapper tests. They run on separate unsigned agents instead of the signing job. Later stages depend on the whole `Build` stage, so a failing lane still blocks every release stage. CI tests the `Build` job's artifacts. The release tests an unsigned copy of the same stable build (`BuildForTests`) for the CLI/NuGet lanes so they don't wait for signing, and validates `Build`'s `python-package` artifact on its own test agent. That copy uses the committed find-ui corpus, so the `Build` job runs the find-ui corpus, search and ranking tests on the corpus it refreshed and ships.
 - [`release-assets.yaml`](templates/release-assets.yaml) — renames built packages to the unversioned asset names the release publishes. Used twice: as a preflight dry-run on a copy in the `Build` stage (where a checkout exists, so the result can be verified by a tested script), and for real in `Release_GitHub` (which has no checkout).
 
 > **Why templates and not scripts for release jobs.** 1ES release jobs
@@ -185,7 +185,7 @@ Do not "fix" this by switching to Unofficial.
 
 ### What the rehearsal skips
 
-Exactly seven things, each gated:
+Publishing and signing are gated as follows:
 
 | Action | Gate |
 |---|---|
@@ -194,6 +194,7 @@ Exactly seven things, each gated:
 | GitHub release | compile-time `${{ if }}` |
 | Symbol publication | whole stage omitted |
 | npm publish (ESRP Release) | whole stage omitted |
+| PyPI publish (ESRP Release) | whole stage omitted |
 | nuget.org publish (`Release_NuGet`, ESRP Release) | whole stage omitted |
 | WinGet fork sync + `--submit` | `WINGET_SUBMIT` env, `'false'` unless `rel/v*` |
 | MS Learn push + PR | `MSLEARN_PUBLISH` env, `'false'` unless `rel/v*` |
@@ -209,7 +210,7 @@ Everything else, for real:
 
 - The full stable build for x64 and ARM64 with telemetry unstubbed (`Unstub.ps1`), plus every test
   suite, under the same `Permissive,CFSClean` isolation the release uses.
-- MSIX, NuGet and npm packaging.
+- MSIX, NuGet, npm and Python wheel packaging.
 - Release-notes generation. This step cannot fail: `generate-release-notes.ps1` catches its own
   API failures and falls back to a git-log changelog. **GitHub Models was retired on 2026-07-30
   and now returns 410 for every token**, so the AI-summarised path is permanently dead and every
@@ -350,9 +351,7 @@ a GitHub outage block a release.
 
 ### What gets signed, and in what order
 
-Order is the whole story here. `package-msix.ps1`, `package-npm.ps1` and `package-nuget.ps1` all
-copy `winapp.exe` out of `artifacts/cli`, so a binary signed *after* those scripts run ships
-unsigned no matter how thoroughly the container around it is signed.
+Order is the whole story here. `package-msix.ps1`, `package-npm.ps1`, `package-nuget.ps1` and `package-python.ps1` all copy `winapp.exe` out of `artifacts/cli`, so a binary signed *after* those scripts run ships unsigned no matter how thoroughly the container around it is signed.
 
 `templates/build.yaml` therefore signs bottom-up:
 
@@ -370,9 +369,7 @@ make the payload signed, and an MSIX will install happily with an unsigned `wina
 
 ### Why there is a verification step
 
-`Verify shipped binaries are signed` runs `scripts/verify-signatures.ps1` over `artifacts/cli`, the
-MSIX packages, the NuGet packages and the npm tarball, expanding every container — including nested
-ones — and asserting each `.exe`/`.dll` carries a valid Authenticode signature.
+`Verify shipped binaries are signed` runs `scripts/verify-signatures.ps1` over `artifacts/cli`, the MSIX packages, the NuGet packages, the npm tarball and the Python wheels, expanding every container — including nested ones — and asserting each `.exe`/`.dll` carries a valid Authenticode signature.
 
 It exists because Guardian's Code Sign Validation cannot catch a regression in step 3 or 4:
 
@@ -392,7 +389,7 @@ a run that signs nothing would otherwise fail it every Monday.
 The script also runs locally against any build output or downloaded artifact:
 
 ```powershell
-.\scripts\verify-signatures.ps1 -Path .\artifacts\cli,.\artifacts\msix-packages,.\artifacts\nuget,.\artifacts\*.tgz
+.\scripts\verify-signatures.ps1 -Path .\artifacts\cli,.\artifacts\msix-packages,.\artifacts\nuget,.\artifacts\python,.\artifacts\*.tgz
 ```
 
 A root that contains no binaries is a failure, not a pass — a gate that reports success after

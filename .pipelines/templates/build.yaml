@@ -135,6 +135,12 @@ steps:
       filePath: $(System.DefaultWorkingDirectory)\scripts\package-nuget.ps1
       arguments: "-Stable:$${{ parameters.stable }} -SkipBuild"
 - task: PowerShell@2
+  displayName: Package Python wheels
+  inputs:
+    pwsh: true
+    filePath: $(System.DefaultWorkingDirectory)\scripts\package-python.ps1
+    arguments: "-Stable:$${{ parameters.stable }}"
+- task: PowerShell@2
   displayName: Package NPM
   env:
     NPM_CONFIG_USERCONFIG: $(System.DefaultWorkingDirectory)\.npmrc
@@ -233,7 +239,7 @@ steps:
       pwsh: true
       errorActionPreference: stop
       filePath: $(System.DefaultWorkingDirectory)\scripts\verify-signatures.ps1
-      arguments: '-Path "$(System.DefaultWorkingDirectory)/artifacts/cli","$(System.DefaultWorkingDirectory)/artifacts/msix-packages","$(System.DefaultWorkingDirectory)/artifacts/nuget","$(System.DefaultWorkingDirectory)/artifacts/*.tgz"'
+      arguments: '-Path "$(System.DefaultWorkingDirectory)/artifacts/cli","$(System.DefaultWorkingDirectory)/artifacts/msix-packages","$(System.DefaultWorkingDirectory)/artifacts/nuget","$(System.DefaultWorkingDirectory)/artifacts/*.tgz","$(System.DefaultWorkingDirectory)/artifacts/python"'
 - task: CopyFiles@2
   displayName: Copy Artifacts - CLI Binaries
   inputs:
@@ -256,6 +262,17 @@ steps:
   inputs:
     path: '$(Build.ArtifactStagingDirectory)/npmpackage'
     artifactName: npm-package
+- task: CopyFiles@2
+  displayName: Copy Artifacts - Python Wheels
+  inputs:
+    sourceFolder: '$(System.DefaultWorkingDirectory)/artifacts/python/'
+    contents: 'microsoft_winappcli-*.whl'
+    targetFolder: '$(Build.ArtifactStagingDirectory)/python-package'
+- task: 1ES.PublishPipelineArtifact@1
+  displayName: Upload Artifact - Python Wheels
+  inputs:
+    path: '$(Build.ArtifactStagingDirectory)/python-package'
+    artifactName: python-package
 - task: CopyFiles@2
   displayName: Copy Artifacts - MSIX packages
   inputs:
