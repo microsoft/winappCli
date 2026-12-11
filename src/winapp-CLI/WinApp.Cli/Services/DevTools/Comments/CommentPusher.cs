@@ -92,7 +92,17 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
             var project = string.IsNullOrWhiteSpace(appRoot) ? null : appRoot;
             var root = project ?? fallbackRoot;
 
-            var doc = store.Load(store.GetStorePath(new DirectoryInfo(root)));
+            var storePath = store.GetStorePath(new DirectoryInfo(root));
+            CommentStoreDocument doc;
+            try
+            {
+                doc = store.Load(storePath);
+            }
+            catch (CommentStoreCorruptException corrupt)
+            {
+                tap.SetCommentStoreError(storePath, corrupt.Message, cancellationToken);
+                throw;
+            }
             var scoped = new CommentStoreDocument
             {
                 Generation = doc.Generation,
@@ -103,7 +113,7 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
             ResolveSourceAnchors(scoped, comments, pid, root,
                 message => (logger ?? NullLogger<CommentPusher>.Instance).LogWarning("{Message}", message), cancellationToken);
             using var reply = JsonDocument.Parse(tap.SetComments(comments, scoped.Generation, ResolvedCount(scoped.Comments),
-                cancellationToken: cancellationToken).RequireResult(), TapWireJson.DocumentOptions);
+                cancellationToken: cancellationToken, store: storePath).RequireResult(), TapWireJson.DocumentOptions);
             if (reply.RootElement.ValueKind != JsonValueKind.Object ||
                 !reply.RootElement.TryGetProperty("total", out var total) || total.ValueKind != JsonValueKind.Number ||
                 !total.TryGetInt32(out var count) ||

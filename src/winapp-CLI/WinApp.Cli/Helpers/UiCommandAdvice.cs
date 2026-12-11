@@ -36,7 +36,7 @@ internal static class UiCommandAdvice
             : $"{command} --on {QuoteSelector(selector)}";
     }
 
-    private static string QuoteSelector(string selector)
+    internal static string QuoteSelector(string selector)
     {
         if (selector.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or ':'))
         {
