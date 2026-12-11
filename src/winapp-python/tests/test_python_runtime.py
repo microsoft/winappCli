@@ -74,10 +74,16 @@ class RuntimeTests(ProjectTest):
                                  "demo_editable.__file__, demo_shared.__file__]))"],
                                 cwd=self.project, env=runtime.application_environment(private),
                                 timeout=30, text=True, capture_output=True, check=True)
-        self.assertEqual(list(map(Path, json.loads(result.stdout))), [
-            private / "runtime/python.exe", private / "runtime", private,
-            source / "demo_editable.py", site / "demo_shared.py",
-        ])
+        self.assertEqual(
+            [Path(p).resolve() for p in json.loads(result.stdout)],
+            [
+                (private / "runtime/python.exe").resolve(),
+                (private / "runtime").resolve(),
+                private.resolve(),
+                (source / "demo_editable.py").resolve(),
+                (site / "demo_shared.py").resolve(),
+            ],
+        )
 
     def test_junctioned_base_python_and_user_site_packages_are_supported(self):
         base = Path(sys.base_prefix)
