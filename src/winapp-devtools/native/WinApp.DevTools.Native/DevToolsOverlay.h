@@ -272,6 +272,8 @@ struct DevToolsCardRow
     std::wstring authored;
     std::wstring authoredKind;
     std::wstring authoredKey;
+    std::wstring liveResourceKind;
+    std::wstring liveResourceKey;
     std::vector<std::wstring> fields;
     std::vector<std::wstring> enumValues;
     std::wstring valueState;

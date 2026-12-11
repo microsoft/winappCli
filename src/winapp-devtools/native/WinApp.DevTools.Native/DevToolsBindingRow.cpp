@@ -225,7 +225,7 @@ bool DevToolsBindingRow_WasWrittenLive(unsigned long long wire, const std::wstri
 }
 
 bool DevToolsBindingRow_LiveWriteHolds(unsigned long long wire, const std::wstring& prop, const std::wstring& observed,
-                                       int elementTheme)
+                                       int elementTheme, const std::function<bool()>& confirmThemeValue)
 {
     const auto it = FindLiveWrite(wire, prop);
     if (it == g_liveWrites.end()) return false;
@@ -235,14 +235,16 @@ bool DevToolsBindingRow_LiveWriteHolds(unsigned long long wire, const std::wstri
         it->theme = elementTheme;
         return true;
     }
-    if (it->value == observed) {
-        if (elementTheme >= 0) it->theme = elementTheme;
+    if (it->resourceKind == L"themeResource" && it->theme >= 0 && elementTheme >= 0 && elementTheme != it->theme) {
+        if (!confirmThemeValue || !confirmThemeValue()) {
+            g_liveWrites.erase(it);
+            return false;
+        }
+        it->value = observed; it->theme = elementTheme;
         return true;
     }
-    // A {ThemeResource} changes value with the theme by design; only a change under the same theme is the app's.
-    if (it->resourceKind == L"themeResource" && it->theme >= 0 && elementTheme >= 0 && elementTheme != it->theme) {
-        it->value = observed;
-        it->theme = elementTheme;
+    if (it->value == observed) {
+        if (elementTheme >= 0) it->theme = elementTheme;
         return true;
     }
     g_liveWrites.erase(it);
