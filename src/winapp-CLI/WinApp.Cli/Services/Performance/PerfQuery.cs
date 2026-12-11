@@ -127,6 +127,7 @@ internal sealed class PerfQueryResult
     public string? RootCallId { get; init; }
     public PerfGcCoverage? GcCoverage { get; init; }
     public PerfResourceSummary? ProcessResources { get; init; }
+    public PerfStackSummary? StackSamples { get; init; }
     public PerfProviderState? DirectCompositionProvider { get; init; }
     public uint? PrimaryUiThread { get; init; }
     public List<PerfActivityRow>? Activity { get; init; }
@@ -140,7 +141,7 @@ internal sealed class PerfQueryResult
     [
         "Durations and self time are elapsed time, not CPU time. Inclusive totals overlap.",
         "Frames are UI-side phases, not presented frames or FPS. Composition scopes measure app-side API elapsed time; device commits are notifications, not display completion. Temporal proximity is not causation.",
-        "Missing layout during compositor scrolling is inconclusive. CPU stacks, kernel waits and GPU are not recorded.",
+        "Missing layout during compositor scrolling is inconclusive. Kernel waits and GPU are not recorded. Opt-in .NET execution samples have a separate managed-cpu view.",
         "Process counters cover the bound process, not children; CPU deltas span observed samples only. One-second sampling can miss spikes and final counters after exit. Memory is not allocation attribution.",
         "Element IDs and addresses are trace-local; parents/source are observed metadata, not a complete visual tree or UIA mapping.",
         "Mean/max/p95 use complete calls wholly inside the range; boundary overlaps are reported separately.",
@@ -1393,12 +1394,12 @@ internal static class PerfQuery
 
     internal static void Validate(PerfQueryOptions options)
     {
-        if (options.View is not ("summary" or "parsing" or "elements" or "element" or "frames" or "hotspots" or "events" or "calls" or "call" or "gc" or "resources" or "components") ||
+        if (options.View is not ("summary" or "parsing" or "elements" or "element" or "frames" or "hotspots" or "events" or "calls" or "call" or "gc" or "resources" or "components" or "managed-cpu") ||
             options.Limit is < 1 or > 100 || options.Offset < 0 || options.MaxBytes is < 4096 or > 1048576 ||
             options.Sort is not ("self" or "inclusive" or "count" or "duration") || options.Depth is < 0 or > 4 ||
             options.MinFrameMs is { } minimum && (!double.IsFinite(minimum) || minimum < 0))
         {
-            throw new ArgumentException("Invalid query: views summary/parsing/elements/element/frames/hotspots/events/calls/call/gc/resources/components; limit 1-100; offset >=0; max-bytes 4096-1048576; sort self/inclusive/count/duration; depth 0-4; min-frame-ms finite and >=0.");
+            throw new ArgumentException("Invalid query: views summary/parsing/elements/element/frames/hotspots/events/calls/call/gc/resources/components/managed-cpu; limit 1-100; offset >=0; max-bytes 4096-1048576; sort self/inclusive/count/duration; depth 0-4; min-frame-ms finite and >=0.");
         }
         if (options.Id is not null && options.View is not ("element" or "call" or "gc") ||
             options.Depth is not null && options.View is not ("element" or "call") ||
@@ -1409,7 +1410,8 @@ internal static class PerfQuery
             options.Thread is not null && options.View is "gc" or "resources" ||
             options.View is "summary" or "elements" or "element" or "components" && options.Sort == "duration" ||
             options.View == "gc" && options.Sort is not ("self" or "duration") ||
-            options.View is not ("summary" or "parsing" or "elements" or "element" or "gc" or "components") && options.Sort != "self" ||
+            PerfStackQuery.IsStackView(options.View) && options.Sort == "duration" ||
+            options.View is not ("summary" or "parsing" or "elements" or "element" or "gc" or "components" or "managed-cpu") && options.Sort != "self" ||
             options.MinFrameMs is not null && options.View != "hotspots" ||
             options.FromMarker is not null && options.FromMs is not null || options.ToMarker is not null && options.ToMs is not null)
         {

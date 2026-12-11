@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -116,10 +117,83 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task OfflineManagedStacksRouteAndRenderWithoutXamlTraceFiles()
+    {
+        using var fixture = new PerfStackTests.Fixture([new(10010, 7, "managed", ["Leaf", "Root"])]);
+        fixture.Capture.Save();
+        var (stdout, stderr, code) = await InvokeProgramAsync(
+            ["perf", "analyze", fixture.Capture.Directory, "--view", "managed-cpu", "--sort", "count", "--json"]);
+
+        Assert.AreEqual(0, code, stderr);
+        using var json = JsonDocument.Parse(stdout);
+        var row = json.RootElement.GetProperty("rows")[0];
+        Assert.AreEqual("managed-execution-samples", row.GetProperty("kind").GetString());
+        Assert.AreEqual(1, row.GetProperty("count").GetInt32());
+        Assert.AreEqual("managed", json.RootElement.GetProperty("stackSamples").GetProperty("source").GetString());
+        Assert.IsFalse(row.TryGetProperty("inclusiveMs", out _));
+
+        Assert.AreEqual(0, await ParseAndInvokeWithCaptureAsync(GetRequiredService<PerfCommand>(),
+            ["analyze", fixture.Capture.Directory, "--view", "managed-cpu", "--sort", "count"]));
+        Assert.Contains("Root -> Leaf", TestAnsiConsole.Output);
+        Assert.Contains("Count", TestAnsiConsole.Output);
+        Assert.IsFalse(TestAnsiConsole.Output.Contains("GC coverage:", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task WindowDelaySelectsManagedExecutionOnTheSameThreadAndRange(bool externalOnly)
+    {
+        var type = externalOnly ? "external" : "managed";
+        string[] frames = externalOnly ? [] : ["Compute", "ClickHandler"];
+        using var fixture = new PerfStackTests.Fixture(
+        [
+            new(10009, 7, "managed", ["BeforeDelay"]),
+            new(10010, 7, type, frames),
+            new(10020, 7, type, frames),
+            new(10020, 8, "managed", ["OtherThread"]),
+            new(10040, 7, "managed", ["AfterRecovery"]),
+        ]);
+        fixture.Capture.WindowEvidence.Events.AddRange(
+        [
+            new(PerfWindowEventTypes.ResponseDelayed, 10010, 42, 7),
+            new(PerfWindowEventTypes.ResponseRecovered, 10040, 42, 7),
+        ]);
+        fixture.Capture.Save();
+        var capture = PerfCaptureDocument.Load(fixture.Capture.Directory);
+        var delay = PerfWindowExperienceBuilder.Create(capture, new(0, 200)).ResponseDelays.Single();
+
+        var (stdout, stderr, code) = await InvokeProgramAsync(
+            ["perf", "analyze", capture.Directory, "--view", "managed-cpu",
+                "--from-ms", delay.FromMs.ToString(CultureInfo.InvariantCulture),
+                "--to-ms", delay.ToMs.ToString(CultureInfo.InvariantCulture),
+                "--thread", delay.ThreadId!.Value.ToString(CultureInfo.InvariantCulture), "--json"]);
+
+        Assert.AreEqual(0, code, stderr);
+        using var json = JsonDocument.Parse(stdout);
+        var summary = json.RootElement.GetProperty("stackSamples");
+        Assert.AreEqual(2, summary.GetProperty("selectedObservations").GetInt64());
+        Assert.AreEqual(externalOnly ? 2 : 0, summary.GetProperty("externalSamplesExcluded").GetInt64());
+        var rows = json.RootElement.GetProperty("rows");
+        Assert.AreEqual(externalOnly ? 0 : 1, rows.GetArrayLength());
+        if (!externalOnly)
+        {
+            Assert.AreEqual("Compute", rows[0].GetProperty("name").GetString());
+            Assert.AreEqual(2, rows[0].GetProperty("count").GetInt32());
+        }
+    }
+
+    [TestMethod]
     [DataRow("perf start --app --output unused --json")]
     [DataRow("perf start --app 1 --output unused --json=not-bool")]
     [DataRow("perf start --output unused --json")]
     [DataRow("perf start --pid 1 --output unused --json")]
+    [DataRow("perf start --app 1 --output unused --stacks invalid --json")]
+    [DataRow("perf start --app 1 --output unused --stacks native --json")]
+    [DataRow("perf start --app 1 --output unused --stacks both --json")]
+    [DataRow("perf analyze missing --view native-stacks --json")]
+    [DataRow("perf analyze missing --view managed-cpu --sort duration --json")]
+    [DataRow("perf analyze missing --view managed-cpu --family layout --json")]
     [DataRow("perf unknown --json")]
     [DataRow("perf status not-a-capture --json")]
     [DataRow("perf stop not-a-capture --json")]
@@ -1256,9 +1330,22 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    [DataRow("native")]
+    [DataRow("both")]
+    public async Task UnsupportedProfileStacksAreRejected(string stacks)
+    {
+        var (stdout, _, code) = await InvokeProgramAsync(
+            ["run", ".", "--profile", "unused", "--profile-stacks", stacks, "--json"]);
+        Assert.AreEqual(1, code);
+        using var error = JsonDocument.Parse(stdout);
+        Assert.Contains(stacks, error.RootElement.GetProperty("Error").GetString()!);
+    }
+
+    [TestMethod]
     [DataRow("--profile-duration-sec", "2")]
     [DataRow("--profile-max-size-mib", "2")]
     [DataRow("--profile-mode", "elevated")]
+    [DataRow("--profile-stacks", "managed")]
     public async Task ProfileSettingsWithoutProfileAreRejected(string option, string value)
     {
         var command = GetRequiredService<RunCommand>();

@@ -39,6 +39,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
    For overall resource cost, use `--view resources` over the same marker range;
    see the guide's
    [process counters](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#compare-process-resource-cost).
+   When .NET function evidence is needed, opt in before recording with `--stacks managed` (`run`: `--profile-stacks managed`). Query `--view managed-cpu` over the same marker range, or use a response-delay interval's `fromMs`, `toMs` and `threadId` with `--from-ms`, `--to-ms` and `--thread`. `--sort inclusive` ranks functions and `--sort count` ranks recorded call paths. A delay spent waiting or in native code can have no ranked managed observations; temporal overlap is not proof of cause. See [stack collection](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#find-managed-execution-hotspots) for endpoint requirements, overhead and limits.
    For app-side composition, query `--view calls --family composition` and
    `--view events --event DCompDeviceCommit` over the same marker range; see
    [composition submission](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#separate-xaml-work-from-composition-submission).
@@ -82,6 +83,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
   modules, or waits. Sampled memory/thread maxima can miss brief spikes; missing
   samples are not zero resource use.
 - Trace-local element IDs are not UI Automation selectors.
+- Stack collection is opt-in and non-elevated. Managed observations exclude external samples and do not cover C++ execution. Never convert counts or counter deltas to function CPU milliseconds. Inspect `stackSamples` for unresolved frames, truncation, errors and loss.
 - Composition calls are elapsed API scopes, not GPU work or display latency.
   DComp device commits are notifications, not timed or displayed frames; check
   `directCompositionProvider` before interpreting missing events.

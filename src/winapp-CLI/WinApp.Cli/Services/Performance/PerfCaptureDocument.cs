@@ -46,6 +46,8 @@ internal sealed class PerfCaptureDocument
     public string? StopReason { get; set; }
     public string StartupCoverage { get; set; } = "attached; startup not recorded";
     public string Mode { get; set; } = PerfProfileModes.Attach;
+    public string StackMode { get; set; } = PerfStackModes.None;
+    public PerfStackCapture? StackCapture { get; set; }
     public bool DebuggerAttached { get; set; }
     public int DurationSec { get; set; } = 30;
     public int MaxSizeMiB { get; set; } = 512;
@@ -99,7 +101,7 @@ internal sealed class PerfCaptureDocument
         if (capture.SchemaVersion != 1 || !Guid.TryParseExact(capture.Id, "N", out _) ||
             capture.DurationSec is < 1 or > 300 || capture.MaxSizeMiB is < 1 or > 1024 ||
             capture.Frequency <= 0 || capture.Markers.Count > 256 || capture.TraceFiles.Length > 32 ||
-            !capture.WindowEvidence.IsValid())
+            !capture.WindowEvidence.IsValid() || !PerfStackModes.IsValid(capture.StackMode))
         {
             throw new InvalidDataException("Unsupported or invalid capture manifest.");
         }

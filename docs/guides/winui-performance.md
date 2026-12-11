@@ -142,6 +142,8 @@ winapp perf analyze .\traces\navigation --view gc --from-ms 2053.318 --to-ms 269
 
 For example, two local PowerToys Color Picker page-opening recordings had almost equal XAML frame-processing times, 443 and 444 ms, but sampled window response delays of 323 and 640 ms. The timeline distinguishes the response observations; XAML and GC queries supply investigation entry points. These are example recordings, not expected timings for every app or a performance benchmark.
 
+For C# function evidence during a delay, see [Find managed execution hotspots](#find-managed-execution-hotspots). Enable sampling before recording; existing captures cannot gain function samples afterward.
+
 With `--json`, intervals are in `windowExperience.responseDelays`, longest first. `fromMs` and `toMs` are clipped to the selected range and can be passed directly to subsequent queries; `durationMs` is that overlap. `observedFromMs` and `observedToMs` retain the full sampled boundaries. `observedToMs` is absent if no closing transition was recorded. `recovered` means a successful response was recorded at the end of the full interval, including after the selected range; hiding or removing a window is not recovery. `endReason` identifies that closing transition or `capture-end`. An unrecovered interval does not establish that the app stayed frozen after recording ended.
 
 `responseDelayCount` covers all intervals overlapping the range; `responseDelaysOmitted` reports those outside the preview or removed to fit `--max-bytes`. Narrow the range to inspect omitted intervals. If `byteBudgetLimited` is true, increasing `--max-bytes` can restore preview entries. The interval preview is separate from the detailed summary rows and their `nextOffset`.
@@ -201,6 +203,7 @@ Replace element and event IDs with IDs from your results.
 | `gc` | CLR collection lifetimes and runtime suspension episodes, in time order |
 | `resources` | Process CPU counters, private bytes, working set, thread count, and handle count, in time order |
 | `components` | Microsoft.UI.Reactor components ranked by exclusive time, with render counts and reasons; see [Find expensive Reactor components](#find-expensive-reactor-components) |
+| `managed-cpu` | Opt-in .NET execution observations; see [function evidence](#find-managed-execution-hotspots) for requirements and limits |
 
 All views accept `--from-ms` and `--to-ms`. `--thread` selects the UI thread for
 `summary` and `parsing`, and restricts UI operations or raw events in other
@@ -434,6 +437,35 @@ attempts appear as `failedSamples` and `lastError`, without discarding the ETW
 recording. A resource query returns retained samples with a nonzero exit status
 when sampling failures occurred; keep stdout and inspect `coverage.reasons`.
 
+## Find managed execution hotspots
+
+```powershell
+winapp perf start --app MyWinUIApp --output .\traces\functions --stacks managed
+winapp perf mark CAPTURE_ID --name scenario-start
+# Exercise the app, then mark the end and stop the capture.
+winapp perf mark CAPTURE_ID --name scenario-end
+winapp perf stop CAPTURE_ID
+winapp perf analyze .\traces\functions --view managed-cpu --sort inclusive --from-marker scenario-start --to-marker scenario-end
+```
+
+Stack collection is off by default. Use `--stacks managed` when starting an existing app capture. For a new launch, use `winapp run . --profile .\traces\functions --profile-stacks managed --detach`. Collection attaches after launch, requires a non-administrator terminal and `--profile-mode attach`, and never requests elevation. The complete winapp package includes its collector and app-local .NET runtime; no separate profiler or global runtime installation is needed.
+
+The target needs a reachable modern .NET diagnostics endpoint; .NET Framework and NativeAOT targets are not supported. A disabled or inaccessible endpoint makes collection fail explicitly. Check capture warnings and `stackSamples.error`, and retain the independent XAML evidence.
+
+`managed-cpu` counts .NET runtime execution observations classified as managed. External observations, which can include native execution and waits, are excluded. It does not cover C++ functions or report exact CPU milliseconds or percentages per function. Use process counters separately to establish whether CPU consumption increased.
+
+To connect a sampled window delay to C# execution, first run the default summary on the same capture. Take the interval's `fromMs`, `toMs` and `threadId` from `windowExperience.responseDelays`, then query that range and thread. For example, replace these values with an interval from your recording:
+
+```powershell
+winapp perf analyze .\traces\functions --view managed-cpu --sort inclusive --from-ms 2053.318 --to-ms 2693.402 --thread 1234
+```
+
+The result shows managed execution observed during that delay, not proof that a listed function caused it. A delay spent waiting or in native code can have no ranked managed samples.
+
+The view accepts marker/millisecond bounds, `--thread`, paging and byte budgets. Ranges are half-open: a sample at the end marker belongs to the next range. Without explicit bounds, the view selects the collector's recorded interval; explicit ranges extending beyond that interval return partial coverage. `--sort self` ranks leaf functions, `--sort inclusive` counts each function once per stack, and `--sort count` ranks recorded call paths. JSON `stackSamples` reports excluded observations, unresolved and truncated stacks, capture errors, reported event loss and size limits. No rows means no ranked observations, not proof of zero CPU consumption.
+
+Sampling adds overhead and can miss short calls. Compare like-for-like recordings and keep scenarios short. Each stack artifact is bounded to the smaller of 64 MiB and the capture's size limit. Stopping can take longer while .NET flushes method metadata and the collector prepares offline stack evidence. Retain raw `stacks\managed.nettrace` if decoding fails; XAML evidence remains available independently.
+
 ## Separate XAML work from composition submission
 
 ```powershell
@@ -488,7 +520,7 @@ composition work, GPU execution, displayed FPS, or input-to-display latency.
   Temporal proximity alone does not prove causation.
 - Independent compositor scrolling may produce little layout activity. Missing
   layout or realization events do not prove smooth scrolling or broken
-  virtualization. CPU sampling, kernel waits and GPU attribution are not captured.
+  virtualization. Kernel waits and GPU attribution are not captured; opt-in .NET execution samples have the separate meaning described above.
 - Element IDs and pointers are valid only within this capture. Source, names and
   parent relationships exist only where emitted; they are not a complete visual
   tree or a mapping to UI Automation IDs. Attaching after creation often leaves
@@ -514,17 +546,13 @@ checks fail, remove **only** that capture's `analysis` directory and analyze aga
 
 Recording uses the target PID and native XAML, XAML diagnostics, XAML operational,
 and Controls.Perf providers, plus optional CLR GC, DirectComposition, and Reactor
-(`Microsoft-UI-Reactor-Perf`, render passes, component renders, and memo skips only) events. Controls.Debug, kernel
-tracing, CPU sampling, and EventPipe are not enabled. Where Windows rejects a
+(`Microsoft-UI-Reactor-Perf`, render passes, component renders, and memo skips only) events. Controls.Debug and kernel tracing remain off. [Optional stack collection](#find-managed-execution-hotspots) adds files under `stacks` using EventPipe. Where Windows rejects a
 narrower event-ID filter, PID filtering stays enabled and the corresponding
 `providerStates` entry has `eventIdFilterApplied: false`.
 That fallback can record additional informational GC, composition, or XAML diagnostics data
 and increase overhead.
 
-Raw ETL and metadata can contain names, source paths, URIs, resource keys, and
-messages. Window evidence does not read window titles, UI text, or input values.
-Keep captures local and review them before sharing. A filtered query does not
-sanitize the raw files.
+Raw ETL, stack artifacts and metadata can contain names, source paths, URIs, resource keys, and messages. Window evidence does not read window titles, UI text, or input values. Keep captures local and review them before sharing. A filtered query does not sanitize the raw files.
 
 | Problem | Action |
 |---|---|
