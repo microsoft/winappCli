@@ -366,13 +366,22 @@ internal sealed class PerfCaptureWorker : IDisposable
             return;
         }
         var trace = new FileInfo(Path.Join(directory, "trace.etl"));
-        using (trace.Open(FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        try
         {
+            using (trace.Open(FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+            }
+            var acl = trace.GetAccessControl();
+            acl.AddAccessRule(new FileSystemAccessRule(appContainer,
+                FileSystemRights.Write | FileSystemRights.Read | FileSystemRights.Synchronize, AccessControlType.Allow));
+            trace.SetAccessControl(acl);
         }
-        var acl = trace.GetAccessControl();
-        acl.AddAccessRule(new FileSystemAccessRule(appContainer,
-            FileSystemRights.Write | FileSystemRights.Read | FileSystemRights.Synchronize, AccessControlType.Allow));
-        trace.SetAccessControl(acl);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(
+                $"The app runs in an AppContainer and can't write its trace to '{directory}': {ex.Message} " +
+                "Choose an output directory on a local NTFS drive.", ex);
+        }
     }
 
     private PrivateEtwSession StartSession(PerfEtwScope scope, Process? process)

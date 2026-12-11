@@ -553,6 +553,23 @@ public sealed class PerfEtwTests
     }
 
     [TestMethod]
+    public void AppContainerTraceFileFailureIsReportedAsBindingError()
+    {
+        var directory = Directory.CreateTempSubdirectory("winapp-perf-appcontainer-");
+        try
+        {
+            File.WriteAllBytes(Path.Join(directory.FullName, "trace.etl"), []);
+            var error = Assert.Throws<InvalidOperationException>(() => PerfCaptureWorker.AllowAppContainerTrace(
+                new System.Security.Principal.SecurityIdentifier("S-1-15-2-1-2-3-4-5-6-7"), directory.FullName));
+            Assert.Contains(directory.FullName, error.Message);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void FullTrustTargetLeavesTraceFileToEtw()
     {
         var directory = Directory.CreateTempSubdirectory("winapp-perf-fulltrust-");
