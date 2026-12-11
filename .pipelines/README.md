@@ -136,6 +136,24 @@ On first use the workflow forks both catalog repos into that account, and it syn
 `main` before every PR. When the token expires, the run fails with an authentication error in its
 summary. Replace the secret in the `plugin-catalogs` environment, then rerun the workflow.
 
+### OpenAI plugin directory
+
+The OpenAI plugin directory doesn't pin a tag. A maintainer uploads each plugin as a ZIP in the
+[OpenAI Platform plugin portal](https://platform.openai.com/plugins), following
+[Upload and submit your plugin](https://developers.openai.com/plugins/deploy/submission). Build the
+ZIPs from the release tag, so each plugin's `plugin.json` and `skills/` folder sit at the root of
+its ZIP:
+
+```powershell
+git -c core.autocrlf=false archive --format=zip -o winappcli.zip v0.8.1:plugins/winapp
+git -c core.autocrlf=false archive --format=zip -o winui.zip v0.8.1:plugins/winui/agent-plugin
+```
+
+The portal reads each listing from that root `plugin.json`: the name, version and keywords (at most
+25), and the description, links and icons under `extensions.com.openai`. Keep that
+`extensions.com.openai.interface` in sync with the plugin's `.codex-plugin/plugin.json`. Changing
+the listing or the skills needs a new ZIP upload.
+
 ---
 
 ## The weekly release rehearsal
