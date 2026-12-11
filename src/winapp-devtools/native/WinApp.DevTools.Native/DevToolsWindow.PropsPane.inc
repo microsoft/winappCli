@@ -55,13 +55,13 @@ static void ReleaseCommentBoxUi();
 struct PaneShell
 {
     DevToolsX::FrameworkElement root{ nullptr };
-    DevToolsX::UIElement noProps{ nullptr }, unavailable{ nullptr }, layoutSection{ nullptr }, toolbar{ nullptr },
+    DevToolsX::UIElement noProps{ nullptr }, unavailable{ nullptr }, layoutUnavailable{ nullptr }, toolbar{ nullptr },
                          repeater{ nullptr }, showAll{ nullptr }, reactorSection{ nullptr }, reactorReading{ nullptr };
     DevToolsXC::Panel pendingReferences{ nullptr }, reactorBody{ nullptr };
 };
 static PaneShell g_paneShell;
 
-// Wire the pane's controls once: the property rows, the Size & spacing disclosure, the Computed|Set selector, the
+// Wire the pane's controls once: the property rows, the Properties|Layout tabs, the Computed|Set selector, the
 // filter and the comment box. Their handlers read the selected element from the window's state.
 static void WirePaneShell(void* fe)
 {
@@ -75,20 +75,22 @@ static void WirePaneShell(void* fe)
             g_layoutSlot.host = TreeObject<DevToolsXC::Panel>(lb);
             lb->Release();
         }
-        if (IInspectable* lt = findByName(L"LayoutSectionToggle")) {
-            void* ex = nullptr;
-            if (SUCCEEDED(lt->QueryInterface(DevToolsIid<DevToolsXC::IExpander>(), &ex)) && ex) {
-                for (bool open : {true, false}) {
-                    auto* sink = NewPaneSink<LayoutSectionSink>(); sink->Init(open);
-                    __int64 tok = 0;
-                    const HRESULT hr = open
-                        ? DevToolsAbi<DevToolsXC::IExpander>(ex)->add_Expanding(sink, DevToolsAbiTok(&tok))
-                        : DevToolsAbi<DevToolsXC::IExpander>(ex)->add_Collapsed(sink, DevToolsAbiTok(&tok));
-                    if (FAILED(hr)) DevToolsOverlayLog(L"route1.props layout disclosure wiring failed hr=0x%08X", hr);
-                }
-                reinterpret_cast<IUnknown*>(ex)->Release();
+        if (IInspectable* dv = findByName(L"DetailViewSelector")) {
+            try {
+                winrt::Windows::Foundation::IInspectable object{ nullptr };
+                winrt::copy_from_abi(object, dv);
+                const auto root = object.as<DevToolsX::FrameworkElement>();
+                g_detailViewSelector = object.as<DevToolsXC::SelectorBar>();
+                g_detailPropertiesUi = root.FindName(L"DetailPropertiesPanel").as<DevToolsX::UIElement>();
+                g_detailLayoutUi = root.FindName(L"DetailLayoutPanel").as<DevToolsX::UIElement>();
+                g_detailViewSelector.SelectionChanged([gen = g_route1Gen](DevToolsXC::SelectorBar const& sender, auto&&) {
+                    if (gen == g_route1Gen) ApplyDetailViewSelection(sender);
+                });
+            } catch (const winrt::hresult_error& e) {
+                DevToolsOverlayLog(L"route1.props details tab wiring failed hr=0x%08X", e.code().value);
+                SetStatusText(L"Could not prepare the details tabs. Refresh the inspector and retry.");
             }
-            lt->Release();
+            dv->Release();
         }
         if (IInspectable* pv = findByName(L"PropViewSelector")) {
             try {
@@ -215,7 +217,7 @@ static bool EnsurePaneShell()
             const auto find = [&](const wchar_t* name) { return shell.root.FindName(name).try_as<DevToolsX::UIElement>(); };
             shell.noProps = find(L"NoProps");
             shell.unavailable = find(L"AuthoredUnavailable");
-            shell.layoutSection = find(L"LayoutSection");
+            shell.layoutUnavailable = find(L"LayoutUnavailable");
             shell.toolbar = find(L"PropToolbar");
             shell.repeater = find(L"PropRepeater");
             shell.showAll = find(L"PropShowAll");
@@ -350,7 +352,7 @@ static void UpdatePaneSections(const std::vector<DevToolsCardRow>& rows, const s
                                          nullptr) != nullptr;
         else
             HidePaneSlot(g_layoutSlot);
-        if (const auto& section = g_paneShell.layoutSection) section.Visibility(shown(layoutShown));
+        if (const auto& line = g_paneShell.layoutUnavailable) line.Visibility(shown(!layoutShown));
 
         if (const auto& toolbar = g_paneShell.toolbar) toolbar.Visibility(shown(!rows.empty()));
         if (const auto& repeater = g_paneShell.repeater) repeater.Visibility(shown(!rows.empty()));
@@ -602,6 +604,7 @@ static void ResetRoute1State()
     if (g_statusTb) { reinterpret_cast<IUnknown*>(g_statusTb)->Release(); g_statusTb = nullptr; }
     if (g_statusHostUi) { reinterpret_cast<IUnknown*>(g_statusHostUi)->Release(); g_statusHostUi = nullptr; }
     ReleaseLayoutSectionRefs(); ReleasePropFilterState();
+    g_detailLayoutSelected = false;
     g_axmlExpanded = false;
     g_propFilterQuery.clear(); g_propFilterRaw.clear();
     RetirePaneEditors();
