@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using WinApp.Cli.Helpers;
 
 namespace WinApp.Cli.Services.Performance;
 
@@ -213,6 +214,7 @@ internal sealed class PerfCaptureWorker : IDisposable
                 capture.DebuggerAttached = request.DebuggerAttached;
                 if (!armed)
                 {
+                    AllowAppContainerTrace(ProcessTrust.AppContainerSid(target), capture.Directory);
                     BeginRecording(new(ProcessId: target.Id), target);
                 }
                 capture.ProcessResources = new();
@@ -350,6 +352,36 @@ internal sealed class PerfCaptureWorker : IDisposable
         capture.ReadyUtc = DateTime.UtcNow;
         deadline = capture.ReadyQpc.Value + capture.DurationSec * Stopwatch.Frequency;
         capture.State = "recording";
+    }
+
+    /// <summary>
+    /// A private session's ETL file is written by the target process itself. An AppContainer app, such as
+    /// Calculator, can't create files in the user's folders, so StartTrace fails with access denied. Create the
+    /// trace file and let only that app's AppContainer write it.
+    /// </summary>
+    internal static void AllowAppContainerTrace(SecurityIdentifier? appContainer, string directory)
+    {
+        if (appContainer is null)
+        {
+            return;
+        }
+        var trace = new FileInfo(Path.Join(directory, "trace.etl"));
+        try
+        {
+            using (trace.Open(FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+            }
+            var acl = trace.GetAccessControl();
+            acl.AddAccessRule(new FileSystemAccessRule(appContainer,
+                FileSystemRights.Write | FileSystemRights.Read | FileSystemRights.Synchronize, AccessControlType.Allow));
+            trace.SetAccessControl(acl);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(
+                $"The app runs in an AppContainer and can't write its trace to '{directory}': {ex.Message} " +
+                "Choose an output directory on a local NTFS drive.", ex);
+        }
     }
 
     private PrivateEtwSession StartSession(PerfEtwScope scope, Process? process)
