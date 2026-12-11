@@ -680,7 +680,7 @@ extends:
                 targetType: 'inline'
                 script: |
                   Write-Host "SigningServiceName: ${{ parameters.signingIdentity.serviceName }}"
-            - task: EsrpRelease@10
+            - task: EsrpRelease@11
               condition: always()
               inputs:
                 ConnectedServiceName: ${{ parameters.signingIdentity.serviceName }}
