@@ -20,6 +20,47 @@ public class KeyStringParserTests
     }
 
     [TestMethod]
+    public void Parse_BracedNamedKey_PressesTheKey()
+    {
+        var actions = KeyStringParser.Parse("{Enter}");
+        Assert.AreEqual(1, actions.Count);
+        var chord = (KeyChord)actions[0];
+        Assert.AreEqual(0, chord.Modifiers.Count);
+        Assert.AreEqual(0x0D, chord.Vk);   // VK_RETURN, same as "enter"
+    }
+
+    [TestMethod]
+    public void Parse_BracedCombo_PressesTheChord()
+    {
+        var actions = KeyStringParser.Parse("{ctrl+s} {Tab}");
+        Assert.AreEqual(2, actions.Count);
+        var chord = (KeyChord)actions[0];
+        Assert.AreEqual(1, chord.Modifiers.Count);
+        Assert.AreEqual(0x53, chord.Vk);   // 'S'
+        Assert.AreEqual(0x09, ((KeyChord)actions[1]).Vk);   // VK_TAB
+    }
+
+    [TestMethod]
+    [DataRow("{foo}")]
+    [DataRow("{}")]
+    [DataRow("{{Enter}}")]
+    [DataRow("{Enter")]
+    public void Parse_BracedNonKeyToken_StaysLiteralText(string token)
+    {
+        var actions = KeyStringParser.Parse(token);
+        Assert.AreEqual(1, actions.Count);
+        Assert.AreEqual(token, ((TextInput)actions[0]).Text);
+    }
+
+    [TestMethod]
+    public void Parse_TextEscapeOfBracedKey_TypesTheBraces()
+    {
+        var actions = KeyStringParser.Parse("text={Enter}");
+        Assert.AreEqual(1, actions.Count);
+        Assert.AreEqual("{Enter}", ((TextInput)actions[0]).Text);
+    }
+
+    [TestMethod]
     public void Parse_ArrowKey_IsExtended()
     {
         var actions = KeyStringParser.Parse("down");
