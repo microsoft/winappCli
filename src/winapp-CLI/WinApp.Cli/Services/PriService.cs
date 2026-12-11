@@ -138,6 +138,34 @@ internal partial class PriService(
     [GeneratedRegex(@"qualifiers=""[^""]*Language-([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)", RegexOptions.IgnoreCase, "en-US")]
     private static partial Regex PriDumpLanguageQualifierRegex();
 
+    private static IEnumerable<string> DiscoverPackageReswFiles(DirectoryInfo packageDir)
+    {
+        var stringsDir = packageDir
+            .EnumerateDirectories("Strings", new EnumerationOptions
+            {
+                MatchCasing = MatchCasing.CaseInsensitive,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+            })
+            .FirstOrDefault();
+
+        if (stringsDir is null)
+        {
+            return [];
+        }
+
+        // Only index .resw files under the package root's Strings\ folder (the standard MRT layout)
+        // so duplicate or stray .resw files in unrelated subfolders (e.g. node_modules\) do not fail MakePri.
+        var options = new EnumerationOptions
+        {
+            MatchCasing = MatchCasing.CaseInsensitive,
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+
+        return stringsDir.EnumerateFiles("*.resw", options)
+            .Select(file => Path.GetRelativePath(packageDir.FullName, file.FullName));
+    }
+
     /// <summary>
     /// Creates a PRI configuration file for the given package directory
     /// </summary>
@@ -162,8 +190,7 @@ internal partial class PriService(
         priResourceCandidates = [.. priResourceCandidates
             .Where(path => MrtAssetHelper.PriIncludedExtensions.Contains(Path.GetExtension(path)))
             // String resources are referenced by key (ms-resource:), not by manifest file paths.
-            .Concat(packageDir.EnumerateFiles("*.resw", SearchOption.AllDirectories)
-                .Select(file => Path.GetRelativePath(packageDir.FullName, file.FullName)))
+            .Concat(DiscoverPackageReswFiles(packageDir))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)];
 

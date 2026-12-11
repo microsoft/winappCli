@@ -118,6 +118,32 @@ public class PriServiceTests
     }
 
     [TestMethod]
+    public async Task CreatePriConfigAsync_IgnoresReswFilesOutsideRootStringsDirectory()
+    {
+        _buildTools.Handler = (_, _) =>
+        {
+            File.WriteAllText(Path.Combine(_packageDir.FullName, "priconfig.xml"), BasePriConfig);
+            return ("", "");
+        };
+        var rootStrings = _packageDir.CreateSubdirectory("Strings\\en-US");
+        var nestedStrings = _packageDir.CreateSubdirectory("sub\\Strings\\en-US");
+        var nodeModules = _packageDir.CreateSubdirectory("node_modules\\somepkg");
+        File.WriteAllText(Path.Combine(rootStrings.FullName, "Resources.resw"), "<root />");
+        File.WriteAllText(Path.Combine(nestedStrings.FullName, "Resources.resw"), "<root />");
+        File.WriteAllText(Path.Combine(nodeModules.FullName, "broken.resw"), "<root><data name='x'>not valid");
+        File.WriteAllText(Path.Combine(_packageDir.FullName, "stray.resw"), "<root />");
+
+        await _service.CreatePriConfigAsync(_packageDir, _taskContext, ["Assets\\Logo.png"]);
+
+        var resfiles = await File.ReadAllLinesAsync(Path.Combine(_packageDir.FullName, "pri.resfiles"));
+        Assert.AreSequenceEqual(
+        [
+            "Assets\\Logo.png",
+            "Strings\\en-US\\Resources.resw",
+        ], resfiles);
+    }
+
+    [TestMethod]
     public async Task CreatePriConfigAsync_InvokesMakePriCreateConfig()
     {
         _buildTools.Handler = (_, _) =>
