@@ -19,6 +19,7 @@
 #include <winrt/Microsoft.UI.Composition.h>
 #include <winrt/Microsoft.UI.Xaml.Hosting.h>
 #include <winrt/Windows.UI.Composition.h>
+#include <winrt/Windows.UI.Xaml.Interop.h>
 #include <sddl.h>
 #include <atomic>
 #include <mutex>
@@ -35,6 +36,7 @@
 #include <deque>
 #include <condition_variable>
 #include <tuple>
+#include <type_traits>
 #include <chrono>
 #include <cstdlib>
 #include <cstdint>
@@ -54,6 +56,11 @@
 #include "DevToolsAppXaml.h"
 #include "DevToolsBinding.h"
 #include "DevToolsBindingInstall.h"
+#include "DevToolsBindingMode.h"
+#include "DevToolsEditUndo.h"
+#include "DevToolsResourceKeys.h"
+#include "DevToolsPathWalk.h"
+#include "DevToolsPathSyntax.h"
 #include "DevToolsPathProbe.h"
 #include "DevToolsAuthored.h"
 #include "DevToolsCommentAnchor.h"
@@ -181,6 +188,7 @@ static std::atomic<bool> g_adviseFailed{false};
 #include "DevToolsTap.Route1Read.inc"
 #include "DevToolsTap.OverlayState.inc"
 #include "DevToolsTap.Commands.inc"
+#include "DevToolsTap.EditRpc.inc"
 #include "DevToolsTap.Rpc.inc"
 #include "DevToolsTap.EditBridges.inc"
 #include "DevToolsTap.Lifecycle.inc"

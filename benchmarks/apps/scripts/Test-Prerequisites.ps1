@@ -85,7 +85,7 @@ $developerMode = Get-ItemPropertyValue `
     -ErrorAction SilentlyContinue
 Write-Check ($developerMode -eq 1) "Windows Developer Mode" `
     $(if ($developerMode -eq 1) { "enabled" } else { "" }) `
-    "Enable Settings > System > For developers > Developer Mode."
+    "Turn on Developer Mode. Windows 11 25H2 and later: Settings > System > Advanced > For developers. On any version, run: start ms-settings:developers"
 
 # A project/solution file above the results folder (e.g. a stray .csproj in the
 # user profile) makes every `dotnet new` walk up and glob that whole tree.

@@ -7,6 +7,12 @@
 static DevToolsKind CurrentKindOf(const DevToolsCardRow& r, const std::wstring& path)
 {
     if (!r.binding.empty() || r.source == L"Binding") return DevToolsKind::Binding;
+    if (r.source == kDevToolsReadLiveEditSource) {
+        if (r.liveResourceKind == L"themeResource") return DevToolsKind::Theme;
+        if (r.liveResourceKind == L"staticResource") return DevToolsKind::Static;
+        return DevToolsKind::Literal;
+    }
+    if (AppChanged(g_selWire, path)) return DevToolsKind::Literal;
     if (const SessionAssign* sa = SessionAssignFind(path)) return sa->kind;
     // A commit that replaced a binding, or that dropped a resource link, made this value a literal whatever
     // the.xaml still says. Reporting the authored kind here would offer to edit a link that is gone.
@@ -40,6 +46,7 @@ static std::wstring MarkupInner(const std::wstring& authored)
 static std::wstring ResourceEditorSeed(const DevToolsCardRow& row, const std::wstring& path, DevToolsKind kind)
 {
     if (CurrentKindOf(row, path) != kind) return {};
+    if (row.source == kDevToolsReadLiveEditSource) return ResourceKeyOf(row);
     if (const SessionAssign* assignment = SessionAssignFind(path))
         if (assignment->kind == kind) return MarkupInner(assignment->detail);
     return row.authoredKey;
@@ -84,11 +91,25 @@ static bool SetHereIn(const std::vector<DevToolsCardRow>& rows, const std::wstri
 
 // What Restore should put back for the selection's first edit of `prop`, read before the edit lands.
 // False when there is nothing honest to restore (a binding cannot be recreated from its resolved value).
-static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, EditRecord& out)
+static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, EditRecord& out,
+                        const std::vector<DevToolsCardRow>* snapshot)
 {
+    const auto& rows = snapshot ? *snapshot : g_propRows;
+    const DevToolsCardRow* row = FindPropertyRowIn(rows, prop);
     const SessionAssign* assigned = SessionAssignFind(prop);
-    if (assigned && assigned->kind == DevToolsKind::Binding) return false;
+    if (assigned && assigned->kind == DevToolsKind::Binding && (!row || row->source != kDevToolsReadLiveEditSource)) return false;
     if (OriginalFromAppChange(g_selWire, prop, out)) return true;
+    if (row && row->source == kDevToolsReadLiveEditSource) {
+        out = EditRecord{};
+        out.wire = g_selWire; out.prop = prop; out.original = preVal;
+        if (!row->liveResourceKind.empty()) {
+            out.kind = DevToolsOriginal::Resource;
+            out.key = row->liveResourceKey;
+            out.theme = row->liveResourceKind == L"themeResource";
+            out.original = std::wstring(out.theme ? L"{ThemeResource " : L"{StaticResource ") + out.key + L"}";
+        }
+        return true;
+    }
     out = EditRecord{};
     out.wire = g_selWire;
     out.prop = prop;
@@ -103,11 +124,10 @@ static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, Ed
             return true;
         }
     }
-    const DevToolsCardRow* row = FindPropertyRowIn(g_propRows, prop);
     // The XAML's resource is the original only while it is still set here; the app may have cleared it since.
     if (row && ResourceBacked(prop) && !row->authoredKey.empty() &&
         (row->authoredKind == L"themeResource" || row->authoredKind == L"staticResource") &&
-        SetHereIn(g_propRows, OwningRowName(g_propRows, prop))) {
+        SetHereIn(rows, OwningRowName(rows, prop))) {
         out.kind = DevToolsOriginal::Resource;
         out.key = row->authoredKey;
         out.theme = row->authoredKind == L"themeResource";
@@ -115,7 +135,7 @@ static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, Ed
         return true;
     }
     // Only a whole property can be cleared; a field such as Padding.Left can only be written back.
-    if (row && !SetHereIn(g_propRows, prop))
+    if (row && !SetHereIn(rows, prop))
         out.kind = DevToolsOriginal::Unset;
     return true;
 }
@@ -130,7 +150,7 @@ static bool ValueFollowsTheme(const EditRecord& rec, const std::vector<DevToolsC
     const std::wstring owner = OwningRowName(rows, rec.prop);
     if (!SetHereIn(rows, owner)) return true;
     if (const DevToolsCardRow* row = FindPropertyRowIn(rows, owner))
-        if (row->authoredKind == L"themeResource") return true;
+        if (ResourceKindOf(*row) == L"themeResource") return true;
     if (rec.themeAssigned) return true;
     const EditRecord* ownerRec = owner == rec.prop ? nullptr : RecordFind(rec.wire, owner);
     return ownerRec && ownerRec->themeAssigned;
@@ -149,21 +169,40 @@ static void ReconcileEditRecordsAt(InstanceHandle wire, const std::vector<DevToo
         const std::wstring now = RowEditSeed(*row);
         const bool setHere = SetHereIn(rows, OwningRowName(rows, rec.prop));
         const bool themeSwitched = theme >= 0 && rec.baselineTheme >= 0 && theme != rec.baselineTheme;
+        const bool sameResource = rec.baselineResourceKind == row->liveResourceKind &&
+                                  rec.baselineResourceKey == row->liveResourceKey;
         // Still not set here: the value follows the parent or a style, which DevTools may have changed itself.
         const bool followsElsewhere = !rec.baselineSetHere && !setHere;
-        if (rec.needsBaseline || followsElsewhere || (themeSwitched && ValueFollowsTheme(rec, rows))) {
+        if (rec.needsBaseline || (sameResource && (!row->liveResourceKey.empty() || followsElsewhere ||
+                                                 (themeSwitched && ValueFollowsTheme(rec, rows))))) {
             rec.baseline = now; rec.baselineTheme = theme; rec.baselineSetHere = setHere; rec.needsBaseline = false;
+            rec.baselineResourceKind = row->liveResourceKind; rec.baselineResourceKey = row->liveResourceKey;
             continue;
         }
-        if (now == rec.baseline) {
+        if (now == rec.baseline && sameResource) {
             if (rec.baselineTheme != theme && theme >= 0) rec.baselineTheme = theme;
             continue;
         }
         const std::wstring prop = rec.prop;
         g_editRecords.erase(g_editRecords.begin() + i);
+        if (wire == g_selWire) SessionAssignErase(prop);
         AppChangedErase(wire, prop);
-        g_appChanged.push_back({ wire, prop, now, SetHereIn(rows, prop) });
+        g_appChanged.push_back({ wire, prop, now, SetHereIn(rows, prop), row->liveResourceKind, row->liveResourceKey });
         if (wire == g_selWire) UpdateEditedUi(prop);
+    }
+    // Restore can remove the edit record but leave a session key. Retire that key when a read proves it ended.
+    if (wire == g_selWire) {
+        for (size_t i = g_sessionAssign.size(); i-- > 0; ) {
+            const auto& assignment = g_sessionAssign[i];
+            if (!KindIsResource(assignment.kind)) continue;
+            const auto* row = FindPropertyRowIn(rows, assignment.prop);
+            if (!row || (row->source != L"Local" && row->source != L"Binding" && !SourceIsFallback(row->source))) continue;
+            const std::wstring prop = assignment.prop;
+            g_sessionAssign.erase(g_sessionAssign.begin() + i);
+            AppChangedErase(wire, prop);
+            g_appChanged.push_back({wire, prop, RowEditSeed(*row), SetHereIn(rows, prop),
+                                   row->liveResourceKind, row->liveResourceKey});
+        }
     }
     // The app can keep changing a property after its record was dropped; a later edit must restore the latest value.
     for (auto& app : g_appChanged) {
@@ -171,6 +210,8 @@ static void ReconcileEditRecordsAt(InstanceHandle wire, const std::vector<DevToo
         if (const DevToolsCardRow* row = FindPropertyRowIn(rows, app.prop)) {
             app.value = RowEditSeed(*row);
             app.setHere = SetHereIn(rows, app.prop);
+            app.resourceKind = row->liveResourceKind;
+            app.resourceKey = row->liveResourceKey;
         }
     }
 }
@@ -222,18 +263,6 @@ static void ClearRowValue(InstanceHandle wire, const std::wstring& prop)
                         : (L"Cleared " + prop + L". It now falls back to its default"));
 }
 
-// A failed resource lookup can clear the property. Put back what it held just before: the resource DevTools
-// assigned this session, or the literal that replaced the original link.
-static bool PutBackAfterFailedRestore(InstanceHandle wire, const std::wstring& prop, const std::wstring& type,
-                                      const std::wstring& before)
-{
-    if (const SessionAssign* sa = SessionAssignFind(prop))
-        if (KindIsResource(sa->kind))
-            return g_ctx.resolveFn(wire, prop, MarkupInner(sa->detail), sa->kind == DevToolsKind::Theme);
-    if (type.empty() || (before.empty() && ShortType(type) != L"String")) return false;
-    return DevToolsWriteLanded(CommitWrite(wire, prop, type, before, /*confirmed*/ true));
-}
-
 static void RestoreRowValue(InstanceHandle wire, const std::wstring& prop, const std::wstring& type)
 {
     FlushFocusedEditor();
@@ -270,8 +299,8 @@ static void RestoreRowValue(InstanceHandle wire, const std::wstring& prop, const
         break;
     case DevToolsOriginal::Resource: {
         if (!g_ctx.resolveFn) break;
-        const std::wstring before = CurrentEditSeed(prop);
-        ok = g_ctx.resolveFn(wire, prop, rec.key, rec.theme);
+        const HRESULT result = g_ctx.resolveFn(wire, prop, rec.key, rec.theme);
+        ok = SUCCEEDED(result);
         if (ok) {
             for (size_t i = 0; i < g_linkLost.size(); ++i)
                 if (g_linkLost[i] == prop) { g_linkLost.erase(g_linkLost.begin() + i); break; }
@@ -280,14 +309,21 @@ static void RestoreRowValue(InstanceHandle wire, const std::wstring& prop, const
                                   row->authoredKind == (rec.theme ? L"themeResource" : L"staticResource");
             if (authored) SessionAssignErase(prop);
             else NoteSessionAssign(prop, rec.theme ? DevToolsKind::Theme : DevToolsKind::Static, rec.original);
+        } else if (result == kResourceWriteUnconfirmed) {
+            CheckEditRecordsNow(wire);
+            failed = L"Couldn't confirm the restore of " + prop +
+                     L". The app may have replaced the value. Check the current property before trying again.";
         } else {
-            // DevTools changed the value, not the app, so the record keeps its original for another try.
+            // The shared assignment already handles rollback; another pane write could destroy the reference.
             RebaselineRecords(wire);
-            const bool kept = PutBackAfterFailedRestore(wire, prop, type, before);
-            RebaselineRecords(wire);
-            failed = L"Couldn't restore " + prop + L": '" + rec.key + L"' isn't in the app's resources. " +
-                     (kept ? std::wstring(L"Nothing was changed")
-                           : L"The failed lookup also cleared " + prop + L", and DevTools couldn't put it back");
+            failed = L"Couldn't restore " + prop + L" from '" + rec.key +
+                     L"'. Check the resource key, its type, and the current property before trying again.";
+            if (result == kResourceNotInScope)
+                failed = L"Couldn't restore " + prop + L": resource '" + rec.key +
+                         L"' was not found. " + prop + L" was not changed.";
+            else if (result == kResourceWriteUnsafe)
+                failed = L"Can't safely restore " + prop +
+                         L": its current reference cannot be preserved if assignment fails. " + prop + L" was not changed.";
         }
         done = L"Restored " + prop + L" to " + rec.original;
         break;
@@ -298,7 +334,7 @@ static void RestoreRowValue(InstanceHandle wire, const std::wstring& prop, const
         DirtyErase(prop);
         PendingErase(prop);
         AppChangedErase(wire, prop);
-        DevToolsBindingRow_ForgetLiveWrite(wire, prop);
+        if (rec.kind != DevToolsOriginal::Resource) DevToolsBindingRow_ForgetLiveWrite(wire, prop);
         RebaselineRecords(wire);
     }
     // The flush saved the editors. Retire them so the rebuild doesn't save their old text over Restore.
@@ -363,61 +399,14 @@ static std::wstring BindingExprFrom(const std::wstring& bindPath, const std::wst
 }
 
 // Resource keys remain free text; suggestions exclude known incompatible types.
-static std::wstring ResourceTypeFamily(const std::wstring& type)
-{
-    std::wstring s = ShortType(type);
-    if (s.size() >= 5 && s.compare(s.size() - 5, 5, L"Brush") == 0) return L"Brush";
-    return s;
-}
+static std::wstring ResourceTypeFamily(const std::wstring& type) { return DevToolsResourceKeys_TypeFamily(type); }
 
 static std::wstring RowResourceType(const DevToolsCardRow& r)
 {
     return r.valueType.empty() ? r.type : r.valueType;
 }
 
-struct ResourceKeys
-{
-    std::vector<std::wstring> keys;
-    std::set<std::wstring> seen;
-    std::set<void*> dictionaries;
-    size_t entries = 0;
-    bool partial = false;
-};
-
-static const wchar_t* ResourceTheme(DevToolsX::ElementTheme theme, bool highContrast)
-{
-    if (highContrast) return L"HighContrast";
-    return theme == DevToolsX::ElementTheme::Dark ? L"Dark" : L"Light";
-}
-
-static void CollectResourceDictionary(const DevToolsX::ResourceDictionary& dictionary,
-                                     const std::wstring& want, const wchar_t* theme, ResourceKeys& out)
-{
-    if (!dictionary || !out.dictionaries.insert(winrt::get_abi(dictionary)).second) return;
-    if (out.dictionaries.size() > 128) { out.partial = true; return; }
-    for (const auto& entry : dictionary) {
-        if (++out.entries > 4096) { out.partial = true; return; }
-        const auto key = entry.Key().try_as<winrt::Windows::Foundation::IPropertyValue>();
-        if (!key || key.Type() != winrt::Windows::Foundation::PropertyType::String) continue;
-        const std::wstring name(key.GetString());
-        if (!out.seen.insert(name).second) continue;
-        const auto value = entry.Value();
-        if (!value) continue;
-        std::wstring type(winrt::get_class_name(value));
-        const std::wstring boxed = L"Windows.Foundation.IReference`1<";
-        if (type.starts_with(boxed) && type.back() == L'>')
-            type = type.substr(boxed.size(), type.size() - boxed.size() - 1);
-        if (ResourceTypeFamily(type) == want) out.keys.push_back(name);
-    }
-    const auto themes = dictionary.ThemeDictionaries();
-    auto key = winrt::box_value(theme);
-    if (!themes.HasKey(key)) key = winrt::box_value(L"Default");
-    if (themes.HasKey(key))
-        CollectResourceDictionary(themes.Lookup(key).try_as<DevToolsX::ResourceDictionary>(), want, theme, out);
-    const auto merged = dictionary.MergedDictionaries();
-    for (uint32_t i = merged.Size(); i > 0 && !out.partial; --i)
-        CollectResourceDictionary(merged.GetAt(i - 1), want, theme, out);
-}
+using ResourceKeys = DevToolsResourceKeyList;
 
 static ResourceKeys ResourceKeyCandidates(const DevToolsCardRow& target)
 {
@@ -427,25 +416,9 @@ static ResourceKeys ResourceKeyCandidates(const DevToolsCardRow& target)
     try {
         winrt::com_ptr<IInspectable> raw;
         if (g_elementFn) raw.attach(g_elementFn(g_selWire));
-        if (raw) {
-            winrt::Windows::Foundation::IInspectable selected;
-            winrt::copy_from_abi(selected, raw.get());
-            auto node = selected.try_as<DevToolsX::DependencyObject>();
-            const auto selectedFe = selected.try_as<DevToolsX::FrameworkElement>();
-            const wchar_t* theme = ResourceTheme(
-                selectedFe ? selectedFe.ActualTheme() : DevToolsX::ElementTheme::Default, SystemHighContrast());
-            size_t ancestors = 0;
-            while (node && !out.partial) {
-                if (++ancestors > 128) { out.partial = true; break; }
-                const auto fe = node.try_as<DevToolsX::FrameworkElement>();
-                if (fe) CollectResourceDictionary(fe.Resources(), want, theme, out);
-                node = fe && fe.Parent() ? fe.Parent() : DevToolsXM::VisualTreeHelper::GetParent(node);
-            }
-            if (!out.partial)
-                CollectResourceDictionary(DevToolsX::Application::Current().Resources(), want, theme, out);
-        } else {
-            out.partial = true;
-        }
+        winrt::Windows::Foundation::IInspectable selected;
+        if (raw) winrt::copy_from_abi(selected, raw.get());
+        DevToolsResourceKeys_Collect(selected, want, out);
     } catch (const winrt::hresult_error& error) {
         out.partial = true;
         DevToolsOverlayLog(L"route1.resources enumeration FAILED hr=0x%08X: %s",
@@ -457,14 +430,10 @@ static ResourceKeys ResourceKeyCandidates(const DevToolsCardRow& target)
     // Keep source-derived and built-in suggestions when runtime enumeration is unavailable.
     for (const auto& row : g_propRows) {
         if (row.authoredKind != L"themeResource" && row.authoredKind != L"staticResource") continue;
-        if (row.authoredKey.empty()) continue;
         if (ResourceTypeFamily(RowResourceType(row)) != want) continue;
-        if (out.seen.insert(row.authoredKey).second) out.keys.push_back(row.authoredKey);
+        DevToolsResourceKeys_Add(row.authoredKey, out);
     }
-    if (want == L"Brush") {
-        for (const auto& k : BrushResourceNames())
-            if (out.seen.insert(k).second) out.keys.push_back(k);
-    }
+    DevToolsResourceKeys_AddDefaults(want, out);
     return out;
 }
 
@@ -493,53 +462,61 @@ static bool ApplyLiteralValue(const std::wstring& path, const std::wstring& type
     return false;
 }
 
-// Resource assignment records a session witness because runtime local values forget the key.
-// A failed lookup can clear the target. Restore the prior session key, then authored key, then
-// literal when available; report both lookup and restoration outcomes.
-static bool RestoreAfterFailedResolve(const DevToolsCardRow& r, const std::wstring& path, const std::wstring& preVal)
-{
-    if (!g_ctx.resolveFn) return false;
-    if (const SessionAssign* sa = SessionAssignFind(path))
-        if (KindIsResource(sa->kind))
-            return g_ctx.resolveFn(g_selWire, path, MarkupInner(sa->detail), sa->kind == DevToolsKind::Theme);
-    if (!r.authoredKey.empty() && (r.authoredKind == L"themeResource" || r.authoredKind == L"staticResource"))
-        return g_ctx.resolveFn(g_selWire, path, r.authoredKey, r.authoredKind == L"themeResource");
-    // A literal, through the ordinary write path -- `type` is the row's CreateInstance type, empty on a
-    // read-only row. CONFIRMED, because the confirmation exists to protect a resource link and the failed
-    // lookup has already destroyed whatever link was here.
-    if (preVal.empty() || r.type.empty()) return false;
-    const DevToolsWriteOutcome oc = CommitWrite(g_selWire, path, r.type, preVal, /*confirmed*/ true);
-    return oc == DevToolsWriteOutcome::Ok || oc == DevToolsWriteOutcome::ReplacedBinding;
-}
+static void ReadPaneRows(InstanceHandle wire, std::wstring& type, std::wstring& name,
+                         std::vector<DevToolsCardRow>& rows, std::wstring& authoredState, std::wstring& authoredXaml);
 
-static bool ApplyResourceKey(const DevToolsCardRow& r, const std::wstring& path, const std::wstring& key,
+static bool ApplyResourceKey(const std::wstring& path, const std::wstring& key,
                              bool asTheme, const std::wstring& preVal, std::wstring& error)
 {
     error.clear();
     if (!g_ctx.resolveFn) { error = L"This build cannot assign resources."; SetStatusText(error); return false; }
     if (key.empty()) { error = L"Type a resource key first."; SetStatusText(error); return false; }
     CheckEditRecordsNow(g_selWire);
+    EditRecord first;
+    bool recordable = false;
+    if (!DirtyHas(path)) {
+        // A draft defers pane refreshes. Read its original without replacing the row or the editor's text.
+        std::wstring type, name, authoredState, authoredXaml;
+        std::vector<DevToolsCardRow> current;
+        if (g_ctx.rowsFn) ReadPaneRows(g_selWire, type, name, current, authoredState, authoredXaml);
+        const auto* row = FindPropertyRowIn(current, path);
+        if (!row) {
+            error = L"Couldn't read " + path + L" before assigning a resource. " + path + L" was not changed.";
+            SetStatusText(error);
+            return false;
+        }
+        ReconcileEditRecords(g_selWire, current);
+        recordable = OriginalFor(path, RowEditSeed(*row), first, &current);
+    }
     // CHECK THE RETURNED VALUE, not just that the call was made. The runtime's own return says nothing
     // -- IVisualTreeService3::ResolveResource answers S_OK for a key the app does not have -- so what is
     // being checked here is the tap's verdict, which is built from the diagnostics callback the failure
     // actually arrives on. A pane that trusted the HRESULT named a key the element never took, for
     // every typo the free-text box is built to accept.
-    if (!g_ctx.resolveFn(g_selWire, path, key, asTheme)) {
-        // The failed lookup and the put-back are DevTools' changes, not the app's: rebaseline around them.
-        RebaselineRecords(g_selWire);
-        const bool restored = RestoreAfterFailedResolve(r, path, preVal);
-        RebaselineRecords(g_selWire);
-        // SAY WHICH KEY, AND WHAT IT COST. The box takes free text against the APP's dictionary, so the
-        // useful sentence separates "you typed it wrong" from "this app has no such resource" -- and then
-        // says whether the value survived, which is not the same question and has a different answer.
-        error = L"Resource '" + key + L"' was not found or could not be assigned to " + path + L". "
-              + (restored ? std::wstring(L"The previous value was restored. Check the key and resource type.")
-                          : std::wstring(L"The previous value could not be restored; set the property again."));
+    const HRESULT result = g_ctx.resolveFn(g_selWire, path, key, asTheme);
+    if (result == kResourceWriteUnconfirmed) {
+        CheckEditRecordsNow(g_selWire);
+        error = L"Couldn't confirm resource '" + key + L"' on " + path +
+                L". The app may have replaced the value. Check the current property before trying again.";
         SetStatusText(error);
         return false;
     }
-    // Record the original before the session witness changes, so a first edit that assigns a resource still
-    // remembers what the property was before it. Undo also clears the session assignment witness.
+    if (FAILED(result)) {
+        // Rollback belongs to the shared guarded assignment, not the pane's possibly stale row.
+        RebaselineRecords(g_selWire);
+        error = L"Couldn't assign resource '" + key + L"' to " + path +
+                L". Check the resource key, its type, and the current property before trying again.";
+        if (result == kResourceNotInScope)
+            error = L"Resource '" + key + L"' was not found. " + path + L" was not changed.";
+        else if (result == kResourceLookupFailed)
+            error = L"Couldn't read resource '" + key + L"' to verify the assignment. " + path + L" was not changed.";
+        else if (result == kResourceWriteUnsafe)
+            error = L"DevTools cannot safely restore " + path + L" if assignment fails. " + path +
+                    L" was not changed. Use the CLI's --force option only if you accept losing its binding or theme updates.";
+        SetStatusText(error);
+        return false;
+    }
+    if (recordable && !DirtyHas(path)) g_editRecords.push_back(std::move(first));
     NoteChange(path, preVal, std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}");
     NoteSessionAssign(path, asTheme ? DevToolsKind::Theme : DevToolsKind::Static,
                       std::wstring(asTheme ? L"{ThemeResource " : L"{StaticResource ") + key + L"}");
@@ -1146,7 +1123,7 @@ static void CommitKind(const KindCtx& c, bool confirmedReplacement = false)
         const std::wstring key = ReadBox(c.expFe, L"PResKey");
         if (!active()) return;
         std::wstring error;
-        if (ApplyResourceKey(*c.row, c.path, key, k == DevToolsKind::Theme, RowEditSeed(*c.row), error)) {
+        if (ApplyResourceKey(c.path, key, k == DevToolsKind::Theme, RowEditSeed(*c.row), error)) {
             if (!sameSelection()) return;
             PendingKindErase(c.path);
             ShowPropsForNode(g_selWire, g_selLabel, g_selBreadcrumb, /*force*/ true);
