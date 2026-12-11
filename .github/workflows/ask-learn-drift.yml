@@ -1,0 +1,139 @@
+name: winapp ask Learn drift
+
+# `winapp ask` searches Microsoft Learn through its MCP endpoint, which can change its tool
+# schema or result shape without notice. When that happens, `ask` still exits 0 but returns no
+# docs, so nothing else notices. This job runs a real query on a schedule and opens (or
+# comments on) one issue when Learn docs stop coming back.
+
+on:
+  schedule:
+    # Weekly, Monday 09:45 UTC, after find-ui-corpus-drift.yml (09:15).
+    - cron: '45 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-learn:
+    # windows-latest: the CLI is Windows-only.
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build CLI
+        shell: pwsh
+        run: dotnet build src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj -c Debug
+
+      - name: Query Microsoft Learn
+        id: ask
+        shell: pwsh
+        env:
+          DOTNET_NOLOGO: 'true'
+        run: |
+          $query = 'how do i add a jump list'
+          $failure = $null
+          # Retry so a transient network error does not open an issue.
+          foreach ($attempt in 1..3) {
+            $raw = dotnet run --no-build --project src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj -c Debug -- ask $query --json 2>$null
+            $exitCode = $LASTEXITCODE
+            try {
+              $result = ($raw -join "`n") | ConvertFrom-Json
+              if ($exitCode -ne 0) {
+                $failure = "winapp ask exited with code $exitCode."
+              } elseif ($result.docsError) {
+                $failure = "docsError: $($result.docsError)"
+              } elseif (@($result.docs).Count -eq 0) {
+                $failure = 'winapp ask returned no Microsoft Learn docs.'
+              } else {
+                $failure = $null
+                Write-Host "Attempt ${attempt}: $(@($result.docs).Count) docs returned."
+                break
+              }
+            } catch {
+              $failure = "winapp ask did not print valid JSON (exit code $exitCode)."
+            }
+            Write-Warning "Attempt ${attempt}: $failure"
+            if ($attempt -lt 3) { Start-Sleep -Seconds 30 }
+          }
+
+          if ($failure) {
+            "status=failed" >> $env:GITHUB_OUTPUT
+            "summary=$failure" >> $env:GITHUB_OUTPUT
+            "## winapp ask: Learn docs missing`n`n$failure" >> $env:GITHUB_STEP_SUMMARY
+          } else {
+            "status=ok" >> $env:GITHUB_OUTPUT
+            "## winapp ask: Learn docs returned" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Report
+        if: steps.ask.outputs.status == 'failed'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ASK_SUMMARY: ${{ steps.ask.outputs.summary }}
+        with:
+          script: |
+            const summary = process.env.ASK_SUMMARY || '';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const LABEL = 'ask-learn-drift';
+            const title = 'winapp ask: Microsoft Learn docs search stopped working';
+
+            try {
+              await github.rest.issues.createLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: LABEL,
+                color: 'c5def5',
+                description: 'Automated reports when winapp ask stops getting Microsoft Learn docs',
+              });
+            } catch (error) {
+              if (error.status !== 422) throw error;   // 422 == already exists
+            }
+
+            const existing = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: LABEL,
+              per_page: 100,
+            });
+
+            const match = existing.find(i => i.title === title);
+            if (match) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: match.number,
+                body: `Still failing as of the latest scheduled check.\n\n${summary}\n\n[Workflow run](${runUrl})`,
+              });
+              console.log(`Updated existing issue #${match.number}.`);
+              return;
+            }
+
+            const body = [
+              '`winapp ask "how do i add a jump list" --json` returned no Microsoft Learn docs after 3 attempts.',
+              '',
+              summary,
+              '',
+              'This usually means `https://learn.microsoft.com/api/mcp` changed the `microsoft_docs_search`',
+              'tool schema or its result shape. Check `src/winapp-CLI/WinApp.Cli/Services/Learn/LearnSearchClient.cs`',
+              'against the live `tools/list` and `tools/call` responses.',
+              '',
+              `[Workflow run](${runUrl})`,
+            ].join('\n');
+
+            const created = await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body,
+              labels: [LABEL],
+            });
+            console.log(`Opened issue #${created.data.number}.`);
