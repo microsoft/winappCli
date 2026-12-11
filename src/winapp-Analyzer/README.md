@@ -10,18 +10,20 @@ regressions, and interop bugs. Every diagnostic ships at `Warning` severity
 
 ```
 src/winapp-Analyzer/
-├── Microsoft.WindowsAppSDK.Analyzers/         # the analyzer assembly (netstandard2.0)
+├── Microsoft.WindowsAppSDK.Analyzers/           # analyzer assembly (netstandard2.0)
 │   ├── DiagnosticIds.cs / DiagnosticCategories.cs / HelpLinks.cs
-│   ├── ProjectContext.cs                      # UWP-vs-greenfield project gate
-│   ├── Allowlists.cs                          # declarative per-rule carve-outs
-│   ├── ApiMappings.g.cs / FeatureMappings.g.cs # data-driven from Microsoft Learn
+│   ├── ProjectContext.cs                        # UWP-vs-greenfield project gate
+│   ├── Allowlists.cs                            # declarative per-rule carve-outs
+│   ├── ApiMappings.g.cs / FeatureMappings.g.cs  # data-driven from Microsoft Learn
 │   ├── Microsoft.WindowsAppSDK.Analyzers.targets # XAML AdditionalFiles + stand-down contract
-│   └── Rules/                                 # 9 DiagnosticAnalyzers
-├── Microsoft.WindowsAppSDK.Analyzers.Tests/   # xUnit test project (net10.0)
-├── tests/Test-StandDownContract.ps1           # MSBuild .targets stand-down regression test
-├── RULES.md                                   # full rule catalog + ID methodology
-├── CHANGELOG.md                               # analyzer-scoped changelog
-└── Directory.Build.props                      # scoped — TWaE only inside this subtree
+│   └── Rules/                                   # 9 DiagnosticAnalyzers
+├── Microsoft.WindowsAppSDK.Analyzers.CodeFixes/ # Roslyn CodeFixProviders + Fix All (netstandard2.0)
+├── Microsoft.WindowsAppSDK.Analyzers.Package/   # NuGet packaging project (bundles both DLLs)
+├── Microsoft.WindowsAppSDK.Analyzers.Tests/     # xUnit test project (net10.0)
+├── tests/Test-StandDownContract.ps1             # MSBuild .targets stand-down regression test
+├── RULES.md                                     # full rule catalog + ID methodology
+├── CHANGELOG.md                                 # analyzer-scoped changelog
+└── Directory.Build.props                        # scoped — TWaE only inside this subtree
 ```
 
 The projects build as part of `src/winapp-CLI/winapp.sln`. `Directory.Build.props`
@@ -53,31 +55,33 @@ dotnet build src/winapp-CLI/winapp.sln -c Release
 dotnet test  src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.Tests/Microsoft.WindowsAppSDK.Analyzers.Tests.csproj -c Release
 ```
 
-The build emits `Microsoft.WindowsAppSDK.Analyzers.dll` under
-`src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers/bin/Release/netstandard2.0/`.
-The analyzer references the oldest supported Roslyn (`Microsoft.CodeAnalysis.CSharp`
-4.8.0, = .NET SDK 8.0.100) so older compilers still load it.
+The build emits `Microsoft.WindowsAppSDK.Analyzers.dll` and
+`Microsoft.WindowsAppSDK.Analyzers.CodeFixes.dll` under their respective
+`bin/Release/netstandard2.0/` folders. Both assemblies reference the oldest
+supported Roslyn (`4.8.0`, = .NET SDK 8.0.100) so older compilers and IDEs still
+load them.
 
 ## Distribution
 
-The analyzer ships as a **standalone NuGet package**, packed by
+The analyzer and code fixes ship together in one **standalone NuGet package**,
+packed from `Microsoft.WindowsAppSDK.Analyzers.Package` by
 `scripts/package-nuget.ps1` and pushed to nuget.org by the repo's `rel/v*` release
 pipeline (it shares the CLI version and is signed there):
 
-* **`Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer`** — note the package ID differs
-  from the assembly name, which stays `Microsoft.WindowsAppSDK.Analyzers`.
-  `dotnet build`, Visual Studio, and CI pick it up through the normal
-  `analyzers/dotnet/cs` convention. Add it as a `PackageReference` to get the
-  diagnostics.
+* **`Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer`** — bundles both
+  `Microsoft.WindowsAppSDK.Analyzers.dll` and
+  `Microsoft.WindowsAppSDK.Analyzers.CodeFixes.dll` under `analyzers/dotnet/cs/`.
+  `dotnet build`, `dotnet format analyzers`, Visual Studio, VS Code (C# Dev Kit),
+  and Rider pick them up automatically when added as a `PackageReference`.
 
 ### Turning it off
 
 * **Automatic hand-off (coordination contract).** If the Windows App SDK later
   ships these analyzers itself, this package stands down automatically when the
   SDK's build sets `<WindowsAppSDKProvidesWinUIAnalyzer>true</WindowsAppSDKProvidesWinUIAnalyzer>`
-  — it drops its analyzer from `@(Analyzer)` and skips its XAML target, so a
-  project referencing both never sees duplicate `WUIxxxx` diagnostics. You can set
-  the same property yourself to force it off.
+  — it drops both the analyzer and code-fix assemblies from `@(Analyzer)` and skips
+  its XAML target, so a project referencing both never sees duplicate `WUIxxxx`
+  diagnostics or lightbulbs. You can set the same property yourself to force it off.
 * **Manual opt-out.** Use NuGet's built-in switch on the reference:
   `<PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer" ExcludeAssets="analyzers" />`.
 
