@@ -662,12 +662,31 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
             // The runtime calls a DevTools write Local, like a XAML attribute. Name it, so it is not credited to XAML,
             // but only while the value is still the one DevTools wrote. Some values have no chain text (CornerRadius,
             // a local enum), so the comparison also uses the value read live.
-            const std::wstring observed = rawValue + L'\x1F' + prop.valueState + L'\x1F' + prop.value;
+            if (DevToolsBindingRow_WasWrittenLive(wire, name)) {
+                bool hasLocalValue = false, sourcesKnown = true;
+                for (unsigned int j = 0; j < pc; ++j) {
+                    if (v[j].Index != v[i].Index) continue;
+                    const unsigned int sourceIndex = v[j].PropertyChainIndex;
+                    if (!s || sourceIndex >= sc) sourcesKnown = false;
+                    else if (s[sourceIndex].Source == 4 /*Local*/ && !(v[j].MetadataBits & 0x10 /*binding*/))
+                        hasLocalValue = true;
+                }
+                // An animation can hide a local value without removing it. A clear or local binding ends ownership.
+                if (sourcesKnown && !hasLocalValue)
+                    DevToolsBindingRow_ForgetLiveWrite(wire, name);
+            }
             std::wstring liveKind, liveKey;
             const bool liveResource = prop.source == L"Local" && !isBinding &&
                                       DevToolsBindingRow_LiveResource(wire, name, &liveKind, &liveKey);
+            // A resource brush can change color without replacing the shared object.
+            const std::wstring observed = liveResource && isHandle ? rawValue
+                : rawValue + L'\x1F' + prop.valueState + L'\x1F' + prop.value;
             if (prop.source == L"Local" && !isBinding &&
-                DevToolsBindingRow_LiveWriteHolds(wire, name, observed, liveResource ? ElementActualTheme(h) : -1)) {
+                DevToolsBindingRow_LiveWriteHolds(wire, name, observed, liveResource ? ElementActualTheme(h) : -1, [&] {
+                    winrt::Windows::Foundation::IInspectable expected{nullptr};
+                    return FindResourceInScope_ui(h, liveKey, nullptr, &expected) == ResourceLookup::Found &&
+                           ResourceAssignmentMatches(h, v[i].Index, name, declaredType, expected);
+                })) {
                 prop.source = kDevToolsReadLiveEditSource;
                 prop.liveResourceKind = std::move(liveKind);
                 prop.liveResourceKey = std::move(liveKey);
@@ -688,8 +707,7 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
                     if (child) {
                         ReadChildProps(child, expandKind,
                                        DevToolsRead_ChildEditingIsSafe(prop.source,
-                                           prop.source == kDevToolsReadLiveEditSource ? prop.liveResourceKind
-                                                                                      : prop.authoredKind),
+                                           prop.liveResourceKind.empty() ? prop.authoredKind : prop.liveResourceKind),
                                        &prop.children);
                     }
                 }

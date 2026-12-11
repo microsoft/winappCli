@@ -265,11 +265,16 @@ int main()
             "staging a different resource kind starts with an empty key rather than applying a suggestion");
         SessionAssignErase(L"Foreground");
         KindCtx resourceCtx{std::make_shared<const DevToolsCardRow>(resourceRow), L"Foreground", 0, nullptr, &pathBox};
+        const auto rowsBeforeResource = g_ctx.rowsFn;
+        g_ctx.rowsFn = [resourceRow](InstanceHandle, std::wstring&, std::wstring&, std::vector<DevToolsCardRow>& rows,
+                                    std::wstring&, std::wstring&) {
+            rows = {resourceRow}; return true;
+        };
         unsigned resolves = 0;
         g_ctx.resolveFn = [&](auto, const auto&, const auto& key, bool theme) {
             ++resolves;
             check(key == L"ChosenResource" && theme, "resource assignment forwards the exact chosen key and kind");
-            return true;
+            return S_OK;
         };
         KindKeySink preview;
         preview.Init(resourceCtx, false, true);
@@ -312,6 +317,7 @@ int main()
         query.Invoke(nullptr, winrt::get_abi(choice.as<DevToolsXC::IAutoSuggestBoxQuerySubmittedEventArgs>()));
         check(resolves == 2, "stale resource callbacks cannot write after a pane replacement");
         g_ctx.resolveFn = nullptr;
+        g_ctx.rowsFn = rowsBeforeResource;
         resourceBox = nullptr;
         g_sessionAssign.clear();
         g_editRecords.clear();
@@ -551,7 +557,7 @@ int main()
         // A self-reference must not recurse forever.
         merged->merged.Append(dictionary.as<DevToolsX::ResourceDictionary>());
         ResourceKeys candidates;
-        CollectResourceDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double", L"Light", candidates);
+        DevToolsResourceKeys_CollectDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double", L"Light", candidates);
         check(candidates.keys.size() == 2 &&
               std::find(candidates.keys.begin(), candidates.keys.end(), L"AppSize") != candidates.keys.end() &&
               std::find(candidates.keys.begin(), candidates.keys.end(), L"MergedSize") != candidates.keys.end(),
@@ -570,34 +576,34 @@ int main()
         dictionary->values.Insert(L"Light", light.as<Object>());
         dictionary->values.Insert(L"Dark", dark.as<Object>());
         dictionary->values.Insert(L"HighContrast", contrast.as<Object>());
-        check(std::wstring(ResourceTheme(DevToolsX::ElementTheme::Light, false)) == L"Light" &&
-              std::wstring(ResourceTheme(DevToolsX::ElementTheme::Dark, false)) == L"Dark" &&
-              std::wstring(ResourceTheme(DevToolsX::ElementTheme::Default, false)) == L"Light",
+        check(std::wstring(DevToolsResourceKeys_Theme(DevToolsX::ElementTheme::Light, false)) == L"Light" &&
+              std::wstring(DevToolsResourceKeys_Theme(DevToolsX::ElementTheme::Dark, false)) == L"Dark" &&
+              std::wstring(DevToolsResourceKeys_Theme(DevToolsX::ElementTheme::Default, false)) == L"Light",
               "resource discovery preserves Light, Dark and default theme selection");
         for (const auto theme : {DevToolsX::ElementTheme::Light, DevToolsX::ElementTheme::Dark}) {
             candidates = {};
-            CollectResourceDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double",
-                                      ResourceTheme(theme, true), candidates);
+            DevToolsResourceKeys_CollectDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double",
+                                      DevToolsResourceKeys_Theme(theme, true), candidates);
             check(std::find(candidates.keys.begin(), candidates.keys.end(), L"ContrastSize") != candidates.keys.end() &&
                   std::find(candidates.keys.begin(), candidates.keys.end(), L"ThemeSize") == candidates.keys.end() &&
                   std::find(candidates.keys.begin(), candidates.keys.end(), L"DarkSize") == candidates.keys.end(),
                   "high contrast overrides the element's Light or Dark theme for suggestions");
         }
         candidates = {};
-        CollectResourceDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double", L"Light", candidates);
+        DevToolsResourceKeys_CollectDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double", L"Light", candidates);
         check(std::find(candidates.keys.begin(), candidates.keys.end(), L"ThemeSize") != candidates.keys.end() &&
               std::find(candidates.keys.begin(), candidates.keys.end(), L"DarkSize") == candidates.keys.end(),
               "only the active theme dictionary supplies suggestions");
         dictionary->values.Remove(L"Light");
         dictionary->values.Insert(L"Default", light.as<Object>());
         candidates = {};
-        CollectResourceDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double", L"Light", candidates);
+        DevToolsResourceKeys_CollectDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double", L"Light", candidates);
         check(std::find(candidates.keys.begin(), candidates.keys.end(), L"ThemeSize") != candidates.keys.end(),
               "missing named theme uses Default dictionary");
         dictionary->values.Remove(L"HighContrast");
         candidates = {};
-        CollectResourceDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double",
-                                  ResourceTheme(DevToolsX::ElementTheme::Dark, true), candidates);
+        DevToolsResourceKeys_CollectDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double",
+                                  DevToolsResourceKeys_Theme(DevToolsX::ElementTheme::Dark, true), candidates);
         check(std::find(candidates.keys.begin(), candidates.keys.end(), L"ThemeSize") != candidates.keys.end() &&
               std::find(candidates.keys.begin(), candidates.keys.end(), L"DarkSize") == candidates.keys.end(),
               "missing high-contrast dictionary uses Default rather than Dark");
@@ -605,7 +611,7 @@ int main()
         dictionary->merged.Clear();
         candidates = {};
         candidates.entries = 4096;
-        CollectResourceDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double", L"Light", candidates);
+        DevToolsResourceKeys_CollectDictionary(dictionary.as<DevToolsX::ResourceDictionary>(), L"Double", L"Light", candidates);
         check(candidates.partial && candidates.keys.empty(), "resource enumeration is bounded and marks an incomplete list");
         check(ResourceTypeFamily(L"Microsoft.UI.Xaml.Media.SolidColorBrush") == L"Brush",
               "brush subclasses are compatible resource suggestions");
@@ -613,33 +619,37 @@ int main()
     {
         row = {};
         row.name = L"Background"; row.type = L"SolidColorBrush"; row.value = L"#FF808080";
+        const auto rowsBeforeResource = g_ctx.rowsFn;
+        g_ctx.rowsFn = [row](InstanceHandle, std::wstring&, std::wstring&, std::vector<DevToolsCardRow>& rows,
+                            std::wstring&, std::wstring&) {
+            rows = {row}; return true;
+        };
         resourceBox = winrt::make<ResourceBox>();
         ctx = {std::make_shared<const DevToolsCardRow>(row), L"Background", 0, nullptr, &pathBox, g_selWire};
         resourceBox.Text(L"MissingBrush");
         PendingKindSet(L"Background", DevToolsKind::Theme);
         unsigned resolves = 0, restores = 0;
         g_ctx.resolveFn = [&](InstanceHandle, const std::wstring&, const std::wstring&, bool) {
-            ++resolves; return false;
+            ++resolves; return kResourceNotInScope;
         };
-        g_ctx.writeFn = [&](InstanceHandle, const std::wstring&, const std::wstring&, const std::wstring& value,
+        g_ctx.writeFn = [&](InstanceHandle, const std::wstring&, const std::wstring&, const std::wstring&,
                             bool, std::wstring*) {
             ++restores;
-            check(value == L"#FF808080", "failed resource lookup restores the earlier literal");
             return DevToolsWriteOutcome::Ok;
         };
         CommitKind(ctx);
-        check(resolves == 1 && restores == 1 && resourceError.visibility == 0 &&
+        check(resolves == 1 && restores == 0 && resourceError.visibility == 0 &&
               resourceError.text.find(L"MissingBrush") != std::wstring::npos &&
-              resourceError.text.find(L"previous value was restored") != std::wstring::npos,
-              "failed lookup displays the exact key and restoration outcome beside the editor");
+              resourceError.text.find(L"was not changed") != std::wstring::npos,
+              "failed lookup displays the exact key without writing a literal or claiming a restore");
         check(resourceBox.Text() == L"MissingBrush" && SessionAssignFind(L"Background") == nullptr &&
               PendingKindFind(L"Background") != nullptr,
               "failed lookup preserves the correction text without claiming the key was assigned");
         g_ctx.writeFn = [](InstanceHandle, const std::wstring&, const std::wstring&, const std::wstring&,
                            bool, std::wstring*) { return DevToolsWriteOutcome::Failed; };
         CommitKind(ctx);
-        check(resourceError.text.find(L"could not be restored") != std::wstring::npos,
-              "failed restoration is explicit rather than claiming the app was unchanged");
+        check(resourceError.text.find(L"was not changed") != std::wstring::npos,
+              "a preflight refusal needs no restoration even when a literal setter would fail");
         resourceBox.Text(L"");
         CommitKind(ctx);
         check(resourceError.text == L"Type a resource key first." && resolves == 2,
@@ -676,25 +686,28 @@ int main()
         }
         check(releasedSnapshots, "repeated editor replacement releases delegates with 4096-key snapshots");
         std::wstring error = L"old failure";
-        g_ctx.resolveFn = [](InstanceHandle, const std::wstring&, const std::wstring&, bool) { return true; };
-        check(ApplyResourceKey(row, L"Background", L"ValidBrush", true, row.value, error) && error.empty() &&
+        g_ctx.resolveFn = [](InstanceHandle, const std::wstring&, const std::wstring&, bool) { return S_OK; };
+        check(ApplyResourceKey(L"Background", L"ValidBrush", true, row.value, error) && error.empty() &&
               SessionAssignFind(L"Background") &&
               SessionAssignFind(L"Background")->detail == L"{ThemeResource ValidBrush}",
               "a corrected valid key is recorded only after the actual assignment succeeds");
         SessionAssignErase(L"Background");
         DirtyErase(L"Background");
         NoteSessionAssign(L"Background", DevToolsKind::Static, L"{StaticResource EarlierBrush}");
-        g_ctx.resolveFn = [](InstanceHandle, const std::wstring&, const std::wstring& key, bool theme) {
-            return key == L"EarlierBrush" && !theme;
+        unsigned refusedResolves = 0;
+        g_ctx.resolveFn = [&](InstanceHandle, const std::wstring&, const std::wstring&, bool) {
+            ++refusedResolves;
+            return kResourceNotInScope;
         };
-        check(!ApplyResourceKey(row, L"Background", L"MissingBrush", true, row.value, error) &&
-              error.find(L"previous value was restored") != std::wstring::npos &&
+        check(!ApplyResourceKey(L"Background", L"MissingBrush", true, row.value, error) &&
+              refusedResolves == 1 && error.find(L"was not changed") != std::wstring::npos &&
               SessionAssignFind(L"Background")->detail == L"{StaticResource EarlierBrush}",
-              "failed lookup restores the earlier resource key and kind without recording the bad key");
+              "failed lookup preserves the earlier resource key without a second assignment or a false restore claim");
         SessionAssignErase(L"Background");
         PendingKindErase(L"Background");
         g_ctx.writeFn = nullptr;
         g_ctx.resolveFn = nullptr;
+        g_ctx.rowsFn = rowsBeforeResource;
         resourceBox = nullptr;
     }
     DevToolsWindowComment comment;

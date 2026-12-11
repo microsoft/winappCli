@@ -259,6 +259,8 @@ struct EditRecord
     // The value read back after DevTools' last write. A different value later means the app changed it, and
     // putting the original back would undo the app's change rather than the user's.
     std::wstring     baseline;
+    std::wstring     baselineResourceKind;
+    std::wstring     baselineResourceKey;
     bool             needsBaseline = true;
     // The element's ActualTheme when `baseline` was read, or -1 if unknown. A theme switch changes theme-following
     // values without the app touching them, so a different theme takes a new baseline instead of dropping Restore.
@@ -274,7 +276,15 @@ static std::vector<EditRecord> g_editRecords;
 // Properties whose record was dropped because the app changed the value after the user's edit, and the value the
 // app set, which is what a later edit's Restore must put back. `setHere` is false when the app's value isn't set on
 // the element (the app cleared it back to a style or default), so Restore clears the property instead.
-struct AppChange { InstanceHandle wire = 0; std::wstring prop; std::wstring value; bool setHere = true; };
+struct AppChange
+{
+    InstanceHandle wire = 0;
+    std::wstring prop;
+    std::wstring value;
+    bool setHere = true;
+    std::wstring resourceKind;
+    std::wstring resourceKey;
+};
 static std::vector<AppChange> g_appChanged;
 // Resolve a named child of the REALIZED row for `prop`, AddRef'd, or null when that row is not currently on
 // screen. Defined with the repeater below. Looked up live rather than cached because a virtualized row's
@@ -383,6 +393,12 @@ static bool OriginalFromAppChange(InstanceHandle w, const std::wstring& p, EditR
     out = EditRecord{};
     out.wire = w; out.prop = p; out.original = app->value;
     out.kind = app->setHere ? DevToolsOriginal::Value : DevToolsOriginal::Unset;
+    if (app->setHere && !app->resourceKind.empty()) {
+        out.kind = DevToolsOriginal::Resource;
+        out.key = app->resourceKey;
+        out.theme = app->resourceKind == L"themeResource";
+        out.original = std::wstring(out.theme ? L"{ThemeResource " : L"{StaticResource ") + out.key + L"}";
+    }
     return true;
 }
 
