@@ -7,7 +7,7 @@ using WinApp.Cli.Models;
 
 namespace WinApp.Cli.Services;
 
-// Issue #537: skip the unregister/register pair on `winapp run` / `dotnet run`
+// Issue #537: skip needless re-registration on `winapp run` / `dotnet run`
 // when the AppxManifest on disk is byte-identical to the previously-registered
 // manifest. Windows resets per-package capability consent (camera, mic, etc.)
 // on every re-registration regardless of RemovalOptions.PreserveApplicationData,
@@ -24,12 +24,10 @@ internal partial class MsixService
     /// <summary>
     /// If the conditions for safely skipping re-registration are met, returns an
     /// <see cref="MsixIdentityResult"/> describing the existing registration. Otherwise
-    /// returns <c>null</c> and the caller should fall through to the
-    /// unregister + register path.
+    /// returns <c>null</c> and the caller should register the updated layout.
     /// </summary>
     /// <remarks>
-    /// Centralizes the skip-path messaging (default-verbosity status + verbose debug detail)
-    /// so the two call sites in <c>AddLooseLayoutIdentityAsync</c> stay in lockstep.
+    /// Reports the skip only at verbose output so ordinary runs keep their usual output.
     /// </remarks>
     internal MsixIdentityResult? TrySkipRegistration(
         string packageName,
@@ -40,14 +38,15 @@ internal partial class MsixService
         DirectoryInfo outputAppXDirectory,
         bool clean,
         TaskContext taskContext,
-        CancellationToken cancellationToken)
+        IReadOnlyList<DevPackageInfo>? installed = null,
+        CancellationToken cancellationToken = default)
     {
         if (clean)
         {
             return null;
         }
 
-        if (!IsExistingRegistrationUpToDate(packageName, previousManifestBytes, newManifest, outputAppXDirectory, taskContext, cancellationToken))
+        if (!IsExistingRegistrationUpToDate(packageName, previousManifestBytes, newManifest, outputAppXDirectory, taskContext, installed, cancellationToken))
         {
             return null;
         }
@@ -79,8 +78,8 @@ internal partial class MsixService
     /// </param>
     /// <remarks>
     /// Conservative by design: returns <c>false</c> on any uncertainty (multiple packages with
-    /// the same name, missing install location, read failures, etc.) so the caller falls back
-    /// to the safe unregister+register path. <see cref="OperationCanceledException"/> is always
+    /// the same name, missing install location, read failures, etc.) so the caller re-registers
+    /// the staged layout. <see cref="OperationCanceledException"/> is always
     /// propagated to honor cooperative cancellation.
     /// </remarks>
     internal bool IsExistingRegistrationUpToDate(
@@ -89,6 +88,7 @@ internal partial class MsixService
         FileInfo newManifest,
         DirectoryInfo outputAppXDirectory,
         TaskContext taskContext,
+        IReadOnlyList<DevPackageInfo>? installed = null,
         CancellationToken cancellationToken = default)
     {
         if (previousManifestBytes is null)
@@ -112,41 +112,16 @@ internal partial class MsixService
 
         try
         {
-            var installed = packageRegistrationService.FindDevPackages(packageName);
+            installed ??= packageRegistrationService.FindDevPackages(packageName);
 
             // Only short-circuit when exactly one package is registered with this name.
-            // Zero means a fresh install is needed; more than one means the existing
-            // unregister logic must run to clean up duplicates.
+            // Zero means a fresh install is needed and multiple registrations are ambiguous.
             if (installed.Count != 1)
             {
                 return false;
             }
 
-            var pkg = installed[0];
-
-            if (!pkg.IsDevelopmentMode)
-            {
-                return false;
-            }
-
-            if (string.IsNullOrEmpty(pkg.InstallLocation))
-            {
-                return false;
-            }
-
-            string installedFullPath;
-            string outputFullPath;
-            try
-            {
-                installedFullPath = Path.GetFullPath(pkg.InstallLocation).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                outputFullPath = Path.GetFullPath(outputAppXDirectory.FullName).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            }
-            catch
-            {
-                return false;
-            }
-
-            if (!string.Equals(installedFullPath, outputFullPath, StringComparison.OrdinalIgnoreCase))
+            if (!IsRegisteredFrom(installed[0], DevelopmentIdentityHelper.CanonicalizePath(outputAppXDirectory.FullName)))
             {
                 return false;
             }
@@ -162,8 +137,8 @@ internal partial class MsixService
         }
         catch (Exception ex)
         {
-            // Any failure inspecting the existing registration is non-fatal — fall back
-            // to the unregister+register path so behavior remains correct.
+            // Any failure inspecting the existing registration is non-fatal — attempt
+            // registration rather than assuming the installed version is current.
             taskContext.AddDebugMessage($"{UiSymbols.Note} Could not determine if existing registration is up to date: {ex.Message}");
             return false;
         }

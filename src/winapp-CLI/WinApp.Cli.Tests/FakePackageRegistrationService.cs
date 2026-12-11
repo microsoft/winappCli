@@ -51,8 +51,11 @@ internal class FakePackageRegistrationService : IPackageRegistrationService
             throw RegisterLooseLayoutThrows;
         }
         RegisterLooseLayoutCalls.Add(manifestPath);
+        OnRegisterLooseLayout?.Invoke(manifestPath, cancellationToken);
         return Task.CompletedTask;
     }
+
+    public Action<string, CancellationToken>? OnRegisterLooseLayout { get; set; }
 
     public Task RegisterSparseAsync(string manifestPath, string externalLocation, CancellationToken cancellationToken = default)
     {
