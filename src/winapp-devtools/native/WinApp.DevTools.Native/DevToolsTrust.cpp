@@ -69,6 +69,8 @@ DevToolsTrustInit DevToolsTrust_ParseInit(const std::wstring& initializationData
             if (DevToolsAccessFromToken(root.GetString(L"posture"), &posture)) {
                 result.posture = posture;
                 result.cliExe = root.GetString(L"cliExe");
+                if (const auto beside = root.Find(L"cliBeside"))
+                    result.cliBeside = beside->type == DevToolsJsonType::Bool && beside->b && !root.Find(L"cliExe");
                 result.guestComments = root.Find(L"guestCommentStart") != nullptr;
                 result.guestCommentStart = root.GetString(L"guestCommentStart");
                 result.guestCommentBinding = root.GetString(L"guestCommentBinding");

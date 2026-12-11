@@ -99,8 +99,8 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
         };
         IfExistsOption = new Option<IfExists>("--if-exists")
         {
-            Description = "Behavior when --generate-cert finds its certificate file already exists:             'overwrite' (replace it, default), 'skip' (sign with the existing certificate), or 'error' (fail)",
-                        DefaultValueFactory = (argumentResult) => IfExists.Overwrite,
+            Description = "Behavior when --generate-cert finds its certificate file already exists: 'overwrite' (replace it, default), 'skip' (sign with the existing certificate), or 'error' (fail)",
+            DefaultValueFactory = (argumentResult) => IfExists.Overwrite,
         };
         NoSignOption = new Option<bool>("--no-sign")
         {

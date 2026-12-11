@@ -33,7 +33,8 @@ static void ShowWriteError(const std::wstring& prop, const std::wstring& text)
 }
 
 // Defined once the row model is available (DevToolsWindow.KindModel.inc / Expansion.inc).
-static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, EditRecord& out);
+static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, EditRecord& out,
+                        const std::vector<DevToolsCardRow>* rows = nullptr);
 static void UpdateEditedUi(const std::wstring& prop);
 // Read the element's edited properties now and compare them with their records (DevToolsWindow.LiveProps.inc).
 static void CheckEditRecordsNow(InstanceHandle wire);
