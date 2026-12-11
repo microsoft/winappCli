@@ -1063,6 +1063,11 @@ winapp ui wait-for btn-submit-a1b2 --gone -a myapp --timeout 2000      # wait fo
 winapp ui wait-for lbl-status -a myapp --value "Done" --contains       # substring match instead of exact equality
 ```
 
+For keyed Microsoft.UI.Reactor rows, use `key=<row-key>` or a C# name rather than
+a generated DevTools slug. Moving a keyed row can change its slug without removing it.
+When an old slug becomes stale, `--gone` reports an error (unknown), rather than
+claiming the row disappeared. Re-run `winapp devtools inspect` for the current selector.
+
 ### scroll
 Scroll a container element. Find scrollable containers with `search scroll` — look for `[scroll:v]` (vertical) or `[scroll:h]` (horizontal) markers.
 ```bash
