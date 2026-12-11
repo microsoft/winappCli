@@ -315,6 +315,52 @@ public class UnregisterCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task UnregisterCommand_MauiProject_UsesTheBuiltManifest(bool folderInput)
+    {
+        var project = await CreateMauiProjectAsync();
+        var outputDirectory = _tempDirectory.CreateSubdirectory(Path.Combine("MauiApp", "bin", "Debug", "net10.0-windows10.0.19041.0", "win-x64", "AppX"));
+        await File.WriteAllTextAsync(Path.Combine(outputDirectory.FullName, "AppxManifest.xml"), TestManifestContent, TestContext.CancellationToken);
+        _fakePackageRegistrationService.FakeDevPackages =
+        [
+            new DevPackageInfo("TestPackage_1.0.0.0_x64__abc123", "TestPackage", "1.0.0.0",
+                outputDirectory.FullName, IsDevelopmentMode: true)
+        ];
+        _fakePackageRegistrationService.FakeUnregisterResult = true;
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UnregisterCommand>(),
+            [folderInput ? project.DirectoryName! : project.FullName]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.IsTrue(_fakePackageRegistrationService.UnregisterByFullNameCalls.Any(c => c.PackageFullName == "TestPackage_1.0.0.0_x64__abc123"));
+    }
+
+    [TestMethod]
+    public async Task UnregisterCommand_MauiProjectNotBuilt_DoesNotSearchForThePlaceholderName()
+    {
+        var project = await CreateMauiProjectAsync();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UnregisterCommand>(), [project.FullName]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.IsEmpty(_fakePackageRegistrationService.FindDevPackagesCalls);
+    }
+
+    private async Task<FileInfo> CreateMauiProjectAsync()
+    {
+        var projectDirectory = _tempDirectory.CreateSubdirectory("MauiApp");
+        var windows = projectDirectory.CreateSubdirectory(Path.Combine("Platforms", "Windows"));
+        await File.WriteAllTextAsync(
+            Path.Combine(windows.FullName, "Package.appxmanifest"),
+            TestManifestContent.Replace("\"TestPackage\"", "\"maui-package-name-placeholder\""),
+            TestContext.CancellationToken);
+        var project = new FileInfo(Path.Combine(projectDirectory.FullName, "MauiApp.csproj"));
+        await File.WriteAllTextAsync(project.FullName, "<Project />", TestContext.CancellationToken);
+        return project;
+    }
+
+    [TestMethod]
     public async Task UnregisterCommand_NoManifest_ReturnsError()
     {
         // Arrange — empty temp directory with no manifest
