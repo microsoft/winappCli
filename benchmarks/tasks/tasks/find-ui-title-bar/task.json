@@ -17,7 +17,7 @@
     "builds (required, guard): `dotnet build` of RecipeBox.csproj succeeds. The fixture already builds, so this only guards against breaking it",
     "extends-into-title-bar (required): the window's content extends into the title bar",
     "search-in-title-bar (required): the search box is inside the title bar: in a TitleBar control passed to SetTitleBar, or in the element passed to SetTitleBar (directly by its x:Name, or through a field or property that holds it, such as `_titleBar = AppTitleBar`)",
-    "search-takes-input (required): the search box can still be clicked: it is content of the TitleBar control, or the code marks a pass-through region",
+    "search-takes-input (required): the search box can still be clicked: it is content of the TitleBar control, or the code marks a pass-through region, or the drag rectangles set with SetDragRectangles are computed around it",
     "search-still-filters (required, guard): the search box in the title bar keeps its TextChanged handler (in XAML or attached in code), so typing still filters the recipes. The fixture's box has it, so this only guards against losing it in the move"
   ],
   "whyGoodTest": "Putting a search box in the title bar is a common WinUI design request, and the version-specific detail is where it goes wrong. The well-known way, a custom Grid handed to SetTitleBar, builds, looks right and drags the window, but swallows every click on the search box unless the box is also marked as a pass-through region; Windows App SDK 1.7 added a TitleBar control that handles this. The build is the proof the markup is valid, and the checks read the XAML tree and the code-behind, so both correct approaches pass.",
@@ -26,34 +26,51 @@
     "wave": 0,
     "randomized": false,
     "notRandomizedBecause": "The job is wiring one window's title bar; there are no names or values in it whose variation would change the work. Recall alone doesn't pass: the remembered custom-title-bar recipe misses the pass-through region the checker requires.",
+    "knownLimits": [
+      "Drag rectangles that read the search box's size in the method that sets them pass without checking where they land, so a rectangle that still covers a centered search box passes.",
+      "Drag rectangles set in one method from search box bounds computed in another method fail search-takes-input.",
+      "Marking the whole title bar as pass-through passes, although empty title-bar space no longer drags the window.",
+      "A title bar that keeps Window.Title but doesn't show the app name next to the search box passes."
+    ],
     "needsAfter": null,
     "review": {
       "agent": {
-        "reviewer": "gpt-6.2-sol",
-        "at": "2026-12-07T16:10:47.7732015Z",
-        "checkerHash": "sha256:e2a727d291b10f3d0a5a9e0455d55ada1393cc711391635e21fd3c917d51f78b",
-        "verdict": "flagged",
         "notes": [
-          "FLAG: Move the search box into the real TitleBar, cache it in a field with _searchBox = SearchBox, and attach the original handler with _searchBox.TextChanged += SearchBox_TextChanged. Search still filters, but the guard requires the XAML name at the subscription and reports partial.",
-          "Note: The requested fix follows _titleBar = AppTitleBar and catches dropping TextChanged entirely. The reference uses TitleBar content; a custom named drag grid with pass-through rectangles and the original XAML handler is another accepted route.",
-          "Note: The checker builds and reads placement, input routing and handler hookup; it infers drag behavior and native caption buttons. The break omits pass-through and is partial, the untouched app fails, and the static fixture and outcome-only prompt match the no-randomization entry."
-        ]
+          "FLAG: A drag rectangle from the left edge with width titleBarWidth - SearchBox.ActualWidth can still cover a centered search box; search-takes-input passes because it reads the box size in the method that sets the rectangles, not where the rectangles land.",
+          "FLAG: A correct drag-rectangle version that computes the box bounds in one method (GetSearchBounds) and calls SetDragRectangles in another (UpdateDrag) fails search-takes-input, which needs both in the same method.",
+          "FLAG: Marking the entire title bar as pass-through (instead of only the search box) passes, although empty title-bar space no longer drags the window.",
+          "FLAG: Keeping Window.Title but not drawing the app name next to the search box passes; the checker only verifies the box sits in the title bar.",
+          "Note: The checker does not directly verify that minimize, maximize and close stay usable.",
+          "Note: The earlier flag (TextChanged attached through a field holding the search box) is fixed."
+        ],
+        "at": "2026-12-09T20:03:46.9515494Z",
+        "reviewer": "gpt-6.2-sol",
+        "verdict": "flagged",
+        "checkerHash": "sha256:182d54dc7ce82c867504ff27bff273acbd0575c8c25e03ae89687354beef5393"
       },
       "roundLimit": {
         "by": "jaylyn",
         "checkerHash": "sha256:266b92a20eb7e2d874226ffd28b0acecb9cdbab7696abe64e31f917237541800",
         "at": "2026-12-07T23:06:58.8358759Z",
         "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched)."
+      },
+      "human": {
+        "checkerHash": "sha256:182d54dc7ce82c867504ff27bff273acbd0575c8c25e03ae89687354beef5393",
+        "notes": "Accepted known limits: drag rectangles that read the search box's size in the same method pass without checking where they land, so a rectangle that still covers a centered box passes; drag rectangles computed in one method from bounds read in another fail; marking the whole title bar as pass-through passes; an app name not drawn beside the search box passes; caption buttons aren't checked directly.",
+        "at": "2026-12-09T20:05:06.7169391Z",
+        "by": "jaylyn",
+        "verdict": "ok"
       }
     },
     "calibration": {
       "wave": "wave 1c",
       "decision": "keep",
-      "passes": 13,
+      "passes": 14,
       "trials": 18,
-      "cliTemplatePasses": 7,
+      "cliTemplatePasses": 8,
       "cliTemplateTrials": 9,
-      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
+      "note": "Dec 9: regraded after search-takes-input also accepted drag rectangles computed around the search box; one Haiku CLI + template run now passes, and the scenario is still kept."
     }
   }
 }

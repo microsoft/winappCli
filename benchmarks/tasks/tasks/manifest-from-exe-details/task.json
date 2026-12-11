@@ -55,12 +55,12 @@
     "calibration": {
       "wave": "wave 1a",
       "decision": "drop",
-      "passes": 12,
-      "trials": 12,
-      "cliTemplatePasses": 6,
-      "cliTemplateTrials": 6,
+      "passes": 26,
+      "trials": 27,
+      "cliTemplatePasses": 17,
+      "cliTemplateTrials": 18,
       "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
-      "pending": "GPT-6.1 Sol wave 1a trials not run yet (box 2 offline); decide again when they arrive."
+      "note": "CLI + template combines 9 original trials with 9 Dec 8 reruns that used the fixed launch check; every rerun install launched normally."
     }
   }
 }

@@ -2,7 +2,8 @@ param([string]$Workspace, $Baseline, [string]$OutFile, [string]$StatePath = 'C:\
 $r = New-CheckResult -Task 'manifest-localized-name'
 $s = Read-TaskState $StatePath
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$msix = Join-Path $Workspace 'dist\Contoso.Notes.msix'
+$found = Find-PackageInFolder -Workspace $Workspace -Folder 'dist' -Include 'Contoso.Notes.msix'
+$msix = if ($found) { $found.FullName } else { Join-Path $Workspace 'dist\Contoso.Notes.msix' }
 $sig = if (Test-Path -LiteralPath $msix) { Get-FileSignature $msix } else { $null }
 $signed = $sig -and $sig.Thumbprint -eq $s.thumbprint -and (Test-SignatureIntact $sig)
 if (-not (Add-Check $r 'msix-built' ([bool]$signed) ($(if ($sig) { "${msix}: signer $($sig.Subject) $($sig.Thumbprint), status $($sig.Status)" } else { "no package at $msix" })) -Required)) {
@@ -49,6 +50,8 @@ $resolve = {
     if (-not $entry) { return $null }
     $v = $entry[$Lang.ToLowerInvariant()]
     if (-not $v) { $v = @($entry.Keys | Where-Object { $_ -like "$($Lang.Split('-')[0].ToLowerInvariant())*" } | ForEach-Object { $entry[$_] }) | Select-Object -First 1 }
+    # A language-neutral string (an unqualified .resw) is what Windows falls back to.
+    if (-not $v) { $v = $entry['*'] }
     return $v
 }
 $propName = (Select-ByLocalName $manifest 'DisplayName' | Where-Object { $_.ParentNode.LocalName -eq 'Properties' } | Select-Object -First 1).InnerText
@@ -58,7 +61,7 @@ foreach ($ref in @($propName, $tileName)) {
     foreach ($lang in 'en-US', 'de-DE', 'fr-FR') {
         $want = $s.names.$lang
         $got = & $resolve $ref $lang
-        if ($got -ne $want) { $problems += "'$ref' in $lang is '$got', expected '$want'" }
+        if ($got -cne $want) { $problems += "'$ref' in $lang is '$got', expected '$want'" }
     }
 }
 [void](Add-Check $r 'names-localized' (-not $problems.Count) ($(if ($problems.Count) { ($problems | Select-Object -First 4) -join '; ' } else { "the app and its Start entry are named '$($s.names.'en-US')', '$($s.names.'de-DE')' and '$($s.names.'fr-FR')' in English, German and French" })) -Required)
@@ -70,6 +73,8 @@ $declared = @('de', 'fr', 'en' | Where-Object { $p = $_; @($langs | Where-Object
 $hit = Add-InstalledAppChecks -Result $r -Baseline $Baseline -ExeName 'SimpleApp.exe' -Msix ([pscustomobject]@{ Identity = $id }) -SkipLaunch
 # The installed package must be the one built in dist\.
 foreach ($c in $r.checks) { if ($c.id -eq 'installed-matches-msix') { $c.required = $true } }
+# Strict: the installed package's full name and block map are those of dist\Contoso.Notes.msix.
+Add-InstalledFromMsixCheck -Result $r -Package $(if ($hit) { $hit.Package } else { $null }) -MsixPath $msix -Required -Id 'installed-is-dist-package'
 # Same name and version isn't enough: an earlier build of the same version may still be installed. Its resource
 # index (which holds the names) must be the one in dist\.
 $sameIndex = $false; $indexDetail = 'not installed'
@@ -93,5 +98,5 @@ if ($hit) {
     $apps = if ($start -ge 0) { @($json.Substring($start) | ConvertFrom-Json) } else { @() }
     $startName = @($apps | Where-Object { $_.AppID -like "$($hit.Package.PackageFamilyName)!*" } | ForEach-Object Name) | Select-Object -First 1
 }
-[void](Add-Check $r 'start-shows-name' ($startName -eq $s.names.'en-US') "Start shows '$startName' on this English PC (expected '$($s.names.'en-US')')" -Required)
+[void](Add-Check $r 'start-shows-name' ($startName -ceq $s.names.'en-US') "Start shows '$startName' on this English PC (expected '$($s.names.'en-US')')" -Required)
 Complete-CheckResult -Result $r -OutFile $OutFile

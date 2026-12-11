@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="LabelMaker.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Label Maker">
+    <StackPanel Padding="32" Spacing="12" MaxWidth="520" HorizontalAlignment="Left">
+        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="New label" />
+        <TextBox Header="Label name" Text="__LABEL__" />
+        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Color" />
+        <StackPanel x:Name="Swatches" Orientation="Horizontal" Spacing="8">
+__SWATCHES__
+        </StackPanel>
+        <TextBlock x:Name="Preview" AutomationProperties.AutomationId="PreviewText" Text="Label color: __DEFAULT__" />
+        <Button Style="{StaticResource AccentButtonStyle}" Content="Save label" Click="OnSave" />
+        <TextBlock x:Name="Status" AutomationProperties.AutomationId="StatusText" />
+    </StackPanel>
+</Window>

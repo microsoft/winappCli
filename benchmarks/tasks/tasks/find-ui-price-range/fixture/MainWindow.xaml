@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Window
+    x:Class="ShopFilters.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ShopFilters"
+    Title="Shop filters">
+
+    <Grid Padding="24" ColumnSpacing="24">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="300" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Spacing="12">
+            <TextBlock Text="Filters" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBox Header="Name contains" Text="{x:Bind ViewModel.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Text="Price" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <NumberBox x:Name="MinPriceBox" Header="From" Minimum="0" Width="130" Value="{x:Bind ViewModel.MinPrice, Mode=TwoWay}" />
+                <NumberBox x:Name="MaxPriceBox" Header="To" Minimum="0" Width="130" Value="{x:Bind ViewModel.MaxPrice, Mode=TwoWay}" />
+            </StackPanel>
+        </StackPanel>
+
+        <ListView Grid.Column="1" Header="Products" ItemsSource="{x:Bind ViewModel.Results}">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="local:Product">
+                    <Grid ColumnSpacing="12" Padding="0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind Name}" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Price}" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Window>
