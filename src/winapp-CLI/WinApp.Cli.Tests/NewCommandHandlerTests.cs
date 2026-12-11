@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using WinApp.Cli.Commands;
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Services;
 using WinApp.Cli.Telemetry;
 using WinApp.Cli.Telemetry.Events;
@@ -1057,6 +1058,10 @@ public class NewCommandHandlerTests : BaseCommandTests
         Assert.IsTrue(
             !json.TryGetProperty("TemplateVersion", out var listVersion) || listVersion.ValueKind == JsonValueKind.Null,
             "The templates come from two pack versions, so the list must not name just one.");
+        Assert.IsFalse(json.TryGetProperty("LatestTemplateVersion", out _),
+            "Update metadata is ambiguous when listed templates come from more than one pack version.");
+        Assert.IsFalse(json.TryGetProperty("UpdateAvailable", out _),
+            "Update metadata is ambiguous when listed templates come from more than one pack version.");
     }
 
     [TestMethod]
@@ -1747,22 +1752,101 @@ public class NewCommandHandlerTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task Handler_List_Json_ReturnsTemplatesWithoutScaffolding()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Handler_List_Json_ReturnsTemplatesWithoutScaffolding(bool forceLatest)
     {
         ScriptHappyPath();
         var command = GetRequiredService<NewCommand>();
 
-        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--list", "--json"]);
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            forceLatest ? ["--list", "--json", "--template-version", "latest"] : ["--list", "--json"]);
 
         Assert.AreEqual(NewCommand.ExitSuccess, exitCode);
         Assert.IsNull(ScaffoldInvocation(), "--list must not scaffold a project.");
         var json = ParseJson(TestAnsiConsole.Output);
         Assert.IsTrue(json.GetProperty("Listed").GetBoolean());
+        Assert.AreEqual("0.0.6-alpha", json.GetProperty("TemplateVersion").GetString());
+        Assert.IsFalse(json.TryGetProperty("UpdateAvailable", out _),
+            "Installing the pack does not establish update availability.");
         var shortNames = json.GetProperty("Templates").EnumerateArray()
             .Select(t => t.GetProperty("ShortName").GetString())
             .ToArray();
         Assert.Contains("winui", shortNames, "The listed catalog must include the default template.");
         Assert.Contains("winui-lib", shortNames);
+    }
+
+    [TestMethod]
+    public async Task Handler_List_Json_StalePack_ReportsUpdateWithoutInstalling()
+    {
+        ScriptInstalledPackWithUpdateCheck("0.0.5-alpha", 0,
+            "Package                                          Current      Latest\n" +
+            "-----------------------------------------------  -----------  -----------\n" +
+            "Microsoft.WindowsAppSDK.WinUI.CSharp.Templates   0.0.5-alpha  0.0.6-alpha\n");
+        var command = GetRequiredService<NewCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--list", "--json"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode, TestAnsiConsole.Output);
+        var json = ParseJson(TestAnsiConsole.Output);
+        Assert.AreEqual("0.0.5-alpha", json.GetProperty("TemplateVersion").GetString());
+        Assert.AreEqual("0.0.6-alpha", json.GetProperty("LatestTemplateVersion").GetString());
+        Assert.IsTrue(json.GetProperty("UpdateAvailable").GetBoolean());
+        Assert.IsFalse(
+            _dotnet.ArgumentListInvocations.Any(a => a.Count >= 2 && a[0] == "new" && a[1] == "install"),
+            "Listing a stale installed pack must report the update without installing it.");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Handler_List_Json_CurrentPack_ReportsNoUpdate(bool hasMalformedCache)
+    {
+        if (hasMalformedCache)
+        {
+            GetRequiredService<ITemplateUpdateCheckThrottle>().Record("0.0.6-alpha", "0.0.7-");
+        }
+        ScriptInstalledPackWithUpdateCheck("0.0.6-alpha", 0, "All template packages are up-to-date.\n");
+        var command = GetRequiredService<NewCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--list", "--json"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode, TestAnsiConsole.Output);
+        var json = ParseJson(TestAnsiConsole.Output);
+        Assert.AreEqual("0.0.6-alpha", json.GetProperty("TemplateVersion").GetString());
+        Assert.IsFalse(json.TryGetProperty("LatestTemplateVersion", out _),
+            "When no newer version exists, the feed check has no separate latest version to report.");
+        Assert.IsFalse(json.GetProperty("UpdateAvailable").GetBoolean());
+        Assert.IsTrue(_dotnet.ArgumentListInvocations.Any(a => a is ["new", "update", "--check-only"]),
+            "Listing must run a feed check when it lacks a usable cached version.");
+        Assert.IsFalse(
+            _dotnet.ArgumentListInvocations.Any(a => a.Count >= 2 && a[0] == "new" && a[1] == "install"),
+            "Listing an up-to-date installed pack must not reinstall it.");
+    }
+
+    [TestMethod]
+    [DataRow(1, "")]
+    [DataRow(0, "Microsoft.WindowsAppSDK.WinUI.CSharp.Templates   0.0.5-alpha  0.0.6-\n")]
+    public async Task Handler_List_Json_UpdateCheckInconclusive_OmitsUnknownUpdateMetadata(int exit, string output)
+    {
+        ScriptInstalledPackWithUpdateCheck("0.0.5-alpha", exit, output);
+        var command = GetRequiredService<NewCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--list", "--json"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode, TestAnsiConsole.Output);
+        var json = ParseJson(TestAnsiConsole.Output);
+        Assert.AreEqual("0.0.5-alpha", json.GetProperty("TemplateVersion").GetString());
+        Assert.IsFalse(json.TryGetProperty("LatestTemplateVersion", out _),
+            "An inconclusive feed check must not claim a latest version.");
+        Assert.IsFalse(json.TryGetProperty("UpdateAvailable", out _),
+            "An inconclusive feed check must not be reported as 'no update'.");
+        Assert.IsFalse(
+            _dotnet.ArgumentListInvocations.Any(a => a.Count >= 2 && a[0] == "new" && a[1] == "install"),
+            "Listing must not install a template pack when update availability is unknown.");
+        var globalDir = GetRequiredService<IWinappDirectoryService>().GetGlobalWinappDirectory();
+        Assert.IsFalse(File.Exists(Path.Join(globalDir.FullName, ".template-update-check")),
+            "An inconclusive feed response must not prevent the next run from retrying.");
     }
 
     [TestMethod]
@@ -1880,9 +1964,11 @@ public class NewCommandHandlerTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task Handler_TemplateVersionLatest_UpdateCheckFails_ReturnsTemplatePackFailed()
+    [DataRow(1, "")]
+    [DataRow(0, "Microsoft.WindowsAppSDK.WinUI.CSharp.Templates   0.0.5-alpha  0.0.6-\n")]
+    public async Task Handler_TemplateVersionLatest_UpdateCheckInconclusive_ReturnsTemplatePackFailed(int exit, string output)
     {
-        ScriptInstalledPackWithUpdateCheck("0.0.5-alpha", 1, string.Empty);
+        ScriptInstalledPackWithUpdateCheck("0.0.5-alpha", exit, output);
         var command = GetRequiredService<NewCommand>();
 
         var exitCode = await ParseAndInvokeWithCaptureAsync(
@@ -2259,6 +2345,97 @@ public class NewCommandHandlerTests : BaseCommandTests
         {
             TelemetryFactory.SetOverrideForTesting(null);
         }
+    }
+
+    /// <summary>
+    /// Scripts the happy path, but the scaffold step also writes <paramref name="assetsJson"/> to
+    /// <c>&lt;-o&gt;\obj\project.assets.json</c>, the way dotnet new's restore post action does.
+    /// </summary>
+    private void ScriptScaffoldWithAssetsFile(string assetsJson)
+    {
+        ScriptHappyPath();
+        var happyPath = _dotnet.RunDotnetArgumentListHandler!;
+        _dotnet.RunDotnetArgumentListHandler = args =>
+        {
+            var outIdx = args.ToList().IndexOf("-o");
+            if (args.Count >= 2 && args[0] == "new" && args[1] is not ("install" or "uninstall" or "list" or "update") && outIdx >= 0)
+            {
+                var obj = Directory.CreateDirectory(Path.Join(args[outIdx + 1], "obj"));
+                File.WriteAllText(Path.Join(obj.FullName, "project.assets.json"), assetsJson);
+            }
+            return happyPath(args);
+        };
+    }
+
+    /// <summary>
+    /// The logs of a real failed restore: the feed has Windows App SDK 2.7.0 but not its
+    /// Microsoft.WindowsAppSDK.AI 2.7.0 part. The second error quotes a credentialed feed URL.
+    /// </summary>
+    private static readonly string FailedRestoreAssets = JsonSerializer.Serialize(new
+    {
+        version = 4,
+        logs = new object[]
+        {
+            new
+            {
+                code = "NU1102",
+                level = "Error",
+                message = "Unable to find package Microsoft.WindowsAppSDK.AI with version (>= 2.7.0)\r\n  - Found 1 version(s) in corp-feed [ Nearest version: 2.6.5 ]",
+            },
+            new { code = "NU1301", level = "Error", message = "Unable to load the service index for source https://user:secret@feed.invalid/index.json?sig=abc." },
+            new { code = "NU1301", level = "Error", message = "Unable to load the service index for source https://user:secret@feed.invalid/index.json?sig=abc." },
+            new { code = "NU1603", level = "Warning", message = "A warning that must not be reported." },
+        },
+    });
+
+    [TestMethod]
+    public async Task Handler_RestoreFailedAfterScaffold_Json_ReportsRestoreErrors()
+    {
+        ScriptScaffoldWithAssetsFile(FailedRestoreAssets);
+        var command = GetRequiredService<NewCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--use-defaults", "--json", "--name", "TodoApp"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode, "Like dotnet new, the files were created, so the exit code stays 0.");
+        var json = ParseJson(TestAnsiConsole.Output);
+        Assert.IsTrue(json.GetProperty("Created").GetBoolean());
+        var errors = json.GetProperty("Restore").GetProperty("Errors").EnumerateArray().ToList();
+        Assert.HasCount(2, errors, "Only error-level entries are reported, each once.");
+        Assert.AreEqual("NU1102", errors[0].GetProperty("Code").GetString());
+        Assert.Contains("Nearest version: 2.6.5", errors[0].GetProperty("Message").GetString()!);
+        Assert.DoesNotContain("secret", TestAnsiConsole.Output, "Feed credentials in a NuGet error must be redacted.");
+        Assert.DoesNotContain("sig=abc", TestAnsiConsole.Output, "Feed credentials in a NuGet error must be redacted.");
+    }
+
+    [TestMethod]
+    [DoNotParallelize] // InvokeWithAmbientConsoleCaptureAsync swaps the process-wide AnsiConsole.
+    public async Task Handler_RestoreFailedAfterScaffold_Text_WarnsInsteadOfSuccess()
+    {
+        ScriptScaffoldWithAssetsFile(FailedRestoreAssets);
+        var command = GetRequiredService<NewCommand>();
+
+        var (exitCode, ambientOutput) = await InvokeWithAmbientConsoleCaptureAsync(command, ["--use-defaults", "--name", "TodoApp"]);
+
+        Assert.AreEqual(NewCommand.ExitSuccess, exitCode);
+        Assert.DoesNotContain(UiSymbols.Check, TestAnsiConsole.Output, "A project whose packages didn't restore must not be reported with a success check.");
+        // The console wraps long lines, so compare with all whitespace runs collapsed to one space.
+        var output = System.Text.RegularExpressions.Regex.Replace(ambientOutput + ConsoleStdOut + ConsoleStdErr, @"\s+", " ");
+        Assert.Contains("but its NuGet packages didn't restore", output);
+        Assert.Contains("NU1102: Unable to find package Microsoft.WindowsAppSDK.AI", output);
+        Assert.Contains("Nearest version: 2.6.5", output);
+        Assert.Contains("Fix the errors above, then run: dotnet restore \"TodoApp\"", output);
+        Assert.DoesNotContain("A warning that must not be reported", output);
+    }
+
+    [TestMethod]
+    public async Task Handler_RestoreSucceeded_OmitsRestoreField()
+    {
+        ScriptScaffoldWithAssetsFile("""{ "version": 4, "logs": [ { "code": "NU1603", "level": "Warning", "message": "w" } ] }""");
+        var command = GetRequiredService<NewCommand>();
+
+        await ParseAndInvokeWithCaptureAsync(command, ["--use-defaults", "--json", "--name", "CleanApp"]);
+
+        Assert.IsFalse(ParseJson(TestAnsiConsole.Output).TryGetProperty("Restore", out _));
     }
 
     /// <summary>Test double capturing <see cref="ITelemetry.Log{T}"/> calls (event + relatedActivityId).</summary>

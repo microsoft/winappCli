@@ -56,6 +56,7 @@ internal sealed partial class UiRecordingService
                 CaptureScreen = options.CaptureScreen,
                 Cursor = options.Cursor,
                 ClickHighlight = options.ClickHighlight,
+                Audio = options.Audio,
                 Padding = options.Padding,
                 BackgroundColor = options.BackgroundColor,
             }, ct, onRecordingStarted).ConfigureAwait(false);
@@ -83,6 +84,7 @@ internal sealed partial class UiRecordingService
                 FrameArtifacts = result.FrameArtifacts is { } bundle
                     ? RecordingArtifactPublisher.RelocateFrames(bundle, framesDirectory!)
                     : null,
+                Audio = result.Audio,
                 Coordinates = result.Coordinates,
                 Warnings = previousFrames is null ? result.Warnings :
                     [.. result.Warnings ?? [], $"Previous frame artifacts were retained at {previousFrames}."],

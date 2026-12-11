@@ -4,10 +4,12 @@
 using System.IO.Compression;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using WinApp.Cli.ConsoleTasks;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
+using WinApp.Cli.Tools;
 
 namespace WinApp.Cli.Tests;
 
@@ -1016,6 +1018,104 @@ public class PackageCommandTests : BaseCommandTests
         Assert.IsTrue(
             archive.Entries.Any(entry => entry.FullName.Equals("Assets/Logo.png", StringComparison.OrdinalIgnoreCase)),
             "MSIX should include Assets/Logo.png from the input folder");
+    }
+
+    [TestMethod]
+    public async Task CreateMsixPackageAsync_ScaledAssets_KeepsAllScalesInSingleResourcesPri()
+    {
+        var packageDir = new DirectoryInfo(Path.Combine(_tempDirectory.FullName, "ScaledAssetsPriTest"));
+        CreateTestPackageStructure(packageDir);
+        var assetsDir = Path.Combine(packageDir.FullName, "Assets");
+        File.Delete(Path.Combine(assetsDir, "Logo.png"));
+        string[] scales = ["100", "125", "150", "200", "400"];
+        foreach (var scale in scales)
+        {
+            await File.WriteAllTextAsync(Path.Combine(assetsDir, $"Logo.scale-{scale}.png"), $"logo {scale}", TestContext.CancellationToken);
+        }
+
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+
+        var result = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            packageName: "ScaledAssetsPriTest",
+            skipPri: false,
+            autoSign: false,
+            cancellationToken: CancellationToken.None
+        );
+
+        var extractDir = Path.Combine(_tempDirectory.FullName, "ScaledAssetsPriTest_Extracted");
+        ZipFile.ExtractToDirectory(result.MsixPath.FullName, extractDir);
+
+        var splitPris = Directory.GetFiles(extractDir, "resources.*.pri").Select(Path.GetFileName).ToList();
+        Assert.IsEmpty(splitPris, $"A single MSIX should not contain split PRI files: {string.Join(", ", splitPris)}");
+
+        var dumpPath = Path.Combine(_tempDirectory.FullName, "ScaledAssetsPriTest_dump.xml");
+        var buildToolsService = GetRequiredService<IBuildToolsService>();
+        await buildToolsService.RunBuildToolAsync(
+            new MakePriTool(),
+            $@"dump /if ""{Path.Combine(extractDir, "resources.pri")}"" /of ""{dumpPath}"" /dt detailed /o",
+            TestTaskContext,
+            cancellationToken: TestContext.CancellationToken);
+
+        var dump = await File.ReadAllTextAsync(dumpPath, TestContext.CancellationToken);
+        foreach (var scale in scales)
+        {
+            Assert.Contains($@"Assets\Logo.scale-{scale}.png", dump, $"resources.pri should contain the scale-{scale} candidate");
+        }
+    }
+
+    [TestMethod]
+    public async Task CreateMsixPackageAsync_LocalizedDisplayName_IndexesReswStrings()
+    {
+        var packageDir = _tempDirectory.CreateSubdirectory("LocalizedName");
+        CreateTestPackageStructure(packageDir);
+        var manifest = StandardTestManifestContent
+            .Replace("<DisplayName>Test Package</DisplayName>", "<DisplayName>ms-resource:AppName</DisplayName>", StringComparison.Ordinal)
+            .Replace("DisplayName=\"Test App\"", "DisplayName=\"ms-resource:AppName\"", StringComparison.Ordinal)
+            .Replace("<Applications>", "<Resources><Resource Language=\"en-US\" /><Resource Language=\"fr-FR\" /></Resources><Applications>", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(Path.Combine(packageDir.FullName, "AppxManifest.xml"), manifest, TestContext.CancellationToken);
+        foreach (var (language, value) in new[] { ("en-US", "PRI Test"), ("fr-FR", "Test PRI") })
+        {
+            var strings = packageDir.CreateSubdirectory(Path.Combine("Strings", language));
+            await File.WriteAllTextAsync(Path.Combine(strings.FullName, "Resources.resw"),
+                $"""<root><data name="AppName" xml:space="preserve"><value>{value}</value></data></root>""",
+                TestContext.CancellationToken);
+        }
+
+        var result = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            skipPri: false,
+            autoSign: false,
+            cancellationToken: TestContext.CancellationToken);
+
+        var extractDir = _tempDirectory.CreateSubdirectory("extracted");
+        ZipFile.ExtractToDirectory(result.MsixPath.FullName, extractDir.FullName);
+        var priPath = Path.Combine(extractDir.FullName, "resources.pri");
+        var dumpPath = Path.Combine(_tempDirectory.FullName, "dump.xml");
+        await _buildToolsService.RunBuildToolAsync(new MakePriTool(),
+            $"""dump /if "{priPath}" /of "{dumpPath}" /dt detailed""",
+            TestTaskContext, cancellationToken: TestContext.CancellationToken);
+        var dump = XDocument.Load(dumpPath);
+        var appName = dump.Descendants("NamedResource").SingleOrDefault(resource =>
+            (string?)resource.Attribute("uri") == "ms-resource://TestPackage/Resources/AppName");
+        Assert.IsNotNull(appName, "The packaged PRI must contain the localized display name, not just logo paths.");
+        var candidates = appName.Elements("Candidate").ToArray();
+        Assert.HasCount(2, candidates);
+        foreach (var (language, value) in new[] { ("en-US", "PRI Test"), ("fr-FR", "Test PRI") })
+        {
+            Assert.IsTrue(candidates.Any(candidate => candidate.Element("Value")?.Value == value &&
+                candidate.Descendants("Qualifier").Any(qualifier =>
+                    (string?)qualifier.Attribute("name") == "Language" &&
+                    string.Equals((string?)qualifier.Attribute("value"), language, StringComparison.OrdinalIgnoreCase))),
+                $"The packaged PRI must preserve the {language} display name. Resource: {appName}");
+        }
+        Assert.IsTrue(dump.Descendants("NamedResource").Any(resource =>
+            (string?)resource.Attribute("uri") == "ms-resource://TestPackage/Files/Assets/Logo.png"),
+            "Adding strings must preserve image indexing.");
     }
 
     [TestMethod]
@@ -2541,6 +2641,119 @@ public class PackageCommandTests : BaseCommandTests
         Assert.IsTrue(result.MsixPath.Exists, "MSIX package file should exist");
         var generatedCert = new FileInfo(Path.Join(_tempDirectory.FullName, "GenDevCertPackage_cert.pfx"));
         Assert.IsTrue(generatedCert.Exists, "The generated dev certificate PFX should be written next to the package");
+    }
+
+    [TestMethod]
+    public async Task CreateMsixPackageAsync_GenerateDevCertWithExistingCertFile_FailsWithClearMessage()
+    {
+        var packageDir = new DirectoryInfo(Path.Join(_tempDirectory.FullName, "ExistingCertPackage"));
+        CreateTestPackageStructure(packageDir);
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+        var existingCert = Path.Join(_tempDirectory.FullName, "ExistingCertPackage_cert.pfx");
+        await File.WriteAllTextAsync(existingCert, "existing", TestContext.CancellationToken);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            packageName: "ExistingCertPackage",
+            skipPri: true,
+            autoSign: true,
+            certificatePassword: "testpassword123",
+            generateDevCert: true,
+            certIfExists: IfExists.Error,
+            cancellationToken: CancellationToken.None));
+
+        Assert.Contains("Certificate file already exists", ex.GetBaseException().Message);
+        Assert.Contains("--if-exists", ex.GetBaseException().Message);
+        Assert.AreEqual("existing", await File.ReadAllTextAsync(existingCert, TestContext.CancellationToken));
+    }
+
+    [TestMethod]
+    public async Task CreateMsixPackageAsync_GenerateDevCertIfExistsOverwrite_ReplacesCertAndSigns()
+    {
+        var packageDir = new DirectoryInfo(Path.Join(_tempDirectory.FullName, "OverwriteCertPackage"));
+        CreateTestPackageStructure(packageDir);
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+        var existingCert = Path.Join(_tempDirectory.FullName, "OverwriteCertPackage_cert.pfx");
+        await File.WriteAllTextAsync(existingCert, "existing", TestContext.CancellationToken);
+
+        var result = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            packageName: "OverwriteCertPackage",
+            skipPri: true,
+            autoSign: true,
+            certificatePassword: "testpassword123",
+            generateDevCert: true,
+            certIfExists: IfExists.Overwrite,
+            cancellationToken: CancellationToken.None);
+
+        Assert.IsTrue(result.Signed);
+        Assert.AreNotEqual("existing", await File.ReadAllTextAsync(existingCert, TestContext.CancellationToken));
+    }
+
+    [TestMethod]
+    public async Task CreateMsixPackageAsync_GenerateDevCertOverwriteOfLockedCert_SuggestsSkip()
+    {
+        var packageDir = new DirectoryInfo(Path.Join(_tempDirectory.FullName, "LockedCertPackage"));
+        CreateTestPackageStructure(packageDir);
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+        var existingCert = Path.Join(_tempDirectory.FullName, "LockedCertPackage_cert.pfx");
+        await File.WriteAllTextAsync(existingCert, "existing", TestContext.CancellationToken);
+        File.SetAttributes(existingCert, FileAttributes.ReadOnly);
+
+        try
+        {
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _msixService.CreateMsixPackageAsync(
+                inputFolder: packageDir,
+                outputPath: _tempDirectory,
+                TestTaskContext,
+                packageName: "LockedCertPackage",
+                skipPri: true,
+                autoSign: true,
+                certificatePassword: "testpassword123",
+                generateDevCert: true,
+                cancellationToken: CancellationToken.None));
+
+            Assert.Contains("Unable to replace the existing certificate", ex.GetBaseException().Message);
+            Assert.Contains("--if-exists skip", ex.GetBaseException().Message);
+        }
+        finally
+        {
+            File.SetAttributes(existingCert, FileAttributes.Normal);
+        }
+    }
+
+    [TestMethod]
+    public async Task CreateMsixPackageAsync_GenerateDevCertIfExistsSkip_ReusesCertAndSigns()
+    {
+        var packageDir = new DirectoryInfo(Path.Join(_tempDirectory.FullName, "SkipCertPackage"));
+        CreateTestPackageStructure(packageDir);
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+
+        async Task<CreateMsixPackageResult> PackAsync(IfExists certIfExists) => await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            packageName: "SkipCertPackage",
+            skipPri: true,
+            autoSign: true,
+            certificatePassword: "testpassword123",
+            generateDevCert: true,
+            certIfExists: certIfExists,
+            cancellationToken: CancellationToken.None);
+
+        await PackAsync(IfExists.Error);
+        var cert = Path.Join(_tempDirectory.FullName, "SkipCertPackage_cert.pfx");
+        var original = await File.ReadAllBytesAsync(cert, TestContext.CancellationToken);
+
+        var second = await PackAsync(IfExists.Skip);
+
+        Assert.IsTrue(second.Signed);
+        var after = await File.ReadAllBytesAsync(cert, TestContext.CancellationToken);
+        Assert.IsTrue(original.AsSpan().SequenceEqual(after));
     }
 
     [TestMethod]

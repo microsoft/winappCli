@@ -199,6 +199,8 @@ Each template's canonical short name is the first alias `dotnet new` lists for i
 - Installs or updates the official WinUI template pack (`Microsoft.WindowsAppSDK.WinUI.CSharp.Templates`) on demand
 - Enumerates the available templates from the installed pack and delegates scaffolding to `dotnet new <short-name>`
 
+If the template's NuGet packages don't restore, the project is still created and `winapp new` exits 0, like `dotnet new`. It prints ⚠️ with the NuGet errors instead of ✅, and `--json` output adds `"Restore": { "Errors": [{ "Code", "Message" }] }`. `Restore` is left out when restore succeeded.
+
 WinUI app templates already include Windows packaging and identity (`Package.appxmanifest`), so no separate `winapp init` step is required. For app templates, use `winapp run` to build and launch the app. The `winui-lib` template produces a class library to reference from an app project (it has no app manifest). The `winui-unittest` template is a **packaged MSTest app whose tests run when the app is launched** (`winapp run`) — not via `dotnet test`. `winapp new` scaffolds against your installed .NET SDK's target framework and prints the appropriate next step for the template you choose.
 
 Pass the global `--verbose` (`-v`) flag to echo every underlying `dotnet` invocation (pack query, update check, install, `dotnet new list`, scaffold) along with its full output — useful for diagnosing template-pack or scaffolding issues.
@@ -337,7 +339,8 @@ winapp pack <input-folder> [input-folder...] [options]
 - `--manifest <path>` - Path to manifest file (`Package.appxmanifest` preferred, `appxmanifest.xml` also supported; default: auto-detect)
 - `--cert <path>` - Path to signing certificate (enables auto-signing)
 - `--cert-password <password>` - Certificate password (default: "password")
-- `--generate-cert` - Generate a new development certificate
+- `--generate-cert` - Generate a new development certificate next to the package (`<name>_cert.pfx`)
+- `--if-exists <overwrite|skip|error>` - What `--generate-cert` does when that `.pfx` already exists: `overwrite` (default) replaces it, `skip` signs with the existing certificate, `error` stops. Only valid with `--generate-cert`
 - `--no-sign` - Deliver the package unsigned, overriding any project signing configuration (e.g. for Store submission or an external signing pipeline). Cannot be combined with `--cert` or `--generate-cert`.
 - `--install-cert` - Install certificate to machine
 - `--publisher <name>` - Publisher for certificate generation. Accepts a full X.500 distinguished name or a bare name (automatically wrapped as `CN=<name>`)
@@ -1946,12 +1949,13 @@ Record the guest desktop to H.264 MP4. Host video and frame files arrive after
 recording finishes; JSON and the frame manifest describe any scaling or padding.
 
 ```powershell
-winapp target record <target> [-o <host-path>] [--duration-sec <n>] [--fps <n>] [--max-edge <px>] [--frames] [--overwrite] [--json]
+winapp target record <target> [-o <host-path>] [--duration-sec <n>] [--fps <n>] [--max-edge <px>] [--frames] [--overwrite] [--audio [system]] [--json]
 winapp target record sandbox -o .\sandbox.mp4 --duration-sec 20 --fps 15
 ```
 
-Uses the duration, frame, overwrite, and result options of [`ui record`](#ui-record),
-but captures the desktop rather than one app. Prefer a positive `--duration-sec` for
+Uses the duration, frame, overwrite, audio, and result options of [`ui record`](#ui-record),
+but captures the desktop rather than one app. `--audio` records everything the target plays,
+such as Narrator. Prefer a positive `--duration-sec` for
 unattended CLI use; the npm helper requires `durationSec`. See
 [Sandbox capture](sandbox-execution.md#screenshots-and-recordings) for partial evidence
 and capture-readiness failures.
@@ -2474,6 +2478,9 @@ winapp ui record -a "My App" btn-save-1234 -o button.mp4
 
 # Keep an agent-readable timeline alongside the MP4
 winapp ui record -a Calculator --frames --duration-sec 10 --fps 10 -o evidence.mp4
+
+# Also record the app's sound
+winapp ui record -a "My App" --audio --duration-sec 10 -o with-sound.mp4
 ```
 
 **Record options:**
@@ -2486,12 +2493,13 @@ winapp ui record -a Calculator --frames --duration-sec 10 --fps 10 -o evidence.m
 - `--frames` - Write timestamped JPEGs, `frames.ndjson`, and `manifest.json` to `<output-name>.frames`. Supports 1-30 fps and `--max-edge` 64-4096 (default 1280), with a 1 GiB frame-data cap.
 - `--cursor` - Draw the mouse pointer into the video, with a short ring where each click happens. With `--frames`, `frames.ndjson` also records the pointer position and clicks.
 - `--no-click-highlight` - With `--cursor`, draw the pointer but no click rings.
+- `--audio [app|system]` - Also record sound into the MP4 as an AAC track. `app` (the default) records only the target app and its child processes. `system` records everything the machine plays, including Narrator. With `--on sandbox` the default is `system`, which is only the Sandbox's sound. See [Recording sound](ui-automation.md#recording-sound).
 - `--padding auto|<px>` - Empty space around the window for menus and flyouts that reach past its edge: `auto` (default) adds it only when a popup needs it, a number keeps that many pixels on every side, `0` records only the window.
 - `--background <color>` - Color of that empty space: `#RRGGBB` or `black` (default), `white`, `green`, `blue`, `magenta`. Use `#00FF00` to key it out in a video editor.
 
 With `--json`, the final result includes the output path, dimensions, codec, capture mode, cadence,
-stop reason, optional `frameArtifacts`, warnings, and `desktopNotice` when other commands could use
-the desktop during the recording.
+stop reason, optional `frameArtifacts` and `audio`, warnings, and `desktopNotice` when other commands
+could use the desktop during the recording.
 
 Other `winapp ui` commands can drive the app while it records. With no `WINAPP_UI_WORKFLOW_ID`,
 the recording gives the desktop back after its first frame, so any workflow's activity may appear

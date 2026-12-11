@@ -9,7 +9,8 @@ using Windows.Win32.Media.MediaFoundation;
 namespace Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation.Recording;
 
 /// <summary>
-/// Re-encodes a finished H.264 MP4 with every frame cut down by a <see cref="RecordTrimPlan"/>.
+/// Re-encodes a finished H.264 MP4 with every frame cut down by a <see cref="RecordTrimPlan"/>, and copies
+/// the window recording's audio track, if any, at its original times.
 /// </summary>
 /// <remarks>
 /// Media Foundation decodes the recording to RGB32, each frame is cropped and scaled, and
@@ -26,6 +27,8 @@ internal static unsafe partial class Mp4Trimmer
     private const uint MF_VERSION = 0x00020070;
     private const uint MFSTARTUP_FULL = 0;
     private const uint FirstVideoStream = 0xFFFFFFFC;
+    private const uint FirstAudioStream = 0xFFFFFFFD;
+    private const uint AllStreams = 0xFFFFFFFE;
     private const uint EndOfStream = 0x2;
 
     // Vtable slots: IUnknown (3) + IMFAttributes (30) put IMFSample::ConvertToContiguousBuffer at 41;
@@ -40,22 +43,134 @@ internal static unsafe partial class Mp4Trimmer
     {
         using var encoder = new Mp4SinkWriterEncoder(
             destinationPath, plan.OutputWidth, plan.OutputHeight, fps,
-            UiRecordingService.VideoBitrate(plan.OutputWidth, plan.OutputHeight, fps), overwriteExisting: false);
+            UiRecordingService.VideoBitrate(plan.OutputWidth, plan.OutputHeight, fps), overwriteExisting: false,
+            audioFormat: sources.Audio);
         var frameDuration = 10_000_000L / fps;
-        var index = 0L;
+        using var audio = sources.Audio is { } format ? ReadAudio(sources.WindowVideo, format).GetEnumerator() : null;
+        var audioLeft = audio?.MoveNext() == true;
+
+        void WriteFrame(byte[] frame, long time)
+        {
+            // The sink writer stalls when one stream runs far ahead of the other, so the sound goes in alongside the frames.
+            while (audioLeft && audio is not null && audio.Current.Time < time + frameDuration)
+            {
+                encoder.WriteAudio(audio.Current.Pcm, audio.Current.Time, audio.Current.Duration);
+                audioLeft = audio.MoveNext();
+            }
+            encoder.WriteFrame(frame, time, frameDuration);
+        }
+
+        // Frames keep their times, so they stay in step with the sound.
+        var paddedStart = sources.PaddedStartFrame * frameDuration;
         if (sources.PaddedStartFrame > 0)
         {
             var window = sources.WindowCrop;
-            foreach (var (pixels, _) in ReadFrames(sources.WindowVideo, window.OutputWidth, window.OutputHeight).Take(sources.PaddedStartFrame))
+            foreach (var (pixels, time) in ReadFrames(sources.WindowVideo, window.OutputWidth, window.OutputHeight)
+                .TakeWhile(f => f.Time < paddedStart - (frameDuration / 2)))
             {
-                encoder.WriteFrame(plan.Apply(sources.ToPadded(pixels)), index++ * frameDuration, frameDuration);
+                WriteFrame(plan.Apply(sources.ToPadded(pixels)), time);
             }
         }
+        var next = paddedStart;
         foreach (var (pixels, _) in ReadFrames(sources.PaddedVideo, plan.SourceWidth, plan.SourceHeight))
         {
-            encoder.WriteFrame(plan.Apply(pixels), index++ * frameDuration, frameDuration);
+            WriteFrame(plan.Apply(pixels), next);
+            next += frameDuration;
+        }
+        while (audioLeft && audio is not null)
+        {
+            encoder.WriteAudio(audio.Current.Pcm, audio.Current.Time, audio.Current.Duration);
+            audioLeft = audio.MoveNext();
         }
         encoder.Complete();
+    }
+
+    /// <summary>Decodes the first audio track of an MP4 as PCM in <paramref name="format"/>, with each block's time and length.</summary>
+    internal static IEnumerable<(byte[] Pcm, long Time, long Duration)> ReadAudio(string path, PcmFormat format)
+    {
+        PInvoke.MFStartup(MF_VERSION, MFSTARTUP_FULL).ThrowOnFailure();
+        IMFSourceReader? reader = null;
+        try
+        {
+            reader = OpenReader(path, FirstAudioStream);
+            RequestPcm(reader, format);
+
+            while (true)
+            {
+                var block = ReadAudioBlock(reader, out var time, out var endOfStream);
+                if (block is { Length: > 0 })
+                {
+                    yield return (block, time, block.Length / format.BlockAlign * 10_000_000L / format.SampleRate);
+                }
+                if (endOfStream)
+                {
+                    yield break;
+                }
+            }
+        }
+        finally
+        {
+            ((object?)reader as ComObject)?.FinalRelease();
+            PInvoke.MFShutdown();
+        }
+    }
+
+    private static void RequestPcm(IMFSourceReader reader, PcmFormat format)
+    {
+        PInvoke.MFCreateMediaType(out var pcm).ThrowOnFailure();
+        try
+        {
+            pcm.SetGUID(PInvoke.MF_MT_MAJOR_TYPE, PInvoke.MFMediaType_Audio);
+            pcm.SetGUID(PInvoke.MF_MT_SUBTYPE, PInvoke.MFAudioFormat_PCM);
+            pcm.SetUINT32(PInvoke.MF_MT_AUDIO_BITS_PER_SAMPLE, (uint)format.BitsPerSample);
+            pcm.SetUINT32(PInvoke.MF_MT_AUDIO_SAMPLES_PER_SECOND, (uint)format.SampleRate);
+            pcm.SetUINT32(PInvoke.MF_MT_AUDIO_NUM_CHANNELS, (uint)format.Channels);
+            pcm.SetUINT32(PInvoke.MF_MT_AUDIO_BLOCK_ALIGNMENT, (uint)format.BlockAlign);
+            pcm.SetUINT32(PInvoke.MF_MT_AUDIO_AVG_BYTES_PER_SECOND, (uint)format.BytesPerSecond);
+            reader.SetCurrentMediaType(FirstAudioStream, null, pcm);
+        }
+        finally
+        {
+            Release(pcm);
+        }
+    }
+
+    private static byte[]? ReadAudioBlock(IMFSourceReader reader, out long time, out bool endOfStream)
+    {
+        uint flags;
+        long sampleTime;
+        IMFSample_unmanaged* sample = null;
+        reader.ReadSample(FirstAudioStream, 0, null, &flags, &sampleTime, &sample);
+        time = sampleTime;
+        endOfStream = (flags & EndOfStream) != 0;
+        if (sample is null)
+        {
+            return null;
+        }
+        void* buffer = null;
+        try
+        {
+            Marshal.ThrowExceptionForHR(VtableCall(sample, ConvertToContiguousBufferSlot, &buffer));
+            byte* data;
+            uint length;
+            Marshal.ThrowExceptionForHR(VtableCall(buffer, LockSlot, &data, null, &length));
+            try
+            {
+                return new ReadOnlySpan<byte>(data, (int)length).ToArray();
+            }
+            finally
+            {
+                VtableCall(buffer, UnlockSlot);
+            }
+        }
+        finally
+        {
+            if (buffer is not null)
+            {
+                Marshal.Release((nint)buffer);
+            }
+            Marshal.Release((nint)sample);
+        }
     }
 
     /// <summary>
@@ -67,7 +182,7 @@ internal static unsafe partial class Mp4Trimmer
         IMFSourceReader? reader = null;
         try
         {
-            reader = OpenReader(path);
+            reader = OpenReader(path, FirstVideoStream);
             var (decodedHeight, defaultStride) = RequestRgb32(reader, width, height);
 
             while (true)
@@ -90,7 +205,7 @@ internal static unsafe partial class Mp4Trimmer
         }
     }
 
-    private static IMFSourceReader OpenReader(string path)
+    private static IMFSourceReader OpenReader(string path, uint stream)
     {
         PInvoke.MFCreateAttributes(out var attributes, 2).ThrowOnFailure();
         // Hardware decoding with GPU color conversion is several times faster than the software path.
@@ -109,6 +224,9 @@ internal static unsafe partial class Mp4Trimmer
         // A unique wrapper, so FinalRelease closes the recording right away.
         var reader = (IMFSourceReader)s_comWrappers.GetOrCreateObjectForComInstance((nint)rawReader, CreateObjectFlags.UniqueInstance);
         Marshal.Release((nint)rawReader);
+        // Only the stream being read: the reader would otherwise queue every sample of the others.
+        reader.SetStreamSelection(AllStreams, false);
+        reader.SetStreamSelection(stream, true);
         return reader;
     }
 

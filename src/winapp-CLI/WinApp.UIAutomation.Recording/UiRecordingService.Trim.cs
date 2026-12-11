@@ -220,13 +220,19 @@ internal sealed partial class UiRecordingService
 /// past it, and the padded frames from <see cref="PaddedStartFrame"/> on.
 /// </summary>
 /// <param name="PaddedVideo">Padded frames, starting at <see cref="PaddedStartFrame"/>.</param>
-/// <param name="PaddedStartFrame">Index of the first frame in <see cref="PaddedVideo"/>.</param>
+/// <param name="PaddedStartFrame">
+/// Index of the first frame in <see cref="PaddedVideo"/>. Frame <c>i</c> plays at <c>i</c> frame durations; a
+/// recording repeats a frame through any slot it skipped.
+/// </param>
 /// <param name="WindowCrop">Where the window recording sits in a padded frame.</param>
 /// <param name="Background">0xRRGGBB for the empty space around the window in the earlier frames.</param>
 internal sealed record RecordTrimSources(string PaddedVideo, int PaddedStartFrame, RecordTrimPlan WindowCrop, int Background)
 {
     /// <summary>The window recording; every frame, though only those before <see cref="PaddedStartFrame"/> are used.</summary>
     public string WindowVideo { get; init; } = "";
+
+    /// <summary>The format of <see cref="WindowVideo"/>'s audio track, copied into the joined video; null when it has none.</summary>
+    public PcmFormat? Audio { get; init; }
 
     /// <summary>Puts a frame of the window recording back where it sits in a padded frame.</summary>
     public byte[] ToPadded(byte[] windowFrame) => WindowCrop.ToSource(windowFrame, Background);
