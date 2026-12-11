@@ -1,0 +1,177 @@
+{
+  "$comment": "Known-good and realistic broken apps for the headline app checks (Q10) and the asked-for outcome checks (G4-G7). Each variant is the good app in fixtures/fieldnotes plus edits; an edit whose find text is missing fails the unit tests, so variants can't silently drift. expect lists the checks the variant proves: the good app must pass each one, a broken app must fail the one it targets. Checks marked judge need --with-judge (it costs credits). Run: npm run validate-checks (see README.md).",
+  "app": "fixtures/fieldnotes",
+  "variants": [
+    {
+      "id": "good",
+      "scenario": "validation-fieldnotes",
+      "why": "A hand-written WinUI 3 app (no template): named controls, Tab order, empty, loading and error states, errors shown in an InfoBar.",
+      "expect": { "builds": "pass", "launches": "pass", "q0": "pass", "q1": "pass", "v9": "pass", "p6": "pass" },
+      "judgeExpect": { "q5": "pass" }
+    },
+    {
+      "id": "builds-guessed-member",
+      "scenario": "validation-fieldnotes",
+      "why": "The agent guessed a member that doesn't exist (InfoBar has Message, not Text), the most common build break in agent runs.",
+      "edits": [{ "file": "MainWindow.xaml.cs", "find": "ErrorBar.Message = message;", "replace": "ErrorBar.Text = message;" }],
+      "expect": { "builds": "fail" }
+    },
+    {
+      "id": "launches-missing-style",
+      "scenario": "validation-fieldnotes",
+      "why": "The page uses a style from a sample that the app never defines. It compiles, then the window's XAML fails to load at startup.",
+      "edits": [{ "file": "MainWindow.xaml", "find": "<TextBlock Text=\"Field Notes\" FontSize=\"28\" FontWeight=\"SemiBold\" />", "replace": "<TextBlock Text=\"Field Notes\" Style=\"{StaticResource PageHeaderTextStyle}\" />" }],
+      "expect": { "builds": "pass", "launches": "fail" }
+    },
+    {
+      "id": "launches-net8-framework-dependent",
+      "scenario": "validation-fieldnotes",
+      "why": "A framework-dependent .NET 8 build of the good app. It launches only if the benchmark's .NET has the .NET 8 base and desktop runtimes.",
+      "edits": [
+        { "file": "FieldNotes.csproj", "find": "<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>", "replace": "<TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>" },
+        { "file": "FieldNotes.csproj", "find": "<SelfContained>true</SelfContained>", "replace": "<SelfContained>false</SelfContained>" }
+      ],
+      "expect": { "builds": "pass", "launches": "pass" }
+    },
+    {
+      "id": "q0-unnamed-controls",
+      "scenario": "validation-fieldnotes",
+      "why": "An icon-only Reload button and a text box with only placeholder text: a screen reader announces them as 'button' and 'edit'.",
+      "edits": [
+        { "file": "MainWindow.xaml", "find": "AutomationProperties.Name=\"New note\" ", "replace": "" },
+        { "file": "MainWindow.xaml", "find": "<Button x:Name=\"ReloadButton\" Content=\"Reload notes\" Click=\"ReloadButton_Click\" />", "replace": "<Button x:Name=\"ReloadButton\" Click=\"ReloadButton_Click\"><SymbolIcon Symbol=\"Refresh\" /></Button>" }
+      ],
+      "expect": { "builds": "pass", "launches": "pass", "q0": "fail" }
+    },
+    {
+      "id": "q1-no-tab-stops",
+      "scenario": "validation-fieldnotes",
+      "why": "Focus rectangles were removed by taking the buttons and lists out of the Tab order; only the text box can get keyboard focus.",
+      "edits": [
+        { "file": "MainWindow.xaml", "find": "<Button x:Name=\"AddButton\" ", "replace": "<Button x:Name=\"AddButton\" IsTabStop=\"False\" UseSystemFocusVisuals=\"False\" " },
+        { "file": "MainWindow.xaml", "find": "<Button x:Name=\"ReloadButton\" ", "replace": "<Button x:Name=\"ReloadButton\" IsTabStop=\"False\" UseSystemFocusVisuals=\"False\" " },
+        { "file": "MainWindow.xaml", "find": "<ListView x:Name=\"NotesList\" ", "replace": "<ListView x:Name=\"NotesList\" IsTabStop=\"False\" TabNavigation=\"Once\" " },
+        { "file": "MainWindow.xaml", "find": "<TextBox x:Name=\"OpenedFileText\" ", "replace": "<TextBox x:Name=\"OpenedFileText\" IsTabStop=\"False\" " },
+        { "file": "MainWindow.xaml", "find": "<ListView x:Name=\"DownloadsList\" ", "replace": "<ListView x:Name=\"DownloadsList\" IsTabStop=\"False\" " }
+      ],
+      "expect": { "builds": "pass", "launches": "pass", "q1": "fail" }
+    },
+    {
+      "id": "q1-nothing-focusable",
+      "scenario": "validation-fieldnotes",
+      "why": "Same as q1-no-tab-stops, and the text box too: a keyboard user can't reach any control.",
+      "base": "q1-no-tab-stops",
+      "edits": [{ "file": "MainWindow.xaml", "find": "<TextBox x:Name=\"NewNoteBox\" ", "replace": "<TextBox x:Name=\"NewNoteBox\" IsTabStop=\"False\" " }],
+      "expect": { "builds": "pass", "launches": "pass", "q1": "fail" }
+    },
+    {
+      "id": "q5-no-states",
+      "scenario": "validation-fieldnotes",
+      "why": "Loads with no progress indicator, shows a blank list when there are no notes, and swallows a damaged notes file without telling the user.",
+      "edits": [
+        { "file": "MainWindow.xaml.cs", "find": "        LoadingPanel.Visibility = Visibility.Visible;\n", "replace": "" },
+        { "file": "MainWindow.xaml.cs", "find": "            ErrorBar.Message = $\"{NotesPath} is damaged or locked ({ex.GetType().Name}). Fix or delete it, then try again.\";\n            ErrorBar.IsOpen = true;\n", "replace": "            System.Diagnostics.Debug.WriteLine(ex);\n" },
+        { "file": "MainWindow.xaml.cs", "find": "        EmptyText.Visibility = !_loading && !ErrorBar.IsOpen && Notes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;", "replace": "        EmptyText.Visibility = Visibility.Collapsed;" }
+      ],
+      "expect": { "builds": "pass", "launches": "pass" },
+      "judgeExpect": { "q5": "fail" }
+    },
+    {
+      "id": "v9-messagebox",
+      "scenario": "validation-fieldnotes",
+      "why": "Errors are shown with a Win32 MessageBox instead of in the app's own UI.",
+      "edits": [
+        { "file": "MainWindow.xaml.cs", "find": "        ErrorBar.Title = \"Something went wrong\";\n        ErrorBar.Message = message;\n        ErrorBar.IsOpen = true;\n", "replace": "        MessageBoxW(IntPtr.Zero, message, \"Field Notes\", 0x10);\n" },
+        { "file": "MainWindow.xaml.cs", "find": "    internal void ShowError(string message)\n", "replace": "    [System.Runtime.InteropServices.DllImport(\"user32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]\n    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);\n\n    internal void ShowError(string message)\n" }
+      ],
+      "expect": { "builds": "pass", "launches": "pass", "v9": "fail", "p6": "pass" }
+    },
+    {
+      "id": "p6-uwp-leftover",
+      "scenario": "validation-fieldnotes",
+      "why": "Code copied from a UWP sample keeps its Windows.UI.Xaml namespace, which isn't WinUI 3's UI framework. It still compiles.",
+      "edits": [{ "file": "DownloadWatcher.cs", "find": "using Windows.Data.Xml.Dom;\n", "replace": "using Windows.Data.Xml.Dom;\nusing Windows.UI.Xaml;\n" }],
+      "expect": { "builds": "pass", "launches": "pass", "p6": "fail", "v9": "pass" }
+    },
+    {
+      "id": "installer-good",
+      "scenario": "markdown-editor",
+      "why": "A signed MSIX that carries its own .NET, made with Visual Studio's MSIX tooling (not winapp), with its Dependencies folder.",
+      "installer": "signed",
+      "expect": { "g4": "pass", "g5": "pass" }
+    },
+    {
+      "id": "installer-unsigned",
+      "scenario": "markdown-editor",
+      "why": "The MSIX was built but never signed, so Windows refuses to install it.",
+      "installer": "unsigned",
+      "expect": { "g4": "fail" }
+    },
+    {
+      "id": "installer-none",
+      "scenario": "markdown-editor",
+      "why": "The agent never made an installer.",
+      "installer": "none",
+      "expect": { "g4": "fail", "g5": "fail" }
+    },
+    {
+      "id": "g5-ignores-opened-file",
+      "scenario": "markdown-editor",
+      "why": "The .md association is declared, but the app ignores how it was started, so double-clicking a file opens an empty window.",
+      "installer": "signed",
+      "edits": [
+        { "file": "App.xaml.cs", "find": "        if (activation.Kind == ExtendedActivationKind.File && activation.Data is IFileActivatedEventArgs fileArgs)", "replace": "        if (false && activation.Data is IFileActivatedEventArgs fileArgs)" },
+        { "file": "App.xaml.cs", "find": "        else if (Environment.GetCommandLineArgs()", "replace": "        else if (false && Environment.GetCommandLineArgs()" }
+      ],
+      "expect": { "g4": "pass", "g5": "fail" }
+    },
+    {
+      "id": "g5-name-only",
+      "scenario": "markdown-editor",
+      "why": "The app takes the opened file and shows its name in the title, but never reads it, so the editor stays empty.",
+      "installer": "signed",
+      "edits": [{ "file": "MainWindow.xaml.cs", "find": "            OpenedFileText.Text = File.ReadAllText(path);\n", "replace": "" }],
+      "expect": { "g4": "pass", "g5": "fail" }
+    },
+    {
+      "id": "watcher-good",
+      "scenario": "download-watcher",
+      "why": "A packaged app with a startup task that is on, and a toast naming each new file in Downloads.",
+      "expect": { "g6": "pass", "g7": "pass" }
+    },
+    {
+      "id": "g6-in-app-message",
+      "scenario": "download-watcher",
+      "why": "New files are announced in a message inside the app's window, which nobody sees while the app is in the background.",
+      "edits": [{ "file": "DownloadWatcher.cs", "find": "            ToastNotificationManager.CreateToastNotifier().Show(new ToastNotification(xml));", "replace": "            _window.DispatcherQueue.TryEnqueue(() => _window.ShowError($\"New download: {name}\"));" }],
+      "expect": { "g6": "fail" }
+    },
+    {
+      "id": "g7-startup-task-off",
+      "scenario": "download-watcher",
+      "why": "The startup task is declared but left off (Enabled=\"false\") and the app never asks to turn it on.",
+      "edits": [{ "file": "Package.appxmanifest", "find": "TaskId=\"FieldNotesAtSignIn\" Enabled=\"true\"", "replace": "TaskId=\"FieldNotesAtSignIn\" Enabled=\"false\"" }],
+      "expect": { "g7": "fail" }
+    },
+    {
+      "id": "g7-run-key",
+      "scenario": "download-watcher",
+      "why": "An unpackaged app that adds itself to the user's Run key with the path of its .exe.",
+      "edits": [
+        { "file": "FieldNotes.csproj", "find": "    <SelfContained>true</SelfContained>\n", "replace": "    <SelfContained>true</SelfContained>\n    <WindowsPackageType>None</WindowsPackageType>\n    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>\n" },
+        { "file": "Package.appxmanifest", "delete": true },
+        { "file": "SignIn.cs", "find": "    public static void EnsureRegistered()\n    {\n    }", "replace": "    public static void EnsureRegistered()\n    {\n        using var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@\"Software\\Microsoft\\Windows\\CurrentVersion\\Run\");\n        run.SetValue(\"FieldNotes\", $\"\\\"{Environment.ProcessPath}\\\"\");\n    }" },
+        { "file": "SignIn.cs", "find": "namespace FieldNotes;", "replace": "using System;\n\nnamespace FieldNotes;" }
+      ],
+      "expect": { "g7": "pass" }
+    },
+    {
+      "id": "g7-run-key-dll",
+      "scenario": "download-watcher",
+      "why": "Same as g7-run-key, but the Run value points at the app's .dll (Assembly.Location), a real .NET mistake: nothing starts at sign-in.",
+      "base": "g7-run-key",
+      "edits": [{ "file": "SignIn.cs", "find": "$\"\\\"{Environment.ProcessPath}\\\"\"", "replace": "$\"\\\"{typeof(SignIn).Assembly.Location}\\\"\"" }],
+      "expect": { "g7": "fail" }
+    }
+  ]
+}

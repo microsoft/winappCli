@@ -10,6 +10,7 @@
     "start": "node --expose-gc --import tsx src/start.ts",
     "results": "node --expose-gc --import tsx src/start.ts --results",
     "bench": "node --expose-gc --import tsx src/headless.ts",
+    "validate-checks": "node --expose-gc --import tsx src/validate-checks.ts",
     "scorecard": "tsx src/scorecard.ts",
     "test": "tsx --test src/runner/*.test.ts",
     "typecheck": "tsc --noEmit -p .",

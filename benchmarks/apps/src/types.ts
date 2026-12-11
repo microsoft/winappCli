@@ -1,3 +1,5 @@
+import type { AskedOutcomes } from "./runner/asked-outcomes.js";
+
 export type RunStatus =
   | "queued"
   | "setup"
@@ -11,6 +13,14 @@ export type RunStatus =
   | "failed"
   | "interrupted"
   | "timeout";
+
+/** The built app's .NET target, written to results.json as `app`. Null fields when it couldn't be read. */
+export interface AppTarget {
+  /** Raw TFM, for example "net8.0-windows10.0.19041.0". */
+  targetFramework: string | null;
+  selfContained: boolean | null;
+  packaged: boolean | null;
+}
 
 export interface RunEntry {
   id: string;
@@ -64,6 +74,10 @@ export interface RunEntry {
   failReason?: string;
   /** Set when our tooling (judge, locked desktop) failed, so the trial has no real score and is rerun, not counted. */
   harnessError?: string;
+  /** How many times judging was automatically rerun after a harness error. */
+  harnessRetries?: number;
+  /** A build gate (G0 framework, G3 Native AOT) failed: the agent's work was judged and failed, so the trial is still valid. */
+  failedGate?: string;
   currentOutput: string;
   startedAt?: Date;
   finishedAt?: Date;
@@ -147,6 +161,12 @@ export interface ScenarioConfig {
    * the published app must show a window. A failed gate scores 0.
    */
   gates?: Array<"native_aot">;
+  /**
+   * Outcomes the prompt asks for beyond the app itself, each checked by the harness as a gate
+   * (src/runner/asked-outcomes.ts): G4 installs_from_file, G5 opens_file_type, G6
+   * notifies_on_new_download, G7 starts_at_sign_in.
+   */
+  outcomes?: AskedOutcomes;
   requirements?: string[];
   /** 1-based requirement numbers that must pass for the trial to pass. Others are improvements. */
   required_requirements?: number[];
@@ -157,6 +177,8 @@ export interface ScenarioConfig {
   ready_element?: string;
   /** Scenario set for the benchmark-data format. Defaults to "tuning". */
   set?: "tuning" | "held-out";
+  /** The one plugin skill the scenario targets, for the skill activation report. Most scenarios name none. */
+  skill?: string;
   test_notes?: string;
   test_assets?: Array<{
     name: string;
@@ -190,6 +212,11 @@ export interface GlobalConfig {
   judge?: { model?: string };
   /** Build command for non-Windows hosts only; Windows builds with `dotnet build -r win-<host arch>`. */
   build?: { command: string; fallback_command?: string };
+  /**
+   * The installer check (G4) installs on a clean Windows Sandbox with only what the Microsoft Store would add.
+   * `installer_check_provides_dotnet: true` also gives that PC a .NET runtime.
+   */
+  outcome_checks?: { installer_check_provides_dotnet?: boolean };
 }
 
 export type ScriptEntry = string | { name: string; timeout_minutes?: number };

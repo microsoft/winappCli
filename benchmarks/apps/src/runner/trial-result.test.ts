@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toTrialResult, trialFileName, type TrialResultInput } from "./trial-result.js";
+import { pluginsMislabelRelease, toTrialResult, trialFileName, type TrialResultInput } from "./trial-result.js";
+
+test("a release trial is exported only when its plugins come from the release's product commit", () => {
+  const product = "a".repeat(40);
+  // Release run: the harness runs from another checkout, so the product commit is what the plugins must match.
+  assert.equal(pluginsMislabelRelease("v0.8.0", { sha: product }, product), false);
+  assert.equal(pluginsMislabelRelease("v0.8.0", { sha: "b".repeat(40) }, product), true);
+  assert.equal(pluginsMislabelRelease("v0.8.0", { sha: product, dirty: true }, product), true);
+  // Dev runs and setups without plugins are never held back.
+  assert.equal(pluginsMislabelRelease("dev", { sha: "b".repeat(40) }, product), false);
+  assert.equal(pluginsMislabelRelease("v0.8.0", undefined, product), false);
+});
 
 const base: TrialResultInput = {
   release: "dev",
@@ -55,6 +66,33 @@ test("a failed gate is a valid failing trial, not an unlaunched app", () => {
   assert.equal(t.checks.some((c: any) => c.id === "launches"), false);
 });
 
+test("an asked-for outcome that fails after the app launched (no working installer) fails the trial", () => {
+  const g4 = { id: "G4", label: "Installs", kind: "gate" as const, source: "harness" as const, status: "fail" as const, detail: "No installer file in the project folder" };
+  const t = toTrialResult({ ...base, checks: [...base.checks, g4] }) as any;
+  assert.equal(t.outcome, "valid");
+  assert.equal(t.passed, false);
+  assert.deepEqual(t.checks.filter((c: any) => c.kind === "required").map((c: any) => `${c.id}:${c.passed}`), ["builds:true", "launches:true", "g0-framework:true", "g4:false"]);
+});
+
+test("only an error dialog is app-failed; a failed build gate is the agent's work failing and stays valid", () => {
+  const dialog = toTrialResult({
+    ...base,
+    runs: false,
+    checks: [...base.checks, { id: "L1", label: "Launch", kind: "gate", source: "harness", status: "fail", detail: "Only a dialog window: 'TaskManager'" }],
+  }) as any;
+  assert.equal(dialog.outcome, "app-failed");
+  assert.equal(dialog.passed, false);
+  assert.equal(dialog.launchLevel, 0);
+
+  const wrongFramework = toTrialResult({
+    ...base,
+    runs: false,
+    checks: [{ id: "G0-framework", label: "Framework", kind: "gate", source: "harness", status: "fail" }],
+  }) as any;
+  assert.equal(wrongFramework.outcome, "valid");
+  assert.equal(wrongFramework.passed, false);
+});
+
 test("a scenario can mark a requirement as required", () => {
   const t = toTrialResult({ ...base, requiredRequirements: [2] }) as any;
   assert.equal(t.passed, false);
@@ -89,6 +127,14 @@ test("winapp version is recorded when known", () => {
   assert.equal("winappVersion" in (toTrialResult(base) as any), false);
 });
 
+test("the plugins commit is recorded for arms that load plugins", () => {
+  const sha = "b".repeat(40);
+  assert.equal((toTrialResult({ ...base, pluginsCommit: sha }) as any).pluginsCommit, sha);
+  assert.equal("pluginsCommit" in (toTrialResult(base) as any), false);
+  assert.equal("pluginsCommit" in (toTrialResult({ ...base, condition: "barebones", pluginsCommit: sha }) as any), false);
+  assert.equal("pluginsCommit" in (toTrialResult({ ...base, pluginsCommit: "main" }) as any), false);
+});
+
 test("file name follows the benchmark-data layout", () => {
   const t = toTrialResult(base) as any;
   assert.equal(trialFileName(t), "calc__cli-plus-skills__claude-sonnet-5.5__1.json");
@@ -106,7 +152,7 @@ test("requirements the judge did not rule on are listed, not failed", () => {
   const t = toTrialResult({ ...base, requirements: [{ id: 1, status: "pass" }, { id: 2, status: "not-run" as any }] }) as any;
   assert.deepEqual(t.requirementsNotRun, [2]);
   assert.equal(t.checks.some((c: any) => c.id === "requirement-2"), false);
-  assert.equal(t.scoringVersion, 3);
+  assert.equal(t.scoringVersion, 4);
 });
 
 test("launch level counts how far the app got", () => {
@@ -127,4 +173,26 @@ test("launch level is left out when level 2 was not measured", () => {
   }) as any;
   assert.equal("launchLevel" in mk({ L2: "na" }), false);
   assert.equal("launchLevel" in mk({}), false);
+});
+
+test("a gate that couldn't be measured is a required check that didn't pass, marked notMeasured", () => {
+  const t = toTrialResult({
+    ...base,
+    checks: [...base.checks, { id: "G4", label: "G4", kind: "gate", source: "harness", status: "na", notMeasured: true, detail: "Not measured: Setup.exe" }],
+  }) as any;
+  const g4 = t.checks.find((c: any) => c.id === "g4");
+  assert.deepEqual([g4.kind, g4.passed, g4.notMeasured], ["required", false, true]);
+  assert.equal(t.outcome, "valid");
+  assert.equal(t.passed, false);
+  // Any other "na" check is still left out.
+  const other = toTrialResult({ ...base, checks: [...base.checks, { id: "G4", label: "G4", kind: "gate", source: "harness", status: "na" }] }) as any;
+  assert.equal(other.checks.some((c: any) => c.id === "g4"), false);
+});
+
+test("targetSkill follows set when the scenario names one", () => {
+  const t = toTrialResult({ ...base, targetSkill: "winui-wpf-migration" }) as any;
+  assert.equal(t.targetSkill, "winui-wpf-migration");
+  const keys = Object.keys(t);
+  assert.equal(keys[keys.indexOf("set") + 1], "targetSkill");
+  assert.equal("targetSkill" in (toTrialResult(base) as any), false);
 });

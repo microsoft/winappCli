@@ -42,6 +42,9 @@ import {
   evaluateBuildWarnings,
   evaluateKeyboardTraversal,
   evaluateLoaded,
+  launchWaitStep,
+  parseAppTarget,
+  parseJudgeNanoAiu,
   evaluateNativeAot,
   evaluateReady,
   evaluateSourceChecks,
@@ -51,7 +54,7 @@ import {
   type QualityCheck,
 } from "./quality-checks.js";
 import { computeScoreV2, formatBreakdown, incompleteJudging, SCORING_VERSION, type ScoreBreakdown } from "./scoring.js";
-import { toTrialResult } from "./trial-result.js";
+import { pluginsMislabelRelease, toTrialResult } from "./trial-result.js";
 import { summarizeActivity } from "./activity.js";
 import { pinRef, readPin } from "./upstream-pins.js";
 import { findAncestorProjectFiles, hideToolsFromPath } from "./trial-env.js";
@@ -72,13 +75,17 @@ import {
 } from "./machine-guard.js";
 import { resolveCopilotCliPath } from "./copilot-cli.js";
 import { appendBounded, PROCESS_OUTPUT_MAX_CHARS } from "./live-output.js";
+import { aotGateTimeoutMessage, aotGateTimeoutMinutes, withDeadline } from "./aot-gate.js";
 import { runUntilSdkCompletion, type SdkCompletionReason } from "./sdk-lifecycle.js";
 import { compareVersionCore, resolveWinAppToolchain } from "./winapp-toolchain.js";
 import { readLinesSync } from "./jsonl-stream.js";
 import { DESKTOP_LOCKED_ERROR, probeInteractiveDesktop, uiBlockedByLockedDesktop, waitForInteractiveDesktop } from "./desktop-lock.js";
 import { findVsMsBuild, msbuildRetryArgs } from "./vs-msbuild.js";
+import { failedBecauseOfAnalyzer, planWinUIAnalyzer, prepareWinUIAnalyzer, projectBuildFiles, WINUI_ANALYZER_PACKAGE, type WinUIAnalyzerRecord } from "./winui-analyzer.js";
 import { evaluateConcurrentProcessCommand, extractCommand } from "./process-safety.js";
-import type { RunEntry, ScenarioConfig, AgentSetupConfig, GlobalConfig } from "../types.js";
+import { askedOutcomeIds } from "./asked-outcomes.js";
+import { removeLeftoverSignInEntries, runInstallerChecks, runNotificationCheck, runStartupCheck } from "./asked-outcomes-probes.js";
+import type { RunEntry, ScenarioConfig, AgentSetupConfig, GlobalConfig, AppTarget } from "../types.js";
 import { parse as parseYaml } from "yaml";
 import { platform } from "os";
 
@@ -575,6 +582,10 @@ async function restoreMachineState(
       }
       if (packagesRemoved.length) log(`  🧹 Machine: unregistered ${packagesRemoved.length} development package(s) from this trial`);
     }
+    // Run values, Startup shortcuts and logon tasks the app or agent registered would start a deleted trial app at every sign-in.
+    const signIn = await removeLeftoverSignInEntries(join(benchRoot, "scripts", "outcomes"), [trialDir]);
+    if (signIn.removed.length) log(`  🧹 Machine: removed ${signIn.removed.length} sign-in entr${signIn.removed.length === 1 ? "y" : "ies"} from this trial (${signIn.removed.slice(0, 2).join("; ")})`);
+    if (signIn.failed.length) log(`  ⚠️  Machine: could not remove sign-in entries: ${signIn.failed.join("; ")}`);
     const after = snapshotUserEnv();
     const envChanges = before && after ? diffEnvValues(before.values, after.values) : [];
     if (envChanges.length) log(`  ⚠️  Machine: user environment variable(s) changed during the trial: ${envChanges.join(", ")}`);
@@ -585,6 +596,7 @@ async function restoreMachineState(
         user_path_chars: { before: userPathRaw(before).length, after: userPathRaw(after).length },
         path_entries_removed: pathRemoved,
         packages_removed: packagesRemoved,
+        signin_entries_removed: signIn.removed,
         env_changes: envChanges,
       };
       writeFileSync(resultsPath, JSON.stringify(results, null, 2));
@@ -852,7 +864,8 @@ function runProcess(
   onOutput: (data: string) => void,
   timeoutMs?: number,
   useShell = true,
-  extraEnv?: Record<string, string>
+  extraEnv?: Record<string, string>,
+  onSpawn?: (pid: number) => void
 ): Promise<ProcessResult> {
   return new Promise((resolve) => {
     const trialCtx = trialContext.getStore();
@@ -872,6 +885,7 @@ function runProcess(
       env: envForChild,
     });
     trackPid(proc.pid);
+    if (proc.pid) onSpawn?.(proc.pid);
     let output = "";
     let timedOut = false;
     let timer: NodeJS.Timeout | undefined;
@@ -2221,7 +2235,7 @@ async function defaultDotnetBuild(
   globalConfig: GlobalConfig,
   callbacks: BenchmarkCallbacks,
   log: (msg: string) => void,
-): Promise<{ success: boolean; csproj: string | null; output: string }> {
+): Promise<{ success: boolean; csproj: string | null; output: string; winuiAnalyzer?: WinUIAnalyzerRecord; app?: AppTarget }> {
   const csproj = findCsproj(workDir);
   if (!csproj) {
     return { success: false, csproj: null, output: "" };
@@ -2229,6 +2243,8 @@ async function defaultDotnetBuild(
   log(`  Found: ${csproj}`);
 
   let result: ProcessResult;
+  let winuiAnalyzer: WinUIAnalyzerRecord | undefined;
+  let app: AppTarget | undefined;
   if (isWindows) {
     const toolchain = resolveWinAppToolchain();
     const buildPlatform = osArch() === "arm64" ? "arm64" : "x64";
@@ -2242,33 +2258,47 @@ async function defaultDotnetBuild(
       rid,
       "-p:Platform=" + buildPlatform,
     ];
-    log(`  Using harness dotnet: dotnet ${args.join(" ")}`);
-    result = await runProcess(
-      toolchain.dotnetExecutable,
-      args,
-      workDir,
-      callbacks.onOutput,
-      undefined,
-      false
-    );
-    if (result.exitCode !== 0) {
-      // Some WinUI projects build only with Visual Studio's MSBuild (e.g. MSB4062 for the PRI tasks).
-      const msbuild = findVsMsBuild();
-      if (msbuild) {
-        const retryArgs = msbuildRetryArgs(csproj, buildPlatform);
-        log(`  dotnet build failed; retrying once with Visual Studio MSBuild: "${msbuild}" ${retryArgs.join(" ")}`);
-        const retry = await runProcess(msbuild, retryArgs, workDir, callbacks.onOutput, undefined, false);
-        log(`  Build gate builder: Visual Studio MSBuild (${retry.exitCode === 0 ? "succeeded" : "also failed"})`);
-        result = {
-          ...retry,
-          output: `${result.output}\n\n=== dotnet build failed; retried with Visual Studio MSBuild: ${msbuild} ${retryArgs.join(" ")} ===\n\n${retry.output}`,
-        };
-      } else {
-        log("  dotnet build failed; Visual Studio MSBuild not found, so no retry.");
+    // Q4 counts warnings from this build, so every app gets the same WinUI analyzer here.
+    const plan = planWinUIAnalyzer(projectBuildFiles(csproj, workDir));
+    const analyzer = prepareWinUIAnalyzer(plan, trialDir);
+    winuiAnalyzer = { package: WINUI_ANALYZER_PACKAGE, version: plan.version, source: plan.source, applied: true };
+    log(plan.inject
+      ? `  WinUI analyzer: adding ${WINUI_ANALYZER_PACKAGE} ${plan.version} for this build only`
+      : `  WinUI analyzer: the project references ${WINUI_ANALYZER_PACKAGE}${plan.version ? ` ${plan.version}` : ""}`);
+    try {
+      let extraArgs = analyzer.args;
+      log(`  Using harness dotnet: dotnet ${[...args, ...extraArgs].join(" ")}`);
+      result = await runProcess(toolchain.dotnetExecutable, [...args, ...extraArgs], workDir, callbacks.onOutput, undefined, false);
+      if (result.exitCode !== 0 && plan.inject && failedBecauseOfAnalyzer(result.output)) {
+        // The build gate must not depend on the analyzer the harness added, so build again without it.
+        log("  Build failed because of the added WinUI analyzer; building again without it.");
+        const plain = await runProcess(toolchain.dotnetExecutable, args, workDir, callbacks.onOutput, undefined, false);
+        result = { ...plain, output: `${result.output}\n\n=== Build failed with the added WinUI analyzer; built again without it ===\n\n${plain.output}` };
+        extraArgs = [];
+        winuiAnalyzer = { ...winuiAnalyzer, applied: false };
       }
-    } else {
-      log("  Build gate builder: dotnet build");
+      if (result.exitCode !== 0) {
+        // Some WinUI projects build only with Visual Studio's MSBuild (e.g. MSB4062 for the PRI tasks).
+        const msbuild = findVsMsBuild();
+        if (msbuild) {
+          const retryArgs = [...msbuildRetryArgs(csproj, buildPlatform), ...extraArgs];
+          log(`  dotnet build failed; retrying once with Visual Studio MSBuild: "${msbuild}" ${retryArgs.join(" ")}`);
+          const retry = await runProcess(msbuild, retryArgs, workDir, callbacks.onOutput, undefined, false);
+          log(`  Build gate builder: Visual Studio MSBuild (${retry.exitCode === 0 ? "succeeded" : "also failed"})`);
+          result = {
+            ...retry,
+            output: `${result.output}\n\n=== dotnet build failed; retried with Visual Studio MSBuild: ${msbuild} ${retryArgs.join(" ")} ===\n\n${retry.output}`,
+          };
+        } else {
+          log("  dotnet build failed; Visual Studio MSBuild not found, so no retry.");
+        }
+      } else {
+        log("  Build gate builder: dotnet build");
+      }
+    } finally {
+      analyzer.cleanup();
     }
+    app = await readAppTarget(toolchain.dotnetExecutable, csproj, ["-p:Configuration=Debug", `-p:RuntimeIdentifier=${rid}`, `-p:Platform=${buildPlatform}`], workDir, log);
   } else {
     // Non-Windows only; Windows always builds for the host architecture above.
     const buildCommand = (globalConfig.build?.fallback_command || globalConfig.build?.command || "dotnet build {csproj} -c Debug")
@@ -2277,7 +2307,19 @@ async function defaultDotnetBuild(
     result = await runProcess(buildCommand, [], workDir, callbacks.onOutput);
   }
   writeFileSync(join(trialDir, "build-output.txt"), result.output);
-  return { success: result.exitCode === 0, csproj, output: result.output };
+  return { success: result.exitCode === 0, csproj, output: result.output, winuiAnalyzer, app };
+}
+
+/** The built project's TargetFramework, SelfContained and WindowsPackageType. Null fields on any failure. */
+async function readAppTarget(dotnet: string, csproj: string, props: string[], workDir: string, log: (msg: string) => void): Promise<AppTarget> {
+  let app = parseAppTarget(null);
+  try {
+    const r = await runProcess(dotnet, ["msbuild", csproj, "-nologo", ...props,
+      "-getProperty:TargetFramework", "-getProperty:SelfContained", "-getProperty:WindowsPackageType"], workDir, () => {}, 120_000, false);
+    if (r.exitCode === 0) app = parseAppTarget(r.output);
+  } catch {}
+  log(`  App target: ${app.targetFramework ?? "unknown"}, self-contained ${app.selfContained ?? "unknown"}, packaged ${app.packaged ?? "unknown"}`);
+  return app;
 }
 
 /** Default WinApp launch flow (packaged/unpackaged WinUI). */
@@ -2861,15 +2903,23 @@ export function extractRequirementResults(
 ): StructuredReqResult[] {
   const results: StructuredReqResult[] = [];
 
-  // New format: requirements object keyed by number
-  if (validation.requirements && typeof validation.requirements === "object" && !Array.isArray(validation.requirements)) {
-    for (const [key, val] of Object.entries(validation.requirements)) {
-      const id = parseInt(key, 10);
+  // New format: requirements keyed by number. Judges also write the keys as "R1" or "req-1", or a list of
+  // { id, status } entries; read those the same way instead of dropping every ruling.
+  const reqs = validation.requirements;
+  const entries: Array<[string, unknown]> | null = Array.isArray(reqs)
+    ? (reqs.some((r) => r && typeof r === "object" && ("id" in r || "requirement" in r || "number" in r))
+      ? reqs.map((r: any, i: number) => [String(r?.id ?? r?.requirement ?? r?.number ?? i + 1), r])
+      : null)
+    : reqs && typeof reqs === "object" ? Object.entries(reqs) : null;
+  if (entries) {
+    for (const [key, val] of entries) {
+      const m = /(\d+)\s*$/.exec(String(key).trim());
+      const id = m ? parseInt(m[1], 10) : NaN;
       if (isNaN(id)) continue;
       const v = val as Record<string, any>;
       // The judge is asked for exactly pass or fail; anything else it wrote is not a pass.
-      const status = v.status === "pass" ? "pass" : v.status === "not-run" ? "not-run" : "fail";
-      const reason = v.reason || "";
+      const status = v?.status === "pass" ? "pass" : v?.status === "not-run" ? "not-run" : "fail";
+      const reason = v?.reason || "";
       const text = (id >= 1 && id <= scenarioRequirements.length)
         ? scenarioRequirements[id - 1]
         : `Requirement ${id}`;
@@ -3977,27 +4027,11 @@ async function runBenchmarkImpl(
     await cleanupApps(true);
     setStatus("timeout");
     entry.finishedAt = new Date();
-    writeFileSync(
-      join(trialDir, "results.json"),
-      JSON.stringify(
-        {
-          trial: entry.trialName,
-          scenario: entry.scenarioConfigName,
-          condition: entry.condition,
-          model: entry.model,
-          metrics: { score: 0, builds: false, runs: false, timeout: true },
-        },
-        null,
-        2
-      )
-    );
-    return;
-  }
-
-  // Build session failed before producing a usable session. Persist a
-  // failed-status results.json so the trial doesn't dead-end (UI stuck on
-  // "building", no aggregate / re-score data).
-  if (buildResult.exitCode !== 0) {
+    // The trial is saved with its usage below, once the session's usage has been read.
+  } else if (buildResult.exitCode !== 0) {
+    // Build session failed before producing a usable session. Persist a
+    // failed-status results.json so the trial doesn't dead-end (UI stuck on
+    // "building", no aggregate / re-score data).
     banner(`BUILD SESSION FAILED (exit ${buildResult.exitCode})`, "❌", "red");
     // Mirror to session-log.txt so the error survives a UI reload (the live
     // onOutput buffer is renderer-side only).
@@ -4148,6 +4182,15 @@ async function runBenchmarkImpl(
     );
   }
 
+  if (buildResult.timedOut) {
+    entry.builds = false;
+    entry.runs = false;
+    entry.score = 0;
+    entry.failReason = "Timeout";
+    saveResults(trialDir, entry, scenarioConfig, usage);
+    return;
+  }
+
   // ── 8. Build ──
   setStatus("dotnet_build");
   if (agentConfig.build_command) {
@@ -4169,6 +4212,8 @@ async function runBenchmarkImpl(
   } else {
     banner("DOTNET BUILD", "🔨", "cyan");
     const dotnetResult = await defaultDotnetBuild(workDir, logsDir, globalConfig, callbacks, log);
+    (entry as any)._winuiAnalyzer = dotnetResult.winuiAnalyzer;
+    (entry as any)._app = dotnetResult.app;
     if (!dotnetResult.csproj) {
       banner("FAILED: No .csproj found", "❌", "red");
       entry.builds = false;
@@ -4212,6 +4257,7 @@ async function runBenchmarkImpl(
       banner(`FAILED: gate ${gate.id} — ${gate.label}`, "❌", "red");
       entry.runs = false;
       entry.score = 0;
+      entry.failedGate = gate.id;
       entry.failReason = `Gate ${gate.id} failed: ${gate.detail || gate.label}`;
     }
   }
@@ -4219,14 +4265,23 @@ async function runBenchmarkImpl(
   // Rules v2 G3: scenario artifact gates (Native AOT), run by the harness.
   if (entry.builds && !gateFailed && scenarioConfig.gates?.length) {
     setStatus("launching");
-    const artifactChecks = await runArtifactGates(scenarioConfig, (entry as any)._csproj, workDir, trialDir, log, banner);
+    const artifacts = await runArtifactGates(scenarioConfig, (entry as any)._csproj, workDir, trialDir, log, banner);
+    const artifactChecks = artifacts.checks;
     (entry as any)._qualityChecks = [...(((entry as any)._qualityChecks as QualityCheck[]) || []), ...artifactChecks];
     const gate = artifactChecks.find((c) => c.status === "fail");
-    if (gate) {
+    if (artifacts.harnessError) {
+      gateFailed = true;
+      banner(`HARNESS ERROR: ${artifacts.harnessError}`, "⚠️", "yellow");
+      entry.runs = false;
+      entry.score = undefined;
+      entry.harnessError = artifacts.harnessError;
+      entry.failReason = artifacts.harnessError;
+    } else if (gate) {
       gateFailed = true;
       banner(`FAILED: gate ${gate.id} — ${gate.label}`, "❌", "red");
       entry.runs = false;
       entry.score = 0;
+      entry.failedGate = gate.id;
       entry.failReason = `Gate ${gate.id} failed: ${gate.detail || gate.label}`;
     }
   }
@@ -4283,9 +4338,18 @@ async function runBenchmarkImpl(
         entry.harnessError = DESKTOP_LOCKED_ERROR;
         entry.failReason = DESKTOP_LOCKED_ERROR;
         entry.score = undefined;
+      } else {
+        failLaunchOnAppGate(entry, uiChecks, log);
       }
     }
   }
+
+  const outcomeContext = {
+    scenario: scenarioConfig, workDir, trialDir, globalConfig,
+    get stagingDir() { return launchStagingDir; },
+    stopApp: () => killAppProcesses({ appPid, appStartedAt, appName, baseAppName, expandedLaunchDetect, workDir }),
+  };
+  await runAskedOutcomeChecks("before-judge", outcomeContext, entry, log, banner);
 
   // ─── VALIDATION ─── (only if app is running)
   //
@@ -4426,6 +4490,8 @@ async function runBenchmarkImpl(
   }
   } // end if (entry.runs) for validation
 
+  await runAskedOutcomeChecks("after-judge", outcomeContext, entry, log, banner);
+
   // ─── SAVE RESULTS ───
   entry.finishedAt = new Date();
   const runElapsed = entry.startedAt
@@ -4492,27 +4558,34 @@ function removeReleaseOutputs(projectDir: string): void {
  * launches the app itself with `winapp run --aot -c Release`, so an agent
  * can't pass by launching a Debug build. The window must appear; the process
  * is closed afterwards and the Debug launch used for validation runs next.
+ * The gate has a time limit (`BENCH_AOT_GATE_TIMEOUT_MINUTES`, default 20); on
+ * timeout it kills the process tree and reports a harness error, not a G3 result.
  */
 async function runNativeAotGate(
   csproj: string,
   workDir: string,
   trialDir: string,
   log: (msg: string) => void,
-): Promise<QualityCheck> {
+): Promise<{ check?: QualityCheck; harnessError?: string }> {
   const projectDir = projectDirFor(csproj);
   const files = collectProjectFiles(projectDir);
-  if (!isWindows) return evaluateNativeAot("", files, { ok: false, reason: "Native AOT gate needs Windows" });
+  if (!isWindows) return { check: evaluateNativeAot("", files, { ok: false, reason: "Native AOT gate needs Windows" }) };
   const tc = resolveWinAppToolchain();
   removeReleaseOutputs(projectDir);
   const hostArch = osArch() === "arm64" ? "arm64" : "x64";
   const args = ["run", csproj, "--aot", "-c", "Release", "--arch", hostArch, "--detach", "--json"];
   const identity = packageIdentityForProject(csproj);
   const release = identity ? await acquirePackageLock(identity) : undefined;
+  const timeoutMinutes = aotGateTimeoutMinutes();
+  const gatePids = new Set<number>();
+  let cancelled = false;
+  let partialOutput = "";
   let launch: { ok: boolean; reason?: string } = { ok: false };
   let output = "";
-  try {
+  const gate = async () => {
     log(`  Publishing and launching: winapp ${args.join(" ")}`);
-    const result = await runProcess(tc.executable, args, workDir, () => {}, 20 * 60_000, false);
+    const result = await runProcess(tc.executable, args, workDir, (t) => { partialOutput = appendBounded(partialOutput, t, PROCESS_OUTPUT_MAX_CHARS); }, undefined, false, undefined, (p) => gatePids.add(p));
+    if (cancelled) return;
     output = result.output;
     writeFileSync(join(trialDir, "aot-publish-output.txt"), output);
     // `--json` prints the result object after the build log.
@@ -4524,10 +4597,11 @@ async function runNativeAotGate(
       const err = (typeof json?.Error === "string" ? json.Error : "") || output.trim().split(/\r?\n/).filter(Boolean).pop();
       launch = { ok: false, reason: `winapp run --aot failed (exit ${result.exitCode})${err ? `: ${err.slice(0, 200)}` : ""}` };
     } else {
+      gatePids.add(pid);
       launch = { ok: false, reason: `Published app (PID ${pid}) showed no window` };
-      for (let attempt = 1; attempt <= 6; attempt++) {
+      for (let attempt = 1; attempt <= 6 && !cancelled; attempt++) {
         try { process.kill(pid, 0); } catch { launch = { ok: false, reason: `Published app (PID ${pid}) exited during startup` }; break; }
-        const w = await runProcess(tc.executable, ["ui", "list-windows", "-a", String(pid), "--json"], workDir, () => {}, 15_000, false);
+        const w = await runProcess(tc.executable, ["ui", "list-windows", "-a", String(pid), "--json"], workDir, () => {}, 15_000, false, undefined, (p) => gatePids.add(p));
         if (w.output.includes('"hwnd"')) {
           const title = w.output.match(/"title"\s*:\s*"([^"]*)"/)?.[1];
           // Still alive a moment later: a window that closes on a startup exception doesn't count.
@@ -4540,13 +4614,28 @@ async function runNativeAotGate(
       }
       try { process.kill(pid); } catch { /* already gone */ }
     }
+  };
+  try {
+    const r = await withDeadline(gate(), timeoutMinutes * 60_000, () => {
+      cancelled = true;
+      for (const p of gatePids) killProcessTree(p, true);
+    });
+    if (r.timedOut) {
+      const message = aotGateTimeoutMessage(timeoutMinutes);
+      log(`  ⚠️  ${message}; killed its process tree (PIDs ${[...gatePids].join(", ") || "none"})`);
+      try { writeFileSync(join(trialDir, "aot-publish-output.txt"), `${partialOutput}\n${message}\n`); } catch { /* best effort */ }
+      return { harnessError: message };
+    }
   } finally {
     release?.();
   }
-  return evaluateNativeAot(output, files, launch);
+  return { check: evaluateNativeAot(output, files, launch) };
 }
 
-/** Runs the scenario's artifact gates (G3). Returns the checks; any "fail" is a gate failure. */
+/**
+ * Runs the scenario's artifact gates (G3). Returns the checks; any "fail" is a gate failure.
+ * `harnessError` is set when the gate itself could not finish (timed out).
+ */
 async function runArtifactGates(
   scenario: ScenarioConfig,
   csproj: string | undefined,
@@ -4554,14 +4643,76 @@ async function runArtifactGates(
   trialDir: string,
   log: (msg: string) => void,
   banner: (stage: string, icon: string) => void,
-): Promise<QualityCheck[]> {
-  if (!scenario.gates?.includes("native_aot")) return [];
+): Promise<{ checks: QualityCheck[]; harnessError?: string }> {
+  if (!scenario.gates?.includes("native_aot")) return { checks: [] };
   banner("NATIVE AOT GATE (G3)", "📦");
-  const check = csproj
+  const { check, harnessError } = csproj
     ? await runNativeAotGate(csproj, workDir, trialDir, log)
-    : evaluateNativeAot("", [], { ok: false, reason: "No .csproj found" });
+    : { check: evaluateNativeAot("", [], { ok: false, reason: "No .csproj found" }), harnessError: undefined };
+  if (!check) return { checks: [], harnessError };
   logQualityChecks([check], log);
-  return [check];
+  return { checks: [check] };
+}
+
+/**
+ * The outcome checks the scenario's prompt asks for (asked-outcomes.ts), all gates. `before-judge` runs G6 on the
+ * running app. `after-judge` runs G7 (it restarts the app from its sign-in entry, so after the judge), then G4 and
+ * G5 in Windows Sandbox. A probe that can't run makes the trial a harness error; a failed check fails the gate.
+ */
+async function runAskedOutcomeChecks(
+  phase: "before-judge" | "after-judge",
+  ctx: { scenario: ScenarioConfig; workDir: string; trialDir: string; stagingDir?: string; globalConfig: GlobalConfig; stopApp: () => Promise<void> },
+  entry: RunEntry,
+  log: (msg: string) => void,
+  banner: (stage: string, icon: string) => void,
+): Promise<void> {
+  const ids = askedOutcomeIds(ctx.scenario.outcomes);
+  if (!isWindows || !ctx.scenario.outcomes || !entry.runs || entry.harnessError) return;
+  const octx = { scriptsDir: join(benchRoot, "scripts", "outcomes"), workDir: ctx.workDir, trialDir: ctx.trialDir, outcomes: ctx.scenario.outcomes, log };
+  const found: QualityCheck[] = [];
+  let harnessError: string | undefined;
+  if (phase === "before-judge" && ids.includes("G6")) {
+    banner("NOTIFICATION CHECK (G6)", "🔔");
+    const r = await runNotificationCheck(octx, manifestIdentities(ctx.workDir));
+    if (r.check) found.push(r.check);
+    harnessError = r.harnessError;
+  }
+  if (phase === "after-judge" && ids.includes("G7")) {
+    banner("STARTS AT SIGN-IN CHECK (G7)", "🔁");
+    const roots = [ctx.workDir, ctx.stagingDir].filter((r): r is string => !!r);
+    const r = await runStartupCheck(octx, { roots, packageNames: manifestIdentities(ctx.workDir) }, ctx.stopApp);
+    if (r.startedPid) { try { killProcessTree(r.startedPid, true); } catch { /* already gone */ } }
+    if (r.check) found.push(r.check);
+    harnessError = r.harnessError;
+  }
+  if (phase === "after-judge" && ids.includes("G4") && !harnessError) {
+    banner("INSTALLER CHECK (G4) IN WINDOWS SANDBOX", "📦");
+    const r = await runInstallerChecks(octx, {
+      winappDir: dirname(resolveWinAppToolchain().executable),
+      provideDotnet: ctx.globalConfig.outcome_checks?.installer_check_provides_dotnet === true,
+    });
+    found.push(...r.checks);
+    harnessError = r.harnessError;
+  }
+  if (found.length) {
+    logQualityChecks(found, log);
+    (entry as any)._qualityChecks = [...(((entry as any)._qualityChecks as QualityCheck[]) || []), ...found];
+  }
+  if (harnessError) {
+    log(`  ⚠️  ${harnessError}`);
+    entry.harnessError = harnessError;
+    entry.failReason = harnessError;
+    entry.score = undefined;
+    return;
+  }
+  const failed = found.find((c) => c.status === "fail");
+  if (failed && !entry.failedGate) {
+    entry.failedGate = failed.id;
+    if (!entry.failReason) entry.failReason = `Gate ${failed.id} failed: ${failed.detail || failed.label}`;
+  }
+  // The judge scored before these gates existed; score again so a failed gate counts.
+  const validation = (entry as any)._validationJson;
+  if (phase === "after-judge" && found.length && validation) applyValidationScore(entry, validation, ctx.scenario, log);
 }
 
 /**
@@ -4576,13 +4727,26 @@ export async function runUiQualityChecks(appPid: string, cwd: string, log: (msg:
   const parse = (s: string) => { try { return JSON.parse(s); } catch { return null; } };
   const na = (id: string, label: string, detail: string): QualityCheck => ({ id, label, kind: "quality", source: "harness", status: "na", detail });
   try {
-    // Right after launch the window may not be listed yet; give it a few seconds.
+    // Wait up to 30 s for a real app window or the process's exit, so an app that crashes at
+    // startup fails even when its process lingers (for example while Windows Error Reporting runs).
+    const deadlineSeconds = 30;
+    const started = Date.now();
     let hwnd: unknown;
-    for (let attempt = 0; attempt < 6 && !hwnd; attempt++) {
-      if (attempt > 0) await new Promise((r) => setTimeout(r, 2000));
+    for (;;) {
       const windows = parse((await ui(["list-windows", "-a", appPid, "--json"])).output);
-      hwnd = (Array.isArray(windows) ? windows : [windows])
-        .find((w: any) => w?.hwnd && w.title && w.title !== "PopupHost")?.hwnd;
+      const windowList: any[] = windows == null ? [] : Array.isArray(windows) ? windows : [windows];
+      let alive = true;
+      try { process.kill(Number(appPid), 0); } catch { alive = false; }
+      const waited = Math.round((Date.now() - started) / 1000);
+      const step = launchWaitStep(windowList, Number(appPid), alive, waited, deadlineSeconds);
+      if (step.outcome === "waiting") { await new Promise((r) => setTimeout(r, 1500)); continue; }
+      log(step.outcome === "window" ? `Launch wait: app window found after ${waited} s`
+        : step.outcome === "exited" ? `Launch wait: app exited after ${waited} s without a window`
+        : `Launch wait: deadline after ${waited} s, process running, ${step.gate ? "only a dialog window" : "no app window"}`);
+      if (step.outcome === "exited") return [step.gate];
+      if (step.outcome === "deadline" && step.gate) return [step.gate];
+      if (step.outcome === "window") hwnd = step.hwnd;
+      break;
     }
     if (!hwnd) {
       return [
@@ -4654,6 +4818,16 @@ export async function runUiQualityChecks(appPid: string, cwd: string, log: (msg:
   }
 }
 
+/** A failed launch gate from the UI checks (only an error dialog) means the app did not run. */
+function failLaunchOnAppGate(entry: RunEntry, uiChecks: QualityCheck[], log: (msg: string) => void): void {
+  const gate = uiChecks.find((c) => c.kind === "gate" && c.status === "fail");
+  if (!gate) return;
+  entry.runs = false;
+  entry.score = 0;
+  entry.failReason = `App failed: ${gate.detail || gate.label}`;
+  log(`  FAIL ❌ ${entry.failReason}`);
+}
+
 /**
  * Runs the UI checks once the desktop is unlocked. Returns `locked` when the
  * desktop stayed locked or input was refused because of a lock, so the caller
@@ -4693,6 +4867,7 @@ function applyValidationScore(
   log: (msg: string) => void,
 ): void {
   const scenarioReqs = scenarioConfig.requirements || [];
+  (entry as any)._validationJson = validation;
   const reported = extractRequirementResults(validation, scenarioReqs);
   const byId = new Map(reported.map((r) => [r.id, r]));
   const reqResults: StructuredReqResult[] = scenarioReqs.length
@@ -4732,7 +4907,7 @@ function saveResults(
   config: ScenarioConfig,
   usage: Record<string, any>,
   /** Revalidation passes the original attempt's identity, or null when it is unknown. */
-  original?: { release: string; commit: string; startedAt: string } | null
+  original?: { release: string; commit: string; startedAt: string; winappVersion?: string } | null
 ) {
   // Extract structured validation data if available
   const valData = (entry as any)._validationData as {
@@ -4782,6 +4957,7 @@ function saveResults(
       score: entry.score,
       builds: entry.builds,
       runs: entry.runs,
+      ...(entry.completionReason === "hard_timeout" ? { timeout: true } : {}),
       time_and_tokens: usage,
       ...(valData ? {
         requirements: valData.requirements,
@@ -4792,6 +4968,18 @@ function saveResults(
     },
     ...(entry.failReason ? { fail_reason: entry.failReason } : {}),
     ...(entry.harnessError ? { harness_error: entry.harnessError } : {}),
+    ...(entry.harnessRetries ? { harness_retries: entry.harnessRetries } : {}),
+    // Which WinUI analyzer the scoring build ran, so Q4 is comparable across apps.
+    ...((entry as any)._winuiAnalyzer ? { winui_analyzer: (entry as any)._winuiAnalyzer } : {}),
+    // The app's .NET target, so a failure from a missing runtime is visible.
+    ...((entry as any)._app ? { app: (entry as any)._app } : {}),
+    // The judge's credits; revalidation writes its judge log next to results.json.
+    judge_usage: (() => {
+      const file = original !== undefined ? join(trialDir, "validation-events.jsonl") : join(trialDir, "session-logs-dir", "validation-events.jsonl");
+      let nanoAiu: number | null = null;
+      try { if (existsSync(file)) nanoAiu = parseJudgeNanoAiu(readFileSync(file, "utf-8")); } catch {}
+      return nanoAiu === null ? null : { nanoAiu };
+    })(),
     ...(buildErrors ? { build_errors: buildErrors } : {}),
   };
   if ((entry as any)._setupScriptResults) {
@@ -4813,8 +5001,8 @@ function saveResults(
   if (isWindows) {
     try { results.toolchain = { winapp: resolveWinAppToolchain().version }; } catch { /* recorded elsewhere as a launch failure */ }
   }
-  // Revalidation rebuilds with today's CLI, which may not be the one the agent used, so only a fresh run records it.
-  let winappVersion: string | undefined;
+  // Revalidation rebuilds with today's CLI, which may not be the one the agent used, so it keeps the fresh run's version.
+  let winappVersion: string | undefined = original?.winappVersion;
   if (isWindows && original === undefined) {
     try { winappVersion = resolveWinAppToolchain().fullVersion; } catch { /* no CLI */ }
   }
@@ -4822,7 +5010,9 @@ function saveResults(
   const commit = original?.commit ?? currentCommit();
   const startedAt = original?.startedAt ?? entry.startedAt;
   // Kept here, not only in trial-result.json, so a failed judge can be retried without rerunning the agent.
-  if (original !== null && startedAt) results.attempt = { release, commit, started_at: new Date(startedAt).toISOString() };
+  if (original !== null && startedAt) {
+    results.attempt = { release, commit, started_at: new Date(startedAt).toISOString(), ...(winappVersion ? { winapp_version: winappVersion } : {}) };
+  }
   writeTextAtomic(join(trialDir, "results.json"), JSON.stringify(results, null, 2));
 
   // Trial file for the benchmark-data format (benchmarks/RESULTS-FORMAT.md).
@@ -4831,16 +5021,18 @@ function saveResults(
   rmSync(join(trialDir, "trial-result.json"), { force: true });
   // A release result names one commit, so plugins from another commit would mislabel it.
   const pluginSha = entry.agentSource?.sha;
-  const pluginMismatch = release !== "dev" && !!entry.agentSource &&
-    (pluginSha !== commit || !!entry.agentSource.dirty);
-  if (pluginMismatch) console.warn(`  No trial-result.json written: plugins came from ${pluginSha?.slice(0, 8)}${entry.agentSource?.dirty ? " (uncommitted changes)" : ""} but the release commit is ${commit.slice(0, 8)}.`);
+  const productCommit = process.env.BENCH_PRODUCT_COMMIT || currentCommit();
+  const pluginMismatch = pluginsMislabelRelease(release, entry.agentSource, productCommit);
+  if (pluginMismatch) console.warn(`  No trial-result.json written: plugins came from ${pluginSha?.slice(0, 8)}${entry.agentSource?.dirty ? " (uncommitted changes)" : ""} but the release commit is ${productCommit.slice(0, 8)}.`);
   if (exact && startedAt && original !== null && !pluginMismatch) {
     const trial = toTrialResult({
       release,
       commit,
       winappVersion,
+      pluginsCommit: entry.agentSource?.sha,
       scenario: entry.scenarioConfigName,
       set: config.set,
+      targetSkill: config.skill,
       condition: entry.condition,
       model: entry.model,
       iteration: entry.iteration,
@@ -4856,6 +5048,7 @@ function saveResults(
       activity: summarizeActivity(join(trialDir, "session-logs-dir", "build-events.jsonl")),
       harnessError: entry.harnessError,
       timedOut: entry.completionReason === "hard_timeout",
+      retries: entry.harnessRetries,
     });
     if (trial) writeTextAtomic(join(trialDir, "trial-result.json"), JSON.stringify(trial, null, 2));
   }
@@ -4900,10 +5093,12 @@ function saveRevalidationResults(
     } catch {}
   }
   // Keep the original attempt's release, commit and start time; without them it can't be exported.
-  let original: { release: string; commit: string; startedAt: string } | null = null;
+  let original: { release: string; commit: string; startedAt: string; winappVersion?: string } | null = null;
   try {
     const a = JSON.parse(readFileSync(existingResults, "utf-8")).attempt;
-    if (a?.release && a.commit && a.started_at) original = { release: a.release, commit: a.commit, startedAt: a.started_at };
+    if (a?.release && a.commit && a.started_at) {
+      original = { release: a.release, commit: a.commit, startedAt: a.started_at, ...(a.winapp_version ? { winappVersion: a.winapp_version } : {}) };
+    }
   } catch {}
   saveResults(trialDir, entry, scenarioConfig, usage, original);
 }
@@ -4957,6 +5152,7 @@ export async function revalidateBenchmark(
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     entry.status = "failed";
+    // An exception here is our tooling, not the app, so the trial has no score.
     entry.score = undefined;
     entry.failReason = `Revalidation failed: ${detail}`;
     entry.harnessError = entry.failReason;
@@ -4982,6 +5178,9 @@ async function revalidateBenchmarkImpl(
   callbacks: BenchmarkCallbacks
 ): Promise<void> {
   const globalConfig = loadGlobalConfig();
+  // A harness error from the attempt being replaced must not skip this attempt's judge.
+  entry.harnessError = undefined;
+  entry.failedGate = undefined;
 
   // Find scenario config
   const scenarioResult = loadScenario(entry.scenarioPath);
@@ -5063,6 +5262,8 @@ async function revalidateBenchmarkImpl(
   } else {
     banner("DOTNET BUILD", "🔨", "cyan");
     const dotnetResult = await defaultDotnetBuild(workDir, trialDir, globalConfig, callbacks, log);
+    (entry as any)._winuiAnalyzer = dotnetResult.winuiAnalyzer;
+    (entry as any)._app = dotnetResult.app;
     if (!dotnetResult.csproj) {
       entry.builds = false; entry.runs = false; entry.score = 0;
       entry.failReason = "No csproj";
@@ -5094,17 +5295,29 @@ async function revalidateBenchmarkImpl(
     const gate = checks.find((c) => c.kind === "gate" && c.status === "fail");
     if (gate) {
       entry.runs = false; entry.score = 0;
+      entry.failedGate = gate.id;
       entry.failReason = `Gate ${gate.id} failed: ${gate.detail || gate.label}`;
       entry.finishedAt = new Date();
       setStatus("failed");
       saveRevalidationResults(trialDir, entry, scenarioConfig);
       return;
     }
-    const artifactChecks = await runArtifactGates(scenarioConfig, (entry as any)._csproj, workDir, trialDir, log, banner);
+    const artifacts = await runArtifactGates(scenarioConfig, (entry as any)._csproj, workDir, trialDir, log, banner);
+    const artifactChecks = artifacts.checks;
     (entry as any)._qualityChecks = [...checks, ...artifactChecks];
     const artifactGate = artifactChecks.find((c) => c.status === "fail");
+    if (artifacts.harnessError) {
+      entry.runs = false; entry.score = undefined;
+      entry.harnessError = artifacts.harnessError;
+      entry.failReason = artifacts.harnessError;
+      entry.finishedAt = new Date();
+      setStatus("failed");
+      saveRevalidationResults(trialDir, entry, scenarioConfig);
+      return;
+    }
     if (artifactGate) {
       entry.runs = false; entry.score = 0;
+      entry.failedGate = artifactGate.id;
       entry.failReason = `Gate ${artifactGate.id} failed: ${artifactGate.detail || artifactGate.label}`;
       entry.finishedAt = new Date();
       setStatus("failed");
@@ -5162,8 +5375,17 @@ async function revalidateBenchmarkImpl(
       entry.harnessError = DESKTOP_LOCKED_ERROR;
       entry.failReason = DESKTOP_LOCKED_ERROR;
       entry.score = undefined;
+    } else {
+      failLaunchOnAppGate(entry, uiChecks, log);
     }
   }
+
+  const outcomeContext = {
+    scenario: scenarioConfig, workDir, trialDir, globalConfig,
+    get stagingDir() { return launchStagingDir; },
+    stopApp: () => killAppProcesses({ appPid, appStartedAt, appName, baseAppName, expandedLaunchDetect, workDir }),
+  };
+  await runAskedOutcomeChecks("before-judge", outcomeContext, entry, log, banner);
 
   // ─── VALIDATION ─── (per-task skipValidation OR global SKIP_VALIDATION env)
   if (entry.runs && !entry.harnessError && !(entry.skipValidation || process.env.SKIP_VALIDATION)) {
@@ -5278,6 +5500,8 @@ async function revalidateBenchmarkImpl(
       entry.score = undefined;
     }
   }
+
+  await runAskedOutcomeChecks("after-judge", outcomeContext, entry, log, banner);
 
   } finally {
     // Revalidation exceptions must not leave a window, package lock, or short
