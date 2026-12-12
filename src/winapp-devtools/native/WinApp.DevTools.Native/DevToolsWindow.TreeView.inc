@@ -490,7 +490,7 @@ struct PropFilterSink : DevToolsSinkBase
 {
     virtual HRESULT STDMETHODCALLTYPE Invoke(void* /*sender*/, void* /*args*/)
     {
-        if (gen != g_route1Gen) return S_OK;
+        if (gen != g_route1Gen || g_suppressPropFilterTextChanged) return S_OK;
         std::wstring text;
         if (g_propFilterTextBox) {
             HSTRING h = nullptr;

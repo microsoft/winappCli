@@ -357,12 +357,14 @@ static HRESULT FindTestName(void*, HSTRING name, IInspectable** found)
     if(rowExpandHost && std::wstring(chars,length)==L"PExpand") { *found=rowExpandHost; rowExpandHost->AddRef(); }
     return S_OK;
 }
+static PropFilterSink* reentrantPropFilter = nullptr;
 static HRESULT PutTestText(void* element, HSTRING value)
 {
     UINT32 length=0;
     const auto* chars=WindowsGetStringRawBuffer(value,&length);
     static_cast<TestElement*>(element)->text.assign(chars ? chars : L"",length);
     if (element == &testHex && reentrantHexCommit) reentrantHexCommit->Invoke(nullptr,nullptr);
+    if (element == g_propFilterTextBox && reentrantPropFilter) reentrantPropFilter->Invoke(nullptr,nullptr);
     return S_OK;
 }
 static HRESULT PutTestPlaceholder(void* element, HSTRING value)
@@ -2610,6 +2612,52 @@ int main()
         check(TreeRefreshDueAt(10300, 10000, 0) == 10550, "a burst keeps pushing the refresh back");
         check(TreeRefreshDueAt(12900, 10000, 0) == 13000, "but no later than three seconds after its first change");
         check(TreeRefreshDueAt(20300, 20300, 20000) == 22000, "and no sooner than two seconds after the last refresh");
+    }
+    {
+        // Selecting a different element clears the property filter so the next element never appears to have
+        // only the previous filter's matches (#1532). Re-reading the same element keeps the active filter.
+        const auto savedCtx = g_ctx;
+        const auto savedSel = g_selWire;
+        const auto savedDirty = g_dirtyNode;
+        TestElement host, filterBox;
+        filterBox.AddRef();
+        g_propFilterTextBox = &filterBox;
+        g_ctx.propsHostChildren = &host;
+        g_ctx.rowsFn = [](InstanceHandle wire, std::wstring& type, std::wstring& name, std::vector<DevToolsCardRow>& rows,
+                          std::wstring&, std::wstring&) {
+            type = wire == 801 ? L"Microsoft.UI.Xaml.Controls.ToggleSwitch" : L"Microsoft.UI.Xaml.Controls.Border";
+            name = wire == 801 ? L"Toggle" : L"SamplesStat";
+            DevToolsCardRow width; width.name = L"Width"; width.value = L"Auto"; width.source = L"Default";
+            DevToolsCardRow margin; margin.name = L"Margin"; margin.value = L"8"; margin.source = L"Local";
+            rows = { width, margin };
+        };
+
+        ShowPropsForNode(801, L"ToggleSwitch", L"", false);
+        filterBox.text = L"Width";
+        ApplyPropFilter(L"Width");
+        check(g_propFilterQuery == L"width" && g_propFilterRaw == L"Width" && g_paneItems.size() == 2,
+            "filtering narrows the selected element's property list");
+
+        ShowPropsForNode(801, L"ToggleSwitch", L"", /*force*/ true);
+        check(g_propFilterQuery == L"width" && g_propFilterRaw == L"Width" && filterBox.text == L"Width",
+            "re-reading the same element keeps the active property filter");
+
+        // Synchronous TextChanged during the programmatic clear must be suppressed so it does not re-filter
+        // the previous element's rows before the new element is loaded.
+        auto* filterSink = NewPaneSink<PropFilterSink>(); filterSink->Init();
+        reentrantPropFilter = filterSink;
+        ShowPropsForNode(802, L"Border", L"", false);
+        reentrantPropFilter = nullptr;
+        ApplyPropFilter(g_propFilterQuery);
+        check(g_propFilterQuery.empty() && g_propFilterRaw.empty() && filterBox.text.empty() &&
+              g_paneItems.size() == 3,
+            "selecting a different element clears the property filter and box and shows all matching rows");
+
+        ReleasePaneSinks();
+        ReleasePropFilterState();
+        TestClearChildren(&host);
+        g_propRows.clear(); g_propRowLabels.clear(); g_paneItems.clear(); g_paneEditMap = {};
+        g_ctx = savedCtx; g_selWire = savedSel; g_dirtyNode = savedDirty;
     }
     std::printf("Native window: checks=%u passed=%u failed=%u skipped=0\n",checks,checks-failed,failed);
     return failed ? 1 : 0;

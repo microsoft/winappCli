@@ -400,8 +400,12 @@ static void ShowPropsForNode(InstanceHandle wire, const std::wstring& label, con
                 if (!g_ctx.wireLiveFn(g_appChanged[i].wire)) g_appChanged.erase(g_appChanged.begin() + i);
         }
     }
-    // The message footer outlives the fragment, so a message about the previous element ends with its selection.
-    if (wire != g_selWire) SetStatusText(L"");
+    // The message footer and property filter belong to the element being inspected; selecting a different
+    // element resets both, while re-reading the same element keeps the active filter.
+    if (wire != g_selWire) {
+        SetStatusText(L"");
+        ClearPropFilter();
+    }
     g_selWire = wire; g_selLabel = label; g_selBreadcrumb = breadcrumb;
 
     std::wstring type, name; std::vector<DevToolsCardRow> rows;
