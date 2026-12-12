@@ -1,0 +1,6 @@
+# The AI reviewer runs with a Copilot token and posts as github-actions[bot], so changes to it need its owners' review.
+# The org ruleset on main requires code-owner review, and an owner can't approve their own PR: keep two owners per line.
+# TODO before merge: add the second maintainer to each line.
+/.github/CODEOWNERS               @nmetulev
+/.github/workflows/ai-review*.yml @nmetulev
+/.github/ai-review/               @nmetulev

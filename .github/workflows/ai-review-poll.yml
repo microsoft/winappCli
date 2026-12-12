@@ -1,0 +1,36 @@
+# WinApp Reviewer poller. Every ~10 minutes (and on demand): find PRs labeled auto-pr-review whose head has a finished
+# CI build and dispatch ai-review.yml for them, or a cheap status run when only the status line or label must change.
+# Reads PRs and runs; writes nothing except dispatching and cancelling its own review runs.
+name: AI review poll
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run: { description: 'only log what would be dispatched', type: boolean, default: false }
+
+permissions: {}
+
+concurrency:
+  group: ai-review-poll
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write         # dispatch and cancel ai-review.yml runs
+      contents: read         # the ai-review-state branch
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with: { persist-credentials: false, sparse-checkout: .github/ai-review }
+      - name: Poll
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: '& .github/ai-review/poll.ps1 -DryRun:($env:DRY_RUN -eq ''true'')'
