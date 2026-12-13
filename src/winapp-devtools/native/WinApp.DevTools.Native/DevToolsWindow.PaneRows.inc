@@ -681,7 +681,7 @@ static DevToolsCardRow* FindPropertyRow(std::vector<DevToolsCardRow>& rows, cons
 
 static void FillCombo(IInspectable* combo, const std::vector<std::wstring>& options)
 {
-    if (!combo || options.empty()) return;
+    if (!combo) return;
     void* ic = nullptr;
     if (FAILED(combo->QueryInterface(DevToolsIid<DevToolsXC::IItemsControl>(), &ic)) || !ic) return;
     IInspectable* raw = nullptr;

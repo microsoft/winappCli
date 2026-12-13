@@ -1053,7 +1053,7 @@ static void PopulateKindEditor(void* fe, const DevToolsCardRow& r, const std::ws
             }
         } else if (ek == L"enum") {
             if (IInspectable* c = FindInRow(fe, L"PCombo")) {
-                const std::vector<std::wstring> members = EnumMembersFor(r.type);
+                const std::vector<std::wstring> members = EnumMembersForRow(r);
                 FillCombo(c, members);
                 void* sel = nullptr;
                 if (SUCCEEDED(c->QueryInterface(DevToolsIid<DevToolsXCP::ISelector>(), &sel)) && sel) {

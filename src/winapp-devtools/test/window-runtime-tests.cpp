@@ -351,6 +351,7 @@ static HRESULT FindTestName(void*, HSTRING name, IInspectable** found)
         if (key == L"PSwatch") *found = &testSwatch;
         if (key == L"PHex") *found = &testHex;
         if (key == L"PPreset") *found = &testPreset;
+        if (key == L"PCombo") *found = &testPreset;
         if (*found && *found != &testValue && *found != &testHeader) (*found)->AddRef();
     }
     if(exposeTitleBar && std::wstring(chars,length)==L"InspectorTitleBar") { *found=&testTitleBar; testTitleBar.AddRef(); }
@@ -2462,6 +2463,45 @@ int main()
                   g_fieldBoxes.size()==4, "rebuilding one expansion's boxes drops only that expansion's old boxes");
             ReleaseFieldBoxes(L"");
             g_ctx.readInputFn=savedRead; g_propRows={text};
+        }
+
+        // Non-curated enum rows (FlowDirection, TextAlignment, TextDecorations, etc.) carry their runtime
+        // members in DevToolsCardRow::enumValues; both the dropdown and CommitKind must use them (#1495).
+        {
+            DevToolsCardRow flow;
+            flow.name = L"FlowDirection";
+            flow.type = L"FlowDirection";
+            flow.editKind = L"enum";
+            flow.value = L"LeftToRight";
+            flow.enumValues = { L"LeftToRight", L"RightToLeft" };
+            const auto members = EnumMembersForRow(flow);
+            check(members == flow.enumValues,
+                "EnumMembersForRow uses row.enumValues for enums outside the curated fallback list");
+
+            DevToolsCardRow fallback;
+            fallback.name = L"Visibility";
+            fallback.type = L"Visibility";
+            fallback.editKind = L"enum";
+            check(EnumMembersForRow(fallback) == std::vector<std::wstring>{ L"Visible", L"Collapsed" },
+                "EnumMembersForRow falls back to curated members when row.enumValues is empty");
+
+            const bool savedExpose = exposeExpansion;
+            exposeExpansion = true;
+            g_selWire = g_dirtyNode = 500;
+            liveSource = L"Local";
+            live[500] = L"LeftToRight";
+            g_propRows = { flow };
+            testPreset.selectedIndex = 1;
+            KindCtx c;
+            c.row = std::make_shared<const DevToolsCardRow>(flow);
+            c.path = flow.name;
+            c.wire = 500;
+            c.expFe = &testExpansion;
+            CommitKind(c);
+            check(live[500] == L"RightToLeft",
+                "CommitKind reads the selected member of a non-curated enum from row.enumValues");
+            exposeExpansion = savedExpose;
+            g_propRows = { text };
         }
         g_editRecords.clear(); g_appChanged.clear(); g_ctx.clearFn=nullptr; g_statusTb=nullptr; g_valuesFn=nullptr;
     }    std::printf("Native window: checks=%u passed=%u failed=%u skipped=0\n",checks,checks-failed,failed);

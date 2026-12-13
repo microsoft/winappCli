@@ -35,6 +35,11 @@ static const wchar_t* GroupTitle(int g)
 
 static std::vector<std::wstring> EnumMembersFor(const std::wstring& type) { return DevToolsEnumMembersFor(type); }
 
+static std::vector<std::wstring> EnumMembersForRow(const DevToolsCardRow& r)
+{
+    return !r.enumValues.empty() ? r.enumValues : EnumMembersFor(r.type);
+}
+
 static int PropGroupIndexForView(const DevToolsCardRow& r)
 {
     if (!ShowingSetView()) return PropGroupIndex(r.name);
