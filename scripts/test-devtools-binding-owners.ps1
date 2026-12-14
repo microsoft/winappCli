@@ -810,7 +810,10 @@ try {
         Check ((Wait-Focused 'DevToolsToolbarPick') -eq 'DevToolsToolbarPick') 'the first shortcut after focus moves on from an Esc return reaches the toolbar'
         $null = Invoke-Cli @('ui', 'send-keys', 'esc', '-a', $app, '--via', 'send-input')
         Check ((Wait-Focused 'ShortcutOther') -eq 'ShortcutOther') 'Esc returns focus to the element the shortcut left'
-        $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbarExpand', '-a', $app)
+        # Open the bar from the keyboard: hovering the pill depends on where the pointer rests, and the bar can close
+        # again as it opens under the pointer. Focus inside the toolbar keeps the bar open.
+        $null = Invoke-Cli @('ui', 'send-keys', 'ctrl+shift+f12', '-a', $app, '--via', 'send-input')
+        $null = Wait-Focused 'DevToolsToolbarPick'
         $null = Invoke-Cli @('ui', 'focus', 'DevToolsToolbarMore', '-a', $app)
         $null = Invoke-Cli @('ui', 'send-keys', 'space', '-a', $app, '--via', 'send-input')
         $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsMenuHideToolbar', '-a', $app, '-t', '3000')
