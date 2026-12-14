@@ -80,6 +80,16 @@ static int EnumIndexOf(const std::vector<std::wstring>& members, const std::wstr
     return DevToolsEnumIndexOf(members, value);
 }
 
+static int EnumIndexForRow(const DevToolsCardRow& r, const std::vector<std::wstring>& members, const std::wstring& value)
+{
+    if (!r.enumValues.empty()) {
+        for (size_t i = 0; i < members.size(); ++i)
+            if (_wcsicmp(members[i].c_str(), value.c_str()) == 0) return (int)i;
+        return -1;
+    }
+    return EnumIndexOf(members, value);
+}
+
 static std::vector<std::wstring> SplitFields(const std::wstring& v, size_t count)
 {
     std::vector<std::wstring> parts; std::wstring cur;

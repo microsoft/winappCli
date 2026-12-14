@@ -2482,8 +2482,21 @@ int main()
             fallback.name = L"Visibility";
             fallback.type = L"Visibility";
             fallback.editKind = L"enum";
-            check(EnumMembersForRow(fallback) == std::vector<std::wstring>{ L"Visible", L"Collapsed" },
+            const auto fallbackMembers = EnumMembersForRow(fallback);
+            check(fallbackMembers == std::vector<std::wstring>{ L"Visible", L"Collapsed" },
                 "EnumMembersForRow falls back to curated members when row.enumValues is empty");
+
+            DevToolsCardRow flags;
+            flags.name = L"FlagsProp";
+            flags.type = L"FlagsProp";
+            flags.editKind = L"enum";
+            flags.enumValues = { L"None", L"A", L"B", L"C" };
+            check(EnumIndexForRow(flags, flags.enumValues, L"3") == -1,
+                "EnumIndexForRow leaves unnamed numeric flags combinations unselected for discovered enums");
+            check(EnumIndexForRow(flags, flags.enumValues, L"B") == 2,
+                "EnumIndexForRow matches discovered enum members by name");
+            check(EnumIndexForRow(fallback, fallbackMembers, L"1") == 1,
+                "EnumIndexForRow keeps numeric index lookup for the curated fallback list");
 
             const bool savedExpose = exposeExpansion;
             exposeExpansion = true;

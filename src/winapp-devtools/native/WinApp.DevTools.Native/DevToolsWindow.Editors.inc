@@ -1057,9 +1057,9 @@ static void PopulateKindEditor(void* fe, const DevToolsCardRow& r, const std::ws
                 FillCombo(c, members);
                 void* sel = nullptr;
                 if (SUCCEEDED(c->QueryInterface(DevToolsIid<DevToolsXCP::ISelector>(), &sel)) && sel) {
-                    DevToolsAbi<DevToolsXCP::ISelector>(sel)->put_SelectedIndex(EnumIndexOf(members, r.value));
+                    DevToolsAbi<DevToolsXCP::ISelector>(sel)->put_SelectedIndex(EnumIndexForRow(r, members, r.value));
                     if (edit >= 0) {
-                        const int cur = EnumIndexOf(members, seed);
+                        const int cur = EnumIndexForRow(r, members, seed);
                         const std::wstring orig = cur >= 0 ? members[(size_t)cur] : seed;
                         EnumSelectSink* es = NewPaneSink<EnumSelectSink>();
                         es->Init(g_selWire, path, r.type, orig, members, sel);
