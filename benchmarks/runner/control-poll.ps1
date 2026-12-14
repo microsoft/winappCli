@@ -298,6 +298,12 @@ switch ($cmd.action) {
         $a = $cmd.args
         # A release run tests the tag's published CLI and plugins with that harness; run.ps1 fetches them itself.
         if (-not (Sync-Ref $cmd.id $a)) { break }
+        # Sync-Ref skips the fetch when the box is already at the commit, so a tag published since is fetched here.
+        $tag = ($a.PSObject.Properties['release'] -and $a.release) ? "$($a.release)" : (($a.PSObject.Properties['product'] -and $a.product) ? "$($a.product)" : $null)
+        if ($tag -match '^v\d+\.\d+\.\d+$' -and -not (& git -C $repo rev-parse --verify --quiet "refs/tags/$tag^{commit}" 2>$null)) {
+            & git -C $repo fetch --quiet origin "refs/tags/${tag}:refs/tags/$tag" 2>&1 | Out-Null
+            if ($LASTEXITCODE) { Send-Ack $cmd.id $false "Couldn't fetch tag $tag from origin on this box. Is it published?"; break }
+        }
         $runArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo 'benchmarks\run.ps1'))
         if ($a.PSObject.Properties['release'] -and $a.release) { $runArgs += @('-Release', $a.release) } else { $runArgs += @('-Dev', '-Label', $a.label) }
         $runArgs += @('-Shard', $a.shard)

@@ -102,6 +102,7 @@ function Read-GenericCredential { }"
     It 'passes a pinned product tag and -NoNoise to a dev run, and refuses a tag that is not vX.Y.Z' {
         Invoke-Remote @('start', '-Dev', '-Label', 'pilot', '-Product', 'v0.8', '-Ref', $FakeHead) | Should -Match "isn't a release tag"
         Remove-Item (Join-Path $TestDrive 'started.txt') -ErrorAction SilentlyContinue
+        & git -C $FakeRepo tag v0.8.0 $FakeHead
         Invoke-Remote @('start', '-Dev', '-Label', 'pilot', '-Scenario', 'calc', '-Product', 'v0.8.0', '-NoNoise', '-Ref', $FakeHead) | Out-Null
         Invoke-Poll | Out-Null
         $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
@@ -508,5 +509,17 @@ Describe 'Remote jobs from a bundle in the private control folder' {
         $ack.ok | Should -BeTrue -Because $ack.message
         (& git -C $FakeRepo rev-parse HEAD).Trim() | Should -Be $PushedSha
         Wait-Job
+    }
+
+    It 'fetches a release tag published after the box reached the harness commit, and refuses one origin lacks' {
+        & git -C $Pushed tag v9.9.0 $PushedSha
+        Remove-Item (Join-Path $BoxHome 'active-run.json') -ErrorAction SilentlyContinue
+        $send = { param($A) [ordered]@{ id = [guid]::NewGuid().ToString('n'); action = 'start'; args = $A; at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json | Set-Content (Join-Path $Control 'boxes\box-1\command.json'); Invoke-Poll | Out-Null; Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json }
+        $ack = & $send ([ordered]@{ label = 'pin'; shard = '1/1'; product = 'v9.9.0'; ref = $PushedSha })
+        $ack.ok | Should -BeTrue -Because $ack.message
+        (& git -C $FakeRepo rev-parse 'refs/tags/v9.9.0^{commit}').Trim() | Should -Be $PushedSha
+        $ack = & $send ([ordered]@{ label = 'pin'; shard = '1/1'; product = 'v9.9.1'; ref = $PushedSha })
+        $ack.ok | Should -BeFalse
+        $ack.message | Should -Be "Couldn't fetch tag v9.9.1 from origin on this box. Is it published?"
     }
 }

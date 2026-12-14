@@ -620,7 +620,12 @@ function Invoke-ProfileComparison {
 
 # Skill scenarios and the installer check run in Windows Sandbox through its CLI, wsb (Windows 11 24H2+).
 function Get-SandboxFeatureState {
-    try { return [string](Get-WindowsOptionalFeature -Online -FeatureName 'Containers-DisposableClientVM' -ErrorAction Stop).State } catch { return 'Unknown' }
+    try { return [string](Get-WindowsOptionalFeature -Online -FeatureName 'Containers-DisposableClientVM' -ErrorAction Stop).State } catch { }
+    # Get-WindowsOptionalFeature needs elevation; run.ps1's -Check runs unelevated, so read the state from CIM instead.
+    try {
+        $f = Get-CimInstance Win32_OptionalFeature -Filter "Name='Containers-DisposableClientVM'" -ErrorAction Stop
+        return $f ? (@{ 1 = 'Enabled'; 2 = 'Disabled'; 3 = 'Absent' }[[int]$f.InstallState] ?? 'Unknown') : 'Absent'
+    } catch { return 'Unknown' }
 }
 
 function Test-WsbAvailable {

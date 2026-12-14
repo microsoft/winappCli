@@ -307,6 +307,16 @@ Describe 'setup-runner.ps1 steps' {
         $script:Steps[-1].What | Should -Match 'not supported'
     }
 
+    It 'reads the Windows Sandbox state without elevation, as run.ps1''s -Check does' {
+        Mock Get-WindowsOptionalFeature { throw 'The requested operation requires elevation.' }
+        Mock Get-CimInstance { [pscustomobject]@{ InstallState = 1 } }
+        Get-SandboxFeatureState | Should -Be 'Enabled'
+        Mock Get-CimInstance { }
+        Get-SandboxFeatureState | Should -Be 'Absent'
+        Mock Get-CimInstance { throw 'no CIM' }
+        Get-SandboxFeatureState | Should -Be 'Unknown'
+    }
+
     It 'reads the plugged-in value from powercfg output' {
         $standby = @(
             'Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)'

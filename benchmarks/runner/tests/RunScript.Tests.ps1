@@ -10,7 +10,7 @@ BeforeAll {
 
     function Invoke-Run([string]$BenchHome, [hashtable]$Env = @{}, [string[]]$Extra = @()) {
         $saved = @{}
-        foreach ($k in 'FAKE_RUNNER_SCRIPT', 'FAKE_RUNNER_CRASH_ROW', 'FAKE_RUNNER_CRASH_ALWAYS', 'FAKE_RUNNER_THROW_ROW') { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Env[$k]) }
+        foreach ($k in 'FAKE_RUNNER_SCRIPT', 'FAKE_RUNNER_CRASH_ROW', 'FAKE_RUNNER_CRASH_ALWAYS', 'FAKE_RUNNER_THROW_ROW', 'FAKE_RUNNER_STOP_ROW') { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $Env[$k]) }
         try {
             $args = @('-NoProfile', '-File', $Run) + $Extra + @('-BenchHome', $BenchHome)
             $out = & $Pwsh @args 2>&1 | Out-String
@@ -101,6 +101,13 @@ Describe 'run.ps1 (dev run, fake runner)' {
         ($t | Where-Object planRow -eq 1).outcome | Should -Be 'harness-error'
         ($t | Where-Object planRow -eq 1).attempt | Should -Be 3
         ($t | Where-Object planRow -eq 2).outcome | Should -Be 'valid'
+    }
+    It 'stops on request before retrying a trial, not after one more attempt' {
+        $h = Join-Path $TestDrive 'stopretry'
+        $r = Invoke-Run $h @{ FAKE_RUNNER_SCRIPT = '{"2":["harness:Desktop locked: UI could not be driven"]}'; FAKE_RUNNER_STOP_ROW = '2' } $DevArgs
+        $r.ExitCode | Should -Be 5 -Because $r.Output
+        @(Get-ChildItem (Join-Path $h 'runs\dev-t\shard-1\attempts') -Directory | Where-Object Name -like 'row-2-*').Count | Should -Be 1
+        Test-Path (Join-Path $h 'runs\dev-t\shard-1\stopped.json') | Should -BeTrue
     }
     It 'stops after three harness errors in a row and resumes from there' {        $h = Join-Path $TestDrive 'c'
         $bad = '["harness:something unknown"]'

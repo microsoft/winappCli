@@ -136,4 +136,13 @@ Describe 'collect.ps1' {
         $LASTEXITCODE | Should -Not -Be 0
         $out | Should -Match 'Shard\(s\) 2 of 2 are missing'
     }
+
+    It 'refuses to collect into the folder that holds the zips, and keeps the zips' {
+        $out2 = Join-Path $TestDrive 'collected'; $from = Join-Path $out2 'dev-c'; New-Item -ItemType Directory -Force $from | Out-Null
+        Copy-Item (Join-Path $Home2 'out\dev-c-shard-*-of-2.zip') $from
+        $out = & $Pwsh -NoProfile -File (Join-Path $Bench 'collect.ps1') -Dev -Label c -From $from -Out $out2 -BenchHome $Home2 2>&1 | Out-String
+        $LASTEXITCODE | Should -Not -Be 0
+        ($out -replace '\s*\|\s*', ' ' -replace '\s+', ' ') | Should -Match 'inside the output folder'
+        @(Get-ChildItem $from -Filter *.zip).Count | Should -Be 2
+    }
 }

@@ -50,6 +50,9 @@ if ($missingShards) { throw "Shard(s) $($missingShards -join ', ') of $of are mi
 if (@($parsed.Shard | Group-Object | Where-Object Count -gt 1)) { throw 'The same shard appears twice.' }
 
 $dest = Join-Path $Out $runId
+# The output folder is deleted and rebuilt, so it must never hold the zips being collected.
+$fromFull = [IO.Path]::GetFullPath($From).TrimEnd('\') + '\'; $destFull = [IO.Path]::GetFullPath($dest).TrimEnd('\') + '\'
+if ($fromFull.StartsWith($destFull, [StringComparison]::OrdinalIgnoreCase)) { throw "The shard zips are in $From, inside the output folder $dest, which collect.ps1 deletes and rebuilds. Move the zips elsewhere or pass a different -Out." }
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 $work = Join-Path $dest '.shards'
 New-Item -ItemType Directory -Force (Join-Path $dest 'trials'), $work | Out-Null

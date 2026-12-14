@@ -403,6 +403,8 @@ function Wait-ForDesktop {
     param($Row)
     $pausedAt = $null
     while ($true) {
+        # Checked before every attempt (retries included) and while paused, so a stop request never starts another trial.
+        if (Test-Path (Join-Path $runDir 'stop-request.json')) { Remove-Item (Join-Path $runDir 'stop-request.json'); Stop-Run 'Stopped on request. Start the same run.ps1 command again to continue.' 5 }
         if ($SkipPreflight) { return }
         $d = Test-DesktopRenders
         $remoteInRelease = $mode -eq 'release' -and $d.Session -eq 'remote'
