@@ -696,8 +696,8 @@ internal partial class CertificateService(
             // Return the full subject DN (e.g., "CN=Publisher, L=City, S=State, C=Country")
             return subject;
         }
-        // The published CLI strips .NET's exception text (UseSystemResourceKeys), and `package` prints the
-        // innermost exception, so these plain messages are thrown without the original as inner exception.
+        // `package` prints the innermost exception, so these plain messages are thrown without the original
+        // as inner exception.
         catch (CryptographicException ex) when (ex.HResult == ErrorInvalidPassword)
         {
             throw new InvalidOperationException($"The password for {certificatePath.Name} is wrong. Pass the right one with --cert-password.");

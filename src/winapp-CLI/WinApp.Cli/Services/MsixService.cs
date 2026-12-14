@@ -718,9 +718,9 @@ internal partial class MsixService(
     }
 
     /// <summary>
-    /// Moves the finished package over the output path. The published CLI strips .NET's exception text
-    /// (UseSystemResourceKeys) and `package` prints the innermost exception, so a locked or protected output
-    /// file gets a plain message, thrown without the original as inner exception.
+    /// Moves the finished package over the output path. A locked or protected output file gets a plain message
+    /// that says what to do. `package` prints the innermost exception, so it's thrown without the original as
+    /// inner exception.
     /// </summary>
     internal static void MoveToOutput(FileInfo stagedPackage, FileInfo outputPath)
     {
