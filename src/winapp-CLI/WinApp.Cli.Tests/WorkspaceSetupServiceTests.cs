@@ -685,7 +685,7 @@ public class WorkspaceSetupServiceMergedPathTests : BaseCommandTests
         var exitCode = await workspaceSetupService.SetupWorkspaceAsync(options, TestContext.CancellationToken);
 
         Assert.AreEqual(0, exitCode);
-        var combinedOutput = TestAnsiConsole.Output + ConsoleStdOut.ToString() + ConsoleStdErr.ToString();
+        var combinedOutput = $"{TestAnsiConsole.Output}{ConsoleStdOut}{ConsoleStdErr}";
         Assert.Contains("NuGet packages added to TestApp.csproj", combinedOutput);
         Assert.DoesNotContain("[underline]", combinedOutput);
     }
