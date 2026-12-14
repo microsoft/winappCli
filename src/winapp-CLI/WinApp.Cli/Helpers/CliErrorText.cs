@@ -30,4 +30,8 @@ internal static class CliErrorText
             _ => message,
         };
     }
+
+    /// <summary>True for a sharing or lock violation: another process has the file open.</summary>
+    internal static bool IsFileInUse(Exception error) =>
+        error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021);
 }
