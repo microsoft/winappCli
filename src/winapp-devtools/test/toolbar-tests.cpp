@@ -905,13 +905,22 @@ static void TestToolbarContract()
     Check(tap.find("DevToolsOverlay_SetHostBackdropReader(&HostHasSystemBackdrop);") != std::string::npos,
                  "the overlay reads the window's backdrop through the tap's census root");
     const auto captionRestoreBody = bodyOf("static void RestoreCaptionTheme()");
+    const auto captionSwitchBody = bodyOf("static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int theme)");
     Check(switchBody.find("SwitchCaptionTheme(panel, target);") != std::string::npos &&
           restoreBody.find("RestoreCaptionTheme();") != std::string::npos &&
-          captionRestoreBody.find("if (current != g_themeCaptionApplied) return;") != std::string::npos &&
+          captionRestoreBody.find("if (caption.PreferredTheme() != g_themeCaptionApplied) {") != std::string::npos &&
           captionRestoreBody.find("caption.PreferredTheme(SystemCaptionTheme());") != std::string::npos &&
           captionRestoreBody.find("caption.PreferredTheme(g_themeCaptionOriginal);") != std::string::npos,
                  "the theme switch sets the window's caption buttons to the switched theme, and the switch back puts back "
                  "the app's own caption theme unless the app changed it");
+    Check(captionSwitchBody.find("g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Light ||") != std::string::npos &&
+          captionSwitchBody.find("g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Dark) {") != std::string::npos,
+                 "a Light or Dark caption theme the app chose itself is left as is");
+    Check(captionSwitchBody.find("g_themeCaptionFollow = element.ActualThemeChanged(winrt::auto_revoke,") != std::string::npos &&
+          captionSwitchBody.find("g_themeCaption.PreferredTheme() != g_themeCaptionApplied) return;") != std::string::npos &&
+          captionRestoreBody.find("g_themeCaptionFollow = {};") != std::string::npos,
+                 "while switched, the caption buttons follow a page theme the app sets itself, until the app sets a caption "
+                 "theme of its own, and stop following on the switch back");
 }
 
 int RunToolbarTests()

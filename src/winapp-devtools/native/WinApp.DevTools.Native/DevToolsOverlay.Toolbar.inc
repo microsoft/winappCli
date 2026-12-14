@@ -175,15 +175,25 @@ static void RestoreAppRootBackground()
 }
 
 // The system draws the caption buttons (Minimize, Maximize, Close) in the theme the window's title bar asks for, which
-// follows the system theme unless the app set one, so the switch sets it too. The app's own value is put back on the
-// switch back. Windows App SDK versions before 1.7 have no PreferredTheme; their caption buttons keep the system theme.
+// follows the system theme unless the app set one, so the switch sets it too and follows the page while switched. A
+// Light or Dark the app chose itself, often to suit its own title bar background, stays. The app's own value is put back
+// on the switch back. Windows App SDK versions before 1.7 have no PreferredTheme; their caption buttons keep the system
+// theme.
 static DevToolsW::AppWindowTitleBar g_themeCaption{ nullptr };
 static DevToolsW::TitleBarTheme g_themeCaptionOriginal = DevToolsW::TitleBarTheme::UseDefaultAppMode;
 static DevToolsW::TitleBarTheme g_themeCaptionApplied = DevToolsW::TitleBarTheme::UseDefaultAppMode;
+static DevToolsX::FrameworkElement::ActualThemeChanged_revoker g_themeCaptionFollow;
+
+static DevToolsW::TitleBarTheme CaptionThemeFor(int theme)
+{
+    return theme == static_cast<int>(DevToolsX::ElementTheme::Dark)
+        ? DevToolsW::TitleBarTheme::Dark : DevToolsW::TitleBarTheme::Light;
+}
 
 static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int theme)
 {
     g_themeCaption = nullptr;
+    g_themeCaptionFollow = {};
     try {
         const auto root = element.XamlRoot();
         const auto id = root ? root.ContentIslandEnvironment().AppWindowId() : winrt::Microsoft::UI::WindowId{};
@@ -194,10 +204,26 @@ static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int t
         }
         const auto caption = window.TitleBar();
         g_themeCaptionOriginal = caption.PreferredTheme();
-        g_themeCaptionApplied = theme == static_cast<int>(DevToolsX::ElementTheme::Dark)
-            ? DevToolsW::TitleBarTheme::Dark : DevToolsW::TitleBarTheme::Light;
+        if (g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Light ||
+            g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Dark) {
+            DevToolsOverlayLog(L"overlay.theme caption left as is: the app chose its theme (%d)", (int)g_themeCaptionOriginal);
+            return;
+        }
+        g_themeCaptionApplied = CaptionThemeFor(theme);
         caption.PreferredTheme(g_themeCaptionApplied);
         g_themeCaption = caption;
+        // If the app changes the page's theme itself while switched, the buttons follow it, until the app sets a
+        // caption theme of its own.
+        g_themeCaptionFollow = element.ActualThemeChanged(winrt::auto_revoke,
+            [](DevToolsX::FrameworkElement const& sender, winrt::Windows::Foundation::IInspectable const&) {
+            try {
+                if (!g_themeCaption || g_themeCaption.PreferredTheme() != g_themeCaptionApplied) return;
+                g_themeCaptionApplied = CaptionThemeFor(static_cast<int>(sender.ActualTheme()));
+                g_themeCaption.PreferredTheme(g_themeCaptionApplied);
+            } catch (const winrt::hresult_error& e) {
+                DevToolsOverlayLog(L"overlay.theme caption follow failed hr=0x%08X", e.code().value);
+            }
+        });
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"overlay.theme caption left as is hr=0x%08X", e.code().value);
     }
@@ -214,18 +240,18 @@ static DevToolsW::TitleBarTheme SystemCaptionTheme()
 
 static void RestoreCaptionTheme()
 {
+    g_themeCaptionFollow = {};
     const auto caption = std::exchange(g_themeCaption, nullptr);
     if (!caption) return;
     try {
         // A caption theme the app set after the switch is the app's own and stays.
-        const auto current = caption.PreferredTheme();
-        DevToolsOverlayLog(L"overlay.theme caption restore current=%d applied=%d original=%d", (int)current,
-            (int)g_themeCaptionApplied, (int)g_themeCaptionOriginal);
-        if (current != g_themeCaptionApplied) return;
+        if (caption.PreferredTheme() != g_themeCaptionApplied) {
+            DevToolsOverlayLog(L"overlay.theme caption changed by the app; left as is");
+            return;
+        }
         // Going back to a theme that follows the system does not repaint the buttons, so they would keep the switched
         // colors. Asking for the system's theme first repaints them in the colors the system theme gives.
-        if (g_themeCaptionOriginal != DevToolsW::TitleBarTheme::Light && g_themeCaptionOriginal != DevToolsW::TitleBarTheme::Dark)
-            caption.PreferredTheme(SystemCaptionTheme());
+        caption.PreferredTheme(SystemCaptionTheme());
         caption.PreferredTheme(g_themeCaptionOriginal);
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"overlay.theme caption restore failed hr=0x%08X", e.code().value);
