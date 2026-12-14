@@ -161,6 +161,16 @@ internal sealed class ConfigService : IConfigService
                 {
                     return entryError;
                 }
+                if (t is "---" or "..." || t.StartsWith("--- ", StringComparison.Ordinal) || t.StartsWith("... ", StringComparison.Ordinal))
+                {
+                    // YAML document start/end markers, which Parse skips.
+                    inPackages = false;
+                    continue;
+                }
+                if (inPackages && t.StartsWith('-'))
+                {
+                    return $"line {lineNumber}: package entries must be indented under 'packages:'";
+                }
                 if (!IsKeyLine(t))
                 {
                     return $"line {lineNumber}: expected a 'key:' line";
@@ -169,7 +179,7 @@ internal sealed class ConfigService : IConfigService
                 if (inPackages)
                 {
                     var inlineValue = SanitizeScalar(t["packages:".Length..]);
-                    if (inlineValue.Length > 0 && inlineValue != "[]")
+                    if (inlineValue.Replace(" ", string.Empty) is not ("" or "[]" or "null" or "~"))
                     {
                         return $"line {lineNumber}: 'packages:' must be followed by a list of entries on the next lines";
                     }
@@ -191,8 +201,9 @@ internal sealed class ConfigService : IConfigService
                     return entryError;
                 }
                 entryLine = lineNumber;
-                item = item[1..].TrimStart();
-                if (item.Length == 0)
+                // Exactly one space after the dash, as Parse reads `- name:`; `-  name:` would be skipped by Parse.
+                item = item.Length == 1 ? string.Empty : item[2..];
+                if (item.Length == 0 || item.StartsWith('#'))
                 {
                     continue;
                 }

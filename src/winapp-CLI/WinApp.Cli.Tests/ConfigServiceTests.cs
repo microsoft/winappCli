@@ -205,6 +205,11 @@ public class ConfigServiceTests
     [DataRow("packages:\n  - name: Microsoft.WindowsAppSDK   # bumped\n    version: '2.1.3'\n  - version: 1\n    name: Foo\n")]
     [DataRow("workspace:\n  name: ProjectFoo\n  anything: [goes, here]\npackages:\n  -\n    name: Foo\n    version: 1\n")]
     [DataRow("packages:\n  name: Foo\n  version: 1\n")]
+    [DataRow("---\npackages:\n  - name: Foo\n    version: 1\n...\n")]
+    [DataRow("packages: [ ]\n")]
+    [DataRow("packages: null\n")]
+    [DataRow("packages: ~\n")]
+    [DataRow("packages:\n  - # first\n    name: Foo\n    version: 1\n")]
     public void FindFormatError_ReadableFile_ReturnsNull(string yaml)
     {
         Assert.IsNull(ConfigService.FindFormatError(yaml));
@@ -217,6 +222,8 @@ public class ConfigServiceTests
     [DataRow("packages:\n  - {name: Foo, version: 1}\n", "line 2: expected 'name:' or 'version:'")]
     [DataRow("packages:\n  - name: Foo\n  - name: Bar\n    version: 1\n", "line 2: the package entry needs both 'name' and 'version'")]
     [DataRow("packages:\n  - name: Foo\n    version:\n", "line 2: the package entry needs both 'name' and 'version'")]
+    [DataRow("packages:\n- name: Foo\n  version: 1\n", "line 2: package entries must be indented under 'packages:'")]
+    [DataRow("packages:\n  -  name: Foo\n     version: 1\n", "line 2: expected 'name:' or 'version:'")]
     public void FindFormatError_UnreadableFile_NamesTheLine(string yaml, string expected)
     {
         Assert.AreEqual(expected, ConfigService.FindFormatError(yaml));

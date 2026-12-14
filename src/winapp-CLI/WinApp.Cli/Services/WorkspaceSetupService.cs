@@ -104,7 +104,7 @@ internal class WorkspaceSetupService(
             var formatError = ConfigService.FindFormatError(File.ReadAllText(configService.ConfigPath.FullName));
             if (formatError != null)
             {
-                logger.LogError("{UISymbol} Can't read {ConfigPath}, {FormatError}. Fix the file and retry, or run 'winapp init' to recreate it.", UiSymbols.Error, configService.ConfigPath.FullName, formatError);
+                logger.LogError("{UISymbol} Can't read {ConfigPath}, {FormatError}. Indent each package under 'packages:' as a '- name:' line with a 'version:' line below it, using spaces, then retry.", UiSymbols.Error, configService.ConfigPath.FullName, formatError);
                 return 1;
             }
 
