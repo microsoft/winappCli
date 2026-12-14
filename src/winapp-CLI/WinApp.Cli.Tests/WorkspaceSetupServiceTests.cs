@@ -665,6 +665,32 @@ public class WorkspaceSetupServiceMergedPathTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task SetupWorkspace_DotNet_SuccessLinesAreNotPrintedAsMarkup()
+    {
+        // In plain (non-interactive) output, success lines are written as-is, so Spectre markup tags
+        // like [underline] used to show up literally.
+        await CreateCsprojAsync(_tempDirectory, "TestApp", "net10.0-windows10.0.26100.0");
+
+        var workspaceSetupService = GetRequiredService<IWorkspaceSetupService>();
+        var options = new WorkspaceSetupOptions
+        {
+            BaseDirectory = _tempDirectory,
+            ConfigDir = _tempDirectory,
+            UseDefaults = true,
+            RequireExistingConfig = false,
+            NoGitignore = true
+        };
+
+        TestAnsiConsole.Input.PushKey(ConsoleKey.Enter);
+        var exitCode = await workspaceSetupService.SetupWorkspaceAsync(options, TestContext.CancellationToken);
+
+        Assert.AreEqual(0, exitCode);
+        var combinedOutput = TestAnsiConsole.Output + ConsoleStdOut.ToString() + ConsoleStdErr.ToString();
+        Assert.Contains("NuGet packages added to TestApp.csproj", combinedOutput);
+        Assert.DoesNotContain("[underline]", combinedOutput);
+    }
+
+    [TestMethod]
     public async Task SetupWorkspace_DotNet_SelectsSingleCsprojAutomatically()
     {
         // When there's exactly one .csproj, it should be selected automatically
