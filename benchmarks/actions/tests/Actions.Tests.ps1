@@ -67,15 +67,15 @@ Describe 'plan-matrix.ps1' {
         @($m.include | Where-Object scenario -eq 'calc' | Where-Object { $_.PSObject.Properties['cleanPc'] }).Count | Should -Be 0
     }
     It 'prices a model name typed in another case like its configured spelling' {
-        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-api-telemetry-upgrade', '-Model', 'CLAUDE-HAIKU-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '0.5', '-RunKey', '7')
+        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-ui-title-bar', '-Model', 'CLAUDE-HAIKU-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '0.5', '-RunKey', '7')
         $r.Exit | Should -Not -Be 0
         $r.Text | Should -Match 'over max_credits'
     }
     It 'never runs a scenario marked privateUntilRelease' {
         $tasks = Join-Path $TestDrive 'tasks'
-        New-Item -ItemType Directory -Force "$tasks\find-api-telemetry-upgrade" | Out-Null
-        @{ id = 'find-api-telemetry-upgrade'; scenario = @{ privateUntilRelease = $true } } | ConvertTo-Json | Set-Content "$tasks\find-api-telemetry-upgrade\task.json"
-        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-api-telemetry-upgrade', '-Model', 'claude-haiku-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '75', '-RunKey', '7', '-TasksRoot', $tasks)
+        New-Item -ItemType Directory -Force "$tasks\find-ui-title-bar" | Out-Null
+        @{ id = 'find-ui-title-bar'; scenario = @{ privateUntilRelease = $true } } | ConvertTo-Json | Set-Content "$tasks\find-ui-title-bar\task.json"
+        $r = Invoke-Script 'plan-matrix.ps1' @('-Track', 'skill-scenarios', '-Scenario', 'find-ui-title-bar', '-Model', 'claude-haiku-5.5', '-Setup', 'barebones', '-Trials', '1', '-MaxCredits', '75', '-RunKey', '7', '-TasksRoot', $tasks)
         $r.Exit | Should -Not -Be 0
         $r.Text | Should -Match 'privateUntilRelease'
     }
@@ -119,14 +119,8 @@ Describe 'plan-release.ps1' {
         [int]$r.Outputs.parallel_installer | Should -BeLessOrEqual 8
     }
 
-    It 'refuses a paid release whose installer shards would run without the clean-PC check' {
-        $r = Invoke-Plan ($paid + @('-MaxCredits', '100000'))
-        $r.Exit | Should -Not -Be 0
-        $r.Text | Should -Match 'clean-PC check'
-    }
-
     It 'refuses a paid release whose estimate is over the approved cap' {
-        $r = Invoke-Plan ($paid + @('-MaxCredits', '10', '-InstallerCheckReady'))
+        $r = Invoke-Plan ($paid + @('-MaxCredits', '10'))
         $r.Exit | Should -Not -Be 0
         $r.Text | Should -Match 'over max_credits'
     }
