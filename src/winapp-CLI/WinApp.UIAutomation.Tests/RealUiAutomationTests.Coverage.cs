@@ -1480,6 +1480,7 @@ public partial class RealUiAutomationTests
         var uiTarget = new UiTarget { ProcessId = Environment.ProcessId, ProcessName = "fake" };
         var model = new UiElement { Id = "throw", Type = "Button", AutomationId = "ThrowButton", Selector = "btn-throw" };
         Exception invokeError = new InvalidOperationException("boom from Click");
+        Exception? lookupError = null;
         var toggles = 0;
         var invokePattern = ComProxy<IUIAutomationInvokePattern>((method, _) =>
             method.Name == "Invoke" ? throw invokeError : ThrowCom());
@@ -1492,7 +1493,7 @@ public partial class RealUiAutomationTests
         {
             "GetCurrentPattern" => (UIA_PATTERN_ID)args![0]! switch
             {
-                UIA_PATTERN_ID.UIA_InvokePatternId => invokePattern,
+                UIA_PATTERN_ID.UIA_InvokePatternId => lookupError is null ? invokePattern : throw lookupError,
                 UIA_PATTERN_ID.UIA_TogglePatternId => togglePattern,
                 _ => ThrowCom(),
             },
@@ -1523,6 +1524,13 @@ public partial class RealUiAutomationTests
             () => svc.InvokeAsync(uiTarget, model, CancellationToken.None));
         Assert.AreSame(invokeError, stale);
         Assert.AreEqual(0, toggles);
+
+        // So does one that disappeared before its pattern could be looked up.
+        lookupError = new COMException("gone before lookup", unchecked((int)0x80040201));
+        var staleLookup = await Assert.ThrowsExactlyAsync<COMException>(
+            () => svc.InvokeAsync(uiTarget, model, CancellationToken.None));
+        Assert.AreSame(lookupError, staleLookup);
+        Assert.AreEqual(0, toggles, "A stale element must not fall through to another pattern.");
     }
 
     [TestMethod]

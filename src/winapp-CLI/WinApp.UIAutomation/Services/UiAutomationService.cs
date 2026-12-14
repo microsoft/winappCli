@@ -1070,8 +1070,14 @@ internal sealed partial class UiAutomationService : IUiAutomation
         {
             return comElement.GetCurrentPattern(patternId) as T;
         }
+        catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
+        {
+            throw;
+        }
         catch (Exception)
         {
+            // Interop turns a provider's HRESULT into a typed exception (E_NOTIMPL becomes
+            // NotImplementedException), so any other failure means this pattern isn't usable.
             return null;
         }
     }
