@@ -114,6 +114,21 @@ public class PackageCommandFakeMsixTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task PackageCommand_CertWithGenerateCert_Rejected()
+    {
+        // --cert used to win silently and --generate-cert was ignored.
+        var pfx = new FileInfo(Path.Combine(_tempDirectory.FullName, "dev.pfx"));
+        await File.WriteAllTextAsync(pfx.FullName, "pfx", TestContext.CancellationToken);
+        var packageCommand = GetRequiredService<PackageCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(packageCommand, new[] { _tempDirectory.FullName, "--cert", pfx.FullName, "--generate-cert" });
+
+        Assert.AreEqual(1, exitCode);
+        Assert.AreEqual(0, _fakeMsixService.CreatePackageCalls.Count, "no packaging must run when the signing options conflict");
+        Assert.Contains("--cert and --generate-cert can't be used together", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
     public async Task PackageCommand_SingleFolder_ServiceThrows_ReturnsError()
     {
         // Arrange — package creation blows up inside the service.
