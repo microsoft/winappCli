@@ -107,6 +107,140 @@ internal sealed class ConfigService : IConfigService
         return cfg;
     }
 
+    /// <summary>
+    /// Returns where and why the file can't be read as winapp.yaml, or null when it can, including a
+    /// valid file that lists no packages. Kept separate from <see cref="Parse"/>, which must stay in
+    /// lockstep with the TS reader and deliberately skips lines it doesn't understand.
+    /// </summary>
+    internal static string? FindFormatError(string yaml)
+    {
+        using var sr = new StringReader(yaml);
+        string? line;
+        int lineNumber = 0;
+        bool inPackages = false;
+        // Line of the package entry being read, or 0 when no entry is open.
+        int entryLine = 0;
+        bool entryHasName = false;
+        bool entryHasVersion = false;
+
+        string? CloseEntry()
+        {
+            if (entryLine != 0 && !(entryHasName && entryHasVersion))
+            {
+                return $"line {entryLine}: the package entry needs both 'name' and 'version'";
+            }
+            entryLine = 0;
+            entryHasName = false;
+            entryHasVersion = false;
+            return null;
+        }
+
+        while ((line = sr.ReadLine()) != null)
+        {
+            lineNumber++;
+            var t = line.Trim();
+            if (t.Length == 0 || t.StartsWith('#'))
+            {
+                continue;
+            }
+
+            int indent = 0;
+            while (indent < line.Length && (line[indent] == ' ' || line[indent] == '\t'))
+            {
+                indent++;
+            }
+            if (line.AsSpan(0, indent).Contains('\t'))
+            {
+                return $"line {lineNumber}: tabs can't be used for indentation";
+            }
+
+            if (indent == 0)
+            {
+                var entryError = inPackages ? CloseEntry() : null;
+                if (entryError != null)
+                {
+                    return entryError;
+                }
+                if (!IsKeyLine(t))
+                {
+                    return $"line {lineNumber}: expected a 'key:' line";
+                }
+                inPackages = IsTopLevelKey(t, "packages:");
+                if (inPackages)
+                {
+                    var inlineValue = SanitizeScalar(t["packages:".Length..]);
+                    if (inlineValue.Length > 0 && inlineValue != "[]")
+                    {
+                        return $"line {lineNumber}: 'packages:' must be followed by a list of entries on the next lines";
+                    }
+                }
+                continue;
+            }
+
+            if (!inPackages)
+            {
+                continue;
+            }
+
+            var item = t;
+            if (item == "-" || item.StartsWith("- ", StringComparison.Ordinal))
+            {
+                var entryError = CloseEntry();
+                if (entryError != null)
+                {
+                    return entryError;
+                }
+                entryLine = lineNumber;
+                item = item[1..].TrimStart();
+                if (item.Length == 0)
+                {
+                    continue;
+                }
+            }
+            else if (entryLine == 0)
+            {
+                // `name:`/`version:` directly under `packages:` without a `- `, which Parse also accepts.
+                entryLine = lineNumber;
+            }
+
+            if (!IsKeyLine(item))
+            {
+                return $"line {lineNumber}: expected 'name:' or 'version:'";
+            }
+            var colon = item.IndexOf(':');
+            var key = item[..colon];
+            var value = SanitizeScalar(item[(colon + 1)..]);
+            if (value.Length > 0 && key.Equals("name", StringComparison.OrdinalIgnoreCase))
+            {
+                entryHasName = true;
+            }
+            else if (value.Length > 0 && key.Equals("version", StringComparison.OrdinalIgnoreCase))
+            {
+                entryHasVersion = true;
+            }
+        }
+
+        return inPackages ? CloseEntry() : null;
+    }
+
+    // A YAML mapping line: a plain key, then ':' followed by whitespace or the end of the line.
+    private static bool IsKeyLine(string trimmed)
+    {
+        var colon = trimmed.IndexOf(':');
+        if (colon <= 0)
+        {
+            return false;
+        }
+        foreach (var c in trimmed.AsSpan(0, colon))
+        {
+            if (!(char.IsLetterOrDigit(c) || c is '_' or '-' or '.'))
+            {
+                return false;
+            }
+        }
+        return colon == trimmed.Length - 1 || trimmed[colon + 1] is ' ' or '\t';
+    }
+
     private static bool IsTopLevelKey(string trimmed, string key)
     {
         if (!trimmed.StartsWith(key, StringComparison.OrdinalIgnoreCase))

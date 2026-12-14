@@ -97,6 +97,24 @@ internal class WorkspaceSetupService(
             return 0;
         }
 
+        if (options.RequireExistingConfig)
+        {
+            // Restoring the default packages for a file that couldn't be read would silently replace the
+            // versions the user meant to pin.
+            var formatError = ConfigService.FindFormatError(File.ReadAllText(configService.ConfigPath.FullName));
+            if (formatError != null)
+            {
+                logger.LogError("{UISymbol} Can't read {ConfigPath}, {FormatError}. Fix the file and retry, or run 'winapp init' to recreate it.", UiSymbols.Error, configService.ConfigPath.FullName, formatError);
+                return 1;
+            }
+
+            if (configService.Load().Packages.Count == 0)
+            {
+                logger.LogInformation("{UISymbol} {ConfigPath} lists no packages. Nothing to restore.", UiSymbols.Note, configService.ConfigPath.FullName);
+                return 0;
+            }
+        }
+
         // Configuration / prompting phase
         bool hadExistingConfig;
         WinappConfig? config;
@@ -916,14 +934,6 @@ internal class WorkspaceSetupService(
         if (hadExistingConfig)
         {
             config = configService.Load();
-
-            // A file with no readable packages is usually malformed YAML. Restoring the default packages
-            // instead would silently replace the versions the user meant to pin.
-            if (config.Packages.Count == 0 && options.RequireExistingConfig)
-            {
-                logger.LogError("{UISymbol} No packages found in {ConfigPath}. Check that the file is valid YAML with a 'packages:' list of 'name' and 'version' entries, or run 'winapp init' to recreate it.", UiSymbols.Error, configService.ConfigPath.FullName);
-                return (1, config, hadExistingConfig, shouldGenerateManifest, manifestGenerationInfo, shouldEnableDeveloperMode, recommendedTfm);
-            }
 
             var operation = options.RequireExistingConfig ? "Found" : "Found existing";
             logger.LogDebug("{UISymbol} {Operation} winapp.yaml with {PackageCount} packages", UiSymbols.Package, operation, config.Packages.Count);

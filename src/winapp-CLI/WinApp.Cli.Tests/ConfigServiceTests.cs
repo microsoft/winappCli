@@ -198,6 +198,31 @@ public class ConfigServiceTests
     }
 
     [TestMethod]
+    [DataRow("")]
+    [DataRow("# only a comment\n")]
+    [DataRow("packages:\n")]
+    [DataRow("packages: []  # none yet\n")]
+    [DataRow("packages:\n  - name: Microsoft.WindowsAppSDK   # bumped\n    version: '2.1.3'\n  - version: 1\n    name: Foo\n")]
+    [DataRow("workspace:\n  name: ProjectFoo\n  anything: [goes, here]\npackages:\n  -\n    name: Foo\n    version: 1\n")]
+    [DataRow("packages:\n  name: Foo\n  version: 1\n")]
+    public void FindFormatError_ReadableFile_ReturnsNull(string yaml)
+    {
+        Assert.IsNull(ConfigService.FindFormatError(yaml));
+    }
+
+    [TestMethod]
+    [DataRow("packages: {{{ this is not: [valid yaml\n\t- nope\n", "line 1: 'packages:' must be followed by a list of entries on the next lines")]
+    [DataRow("packages:\n\t- name: Foo\n", "line 2: tabs can't be used for indentation")]
+    [DataRow("packages\n  - name: Foo\n", "line 1: expected a 'key:' line")]
+    [DataRow("packages:\n  - {name: Foo, version: 1}\n", "line 2: expected 'name:' or 'version:'")]
+    [DataRow("packages:\n  - name: Foo\n  - name: Bar\n    version: 1\n", "line 2: the package entry needs both 'name' and 'version'")]
+    [DataRow("packages:\n  - name: Foo\n    version:\n", "line 2: the package entry needs both 'name' and 'version'")]
+    public void FindFormatError_UnreadableFile_NamesTheLine(string yaml, string expected)
+    {
+        Assert.AreEqual(expected, ConfigService.FindFormatError(yaml));
+    }
+
+    [TestMethod]
     public void Load_WhenConfigFileMissing_ReturnsEmptyConfig()
     {
         using var temp = new TempDir();
