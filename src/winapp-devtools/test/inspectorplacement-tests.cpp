@@ -21,8 +21,8 @@ static const Rect kApp{ 100, 100, 1100, 900 };
 static void TestFirstOpenUsesTheDefaultSizeBesideTheApp()
 {
     const Rect r = Target(144, kWork, &kApp, nullptr, false);
-    CheckEq(r.right - r.left, 1170, "first open is 780 DIPs wide at 150%");
-    CheckEq(r.bottom - r.top, 930, "first open is 620 DIPs tall at 150%");
+    CheckEq(r.right - r.left, 1290, "first open is 860 DIPs wide at 150%");
+    CheckEq(r.bottom - r.top, 1020, "first open is 680 DIPs tall at 150%");
     CheckEq(r.left, kApp.right + 18, "first open sits a gap to the right of the app");
     CheckEq(r.top, kApp.top, "first open lines up with the app's top");
 }
