@@ -917,11 +917,12 @@ internal class WorkspaceSetupService(
         {
             config = configService.Load();
 
+            // A file with no readable packages is usually malformed YAML. Restoring the default packages
+            // instead would silently replace the versions the user meant to pin.
             if (config.Packages.Count == 0 && options.RequireExistingConfig)
             {
-                logger.LogInformation("{UISymbol} winapp.yaml found but contains no packages. Nothing to restore.", UiSymbols.Note);
-                shouldEnableDeveloperMode = await AskShouldEnableDeveloperModeAsync(options, cancellationToken);
-                return (0, config, hadExistingConfig, shouldGenerateManifest, manifestGenerationInfo, shouldEnableDeveloperMode, recommendedTfm);
+                logger.LogError("{UISymbol} No packages found in {ConfigPath}. Check that the file is valid YAML with a 'packages:' list of 'name' and 'version' entries, or run 'winapp init' to recreate it.", UiSymbols.Error, configService.ConfigPath.FullName);
+                return (1, config, hadExistingConfig, shouldGenerateManifest, manifestGenerationInfo, shouldEnableDeveloperMode, recommendedTfm);
             }
 
             var operation = options.RequireExistingConfig ? "Found" : "Found existing";
