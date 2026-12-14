@@ -39,6 +39,11 @@ internal static class SharedDevToolsOptions
 
     public static Option<string?> ResourceOption { get; } = CreateResourceOption();
 
+    public static Option<bool> ForceResourceOption { get; } = new("--force")
+    {
+        Description = "Allow a resource assignment when failure could lose the previous binding or theme updates.",
+    };
+
     private static Option<string?> CreateResourceOption()
     {
         var option = new Option<string?>("--resource")

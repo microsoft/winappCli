@@ -268,7 +268,7 @@ struct ResourceSelectSink : DevToolsSinkBase
         const std::vector<std::wstring>& names = BrushResourceNames();
         if (idx < 0 || idx >= (int)names.size()) return S_OK;
         const std::wstring& name = names[(size_t)idx];
-        if (g_ctx.resolveFn(selWire, prop, name, /*asTheme*/ true)) SetStatusText(L"Set " + prop + L" -> " + name);
+        if (SUCCEEDED(g_ctx.resolveFn(selWire, prop, name, /*asTheme*/ true))) SetStatusText(L"Set " + prop + L" -> " + name);
         else SetStatusText(L"Couldn't resolve " + name);
         return S_OK;
     }

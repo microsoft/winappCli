@@ -255,6 +255,11 @@ To assign a resource live, pass `'{ThemeResource key}'` or `'{StaticResource key
 as the value, or the bare key with `--resource theme|static`. A missing key fails
 with `resource-not-found` and writes nothing. `--type` forces a literal write. The
 change is in memory only; edit XAML and rebuild to keep it.
+`unsafe-resource-write` means DevTools cannot safely restore the previous reference
+after a rejected assignment; nothing was changed. Do not retry with `--force`
+automatically. With the user's approval, `--force` allows the resource write, but
+a rejected write may lose the previous binding or theme updates; restart the app
+to restore its original references.
 
 Before a binding edit or restore, follow the guide's
 [binding safety and confirmation workflow](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/devtools-advanced.md#capture-and-restore-a-binding).

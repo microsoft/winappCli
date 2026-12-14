@@ -456,6 +456,8 @@ static std::wstring RowShownValue(const DevToolsCardRow& r)
     const bool noValue = RowValueIsMissing(r);
     if (noValue && shown.size() > 2 && shown.front() == L'{' && shown.back() == L'}')
         shown = shown.substr(1, shown.size() - 2);
+    if (r.source == kDevToolsReadLiveEditSource && !r.liveResourceKind.empty())
+        shown += L" [" + OriginLabel(r) + L"]";
     return shown;
 }
 

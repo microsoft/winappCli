@@ -669,6 +669,10 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"name, prop and type cannot contain '|'", L"bad-args");
         // `resource` assigns {ThemeResource value} or {StaticResource value}; `value` is then the bare key.
         const std::wstring resource = p.GetString(L"resource");
+        if (const auto* force = p.Find(L"force"); force && force->type != DevToolsJsonType::Bool)
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"force must be a boolean", L"bad-args");
+        if (p.GetBool(L"force", false) && resource.empty())
+            return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"force only applies to resource assignments", L"bad-args");
         if (p.HasKey(L"resource") && resource != L"theme" && resource != L"static")
             return DevToolsRpcError(id, DevToolsErr::InvalidParams, L"resource must be theme or static", L"bad-args");
         if (!resource.empty() && (value.empty() || HasBridgeDelimiter(value) ||
@@ -679,7 +683,8 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
         std::wstring line = resource.empty()
             ? L"hotreload.setprop|" + target + L"|" + BridgeEscape(prop) + L"|" + BridgeEscape(p.GetString(L"type")) +
               L"|" + BridgeEscape(value)
-            : L"hotreload.setres|" + target + L"|" + BridgeEscape(prop) + L"|" + resource + L"|" + BridgeEscape(value);
+            : L"hotreload.setres|" + target + L"|" + BridgeEscape(prop) + L"|" + resource + L"|" + BridgeEscape(value) +
+              (p.GetBool(L"force", false) ? L"|1" : L"|0");
         std::wstring reply = HandleCommand(line);
         if (reply.rfind(L"ERR ", 0) == 0) return BridgeErrToRpc(id, reply);
         // Publish Property.changed with connection origin so a writer can ignore its own echo.

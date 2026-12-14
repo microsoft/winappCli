@@ -19,6 +19,7 @@
 #include <winrt/Microsoft.UI.Composition.h>
 #include <winrt/Microsoft.UI.Xaml.Hosting.h>
 #include <winrt/Windows.UI.Composition.h>
+#include <winrt/Windows.UI.Xaml.Interop.h>
 #include <sddl.h>
 #include <atomic>
 #include <mutex>
@@ -35,6 +36,7 @@
 #include <deque>
 #include <condition_variable>
 #include <tuple>
+#include <type_traits>
 #include <chrono>
 #include <cstdlib>
 #include <cstdint>

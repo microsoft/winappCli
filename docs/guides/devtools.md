@@ -267,12 +267,26 @@ winapp devtools set-property SaveButton Background '{ThemeResource AccentFillCol
 winapp devtools set-property SaveButton Style AccentButtonStyle --resource static
 ```
 
-A `{ThemeResource}` value follows light and dark theme changes, and `get-property`
-shows the key you assigned, for example
+A `{ThemeResource}` value follows light and dark theme changes. Both `get-property`
+and the inspector show the resource kind and key assigned from either tool, for example
 `Foreground: #E4000000 [DevTools ThemeResource TextFillColorPrimaryBrush]`. If the key isn't found
 from the element, its parents or the app, nothing is written and the command fails
 with `resource-not-found`. To write text such as `{ThemeResource X}` literally, add
 `--type`. To change the reference permanently, edit the XAML and rebuild the app.
+
+If DevTools cannot safely restore the previous reference after a rejected assignment,
+the command stops with `unsafe-resource-write` without changing the app. This can
+happen when the property has a binding or a resource reference that DevTools cannot
+rebuild. Plain values set by app code or Windows do not need a XAML attribute to be
+restored. To accept the risk explicitly:
+
+```powershell
+winapp devtools set-property SaveButton Background AccentFillColorDefaultBrush --resource theme --force
+```
+
+`--force` applies only to resource assignments, including query-targeted writes.
+A rejected forced write may restore the visible value but lose its binding or
+future theme updates. Restart the app to recover its original references.
 
 In the inspector, choose **ThemeResource** or **StaticResource** in the property's
 kind list to try a resource on the running app. Type a key, such as `BBAccentBrush`;

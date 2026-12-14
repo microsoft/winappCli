@@ -181,6 +181,7 @@ public class DevToolsJsonParityTests
     [DataRow(new[] { "42", "Background", " {StaticResource ResourceKey=AccentBrush} " }, "static", "AccentBrush")]
     [DataRow(new[] { "42", "Background", "AccentBrush", "--resource", "theme" }, "theme", "AccentBrush")]
     [DataRow(new[] { "42", "Background", "{ThemeResource AccentBrush}", "--resource", "theme" }, "theme", "AccentBrush")]
+    [DataRow(new[] { "42", "Background", "AccentBrush", "--resource", "theme", "--force" }, "theme", "AccentBrush")]
     public async Task SetProperty_ResourceReference_SendsKeyAndReportsIt(string[] args, string kind, string key)
     {
         foreach (var json in new[] { false, true })
@@ -201,6 +202,7 @@ public class DevToolsJsonParityTests
             Assert.AreEqual(key, sent.GetProperty("value").GetString());
             Assert.AreEqual(kind, sent.GetProperty("resource").GetString());
             Assert.AreEqual(string.Empty, sent.GetProperty("type").GetString());
+            Assert.AreEqual(args.Contains("--force"), sent.TryGetProperty("force", out var force) && force.GetBoolean());
             if (json)
             {
                 using var result = JsonDocument.Parse(output);
@@ -218,13 +220,26 @@ public class DevToolsJsonParityTests
     }
 
     [TestMethod]
+    public async Task SetProperty_ForceWithoutResource_FailsBeforeWriting()
+    {
+        using var agent = new FakeDevToolsProtocolAgent().Answer("VisualTree.enumerate", Tree);
+
+        var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent,
+            ["42", "Opacity", "0.5", "--force", "--json"]);
+
+        Assert.AreEqual(1, exit, output);
+        Assert.Contains("--force only applies to resource assignments", output);
+        Assert.IsFalse(agent.Received.Contains("HotReload.setProperty"));
+    }
+
+    [TestMethod]
     public async Task SetProperty_Resource_WritesPropertyWithoutLiteralSyntax()
     {
         var reads = 0;
         using var agent = new FakeDevToolsProtocolAgent()
             .Answer("Property.get", """{"props":[{"name":"Style","value":"{Style}","valueType":"Style"}]}""",
                 _ => Interlocked.Increment(ref reads) == 1)
-            .Answer("Property.get", """{"props":[{"name":"Style","value":"{Style}","valueType":"Style"}]}""")
+            .Answer("Property.get", """{"props":[{"name":"Style","value":"{Style}","valueType":"Style","liveResourceKind":"staticResource","liveResourceKey":"AccentButtonStyle"}]}""")
             .Answer("HotReload.setProperty", "null")
             .Answer("VisualTree.enumerate", Tree);
 
@@ -235,8 +250,47 @@ public class DevToolsJsonParityTests
         using var result = JsonDocument.Parse(output);
         Assert.IsTrue(result.RootElement.GetProperty("ok").GetBoolean());
         Assert.AreEqual("AccentButtonStyle", result.RootElement.GetProperty("resourceKey").GetString());
-        // The read-back doesn't report the assigned key, so the exact request can't be confirmed.
-        Assert.IsFalse(result.RootElement.GetProperty("matchesRequested").GetBoolean());
+        Assert.IsTrue(result.RootElement.GetProperty("matchesRequested").GetBoolean());
+    }
+
+    [TestMethod]
+    [DataRow("1", null, null)]
+    [DataRow("0.75", null, null)]
+    [DataRow("0.5", "staticResource", "OtherOpacity")]
+    [DataRow("0.5", "themeResource", "HalfOpacity")]
+    public async Task SetProperty_ResourceReplacedBeforeReadback_ReportsUnconfirmed(
+        string after, string? resourceKind, string? resourceKey)
+    {
+        foreach (var json in new[] { false, true })
+        {
+            var reads = 0;
+            using var agent = new FakeDevToolsProtocolAgent()
+                .Answer("Property.get", """{"props":[{"name":"Opacity","value":"1","valueType":"Double","writeType":"Double"}]}""",
+                    _ => Interlocked.Increment(ref reads) == 1)
+                .Answer("Property.get", JsonSerializer.Serialize(new
+                {
+                    props = new[] { new { name = "Opacity", value = after, valueType = "Double", valueSource = "Local",
+                        liveResourceKind = resourceKind, liveResourceKey = resourceKey } },
+                }))
+                .Answer("HotReload.setProperty", "null")
+                .Answer("VisualTree.enumerate", Tree);
+
+            var args = new[] { "42", "Opacity", "HalfOpacity", "--resource", "static" };
+            var (exit, output) = await RunAsync(new DevToolsSetPropertyCommand(), agent, json ? [.. args, "--json"] : args);
+
+            Assert.AreEqual(1, exit, output);
+            if (json)
+            {
+                using var result = JsonDocument.Parse(output);
+                Assert.IsFalse(result.RootElement.GetProperty("ok").GetBoolean());
+                Assert.IsFalse(result.RootElement.GetProperty("matchesRequested").GetBoolean());
+                Assert.AreEqual("write-unconfirmed", result.RootElement.GetProperty("error").GetProperty("token").GetString());
+            }
+            else
+            {
+                Assert.Contains("could not be confirmed", output);
+            }
+        }
     }
 
     [TestMethod]
