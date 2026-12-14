@@ -72,6 +72,8 @@ jobs:
             "status=ok" >> $env:GITHUB_OUTPUT
             "## winapp ask: Learn docs returned" >> $env:GITHUB_STEP_SUMMARY
           }
+          # The pwsh wrapper exits with the last $LASTEXITCODE; a failed final ask would skip Report.
+          exit 0
 
       - name: Report
         if: steps.ask.outputs.status == 'failed'
