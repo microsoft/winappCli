@@ -190,6 +190,35 @@ static DevToolsW::TitleBarTheme CaptionThemeFor(int theme)
         ? DevToolsW::TitleBarTheme::Dark : DevToolsW::TitleBarTheme::Light;
 }
 
+// Matches the caption buttons to the page DevTools sits on, unless the app has set a caption theme of its own since.
+static void SyncCaptionTheme(DevToolsX::FrameworkElement const& element)
+{
+    try {
+        if (!g_themeCaption || g_themeCaption.PreferredTheme() != g_themeCaptionApplied) return;
+        g_themeCaptionApplied = CaptionThemeFor(static_cast<int>(element.ActualTheme()));
+        g_themeCaption.PreferredTheme(g_themeCaptionApplied);
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"overlay.theme caption follow failed hr=0x%08X", e.code().value);
+    }
+}
+
+// If the app changes the page's theme itself while switched, the buttons follow it. Called again when DevTools moves
+// to the next page in the same window, since the old page no longer reports changes.
+static void FollowCaptionTheme(DevToolsX::FrameworkElement const& element)
+{
+    g_themeCaptionFollow = {};
+    if (!g_themeCaption) return;
+    try {
+        g_themeCaptionFollow = element.ActualThemeChanged(winrt::auto_revoke,
+            [](DevToolsX::FrameworkElement const& sender, winrt::Windows::Foundation::IInspectable const&) {
+            SyncCaptionTheme(sender);
+        });
+        SyncCaptionTheme(element);
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"overlay.theme caption follow failed hr=0x%08X", e.code().value);
+    }
+}
+
 static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int theme)
 {
     g_themeCaption = nullptr;
@@ -212,18 +241,7 @@ static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int t
         g_themeCaptionApplied = CaptionThemeFor(theme);
         caption.PreferredTheme(g_themeCaptionApplied);
         g_themeCaption = caption;
-        // If the app changes the page's theme itself while switched, the buttons follow it, until the app sets a
-        // caption theme of its own.
-        g_themeCaptionFollow = element.ActualThemeChanged(winrt::auto_revoke,
-            [](DevToolsX::FrameworkElement const& sender, winrt::Windows::Foundation::IInspectable const&) {
-            try {
-                if (!g_themeCaption || g_themeCaption.PreferredTheme() != g_themeCaptionApplied) return;
-                g_themeCaptionApplied = CaptionThemeFor(static_cast<int>(sender.ActualTheme()));
-                g_themeCaption.PreferredTheme(g_themeCaptionApplied);
-            } catch (const winrt::hresult_error& e) {
-                DevToolsOverlayLog(L"overlay.theme caption follow failed hr=0x%08X", e.code().value);
-            }
-        });
+        FollowCaptionTheme(element);
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"overlay.theme caption left as is hr=0x%08X", e.code().value);
     }
