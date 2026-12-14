@@ -1119,6 +1119,56 @@ public class PackageCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task CreateMsixPackageAsync_DuplicateAndStrayReswOutsideRootStrings_SucceedsAndIndexesRootStrings()
+    {
+        var packageDir = _tempDirectory.CreateSubdirectory("StrayResw");
+        CreateTestPackageStructure(packageDir);
+        var manifest = StandardTestManifestContent
+            .Replace("<DisplayName>Test Package</DisplayName>", "<DisplayName>ms-resource:AppName</DisplayName>", StringComparison.Ordinal)
+            .Replace("DisplayName=\"Test App\"", "DisplayName=\"ms-resource:AppName\"", StringComparison.Ordinal)
+            .Replace("<Applications>", "<Resources><Resource Language=\"en-US\" /></Resources><Applications>", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(Path.Combine(packageDir.FullName, "AppxManifest.xml"), manifest, TestContext.CancellationToken);
+
+        var rootStrings = packageDir.CreateSubdirectory(Path.Combine("Strings", "en-US"));
+        await File.WriteAllTextAsync(Path.Combine(rootStrings.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>PRI Test</value></data></root>""",
+            TestContext.CancellationToken);
+
+        // Case 1 (#1500): duplicate Strings\en-US\Resources.resw in a subfolder with a conflicting key.
+        var nestedStrings = packageDir.CreateSubdirectory(Path.Combine("sub", "Strings", "en-US"));
+        await File.WriteAllTextAsync(Path.Combine(nestedStrings.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>Conflicting Name</value></data></root>""",
+            TestContext.CancellationToken);
+
+        // Case 2 (#1500): stray malformed .resw under node_modules.
+        var strayDir = packageDir.CreateSubdirectory(Path.Combine("node_modules", "somepkg"));
+        await File.WriteAllTextAsync(Path.Combine(strayDir.FullName, "broken.resw"),
+            "<root><data name='x'>not valid",
+            TestContext.CancellationToken);
+
+        var result = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            skipPri: false,
+            autoSign: false,
+            cancellationToken: TestContext.CancellationToken);
+
+        var extractDir = _tempDirectory.CreateSubdirectory("stray-resw-extracted");
+        ZipFile.ExtractToDirectory(result.MsixPath.FullName, extractDir.FullName);
+        var priPath = Path.Combine(extractDir.FullName, "resources.pri");
+        var dumpPath = Path.Combine(_tempDirectory.FullName, "stray-resw-dump.xml");
+        await _buildToolsService.RunBuildToolAsync(new MakePriTool(),
+            $"""dump /if "{priPath}" /of "{dumpPath}" /dt detailed""",
+            TestTaskContext, cancellationToken: TestContext.CancellationToken);
+        var dump = XDocument.Load(dumpPath);
+        var appName = dump.Descendants("NamedResource").SingleOrDefault(resource =>
+            (string?)resource.Attribute("uri") == "ms-resource://TestPackage/Resources/AppName");
+        Assert.IsNotNull(appName, "Root Strings\\en-US\\Resources.resw should still be indexed.");
+        Assert.AreEqual("PRI Test", appName.Elements("Candidate").Single().Element("Value")?.Value);
+    }
+
+    [TestMethod]
     public async Task CreateMsixPackageAsync_ExternalManifestSkipPri_CopiesAssetsIntoMsix()
     {
         // Arrange - Manifest is OUTSIDE the input folder, skipPri is true.
