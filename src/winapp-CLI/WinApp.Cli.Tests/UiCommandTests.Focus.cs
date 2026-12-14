@@ -283,7 +283,7 @@ public partial class UiCommandTests
             GetRequiredService<UiFocusCommand>(), ["-a", "TestApp", "--json"]));
         AssertJsonErrorCode("foreground_not_target");
         var error = ConsoleStdErr.ToString();
-        Assert.Contains("Windows kept another window in front of HWND 4242", error);
+        Assert.Contains("HWND 4242 is not in the foreground, so focus could not be confirmed", error);
         Assert.DoesNotContain("winapp ui focus", error);
     }
 

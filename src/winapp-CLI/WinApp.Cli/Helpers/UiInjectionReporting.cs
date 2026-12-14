@@ -67,8 +67,9 @@ internal static class UiInjectionReporting
         if (action == "focus")
         {
             // ui focus already asked Windows to bring the window forward, so suggesting ui focus would loop.
-            return $"Windows kept another window in front of HWND {targetHwnd}, so it was not focused. " +
-                "Windows can refuse to switch windows while you are using another app. " +
+            // This runs both after activation and after focusing the control, so name both causes.
+            return $"HWND {targetHwnd} is not in the foreground, so focus could not be confirmed. " +
+                "Windows can refuse to switch windows while you are using another app, or another window took over. " +
                 "Click the window to bring it forward, check for a blocking dialog, then retry.";
         }
 
