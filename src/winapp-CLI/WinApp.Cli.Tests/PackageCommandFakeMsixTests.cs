@@ -117,7 +117,7 @@ public class PackageCommandFakeMsixTests : BaseCommandTests
     public async Task PackageCommand_CertWithGenerateCert_Rejected()
     {
         // --cert used to win silently and --generate-cert was ignored.
-        var pfx = new FileInfo(Path.Combine(_tempDirectory.FullName, "dev.pfx"));
+        var pfx = new FileInfo(Path.Join(_tempDirectory.FullName, "dev.pfx"));
         await File.WriteAllTextAsync(pfx.FullName, "pfx", TestContext.CancellationToken);
         var packageCommand = GetRequiredService<PackageCommand>();
 
