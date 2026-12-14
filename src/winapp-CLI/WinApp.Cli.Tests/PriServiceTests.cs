@@ -152,8 +152,37 @@ public class PriServiceTests
             .Select(t => t.CompletedMessage ?? string.Empty)
             .ToList();
         Assert.HasCount(1, warnings, "Expected a normal-output warning for skipped .resw files.");
-        Assert.Contains("Skipped 3 .resw files outside Strings\\", warnings[0]);
-        Assert.Contains("Strings\\<lang>\\", warnings[0]);
+        Assert.Contains(
+            "Skipped 3 .resw files outside Strings\\ (node_modules\\somepkg\\broken.resw, stray.resw, sub\\Strings\\en-US\\Resources.resw).",
+            warnings[0]);
+        Assert.Contains("If these are your app's strings, move them under Strings\\<lang>\\.", warnings[0]);
+    }
+
+    [TestMethod]
+    public async Task CreatePriConfigAsync_TruncatesSkippedReswWarningAfterThreeFiles()
+    {
+        _buildTools.Handler = (_, _) =>
+        {
+            File.WriteAllText(Path.Join(_packageDir.FullName, "priconfig.xml"), BasePriConfig);
+            return ("", "");
+        };
+        foreach (var name in new[] { "e.resw", "b.resw", "a.resw", "d.resw", "c.resw" })
+        {
+            File.WriteAllText(Path.Join(_packageDir.FullName, name), "<root />");
+        }
+
+        using var task = new GroupableTask("test", null);
+        var taskContext = new TaskContext(task, null, new TestConsole(), NullLogger<PriServiceTests>.Instance, new Lock());
+        await _service.CreatePriConfigAsync(_packageDir, taskContext, ["Assets\\Logo.png"]);
+
+        var warnings = task.SubTasks.OfType<StatusMessageTask>()
+            .Select(t => t.CompletedMessage ?? string.Empty)
+            .ToList();
+        Assert.HasCount(1, warnings);
+        Assert.Contains(
+            "Skipped 5 .resw files outside Strings\\ (a.resw, b.resw, c.resw, and 2 more).",
+            warnings[0]);
+        Assert.Contains("If these are your app's strings, move them under Strings\\<lang>\\.", warnings[0]);
     }
 
     [TestMethod]

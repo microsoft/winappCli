@@ -152,7 +152,7 @@ internal partial class PriService(
 
         var stringsPrefix = "Strings" + Path.DirectorySeparatorChar;
         var included = new List<string>();
-        var skippedCount = 0;
+        var skipped = new List<string>();
 
         foreach (var file in packageDir.EnumerateFiles("*.resw", options))
         {
@@ -163,15 +163,23 @@ internal partial class PriService(
             }
             else
             {
-                skippedCount++;
+                skipped.Add(relativePath);
             }
         }
 
-        if (skippedCount > 0)
+        if (skipped.Count > 0)
         {
-            var noun = skippedCount == 1 ? ".resw file" : ".resw files";
+            skipped.Sort(StringComparer.OrdinalIgnoreCase);
+            const int maxDisplayed = 3;
+            var preview = string.Join(", ", skipped.Take(maxDisplayed));
+            if (skipped.Count > maxDisplayed)
+            {
+                preview = $"{preview}, and {skipped.Count - maxDisplayed} more";
+            }
+
+            var noun = skipped.Count == 1 ? ".resw file" : ".resw files";
             taskContext.AddStatusMessage(
-                $"{UiSymbols.Warning} Skipped {skippedCount} {noun} outside Strings\\. Move localized string files under Strings\\<lang>\\ to include them in resources.pri.");
+                $"{UiSymbols.Warning} Skipped {skipped.Count} {noun} outside Strings\\ ({preview}). If these are your app's strings, move them under Strings\\<lang>\\.");
         }
 
         return included;
