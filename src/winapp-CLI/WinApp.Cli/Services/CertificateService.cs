@@ -700,7 +700,7 @@ internal partial class CertificateService(
         // as inner exception.
         catch (CryptographicException ex) when (ex.HResult == ErrorInvalidPassword)
         {
-            throw new InvalidOperationException($"The password for {certificatePath.Name} is wrong. Pass the right one with --cert-password.");
+            throw new InvalidOperationException($"The password for {certificatePath.Name} is wrong. Check --cert-password, or PackageCertificatePassword if the certificate comes from your project file.");
         }
         catch (Exception ex) when (ex.GetBaseException() is IOException inner && CliErrorText.IsFileInUse(inner))
         {

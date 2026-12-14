@@ -4,8 +4,8 @@
 namespace WinApp.Cli.Helpers;
 
 /// <summary>
-/// The published CLI strips .NET's exception text (UseSystemResourceKeys), so a file error reads
-/// "IO_FileNotFound_FileName, C:\x". This turns the common keys back into a sentence.
+/// Turns .NET resource keys such as "IO_FileNotFound_FileName, C:\x" back into a sentence. Builds published
+/// with UseSystemResourceKeys print those keys instead of .NET's exception text.
 /// </summary>
 internal static class CliErrorText
 {

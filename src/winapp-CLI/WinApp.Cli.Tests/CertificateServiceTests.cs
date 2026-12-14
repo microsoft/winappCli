@@ -898,9 +898,9 @@ public class CertificateServiceTests : BaseCommandTests
 
         var ex = Assert.ThrowsExactly<InvalidOperationException>(() =>
             CertificateService.ExtractPublisherFromCertificate(pfx, "not-the-password"));
-        // `package` prints the innermost exception, which in the published CLI is a bare resource key.
+        // `package` prints the innermost exception, so the plain message must not wrap the original.
         Assert.IsNull(ex.InnerException);
-        Assert.AreEqual("The password for extract-wrongpw.pfx is wrong. Pass the right one with --cert-password.", ex.Message);
+        Assert.AreEqual("The password for extract-wrongpw.pfx is wrong. Check --cert-password, or PackageCertificatePassword if the certificate comes from your project file.", ex.Message);
     }
 
     [TestMethod]

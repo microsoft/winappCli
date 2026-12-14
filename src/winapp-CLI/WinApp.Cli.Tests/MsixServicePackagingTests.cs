@@ -470,15 +470,15 @@ public class MsixServicePackagingTests : BaseCommandTests
     [TestMethod]
     public void MoveToOutput_OutputInUse_ThrowsPlainMessage()
     {
-        var staged = new FileInfo(Path.Combine(_tempDirectory.FullName, "staged.msix"));
-        var output = new FileInfo(Path.Combine(_tempDirectory.FullName, "b.msix"));
+        var staged = new FileInfo(Path.Join(_tempDirectory.FullName, "staged.msix"));
+        var output = new FileInfo(Path.Join(_tempDirectory.FullName, "b.msix"));
         File.WriteAllText(staged.FullName, "new");
         File.WriteAllText(output.FullName, "old");
         using var lockHandle = new FileStream(output.FullName, FileMode.Open, FileAccess.Read, FileShare.None);
 
         var ex = Assert.ThrowsExactly<InvalidOperationException>(() => MsixService.MoveToOutput(staged, output));
 
-        // `package` prints the innermost exception, which in the published CLI is a bare resource key.
+        // `package` prints the innermost exception, so the plain message must not wrap the original.
         Assert.IsNull(ex.InnerException);
         Assert.AreEqual("Can't write b.msix: the file is in use or you don't have access. Close any program using it, or pick another --output.", ex.Message);
     }
