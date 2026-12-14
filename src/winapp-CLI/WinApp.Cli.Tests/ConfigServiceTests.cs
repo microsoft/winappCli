@@ -206,6 +206,7 @@ public class ConfigServiceTests
     [DataRow("workspace:\n  name: ProjectFoo\n  anything: [goes, here]\npackages:\n  -\n    name: Foo\n    version: 1\n")]
     [DataRow("packages:\n  name: Foo\n  version: 1\n")]
     [DataRow("---\npackages:\n  - name: Foo\n    version: 1\n...\n")]
+    [DataRow("--- # doc\npackages:\n  - name: Foo\n    version: 1\n")]
     [DataRow("packages: [ ]\n")]
     [DataRow("packages: null\n")]
     [DataRow("packages: ~\n")]
@@ -224,6 +225,10 @@ public class ConfigServiceTests
     [DataRow("packages:\n  - name: Foo\n    version:\n", "line 2: the package entry needs both 'name' and 'version'")]
     [DataRow("packages:\n- name: Foo\n  version: 1\n", "line 2: package entries must be indented under 'packages:'")]
     [DataRow("packages:\n  -  name: Foo\n     version: 1\n", "line 2: expected 'name:' or 'version:'")]
+    [DataRow("--- packages:\n  - name: Foo\n    version: 1\n", "line 1: expected a 'key:' line")]
+    [DataRow("  packages:\n    - name: Foo\n      version: 1\n", "line 1: expected a 'key:' line at the start of the line")]
+    [DataRow("packages:\n  - name: Foo\n    version: 1\n  -name: Bar\n    version: 2\n", "line 4: expected 'name:' or 'version:'")]
+    [DataRow("packages:\n  - name: Foo\n    version: \" \"\n", "line 2: the package entry needs both 'name' and 'version'")]
     public void FindFormatError_UnreadableFile_NamesTheLine(string yaml, string expected)
     {
         Assert.AreEqual(expected, ConfigService.FindFormatError(yaml));

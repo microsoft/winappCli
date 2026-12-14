@@ -118,6 +118,7 @@ internal sealed class ConfigService : IConfigService
         string? line;
         int lineNumber = 0;
         bool inPackages = false;
+        bool sawTopLevelKey = false;
         // Line of the package entry being read, or 0 when no entry is open.
         int entryLine = 0;
         bool entryHasName = false;
@@ -161,7 +162,7 @@ internal sealed class ConfigService : IConfigService
                 {
                     return entryError;
                 }
-                if (t is "---" or "..." || t.StartsWith("--- ", StringComparison.Ordinal) || t.StartsWith("... ", StringComparison.Ordinal))
+                if (t is "---" or "..." || t.StartsWith("--- #", StringComparison.Ordinal) || t.StartsWith("... #", StringComparison.Ordinal))
                 {
                     // YAML document start/end markers, which Parse skips.
                     inPackages = false;
@@ -176,6 +177,7 @@ internal sealed class ConfigService : IConfigService
                     return $"line {lineNumber}: expected a 'key:' line";
                 }
                 inPackages = IsTopLevelKey(t, "packages:");
+                sawTopLevelKey = true;
                 if (inPackages)
                 {
                     var inlineValue = SanitizeScalar(t["packages:".Length..]);
@@ -185,6 +187,12 @@ internal sealed class ConfigService : IConfigService
                     }
                 }
                 continue;
+            }
+
+            if (!sawTopLevelKey)
+            {
+                // Parse reads only top-level keys, so an indented `packages:` here would be skipped.
+                return $"line {lineNumber}: expected a 'key:' line at the start of the line";
             }
 
             if (!inPackages)
@@ -208,6 +216,11 @@ internal sealed class ConfigService : IConfigService
                     continue;
                 }
             }
+            else if (item.StartsWith('-'))
+            {
+                // `-name:` without the space is skipped by Parse.
+                return $"line {lineNumber}: expected 'name:' or 'version:'";
+            }
             else if (entryLine == 0)
             {
                 // `name:`/`version:` directly under `packages:` without a `- `, which Parse also accepts.
@@ -221,11 +234,11 @@ internal sealed class ConfigService : IConfigService
             var colon = item.IndexOf(':');
             var key = item[..colon];
             var value = SanitizeScalar(item[(colon + 1)..]);
-            if (value.Length > 0 && key.Equals("name", StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(value) && key.Equals("name", StringComparison.OrdinalIgnoreCase))
             {
                 entryHasName = true;
             }
-            else if (value.Length > 0 && key.Equals("version", StringComparison.OrdinalIgnoreCase))
+            else if (!string.IsNullOrWhiteSpace(value) && key.Equals("version", StringComparison.OrdinalIgnoreCase))
             {
                 entryHasVersion = true;
             }
