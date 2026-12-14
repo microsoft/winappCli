@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 # Read before dot-sourcing below, which replaces $MyInvocation in this scope.
 $script:WatchdogDotSourced = $MyInvocation.InvocationName -eq '.'
 Import-Module (Join-Path $PSScriptRoot 'lib\DevBox.psm1') -Force
-. (Join-Path $PSScriptRoot 'console-on-disconnect.ps1') -StateDir $StateDir
+. (Join-Path $PSScriptRoot 'console-on-disconnect.ps1')
 
 $script:RestartMarker = 'watchdog restarted run.ps1 after the process exited'
 $script:MaxRestartsPerHour = 3

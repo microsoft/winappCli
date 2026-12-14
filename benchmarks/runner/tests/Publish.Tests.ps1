@@ -66,6 +66,7 @@ Describe 'Publishing refuses anything but a complete release run' {
         @{ name = 'a trial run in dev mode'; expect = 'release mode'; break = { param($d) $f = Get-ChildItem (Join-Path $d 'trials') -Recurse -File | Select-Object -First 1; $t = Get-Content -Raw $f.FullName | ConvertFrom-Json; $t.mode = 'dev'; $t | ConvertTo-Json -Depth 20 | Set-Content $f.FullName } }
         @{ name = 'a box that does not match the runner profile'; expect = 'runner-profile'; break = { param($d) $f = Get-ChildItem (Join-Path $d 'trials') -Recurse -File | Select-Object -First 1; $t = Get-Content -Raw $f.FullName | ConvertFrom-Json; $t.machine.profile.matches = $false; $t | ConvertTo-Json -Depth 20 | Set-Content $f.FullName } }
         @{ name = 'harness errors above 2%'; expect = 'harness error'; break = { param($d) foreach ($f in Get-ChildItem (Join-Path $d 'trials') -Recurse -File | Select-Object -First 2) { $t = Get-Content -Raw $f.FullName | ConvertFrom-Json; $t.outcome = 'harness-error'; $t.passed = $false; $t | Add-Member error 'Desktop locked' -Force; $t | ConvertTo-Json -Depth 20 | Set-Content $f.FullName } } }
+        @{ name = 'an empty trial file'; expect = 'is not valid JSON'; break = { param($d) Get-ChildItem (Join-Path $d 'trials') -Recurse -File | Select-Object -First 1 | Set-Content -Value '' } }
         @{ name = 'an old schema 1 trial'; expect = 'not schema version 2'; break = { param($d) $f = Get-ChildItem (Join-Path $d 'trials') -Recurse -File | Select-Object -First 1; $t = Get-Content -Raw $f.FullName | ConvertFrom-Json; $t.schemaVersion = 1; $t | ConvertTo-Json -Depth 20 | Set-Content $f.FullName } }
     ) {
         $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
@@ -91,6 +92,16 @@ Describe 'Publishing refuses anything but a complete release run' {
         $r = Invoke-Publish $d
         $r.ExitCode | Should -Not -Be 0
         $r.Output | Should -Match "plan.json isn't the plan run-config.json gives"
+    }
+
+    It 'checks completeness against the run''s own run-config.json, not this checkout''s' {
+        $d = New-ReleaseFolder (Join-Path $TestDrive 'policy\v0.9.0')
+        $cfgPath = Join-Path (Split-Path $d) 'run-config.json'
+        $c = Get-Content -Raw $cfgPath | ConvertFrom-Json; $c.completeness.minValidTrialsPerCell = 99
+        $c | ConvertTo-Json -Depth 10 | Set-Content $cfgPath
+        $r = Invoke-Publish $d
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output | Should -Match 'fewer than 99 measured trials'
     }
 
     It 'never checks the data pull request against a substitute config' {

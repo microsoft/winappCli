@@ -33,9 +33,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $src 'plan.json'))) { throw "$src ha
 
 # 1. Publishable at all? Same rules as the box, collect.ps1 and the site build (runner\integrity.mjs).
 $methodVersions = @((Get-Content -Raw (Join-Path $PSScriptRoot 'dashboard\method-changes.json') | ConvertFrom-Json) | ForEach-Object { $_.PSObject.Properties['methodVersion']?.Value } | Where-Object { $_ })
-$check = (& node (Join-Path $PSScriptRoot 'runner\integrity.mjs') --release-folder $src) -join "`n" | ConvertFrom-Json
 $problems = [System.Collections.Generic.List[string]]::new()
-foreach ($p in @($check.problems)) { $problems.Add($p) }
 $plan = Get-Content -Raw (Join-Path $src 'plan.json') | ConvertFrom-Json
 if ($plan.methodVersion -notin $methodVersions) { $problems.Add("Method version $($plan.methodVersion) is not in dashboard\method-changes.json; record what changed before publishing.") }
 # plan.json must be exactly the plan the run's harness commit (its run-config.json) gives, so no trial or cell can be
@@ -43,6 +41,14 @@ if ($plan.methodVersion -notin $methodVersions) { $problems.Add("Method version 
 if ($PlanConfig -and $OpenPr) { throw '-PlanConfig is for previews only; the data pull request always checks the plan against the harness commit.' }
 $harness = $plan.PSObject.Properties['harnessCommit'] ? $plan.harnessCommit : $plan.commit
 $configText = $PlanConfig ? (Get-Content -Raw $PlanConfig) : ((& git -C $repoRoot show "${harness}:benchmarks/runner/run-config.json" 2>$null) -join "`n")
+# Completeness uses the thresholds in the same run-config.json, not this checkout's, so a later change to them can't
+# turn an old run complete or incomplete.
+$integrityArgs = @('--release-folder', $src)
+$policyFile = Join-Path ([IO.Path]::GetTempPath()) "winapp-bench-policy-$PID.json"
+if ($configText) { Set-Content -LiteralPath $policyFile -Value $configText -Encoding utf8; $integrityArgs += @('--policy', $policyFile) }
+try { $check = (& node (Join-Path $PSScriptRoot 'runner\integrity.mjs') @integrityArgs) -join "`n" | ConvertFrom-Json }
+finally { Remove-Item -LiteralPath $policyFile -ErrorAction SilentlyContinue }
+foreach ($p in @($check.problems)) { $problems.Add($p) }
 if (-not $configText) { $problems.Add("Can't check plan.json against run-config.json at harness commit $($harness.Substring(0, 9)): that commit isn't in this clone. Run git fetch and try again.") }
 else {
     Import-Module (Join-Path $PSScriptRoot 'runner\lib\RunPlan.psm1') -Force

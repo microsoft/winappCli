@@ -280,8 +280,29 @@ function New-UserBenchTask {
 }
 
 # The SYSTEM task runs a copy of console-on-disconnect.ps1 that only administrators can change. The checkout is writable
-# by the user (and by the agents trials run as that user), so SYSTEM must never run a script from it.
+# by the user (and by the agents trials run as that user), so SYSTEM must never run a script from it. For the same
+# reason it gets the user from its own arguments and logs to a folder only administrators can change, never C:\winapp-bench.
 $script:HandoffScript = Join-Path $env:ProgramFiles 'WinappBench\console-on-disconnect.ps1'
+$script:HandoffLogDir = Join-Path $env:ProgramFiles 'WinappBench\logs'
+$script:AdminSids = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') # SYSTEM, Administrators, TrustedInstaller
+
+function Test-AdminOnlyWrite {
+    # True when only SYSTEM, Administrators or TrustedInstaller own the path or may change it.
+    param([Parameter(Mandatory)][string]$Path)
+    $acl = Get-Acl -LiteralPath $Path
+    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -notin $script:AdminSids) { return $false }
+    $write = 0x50000000 -bor [int][Security.AccessControl.FileSystemRights]'WriteData, AppendData, WriteExtendedAttributes, WriteAttributes, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership' # plus GENERIC_ALL and GENERIC_WRITE
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($rule.AccessControlType -ne 'Allow' -or ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly)) { continue }
+        if (([int]$rule.FileSystemRights -band $write) -and $rule.IdentityReference.Value -notin $script:AdminSids) { return $false }
+    }
+    return $true
+}
+
+function Test-UnderProgramFiles {
+    param([Parameter(Mandatory)][string]$Path)
+    return [IO.Path]::GetFullPath($Path).StartsWith($env:ProgramFiles.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
+}
 
 function Invoke-HandoffScriptStep {
     $src = Join-Path $script:RepoRoot 'benchmarks\runner\console-on-disconnect.ps1'
@@ -289,16 +310,40 @@ function Invoke-HandoffScriptStep {
         -Test { (Test-Path -LiteralPath $script:HandoffScript) -and (Get-FileHash -LiteralPath $script:HandoffScript).Hash -eq (Get-FileHash -LiteralPath $src).Hash } `
         -Apply { New-Item -ItemType Directory -Force (Split-Path $script:HandoffScript) | Out-Null; Copy-Item -LiteralPath $src -Destination $script:HandoffScript -Force } `
         -Next "Rerun setup-runner.ps1 -Box $Box as administrator."
+    Invoke-Step -What "Console handoff log folder $script:HandoffLogDir (only administrators can change it)" `
+        -Test { (Test-Path -LiteralPath $script:HandoffLogDir -PathType Container) -and (Test-AdminOnlyWrite $script:HandoffLogDir) } `
+        -Apply {
+            New-Item -ItemType Directory -Force $script:HandoffLogDir | Out-Null
+            $acl = [Security.AccessControl.DirectorySecurity]::new()
+            $acl.SetAccessRuleProtection($true, $false)
+            $acl.SetOwner([Security.Principal.SecurityIdentifier]'S-1-5-32-544')
+            $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+            foreach ($sid in 'S-1-5-18', 'S-1-5-32-544') { $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]$sid, 'FullControl', $inherit, 'None', 'Allow')) }
+            $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]'S-1-5-32-545', 'ReadAndExecute', $inherit, 'None', 'Allow'))
+            Set-Acl -LiteralPath $script:HandoffLogDir -AclObject $acl
+        } `
+        -Next "Rerun setup-runner.ps1 -Box $Box as administrator."
+}
+
+function Invoke-HandoffTaskStep {
+    # SYSTEM runs pwsh.exe from $PSHOME. Outside Program Files the user could replace it and run code as SYSTEM.
+    if (-not (Test-UnderProgramFiles $script:Pwsh)) {
+        Write-Step FAILED "Task WinappBench-ConsoleOnDisconnect: SYSTEM would run $script:Pwsh, which isn't under $env:ProgramFiles, so the user could replace it" `
+            -Next 'Install PowerShell 7 for all users (winget install --id Microsoft.PowerShell --scope machine) and rerun setup-runner.ps1 from that pwsh.exe.'
+        return
+    }
+    Invoke-TaskStep -Name 'WinappBench-ConsoleOnDisconnect' -What 'on Remote Desktop disconnect, move the session to the console (SYSTEM)' -Task (New-ConsoleHandoffTask)
 }
 
 function New-ConsoleHandoffTask {
+    param([string]$User = $script:CurrentUser)
     $class = Get-CimClass -Namespace 'Root/Microsoft/Windows/TaskScheduler' -ClassName 'MSFT_TaskSessionStateChangeTrigger'
     $trigger = New-CimInstance -CimClass $class -ClientOnly
     $trigger.StateChange = 4 # TASK_REMOTE_DISCONNECT, for any user
     $trigger.Enabled = $true
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
-    $task = New-ScheduledTask -Action (New-BenchTaskAction -Script $script:HandoffScript) `
+    $task = New-ScheduledTask -Action (New-BenchTaskAction -Script $script:HandoffScript -Arguments @('-BenchUser', "`"$User`"", '-LogDir', "`"$script:HandoffLogDir`"")) `
         -Trigger $trigger -Principal $principal -Settings $settings `
         -Description 'winapp benchmark: when Remote Desktop disconnects, move the benchmark session to the console so it stays unlocked.'
     # Readable by the user, so -Check can see it without elevation.
@@ -1111,7 +1156,7 @@ function Invoke-SetupRunner {
         -Note 'Takes effect after the next restart.'
     if ($script:Steps[-1].Status -eq 'CHANGED') { $script:NeedsRestart = $true }
     Invoke-HandoffScriptStep
-    Invoke-TaskStep -Name 'WinappBench-ConsoleOnDisconnect' -What 'on Remote Desktop disconnect, move the session to the console (SYSTEM)' -Task (New-ConsoleHandoffTask)
+    Invoke-HandoffTaskStep
 
     Invoke-AutologonStep
 

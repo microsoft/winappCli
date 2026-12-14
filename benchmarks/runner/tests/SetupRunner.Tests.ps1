@@ -78,22 +78,41 @@ Describe 'Console handoff on disconnect' {
     }
 
     It 'checks again before tscon and leaves a session that reconnected' {
-        Set-BoxJson
+        $log = New-Item -ItemType Directory (Join-Path $TestDrive 'handoff-1') -Force
         $script:reads = 0; $script:moved = @()
         $get = { $script:reads++; if ($script:reads -eq 1) { ConvertFrom-QuerySession -Text $Disconnected } else { ConvertFrom-QuerySession -Text $Connected } }
         $tscon = { param($Id) $script:moved += $Id; 0 }
-        Invoke-ConsoleHandoff -StateDir $State -SettleSeconds 0 -GetSessions $get -Tscon $tscon | Should -Be 'none'
+        Invoke-ConsoleHandoff -User $User -LogDir $log -SettleSeconds 0 -GetSessions $get -Tscon $tscon | Should -Be 'none'
         $script:moved | Should -BeNullOrEmpty
-        Get-Content (Join-Path $State 'logs\console-handoff.log') -Raw | Should -Match 'session=2 action=none reason=reconnected'
+        Get-Content (Join-Path $log 'console-handoff.log') -Raw | Should -Match 'session=2 action=none reason=reconnected'
     }
 
     It 'runs tscon for a disconnected session and logs the exit code' {
-        Set-BoxJson
+        $log = New-Item -ItemType Directory (Join-Path $TestDrive 'handoff-2') -Force
         $script:moved = @()
         $tscon = { param($Id) $script:moved += $Id; 0 }
-        Invoke-ConsoleHandoff -StateDir $State -SettleSeconds 0 -GetSessions { ConvertFrom-QuerySession -Text $Disconnected } -Tscon $tscon | Should -Be 'moved:2'
+        Invoke-ConsoleHandoff -User $User -LogDir $log -SettleSeconds 0 -GetSessions { ConvertFrom-QuerySession -Text $Disconnected } -Tscon $tscon | Should -Be 'moved:2'
         $script:moved | Should -Be @(2)
-        Get-Content (Join-Path $State 'logs\console-handoff.log') -Raw | Should -Match '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ session=2 action=tscon exit=0'
+        Get-Content (Join-Path $log 'console-handoff.log') -Raw | Should -Match '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ session=2 action=tscon exit=0'
+    }
+
+    It 'takes the user only from the task''s -BenchUser argument, never from box.json, which the user can edit' {
+        # box.json names the benchmark user, but the SYSTEM task must not trust a file the user can write.
+        Set-BoxJson
+        $log = New-Item -ItemType Directory (Join-Path $TestDrive 'handoff-3') -Force
+        $script:moved = @()
+        $tscon = { param($Id) $script:moved += $Id; 0 }
+        Invoke-ConsoleHandoff -LogDir $log -SettleSeconds 0 -GetSessions { ConvertFrom-QuerySession -Text $Disconnected } -Tscon $tscon | Should -Be 'none'
+        $script:moved | Should -BeNullOrEmpty
+        Get-Content (Join-Path $log 'console-handoff.log') -Raw | Should -Match 'no -BenchUser argument'
+    }
+
+    It 'logs only to a folder setup-runner made, under Program Files by default' {
+        (Get-Command Invoke-ConsoleHandoff).Parameters.ContainsKey('StateDir') | Should -BeFalse
+        $LogDir | Should -Be (Join-Path $env:ProgramFiles 'WinappBench\logs')
+        $missing = Join-Path $TestDrive 'not-created'
+        Invoke-ConsoleHandoff -LogDir $missing -SettleSeconds 0 | Should -Be 'none'
+        Test-Path $missing | Should -BeFalse -Because 'SYSTEM must not create the folder with inherited, possibly user-writable permissions'
     }
 }
 
@@ -372,12 +391,39 @@ Describe 'setup-runner.ps1 steps' {
     }
 
     It 'builds the disconnect task as SYSTEM on remote disconnect' {
-        $t = New-ConsoleHandoffTask
+        $t = New-ConsoleHandoffTask -User 'AzureAD\jaylyn'
         $t.Triggers[0].CimClass.CimClassName | Should -Be 'MSFT_TaskSessionStateChangeTrigger'
         $t.Triggers[0].StateChange | Should -Be 4
         $t.Principal.UserId | Should -Be 'SYSTEM'
-        # SYSTEM runs the administrator-only copy, never the user-writable checkout.
-        $t.Actions[0].Arguments | Should -Match ([regex]::Escape("""$env:ProgramFiles\WinappBench\console-on-disconnect.ps1""") + '$')
+        # SYSTEM runs the administrator-only copy, never the user-writable checkout, and gets the user and log folder
+        # from its own arguments, which only administrators can change.
+        $t.Actions[0].Arguments | Should -Match ([regex]::Escape("-File ""$env:ProgramFiles\WinappBench\console-on-disconnect.ps1"" -BenchUser ""AzureAD\jaylyn"" -LogDir ""$env:ProgramFiles\WinappBench\logs""") + '$')
+    }
+
+    It 'sees the disconnect task as changed when it is for another user' {
+        Get-TaskFingerprint (New-ConsoleHandoffTask -User 'AzureAD\jaylyn') | Should -Not -Be (Get-TaskFingerprint (New-ConsoleHandoffTask -User 'AzureAD\other'))
+    }
+
+    It 'trusts a folder for the SYSTEM log only when only administrators can change it' {
+        Test-AdminOnlyWrite $env:ProgramFiles | Should -BeTrue
+        Test-AdminOnlyWrite (Join-Path $env:SystemRoot 'System32') | Should -BeTrue
+        Test-AdminOnlyWrite $TestDrive | Should -BeFalse -Because 'the user owns and can write their temp folder'
+    }
+
+    It 'refuses the SYSTEM task when pwsh.exe is outside Program Files' {
+        Test-UnderProgramFiles (Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe') | Should -BeTrue
+        Test-UnderProgramFiles (Join-Path $env:LOCALAPPDATA 'Microsoft\powershell\pwsh.exe') | Should -BeFalse
+        Test-UnderProgramFiles "$($env:ProgramFiles)Evil\pwsh.exe" | Should -BeFalse
+        $saved = $script:Pwsh
+        try {
+            $script:Pwsh = Join-Path $env:LOCALAPPDATA 'Microsoft\powershell\pwsh.exe'
+            Mock Invoke-TaskStep { }
+            Mock Write-Step { }
+            Invoke-HandoffTaskStep
+            Should -Invoke Invoke-TaskStep -Times 0
+            Should -Invoke Write-Step -Times 1 -ParameterFilter { $Status -eq 'FAILED' -and $What -match 'outside|isn''t under' }
+        }
+        finally { $script:Pwsh = $saved }
     }
 
     It 'sees a task as changed when its schedule differs' {

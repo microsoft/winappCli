@@ -4,11 +4,14 @@
   WinappBench-ConsoleOnDisconnect runs this as SYSTEM on every Remote Desktop disconnect. It moves the benchmark
   user's disconnected session to the console (tscon <id> /dest:console), where it stays unlocked and keeps
   rendering, so UI Automation trials keep working. A session that is still connected is never moved.
-  Log: C:\winapp-bench\logs\console-handoff.log.
+  setup-runner.ps1 passes the benchmark user in the task's arguments (-BenchUser), which only administrators can change. The
+  script never reads the user from a file the user can write, since it runs as SYSTEM.
+  Log: %ProgramFiles%\WinappBench\logs\console-handoff.log (only administrators can change it).
 #>
 [CmdletBinding()]
 param(
-    [string]$StateDir = 'C:\winapp-bench',
+    [string]$BenchUser,
+    [string]$LogDir = (Join-Path $env:ProgramFiles 'WinappBench\logs'),
     [int]$SettleSeconds = 3
 )
 Set-StrictMode -Version Latest
@@ -132,43 +135,42 @@ function Select-SessionToMove {
 }
 
 function Write-HandoffLog {
-    param([string]$StateDir, [string]$Message)
-    $dir = Join-Path $StateDir 'logs'
-    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    Add-Content -LiteralPath (Join-Path $dir 'console-handoff.log') -Encoding utf8 `
+    # setup-runner.ps1 creates the folder. It is never created here: a folder made by this script would get the
+    # parent's permissions, which may let the user replace it.
+    param([string]$LogDir, [string]$Message)
+    if (-not (Test-Path -LiteralPath $LogDir -PathType Container)) { return }
+    Add-Content -LiteralPath (Join-Path $LogDir 'console-handoff.log') -Encoding utf8 `
         -Value ('{0} {1}' -f [datetime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'), $Message)
 }
 
 function Invoke-ConsoleHandoff {
     param(
-        [string]$StateDir = 'C:\winapp-bench',
+        [string]$User,
+        [string]$LogDir = (Join-Path $env:ProgramFiles 'WinappBench\logs'),
         [int]$SettleSeconds = 3,
         [scriptblock]$GetSessions = { Get-Sessions },
         [scriptblock]$Tscon = { param([int]$Id) & "$env:SystemRoot\System32\tscon.exe" $Id /dest:console 2>&1 | Out-Null; $LASTEXITCODE }
     )
-    $boxPath = Join-Path $StateDir 'box.json'
-    if (-not (Test-Path -LiteralPath $boxPath)) { Write-HandoffLog $StateDir 'session=- action=none reason=box.json missing; run setup-runner.ps1'; return 'none' }
-    $user = (Get-Content -LiteralPath $boxPath -Raw | ConvertFrom-Json).user
-    if (-not $user) { Write-HandoffLog $StateDir 'session=- action=none reason=box.json has no user'; return 'none' }
+    if (-not $User) { Write-HandoffLog $LogDir 'session=- action=none reason=the task has no -BenchUser argument; run setup-runner.ps1 again'; return 'none' }
 
     # Give Windows a moment to settle the session state after the disconnect event.
     if ($SettleSeconds -gt 0) { Start-Sleep -Seconds $SettleSeconds }
-    $pick = Select-SessionToMove -Sessions @(& $GetSessions) -User $user
-    if (-not $pick.session) { Write-HandoffLog $StateDir "session=- action=none reason=$($pick.reason)"; return 'none' }
+    $pick = Select-SessionToMove -Sessions @(& $GetSessions) -User $User
+    if (-not $pick.session) { Write-HandoffLog $LogDir "session=- action=none reason=$($pick.reason)"; return 'none' }
 
     # Check again right before moving: the person may have reconnected in the meantime.
     $id = $pick.session.id
     $now = @(& $GetSessions) | Where-Object { $_.id -eq $id } | Select-Object -First 1
     if (-not $now -or $now.state -ne 'Disc') {
-        Write-HandoffLog $StateDir "session=$id action=none reason=reconnected or gone before tscon"
+        Write-HandoffLog $LogDir "session=$id action=none reason=reconnected or gone before tscon"
         return 'none'
     }
     $code = & $Tscon $id
-    Write-HandoffLog $StateDir "session=$id action=tscon exit=$code"
+    Write-HandoffLog $LogDir "session=$id action=tscon exit=$code"
     return "moved:$id"
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    try { $null = Invoke-ConsoleHandoff -StateDir $StateDir -SettleSeconds $SettleSeconds }
-    catch { Write-HandoffLog $StateDir "session=- action=error reason=$($_.Exception.Message)"; exit 1 }
+    try { $null = Invoke-ConsoleHandoff -User $BenchUser -LogDir $LogDir -SettleSeconds $SettleSeconds }
+    catch { Write-HandoffLog $LogDir "session=- action=error reason=$($_.Exception.Message)"; exit 1 }
 }

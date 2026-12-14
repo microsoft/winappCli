@@ -4,9 +4,10 @@
 // is complete.
 //
 //   node integrity.mjs --plan plan.json --trials <folder> [--policy run-config.json] [--shard N] [--shard-only]
+//   node integrity.mjs --release-folder <folder> [--policy run-config.json]
 // prints the verdict as JSON. Exit code 0 always; read `verdict`.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -20,18 +21,34 @@ export function readTrialFolder(dir) {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.json')) out.push({ path: p, trial: JSON.parse(readFileSync(p, 'utf8')) });
+      else if (e.name.endsWith('.json')) {
+        // One empty or corrupt trial file makes the run incomplete; it must not stop the whole check.
+        try {
+          const trial = JSON.parse(readFileSync(p, 'utf8'));
+          if (trial === null || typeof trial !== 'object' || Array.isArray(trial)) throw new Error('not a JSON object');
+          out.push({ path: p, trial });
+        } catch (err) { out.push({ path: p, error: err.message }); }
+      }
     }
   };
   if (existsSync(dir) && statSync(dir).isDirectory()) walk(dir);
   return out;
 }
 
+// Splits readTrialFolder's results into parsed trials and a problem for each file that couldn't be read.
+export function splitTrialFiles(dir, files) {
+  const name = (p) => relative(dir, p).split('\\').join('/');
+  return {
+    trials: files.filter((f) => !f.error).map((f) => f.trial),
+    unreadable: files.filter((f) => f.error).map((f) => `Trial file ${name(f.path)} is not valid JSON (${f.error}).`),
+  };
+}
+
 // plan: plan.json (rows already filtered to the shard when checking one box). trials: parsed trial files.
-// policy: { maxFinalHarnessErrorShare, minValidTrialsPerCell }. shardOnly: skip the per-cell minimum,
+// policy: { maxFinalHarnessErrorShare, minValidTrialsPerCell }. unreadable: problems for trial files that aren't valid JSON. shardOnly: skip the per-cell minimum,
 // because one cell's trials are spread over several boxes.
-export function checkCompleteness(plan, trials, policy, { shardOnly = false } = {}) {
-  const problems = [];
+export function checkCompleteness(plan, trials, policy, { shardOnly = false, unreadable = [] } = {}) {
+  const problems = [...unreadable];
   const byKey = new Map();
   for (const t of trials) {
     const k = rowKey(t);
@@ -109,8 +126,9 @@ export function checkReleaseFolder(dir, { knownMethodVersions = null, policy = n
   const manifest = need('manifest.json');
   if (!plan || !manifest) return { ok: false, problems };
   const pol = policy ?? JSON.parse(readFileSync(join(here, 'run-config.json'), 'utf8')).completeness;
-  const trials = readTrialFolder(join(dir, 'trials')).map((x) => x.trial);
-  const result = checkCompleteness(plan, trials, pol);
+  const trialsDir = join(dir, 'trials');
+  const { trials, unreadable } = splitTrialFiles(trialsDir, readTrialFolder(trialsDir));
+  const result = checkCompleteness(plan, trials, pol, { unreadable });
   if (plan.mode !== 'release') problems.push(`plan.json is a ${plan.mode} run; only release runs are published.`);
   problems.push(...result.problems);
   if (manifest.verdict !== 'complete') problems.push(`manifest.json says the run is ${manifest.verdict}.`);
@@ -122,27 +140,30 @@ export function checkReleaseFolder(dir, { knownMethodVersions = null, policy = n
 }
 
 function main(argv) {
-  const opt = { policy: join(here, 'run-config.json') };
+  const opt = { policy: join(here, 'run-config.json'), policyGiven: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--plan') opt.plan = argv[++i];
     else if (a === '--trials') opt.trials = argv[++i];
-    else if (a === '--policy') opt.policy = argv[++i];
+    else if (a === '--policy') { opt.policy = argv[++i]; opt.policyGiven = true; }
     else if (a === '--shard') opt.shard = Number(argv[++i]);
     else if (a === '--shard-only') opt.shardOnly = true;
     else if (a === '--release-folder') opt.releaseFolder = argv[++i];
     else throw new Error(`Unknown argument ${a}`);
   }
   if (opt.releaseFolder) {
-    const r = checkReleaseFolder(resolve(opt.releaseFolder));
+    // publish-results.ps1 passes the run-config.json from the run's harness commit; without it, this checkout's applies.
+    let policy = null;
+    if (opt.policyGiven) { const cfg = JSON.parse(readFileSync(opt.policy, 'utf8')); policy = cfg.completeness ?? cfg; }
+    const r = checkReleaseFolder(resolve(opt.releaseFolder), { policy });
     process.stdout.write(JSON.stringify({ ok: r.ok, problems: r.problems, result: r.result ?? null }, null, 2));
     return;
   }
   const plan = JSON.parse(readFileSync(opt.plan, 'utf8'));
   if (opt.shard) plan.rows = plan.rows.filter((r) => r.shard === opt.shard);
   const cfg = JSON.parse(readFileSync(opt.policy, 'utf8'));
-  const trials = readTrialFolder(opt.trials).map((x) => x.trial);
-  process.stdout.write(JSON.stringify(checkCompleteness(plan, trials, cfg.completeness ?? cfg, { shardOnly: !!opt.shardOnly }), null, 2));
+  const { trials, unreadable } = splitTrialFiles(opt.trials, readTrialFolder(opt.trials));
+  process.stdout.write(JSON.stringify(checkCompleteness(plan, trials, cfg.completeness ?? cfg, { shardOnly: !!opt.shardOnly, unreadable }), null, 2));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
