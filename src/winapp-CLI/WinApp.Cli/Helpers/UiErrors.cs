@@ -75,6 +75,13 @@ internal static class UiErrors
         UiJsonError.Emit(json, UiJsonError.CodeAmbiguousSelector, message, errorOut: errorOut);
     }
 
+    /// <summary>The element accepted the call, but the app returned an error; <c>details</c> carries the HRESULT.</summary>
+    public static void InvokeFailed(ILogger logger, UiInvokeFailedException ex, bool json = false, TextWriter? errorOut = null)
+    {
+        logger.LogError("{Symbol} {Message}", UiSymbols.Error, ex.Message);
+        UiJsonError.Emit(json, UiJsonError.CodeInvokeFailed, ex.Message, details: $"0x{ex.HResult:X8}", errorOut: errorOut);
+    }
+
     public static void GenericError(ILogger logger, Exception ex, bool json = false, TextWriter? errorOut = null)
     {
         var message = ex is UiValueSetException valueSet
