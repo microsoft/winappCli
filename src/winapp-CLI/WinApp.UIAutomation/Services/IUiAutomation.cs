@@ -102,7 +102,8 @@ public interface IUiAutomation
     /// <param name="ct">Cancels the call.</param>
     /// <returns>The pattern that was used, such as "Invoke" or "Toggle".</returns>
     /// <exception cref="InvalidOperationException">The element is stale or supports none of the patterns.</exception>
-    /// <exception cref="UiInvokeFailedException">The element supports the pattern, but the app returned an error when it was called.</exception>
+    /// <exception cref="Exception">The element supports the pattern, but the app returned an error when it was called.
+    /// No other pattern or ancestor was tried; <see cref="Exception.HResult"/> is the HRESULT the app returned.</exception>
     /// <exception cref="System.Runtime.InteropServices.COMException">UIA reports that the element is no longer available.</exception>
     Task<string> InvokeAsync(UiTarget uiTarget, UiElement element, CancellationToken ct);
 

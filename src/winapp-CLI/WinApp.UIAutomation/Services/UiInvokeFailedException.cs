@@ -9,7 +9,12 @@ namespace Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation;
 /// must not retry another pattern or an ancestor. <see cref="Exception.HResult"/> is the HRESULT
 /// the app returned.
 /// </summary>
-public sealed class UiInvokeFailedException : Exception
+/// <remarks>
+/// Internal so it isn't part of the package's public API. The CLI can't see this assembly's
+/// internals (both generate their own CsWin32 types, so InternalsVisibleTo fails with CS0436),
+/// so it recognizes this error by its full type name. Renaming it breaks that match.
+/// </remarks>
+internal sealed class UiInvokeFailedException : Exception
 {
     private const int UiaElementNotEnabled = unchecked((int)0x80040200);
 
