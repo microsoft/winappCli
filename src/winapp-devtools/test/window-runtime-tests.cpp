@@ -1401,7 +1401,7 @@ int main()
             same=box;same.gridColumn=L"1";
             check(!SameLayout(box,same),"a changed Grid column redraws Size & spacing");
             check(!g_layoutBody && !ReplaceLayoutSection(same),
-                "with no Size & spacing section on screen, a layout change falls back to rebuilding the pane");
+                "with no Layout panel on screen, a layout change falls back to rebuilding the pane");
         }
         DevToolsCardRow text;text.name=L"Text";text.type=L"String";text.value=L"Hi";text.source=L"Local";
         const auto detail=DetailRow(L"its padding",L"0,0,0,0",L"Black",L"Gray");
@@ -1416,12 +1416,12 @@ int main()
             "layout detail labels and values wrap without hiding their names behind ellipses");
         check(DetailGroup(L"ARRANGED BY MainPage",L"Gray").find(L"TextWrapping=\"Wrap\"")!=std::wstring::npos,
             "layout detail headings wrap when the parent name is long");
-        g_layoutSectionOpen=0;
+        g_detailLayoutSelected=false;
         const auto pane=BuildPaneShell();
         const auto view=pane.find(L"x:Name=\"PropViewSelector\""), filter=pane.find(L"PropFilter"),
-            section=pane.find(L"WinAppDevToolsSizeSpacing");
-        check(section<filter && filter<view && view!=std::wstring::npos,
-            "properties pane: the Size & spacing section, then the filter with Computed | Set on its right, then the grid");
+            tabs=pane.find(L"x:Name=\"DetailViewSelector\""), properties=pane.find(L"x:Name=\"DetailPropertiesPanel\"");
+        check(tabs<properties && properties<filter && filter<view && view!=std::wstring::npos,
+            "details tabs precede Properties, whose filter keeps Computed | Set on its right");
         const auto filterTag=filter==std::wstring::npos ? std::wstring() : pane.substr(filter,pane.find(L"/>",filter)-filter);
         check(!filterTag.empty() && filterTag.find(L"FontSize=")==std::wstring::npos && filterTag.find(L"Grid.Column=")==std::wstring::npos &&
             pane.find(L"<SelectorBar x:Name=\"PropViewSelector\" Grid.Column=\"1\"")!=std::wstring::npos,
@@ -1429,24 +1429,32 @@ int main()
         check(pane.find(L"Text=\"PROPERTIES\"")==std::wstring::npos && pane.find(L"x:Name=\"Status\"")==std::wstring::npos &&
             pane.find(L"WinAppDevToolsBreadcrumb")==std::wstring::npos && pane.find(L"Edits apply")==std::wstring::npos,
             "the pane has no PROPERTIES caption; the title, breadcrumb and messages live in the window around it");
-        check(pane.find(L"Text=\"Size &amp; spacing\"")!=std::wstring::npos && pane.find(L"Text=\"LAYOUT\"")==std::wstring::npos,
-            "the section is named apart from the grid's Layout category");
         check(pane.find(L"LayoutToggle\"")==std::wstring::npos && pane.find(L"x:Name=\"LayoutMore\"")==std::wstring::npos &&
             BuildLayoutSection(stretched,{}).find(L"WinAppDevToolsBoxModelDetail")!=std::wstring::npos,
-            "the section has no nested More disclosure; its details show when it is open");
-        check(pane.find(L"<Expander x:Name=\"LayoutSectionToggle\"")!=std::wstring::npos &&
-            pane.find(L"WinAppDevToolsSizeSpacingToggle\" IsExpanded=\"False\"")!=std::wstring::npos &&
-            pane.find(L"LayoutSectionChev")==std::wstring::npos,
-            "Size & spacing uses a standard collapsed Expander, not a custom visibility toggle");
-        g_layoutSectionOpen=1;
-        check(BuildPaneShell().find(L"WinAppDevToolsSizeSpacingToggle\" IsExpanded=\"True\"")!=std::wstring::npos,
-            "an opened Size & spacing section stays open");
+            "Layout details have no nested More disclosure");
+        const auto layoutPanel=pane.find(L"x:Name=\"DetailLayoutPanel\""), layoutBody=pane.find(L"x:Name=\"LayoutSectionBody\""),
+            layoutEmpty=pane.find(L"x:Name=\"LayoutUnavailable\" Visibility=\"Collapsed\"");
+        check(pane.find(L"<SelectorBarItem Text=\"Properties\" IsSelected=\"True\"")!=std::wstring::npos &&
+            pane.find(L"<SelectorBarItem Text=\"Layout\" IsSelected=\"False\"")!=std::wstring::npos &&
+            pane.find(L"DetailLayoutPanel\" Visibility=\"Collapsed\"")!=std::wstring::npos &&
+            pane.find(L"DetailPropertiesPanel\" Spacing=\"10\" Visibility=\"Visible\"")!=std::wstring::npos &&
+            layoutPanel<layoutBody && layoutBody<layoutEmpty && layoutEmpty<properties &&
+            pane.find(L"LayoutSectionToggle")==std::wstring::npos,
+            "Properties starts selected; Layout holds the diagram slot and its empty message directly, without an expander");
+        g_detailLayoutSelected=true;
+        const auto layoutPane=BuildPaneShell();
+        check(layoutPane.find(L"<SelectorBarItem Text=\"Layout\" IsSelected=\"True\"")!=std::wstring::npos &&
+            layoutPane.find(L"DetailLayoutPanel\" Visibility=\"Visible\"")!=std::wstring::npos &&
+            layoutPane.find(L"DetailPropertiesPanel\" Spacing=\"10\" Visibility=\"Collapsed\"")!=std::wstring::npos,
+            "a pane built while Layout is chosen starts on Layout");
+        g_detailLayoutSelected=false;
         check(pane.find(L"x:Bind and resource sources not shown (why?)")!=std::wstring::npos &&
             pane.find(L"TextWrapping=\"Wrap\" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\" AutomationProperties.Name=\"x:Bind and resource sources not shown\"")==std::wstring::npos,
             "without the XAML source, one line says x:Bind and resource sources are not shown; the reason is on hover");
         check(AuthoredUnavailableReason(L"",L"noFile").find(L"A value an {x:Bind} sets appears as Local.")!=std::wstring::npos &&
             AuthoredUnavailableReason(L"",L"available").empty(),
             "the reason says an x:Bind value reads as Local");
+        g_detailLayoutSelected=false;
         // A Reactor element: its component badge, the C# source with the statement, and no "authored values
         // unavailable" note, because the C# is its authored source.
         g_selReactorLabel=L"<Counter>";
@@ -1467,7 +1475,6 @@ int main()
             pane.find(L"x:Name=\"ReferencesSlot\"")!=std::wstring::npos && pane.find(L"x:Name=\"PendingReferences\"")!=std::wstring::npos,
             "the pane has a collapsed Reactor section and References slots that each selection fills");
         g_selReactorLabel.clear();
-        g_layoutSectionOpen=-1;
     }
     {
         const auto authoredPane = [] {
@@ -1863,6 +1870,29 @@ int main()
             "the inspector finds the selected element's existing comment");
         check(!SelectedElementComment(300, &found), "a resolved comment does not refill the inspector's box");
         check(!SelectedElementComment(999, &found), "an element without a comment starts with an empty box");
+        const auto savedSelection = g_selectedWire;
+        const auto savedIndices = g_nodeIdxByWire;
+        auto savedSinks = std::move(g_nodeSinks);
+        auto* savedStatus = g_statusTb;
+        g_statusTb = &testStatus;
+        g_selectedWire = 246;
+        g_nodeIdxByWire[246] = 0;
+        g_nodeSinks.resize(1);
+        auto unavailable = todays;
+        unavailable.id = L"unavailable"; unavailable.anchor = L"source:missing";
+        g_commentRows = { todays, unavailable };
+        GoToComment(1);
+        check(testStatus.text.find(L"isn't on this screen") != std::wstring::npos,
+            "an unavailable comment explains why its element cannot be selected");
+        GoToComment(0);
+        check(testStatus.text.empty() && g_selectedWire == 246 && g_selectedCommentId == todays.id,
+            "reselecting the already-selected live comment clears the previous unavailable-element error");
+        g_selectedWire = savedSelection;
+        g_nodeIdxByWire = savedIndices;
+        g_nodeSinks = std::move(savedSinks);
+        g_statusTb = savedStatus;
+        g_commentRows.clear();
+        g_selectedCommentId.clear();
         g_commentsFn = nullptr; g_anchorWireFn = nullptr;
     }
     {

@@ -15,8 +15,8 @@ struct Rect
     int bottom;
 };
 
-constexpr int kDefaultWidthDip = 780;
-constexpr int kDefaultHeightDip = 620;
+constexpr int kDefaultWidthDip = 860;
+constexpr int kDefaultHeightDip = 680;
 constexpr int kMinWidthDip = 640;
 constexpr int kMinHeightDip = 400;
 
