@@ -282,6 +282,38 @@ public partial class UiCommandTests
         Assert.AreEqual(1, await ParseAndInvokeWithCaptureAsync(
             GetRequiredService<UiFocusCommand>(), ["-a", "TestApp", "--json"]));
         AssertJsonErrorCode("foreground_not_target");
+        var error = ConsoleStdErr.ToString();
+        Assert.Contains("Windows kept another window in front of HWND 4242", error);
+        Assert.DoesNotContain("winapp ui focus", error);
+    }
+
+    [TestMethod]
+    public async Task Focus_NoSelector_MinimizedButStillForeground_Restores()
+    {
+        // Minimizing a window can leave it as the foreground window; focus must still restore it.
+        ConfigureVerifiedFocus();
+        _fakeDesktopForeground.MinimizedWindows.Add(4242);
+
+        Assert.AreEqual(0, await ParseAndInvokeWithCaptureAsync(
+            GetRequiredService<UiFocusCommand>(), ["-a", "TestApp", "--json"]));
+        Assert.AreSequenceEqual(new long[] { 4242 }, _fakeDesktopForeground.RestoreRequests);
+        Assert.IsEmpty(_fakeDesktopForeground.ForegroundRequests);
+    }
+
+    [TestMethod]
+    public async Task Focus_ElementInMinimizedForegroundWindow_RestoresBeforeFocusing()
+    {
+        ConfigureVerifiedFocus();
+        _fakeDesktopForeground.MinimizedWindows.Add(4242);
+        var focus = _fakeUia.OnFocus;
+        _fakeUia.OnFocus = () =>
+        {
+            Assert.HasCount(1, _fakeDesktopForeground.RestoreRequests);
+            focus!();
+        };
+
+        Assert.AreEqual(0, await RunVerifiedFocusAsync(), ConsoleStdErr.ToString());
+        Assert.AreSequenceEqual(new long[] { 4242 }, _fakeDesktopForeground.RestoreRequests);
     }
 
     [TestMethod]
