@@ -100,5 +100,16 @@ public sealed class MakePriToolTests
 
         Assert.AreEqual("makepri.exe execution failed with exit code -2147009777", message);
     }
+
+    [TestMethod]
+    public void FormatFailureMessage_IgnoresWarningOnlyPriCodes()
+    {
+        var message = new MakePriTool().FormatFailureMessage(
+            -2147009777,
+            stdout: "",
+            stderr: "WARNING: PRI249: 0xdef00520 - Invalid qualifier");
+
+        Assert.AreEqual("makepri.exe execution failed with exit code -2147009777", message);
+    }
 }
 

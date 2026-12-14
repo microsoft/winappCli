@@ -20,9 +20,6 @@ public partial class MakePriTool : Tool
     [GeneratedRegex(@"ERROR:\s*(PRI\d+)\b", RegexOptions.IgnoreCase)]
     private static partial Regex PriErrorLineCodeRegex();
 
-    [GeneratedRegex(@"\b(PRI\d+)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex PriCodeRegex();
-
     public override string FormatFailureMessage(int exitCode, string stdout, string stderr)
     {
         var code = TryExtractPriCode(stderr) ?? TryExtractPriCode(stdout);
@@ -41,16 +38,15 @@ public partial class MakePriTool : Tool
         // makepri.exe prints a generic PRI175 ("Processing Resources failed") line before the
         // specific error (e.g., PRI277); prefer the specific error code when present.
         var errorMatches = PriErrorLineCodeRegex().Matches(text);
-        if (errorMatches.Count > 0)
+        if (errorMatches.Count == 0)
         {
-            var specific = errorMatches
-                .Select(m => m.Groups[1].Value.ToUpperInvariant())
-                .FirstOrDefault(code => !string.Equals(code, "PRI175", StringComparison.Ordinal));
-            return specific ?? errorMatches[0].Groups[1].Value.ToUpperInvariant();
+            return null;
         }
 
-        var match = PriCodeRegex().Match(text);
-        return match.Success ? match.Groups[1].Value.ToUpperInvariant() : null;
+        var specific = errorMatches
+            .Select(m => m.Groups[1].Value.ToUpperInvariant())
+            .FirstOrDefault(code => !string.Equals(code, "PRI175", StringComparison.Ordinal));
+        return specific ?? errorMatches[0].Groups[1].Value.ToUpperInvariant();
     }
 
     /// <summary>
