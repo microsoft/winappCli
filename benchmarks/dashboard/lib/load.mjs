@@ -46,9 +46,12 @@ export function folderRelease(dir) {
   return 'dev';
 }
 
-// Every trial file in a folder: its own *.json (schema 1) and trials\<track>\*.json (schema 2).
+// Every trial file in a folder: its own *.json (schema 1) and trials\<track>\*.json (schema 2). A schema 2 run
+// folder's own files (state.json, status.json, shard-manifest.json and the like) are not trials; only its
+// index.json is read.
 function trialFiles(folder) {
-  const out = readdirSync(folder).filter((n) => n.endsWith('.json')).sort().map((n) => ({ path: join(folder, n), name: n }));
+  const run = isRunFolder(folder);
+  const out = readdirSync(folder).filter((n) => n.endsWith('.json') && (!run || n === 'index.json')).sort().map((n) => ({ path: join(folder, n), name: n }));
   const trials = join(folder, 'trials');
   if (statSync(trials, { throwIfNoEntry: false })?.isDirectory()) {
     for (const track of readdirSync(trials, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()) {
@@ -127,7 +130,7 @@ export function loadData(sources) {
         seen.set(key, path);
         // A/A noise copies (copy 2 or more) never count toward a result; they're kept so run health can count them.
         list.push({ ...t, release, file: name, ...((t.copy ?? 1) > 1 ? { noiseCopy: true } : {}) });
-        if ((t.copy ?? 1) === 1) read++;
+        read++;
       }
       if (index && Number.isInteger(index.trialCount) && index.trialCount !== read) {
         warnings.push(`${join(folder, 'index.json')}: says ${index.trialCount} trials but the folder has ${read} readable trial files`);

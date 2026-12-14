@@ -282,7 +282,7 @@
       return o == null || w == null ? null : w - o;
     };
     // Largest change first in either direction, so a loss sorts as high as a win of the same size.
-    const size = (s) => Math.max(-1, ...b.models.map((m) => Math.abs(delta(s, m) ?? -1)));
+    const size = (s) => Math.max(-1, ...b.models.map((m) => { const d = delta(s, m); return d == null ? -1 : Math.abs(d); }));
     const apps = [...b.perScenario].sort((x, y) => size(y) - size(x) || x.scenario.localeCompare(y.scenario));
     const cols = 4 + (hasCli ? 1 : 0) + 1;
     const ceiling = D.rules.sanityPassRate ?? 0.9;
@@ -295,7 +295,7 @@
       return esc(text.replace(/ on the other arms$/, ' with the other setups').replace(/the other models pass/, 'the other models passed').replace(/ passes /, ' passed ')) + '.';
     };
     const body = apps.map((s) => {
-      const rows = b.models.filter((m) => s.cells[BASE].byModel[m]?.total || s.cells[WITH].byModel[m]?.total).map((m) => {
+      const rows = b.models.filter((m) => s.cells[BASE].byModel[m]?.total || s.cells[WITH].byModel[m]?.total || s.cells[CLI]?.byModel[m]?.total).map((m) => {
         const o = s.cells[BASE].byModel[m]?.[k], c = s.cells[CLI]?.byModel[m]?.[k], w = s.cells[WITH].byModel[m]?.[k], d = delta(s, m);
         const g = roomLeft(o, d);
         const gain = g == null ? '' : `<span title="Change divided by the room left above the no-tools value">${g}% of the room left</span>`;
@@ -595,7 +595,7 @@
       html += table(`<code>${esc(name)}</code> outcomes by setup and model`, armModelHead(cols), armModelRows(b, b.headline, cols));
       if (b.dotnetTargets) html += `<p class="muted">.NET target: ${esc(b.dotnetTargets)}</p>`;
       if (b.notValid.length) {
-        const trialLink = (n) => (r.release && r.release !== 'dev' && n.file ? `<a href="${esc(`${D.rawDataUrl}/${encodeURIComponent(r.release)}/${n.file.split('/').map(encodeURIComponent).join('/')}`)}" title="This run's result file">${n.trial}</a>` : n.trial);
+        const trialLink = (n) => (r.release && r.release !== 'dev' && n.file ? `<a href="${esc(`${D.rawDataUrl}/releases/${encodeURIComponent(r.release)}/${n.file.split('/').map(encodeURIComponent).join('/')}`)}" title="This run's result file">${n.trial}</a>` : n.trial);
         const rows = b.notValid.map((n) => `<tr><th scope="row" class="text">${esc(n.scenario)}</th><td class="text">${esc(armLabel(n.arm))}</td><td class="text">${esc(modelLabel(n.model))}</td><td>${trialLink(n)}</td><td class="text"><code>${esc(n.outcome)}</code></td><td class="text">${n.error ? esc(n.error) : '<span class="muted">None recorded</span>'}</td><td class="text">${esc(n.dotnetTarget ?? '—')}</td><td>${num(n.credits)}</td></tr>`).join('');
         html += `<details class="more"><summary>${b.notValid.length} <code>${esc(name)}</code> run(s) that are not valid</summary>${table(`Runs that are not valid`, '<tr><th scope="col" class="text">Scenario</th><th scope="col" class="text">Setup</th><th scope="col" class="text">Model</th><th scope="col">Run</th><th scope="col" class="text">Outcome</th><th scope="col" class="text">Error</th><th scope="col" class="text">.NET target</th><th scope="col">Credits</th></tr>', rows)}</details>`;
       }
@@ -665,7 +665,7 @@
     const day = (iso) => esc(iso?.slice(0, 10) ?? 'n/a');
     // One block per benchmark, so an entry that merges runs from different commits shows each.
     const perBench = benches.map(([n, b]) => `<dt><code>${esc(n)}</code></dt><dd>${b.trialCount} runs, ${day(b.firstStartedAt)} to ${day(b.lastStartedAt)}. Commit${b.commits.length === 1 ? '' : 's'}: ${commitLinks(b.commits)}. winapp version: ${b.winappVersions.length ? b.winappVersions.map(esc).join(', ') : 'not recorded'}. Scoring version: ${b.scoringVersions.map(esc).join(', ')}.</dd>`).join('');
-    const rawUrl = `${D.rawDataUrl}/${encodeURIComponent(r.release ?? '')}`;
+    const rawUrl = `${D.rawDataUrl}/releases/${encodeURIComponent(r.release ?? '')}`;
     const warnings = D.warnings.length
       ? `<details><summary>${D.warnings.length} data note(s) from the build</summary><ul>${D.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>`
       : '<p>The build found no problems in the data files.</p>';

@@ -468,7 +468,11 @@ test('run 2 numbers match the reference script', { skip: !process.env.WINAPP_DAS
   near(o.qualityRate, 76.9); near(w.qualityRate, 83.6);
   near(o.packagingRate, 11.7); near(w.packagingRate, 98.8);
   const q4 = b.qualityTopics.find((q) => q.checks.includes('q4'));
-  near(q4.byArm.barebones.rate, 100.0); near(q4.byArm['cli-plus-skills'].rate, 98.8);
+  const q4Rate = (arm) => {
+    const cells = Object.values(q4.byModel).map((v) => v.byArm[arm] ?? { passed: 0, total: 0 });
+    return cells.reduce((s, c) => s + c.passed, 0) / cells.reduce((s, c) => s + c.total, 0);
+  };
+  near(q4Rate('barebones'), 100.0); near(q4Rate('cli-plus-skills'), 98.8);
   near(b.pairedQualityGap['claude-sonnet-5.5'].mean, 6.9);
   near(b.pairedQualityGap['gpt-6.1-sol'].mean, 8.7);
   near(b.pairedQualityGap['claude-opus-5.5'].mean, 7.1);

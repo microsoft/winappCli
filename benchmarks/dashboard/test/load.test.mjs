@@ -62,6 +62,9 @@ test('a dev run folder is found by its plan.json, not its name; noise copies loa
     writeFileSync(join(shard, 'trials', 'app-builds', 'calc__cli-plus-skills__claude-sonnet-5.5__1.json'), JSON.stringify(v2()));
     writeFileSync(join(shard, 'trials', 'app-builds', 'calc__cli-plus-skills__claude-sonnet-5.5__1__copy2.json'),
       JSON.stringify(v2({ copy: 2, noise: 'same-box', outcome: 'harness-error', passed: false, error: 'Desktop locked' })));
+    // run.ps1's own files sit beside the trials; publish-results.ps1's index.json counts every copy.
+    for (const f of ['state.json', 'status.json', 'shard-manifest.json']) writeFileSync(join(shard, f), JSON.stringify({ runId: 'dev-x' }));
+    writeFileSync(join(shard, 'index.json'), JSON.stringify({ schemaVersion: 2, trialCount: 2, trials: [] }));
     const { releases, warnings } = loadData([root]);
     assert.deepEqual(warnings, []);
     const list = releases.get('dev');
@@ -92,6 +95,16 @@ test('health: a release that ran another winapp is not reliable; a matching comp
   assert.match(bad.verdict.text, /^Not reliable: Trials ran winapp 0\.8\.3, not 0\.9\.0/);
   const good = runHealth(rel('0.9.0+abc'), []).tracks.apps;
   assert.equal(good.verdict.level, 'good');
+});
+
+test('health: a complete run with too many harness errors says so, not that 0 trials are missing', () => {
+  const plan = { rows: [1, 2].map((trial) => ({ track: 'app-builds', scenario: 'calc', setup: 'cli-plus-skills', model: 'claude-sonnet-5.5', trial, copy: 1 })) };
+  const trials = [v2(), v2({ trial: 2, outcome: 'harness-error', passed: false, error: 'Desktop locked' })].map(normalizeTrial);
+  const h = runHealth(trials, [{ plan }]).tracks.apps;
+  assert.equal(h.completeness.state, 'complete');
+  assert.equal(h.verdict.level, 'bad');
+  assert.doesNotMatch(h.verdict.text, /have no result yet/);
+  assert.match(h.verdict.text, /1 of 2 trials ended in a harness error/);
 });
 
 test('health: skill loading counts n/a and timed-out prompts as left out of routing, not as agent failures', () => {
