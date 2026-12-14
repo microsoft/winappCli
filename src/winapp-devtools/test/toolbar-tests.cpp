@@ -795,6 +795,14 @@ static void TestToolbarContract()
                  "the switch back leaves a Background, a brush change or a theme the app set while switched");
     Check(tap.find("DevToolsOverlay_SetHostBackdropReader(&HostHasSystemBackdrop);") != std::string::npos,
                  "the overlay reads the window's backdrop through the tap's census root");
+    const auto captionRestoreBody = bodyOf("static void RestoreCaptionTheme()");
+    Check(switchBody.find("SwitchCaptionTheme(panel, target);") != std::string::npos &&
+          restoreBody.find("RestoreCaptionTheme();") != std::string::npos &&
+          captionRestoreBody.find("if (current != g_themeCaptionApplied) return;") != std::string::npos &&
+          captionRestoreBody.find("caption.PreferredTheme(SystemCaptionTheme());") != std::string::npos &&
+          captionRestoreBody.find("caption.PreferredTheme(g_themeCaptionOriginal);") != std::string::npos,
+                 "the theme switch sets the window's caption buttons to the switched theme, and the switch back puts back "
+                 "the app's own caption theme unless the app changed it");
 }
 
 int RunToolbarTests()

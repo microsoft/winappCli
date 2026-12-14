@@ -174,6 +174,64 @@ static void RestoreAppRootBackground()
     }
 }
 
+// The system draws the caption buttons (Minimize, Maximize, Close) in the theme the window's title bar asks for, which
+// follows the system theme unless the app set one, so the switch sets it too. The app's own value is put back on the
+// switch back. Windows App SDK versions before 1.7 have no PreferredTheme; their caption buttons keep the system theme.
+static DevToolsW::AppWindowTitleBar g_themeCaption{ nullptr };
+static DevToolsW::TitleBarTheme g_themeCaptionOriginal = DevToolsW::TitleBarTheme::UseDefaultAppMode;
+static DevToolsW::TitleBarTheme g_themeCaptionApplied = DevToolsW::TitleBarTheme::UseDefaultAppMode;
+
+static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int theme)
+{
+    g_themeCaption = nullptr;
+    try {
+        const auto root = element.XamlRoot();
+        const auto id = root ? root.ContentIslandEnvironment().AppWindowId() : winrt::Microsoft::UI::WindowId{};
+        const auto window = id.Value ? DevToolsW::AppWindow::GetFromWindowId(id) : nullptr;
+        if (!window) {
+            DevToolsOverlayLog(L"overlay.theme caption left as is: no AppWindow");
+            return;
+        }
+        const auto caption = window.TitleBar();
+        g_themeCaptionOriginal = caption.PreferredTheme();
+        g_themeCaptionApplied = theme == static_cast<int>(DevToolsX::ElementTheme::Dark)
+            ? DevToolsW::TitleBarTheme::Dark : DevToolsW::TitleBarTheme::Light;
+        caption.PreferredTheme(g_themeCaptionApplied);
+        g_themeCaption = caption;
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"overlay.theme caption left as is hr=0x%08X", e.code().value);
+    }
+}
+
+// The theme the system draws caption buttons in when the title bar asks for none: the apps theme in Settings.
+static DevToolsW::TitleBarTheme SystemCaptionTheme()
+{
+    DWORD light = 1, size = sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+    return light ? DevToolsW::TitleBarTheme::Light : DevToolsW::TitleBarTheme::Dark;
+}
+
+static void RestoreCaptionTheme()
+{
+    const auto caption = std::exchange(g_themeCaption, nullptr);
+    if (!caption) return;
+    try {
+        // A caption theme the app set after the switch is the app's own and stays.
+        const auto current = caption.PreferredTheme();
+        DevToolsOverlayLog(L"overlay.theme caption restore current=%d applied=%d original=%d", (int)current,
+            (int)g_themeCaptionApplied, (int)g_themeCaptionOriginal);
+        if (current != g_themeCaptionApplied) return;
+        // Going back to a theme that follows the system does not repaint the buttons, so they would keep the switched
+        // colors. Asking for the system's theme first repaints them in the colors the system theme gives.
+        if (g_themeCaptionOriginal != DevToolsW::TitleBarTheme::Light && g_themeCaptionOriginal != DevToolsW::TitleBarTheme::Dark)
+            caption.PreferredTheme(SystemCaptionTheme());
+        caption.PreferredTheme(g_themeCaptionOriginal);
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"overlay.theme caption restore failed hr=0x%08X", e.code().value);
+    }
+}
+
 // The elements the switch themes: the window's content, so a Frame's next page and a Page's own {ThemeResource}
 // Background follow it, and every element between the content and the overlay's host panel that sets its own
 // RequestedTheme, since each of those overrides the content's for what is inside it. Just the host panel when the
@@ -204,6 +262,7 @@ static bool RestoreAppRequestedTheme(DevToolsX::FrameworkElement const& currentC
     const auto overrides = std::exchange(g_themeOverrides, {});
     try {
         RestoreAppRootBackground();
+        RestoreCaptionTheme();
         DevToolsX::FrameworkElement switched{ nullptr };
         for (const auto& item : overrides) {
             const auto element = item.element.get();
@@ -265,6 +324,7 @@ static void OnThemeToggleClick(void*, void*)
         DevToolsOverlayLog(L"overlay.theme actual=%d target=%d elements=%u actualAfter=%d/%s", actualBefore, target,
             (unsigned)targets.size(), actualAfter, actualAfter == target ? L"match" : L"mismatch");
         PaintAppRootBackground(g_appPanel, targets.front(), target);
+        SwitchCaptionTheme(panel, target);
         DevToolsSetToolbarRequestedTheme(target);
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"overlay.theme switch failed hr=0x%08X", e.code().value);
