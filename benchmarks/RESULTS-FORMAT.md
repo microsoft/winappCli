@@ -50,7 +50,7 @@ Schema 2 keeps the schema 1 fields below, except that `arm` is now `setup` and `
 | `modelReported` | Model id Copilot CLI reported, or `null` when it reported none |
 | `copy`, `noise` | `1` for a measured trial. `2` or more for an A/A noise copy of the same trial: `same-box` or `cross-box`. Copies never count toward a cell |
 | `attempt`, `retryReasons` | `1` plus the number of retries, and why each earlier attempt was retried |
-| `checks[].category` | `works`, `user-facing`, `technique` or `outcome-when-asked` (from `runner\check-categories.json`). Headlines use only `works` and `user-facing` |
+| `checks[].category` | `works`, `user-facing`, `technique` or `outcome-when-asked` (from `runner\check-categories.json`). Headlines use only `works`, `user-facing`, and `outcome-when-asked` (a technique the scenario's prompt asks for). `technique` checks are shown only as Modern WinUI practices |
 | `judge.promptHash` | SHA-256 of the judge prompt |
 | `usage.judgeNanoAiu` | Credits the judge used, kept apart from the agent's |
 | `fingerprint` | Every pinned version (the tested winapp commit and version, plugin commits, the harness commit that measured them, skill names and descriptions, Copilot CLI, harness, Windows, .NET SDK, MSBuild, and the box's managed policy limits: idle-lock minutes and whether update pausing is blocked) and a hash over them |

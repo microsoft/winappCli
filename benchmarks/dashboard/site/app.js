@@ -29,9 +29,10 @@
 
   // Definitions, shown as tooltips and listed in "How we measured".
   const DEFS = {
-    quality: 'Quality checks met: share of quality checks that passed in valid runs, such as accessible names, x:Bind and no hard-coded font sizes. Checked by script, plus a few by the judge model. Packaging checks (p2, p3) are not included; they are shown as Packaged app. The build-warnings check (q4) counts C# warnings only, because the WinUI analyzer comes with the winapp new template and is in few projects without it.',
-    packaging: 'Packaged app: share of the packaging checks (p2, p3: the app is packaged as MSIX) that passed in valid runs. The app prompts do not ask for packaging, so it is reported on its own.',
-    qualityAll: 'Quality checks met including the packaging checks (p2, p3), in valid runs.',
+    quality: 'User-facing quality: share of the checks a user would notice that passed in valid runs: accessible names (q0), keyboard focus (q1), C# build warnings (q4), empty, loading and error states (q5), and no legacy UI (p6, v9). A practice the app prompt asks for also counts, in that app only, such as packaging (p2, p3) in native-aot-photo-library. Categories come from runner\\check-categories.json. The build-warnings check (q4) counts C# warnings only, because the WinUI analyzer comes with the winapp new template and is in few projects without it.',
+    practices: 'Modern WinUI practices: share of the practices our tools teach that passed in valid runs, when the app prompt did not ask for them: custom title bar (v1), Mica or Acrylic backdrop (v2), type styles (v3), theme resources (v5), x:Bind (q3), and packaging (p2, p3). Shown for each model, never labeled or put in the bottom line.',
+    packaging: 'Packaged app: share of the packaging checks (p2, p3: the app is packaged as MSIX) that passed in valid runs, in every app. Most app prompts do not ask for packaging, so it is reported on its own.',
+    qualityAll: 'All quality and practice checks: user-facing quality and Modern WinUI practices together, including packaging (p2, p3), in valid runs.',
     requirements: "Requirements met: share of the scenario's requested features that the judge model found working, in valid runs.",
     works: 'Built and launched: share of valid runs where the app built and its window opened. Runs our harness failed are not counted.',
     credits: 'Credits per app: mean AI credits Copilot CLI reported per valid run (1 credit = 1,000,000,000 nano-AIU).',
@@ -186,7 +187,7 @@
   }
 
   // ---------- Overview ----------
-  const METRIC_DEF = { worksRate: 'works', reqRate: 'requirements', qualityRate: 'quality', creditsMean: 'credits', packagingRate: 'packaging' };
+  const METRIC_DEF = { worksRate: 'works', reqRate: 'requirements', qualityRate: 'quality', creditsMean: 'credits', packagingRate: 'packaging', practicesRate: 'practices' };
   const valueText = (f, v) => (f.key === 'creditsPerWorking' && v == null ? '<span class="muted">none worked</span>' : f.ratio ? num(v, 1) : pct(v));
   const COST_DEF = { creditsMean: 'credits', creditsPerWorking: 'working' };
 
@@ -202,7 +203,7 @@
       <div class="tile-label">${tip(esc(f.name), METRIC_DEF[f.key] ?? COST_DEF[f.key])}</div>
       ${f.label ? `<div class="tile-claim">${pill(f.label, provisional)}</div><div class="tile-sub">${wtlText(f.wtl, f.n)} · ${pEq(f.p)}</div>`
         : f.note ? `<div class="tile-claim"><span class="pill info">Not labeled yet</span></div><div class="tile-sub">${esc(f.note.replace(/^Not labeled yet: /, ''))}${f.wtl ? ` · ${wtlText(f.wtl, f.n)}` : ''}</div>`
-          : '<div class="tile-sub">A technique the app prompts don’t ask for: shown, never labeled.</div>'}
+          : '<div class="tile-sub">Practices the app prompts don’t ask for: shown, never labeled.</div>'}
       ${rows ? `<table class="mini"><caption class="sr-only">${esc(f.name)} per model</caption><thead>${head}</thead><tbody>${rows}</tbody></table>` : '<p class="muted">No app ran in both setups on the same model.</p>'}</div>`;
   }
 
@@ -211,7 +212,7 @@
   function winLossCards(c) {
     const e = c.extremes;
     if (!e) return '';
-    const RATES = 'built and launched, requirements or quality checks';
+    const RATES = 'built and launched, requirements or user-facing quality';
     const rateLine = (x) => `<p><strong>${esc(x.app)}</strong> on ${esc(modelLabel(x.model))}: ${esc(x.name.toLowerCase())} ${changeHtml(x.diff)} <span class="muted">(${pct(x.without)} → ${pct(x.with)})</span></p>`;
     const costLine = (x) => `<p><strong>${esc(x.app)}</strong> on ${esc(modelLabel(x.model))}: credits per attempt ${changeHtml(x.diff, { ratio: true })} <span class="muted">(${num(x.without, 1)} → ${num(x.with, 1)})</span></p>`;
     const win = e.win ? rateLine(e.win) : `<p class="muted">No app improved on ${RATES} in this run.</p>`;
@@ -227,8 +228,8 @@
       + (c.cost ?? []).map((f) => `<li><span class="pill info">Not labeled yet</span> <strong>${esc(f.name)}</strong>: ${esc(f.note.replace(/^Not labeled yet: /, ''))} Per model below.</li>`).join('');
     const arms = b.arms.filter((a) => [BASE, CLI, WITH].includes(a));
     const chart = groupedBars({
-      title: 'Quality checks met (without packaging), by model',
-      desc: `For each model, the share of quality checks met, not counting packaging, in each setup: ${arms.map(armLabel).join(', ')}. The numbers are also in the details table.`,
+      title: 'User-facing quality, by model',
+      desc: `For each model, the share of user-facing quality checks met in each setup: ${arms.map(armLabel).join(', ')}. The numbers are also in the details table.`,
       arms,
       groups: b.models.map((m) => ({ label: modelLabel(m), values: arms.map((a) => b.headline[a].byModel[m].qualityRate) })),
     });
@@ -237,9 +238,10 @@
       { h: tip('Valid of total', 'valid'), cell: (m) => `${m.valid} of ${m.total}` },
       { h: tip('Pass rate', 'pass'), cell: (m) => `${pct(m.passRate)}${ci(m)}` },
       { h: tip('Built and launched', 'works'), cell: (m) => pct(m.worksRate) },
-      { h: tip('Quality checks', 'quality'), cell: (m) => `<span title="${m.qualityMet} of ${m.qualityTotal}">${pct(m.qualityRate)}</span>` },
+      { h: tip('User-facing quality', 'quality'), cell: (m) => `<span title="${m.qualityMet} of ${m.qualityTotal}">${pct(m.qualityRate)}</span>` },
+      { h: tip('Modern WinUI practices', 'practices'), cell: (m) => `<span title="${m.practicesMet} of ${m.practicesTotal}">${pct(m.practicesRate)}</span>` },
       { h: tip('Packaged app', 'packaging'), cell: (m) => `<span title="${m.packagingMet} of ${m.packagingTotal}">${pct(m.packagingRate)}</span>` },
-      { h: tip('Quality checks, includes packaging', 'qualityAll'), cell: (m) => `<span title="${m.qualityAllMet} of ${m.qualityAllTotal}">${pct(m.qualityAllRate)}</span>` },
+      { h: tip('All quality and practice checks', 'qualityAll'), cell: (m) => `<span title="${m.qualityAllMet} of ${m.qualityAllTotal}">${pct(m.qualityAllRate)}</span>` },
       { h: tip('Requirements', 'requirements'), cell: (m) => `<span title="${m.reqMet} of ${m.reqTotal}">${pct(m.reqRate)}</span>` },
       { h: tip('Design score', 'design'), cell: (m) => num(m.designMean) },
       { h: tip('Credits per app', 'credits'), cell: (m) => num(m.creditsMean) },
@@ -262,7 +264,8 @@
 
   // ---------- By app ----------
   const APP_METRICS = {
-    qualityRate: { label: 'Quality checks met', def: 'quality', cell: pct, diff: diffPts },
+    qualityRate: { label: 'User-facing quality', def: 'quality', cell: pct, diff: diffPts },
+    practicesRate: { label: 'Modern WinUI practices', def: 'practices', cell: pct, diff: diffPts },
     packagingRate: { label: 'Packaged app', def: 'packaging', cell: pct, diff: diffPts },
     reqRate: { label: 'Requirements met', def: 'requirements', cell: pct, diff: diffPts },
     worksRate: { label: 'Built and launched', def: 'works', cell: pct, diff: diffPts },
@@ -435,10 +438,10 @@
     const body = topics.map((q) => {
       const rows = Object.entries(q.byModel).map(([m, x]) => `<tr><th scope="row" class="text model">${esc(modelLabel(m))}</th><td>${cell(x.byArm[BASE])}</td><td>${cell(x.byArm[WITH])}</td><td class="change">${changeHtml(x.change)}</td></tr>`).join('');
       const note = q.note ? `<tr class="caveat"><td colspan="4" class="text">${esc(q.note)}</td></tr>` : '';
-      return `<tr class="app-row"><th scope="rowgroup" colspan="4" class="text" title="Check ids: ${esc(q.checks.join(', '))}">${esc(q.topic)} <span class="muted">· related skills: ${q.skills.map((s) => `<code class="skill">${esc(s)}</code>`).join(' ')}</span></th></tr>${rows}${note}`;
+      return `<tr class="app-row"><th scope="rowgroup" colspan="4" class="text" title="Check ids: ${esc(q.checks.join(', '))}">${esc(q.topic)}${q.practice ? ' <span class="muted">· Modern WinUI practice</span>' : ''} <span class="muted">· related skills: ${q.skills.map((s) => `<code class="skill">${esc(s)}</code>`).join(' ')}</span></th></tr>${rows}${note}`;
     }).join('');
     return `<h3>What changed with skills</h3>
-      ${table(`Quality checks passed in valid <code>apps</code> runs, ${esc(armLabel(BASE))} vs ${esc(armLabel(WITH))}, per model`, head, body)}
+      ${table(`Quality and practice checks passed in valid <code>apps</code> runs, ${esc(armLabel(BASE))} vs ${esc(armLabel(WITH))}, per model`, head, body)}
       <p class="muted">Setup-level comparison: shows what the plugin as a whole changed. A skill loading in a trial is not evidence it helped (agents load skills on harder apps), so per-skill impact needs per-skill scenarios (<a href="${REPO}/issues/1206">#1206</a>).</p>`;
   }
 
@@ -478,7 +481,7 @@
       <div class="legend" aria-hidden="true">${legend}</div></figure>`;
   }
 
-  const TREND_METRICS = { qualityRate: 'Quality checks met (without packaging)', packagingRate: 'Packaged app', reqRate: 'Requirements met', passRate: 'Pass rate' };
+  const TREND_METRICS = { qualityRate: 'User-facing quality', practicesRate: 'Modern WinUI practices', packagingRate: 'Packaged app', reqRate: 'Requirements met', passRate: 'Pass rate' };
 
   function renderTrends() {
     const T = D.trends?.[state.series]?.apps;
@@ -492,7 +495,7 @@
       <label for="trend-model">Model</label><select id="trend-model">${modelOpts}</select></div>`;
     const head = `<h2>Trends</h2>${controls}`;
     const excludedNote = T?.qualityExcludedChecks?.length
-      ? `<p class="muted">Quality checks met here leaves out ${T.qualityExcludedChecks.map((c) => `<code>${esc(c.toUpperCase())}</code>`).join(', ')}, which earlier runs rarely measured, so every run is compared on the checks they all measured. Other tabs include them.</p>`
+      ? `<p class="muted">User-facing quality here leaves out ${T.qualityExcludedChecks.map((c) => `<code>${esc(c.toUpperCase())}</code>`).join(', ')}, which earlier runs rarely measured, so every run is compared on the checks they all measured. Other tabs include them.</p>`
       : '';
     if (pts.length < 2) {
       const msg = pts.length === 0
@@ -519,10 +522,10 @@
     const gapBreaks = T.steps.map((s) => !s.comparable.gap);
     const gapChart = trendChart({
       title: `Gap: ${armLabel(WITH)} minus ${armLabel(BASE)}`,
-      desc: 'Percentage-point difference per run for quality checks met and requirements met. The line is broken where the method changed.',
+      desc: 'Percentage-point difference per run for user-facing quality and requirements met. The line is broken where the method changed.',
       labels, subLabels, markers, domain: [lo, hi], format: (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)} pts`,
       series: [
-        { name: 'Quality checks met', cls: 'gq', values: gq, breaks: gapBreaks, n: subLabels },
+        { name: 'User-facing quality', cls: 'gq', values: gq, breaks: gapBreaks, n: subLabels },
         { name: 'Requirements met', cls: 'gr', values: gr, breaks: gapBreaks, n: subLabels },
       ],
     });
@@ -561,8 +564,8 @@
     const head = `<tr><th scope="col" class="text">App</th>${T.points.map((p) => `<th scope="col">${esc(p.name)}</th>`).join('')}<th scope="col" class="text">Flag</th></tr>`;
     const body = rowsFor.map((d) => `<tr><th scope="row" class="text">${esc(d.scenario)}</th>${d.values.map((v) => (v ? `<td title="Pass rate ${pctText(v.passRate ?? 0)}, ${v.valid} valid of ${v.total}">${pct(v[d.metric])} <span class="ci">pass ${pct(v.passRate)}</span></td>` : `<td>${NA}</td>`)).join('')}<td class="text">${d.rising ? '<span class="tag">Getting easier</span>' : ''}</td></tr>`).join('');
     return `<h3>${esc(armLabel(BASE))}, per app, on ${esc(modelLabel(state.trendModel))}</h3>
-      <p class="muted">Quality checks met with ${esc(armLabel(BASE))}. "Getting easier" means it rose more than ${Math.round((D.rules.appShift ?? D.rules.controlShift) * 100)} points across comparable runs, so models may be solving the app without help.</p>
-      ${table(`${esc(armLabel(BASE))} quality checks met per app and run`, head, body)}`;
+      <p class="muted">User-facing quality with ${esc(armLabel(BASE))}. "Getting easier" means it rose more than ${Math.round((D.rules.appShift ?? D.rules.controlShift) * 100)} points across comparable runs, so models may be solving the app without help.</p>
+      ${table(`${esc(armLabel(BASE))} user-facing quality per app and run`, head, body)}`;
   }
 
   function runInfoTable(pts) {
@@ -681,6 +684,7 @@
         <li>${esc(DEFS.valid)}</li>
         <li>${esc(DEFS.works)}</li>
         <li>${esc(DEFS.quality)}</li>
+        <li>${esc(DEFS.practices)}</li>
         <li>${esc(DEFS.requirements)}</li>
         <li>${esc(DEFS.pass)} Pass rates show a 95% confidence interval (Wilson).</li>
         <li>${esc(DEFS.design)}</li>

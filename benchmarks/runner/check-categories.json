@@ -1,5 +1,5 @@
 {
-  "$comment": "Category of every app-builds check (spec section 2.3). The headline uses only works and user-facing. A technique check becomes outcome-when-asked in scenarios listed under whenAsked, because their prompt asks for it. Checks not listed (for example skill-scenario checks and requirement-N) are works. Changing a category needs a method-changes.json entry.",
+  "$comment": "Category of every app-builds check (spec section 2.3). The headline uses only works, user-facing and outcome-when-asked; technique checks are shown only as Modern WinUI practices. A technique check becomes outcome-when-asked in scenarios listed under whenAsked, because their prompt asks for it. Checks not listed (for example skill-scenario checks and requirement-N) are works. Changing a category needs a method-changes.json entry.",
   "checks": {
     "builds": "works",
     "launches": "works",
