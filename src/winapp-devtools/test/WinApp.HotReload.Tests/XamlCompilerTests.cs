@@ -28,6 +28,26 @@ public sealed class XamlCompilerTests
     }
 
     [TestMethod]
+    public void LibraryCodeChangesOnlyWhenItsCodeDoesNotJustItsCommentsOrChecksum()
+    {
+        var built = Path.Combine(Path.GetTempPath(), $"Badge-{Guid.NewGuid():N}.g.cs");
+        File.WriteAllText(built, "#pragma checksum \"Badge.xaml\" \"{8829d00f}\" \"AAAA\"\nclass Badge\n{\n    // Badge.xaml line 4\n    void Connect() { }\n}\n");
+        try
+        {
+            var moved = "#pragma checksum \"Badge.xaml\" \"{8829d00f}\" \"BBBB\"\nclass Badge\n{\n    // Badge.xaml line 5\n    void Connect() { }\n}\n";
+            var connected = "#pragma checksum \"Badge.xaml\" \"{8829d00f}\" \"CCCC\"\nclass Badge\n{\n    void Connect() { Connect(); }\n}\n";
+
+            Assert.IsNull(XamlCompiler.CodeChanged(new Dictionary<string, string> { [built] = moved }));
+            Assert.AreEqual(built, XamlCompiler.CodeChanged(new Dictionary<string, string> { [built] = connected }));
+            Assert.AreEqual(built + "x", XamlCompiler.CodeChanged(new Dictionary<string, string> { [built + "x"] = moved }));
+        }
+        finally
+        {
+            File.Delete(built);
+        }
+    }
+
+    [TestMethod]
     public void AnErrorInGeneratedCodeIsAtTheXamlLineThatMadeIt()
     {
         const string generated = """

@@ -1,0 +1,273 @@
+{
+  "id": "library-xaml",
+  "title": "XAML in a WinUI class library the app references: a UserControl, a merged ResourceDictionary, and a control the app doesn't show",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "Controls/Controls.csproj",
+      "op": "create-file",
+      "text": [
+        "<Project Sdk=\"Microsoft.NET.Sdk\">",
+        "  <PropertyGroup>",
+        "    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>",
+        "    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>",
+        "    <RootNamespace>Controls</RootNamespace>",
+        "    <UseWinUI>true</UseWinUI>",
+        "    <WinUISDKReferences>false</WinUISDKReferences>",
+        "    <Nullable>enable</Nullable>",
+        "  </PropertyGroup>",
+        "  <ItemGroup>",
+        "    <PackageReference Include=\"Microsoft.Windows.SDK.BuildTools\" Version=\"10.0.28000.2526\" />",
+        "    <PackageReference Include=\"Microsoft.WindowsAppSDK.WinUI\" Version=\"2.7.0\" />",
+        "  </ItemGroup>",
+        "</Project>"
+      ]
+    },
+    {
+      "file": "Controls/Badge.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<UserControl x:Class=\"Controls.Badge\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <StackPanel Orientation=\"Horizontal\" Spacing=\"8\">",
+        "        <TextBlock x:Name=\"BadgeText\" Text=\"badge-v1\" />",
+        "        <Button x:Name=\"BadgeButton\" Content=\"tap\" Click=\"OnTap\" />",
+        "    </StackPanel>",
+        "</UserControl>"
+      ]
+    },
+    {
+      "file": "Controls/Badge.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml;",
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace Controls;",
+        "",
+        "public sealed partial class Badge : UserControl",
+        "{",
+        "    private int _taps;",
+        "",
+        "    public Badge()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "",
+        "    private void OnTap(object sender, RoutedEventArgs e) => BadgeButton.Content = $\"taps {++_taps}\";",
+        "}"
+      ]
+    },
+    {
+      "file": "Controls/Hidden.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<UserControl x:Class=\"Controls.Hidden\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <TextBlock Text=\"hidden-v1\" />",
+        "</UserControl>"
+      ]
+    },
+    {
+      "file": "Controls/Hidden.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace Controls;",
+        "",
+        "public sealed partial class Hidden : UserControl",
+        "{",
+        "    public Hidden()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "}"
+      ]
+    },
+    {
+      "file": "Controls/Themes/Styles.xaml",
+      "op": "create-file",
+      "text": [
+        "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <x:String x:Key=\"LibText\">lib-v1</x:String>",
+        "</ResourceDictionary>"
+      ]
+    },
+    {
+      "file": "App/TodoBench.csproj",
+      "op": "replace",
+      "find": "<ProjectReference Include=\"..\\Core\\Core.csproj\" />",
+      "text": "<ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+    },
+    {
+      "file": "App/App.xaml",
+      "op": "insert-after",
+      "find": "                <XamlControlsResources xmlns=\"using:Microsoft.UI.Xaml.Controls\" />",
+      "text": "                <ResourceDictionary Source=\"ms-appx:///Controls/Themes/Styles.xaml\" />"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "xmlns:local=\"using:TodoBench\">",
+      "text": "xmlns:local=\"using:TodoBench\"\n    xmlns:lib=\"using:Controls\">"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "insert-after",
+      "find": "            <local:ContactCard x:Name=\"Card\" />",
+      "text": "            <lib:Badge x:Name=\"LibBadge\" />\n            <TextBlock x:Name=\"LibTextBlock\" Text=\"{StaticResource LibText}\" />"
+    }
+  ],
+  "before": [
+    {
+      "target": "BadgeText",
+      "assert": "text-equals",
+      "value": "badge-v1"
+    },
+    {
+      "target": "LibTextBlock",
+      "assert": "text-equals",
+      "value": "lib-v1"
+    }
+  ],
+  "steps": [
+    {
+      "id": "l1-library-usercontrol",
+      "row": 41,
+      "title": "Edit a library UserControl's markup: the page that shows it is rebuilt, with the new text",
+      "file": "Controls/Badge.xaml",
+      "op": "replace",
+      "find": "Text=\"badge-v1\"",
+      "text": "Text=\"badge-v2\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "BadgeText",
+          "assert": "text-equals",
+          "value": "badge-v2"
+        },
+        {
+          "target": "BadgeButton",
+          "assert": "invoke"
+        },
+        {
+          "target": "taps 1",
+          "assert": "exists"
+        }
+      ]
+    },
+    {
+      "id": "l2-library-dictionary",
+      "row": 41,
+      "title": "Edit a library ResourceDictionary merged in App.xaml: the dictionary is replaced and the page shows the new value",
+      "file": "Controls/Themes/Styles.xaml",
+      "op": "replace",
+      "find": ">lib-v1<",
+      "text": ">lib-v2<",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "LibTextBlock",
+          "assert": "text-equals",
+          "value": "lib-v2"
+        },
+        {
+          "target": "BadgeText",
+          "assert": "text-equals",
+          "value": "badge-v2"
+        }
+      ]
+    },
+    {
+      "id": "l3-library-not-on-screen",
+      "row": 41,
+      "title": "Edit a library UserControl the app doesn't show: applied, with a note that it has the change when shown",
+      "file": "Controls/Hidden.xaml",
+      "op": "replace",
+      "find": "hidden-v1",
+      "text": "hidden-v2",
+      "expect": {
+        "v1": "live+note",
+        "reason": "Hidden isn't on screen",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "BadgeText",
+          "assert": "text-equals",
+          "value": "badge-v2"
+        }
+      ]
+    },
+    {
+      "id": "l4-library-new-control",
+      "row": 41,
+      "title": "Add a new control to the library and use it from an app page, in one save",
+      "edits": [
+        {
+          "file": "Controls/Fresh.xaml",
+          "op": "create-file",
+          "text": [
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+            "<UserControl x:Class=\"Controls.Fresh\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+            "    <TextBlock x:Name=\"FreshText\" Text=\"fresh-v1\" />",
+            "</UserControl>"
+          ]
+        },
+        {
+          "file": "Controls/Fresh.xaml.cs",
+          "op": "create-file",
+          "text": [
+            "using Microsoft.UI.Xaml.Controls;",
+            "",
+            "namespace Controls;",
+            "",
+            "public sealed partial class Fresh : UserControl",
+            "{",
+            "    public Fresh()",
+            "    {",
+            "        InitializeComponent();",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "            <lib:Fresh x:Name=\"LibFresh\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "restart",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "target": "FreshText",
+          "assert": "text-equals",
+          "value": "fresh-v1"
+        },
+        {
+          "target": "BadgeText",
+          "assert": "text-equals",
+          "value": "badge-v2"
+        }
+      ],
+      "note": "a new library type needs library C# and the app's XAML compiler to see it (the library's new image); until then the app restarts"
+    }
+  ]
+}

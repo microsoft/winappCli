@@ -59,6 +59,10 @@ internal sealed class ProjectGraph
             ? Path.Combine(build.Capture, "src", Path.GetRelativePath(build.ProjectDirectory, path)) : null
         : IsUnder(path, ProjectDirectory) ? Path.Combine(SourcesAsBuilt, Path.GetRelativePath(ProjectDirectory, path)) : null;
 
+    /// <summary>What the app's build recorded for a class library (its compiler arguments, its XAML compiler inputs), or null.</summary>
+    public string? LibraryCapture(string library) =>
+        LibraryBuilds.FirstOrDefault(b => string.Equals(b.ProjectFile, library, StringComparison.OrdinalIgnoreCase))?.Capture;
+
     /// <summary>Project files of the class libraries the app references, directly or not.</summary>
     public IReadOnlyList<string> Libraries { get; }
 

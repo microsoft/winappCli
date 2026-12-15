@@ -48,20 +48,25 @@ internal sealed class HotReloadCapture : IDisposable
             <Copy SourceFiles="@(_WinAppHotReloadLibrarySource)" DestinationFiles="@(_WinAppHotReloadLibrarySource->'$(WinAppHotReloadLibraryOut)\src\%(Identity)')" SkipUnchangedFiles="true" />
           </Target>
           <!-- The XAML compiler's inputs, right after the pass that wrote them: an editor's design-time build (VS Code,
-               Visual Studio) rewrites obj's input.json for IntelliSense at any time. Only a real pass 2's are kept. -->
+               Visual Studio) rewrites obj's input.json for IntelliSense at any time. Only a real pass 2's are kept.
+               The app's go in the watch's folder, a class library's in its record folder. -->
+          <PropertyGroup Condition="'$(WinAppHotReloadProject)' != ''">
+            <_WinAppHotReloadXamlOut Condition="'$(WinAppHotReloadProject)' == '$(MSBuildProjectFullPath)'">$(WinAppHotReloadOut)</_WinAppHotReloadXamlOut>
+            <_WinAppHotReloadXamlOut Condition="'$(WinAppHotReloadLibraryOut)' != ''">$(WinAppHotReloadLibraryOut)</_WinAppHotReloadXamlOut>
+          </PropertyGroup>
           <Target Name="WinAppHotReloadXamlInputs" AfterTargets="MarkupCompilePass2"
-                  Condition="'$(WinAppHotReloadProject)' == '$(MSBuildProjectFullPath)' and '$(XamlGeneratedOutputPath)' != '' and Exists('$(XamlGeneratedOutputPath)input.json') and $([System.IO.File]::ReadAllText('$(XamlGeneratedOutputPath)input.json').Contains('RealBuildPass2'))">
-            <Copy SourceFiles="$(XamlGeneratedOutputPath)input.json" DestinationFiles="$(WinAppHotReloadOut)\xaml-input.json" />
+                  Condition="'$(_WinAppHotReloadXamlOut)' != '' and '$(XamlGeneratedOutputPath)' != '' and Exists('$(XamlGeneratedOutputPath)input.json') and $([System.IO.File]::ReadAllText('$(XamlGeneratedOutputPath)input.json').Contains('RealBuildPass2'))">
+            <Copy SourceFiles="$(XamlGeneratedOutputPath)input.json" DestinationFiles="$(_WinAppHotReloadXamlOut)\xaml-input.json" />
             <!-- Which build's hot reload state the app runs with: another build that replaces it starts a new session. -->
-            <Delete Files="$(WinAppHotReloadOut)\xaml-build.txt" />
-            <Copy SourceFiles="$(XamlGeneratedOutputPath)XamlHotReload\build.txt" DestinationFiles="$(WinAppHotReloadOut)\xaml-build.txt" Condition="Exists('$(XamlGeneratedOutputPath)XamlHotReload\build.txt')" />
+            <Delete Files="$(_WinAppHotReloadXamlOut)\xaml-build.txt" />
+            <Copy SourceFiles="$(XamlGeneratedOutputPath)XamlHotReload\build.txt" DestinationFiles="$(_WinAppHotReloadXamlOut)\xaml-build.txt" Condition="Exists('$(XamlGeneratedOutputPath)XamlHotReload\build.txt')" />
           </Target>
           <!-- The XAML as compiled, like the sources: a XAML save made after the compiler read it is handled once the app starts. -->
-          <Target Name="WinAppHotReloadXamlSources" AfterTargets="MarkupCompilePass2" Condition="'$(WinAppHotReloadProject)' == '$(MSBuildProjectFullPath)'">
+          <Target Name="WinAppHotReloadXamlSources" AfterTargets="MarkupCompilePass2" Condition="'$(_WinAppHotReloadXamlOut)' != ''">
             <ItemGroup>
               <_WinAppHotReloadXaml Include="@(Page);@(ApplicationDefinition)" Condition="!$([System.IO.Path]::IsPathRooted('%(Identity)')) and !$([System.String]::Copy('%(Identity)').StartsWith('..'))" />
             </ItemGroup>
-            <Copy SourceFiles="@(_WinAppHotReloadXaml)" DestinationFiles="@(_WinAppHotReloadXaml->'$(WinAppHotReloadOut)\src\%(Identity)')" SkipUnchangedFiles="true" />
+            <Copy SourceFiles="@(_WinAppHotReloadXaml)" DestinationFiles="@(_WinAppHotReloadXaml->'$(_WinAppHotReloadXamlOut)\src\%(Identity)')" SkipUnchangedFiles="true" />
           </Target>
           <Target Name="WinAppHotReloadReferences" DependsOnTargets="ResolveReferences;FindReferenceAssembliesForReferences;WinAppHotReloadSettings">
             <WriteLinesToFile File="$(WinAppHotReloadOut)\references.txt" Overwrite="true" Lines="@(ReferencePathWithRefAssemblies->'/reference:%(FullPath)');@(Analyzer->'/analyzer:%(FullPath)');@(ReferenceCopyLocalPaths->'/copylocal:%(FullPath)|%(DestinationSubDirectory)')" />

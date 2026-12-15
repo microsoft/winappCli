@@ -36,14 +36,25 @@ internal sealed class XamlCompiler : IDisposable
     private Task _warm = Task.CompletedTask;
     private int _nextId;
 
-    private XamlCompiler(string exe, string inputs, string intermediate, string projectDirectory, Dictionary<string, string> links)
+    private XamlCompiler(string exe, string inputs, string intermediate, string projectDirectory, Dictionary<string, string> links, string prefix, string appDirectory)
     {
         _exe = exe;
         _inputs = _buildInputs = inputs;
         Intermediate = intermediate;
         _projectDirectory = projectDirectory;
         _files = links;
+        _prefix = prefix;
+        _appDirectory = appDirectory;
     }
+
+    /// <summary>"Controls/" for a class library's XAML (ms-appx:///Controls/Badge.xaml); empty for the app's.</summary>
+    private readonly string _prefix;
+
+    /// <summary>The app's folder, which messages give paths relative to.</summary>
+    private readonly string _appDirectory;
+
+    /// <summary>The URI the app loads a XAML file of this project from.</summary>
+    public string Uri(string file) => "ms-appx:///" + _prefix + Files[file];
 
     /// <summary>The build's inputs, which <see cref="UseReferences"/> starts from.</summary>
     private readonly string _buildInputs;
@@ -126,13 +137,48 @@ internal sealed class XamlCompiler : IDisposable
             unavailable = "the XAML compiler or its inputs from the app's build (input.json next to XamlTypeInfo.g.cs) weren't found; press Ctrl+R to rebuild";
             return null;
         }
+        return Open(exe, inputs, intermediate, projectDirectory, projectDirectory, buildAsBuilt, out unavailable);
+    }
+
+    /// <summary>
+    /// The compiler for a class library the app references, on the inputs its build recorded in <paramref name="capture"/>
+    /// (projects\&lt;Library&gt;\ in the watch's folder); null with why, when the library has no XAML hot reload state.
+    /// </summary>
+    public XamlCompiler? ForLibrary(string libraryProject, string capture, out string? unavailable)
+    {
+        var name = Path.GetFileNameWithoutExtension(libraryProject);
+        var inputs = Path.Combine(capture, "xaml-input.json");
+        if (!File.Exists(inputs))
+        {
+            unavailable = $"{name} didn't record its XAML compiler inputs in the app's build; press Ctrl+R to rebuild";
+            return null;
+        }
+        var directory = Path.GetDirectoryName(libraryProject)!;
+        using var json = JsonDocument.Parse(File.ReadAllText(inputs));
+        var intermediate = Path.GetFullPath(Path.Combine(directory, json.RootElement.GetProperty("OutputPath").GetString()!));
+        if (!File.Exists(Path.Combine(intermediate, "XamlHotReload", "typeinfo.txt")))
+        {
+            unavailable = StateRemoved;
+            return null;
+        }
+        return Open(_exe, inputs, intermediate, directory, _appDirectory, Path.Combine(capture, "xaml-build.txt"), out unavailable);
+    }
+
+    private static XamlCompiler? Open(string exe, string inputs, string intermediate, string projectDirectory, string appDirectory, string buildAsBuilt, out string? unavailable)
+    {
+        unavailable = null;
         var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var prefix = "";
         using (var json = JsonDocument.Parse(File.ReadAllText(inputs)))
         {
             if (!json.RootElement.TryGetProperty("CompileMode", out var mode) || mode.GetString() != "RealBuildPass2")
             {
                 unavailable = "the build's XAML compiler inputs were overwritten by another build (an editor's, for example); press Ctrl+R to rebuild";
                 return null;
+            }
+            if (json.RootElement.TryGetProperty("PriIndexName", out var index) && index.GetString() is { Length: > 0 } library)
+            {
+                prefix = library + "/";
             }
             foreach (var list in new[] { "XamlApplications", "XamlPages" })
             {
@@ -147,7 +193,7 @@ internal sealed class XamlCompiler : IDisposable
                 }
             }
         }
-        var compiler = new XamlCompiler(exe, inputs, intermediate, projectDirectory, files)
+        var compiler = new XamlCompiler(exe, inputs, intermediate, projectDirectory, files, prefix, appDirectory)
         {
             // The build the running app came from; an older package writes no ID, and its state ties to "".
             _buildId = ReadBuildId(File.Exists(buildAsBuilt) ? buildAsBuilt : Path.Combine(intermediate, "XamlHotReload", "build.txt")),
@@ -302,7 +348,7 @@ internal sealed class XamlCompiler : IDisposable
             }
             var root = XDocument.Parse(text).Root!;
             var className = root.Attribute(XName.Get("Class", XamlNamespace))?.Value;
-            var uri = "ms-appx:///" + Files[file];
+            var uri = Uri(file);
             markup.Add(new MarkupPayload
             {
                 Uri = uri,
@@ -466,7 +512,16 @@ internal sealed class XamlCompiler : IDisposable
         $"{(d.File is { Length: > 0 } file ? Relative(Path.GetFullPath(Path.Combine(_projectDirectory, file))) : "XAML")}" +
         $"{(d.LineNumber > 0 ? $"({d.LineNumber},{d.ColumnNumber})" : "")}: {d.ErrorCode}: {d.Message}";
 
-    private string Relative(string path) => Path.GetRelativePath(_projectDirectory, path);
+    private string Relative(string path) => Path.GetRelativePath(_appDirectory, path);
+
+    /// <summary>
+    /// The first file of <paramref name="generated"/> whose code differs from what the build generated, which the running
+    /// app has (comments, line marks and the checksum aside), or null when the save only changes markup.
+    /// </summary>
+    public static string? CodeChanged(IReadOnlyDictionary<string, string> generated) =>
+        generated.Where(g => !File.Exists(g.Key) || !Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(g.Value)
+                .IsEquivalentTo(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(File.ReadAllText(g.Key))))
+            .Select(g => g.Key).FirstOrDefault();
 
     private async Task<ServeResponse> SendAsync(ServeRequest request, CancellationToken cancellationToken)
     {

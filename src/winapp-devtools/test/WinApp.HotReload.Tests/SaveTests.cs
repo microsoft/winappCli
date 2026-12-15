@@ -177,6 +177,16 @@ public sealed class SaveTests
         Assert.AreEqual(0, _engine.Files.Count);
     }
 
+    [TestMethod]
+    public async Task LibraryXamlOnStockWinUISaysItNeedsARestartWithoutRestarting()
+    {
+        var badge = Write(@"Core\Badge.xaml", "<UserControl />");
+
+        var result = await _save.RunAsync([badge], CancellationToken.None);
+
+        Assert.AreEqual(new SaveResult(Outcome.NotApplied, @"..\Core\Badge.xaml: XAML changes need a restart on this WinUI version (press Ctrl+R)"), result);
+    }
+
     private sealed class RecordingEngine : ICSharpEngine
     {
         public List<string> Files { get; } = [];
