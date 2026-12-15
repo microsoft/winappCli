@@ -8,8 +8,8 @@ namespace WinApp.HotReload;
 
 /// <summary>
 /// The app project as its build compiled it, read from what winapp's capture targets wrote (see
-/// <c>HotReloadCapture</c> in the CLI): the compiler arguments, the build's settings, the referenced projects and, after
-/// a project file save, its references again. Class libraries are only located for now: their edits restart the app.
+/// <c>HotReloadCapture</c> in the CLI): the compiler arguments, the build's settings, the referenced projects (each
+/// with its own compiler arguments and sources as built) and, after a project file save, its references again.
 /// </summary>
 internal sealed class ProjectGraph
 {
@@ -25,7 +25,22 @@ internal sealed class ProjectGraph
         _capture = captureDirectory;
         Libraries = ReadLines("projects.txt").Where(p => !string.Equals(p, ProjectFile, StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var projects = Path.Combine(_capture, "projects");
+        LibraryBuilds = Directory.Exists(projects)
+            ? [.. Directory.EnumerateDirectories(projects).Where(d => File.Exists(Path.Combine(d, "project.txt")) && File.Exists(Path.Combine(d, "csc.rsp")))
+                .Select(d => new LibraryBuild(File.ReadAllText(Path.Combine(d, "project.txt")).Trim(), d))]
+            : [];
     }
+
+    /// <summary>A referenced project as one build of it compiled it (a multi-targeted project has one per target framework).</summary>
+    internal sealed record LibraryBuild(string ProjectFile, string Capture)
+    {
+        public string ProjectDirectory => Path.GetDirectoryName(ProjectFile)!;
+        public string[] CompilerArguments() => ArgumentsFrom(Path.Combine(Capture, "csc.rsp"));
+    }
+
+    /// <summary>The recorded builds of the referenced projects.</summary>
+    public IReadOnlyList<LibraryBuild> LibraryBuilds { get; }
 
     public string ProjectFile { get; }
     public string ProjectDirectory { get; }
@@ -38,9 +53,11 @@ internal sealed class ProjectGraph
     /// <summary>The ID of the build whose XAML hot reload state the running app has (XamlHotReload\build.txt).</summary>
     public string XamlBuildAsBuilt => Path.Combine(_capture, "xaml-build.txt");
 
-    /// <summary>The copy of an app source the build compiled, or null for other files.</summary>
-    public string? AsBuiltCopy(string path) =>
-        IsUnder(path, ProjectDirectory) && LibraryOf(path) is null ? Path.Combine(SourcesAsBuilt, Path.GetRelativePath(ProjectDirectory, path)) : null;
+    /// <summary>The copy of a source the build compiled (the app's or a library's), or null for other files.</summary>
+    public string? AsBuiltCopy(string path) => LibraryOf(path) is { } library
+        ? LibraryBuilds.FirstOrDefault(b => string.Equals(b.ProjectFile, library, StringComparison.OrdinalIgnoreCase)) is { } build
+            ? Path.Combine(build.Capture, "src", Path.GetRelativePath(build.ProjectDirectory, path)) : null
+        : IsUnder(path, ProjectDirectory) ? Path.Combine(SourcesAsBuilt, Path.GetRelativePath(ProjectDirectory, path)) : null;
 
     /// <summary>Project files of the class libraries the app references, directly or not.</summary>
     public IReadOnlyList<string> Libraries { get; }
@@ -58,20 +75,24 @@ internal sealed class ProjectGraph
     public bool IsOptimized => CompilerArguments().Any(a => a is "/optimize+" or "-optimize+" or "/optimize" or "-optimize" or "/o+" or "-o+");
 
     /// <summary>The arguments of the compile that produced the running app.</summary>
-    public string[] CompilerArguments()
+    public string[] CompilerArguments() => ArgumentsFrom(CompilerArgumentsFile);
+
+    private static string[] ArgumentsFrom(string file)
     {
-        var lines = File.ReadAllLines(CompilerArgumentsFile);
+        var lines = File.ReadAllLines(file);
         var start = Array.FindLastIndex(lines, line => line == "/noconfig");
         return start > 0 ? lines[start..] : lines;
     }
 
-    /// <summary>The app project as a Roslyn project, from compiler arguments.</summary>
-    public ProjectInfo CreateProjectInfo(Workspace workspace, IEnumerable<string> arguments)
+    /// <summary>A project (the app's by default) as a Roslyn project, from compiler arguments.</summary>
+    public ProjectInfo CreateProjectInfo(Workspace workspace, IEnumerable<string> arguments, string? projectFile = null)
     {
-        var info = CommandLineProject.CreateProjectInfo(Path.GetFileNameWithoutExtension(ProjectFile), LanguageNames.CSharp,
-            arguments.Where(a => !IsExcludedAnalyzer(a)), ProjectDirectory, workspace);
-        var output = Path.GetFullPath(Path.Combine(ProjectDirectory, info.OutputFilePath!));
-        return info.WithFilePath(ProjectFile)
+        projectFile ??= ProjectFile;
+        var directory = Path.GetDirectoryName(projectFile)!;
+        var info = CommandLineProject.CreateProjectInfo(Path.GetFileNameWithoutExtension(projectFile), LanguageNames.CSharp,
+            arguments.Where(a => !IsExcludedAnalyzer(a)), directory, workspace);
+        var output = Path.GetFullPath(Path.Combine(directory, info.OutputFilePath!));
+        return info.WithFilePath(projectFile)
             .WithDocuments(info.Documents.DistinctBy(d => d.FilePath, StringComparer.OrdinalIgnoreCase))
             .WithCompilationOutputInfo(info.CompilationOutputInfo.WithAssemblyPath(output));
     }

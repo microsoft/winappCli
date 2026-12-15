@@ -191,7 +191,8 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         foreach (var file in files)
         {
             var name = Relative(file);
-            if (graph.LibraryOf(file) is { } library)
+            // A library's C# goes to the engine like the app's; its other files (project file, XAML, resources) restart.
+            if (graph.LibraryOf(file) is { } library && !(Is(file, ".cs") && File.Exists(file)))
             {
                 return $"{name}: edits to {Path.GetFileNameWithoutExtension(library)}, a project the app references, take effect when the app restarts";
             }

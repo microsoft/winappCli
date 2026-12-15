@@ -15,7 +15,8 @@ using WinApp.HotReload.Protocol;
 namespace WinApp.HotReload;
 
 /// <summary>
-/// Engine B: a Roslyn workspace of the app as it was built, and the SDK's hot reload service (<see cref="HotReloadApi"/>)
+/// Engine B: a Roslyn workspace of the app and the class libraries it runs, as they were built, and the SDK's hot
+/// reload service (<see cref="HotReloadApi"/>)
 /// to turn each save into one .NET update, which the agent in the app applies. It owns the baseline the running app was
 /// built from, skips saves that change no code, and decides restarts by diagnostic ID.
 /// </summary>
@@ -56,7 +57,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         var info = graph.CreateProjectInfo(workspace, graph.CompilerArguments());
         info = info.WithCompilationOutputInfo(info.CompilationOutputInfo.WithAssemblyPath(SnapshotBaseline(info.CompilationOutputInfo.AssemblyPath!, baselineDirectory)))
             .WithDocuments(info.Documents.Select(document => AsBuilt(document, graph)));
-        var solution = workspace.AddProject(info).Solution;
+        var solution = AddLibraries(workspace.AddProject(info).Solution, workspace, graph, baseDirectory, baselineDirectory);
         var engine = new RoslynEngine(graph, agent, baseDirectory, workspace, info.Id, solution);
         var offered = capabilities.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToImmutableArray();
         engine._api = new HotReloadApi(solution, [info.Id], () => engine._offerExplicitInterfaces ? offered.Add(ExplicitInterfaceCapability) : offered);
@@ -77,6 +78,55 @@ internal sealed class RoslynEngine : ICSharpEngine
             TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
         return engine;
     }
+
+    /// <summary>
+    /// Adds each referenced project whose assembly the app loads from its folder (the same module ID as that build's
+    /// output), from its own recorded compile, and makes the projects that reference it use it instead of its assembly.
+    /// A save in it is then compiled against everything that uses it, and applied to its module.
+    /// </summary>
+    private static Solution AddLibraries(Solution solution, Workspace workspace, ProjectGraph graph, string baseDirectory, string baselineDirectory)
+    {
+        var libraries = new List<ProjectInfo>();
+        foreach (var build in graph.LibraryBuilds)
+        {
+            var info = graph.CreateProjectInfo(workspace, build.CompilerArguments(), build.ProjectFile);
+            var assembly = info.CompilationOutputInfo.AssemblyPath!;
+            if (ModuleId(assembly) is not { } id || ModuleId(Path.Combine(baseDirectory, Path.GetFileName(assembly))) != id)
+            {
+                continue;
+            }
+            var baseline = SnapshotBaseline(assembly, Path.Combine(baselineDirectory, Path.GetFileName(build.Capture)));
+            libraries.Add(info.WithCompilationOutputInfo(info.CompilationOutputInfo.WithAssemblyPath(baseline))
+                .WithDocuments(info.Documents.Select(document => AsBuilt(document, graph))));
+        }
+        solution = libraries.Aggregate(solution, (s, library) => s.AddProject(library));
+        var byName = libraries.ToDictionary(p => p.AssemblyName, p => p.Id, StringComparer.OrdinalIgnoreCase);
+        foreach (var project in solution.Projects.ToList())
+        {
+            var built = project.MetadataReferences.OfType<PortableExecutableReference>()
+                .Where(r => byName.TryGetValue(Path.GetFileNameWithoutExtension(r.FilePath!), out var library) && library != project.Id).ToList();
+            solution = solution.WithProjectMetadataReferences(project.Id, project.MetadataReferences.Except(built))
+                .WithProjectReferences(project.Id, built.Select(r => new ProjectReference(byName[Path.GetFileNameWithoutExtension(r.FilePath!)])));
+        }
+        return solution;
+    }
+
+    private static Guid? ModuleId(string assembly)
+    {
+        if (!File.Exists(assembly))
+        {
+            return null;
+        }
+        using var stream = new FileStream(assembly, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new System.Reflection.PortableExecutable.PEReader(stream);
+        var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(reader);
+        return metadata.GetGuid(metadata.GetModuleDefinition().Mvid);
+    }
+
+    /// <summary>The loaded project a file belongs to: the app's, a library's, or null for a library that isn't loaded.</summary>
+    private Project? ProjectOf(string path) => _graph.LibraryOf(path) is { } library
+        ? _solution.Projects.FirstOrDefault(p => SamePath(p.FilePath, library))
+        : Project;
 
     /// <summary>Set by the first save: the warm-up of the first edit doesn't start any more, so that save doesn't wait for it.</summary>
     private volatile bool _saved;
@@ -152,7 +202,11 @@ internal sealed class RoslynEngine : ICSharpEngine
         await _editWarmUp.ConfigureAwait(false);
         var referencesChanged = false;
         // The saved code first: every check below (a removed reference still in use) is about the files as saved.
-        await UpdateDocumentsAsync(change.Files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)), cancellationToken).ConfigureAwait(false);
+        if (await UpdateDocumentsAsync(change.Files.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)), cancellationToken).ConfigureAwait(false) is { } notLoaded)
+        {
+            _solution = _committed;
+            return CSharpResult.Restart(notLoaded);
+        }
         if (change.Files.Any(f => string.Equals(f, _graph.ProjectFile, StringComparison.OrdinalIgnoreCase)))
         {
             var (problem, changed) = await RefreshReferencesAsync(cancellationToken).ConfigureAwait(false);
@@ -221,7 +275,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         {
             _api.Discard();
             // A change in code a source generator writes (outside the project, or a whole generated class) is named by the saved files.
-            return CSharpResult.Restart(restartErrors.Concat(updates.RudeEdits).Select(d => d.Location.GetLineSpan().Path is { Length: > 0 } path && ProjectGraph.IsUnder(path, _graph.ProjectDirectory) || change.Files.Count == 0 ? Format(d)
+            return CSharpResult.Restart(restartErrors.Concat(updates.RudeEdits).Select(d => d.Location.GetLineSpan().Path is { Length: > 0 } path && InAProject(path) || change.Files.Count == 0 ? Format(d)
                 : $"{string.Join(", ", change.Files.Select(p => Path.GetRelativePath(_graph.ProjectDirectory, p)))}: {d.Id}: {d.GetMessage(System.Globalization.CultureInfo.CurrentUICulture)}")
                 .FirstOrDefault() ?? "the change can't be applied to the running app");
         }
@@ -302,7 +356,7 @@ internal sealed class RoslynEngine : ICSharpEngine
             saved.Add((await Project.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!);
         }
         var added = new List<(string Path, IFieldSymbol Field, string Why)>();
-        foreach (var tree in saved.Concat(ChangedGeneratedTrees(oldProject, before, after)))
+        foreach (var tree in saved.Concat(ChangedGeneratedTrees(oldProject, Project, before, after)))
         {
             var model = after.GetSemanticModel(tree);
             var generated = !saved.Contains(tree);
@@ -409,10 +463,10 @@ internal sealed class RoslynEngine : ICSharpEngine
         : type.ContainingNamespace.IsGlobalNamespace ? type.MetadataName : $"{type.ContainingNamespace.ToDisplayString()}.{type.MetadataName}";
 
     /// <summary>Source generators' output that changed in this save (it isn't a document of the project).</summary>
-    private IEnumerable<SyntaxTree> ChangedGeneratedTrees(Project oldProject, Compilation before, Compilation after)
+    private static IEnumerable<SyntaxTree> ChangedGeneratedTrees(Project oldProject, Project project, Compilation before, Compilation after)
     {
         var generated = before.SyntaxTrees.Where(t => oldProject.Documents.All(d => !SamePath(d.FilePath, t.FilePath))).GroupBy(t => t.FilePath).ToDictionary(g => g.Key, g => g.First());
-        return after.SyntaxTrees.Where(t => Project.Documents.All(d => !SamePath(d.FilePath, t.FilePath)) &&
+        return after.SyntaxTrees.Where(t => project.Documents.All(d => !SamePath(d.FilePath, t.FilePath)) &&
             (!generated.TryGetValue(t.FilePath, out var old) || (!ReferenceEquals(old, t) && old.ToString() != t.ToString())));
     }
 
@@ -423,40 +477,44 @@ internal sealed class RoslynEngine : ICSharpEngine
     /// </summary>
     private async Task<CSharpResult?> StaleCallerAsync(CancellationToken cancellationToken)
     {
-        var oldProject = _committed.GetProject(_projectId)!;
-        var changes = Project.GetChanges(oldProject);
-        var saved = changes.GetChangedDocuments().Concat(changes.GetRemovedDocuments()).ToHashSet();
-        var before = (await oldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        var after = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        foreach (var id in changes.GetChangedDocuments())
+        var projects = _solution.GetChanges(_committed).GetProjectChanges().ToList();
+        var saved = projects.SelectMany(p => p.GetChangedDocuments().Concat(p.GetRemovedDocuments())).ToHashSet();
+        foreach (var changes in projects)
         {
-            var tree = await oldProject.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
-            var model = before.GetSemanticModel(tree!);
-            foreach (var declaration in tree!.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax>())
+            var oldProject = changes.OldProject;
+            var before = (await oldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+            var after = (await changes.NewProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+            foreach (var id in changes.GetChangedDocuments())
             {
-                if (model.GetDeclaredSymbol(declaration, cancellationToken) is not IMethodSymbol method ||
-                    DocumentationCommentId.CreateDeclarationId(method) is not { } signature ||
-                    DocumentationCommentId.GetFirstSymbolForDeclarationId(signature, after) is not null)
+                var tree = await oldProject.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false);
+                var model = before.GetSemanticModel(tree!);
+                foreach (var declaration in tree!.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BaseMethodDeclarationSyntax>())
                 {
-                    continue;
+                    if (model.GetDeclaredSymbol(declaration, cancellationToken) is not IMethodSymbol method ||
+                        DocumentationCommentId.CreateDeclarationId(method) is not { } signature ||
+                        DocumentationCommentId.GetFirstSymbolForDeclarationId(signature, after) is not null)
+                    {
+                        continue;
+                    }
+                    var callers = await Microsoft.CodeAnalysis.FindSymbols.SymbolFinder.FindReferencesAsync(method, _committed, cancellationToken).ConfigureAwait(false);
+                    // The hidden code that registered a DependencyProperty already ran; it isn't compiled again.
+                    var outside = callers.SelectMany(r => r.Locations).Where(l => !saved.Contains(l.Document.Id) && !IsInitializer(l.Document.FilePath)).ToList();
+                    if (outside.Count == 0)
+                    {
+                        continue;
+                    }
+                    var caller = outside[0];
+                    var callerCompilation = (await _solution.GetProject(caller.Document.Project.Id)!.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+                    var callerTree = callerCompilation.SyntaxTrees.FirstOrDefault(t => SamePath(t.FilePath, caller.Document.FilePath!));
+                    if (callerTree is not null && callerCompilation.GetSemanticModel(callerTree).GetDiagnostics(cancellationToken: cancellationToken)
+                        .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } error)
+                    {
+                        return CSharpResult.Error(Format(error));
+                    }
+                    var span = caller.Location.GetLineSpan();
+                    return CSharpResult.Restart($"{Path.GetRelativePath(_graph.ProjectDirectory, span.Path)}({span.StartLinePosition.Line + 1},{span.StartLinePosition.Character + 1}): " +
+                        $"calls {method.Name} as it was before this save, and .NET can't update a caller in a file that wasn't saved; it takes effect when the app restarts");
                 }
-                var callers = await Microsoft.CodeAnalysis.FindSymbols.SymbolFinder.FindReferencesAsync(method, _committed, cancellationToken).ConfigureAwait(false);
-                // The hidden code that registered a DependencyProperty already ran; it isn't compiled again.
-                var outside = callers.SelectMany(r => r.Locations).Where(l => !saved.Contains(l.Document.Id) && !IsInitializer(l.Document.FilePath)).ToList();
-                if (outside.Count == 0)
-                {
-                    continue;
-                }
-                var caller = outside[0];
-                var callerTree = after.SyntaxTrees.FirstOrDefault(t => SamePath(t.FilePath, caller.Document.FilePath!));
-                if (callerTree is not null && after.GetSemanticModel(callerTree).GetDiagnostics(cancellationToken: cancellationToken)
-                    .FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } error)
-                {
-                    return CSharpResult.Error(Format(error));
-                }
-                var span = caller.Location.GetLineSpan();
-                return CSharpResult.Restart($"{Path.GetRelativePath(_graph.ProjectDirectory, span.Path)}({span.StartLinePosition.Line + 1},{span.StartLinePosition.Character + 1}): " +
-                    $"calls {method.Name} as it was before this save, and .NET can't update a caller in a file that wasn't saved; it takes effect when the app restarts");
             }
         }
         return null;
@@ -469,13 +527,22 @@ internal sealed class RoslynEngine : ICSharpEngine
     private async Task<List<string>> NotesAsync(HashSet<string> initialized, CancellationToken cancellationToken)
     {
         var notes = new List<string>();
-        var oldProject = _committed.GetProject(_projectId)!;
+        foreach (var changes in _solution.GetChanges(_committed).GetProjectChanges())
+        {
+            notes.AddRange(await NotesAsync(initialized, changes.OldProject, changes.NewProject, cancellationToken).ConfigureAwait(false));
+        }
+        return [.. notes.Distinct()];
+    }
+
+    private async Task<List<string>> NotesAsync(HashSet<string> initialized, Project oldProject, Project project, CancellationToken cancellationToken)
+    {
+        var notes = new List<string>();
         var before = (await oldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        var after = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        foreach (var id in Project.GetChanges(oldProject).GetChangedDocuments())
+        var after = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        foreach (var id in project.GetChanges(oldProject).GetChangedDocuments())
         {
             var oldTree = (await oldProject.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
-            var newTree = (await Project.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
+            var newTree = (await project.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
             var model = after.GetSemanticModel(newTree);
             foreach (var type in newTree.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax>())
             {
@@ -516,7 +583,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
         // Code a source generator writes isn't a changed document.
         var generated = before.SyntaxTrees.GroupBy(t => t.FilePath).ToDictionary(g => g.Key, g => g.First());
-        foreach (var tree in ChangedGeneratedTrees(oldProject, before, after))
+        foreach (var tree in ChangedGeneratedTrees(oldProject, project, before, after))
         {
             // A member it creates on first use ("fooCommand ??= new RelayCommand(Foo, CanFoo)") made differently now: objects
             // that already created it keep the old one (a new CanExecute doesn't reach an existing command).
@@ -541,7 +608,7 @@ internal sealed class RoslynEngine : ICSharpEngine
     }
 
     public bool Has(string path, string text) =>
-        Project.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } document && document.TryGetText(out var current) && current.ToString() == text;
+        ProjectOf(path)?.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } document && document.TryGetText(out var current) && current.ToString() == text;
 
     public async Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
     {
@@ -608,22 +675,29 @@ internal sealed class RoslynEngine : ICSharpEngine
     /// <summary>
     /// Brings the workspace's documents in line with the saved files. A deleted file restarts the app (Save) before it
     /// gets here, so each file keeps one document, and the update is always computed against what the app runs.
+    /// Returns why the save restarts when a file belongs to a library that isn't loaded.
     /// </summary>
-    private async Task UpdateDocumentsAsync(IEnumerable<string> paths, CancellationToken cancellationToken)
+    private async Task<string?> UpdateDocumentsAsync(IEnumerable<string> paths, CancellationToken cancellationToken)
     {
         foreach (var path in paths.Where(File.Exists))
         {
-            var existing = Project.Documents.FirstOrDefault(d => SamePath(d.FilePath, path));
+            if (ProjectOf(path) is not { } project)
+            {
+                return $"{Path.GetRelativePath(_graph.ProjectDirectory, path)}: edits to {Path.GetFileNameWithoutExtension(_graph.LibraryOf(path))}, a project the app references, " +
+                    "take effect when the app restarts (hot reload can't match it to the assembly the app loaded)";
+            }
+            var existing = project.Documents.FirstOrDefault(d => SamePath(d.FilePath, path));
             var text = SourceText.From(await ReadSharedAsync(path, cancellationToken).ConfigureAwait(false), Encoding.UTF8, SourceHashAlgorithm.Sha256);
             if (existing is not null && (await existing.GetTextAsync(cancellationToken).ConfigureAwait(false)).ContentEquals(text))
             {
                 continue;
             }
-            var folders = Path.GetRelativePath(_graph.ProjectDirectory, Path.GetDirectoryName(path)!).Split(Path.DirectorySeparatorChar).Where(f => f != ".").ToList();
+            var folders = Path.GetRelativePath(Path.GetDirectoryName(project.FilePath)!, Path.GetDirectoryName(path)!).Split(Path.DirectorySeparatorChar).Where(f => f != ".").ToList();
             _solution = existing is null
-                ? _solution.AddDocument(DocumentId.CreateNewId(_projectId), Path.GetFileName(path), text, folders, path)
+                ? _solution.AddDocument(DocumentId.CreateNewId(project.Id), Path.GetFileName(path), text, folders, path)
                 : _solution.WithDocumentText(existing.Id, text);
         }
+        return null;
     }
     /// <summary>
     /// The update for the current files, or null when nothing but comments or whitespace changed within existing
@@ -681,18 +755,21 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
         var fresh = _graph.CreateProjectInfo(_workspace, arguments!);
         var current = Project;
+        // A loaded library stays a project reference.
+        var libraries = _solution.Projects.Select(p => p.AssemblyName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var freshReferences = fresh.MetadataReferences.Where(r => r is not PortableExecutableReference p || !libraries.Contains(Path.GetFileNameWithoutExtension(p.FilePath!))).ToList();
         var currentPaths = current.MetadataReferences.OfType<PortableExecutableReference>().Select(r => r.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var freshPaths = fresh.MetadataReferences.OfType<PortableExecutableReference>().Select(r => r.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var freshPaths = freshReferences.OfType<PortableExecutableReference>().Select(r => r.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!freshPaths.SetEquals(currentPaths))
         {
             var removed = currentPaths.Except(freshPaths, StringComparer.OrdinalIgnoreCase).Select(Path.GetFileNameWithoutExtension).ToList();
-            var without = (await current.WithMetadataReferences(fresh.MetadataReferences).GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+            var without = (await current.WithMetadataReferences(freshReferences).GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
             if (removed.Count > 0 && without.GetDiagnostics(cancellationToken).FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error && IsUserFile(d.Location.SourceTree?.FilePath)) is { } use)
             {
                 return (CSharpResult.Error($"{Format(use)} ({Path.GetFileName(_graph.ProjectFile)} no longer references {string.Join(", ", removed)})"), false);
             }
             _solution = _solution.WithProjectMetadataReferences(_projectId, current.MetadataReferences.Concat(
-                fresh.MetadataReferences.Where(r => r is PortableExecutableReference p && !currentPaths.Contains(p.FilePath!))));
+                freshReferences.Where(r => r is PortableExecutableReference p && !currentPaths.Contains(p.FilePath!))));
         }
         var analyzers = current.AnalyzerReferences.Select(r => r.FullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (fresh.AnalyzerReferences.Where(r => !analyzers.Contains(r.FullPath!)).ToList() is { Count: > 0 } added)
@@ -710,6 +787,8 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
         return (null, _solution != _committed);
     }
+
+    private bool InAProject(string path) => _solution.Projects.Any(p => ProjectGraph.IsUnder(path, Path.GetDirectoryName(p.FilePath)!));
 
     private bool IsUserFile(string? path) => path is not null && ProjectGraph.IsUnder(path, _graph.ProjectDirectory) &&
         !ProjectGraph.IsUnder(path, Path.Combine(_graph.ProjectDirectory, "obj"));

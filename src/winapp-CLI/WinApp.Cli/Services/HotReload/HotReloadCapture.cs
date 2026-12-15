@@ -7,18 +7,23 @@ namespace WinApp.Cli.Services.HotReload;
 
 /// <summary>
 /// What 'winapp run --watch' adds to a WinUI XAML app's build so its hot reload helper (engine B) can compile exactly
-/// what the build compiled: MSBuild targets that record the app's compiler arguments, its referenced projects and its
-/// sources as compiled, in a folder that lives as long as the watch.
+/// what the build compiled: MSBuild targets that record the compiler arguments and the sources as compiled of the app
+/// and of each project it references, and the list of those projects, in a folder that lives as long as the watch.
 /// </summary>
 internal sealed class HotReloadCapture : IDisposable
 {
-    // CoreCompile is forced (a missing input) so every build reports the compiler arguments of the app project only.
+    // CoreCompile is forced (a missing input) so every build reports the compiler arguments of the app and of each
+    // project it builds. A project's compile is deterministic: the same sources give the same assembly.
     internal const string Targets = """
         <Project>
-          <PropertyGroup Condition="'$(WinAppHotReloadProject)' == '$(MSBuildProjectFullPath)'">
+          <PropertyGroup Condition="'$(WinAppHotReloadProject)' != ''">
             <ProvideCommandLineArgs>true</ProvideCommandLineArgs>
           </PropertyGroup>
-          <ItemGroup Condition="'$(WinAppHotReloadProject)' == '$(MSBuildProjectFullPath)'">
+          <!-- Where a referenced project (a class library) records its build: one folder per project and target framework. -->
+          <PropertyGroup Condition="'$(WinAppHotReloadProject)' != '' and '$(WinAppHotReloadProject)' != '$(MSBuildProjectFullPath)'">
+            <WinAppHotReloadLibraryOut>$(WinAppHotReloadOut)\projects\$(MSBuildProjectName)-$(TargetFramework)-$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)').ToString('X8'))</WinAppHotReloadLibraryOut>
+          </PropertyGroup>
+          <ItemGroup Condition="'$(WinAppHotReloadProject)' != ''">
             <CustomAdditionalCompileInputs Include="$(MSBuildThisFileDirectory)force-compile.missing" />
           </ItemGroup>
           <Target Name="WinAppHotReloadSettings">
@@ -32,6 +37,15 @@ internal sealed class HotReloadCapture : IDisposable
               <_WinAppHotReloadSource Include="@(Compile)" Condition="!$([System.IO.Path]::IsPathRooted('%(Compile.Identity)')) and !$([System.String]::Copy('%(Compile.Identity)').StartsWith('..'))" />
             </ItemGroup>
             <Copy SourceFiles="@(_WinAppHotReloadSource)" DestinationFiles="@(_WinAppHotReloadSource->'$(WinAppHotReloadOut)\src\%(Identity)')" SkipUnchangedFiles="true" />
+          </Target>
+          <!-- A referenced project: its compiler arguments and sources. -->
+          <Target Name="WinAppHotReloadLibrary" AfterTargets="CoreCompile" Condition="'$(WinAppHotReloadLibraryOut)' != '' and '@(CscCommandLineArgs)' != ''">
+            <WriteLinesToFile File="$(WinAppHotReloadLibraryOut)\project.txt" Lines="$(MSBuildProjectFullPath)" Overwrite="true" />
+            <WriteLinesToFile File="$(WinAppHotReloadLibraryOut)\csc.rsp" Lines="@(CscCommandLineArgs)" Overwrite="true" />
+            <ItemGroup>
+              <_WinAppHotReloadLibrarySource Include="@(Compile)" Condition="!$([System.IO.Path]::IsPathRooted('%(Compile.Identity)')) and !$([System.String]::Copy('%(Compile.Identity)').StartsWith('..'))" />
+            </ItemGroup>
+            <Copy SourceFiles="@(_WinAppHotReloadLibrarySource)" DestinationFiles="@(_WinAppHotReloadLibrarySource->'$(WinAppHotReloadLibraryOut)\src\%(Identity)')" SkipUnchangedFiles="true" />
           </Target>
           <!-- The XAML compiler's inputs, right after the pass that wrote them: an editor's design-time build (VS Code,
                Visual Studio) rewrites obj's input.json for IntelliSense at any time. Only a real pass 2's are kept. -->

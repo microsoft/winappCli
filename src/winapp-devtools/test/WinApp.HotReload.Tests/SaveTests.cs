@@ -143,13 +143,38 @@ public sealed class SaveTests
     }
 
     [TestMethod]
-    public async Task LibraryCodeRestartsAndNamesTheLibrary()
+    public async Task LibraryCodeGoesThroughTheEngine()
     {
         var greeter = Write(@"Core\Greeter.cs", "class Greeter {}");
 
         var result = await _save.RunAsync([greeter], CancellationToken.None);
 
-        Assert.AreEqual(new SaveResult(Outcome.Restart, @"..\Core\Greeter.cs: edits to Core, a project the app references, take effect when the app restarts"), result);
+        Assert.AreEqual(Outcome.Applied, result.Outcome);
+        CollectionAssert.AreEqual(new[] { greeter }, _engine.Files.ToArray());
+    }
+
+    [TestMethod]
+    public void LibrarySourcesAsBuiltAreReadFromTheLibrarysOwnRecord()
+    {
+        var build = Path.Combine(_root.FullName, "capture", "projects", "Core-net10.0-1");
+        Directory.CreateDirectory(build);
+        File.WriteAllText(Path.Combine(build, "project.txt"), Path.Combine(_root.FullName, "Core", "Core.csproj"));
+        File.WriteAllText(Path.Combine(build, "csc.rsp"), "/noconfig");
+
+        var graph = new ProjectGraph(_app, Path.Combine(_root.FullName, "capture"));
+
+        Assert.AreEqual(Path.Combine(build, "src", "Greeter.cs"), graph.AsBuiltCopy(Path.Combine(_root.FullName, "Core", "Greeter.cs")));
+        Assert.AreEqual(Path.Combine(_root.FullName, "capture", "src", "Page.cs"), graph.AsBuiltCopy(Path.Combine(_root.FullName, "App", "Page.cs")));
+    }
+    [TestMethod]
+    public async Task LibraryProjectFileRestartsAndNamesTheLibrary()
+    {
+        var project = Write(@"Core\Core.csproj", "<Project />");
+
+        var result = await _save.RunAsync([project], CancellationToken.None);
+
+        Assert.AreEqual(new SaveResult(Outcome.Restart, @"..\Core\Core.csproj: edits to Core, a project the app references, take effect when the app restarts"), result);
+        Assert.AreEqual(0, _engine.Files.Count);
     }
 
     private sealed class RecordingEngine : ICSharpEngine
