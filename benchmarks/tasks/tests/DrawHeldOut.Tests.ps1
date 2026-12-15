@@ -59,7 +59,7 @@ Describe 'Held-out draw' {
         $candidates.Count | Should -Be 10
     }
 
-    It 'refuses a flagged scenario that an origin branch already tracks' {
+    It 'refuses a flagged scenario that a branch of the public repository already tracks' {
         $origin = Join-Path $TestDrive "origin-$([guid]::NewGuid().ToString('n')).git"
         $clone = Join-Path $TestDrive "clone-$([guid]::NewGuid().ToString('n'))"
         git init -q --bare $origin
@@ -68,12 +68,41 @@ Describe 'Held-out draw' {
         1..10 | ForEach-Object { New-FakeTask $repoTasks "sign-$_" 'winapp-signing' 'keep' 2 }
         git -C $clone add -A
         git -C $clone -c user.name=t -c user.email=t@example.com commit -q -m tasks
-        git -C $clone remote add origin $origin
+        # A public checkout: origin is github.com/microsoft/winappCli (redirected to a local bare repo).
+        git -C $clone config "url.$origin.insteadOf" 'https://github.com/microsoft/winappCli.git'
+        git -C $clone remote add origin 'https://github.com/microsoft/winappCli.git'
         git -C $clone push -q origin main 2>$null
         git -C $clone fetch -q origin
         { & $Draw -Draw -TasksDir $repoTasks -DrawPath $Public -PrivateDir $Private -Skill 'winapp-signing' -Seed 'abc' 6>$null } |
             Should -Throw '*already public*sign-1 (on origin/main)*'
         Test-Path (Join-Path $Private 'held-out-draw.private.json') | Should -BeFalse
+    }
+
+    It 'draws from a private checkout whose origin is the private repository' {
+        $privateRepo = Join-Path $TestDrive "private-$([guid]::NewGuid().ToString('n')).git"
+        $publicRepo = Join-Path $TestDrive "public-$([guid]::NewGuid().ToString('n')).git"
+        $clone = Join-Path $TestDrive "clone-$([guid]::NewGuid().ToString('n'))"
+        git init -q --bare $privateRepo
+        git init -q --bare $publicRepo
+        git init -q -b main $clone
+        Set-Content (Join-Path $clone 'README.md') 'public'
+        git -C $clone add -A
+        git -C $clone -c user.name=t -c user.email=t@example.com commit -q -m public
+        git -C $clone push -q $publicRepo main 2>$null
+        $repoTasks = Join-Path $clone 'benchmarks\tasks\tasks'
+        1..10 | ForEach-Object { New-FakeTask $repoTasks "sign-$_" 'winapp-signing' 'keep' 2 }
+        git -C $clone add -A
+        git -C $clone -c user.name=t -c user.email=t@example.com commit -q -m private-tasks
+        git -C $clone remote add origin $privateRepo
+        git -C $clone push -q origin main 2>$null
+        git -C $clone fetch -q origin
+        { & $Draw -Draw -TasksDir $repoTasks -DrawPath $Public -PrivateDir $Private -Skill 'winapp-signing' -Seed 'abc' 6>$null } |
+            Should -Throw '*no remote for github.com/microsoft/winappCli*remote add public https://github.com/microsoft/winappCli.git*'
+        git -C $clone config "url.$publicRepo.insteadOf" 'https://github.com/microsoft/winappCli.git'
+        git -C $clone remote add public 'https://github.com/microsoft/winappCli.git'
+        git -C $clone fetch -q public
+        & $Draw -Draw -TasksDir $repoTasks -DrawPath $Public -PrivateDir $Private -Skill 'winapp-signing' -Seed 'abc' 6>$null
+        @((Get-Content -Raw (Join-Path $Private 'held-out-draw.private.json') | ConvertFrom-Json).'winapp-signing'.heldOut).Count | Should -Be 3
     }
 
     It 'refuses a private folder inside the repository' {

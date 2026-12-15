@@ -123,14 +123,17 @@ $runList = [System.Collections.Generic.List[object]]::new()
 # seeing how the skills did. Only never-public scenarios (scenario.privateUntilRelease) can be held out, so until the
 # draw (held-out-draw.json) CLI + skills is refused only on those; a public scenario can never be held out, so the rule
 # has nothing to protect there. After the draw, the held-out list stays private until the release run reveals it
-# (draw-held-out.ps1 -Reveal), so CLI + skills needs the private list to leave those scenarios out, and refuses them.
+# (draw-held-out.ps1 -Reveal), so CLI + skills needs the private list to leave those scenarios out, and refuses them,
+# except in a release run whose private list matches the commitment in held-out-draw.json: the release run is where
+# the held-out scenarios are measured, and the reveal comes after it.
 # Every configuration that loads skill plugins (not only cli-plus-skills) gets this check.
 if (-not $Validate -and @($configs | Where-Object { @((Get-ConfigurationSpec $_).Plugins).Count }).Count) {
     $drawPath = Join-Path $PSScriptRoot 'held-out-draw.json'
     $draw = (Test-Path $drawPath) ? (Get-Content -Raw $drawPath | ConvertFrom-Json -AsHashtable) : @{}
     $privatePath = $env:WINAPP_BENCH_PRIVATE ? (Join-Path $env:WINAPP_BENCH_PRIVATE 'held-out-draw.private.json') : $null
     $private = ($privatePath -and (Test-Path $privatePath)) ? (Get-Content -Raw $privatePath | ConvertFrom-Json -AsHashtable) : $null
-    $refusal = Get-HeldOutRefusal -Tasks $tasks -ClaimSkills @($config.claimSkills) -Draw $draw -PrivateList $private
+    $isRelease = $Winapp -eq 'release' -or ($env:BENCH_RELEASE -and $env:BENCH_RELEASE -ne 'dev')
+    $refusal = Get-HeldOutRefusal -Tasks $tasks -ClaimSkills @($config.claimSkills) -Draw $draw -PrivateList $private -Release:$isRelease
     if ($refusal) { throw $refusal }
 }
 if ($Validate) {

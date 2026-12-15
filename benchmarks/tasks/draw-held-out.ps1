@@ -15,8 +15,9 @@
     - Only never-public scenarios can be held out (decided Dec 9, 2026): a scenario is eligible only if its task.json
       has scenario.privateUntilRelease = true. Their files stay private (a private repo or the private control folder)
       until the release run, so draw from a private checkout with -TasksDir <private checkout>\benchmarks\tasks\tasks.
-      The draw refuses any eligible scenario whose folder is tracked on origin/main or another origin/* branch of the
-      checkout that holds -TasksDir, because that scenario is already public.
+      The draw refuses any eligible scenario whose folder is tracked on a branch of the public repository: the remote
+      of the checkout that holds -TasksDir whose URL is github.com/microsoft/winappCli. A checkout without that remote
+      can't be checked, so the draw stops and says how to add it.
     Calibration decisions come from each task.json's scenario.calibration block ({ decision: keep|drop, passes }).
 .EXAMPLE
     pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -PrivateDir "$env:OneDriveCommercial\winapp-benchmark-private"
@@ -48,7 +49,7 @@ $config = Get-Content -Raw (Join-Path $PSScriptRoot 'config.json') | ConvertFrom
 $skills = @($Skill ? $Skill : $config.claimSkills)
 
 function Get-Sha256([string]$Text) { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant() }
-function Get-Commitment([string]$SkillName, [string]$SeedValue, [string[]]$Ids) { 'sha256:' + (Get-Sha256 "$SkillName`n$SeedValue`n$((@($Ids) | Sort-Object) -join "`n")") }
+function Get-Commitment([string]$SkillName, [string]$SeedValue, [string[]]$Ids) { Get-HeldOutCommitment -Skill $SkillName -Seed $SeedValue -Ids $Ids }
 # Keep dates exactly as written when this file is saved again. -DateKind needs PowerShell 7.5; on 7.4 they are read as dates.
 $jsonDates = ($PSVersionTable.PSVersion -ge [version]'7.5') ? @{ DateKind = 'String' } : @{}
 function Read-Json([string]$Path) { (Test-Path -LiteralPath $Path) ? (Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json -AsHashtable @jsonDates) : [ordered]@{} }
@@ -76,13 +77,19 @@ function Get-Pool([string]$SkillName) {
 }
 
 function Get-PublicScenarioIds {
-    # Scenario folders under -TasksDir that some origin/* branch of its git checkout tracks: they are public.
-    # Not a git checkout, or no origin branches: nothing is known to be public.
+    # Scenario folders under -TasksDir that a branch of the public repository (the remote whose URL is
+    # github.com/microsoft/winappCli) tracks: they are public. In a private checkout, origin is the private repository,
+    # so origin's branches don't say what is public. Not a git checkout (the private control folder): nothing to check.
     $top = git -C $TasksDir rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $top) { return @{} }
     $rel = [IO.Path]::GetRelativePath($top, [IO.Path]::GetFullPath($TasksDir)).Replace('\', '/').TrimEnd('/')
+    $remotes = @(git -C $top config --get-regexp '^remote\..*\.url$' 2>$null | Where-Object { $_ -match '^remote\.(.+)\.url\s+\S*github\.com[:/]microsoft/winappcli(\.git)?/?$' } | ForEach-Object { ($_ -split '\s+')[0] -replace '^remote\.|\.url$' })
+    $addHint = "git -C `"$top`" remote add public https://github.com/microsoft/winappCli.git; git -C `"$top`" fetch public"
+    if (-not $remotes) { throw "Can't tell which scenarios are already public: the checkout at $top has no remote for github.com/microsoft/winappCli. Add one, then draw again: $addHint" }
+    $refs = @(foreach ($r in $remotes) { git -C $top for-each-ref --format='%(refname:short)' "refs/remotes/$r" 2>$null | Where-Object { $_ -and $_ -ne "$r/HEAD" -and $_ -ne $r } })
+    if (-not $refs) { throw "Can't tell which scenarios are already public: remote $($remotes -join ', ') for github.com/microsoft/winappCli has no fetched branches. Run: git -C `"$top`" fetch $($remotes[0])" }
     $found = @{}
-    foreach ($ref in @(git -C $top for-each-ref --format='%(refname:short)' refs/remotes/origin 2>$null | Where-Object { $_ -and $_ -ne 'origin/HEAD' -and $_ -ne 'origin' })) {
+    foreach ($ref in $refs) {
         foreach ($path in @(git -C $top ls-tree -r --name-only $ref -- $rel 2>$null)) {
             $id = ($path.Substring($rel.Length).TrimStart('/') -split '/')[0]
             if ($id -and -not $found.ContainsKey($id)) { $found[$id] = $ref }

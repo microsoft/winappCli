@@ -702,6 +702,21 @@ Describe 'Held-out draw guard' {
         Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw $draw | Should -Match 'needs the private held-out list \(set WINAPP_BENCH_PRIVATE\)'
         Get-HeldOutRefusal -Tasks @(New-Scn 'sign-public' 'winapp-signing' $false) -ClaimSkills $Claims -Draw $draw -PrivateList @{ 'winapp-signing' = @{ heldOut = @('sign-1') } } | Should -BeNullOrEmpty
     }
+    It 'lets a release run use held-out scenarios only when the private list matches the commitment' {
+        $tasks = @((New-Scn 'sign-1' 'winapp-signing' $true), (New-Scn 'sign-public' 'winapp-signing' $false))
+        $list = @{ 'winapp-signing' = @{ seed = 'abc'; heldOut = @('sign-1') } }
+        $draw = @{ 'winapp-signing' = @{ revealed = $false; commitment = Get-HeldOutCommitment -Skill 'winapp-signing' -Seed 'abc' -Ids @('sign-1') } }
+        Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw $draw -PrivateList $list -Release | Should -BeNullOrEmpty
+        # A dev run is still refused.
+        Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw $draw -PrivateList $list | Should -Be "CLI + skills can't run on held-out scenarios before the release run: sign-1."
+        # A list that doesn't match the commitment is refused.
+        $other = @{ 'winapp-signing' = @{ seed = 'abc'; heldOut = @('sign-2') } }
+        Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw $draw -PrivateList $other -Release | Should -Match "doesn't match the commitment"
+        Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw $draw -PrivateList @{} -Release | Should -Match "doesn't match the commitment"
+        Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw $draw -Release | Should -Match 'needs the private held-out list'
+        # No draw at all: refused as before.
+        Get-HeldOutRefusal -Tasks $tasks -ClaimSkills $Claims -Draw @{} -PrivateList $list -Release | Should -Match "held-out draw for winapp-signing hasn't happened"
+    }
     It 'run.ps1 allows CLI + skills on a public claimed-skill scenario, and calibration setups' {
         $run = Join-Path $PSScriptRoot '..\run.ps1'
         { & $run -Task find-api-secret-store -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
