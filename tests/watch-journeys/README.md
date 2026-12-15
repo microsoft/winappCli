@@ -75,7 +75,8 @@ an error must be about the files as saved.
 ```
 
 - `row` is the row in the design's journey matrix. `expect.reason`, a regular expression, names the cause an `error` or
-  `restart` must give, so the same outcome for another cause doesn't pass.
+  `restart` must give, so the same outcome for another cause doesn't pass. `expect.notReason`, also a regular
+  expression, is text the outcome's reason or notes must not contain (a wrong note); a match is a `fail`.
 - Edits: `op` is `replace`, `insert-after`, `insert-before` (each needs exactly one match of `find`), `create-file`,
   `delete-file` or `rename-file` (`to`). Paths are relative to the app folder in `apps\`. Several files in one save go
   in `edits`; `delayMs` spaces them out, the way an agent or a rename writes them. A `waiting` or `error` printed for

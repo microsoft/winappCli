@@ -27,7 +27,7 @@
         { "file": "App/Badge.xaml.cs", "op": "create-file", "text": [ "using Microsoft.UI.Xaml.Controls;", "", "namespace TodoBench;", "", "public sealed partial class Badge : UserControl", "{", "    public Badge()", "    {", "        InitializeComponent();", "    }", "}" ] },
         { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <local:Badge x:Name=\"NewBadge\" />" }
       ],
-      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied", "notReason": "Badge isn't on screen" },
       "checks": [ { "assert": "text-equals", "target": "BadgeText", "value": "badge-v1" } ]
     },
     {

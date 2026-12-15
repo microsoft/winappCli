@@ -363,6 +363,8 @@ function Invoke-Journey([string]$Name) {
             $row.Status = Get-StepStatus -Step $step -Stock:(-not $WinUI) -Observed $row.Observed -Note ([bool]$result.Note) -ChecksOk $checksOk -Reason $row.Reason
             # A failed save never sticks: an error must be about the files as saved, so a name it quotes is in the file it names.
             if ($row.Observed -eq 'error' -and ($stale = Test-StaleError -Reason $row.Reason -ProjectDir $projectDir)) { $row.Status = 'fail'; $row.Reason += " [stale error: $stale]" }
+            # A message that must not appear (a wrong note) is a fail whatever the outcome: never silently wrong.
+            if ($step.expect.notReason -and $row.Reason -match $step.expect.notReason) { $row.Status = 'fail'; $row.Reason += " [should not say: $($Matches[0])]" }
             $row.Detail = (@($lines | Where-Object { $_ -match '^\[watch\]|^\s+note:|^dotnet watch|DevTools attached|app restarted|\berror\b' }) | Select-Object -First 15) -join "`n"
             $rows.Add([pscustomobject]$row)
             $failed = @($row.Checks | Where-Object { -not $_.Ok } | ForEach-Object Check)

@@ -187,8 +187,11 @@ internal static class Rebuild
         {
             s_resourcesAt = s_generation;
         }
-        // A changed page or UserControl that nothing on screen shows: built with the change when the app opens it.
-        notes.AddRange(markup.Where(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !pages.Any(p => p.Page.GetType() == type || p.Shows == type.Name))
+        // A changed page or UserControl that nothing on screen shows: built with the change when the app opens it. Looked
+        // for after the rebuild, so a control this save adds to a page counts as shown.
+        var onScreen = LiveWindows().SelectMany(w => Descendants(w.Content)).Select(d => d.GetType()).ToHashSet();
+        notes.AddRange(markup.Where(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !onScreen.Contains(type) &&
+                !pages.Any(p => p.Page.GetType() == type || p.Shows == type.Name))
             .Select(m => $"{m.ClassName![(m.ClassName!.LastIndexOf('.') + 1)..]} isn't on screen; it has the change when the app shows it"));
         if (resources)
         {

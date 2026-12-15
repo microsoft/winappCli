@@ -287,7 +287,8 @@
       "expect": {
         "v1": "live",
         "today": "applied",
-        "stock": "not-applied"
+        "stock": "not-applied",
+        "notReason": "Fresh isn't on screen"
       },
       "checks": [
         {
