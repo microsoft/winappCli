@@ -260,22 +260,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh pr view $env:SOURCE_PR -R $env:SRC --json number,title,body,author,files,headRefOid,isCrossRepository,statusCheckRollup | Set-Content "$env:OUT\inputs\pr.json" -Encoding UTF8
-          function Get-Build($sha, $label, $known) {
-            $r = if ($known) { $known } else { (gh api "repos/$env:SRC/actions/runs?head_sha=$sha&per_page=30" | ConvertFrom-Json).workflow_runs | Where-Object name -eq 'Build and Package' | Select-Object -First 1 }
+          Import-Module "$env:GITHUB_WORKSPACE\lab\$env:AR\lib\WorkerCore.psm1" -Force
+          function Get-Build($r, $label) {
             if (-not $r) { return "$label`: no Build and Package run" }
             if ($r.conclusion -eq 'action_required' -or $r.status -ne 'completed') { return "$label`: run $($r.id) is $($r.status)/$($r.conclusion) (no build)" }
             foreach ($a in 'cli-binaries', 'msix-packages') { gh run download $r.id -R $env:SRC -n $a -D "$env:BUILDS\$label\$a" 2>&1 | Out-Null }
             Get-ChildItem "$env:BUILDS\$label" -Recurse -Filter *.pdb -ErrorAction SilentlyContinue | Remove-Item -Force
             return "$label`: run $($r.id) conclusion=$($r.conclusion) downloaded=$((Get-ChildItem "$env:BUILDS\$label" -ErrorAction SilentlyContinue).Name -join ',')"
           }
-          $mainRun = (gh api "repos/$env:SRC/actions/workflows/build-package.yml/runs?branch=main&status=success&per_page=1" | ConvertFrom-Json).workflow_runs[0]
-          $lines = @((Get-Build $mainRun.head_sha 'main' $mainRun), (Get-Build $env:HEAD_SHA 'pr'))
+          # BEFORE: a push build of main in this repo only (a fork PR from the fork's own main also matches ?branch=main).
+          $mainRun = Select-MainBuildRun (gh api "repos/$env:SRC/actions/workflows/build-package.yml/runs?branch=main&event=push&status=success&per_page=20" | ConvertFrom-Json).workflow_runs $env:SRC
+          $prRun = (gh api "repos/$env:SRC/actions/runs?head_sha=$env:HEAD_SHA&per_page=30" | ConvertFrom-Json).workflow_runs | Where-Object name -eq 'Build and Package' | Select-Object -First 1
+          $lines = @((Get-Build $mainRun 'main'), (Get-Build $prRun 'pr'))
           $lines | Set-Content "$env:BUILDS\README.txt"
           $prLine = $lines[1]
-          if ($env:REVIEW_MODE -ne 'full') { $elig = 'STATIC ONLY: no approved CI build exists for this head. Do not run PR code; review the code only.' }
-          elseif ($prLine -match 'conclusion=success') { $elig = 'FULL: CI passed for this head (maintainer-approved run). Live testing of the PR build is allowed.' }
-          elseif ($prLine -match 'conclusion=(failure|timed_out)' -and $prLine -match 'cli-binaries') { $elig = 'FULL (CI failed): CI ran for this head, so a maintainer approved running it, but it failed. Live testing is allowed; the verdict must mention the CI failure.' }
-          else { $elig = 'STATIC ONLY: no approved CI build exists for this head. Do not run PR code; review the code only.' }
+          $hasExe = [bool](Get-ChildItem "$env:BUILDS\pr\cli-binaries" -Recurse -Filter winapp.exe -ErrorAction SilentlyContinue | Select-Object -First 1)
+          $elig = Get-ReviewEligibility $env:REVIEW_MODE $prRun $hasExe
           "ELIG=$elig" >> $env:GITHUB_ENV
           "BUILD_LINES=$($lines -join ' | ')" >> $env:GITHUB_ENV
           & "$env:RVSRC\prep-ci.ps1" -PR $env:SOURCE_PR -OutDir "$env:OUT\inputs" -Head $env:HEAD_SHA -Repo $env:SRC *> "$env:OUT\work\prep-ci.log"
@@ -444,7 +444,7 @@ jobs:
     permissions:
       contents: read   # check out this workflow's scripts
     outputs:
-      ok: ${{ steps.p.outputs.ok }}
+      ok: ${{ steps.c.outputs.ok == 'true' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with: { persist-credentials: false, sparse-checkout: .github/ai-review }
@@ -479,12 +479,13 @@ jobs:
           Move-Item "$env:RUNNER_TEMP/merge-stdout.txt" "$env:RUNNER_TEMP/mp/stdout.txt"
           & "$env:GITHUB_WORKSPACE/$env:AR/encrypt.ps1" -Recipient $cfg.age_recipient -From "$env:RUNNER_TEMP/mp" -Items stdout.txt -To "$env:GITHUB_WORKSPACE/private/merge.tar.age"
           exit 0
-      - name: Check the merged review
+      - id: c
+        name: Check the merged review
         if: ${{ steps.p.outputs.ok == 'true' }}
         shell: pwsh
         run: '& "$env:AR/merge.ps1" -Phase check -Runs runs -Out merged'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: ${{ steps.p.outputs.ok == 'true' }}
+        if: ${{ steps.c.outputs.ok == 'true' }}
         with: { name: ai-review-merged, path: merged/, retention-days: 14 }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ always() }}
@@ -520,7 +521,7 @@ jobs:
         run: |
           if ($env:HEALTH -ne 'true') { & "$env:AR/publish.ps1" -Phase unhealthy; return }
           $ok = $env:MERGE_OK -eq 'true'
-          $detail = if ($ok) { '' } elseif ($env:REVIEW_RESULT -ne 'success') { "the review job $env:REVIEW_RESULT" } else { "the merge job $env:MERGE_RESULT" }
+          $detail = if ($ok) { '' } elseif ($env:REVIEW_RESULT -ne 'success') { "the review job $env:REVIEW_RESULT" } elseif ($env:MERGE_RESULT -eq 'success') { 'no review run produced a comment in the required format' } else { "the merge job $env:MERGE_RESULT" }
           & "$env:AR/publish.ps1" -Phase final -Merged "$env:GITHUB_WORKSPACE/merged" -Outcome $(if ($ok) { 'success' } else { 'failure' }) -Detail $detail
 
   # kind=republish: re-render this PR's posted comments with the current rules, without a new review. Previews for

@@ -7,7 +7,12 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'lib/AiReview.psm1') -Force
 function Set-Output([string]$k, [string]$v) { if ($env:GITHUB_OUTPUT) { "$k=$v" | Add-Content $env:GITHUB_OUTPUT } }
 function Read-Json([string]$f) { try { Get-Content $f -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable } catch { $null } }
-function Test-Review([string]$d) { (Test-Path (Join-Path $d 'comment.md')) -and "$(Get-Content (Join-Path $d 'comment.md') -Raw)".Contains('<!-- winapp-reviewer v1 -->') }
+# A usable review: comment.md with the v1 marker and the structure the publisher requires (Get-CommentFormatError).
+function Test-Review([string]$d) {
+  $p = Join-Path $d 'comment.md'; if (-not (Test-Path $p)) { return $false }
+  $t = "$(Get-Content $p -Raw)"
+  $t.Contains('<!-- winapp-reviewer v1 -->') -and -not (Get-CommentFormatError $t)
+}
 # Better evidence: a finished live test, then clips that passed the strip check, then annotated images.
 function Get-EvidenceScore([string]$d) {
   $m = Read-Json (Join-Path $d 'meta.json'); if (-not $m) { return 0 }
@@ -62,8 +67,15 @@ if ($good) {
   $how = if ("$($m.merge.runs)" -eq '2') { "; both runs $($m.merge.findings_both), r1 only $($m.merge.findings_only_r1), r2 only $($m.merge.findings_only_r2)" } else { '; one review run' }
   Write-Status "merged: $(@($m.findings).Count) finding(s), $($m.blocking) blocking$how"
 } else {
-  $best = @(Get-ChildItem (Join-Path $Out 'in') -Directory | Sort-Object @{ e = { Get-EvidenceScore $_.FullName }; Descending = $true }, Name)[0]
-  Write-Status "merge output unusable; publishing $($best.Name) alone"
-  Copy-Single $best.FullName 'the merge step failed; this is one review run'
+  $best = @(Get-ChildItem (Join-Path $Out 'in') -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Review $_.FullName } |
+      Sort-Object @{ e = { Get-EvidenceScore $_.FullName }; Descending = $true }, Name) | Select-Object -First 1
+  if ($best) {
+    Write-Status "merge output unusable; publishing $($best.Name) alone"
+    Copy-Single $best.FullName 'the merge step failed; this is one review run'
+  }
 }
+# Only a comment the publisher will accept counts; otherwise publish records a failed attempt (retried, then reported).
+$good = Test-Review $Out
+if (-not $good) { Write-Status 'no review in the required format' }
+Set-Output 'ok' $(if ($good) { 'true' } else { 'false' })
 Remove-Item (Join-Path $Out 'in'), (Join-Path $Out 'merge-prompt.md') -Recurse -Force -ErrorAction SilentlyContinue

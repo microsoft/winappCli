@@ -1,4 +1,5 @@
-# Tests for the comment sanitizer and the whole-PR re-check layout. Run: pwsh .github/ai-review/tests/test-comment.ps1
+# Tests for the comment sanitizer, the whole-PR re-check layout, the merge format check, build selection and the
+# poller. Run: pwsh .github/ai-review/tests/test-comment.ps1
 # Exits non-zero on the first failure. No network, no GitHub calls.
 $ErrorActionPreference = 'Stop'
 $lib = Join-Path $PSScriptRoot '../lib'
@@ -101,6 +102,84 @@ foreach ($s in @(Get-ChildItem (Join-Path $PSScriptRoot '..') -Recurse -Filter *
       ForEach-Object { $_.Left.VariablePath.UserPath } | Where-Object { $p = $_; @($params | Where-Object { $_ -ieq $p -and $_ -cne $p }).Count } | Select-Object -Unique)
   Check "no local variable shadows a parameter by case: $($s.Name)" ($clash.Count -eq 0) ($clash -join ', ')
 }
+
+# 10. A malformed heading is rejected by merge (so publish records a failed attempt) instead of throwing at publish.
+$bad = "<!-- winapp-reviewer v1 -->`n### AI review - No blocking findings`n`nbody"
+Check 'format check: malformed heading' ([bool](Get-CommentFormatError $bad))
+Check 'format check: good comment' (-not (Get-CommentFormatError ($top + 'x')))
+$merge = Join-Path $PSScriptRoot '../merge.ps1'
+function New-Runs([string[]]$bodies) {
+  $d = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('n'))
+  for ($i = 0; $i -lt $bodies.Count; $i++) {
+    $r = New-Item -ItemType Directory -Force (Join-Path $d "runs/ai-review-run-$($i + 1)")
+    Set-Content (Join-Path $r 'comment.md') $bodies[$i] -NoNewline; Set-Content (Join-Path $r 'meta.json') '{"live_test":"done"}'
+  }
+  $d
+}
+function Invoke-Merge([string]$d, [string]$phase) {
+  $env:GITHUB_OUTPUT = Join-Path $d "out-$phase.txt"; Set-Content $env:GITHUB_OUTPUT ''
+  & $merge -Phase $phase -Runs (Join-Path $d 'runs') -Out (Join-Path $d 'merged') 6> $null
+  $o = @{}; foreach ($l in Get-Content $env:GITHUB_OUTPUT) { if ($l -match '^(\w+)=(.*)$') { $o[$Matches[1]] = $Matches[2] } }; $o
+}
+$good = $top + 'all fine'
+$d = New-Runs @($bad)
+try { $o = Invoke-Merge $d 'prepare'; Check 'merge: only a malformed run -> ok=false' ($o.ok -eq 'false') "$($o.ok)" } finally { Remove-Item $d -Recurse -Force }
+$d = New-Runs @($bad, $good)
+try {
+  $p = Invoke-Merge $d 'prepare'; $o = Invoke-Merge $d 'check'
+  Check 'merge: malformed run skipped, good one kept' ($p.ok -eq 'true' -and $p.model -eq 'false' -and $o.ok -eq 'true' -and (Get-Content (Join-Path $d 'merged/comment.md') -Raw).Contains('all fine')) "prepare $($p.ok)/$($p.model), check $($o.ok)"
+} finally { Remove-Item $d -Recurse -Force }
+$d = New-Runs @($good, $good)
+try {
+  $p = Invoke-Merge $d 'prepare'
+  Set-Content (Join-Path $d 'merged/comment.md') $bad; Set-Content (Join-Path $d 'merged/meta.json') '{}'   # the merge agent's bad output
+  $o = Invoke-Merge $d 'check'
+  Check 'merge: malformed merged output falls back to a run' ($p.model -eq 'true' -and $o.ok -eq 'true' -and -not (Get-CommentFormatError (Get-Content (Join-Path $d 'merged/comment.md') -Raw))) "check $($o.ok)"
+} finally { Remove-Item $d -Recurse -Force }
+Remove-Item env:GITHUB_OUTPUT
+
+# 11. BEFORE build: a fork PR opened from the fork's own main matches ?branch=main, but it isn't main.
+$fork = @{ id = 23766586736; event = 'pull_request'; head_branch = 'main'; conclusion = 'success'; created_at = '2026-12-15T10:00:00Z'; head_repository = @{ full_name = 'nmetulev/winappCli' } }
+$push = @{ id = 1; event = 'push'; head_branch = 'main'; conclusion = 'success'; created_at = '2026-12-14T10:00:00Z'; head_repository = @{ full_name = 'microsoft/winappCli' } }
+Check 'main build: fork run skipped' ((Select-MainBuildRun @($fork, $push) 'microsoft/winappCli').id -eq 1)
+Check 'main build: only a fork run -> none' ($null -eq (Select-MainBuildRun @($fork) 'microsoft/winappCli'))
+
+# 12. Eligibility: live testing needs a downloaded build; a green run with no binaries (docs-only) is code-only.
+$green = @{ status = 'completed'; conclusion = 'success' }; $red = @{ status = 'completed'; conclusion = 'failure' }
+Check 'eligibility: green + exe -> FULL' ((Get-ReviewEligibility 'full' $green $true).StartsWith('FULL:'))
+Check 'eligibility: green, no exe -> STATIC with reason' ((Get-ReviewEligibility 'full' $green $false) -match '^STATIC ONLY: CI ran .*no CLI build')
+Check 'eligibility: failed + exe -> FULL (CI failed)' ((Get-ReviewEligibility 'full' $red $true).StartsWith('FULL (CI failed)'))
+Check 'eligibility: not approved -> STATIC' ((Get-ReviewEligibility 'full' @{ status = 'completed'; conclusion = 'action_required' } $true).StartsWith('STATIC'))
+Check 'eligibility: static mode -> STATIC' ((Get-ReviewEligibility 'static' $green $true).StartsWith('STATIC'))
+
+# 13. Poller with mocked GitHub I/O (dry run). #7: a push 20 min into a review must not start a second review.
+#     #8: a draft cancels both its runs (one running, one queued). #9: a push 2 min in cancels and restarts, even with all 4 slots busy.
+$sha = { param($c) "$c" * 40 }
+$ago = { param($m) (Get-Date).ToUniversalTime().AddMinutes(-$m).ToString('yyyy-MM-ddTHH:mm:ssZ') }
+$run = { param($id, $pr, $s, $status, $min) @{ id = $id; status = $status; created_at = (& $ago $min); run_started_at = $(if ($status -eq 'in_progress') { & $ago $min } else { $null }); display_title = "AI review · #$pr · full · $s · full" } }
+$pull = { param($n, $s, $draft) @{ number = $n; title = "pr $n"; user = @{ login = 'dev' }; html_url = "https://x/$n"; draft = $draft; updated_at = (& $ago 1); head = @{ sha = $s; ref = "b$n" }; labels = @(@{ name = 'auto-pr-review' }) } }
+# Each scenario polls on its own, so free slots never hide a wrong dispatch.
+$fixtures = @{
+  7 = @{ runs = @((& $run 9001 7 (& $sha 'a') 'in_progress' 20)); pulls = @((& $pull 7 (& $sha 'b') $false)) }
+  8 = @{ runs = @((& $run 9002 8 (& $sha 'c') 'in_progress' 20), (& $run 9003 8 (& $sha 'c') 'queued' 1)); pulls = @((& $pull 8 (& $sha 'd') $true)) }
+  9 = @{ runs = @((& $run 9004 9 (& $sha 'e') 'in_progress' 2), (& $run 9005 10 (& $sha '1') 'in_progress' 30), (& $run 9006 11 (& $sha '2') 'in_progress' 30), (& $run 9007 12 (& $sha '3') 'in_progress' 30)); pulls = @((& $pull 9 (& $sha 'f') $false)) }
+}
+function global:gh {
+  $p = "$($args[3])"; $global:LASTEXITCODE = 0; $f = $global:PollFix
+  if ($p -match '/workflows/ai-review\.yml/runs\?status=(\w+)') { $s = $Matches[1]; return (@{ workflow_runs = @($f.runs | Where-Object { $_.status -eq $s }) } | ConvertTo-Json -Depth 8 -Compress) }
+  if ($p -match '/workflows/ai-review\.yml/runs\?created=') { return (@{ workflow_runs = @($f.runs) } | ConvertTo-Json -Depth 8 -Compress) }
+  if ($p -match '/pulls\?state=open') { return (ConvertTo-Json -InputObject @($f.pulls) -Depth 8 -Compress) }
+  if ($p -match '/actions/runs\?head_sha=([0-9a-f]{40})') {
+    return (@{ workflow_runs = @(@{ id = 1; name = 'Build and Package'; path = '.github/workflows/build-package.yml'; event = 'pull_request'; status = 'completed'; conclusion = 'success'; created_at = (& $ago 30); updated_at = (& $ago 25); head_sha = $Matches[1] }) } | ConvertTo-Json -Depth 8 -Compress)
+  }
+  $global:LASTEXITCODE = 1; 'HTTP 404: Not Found'
+}
+$log = @{}
+try { foreach ($k in $fixtures.Keys) { $global:PollFix = $fixtures[$k]; $log[$k] = (& (Join-Path $PSScriptRoot '../poll.ps1') -DryRun 6>&1 | Out-String) } }
+finally { Remove-Item function:global:gh; Remove-Variable PollFix -Scope Global -ErrorAction SilentlyContinue }
+Check 'poll: no second review while one runs (#7)' ($log[7] -notmatch '#7 dispatch (full|delta)' -and $log[7] -notmatch '#7 cancel') $log[7]
+Check 'poll: a draft cancels every run (#8)' ($log[8] -match '#8 cancel run 9002' -and $log[8] -match '#8 cancel run 9003') $log[8]
+Check 'poll: cancel and restart works with every slot taken (#9)' ($log[9] -match '#9 cancel run 9004' -and $log[9] -match '#9 dispatch full') $log[9]
 
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'

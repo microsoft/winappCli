@@ -165,6 +165,12 @@ $kind = "$env:REVIEW_KIND"; $prev = "$env:PREV_HEAD"
 $run = New-Run $kind $prev
 $state.running = @($run)
 $ok = $Outcome -eq 'success' -and $Merged -and (Test-Path (Join-Path $Merged 'comment.md'))
+# A comment the sanitizer would reject is a failed attempt, recorded like any other, so the poller doesn't re-run the
+# whole review forever (merge.ps1 already filters these; this is the backstop).
+if ($ok) {
+  $bad = Get-CommentFormatError (Get-Content (Join-Path $Merged 'comment.md') -Raw)
+  if ($bad) { $ok = $false; $Detail = "the review output was malformed: $bad"; Write-Status $Detail }
+}
 $c = Complete-Run $state $run $(if ($ok) { 'success' } else { 'failure' }) $now ([int]$cfg.max_attempts) $Detail
 $c.record.runUrl = $runUrl
 if (-not $c.post) {

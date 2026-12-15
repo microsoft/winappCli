@@ -69,6 +69,26 @@ function Get-CiReason($run, [string]$sha) {
   "run $($run.id) $c - $why"
 }
 
+# The BEFORE side's build: the newest successful "Build and Package" run of a push to main in $Repo itself. The API's
+# ?branch=main filter matches the head branch NAME, so a fork PR opened from the fork's own main also matches it
+# (event pull_request, head repository the fork); those runs are PR code and never count as main.
+function Select-MainBuildRun($runs, [string]$Repo) {
+  @($runs | Where-Object { $_ -and $_.event -eq 'push' -and "$($_.head_branch)" -eq 'main' -and $_.conclusion -eq 'success' -and
+      $_.head_repository -and "$($_.head_repository.full_name)" -eq $Repo }) |
+    Sort-Object { Get-Utc $_.created_at } -Descending | Select-Object -First 1
+}
+
+# What the review may do with the PR's CI build. $ReviewMode: the poller's mode; $PrRun: the head's Build and Package
+# run (or $null); $HasExe: the PR's portable winapp.exe was actually downloaded. A run that passed without building
+# anything (docs-only PRs skip the build lanes) is a code-only review, with the reason given.
+function Get-ReviewEligibility([string]$ReviewMode, $PrRun, [bool]$HasExe) {
+  $static = 'STATIC ONLY: no approved CI build exists for this head. Do not run PR code; review the code only.'
+  if ($ReviewMode -ne 'full' -or -not $PrRun -or $PrRun.status -ne 'completed' -or $PrRun.conclusion -notin 'success', 'failure', 'timed_out') { return $static }
+  if (-not $HasExe) { return 'STATIC ONLY: CI ran for this head but produced no CLI build to test (for example, a docs-only change skips the build). Do not run PR code; review the code only, and say in the comment that there was no build to test live.' }
+  if ($PrRun.conclusion -eq 'success') { return 'FULL: CI passed for this head (maintainer-approved run). Live testing of the PR build is allowed.' }
+  'FULL (CI failed): CI ran for this head, so a maintainer approved running it, but it failed. Live testing is allowed; the verdict must mention the CI failure.'
+}
+
 # --- Dedupe ------------------------------------------------------------------------------------------------------
 
 # A head counts as reviewed when a finished (or given-up) review exists at that SHA in the same or a stronger mode.
@@ -234,6 +254,23 @@ function Update-Closed($state, [int[]]$openNumbers) {
     }
   }
   $intents
+}
+
+# The Actions poller's rules on top of Update-FromObservation ($Result), which assumes at most one run per PR. On
+# Actions a PR can have several runs in flight (one running, one queued):
+#   - a draft PR cancels every one of them, not only the first;
+#   - nothing new is dispatched while an uncancelled review still runs: a push after the cancel window lets it finish
+#     and queues a re-check (WorkerCore's finish-then-delta), which the poll after it finishes dispatches.
+# Returns @{ intents; dispatch }.
+function Resolve-PollDecision($state, [int]$Pr, $Result, [bool]$IsDraft) {
+  $intents = @($Result.intents | Where-Object { $_ })
+  if ($IsDraft) {
+    foreach ($r in @($state.running | Where-Object { $_.pr -eq $Pr -and -not $_.cancelRequested })) {
+      $r.cancelRequested = $true; $intents += @{ type = 'cancel'; runId = $r.runId; reason = 'PR became a draft' }
+    }
+  }
+  $busy = @($state.running | Where-Object { $_.pr -eq $Pr -and -not $_.cancelRequested }).Count -gt 0
+  @{ intents = $intents; dispatch = ($Result.decision -eq 'queue' -and -not $busy) }
 }
 
 # --- Runs --------------------------------------------------------------------------------------------------------

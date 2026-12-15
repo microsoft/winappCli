@@ -32,7 +32,7 @@ Write-Status "reviews running or queued: $(@($active).Count); last 24 h: $fullTo
 
 # Target PRs: labeled ones, plus any that still carry an ai-review: label (so a removed trigger label clears it).
 $open = @(Invoke-Gh GET "repos/$tgt/pulls?state=open&per_page=100" -Paginate)
-$candidates = [Collections.Generic.List[object]]::new(); $statusRuns = [Collections.Generic.List[object]]::new()
+$candidates = [Collections.Generic.List[object]]::new(); $statusRuns = [Collections.Generic.List[object]]::new(); $cancelled = 0
 foreach ($p in $open) {
   $labels = @($p.labels | ForEach-Object { $_.name })
   $labeled = $labels -contains $cfg.label
@@ -61,17 +61,19 @@ foreach ($p in $open) {
     }
   }
   $r = Update-FromObservation $state $obs $now ([int]$cfg.cancel_window_minutes)
-  foreach ($i in @($r.intents | Where-Object { $_ })) {
+  $pd = Resolve-PollDecision $state $M $r ([bool]$obs.isDraft)
+  foreach ($i in @($pd.intents)) {
     $run = @($state.running | Where-Object { $_.runId -eq $i.runId }) | Select-Object -First 1
     Write-Status "#$M cancel run $($run.ghId): $($i.reason)"
     if (-not $DryRun) { [void](Invoke-Gh POST "repos/$tgt/actions/runs/$($run.ghId)/cancel" -AllowMissing) }
+    $cancelled++
     $state.running = @($state.running | Where-Object { $_.runId -ne $i.runId })
   }
   Write-Status "#$M (source $N) $($obs.headSha.Substring(0,7)): $($r.decision) - $($r.reason)"
   $info = @{ M = $M; N = $N; sha = $obs.headSha; mode = $obs.ciMode; ciReason = $obs.ciReason; state = $state; rec = $rec
     kind = $(if ($last) { 'delta' } else { 'full' }); prev = $lastSha
     priority = [bool]$rec.priority; since = $(if ($ciRun) { $ciRun.updated_at } else { $p.updated_at }) }
-  if ($r.decision -eq 'queue') { $candidates.Add($info) } else { $statusRuns.Add($info) }
+  if ($pd.dispatch) { $candidates.Add($info) } else { $statusRuns.Add($info) }
 }
 
 function Get-Shown($info) {
@@ -90,7 +92,7 @@ function Invoke-Dispatch($info, [string]$kind, $shown = $null) {
 }
 
 # FIFO, re-checks (priority) first; never more than max_parallel reviews at once; the daily caps.
-$free = [int]$cfg.max_parallel - @($active).Count
+$free = [int]$cfg.max_parallel - @($active).Count + $cancelled   # runs cancelled above free their slots
 foreach ($c in @($candidates | Sort-Object @{ e = { -not $_.priority } }, @{ e = { "$($_.since)" } }, @{ e = { $_.M } })) {
   $capped = if ($c.kind -eq 'full') { $fullToday -ge [int]$cfg.daily_cap_full } else { $recheckToday -ge [int]$cfg.daily_cap_recheck }
   if ($capped) {

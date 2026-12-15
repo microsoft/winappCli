@@ -147,6 +147,14 @@ function Hide-OlderComments([string]$Repo, $Rec, [string]$Keep) {
   $Rec.replaceComments = @()
 }
 
+# The structure a review comment must have to be posted, or $null when it has it. merge.ps1 checks every candidate
+# with this, so a malformed review counts as a failed run (retried, then reported) instead of failing to post.
+function Get-CommentFormatError([string]$Body) {
+  if ($Body -notlike "*$script:Marker*") { return 'comment has no reviewer marker' }
+  if ($Body -notmatch '(?m)^### 🤖 AI (review|re-check) · ') { return 'comment has no "### 🤖 AI review ·" header' }
+  $null
+}
+
 # Makes a model-written comment safe to post (the text comes from an agent that read untrusted PR content):
 #   structure: must carry the marker and the AI review header;
 #   HTML: only <details> <summary> <sub> <sup> <b> <strong> <em> <code> <kbd> <br> <picture> <img> (attributes dropped except
@@ -156,8 +164,8 @@ function Hide-OlderComments([string]$Repo, $Rec, [string]$Keep) {
 #   mentions: only the PR author's @mention is kept;
 #   length: capped below GitHub's 65,536-character limit, cutting at a section boundary.
 function ConvertTo-SafeComment([string]$Body, $Cfg, [string]$Author, [string]$MediaPrefix) {
-  if ($Body -notlike "*$script:Marker*") { throw 'comment has no reviewer marker' }
-  if ($Body -notmatch '(?m)^### 🤖 AI (review|re-check) · ') { throw 'comment has no "### 🤖 AI review ·" header' }
+  $bad = Get-CommentFormatError $Body
+  if ($bad) { throw $bad }
   $allowed = 'details', 'summary', 'sub', 'sup', 'b', 'strong', 'em', 'code', 'kbd', 'br', 'picture', 'img'
   $cleanTag = {
     param($m)
