@@ -46,7 +46,9 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
                 "where it records only the Sandbox's sound. Fails instead of recording a silent video when the sound can't be captured.",
             Arity = ArgumentArity.ZeroOrOne,
         },
-        hint: value => $"To record an element, put it before the options: winapp ui record {value} -a <app> --audio");
+        hint: (result, value) => result.Parent?.Parent is System.CommandLine.Parsing.CommandResult { Command: UiRecordCommand }
+            ? $"To record an element, put it before the options: winapp ui record {value} -a <app> --audio"
+            : null);
 
     internal static readonly Option<string> PaddingOption = new("--padding")
     {

@@ -714,7 +714,8 @@ internal static class Program
             // {"error":"..."} object here so every --json path stays machine-readable (#719).
             if (effectiveJson && parsedArgs.Errors.Count > 0 && IsFlatJsonErrorCommand(parsedArgs))
             {
-                var errorMsg = string.Join("; ", parsedArgs.Errors.Select(e => e.Message));
+                var errorMsg = EnumOption.TryFormatMissingValueError(parsedArgs)
+                    ?? string.Join("; ", parsedArgs.Errors.Select(e => e.Message));
                 EmitFlatJsonError(errorMsg);
                 if (!isCompleteMode)
                 {
@@ -858,7 +859,7 @@ internal static class Program
         var cmd = parseResult.CommandResult.Command;
         while (cmd is not null)
         {
-            if (cmd.Name is "ask" or "find-ui" or "find-api")
+            if (cmd is CertGenerateCommand || cmd.Name is "ask" or "find-ui" or "find-api")
             {
                 return true;
             }

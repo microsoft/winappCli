@@ -84,6 +84,33 @@ public class EnumOptionTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void TargetRecord_InvalidAudioValue_DoesNotEmitUiRecordHint()
+    {
+        var root = GetRequiredService<WinAppRootCommand>();
+        var parsed = root.Parse(["target", "record", "sandbox", "--audio", "bogus"]);
+
+        Assert.IsNotEmpty(parsed.Errors);
+        var combined = string.Join("; ", parsed.Errors.Select(e => e.Message));
+        Assert.AreEqual("--audio must be 'app' or 'system', not 'bogus'.", combined);
+        Assert.DoesNotContain("winapp ui record", combined);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow(new[] { "cert", "generate", "--json", "--if-exists", "bogus" }, "--if-exists must be 'error', 'overwrite' or 'skip', not 'bogus'.")]
+    [DataRow(new[] { "cert", "generate", "--json", "--if-exists", "2" }, "--if-exists must be 'error', 'overwrite' or 'skip', not '2'.")]
+    [DataRow(new[] { "cert", "generate", "--json", "--if-exists" }, "--if-exists needs a value: 'error', 'overwrite' or 'skip'.")]
+    public async Task CertGenerate_Json_InvalidOrMissingIfExists_ReturnsFlatJsonError(string[] args, string expectedMessage)
+    {
+        var (stdout, stderr, exitCode) = await InvokeProgramAsync(args);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.AreEqual(string.Empty, stderr.Trim());
+        using var document = JsonDocument.Parse(stdout);
+        Assert.AreEqual(expectedMessage, document.RootElement.GetProperty("error").GetString());
+    }
+
+    [TestMethod]
     [DoNotParallelize]
     public async Task NonUiCommand_InvalidEnumValue_PrintsSingleLineAndHelpPointer_NoFullHelp()
     {

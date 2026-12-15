@@ -16,7 +16,7 @@ internal static class EnumOption
 {
     public static Option<TEnum> Configure<TEnum>(
         Option<TEnum> option,
-        Func<string, string>? hint = null) where TEnum : struct, Enum
+        Func<ArgumentResult, string, string?>? hint = null) where TEnum : struct, Enum
     {
         var names = ConfigureMetadata<TEnum>(option);
         option.CustomParser = result =>
@@ -32,7 +32,7 @@ internal static class EnumOption
                 return parsed;
             }
 
-            result.AddError(FormatInvalidValueError(option.Name, names, raw, hint));
+            result.AddError(FormatInvalidValueError(result, option.Name, names, raw, hint));
             return default;
         };
         return option;
@@ -40,7 +40,7 @@ internal static class EnumOption
 
     public static Option<TEnum?> Configure<TEnum>(
         Option<TEnum?> option,
-        Func<string, string>? hint = null) where TEnum : struct, Enum
+        Func<ArgumentResult, string, string?>? hint = null) where TEnum : struct, Enum
     {
         var names = ConfigureMetadata<TEnum>(option);
         option.CustomParser = result =>
@@ -56,7 +56,7 @@ internal static class EnumOption
                 return parsed;
             }
 
-            result.AddError(FormatInvalidValueError(option.Name, names, raw, hint));
+            result.AddError(FormatInvalidValueError(result, option.Name, names, raw, hint));
             return null;
         };
         return option;
@@ -123,13 +123,14 @@ internal static class EnumOption
     }
 
     private static string FormatInvalidValueError(
+        ArgumentResult result,
         string optionName,
         string[] names,
         string raw,
-        Func<string, string>? hint)
+        Func<ArgumentResult, string, string?>? hint)
     {
         var message = $"{optionName} must be {FormatChoices(names)}, not '{raw}'.";
-        if (hint?.Invoke(raw) is { Length: > 0 } extra)
+        if (hint?.Invoke(result, raw) is { Length: > 0 } extra)
         {
             return $"{message} {extra}";
         }
