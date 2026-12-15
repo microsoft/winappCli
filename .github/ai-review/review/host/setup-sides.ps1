@@ -2,7 +2,7 @@
 # vmlab's two fresh VMs. Each side is a separate local STANDARD user (rvbefore = main build, rvafter = PR build) with its
 # own fresh profile, its own copy of the build, its own MSIX install and, for DevTools/UI PRs, its own sample build.
 # Everything from the PR or its builds runs as that user through rv-exec.ps1, never as the runner account, so it can't
-# read the runner account's processes (COPILOT_GITHUB_TOKEN), files or workspace. See ../../SECURITY.md.
+# read the runner account's processes (COPILOT_GITHUB_TOKEN), files or workspace. See .github/ai-review/SECURITY.md.
 #   -Phase sides   (a step without the secret, synchronous, ~1 min): users, first logon, builds, MSIX install.
 #   -Phase sample  (background, started from the reviewer step with the token removed from its environment): builds the
 #                  sample app as each side user. A step's background processes don't outlive the step on the runner.

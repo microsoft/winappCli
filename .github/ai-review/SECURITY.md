@@ -46,13 +46,28 @@ any attempt succeeds, the review doesn't run.
 
 ## The PR can't configure the agent
 
-Copilot CLI runs inside the PR checkout. Before it starts, the review replaces every file Copilot reads as instructions
-or configuration with `main`'s copy (or removes it): `.github/skills`, `.github/agents`, `.github/instructions`,
-`.github/copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents`, `.claude`, `.github/copilot`,
-`.github/hooks`, `.github/extensions`, `.github/lsp.json`, `.github/mcp.json` and `.mcp.json`. The folder isn't trusted
-(no `--trust-folder`), so Copilot also skips a repo's hooks and MCP servers, and the `lsp` tool is turned off: Copilot
-starts a repo's `.github/lsp.json` language servers as its own user, with the token, even in an untrusted folder.
+Copilot CLI runs inside the PR checkout. Right after checkout, `review/host/scrub-agent-config.ps1` replaces every file
+Copilot reads as instructions or configuration with `main`'s copy (or removes it, if `main` has none):
+`.github/skills`, `.github/agents`, `.github/instructions`, `.github/copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`,
+`GEMINI.md`, `.agents`, `.claude`, `.github/copilot`, `.github/hooks`, `.github/extensions`, `.github/lsp.json`,
+`.github/mcp.json` and `.mcp.json` (and removes `.vscode/mcp.json`, `.copilot`, `.gemini`). Two of these can start a
+process as the agent's own user, which holds the token:
 
+- **`.github/lsp.json`:** Copilot starts a repo's language servers on first use of its `lsp` tool, with the token in
+  their environment, even in an untrusted folder. Every Copilot call runs with `--excluded-tools lsp`.
+- **Custom agents** (`.github/agents`): an agent's frontmatter can declare an MCP server, which starts when that agent
+  is launched.
+
+The folder isn't trusted (no `--trust-folder`), so Copilot also skips a repo's hooks, MCP servers, repo settings and
+extensions.
+
+`review/host/agent-canary.ps1` proves this on every run, with the token in the environment and the review's exact
+Copilot flags, before the review starts. It builds a throwaway repo with a harmless trap in each of those places (a
+script that only records that it ran and whether the token was set), then checks two things. With the flags alone, no
+trap may run and Copilot must report the repo's MCP servers and hooks as skipped. After the same scrub as the PR
+checkout, no trap may run even when the agent is told to use `lsp` and to launch the trap's custom agent. If either
+fails, the review doesn't run. Without the fix, the lsp trap ran with the token and the custom agent's MCP server
+started; with it, nothing runs (checked on the runner with the pinned Copilot CLI).
 ## What's public
 
 | What | Where | Protection |

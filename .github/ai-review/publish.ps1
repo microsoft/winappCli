@@ -6,9 +6,11 @@
 #   final   the review finished (or failed): one new comment, older ones collapsed, ratings carried, sections carried,
 #           verdict label, commit status, state saved. Failures retry once (max_attempts), then post the error.
 #   unhealthy  the model token failed its health check: say so; the private collector opens the maintainer issue.
+#   republish  re-render this PR's posted comments (ours only) with the current sanitizer and layout rules, without a
+#           new review: heals text an older publisher escaped, and gives old re-check comments the whole-PR lead.
 # Inputs come from the environment (set by the workflow from validated dispatch inputs).
-param([Parameter(Mandatory)][ValidateSet('begin', 'status', 'capped', 'final', 'unhealthy')][string]$Phase,
-  [string]$Merged, [ValidateSet('success', 'failure', '')][string]$Outcome = '', [string]$Detail = '')
+param([Parameter(Mandatory)][ValidateSet('begin', 'status', 'capped', 'final', 'unhealthy', 'republish')][string]$Phase,
+  [string]$Merged, [ValidateSet('success', 'failure', '')][string]$Outcome = '', [string]$Detail = '', [string]$Previews = '')
 $ErrorActionPreference = 'Stop'
 $lib = Join-Path $PSScriptRoot 'lib'
 Import-Module (Join-Path $lib 'WorkerCore.psm1') -Force; Import-Module (Join-Path $lib 'AiReview.psm1') -Force
@@ -81,6 +83,14 @@ switch ($Phase) {
     Set-Output 'go' 'false'
     if ($p.state -ne 'open' -or $p.draft -or -not $rec.labeled) { Write-Status 'PR closed, draft or unlabeled: nothing to do'; return }
     if ($p.head.sha -ne $head) { Write-Status "head moved to $(Get-Short $p.head.sha): the poller will dispatch it"; return }
+    # A maintainer's forced re-run: earlier reviews of this head stop counting, so it re-runs against the review before them.
+    if ($env:FORCE -eq 'true') {
+      # Only the earlier reviews of this head stop counting; findings, carried sections and comments stay, so this re-runs
+      # as a re-check against the review before them (WorkerCore's Reset-ForRerun starts a PR over, which is not this).
+      foreach ($r in @($rec.reviews)) { if ($r.sha -eq $head -and $r.status -in 'done', 'gave-up') { $r.status = 'replaced' } }
+      if ($rec.attempts.Contains($head)) { $rec.attempts.Remove($head) }
+      Write-Status "forced re-run of $(Get-Short $head)"
+    }
     if (Test-AlreadyReviewed $rec $head $mode) { Write-Status "$(Get-Short $head) already reviewed"; return }
     $last = Get-LastDoneReview $rec
     $kind = if ($last) { 'delta' } else { 'full' }; $prev = if ($last) { $last.sha } else { '' }
@@ -103,6 +113,40 @@ switch ($Phase) {
     Set-Output 'credits' $(if ($kind -eq 'delta') { $cfg.delta_credits } else { $cfg.full_credits })
     Set-Output 'started' (Format-Utc $now)
     Write-Status "$kind review of $(Get-Short $head) ($mode mode, $n run(s))"
+    return
+  }
+  'republish' {
+    $prefix = "https://github.com/$tgt/blob/"
+    $ids = @(Get-FinalIds $rec) + @(if ($rec.progress) { "$($rec.progress.id)" }) | Where-Object { $_ } | Select-Object -Unique
+    # Animated previews made by the read-only republish-media job, committed next to their MP4s on the media branch.
+    $pv = @{}
+    if ($Previews -and (Test-Path $Previews)) {
+      $files = @{}
+      foreach ($f in @(Get-ChildItem $Previews -Recurse -File -Filter '*.preview.*')) {
+        $rel = [IO.Path]::GetRelativePath((Resolve-Path $Previews).Path, $f.FullName).Replace('\', '/')
+        if ($rel -notmatch "^pr-$M/[A-Za-z0-9._/-]+\.preview\.(webp|gif|png)$" -or -not (Test-MediaFile $f.FullName)) { Write-Status "skipped preview $rel"; continue }
+        $files[$rel] = @{ path = $f.FullName }
+      }
+      if ($files.Count) {
+        $commit = Add-BranchFiles $tgt $cfg.media_branch $files "pr $M`: clip previews"
+        foreach ($k in $files.Keys) { $pv[($k -replace '\.preview\.(webp|gif|png)$', '.mp4')] = @{ url = "https://github.com/$tgt/blob/$commit/$k`?raw=true"; still = $k.EndsWith('.png') } }
+        Write-Status "media: $($files.Count) clip preview(s)"
+      }
+    }
+    if ($pv.Count -and $rec.Contains('carry') -and $rec.carry -is [Collections.IDictionary]) {
+      foreach ($k in @($rec.carry.Keys)) { foreach ($e in @($rec.carry[$k])) { if ($e -and $e.md) { $e.md = Update-ClipLinks $e.md $tgt $pv } } }
+      Save-PrState $cfg $M $state 'republish: clip previews in carried sections'
+    }
+    $changed = 0
+    foreach ($id in $ids) {
+      $c = Get-OwnComment $tgt $id
+      if (-not $c -or "$($c.body)" -notmatch '(?m)^### 🤖 AI (review|re-check) · ') { continue }
+      $nb = ConvertTo-SafeComment (Update-ClipLinks "$($c.body)" $tgt $pv) $cfg $rec.author $prefix
+      $m = [regex]::Match($nb, '(?m)^<sub>Re-checked `([0-9a-f]+)` · changes since `([0-9a-f]+)`')
+      if ($m.Success) { $nb = ConvertTo-WholePrComment $nb $m.Groups[1].Value $m.Groups[2].Value }
+      if ($nb.Trim() -ne "$($c.body)".Trim()) { [void](Edit-Comment $tgt $id $nb); $changed++; Write-Status "republished comment $id" }
+    }
+    Write-Status "republish: $changed of $(@($ids).Count) comment(s) changed"
     return
   }
   'unhealthy' {
@@ -137,6 +181,7 @@ if ($c.post -eq 'review') {
   $tested = Get-Content (Join-Path $Merged 'tested.json') -Raw -ErrorAction SilentlyContinue
   # The model's text is made safe first, with only relative media references allowed; our URLs are added after.
   $raw = ConvertTo-SafeComment $raw $cfg $rec.author 'media/'
+  if ($kind -eq 'delta') { $raw = ConvertTo-WholePrComment $raw $head $prev }
   if ($meta -and $meta.Contains('findings') -and @($meta.findings).Count) {
     $findings = @($meta.findings | Where-Object { $_ -is [Collections.IDictionary] })
     $fix = Repair-BlockingRule $raw $findings
@@ -162,32 +207,44 @@ if ($c.post -ne 'review' -and $vis) {
   return
 }
 $body = if ($c.post -eq 'review') { Format-FinalComment $raw $run $p.head.sha ($rec.labeled -ne $false) } else { Get-ErrorComment $run $rec.attempts[$head] }
+# No re-run command exists: drop any "Re-run: comment /winapp-review" footer (older prompts, carried text) and fix the
+# failure comment's Next line (WorkerCore's text predates that decision).
+$body = (($body -split "`n") | Where-Object { $_ -notmatch '^\s*<sub>Re-run:' }) -join "`n"
+$body = $body.Replace('A maintainer can re-run with `/winapp-review`. Until then, treat', 'It retries on the next push. Until then, treat')
 $stateFiles = @{}
 if ($c.post -eq 'review') {
-  # Media: only files the comment references, checked by signature and size, committed to the media branch.
+  # Media: only files the comment references (plus each clip's preview), checked by signature and size, committed to
+  # the media branch.
   $media = Join-Path $Merged 'media'
-  $sig = @{ png = [byte[]](0x89, 0x50, 0x4E, 0x47); jpg = [byte[]](0xFF, 0xD8); jpeg = [byte[]](0xFF, 0xD8); gif = [byte[]](0x47, 0x49, 0x46) }
-  $names = @([regex]::Matches($body, '(?<![\w/])media/([A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|jpe?g|gif|mp4))') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+  $names = @([regex]::Matches($body, '(?<![\w/])media/([A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|jpe?g|gif|webp|mp4))') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+  $clipPreviews = @{}
+  foreach ($n in @($names | Where-Object { $_ -like '*.mp4' })) {
+    $b = [IO.Path]::GetFileNameWithoutExtension($n)
+    $pv = @("$b.preview.webp", "$b.preview.gif", "$b.preview.png") | Where-Object { Test-Path -LiteralPath (Join-Path $media $_) } | Select-Object -First 1
+    if ($pv) { $clipPreviews[$n] = $pv; $names += $pv }
+  }
   $files = @{}; $dir = "pr-$M/$(Get-Short $head)-$env:GITHUB_RUN_ID"
   foreach ($n in $names) {
     $f = Join-Path $media $n
-    if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -gt 25MB) { continue }
-    $bytes = [IO.File]::ReadAllBytes($f); $ext = [IO.Path]::GetExtension($n).TrimStart('.').ToLowerInvariant()
-    $okSig = if ($ext -eq 'mp4') { $bytes.Length -gt 12 -and [Text.Encoding]::ASCII.GetString($bytes, 4, 4) -eq 'ftyp' } else { $s = $sig[$ext]; $bytes.Length -gt $s.Length -and -not (Compare-Object $s $bytes[0..($s.Length - 1)]) }
-    if ($okSig) { $files["$dir/$n"] = @{ path = $f } } else { Write-Status "media $n failed the file-signature check" }
+    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }
+    if (Test-MediaFile $f) { $files["$dir/$n"] = @{ path = $f } } else { Write-Status "media $n failed the file-signature or size check" }
   }
   $url = @{}
   if ($files.Count) {
     $commit = Add-BranchFiles $tgt $cfg.media_branch $files "pr $M`: media for $(Get-Short $head)"
     foreach ($k in $files.Keys) { $url[(Split-Path $k -Leaf)] = "https://github.com/$tgt/blob/$commit/$k`?raw=true" }
-    Write-Status "media: $($files.Count) file(s)"
+    Write-Status "media: $($files.Count) file(s), $($clipPreviews.Count) clip preview(s)"
   }
-  $secs = @{}; if ($meta -and $meta.Contains('videos')) { foreach ($v in @($meta.videos)) { if ($v -is [Collections.IDictionary] -and $v.file) { $secs[(Split-Path "$($v.file)" -Leaf)] = $v.seconds } } }
-  # Videos are links (no upload token); images show inline. A missing file becomes a short note.
+  $vids = @{}; $secs = @{}
+  if ($meta -and $meta.Contains('videos')) { foreach ($v in @($meta.videos)) { if ($v -is [Collections.IDictionary] -and $v.file) { $k = Split-Path "$($v.file)" -Leaf; $vids[$k] = $v; $secs[$k] = $v.seconds } } }
+  # Clips: an animated preview of the key moment inline (GitHub won't play an MP4 from a branch), linking to the full
+  # MP4. Without a preview, a still frame with the same link; without either, the plain link. A missing file is a note.
   $body = (($body -split "`n") | ForEach-Object {
       if ($_ -match '^\s*media/([^\s/\\]+\.mp4)\s*$') {
-        $n = $Matches[1]
-        if ($url.Contains($n)) { "▶️ [$n$(if ($secs[$n]) { " · $([math]::Round([double]$secs[$n])) s" })]($($url[$n]))" } else { "🎞️ ``$n`` (video not available)" }
+        $n = $Matches[1]; $pv = $clipPreviews[$n]
+        if ($url.Contains($n) -and $pv -and $url.Contains($pv)) {
+          Format-ClipBlock $url[$n] $url[$pv] ($pv -like '*.png') $secs[$n] (Get-ClipLabel $n $vids[$n]) "$($vids[$n].what)"
+        } elseif ($url.Contains($n)) { "▶️ [$n$(if ($secs[$n]) { " · $([math]::Round([double]$secs[$n])) s" })]($($url[$n]))" } else { "🎞️ ``$n`` (video not available)" }
       } else { $_ }
     }) -join "`n"
   $body = Update-MediaRefs $body { param($n) if ($url.Contains($n)) { $url[$n] } else { $null } }

@@ -165,8 +165,6 @@ media/after-msix.mp4
 | | Portable exe | MSIX install |
 |---|---|---|
 | <check> | ✅/❌/– | ✅/❌/– |
-
-<sub>Re-run: comment `/winapp-review` · one full review per PR, then quick checks on new pushes</sub>
 ~~~
 
 Rules for the comment:
@@ -187,7 +185,7 @@ Write `{{OUT}}/meta.json` with:
 - `models_used` (per family/pass) and `subagents_launched`;
 - `live_test`: `"done"`, `"skipped"`, or `"failed"`, plus `reason`;
 - `video_recorded` (bool) and `msix_tested` (bool);
-- `videos`: one entry per clip, `{ "file": "media/...", "build": "main|pr", "install": "exe|msix", "recorder": "vm_record|window", "why_fallback": "<only for window>", "seconds": <length>, "strip_check": "pass|fail: <why>|skipped: <why>", "what": "<the steps it shows>" }`, and `recording_gaps` (array; the exact command and error for each clip you couldn't record);
+- `videos`: one entry per clip, `{ "file": "media/...", "build": "main|pr", "install": "exe|msix", "recorder": "vm_record|window", "why_fallback": "<only for window>", "seconds": <length>, "strip_check": "pass|fail: <why>|skipped: <why>", "key_moment": <seconds into the clip where the before/after difference is clearest; a short animated preview around it is shown inline>, "what": "<the steps it shows>" }`, and `recording_gaps` (array; the exact command and error for each clip you couldn't record);
 - `ci_approval`: `"safe"`, `"look"` or `"n/a"` (n/a when CI isn't waiting for approval), and `ci_approval_reasons` (array of short strings, with file paths);
 - `annotations`: one entry per annotated image (see step 3); `[]` if none;
 - `infra_error`: only when vmlab itself failed and made the live test impossible (the exact error); otherwise omit it;

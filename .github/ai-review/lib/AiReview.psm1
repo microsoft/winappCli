@@ -149,7 +149,9 @@ function Hide-OlderComments([string]$Repo, $Rec, [string]$Keep) {
 
 # Makes a model-written comment safe to post (the text comes from an agent that read untrusted PR content):
 #   structure: must carry the marker and the AI review header;
-#   HTML: only <details> <summary> <sub> <b> <picture> <img> <br> (attributes dropped except img src/alt/width; and <!-- --> markers) survive; other tags are shown as text;
+#   HTML: only <details> <summary> <sub> <sup> <b> <strong> <em> <code> <kbd> <br> <picture> <img> (attributes dropped except
+#         img src/alt/width; and <!-- --> markers) survive; other tags are shown as text. Allowed tags that an earlier
+#         version escaped (&lt;b>, from comments carried forward) are restored, so re-sanitizing heals old text;
 #   images: only from this repo's media branch (no tracking pixels or outside hosts);
 #   mentions: shadow mode defuses every @mention and #/URL reference (WorkerCore ConvertTo-ShadowBody); live mode
 #             keeps only the PR author's @mention;
@@ -157,7 +159,7 @@ function Hide-OlderComments([string]$Repo, $Rec, [string]$Keep) {
 function ConvertTo-SafeComment([string]$Body, $Cfg, [string]$Author, [string]$MediaPrefix) {
   if ($Body -notlike "*$script:Marker*") { throw 'comment has no reviewer marker' }
   if ($Body -notmatch '(?m)^### 🤖 AI (review|re-check) · ') { throw 'comment has no "### 🤖 AI review ·" header' }
-  $allowed = 'details', 'summary', 'sub', 'b', 'picture', 'img', 'br'
+  $allowed = 'details', 'summary', 'sub', 'sup', 'b', 'strong', 'em', 'code', 'kbd', 'br', 'picture', 'img'
   $cleanTag = {
     param($m)
     $name = $m.Groups[2].Value.ToLowerInvariant(); $close = $m.Groups[1].Value
@@ -183,7 +185,8 @@ function ConvertTo-SafeComment([string]$Body, $Cfg, [string]$Author, [string]$Me
     $parts = [regex]::Split($s, '(<!--.*?-->)')
     ($parts | ForEach-Object {
         if ($_ -like '<!--*-->') { $_ } else {
-          $x = [regex]::Replace($_, '<(/?)([A-Za-z][\w-]*)((?:\s[^<>]*)?)/?>', $cleanTag)
+          $x = [regex]::Replace($_, '&lt;(/?)(details|summary|sub|sup|b|strong|em|code|kbd|br)\s*/?>', '<$1$2>')
+          $x = [regex]::Replace($x, '<(/?)([A-Za-z][\w-]*)((?:\s[^<>]*)?)/?>', $cleanTag)
           [regex]::Replace($x, '!\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)', { param($m) if ($m.Groups[2].Value.StartsWith($MediaPrefix)) { $m.Value } else { "_($($m.Groups[1].Value): image removed)_" } })
         } }) -join ''
   }
@@ -213,6 +216,76 @@ function ConvertTo-SafeComment([string]$Body, $Cfg, [string]$Author, [string]$Me
     $b = $b.Substring(0, $cut) + "`n`n<sub>⚠️ The rest of this review was cut to fit GitHub's comment size limit.</sub>`n"
   }
   $b
+}
+
+# Every comment describes the whole PR at its current head, never only the latest push. Re-check output written in
+# the older layout ("### 🤖 AI re-check", a lead paragraph about the push, "#### Previous findings") is turned into
+# that shape: the header and sub line speak about the PR, and the push paragraph moves into a folded
+# "Since the last review (prev → head)" block. Output that already has that block is left as it is.
+function ConvertTo-WholePrComment([string]$Body, [string]$Head, [string]$Prev) {
+  $h = "$Head".Substring(0, [Math]::Min(7, "$Head".Length)); $p = "$Prev".Substring(0, [Math]::Min(7, "$Prev".Length))
+  $b = [regex]::Replace("$Body", '(?m)^### 🤖 AI re-check · ', '### 🤖 AI review · ')
+  $b = [regex]::Replace($b, '(?m)^<sub>Re-checked (`[0-9a-f]+`) · changes since (`[0-9a-f]+`) · ', '<sub>Reviewed $1 · re-checked the changes since $2 · ')
+  if ($b -notmatch '(?m)^#### Findings' -and $b -match '(?m)^#### Previous findings') { $b = [regex]::Replace($b, '(?m)^#### Previous findings', '#### Findings') }
+  if ($b -match '<summary>Since the last review') { return $b }
+  $lines = [Collections.Generic.List[string]]::new([string[]]($b -split "`n"))
+  $sub = $lines.FindIndex([Predicate[string]] { param($l) $l -match '^<sub>(Reviewed|Re-checked) ' })
+  $sec = $lines.FindIndex([Predicate[string]] { param($l) $l -match '^#### ' })
+  if ($sub -lt 0 -or $sec -le $sub + 1) { return $b }
+  $lead = @($lines.GetRange($sub + 1, $sec - $sub - 1) | ForEach-Object { $_ })
+  $keep = @($lead | Where-Object { $_ -match '^(> |<!-- /?winapp-reviewer:status)' -or $_ -match '^⏸️|^\*\*Safe to approve CI\?\*\*' })
+  $text = @($lead | Where-Object { $_ -notin $keep })
+  if (-not (($text -join '').Trim())) { return $b }
+  $fold = @('', "<details><summary>Since the last review (``$p`` → ``$h``)</summary>", '') + @($text | Where-Object { $_.Trim() }) + @('', '</details>', '')
+  $lines.RemoveRange($sub + 1, $sec - $sub - 1)
+  $lines.InsertRange($sub + 1, [string[]](@($keep) + $fold))
+  $lines -join "`n"
+}
+
+# --- Recorded clips ------------------------------------------------------------------------------------------------
+# Media files are committed to a public branch: only real images and MP4s, by file signature, at most 25 MB.
+function Test-MediaFile([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Get-Item -LiteralPath $Path).Length -gt 25MB) { return $false }
+  $b = [IO.File]::ReadAllBytes($Path); $ext = [IO.Path]::GetExtension($Path).TrimStart('.').ToLowerInvariant()
+  if ($b.Length -lt 16) { return $false }
+  $a = { param($i, $n) [Text.Encoding]::ASCII.GetString($b, $i, $n) }
+  switch ($ext) {
+    'png' { return $b[0] -eq 0x89 -and (& $a 1 3) -eq 'PNG' }
+    { $_ -in 'jpg', 'jpeg' } { return $b[0] -eq 0xFF -and $b[1] -eq 0xD8 }
+    'gif' { return (& $a 0 4) -eq 'GIF8' }
+    'webp' { return (& $a 0 4) -eq 'RIFF' -and (& $a 8 4) -eq 'WEBP' }
+    'mp4' { return (& $a 4 4) -eq 'ftyp' }
+  }
+  $false
+}
+# One clip in the comment: a label, its animated preview (or still) linking to the full MP4, and a caption. Stacked,
+# not side by side: at a comment's width two 960 px previews would shrink to unreadable desktop text.
+function Get-ClipLabel([string]$Name, $Video = $null) {
+  $n = $Name.ToLowerInvariant() -replace '^r\d+-', ''
+  $build = if ($Video -and $Video.build) { "$($Video.build)" } elseif ($n -like 'before*') { 'main' } elseif ($n -like 'after*') { 'pr' } else { '' }
+  $inst = if ($Video -and $Video.install) { "$($Video.install)" } elseif ($n -match 'msix') { 'msix' } else { 'exe' }
+  $side = switch ($build) { 'main' { 'Before · main' } 'pr' { 'After · this PR' } default { $null } }
+  if (-not $side) { return $Name }
+  "$side · $(if ($inst -eq 'msix') { 'MSIX install' } else { 'portable exe' })"
+}
+function Format-ClipBlock([string]$Mp4Url, [string]$PreviewUrl, [bool]$Still, $Seconds, [string]$Label, [string]$What = '') {
+  $len = if ($Seconds -and [double]$Seconds -gt 0) { ", $([math]::Round([double]$Seconds)) s" } else { '' }
+  $alt = ("$Label$(if ($What) { ": $What" })$(if ($Still) { ' (still frame)' })") -replace '[\[\]<>|]', ''
+  @("**$Label**", '', "[![$alt]($PreviewUrl)]($Mp4Url)", "<sub>▶ [Full recording (MP4$len)]($Mp4Url)</sub>", '') -join "`n"
+}
+# A posted clip line that has no preview yet: "▶️ [name.mp4 · 15 s](https://github.com/<repo>/blob/<commit>/<path>.mp4?raw=true)".
+function Get-ClipLinkPattern([string]$Repo) {
+  '(?m)^▶️ \[(?<name>[^\]\s]+?\.mp4)(?: · (?<secs>\d+) s)?\]\((?<url>https://github\.com/' + [regex]::Escape($Repo) +
+  '/blob/(?<commit>[0-9a-f]{40})/(?<path>[^?)\s]+\.mp4)\?raw=true)\)[ \t]*$'
+}
+# Republish: turns such clip lines into preview blocks. $Preview maps "<mp4 path>" to @{ url; still }.
+function Update-ClipLinks([string]$Text, [string]$Repo, [hashtable]$Preview) {
+  [regex]::Replace("$Text", (Get-ClipLinkPattern $Repo), {
+      param($m)
+      $p = $Preview[$m.Groups['path'].Value]
+      if (-not $p) { return $m.Value }
+      (Format-ClipBlock $m.Groups['url'].Value $p.url ([bool]$p.still) $m.Groups['secs'].Value (Get-ClipLabel $m.Groups['name'].Value)).TrimEnd()
+    })
 }
 
 # --- Labels and commit status ------------------------------------------------------------------------------------

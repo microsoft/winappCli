@@ -59,7 +59,8 @@ if ($good) {
   $missing = @([regex]::Matches($c, '(?<![\w/.-])media/([A-Za-z0-9][A-Za-z0-9._-]*)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | Where-Object { -not (Test-Path (Join-Path $Out "media/$_")) })
   if ($missing.Count) { Write-Status "merged comment names $($missing.Count) missing media file(s)" }
   $m = Read-Json (Join-Path $Out 'meta.json')
-  Write-Status "merged: $(@($m.findings).Count) finding(s), $($m.blocking) blocking; both runs $($m.merge.findings_both), r1 only $($m.merge.findings_only_r1), r2 only $($m.merge.findings_only_r2)"
+  $how = if ("$($m.merge.runs)" -eq '2') { "; both runs $($m.merge.findings_both), r1 only $($m.merge.findings_only_r1), r2 only $($m.merge.findings_only_r2)" } else { '; one review run' }
+  Write-Status "merged: $(@($m.findings).Count) finding(s), $($m.blocking) blocking$how"
 } else {
   $best = @(Get-ChildItem (Join-Path $Out 'in') -Directory | Sort-Object @{ e = { Get-EvidenceScore $_.FullName }; Descending = $true }, Name)[0]
   Write-Status "merge output unusable; publishing $($best.Name) alone"

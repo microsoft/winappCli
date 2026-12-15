@@ -11,7 +11,7 @@ Write exactly three files: `comment.md`, `meta.json` and `tested.json` in the cu
 
 ## Rules
 
-1. **Same layout.** `comment.md` keeps the reviews' layout exactly: the `<!-- winapp-reviewer v1 -->` marker on the first line, the `### 🤖 AI review · …` header, **Next →**, the `<sub>Reviewed …</sub>` line, then the sections in the same order (Findings, What changed for the user, What changed in the code, Before → after, Tested live), and the last `<sub>Re-run …</sub>` line. Keep any `⏸️` lines and the **Safe to approve CI?** line (if the two runs disagree on it, keep the more cautious one, ⚠️).
+1. **Same layout.** `comment.md` keeps the reviews' layout exactly: the `<!-- winapp-reviewer v1 -->` marker on the first line, the `### 🤖 AI review · …` header, **Next →**, the `<sub>Reviewed …</sub>` line, then the sections in the same order (Findings, What changed for the user, What changed in the code, Before → after, Tested live). Don't add a footer line after Tested live. Keep any `⏸️` lines and the **Safe to approve CI?** line (if the two runs disagree on it, keep the more cautious one, ⚠️).
 2. **Findings: keep everything either run found.**
    - Two findings are the same when they describe the same problem in the same place (same root cause), even if worded differently. Merge those into one: keep the clearer write-up, the better evidence (an image beats none), and the higher severity *that the evidence supports*.
    - A finding only one run has stays in, at the severity that run gave it. Add a short line at the end of its `<details>` body (or after the minor bullet): `<sub>Found by 1 of 2 review runs.</sub>`
@@ -23,6 +23,7 @@ Write exactly three files: `comment.md`, `meta.json` and `tested.json` in the cu
    - **Tested live:** one table with every check from both runs. If the runs disagree on a check, show ❌ and add `(1 of 2 runs)` to the check's name.
 5. **Keep it short.** The merged comment should not be longer than the longer input by more than about a third. Prefer the more concise write-up when two say the same thing.
 6. No model names, costs, run ids or machine names in `comment.md`.
+7. **The comment describes the whole PR.** The header, **Next →** and any opening sentence speak about "this PR" at its current head, never about one push or commit ("this push…", "the only new commit…"). If an input has a `<details><summary>Since the last review …</summary>` block, keep one such block (merged) right after the `<sub>Reviewed …</sub>` line; that's the only place the latest push is described.
 
 ## meta.json
 

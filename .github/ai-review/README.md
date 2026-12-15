@@ -42,3 +42,5 @@ ai-review-collect.yml (private repo only) decrypts cost/timing artifacts → cos
 Job logs show short status lines only. Cost, timing, Copilot session logs and raw agent output are encrypted with
 [age](https://age-encryption.org) to `config.json`'s `age_recipient` before upload; only the private collector has the
 key. Every action is pinned to a full commit SHA. No `pull_request` or `pull_request_target` triggers.
+
+How the Copilot token stays away from PR code, and what each job can do: [SECURITY.md](SECURITY.md).

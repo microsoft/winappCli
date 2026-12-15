@@ -1,7 +1,7 @@
 # Actions lane: the runner's vm_exec. Runs a PowerShell script for one side on the runner's visible desktop, with the
 # isolation chosen at setup (C:\rv\isolation.txt, admin-only):
 #   users     as that side's local STANDARD user (rvbefore / rvafter), with a FRESH environment built from that user's
-#             profile (CreateProcessWithLogonW, no environment block). The default; see SECURITY.md.
+#             profile (CreateProcessWithLogonW, no environment block). The default; see .github/ai-review/SECURITY.md.
 #   cleanenv  as the runner account itself, with an environment built from the registry (machine + user variables and
 #             profile paths), never copied from this process. Stops accidents, NOT a malicious PR.
 #   lowil     as the runner account with a restricted token: Administrators deny-only, no privileges, Low integrity, and
