@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Text;
 using Microsoft.Extensions.Logging;
 
 namespace WinApp.Cli.Tools;
@@ -14,6 +15,19 @@ public abstract class Tool
     /// The executable name (e.g., "signtool.exe", "makeappx.exe")
     /// </summary>
     public abstract string ExecutableName { get; }
+
+    /// <summary>
+    /// Encoding used to decode redirected stdout and stderr from the tool, or null to use the system default.
+    /// </summary>
+    public virtual Encoding? OutputEncoding => null;
+
+    /// <summary>
+    /// Formats the failure message used when the tool exits with a non-zero exit code.
+    /// </summary>
+    public virtual string FormatFailureMessage(int exitCode, string stdout, string stderr)
+    {
+        return $"{ExecutableName} execution failed with exit code {exitCode}";
+    }
 
     /// <summary>
     /// Print error text from stdout/stderr.
