@@ -218,10 +218,16 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
         foreach (var (path, text) in change.Generated)
         {
+            // A library's XAML compiler writes into the library's obj folder: its code goes to the library's project.
+            if (ProjectOf(path) is not { } owner)
+            {
+                _solution = _committed;
+                return CSharpResult.Restart($"{Path.GetRelativePath(_graph.ProjectDirectory, path)}: its project isn't the one the running app loaded; it takes effect when the app restarts");
+            }
             var source = SourceText.From(text, Encoding.UTF8, SourceHashAlgorithm.Sha256);
-            _solution = Project.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } existing
+            _solution = owner.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } existing
                 ? _solution.WithDocumentText(existing.Id, source)
-                : _solution.AddDocument(DocumentId.CreateNewId(_projectId), Path.GetFileName(path), source, filePath: path);
+                : _solution.AddDocument(DocumentId.CreateNewId(owner.Id), Path.GetFileName(path), source, filePath: path);
         }
 
         var (initializerRestart, initializers) = await InitializersAsync(change.Files, cancellationToken).ConfigureAwait(false);
@@ -627,23 +633,31 @@ internal sealed class RoslynEngine : ICSharpEngine
     public bool Has(string path, string text) =>
         ProjectOf(path)?.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } document && document.TryGetText(out var current) && current.ToString() == text;
 
-    public async Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
+    public async Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken, string? library = null)
     {
         await _warmUp.ConfigureAwait(false);
+        // A library's image is the one the XAML compiler loads in place of its built assembly (for types just added).
+        if ((library is null ? Project : _solution.Projects.FirstOrDefault(p => SamePath(p.FilePath, library))) is not { } owner)
+        {
+            return null;
+        }
         var solution = _solution;
         foreach (var path in files.Where(File.Exists))
         {
             var text = SourceText.From(await ReadSharedAsync(path, cancellationToken).ConfigureAwait(false), Encoding.UTF8);
-            solution = Project.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } existing
+            solution = owner.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } existing
                 ? solution.WithDocumentText(existing.Id, text)
-                : solution.AddDocument(DocumentId.CreateNewId(_projectId), Path.GetFileName(path), text, filePath: path);
+                : solution.AddDocument(DocumentId.CreateNewId(owner.Id), Path.GetFileName(path), text, filePath: path);
         }
-        var project = solution.GetProject(_projectId)!;
+        var project = solution.GetProject(owner.Id)!;
+        // The project's own code, not the XAML compiler's (in its obj folder) or a source generator's.
+        var directory = Path.GetDirectoryName(owner.FilePath)!;
+        bool IsOwn(string? path) => path is not null && ProjectGraph.IsUnder(path, directory) && !ProjectGraph.IsUnder(path, Path.Combine(directory, "obj"));
         // The image is for the app's own code (x:Bind paths, handlers, types the markup uses). Each save compiles its
         // pages' generated code itself, so while the app's code and references are as they were, the last image is
         // still right: building one costs a large app a third of a second.
-        var key = await ImageKeyAsync(project, IsUserFile, cancellationToken).ConfigureAwait(false);
-        if (_image is { } last && last.Key == key)
+        var key = await ImageKeyAsync(project, IsOwn, cancellationToken).ConfigureAwait(false);
+        if (_images.TryGetValue(owner.Id, out var last) && last.Key == key)
         {
             return last.Bytes;
         }
@@ -652,7 +666,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         // Private members too: x:Bind reaches the page's private fields and methods.
         var emit = compilation.Emit(stream, options: new EmitOptions(metadataOnly: true, includePrivateMembers: true), cancellationToken: cancellationToken);
         var failing = emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location.SourceTree).Distinct().ToList();
-        if (!emit.Success && failing.All(t => t is not null && !IsUserFile(t.FilePath)))
+        if (!emit.Success && failing.All(t => t is not null && !IsOwn(t.FilePath)))
         {
             // Only the XAML compiler's code from before this save fails (it binds to a class or property the save
             // renamed). The compiler makes it again from the markup, so the image is the app's code without it;
@@ -664,13 +678,13 @@ internal sealed class RoslynEngine : ICSharpEngine
         {
             return null;
         }
-        _image = new AppImage(key, stream.ToArray());
-        return _image.Bytes;
+        _images[owner.Id] = new AppImage(key, stream.ToArray());
+        return _images[owner.Id].Bytes;
     }
 
     private sealed record AppImage(string Key, byte[] Bytes);
 
-    private AppImage? _image;
+    private readonly Dictionary<ProjectId, AppImage> _images = [];
 
     /// <summary>What the app's own code (not the XAML compiler's) and its references are, as text to compare.</summary>
     internal static async Task<string> ImageKeyAsync(Project project, Func<string?, bool> isUserFile, CancellationToken cancellationToken)

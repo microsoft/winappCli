@@ -18,10 +18,11 @@ internal interface ICSharpEngine
     Task<CSharpResult> ApplyAsync(CSharpChange change, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The app's types as a metadata-only assembly, with <paramref name="files"/> (saved .cs files not applied yet) as
-    /// saved, so the XAML compiler sees members just added. Null when that code doesn't compile yet.
+    /// The app's types (or, with <paramref name="library"/>, that referenced project's) as a metadata-only assembly, with
+    /// <paramref name="files"/> (saved .cs files not applied yet) as saved, so the XAML compiler sees members just added.
+    /// Null when that code doesn't compile yet, or the library isn't the one the app loaded.
     /// </summary>
-    Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken);
+    Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken, string? library = null);
 
     /// <summary>Whether the engine's code for <paramref name="path"/> is <paramref name="text"/>: generated code it already has.</summary>
     bool Has(string path, string text);
@@ -49,7 +50,7 @@ internal sealed class RestartingEngine(string reason) : ICSharpEngine
     public Task<CSharpResult> ApplyAsync(CSharpChange change, CancellationToken cancellationToken) =>
         Task.FromResult(CSharpResult.Restart(reason));
 
-    public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) =>
+    public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken, string? library = null) =>
         Task.FromResult<byte[]?>(null);
 
     public bool Has(string path, string text) => false;

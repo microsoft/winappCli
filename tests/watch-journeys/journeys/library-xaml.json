@@ -212,6 +212,40 @@
       ]
     },
     {
+      "id": "l5-library-new-handler",
+      "row": 41,
+      "title": "Add a named element and a Click handler to a library UserControl (XAML and code-behind in one save): the library's generated code is updated too",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "<Button x:Name=\"BadgeButton\" Content=\"tap\" Click=\"OnTap\" />",
+          "text": "<Button x:Name=\"BadgeButton\" Content=\"tap\" Click=\"OnTap\" /><Button x:Name=\"ResetButton\" Content=\"reset\" Click=\"OnReset\" />"
+        },
+        {
+          "file": "Controls/Badge.xaml.cs",
+          "op": "replace",
+          "find": "    private void OnTap(object sender, RoutedEventArgs e) => BadgeButton.Content = $\"taps {++_taps}\";",
+          "text": "    private void OnTap(object sender, RoutedEventArgs e) => BadgeButton.Content = $\"taps {++_taps}\";\n\n    private void OnReset(object sender, RoutedEventArgs e) => BadgeButton.Content = \"reset done\";"
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied|not-applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "ResetButton"
+        },
+        {
+          "assert": "exists",
+          "target": "reset done"
+        }
+      ]
+    },
+    {
       "id": "l4-library-new-control",
       "row": 41,
       "title": "Add a new control to the library and use it from an app page, in one save",
@@ -252,8 +286,8 @@
       ],
       "expect": {
         "v1": "live",
-        "today": "restart",
-        "stock": "restart"
+        "today": "applied",
+        "stock": "not-applied"
       },
       "checks": [
         {
@@ -267,7 +301,7 @@
           "value": "badge-v2"
         }
       ],
-      "note": "a new library type needs library C# and the app's XAML compiler to see it (the library's new image); until then the app restarts"
+      "note": "the app's XAML compiler starts again with the library's new types (a metadata image of Controls) before it compiles the page"
     }
   ]
 }

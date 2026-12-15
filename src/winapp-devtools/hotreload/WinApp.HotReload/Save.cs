@@ -33,6 +33,11 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
     private readonly Dictionary<string, string> _settings = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Each class library's XAML compiler, started at the library's first XAML save; null when it has none.</summary>
     private readonly Dictionary<string, XamlCompiler?> _libraries = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Libraries whose code was saved since the build: XAML compilers see their types as they are now.</summary>
+    private readonly HashSet<string> _changedLibraries = new(StringComparer.OrdinalIgnoreCase);
+
+    private List<string> LibraryCode(IEnumerable<string> code, string library) =>
+        [.. code.Where(f => Is(f, ".cs") && string.Equals(graph.LibraryOf(f), library, StringComparison.OrdinalIgnoreCase))];
 
     /// <summary>The XAML compilers started so far: the app's and its libraries'.</summary>
     private IEnumerable<XamlCompiler> Compilers => _libraries.Values.Prepend(xaml).OfType<XamlCompiler>();
@@ -98,6 +103,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
         var code = files.Where(f => Is(f, ".cs") || string.Equals(f, graph.ProjectFile, StringComparison.OrdinalIgnoreCase)).ToList();
         _codeChanged |= code.Count > 0;
+        _changedLibraries.UnionWith(code.Select(graph.LibraryOf).OfType<string>());
         var compiled = new XamlResult(null, new Dictionary<string, string>(), []);
         if (xaml is not null && documents.Count > 0)
         {
@@ -110,32 +116,35 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             {
                 return new SaveResult(Outcome.Waiting, waiting);
             }
+            // Libraries first: the app's markup may use a type the save adds to one.
             var app = documents.Keys.Where(f => graph.LibraryOf(f) is null).ToList();
-            if (app.Count > 0)
-            {
-                // Pass 1 doesn't need the image: it's built alongside.
-                var image = _codeChanged ? engine.AppImageAsync(code.Where(f => Is(f, ".cs")).ToList(), cancellationToken) : Task.FromResult<byte[]?>(null);
-                compiled = await xaml.CompileAsync(app, image, engine.Has, cancellationToken).ConfigureAwait(false);
-                if (compiled.Error is { } xamlError)
-                {
-                    return compiled.Restart ? await RestartAsync(xamlError, cancellationToken).ConfigureAwait(false) : new SaveResult(Outcome.Error, xamlError);
-                }
-            }
             foreach (var library in documents.Keys.Except(app).GroupBy(f => graph.LibraryOf(f)!, StringComparer.OrdinalIgnoreCase))
             {
-                var compiler = Library(library.Key)!;
-                var part = await compiler.CompileAsync([.. library], Task.FromResult<byte[]?>(null), (_, _) => false, cancellationToken).ConfigureAwait(false);
+                var libraryCode = LibraryCode(code, library.Key);
+                var libraryImage = _changedLibraries.Contains(library.Key) ? engine.AppImageAsync(libraryCode, cancellationToken, library.Key) : Task.FromResult<byte[]?>(null);
+                var part = await Library(library.Key)!.CompileAsync([.. library], libraryImage, engine.Has, cancellationToken).ConfigureAwait(false);
                 if (part.Error is { } libraryError)
                 {
                     return part.Restart ? await RestartAsync(libraryError, cancellationToken).ConfigureAwait(false) : new SaveResult(Outcome.Error, libraryError);
                 }
-                if (XamlCompiler.CodeChanged(part.Generated) is not null)
+                // The library's generated code goes to the engine with the app's, which updates the library's module.
+                compiled = compiled with { Generated = compiled.Generated.Concat(part.Generated).ToDictionary(), Markup = [.. compiled.Markup, .. part.Markup] };
+            }
+            if (app.Count > 0)
+            {
+                if (_changedLibraries.Count > 0)
                 {
-                    // The library's code doesn't take updates yet: only markup that its running code already fits applies.
-                    return await RestartAsync($"{string.Join(", ", library.Select(Relative))}: the change needs new code in " +
-                        $"{Path.GetFileNameWithoutExtension(library.Key)}, a project the app references; it takes effect when the app restarts", cancellationToken).ConfigureAwait(false);
+                    var images = await Task.WhenAll(_changedLibraries.Select(l => engine.AppImageAsync(LibraryCode(code, l), cancellationToken, l))).ConfigureAwait(false);
+                    xaml.UseLibraryImages(images.OfType<byte[]>());
                 }
-                compiled = compiled with { Markup = [.. compiled.Markup, .. part.Markup] };
+                // Pass 1 doesn't need the image: it's built alongside.
+                var image = _codeChanged ? engine.AppImageAsync([.. code.Where(f => Is(f, ".cs") && graph.LibraryOf(f) is null)], cancellationToken) : Task.FromResult<byte[]?>(null);
+                var appPart = await xaml.CompileAsync(app, image, engine.Has, cancellationToken).ConfigureAwait(false);
+                if (appPart.Error is { } xamlError)
+                {
+                    return appPart.Restart ? await RestartAsync(xamlError, cancellationToken).ConfigureAwait(false) : new SaveResult(Outcome.Error, xamlError);
+                }
+                compiled = compiled with { Generated = compiled.Generated.Concat(appPart.Generated).ToDictionary(), Markup = [.. compiled.Markup, .. appPart.Markup] };
             }
             if (await RemovedNameInUseAsync(documents, compiled, files, cancellationToken).ConfigureAwait(false) is { } nameError)
             {
@@ -284,16 +293,15 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         {
             return null;
         }
-        if (!Is(file, ".xaml") || xaml is null)
+        if (!Is(file, ".xaml") || xaml is null || Library(library) is null)
         {
             return restart;
         }
-        if (Library(library) is not { } compiler)
-        {
-            return restart;
-        }
-        return !compiler.Files.ContainsKey(file) && File.Exists(file) ? $"a new XAML file in {project} takes effect when the app restarts" : null;
+        return null;
     }
+
+    /// <summary>The XAML compiler of the project a XAML file belongs to: the app's, or its library's.</summary>
+    private XamlCompiler? CompilerOf(string file) => graph.LibraryOf(file) is { } library ? Library(library) : xaml;
 
     /// <summary>The XAML compiler of a class library, started at its first XAML save; null when the library's build left none.</summary>
     private XamlCompiler? Library(string library)
@@ -326,7 +334,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
     /// </summary>
     private async Task<string?> NewPageWithoutCodeAsync(Dictionary<string, XDocument> documents, CancellationToken cancellationToken)
     {
-        foreach (var (file, document) in documents.Where(d => graph.LibraryOf(d.Key) is null && !xaml!.Files.ContainsKey(d.Key)))
+        foreach (var (file, document) in documents.Where(d => CompilerOf(d.Key) is { } compiler && !compiler.Files.ContainsKey(d.Key)))
         {
             if (document.Root?.Attribute(XName.Get("Class", "http://schemas.microsoft.com/winfx/2006/xaml"))?.Value is { } className)
             {
@@ -339,7 +347,12 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
                     return $"{Relative(file)}: waiting for {Path.GetFileName(code)} to declare {name}; they apply together";
                 }
             }
-            xaml!.Add(file);
+            CompilerOf(file)!.Add(file);
+            if (graph.LibraryOf(file) is { } library)
+            {
+                // A new class in the library: the app's markup sees it once the compilers load the library as it is now.
+                _changedLibraries.Add(library);
+            }
             _codeChanged = true;
         }
         return null;
@@ -355,7 +368,8 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
     {
         foreach (var (file, document) in documents)
         {
-            var stem = Path.ChangeExtension(Path.Combine(xaml!.Intermediate, Path.GetRelativePath(graph.ProjectDirectory, file)), null);
+            var compiler = CompilerOf(file)!;
+            var stem = Path.ChangeExtension(Path.Combine(compiler.Intermediate, Path.GetRelativePath(compiler.ProjectDirectory, file)), null);
             if (!compiled.Generated.TryGetValue(stem + ".i.g.cs", out var pass1))
             {
                 continue;

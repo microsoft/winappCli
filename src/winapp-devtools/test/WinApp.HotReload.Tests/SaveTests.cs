@@ -199,7 +199,7 @@ public sealed class SaveTests
             return Task.FromResult(Result);
         }
 
-        public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) => Task.FromResult<byte[]?>(null);
+        public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken, string? library = null) => Task.FromResult<byte[]?>(null);
 
         public bool Has(string path, string text) => false;
     }

@@ -80,7 +80,7 @@ public sealed class WatchLoopTests
             return Task.FromResult(CSharpResult.Error(error));
         }
 
-        public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) => Task.FromResult<byte[]?>(null);
+        public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken, string? library = null) => Task.FromResult<byte[]?>(null);
 
         public bool Has(string path, string text) => false;
     }
@@ -96,7 +96,7 @@ public sealed class WatchLoopTests
             return Task.FromResult(CSharpResult.Error("Page.cs(1,1): CS1002: ; expected"));
         }
 
-        public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken) => Task.FromResult<byte[]?>(null);
+        public Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken, string? library = null) => Task.FromResult<byte[]?>(null);
 
         public bool Has(string path, string text) => false;
     }

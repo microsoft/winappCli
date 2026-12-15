@@ -53,6 +53,9 @@ internal sealed class XamlCompiler : IDisposable
     /// <summary>The app's folder, which messages give paths relative to.</summary>
     private readonly string _appDirectory;
 
+    /// <summary>The project's folder, which its XAML files' paths are relative to.</summary>
+    public string ProjectDirectory => _projectDirectory;
+
     /// <summary>The URI the app loads a XAML file of this project from.</summary>
     public string Uri(string file) => "ms-appx:///" + _prefix + Files[file];
 
@@ -104,8 +107,53 @@ internal sealed class XamlCompiler : IDisposable
         json["ReferenceAssemblies"] = items;
         _inputs = Path.Combine(Intermediate, "input.hotreload.json");
         File.WriteAllText(_inputs, json.ToJsonString());
+        _images.Clear();
         Stop();
         _warm = WarmUpAsync();
+    }
+
+    /// <summary>A hash of each library image the service loads in place of the library's built assembly, by assembly name.</summary>
+    private readonly Dictionary<string, string> _images = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// After a class library's code changed: the service loads the library's types as they are now (metadata-only
+    /// images) in place of its built assembly, so the app's markup can use a type just added. The service starts again
+    /// (a few seconds) only when an image differs from the one it has.
+    /// </summary>
+    public void UseLibraryImages(IEnumerable<byte[]> images)
+    {
+        var changed = images.Select(bytes => (Name: AssemblyName(bytes), Bytes: bytes, Hash: Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))))
+            .Where(i => !_images.TryGetValue(i.Name, out var hash) || hash != i.Hash).ToList();
+        if (changed.Count == 0)
+        {
+            return;
+        }
+        // The service holds the assemblies it loaded: it stops before an image is written.
+        Stop();
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(_inputs))!.AsObject();
+        var folder = Directory.CreateDirectory(Path.Combine(Intermediate, "WinAppHotReloadImages")).FullName;
+        foreach (var (name, bytes, hash) in changed)
+        {
+            var path = Path.Combine(folder, name + ".dll");
+            File.WriteAllBytes(path, bytes);
+            foreach (var item in (json["ReferenceAssemblies"]?.AsArray() ?? []).OfType<System.Text.Json.Nodes.JsonObject>()
+                .Where(r => string.Equals(Path.GetFileNameWithoutExtension((string?)r["ItemSpec"]), name, StringComparison.OrdinalIgnoreCase)))
+            {
+                item["ItemSpec"] = path;
+                item["FullPath"] = path;
+            }
+            _images[name] = hash;
+        }
+        _inputs = Path.Combine(Intermediate, "input.hotreload.json");
+        File.WriteAllText(_inputs, json.ToJsonString());
+        _warm = WarmUpAsync();
+
+        static string AssemblyName(byte[] image)
+        {
+            using var reader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(image));
+            var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(reader);
+            return metadata.GetString(metadata.GetAssemblyDefinition().Name);
+        }
     }
 
     /// <summary>The obj folder the compiler writes to (where XamlTypeInfo.g.cs is).</summary>
@@ -513,15 +561,6 @@ internal sealed class XamlCompiler : IDisposable
         $"{(d.LineNumber > 0 ? $"({d.LineNumber},{d.ColumnNumber})" : "")}: {d.ErrorCode}: {d.Message}";
 
     private string Relative(string path) => Path.GetRelativePath(_appDirectory, path);
-
-    /// <summary>
-    /// The first file of <paramref name="generated"/> whose code differs from what the build generated, which the running
-    /// app has (comments, line marks and the checksum aside), or null when the save only changes markup.
-    /// </summary>
-    public static string? CodeChanged(IReadOnlyDictionary<string, string> generated) =>
-        generated.Where(g => !File.Exists(g.Key) || !Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(g.Value)
-                .IsEquivalentTo(Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(File.ReadAllText(g.Key))))
-            .Select(g => g.Key).FirstOrDefault();
 
     private async Task<ServeResponse> SendAsync(ServeRequest request, CancellationToken cancellationToken)
     {
