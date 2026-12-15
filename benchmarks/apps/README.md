@@ -188,7 +188,7 @@ resolve roughly ±8 points and 90 pairs (3 models) about ±4.
 | `framework` | Expected UI framework (default `winui`); drives G0 |
 | `gates` | Extra gates, e.g. `[native_aot]` |
 | `outcomes` | What the prompt asks for beyond the app, each checked by a gate: `installs_from_file`, `opens_file_type` (for example `".md"`), `notifies_on_new_download`, `starts_at_sign_in`. See [Asked-for outcomes](#asked-for-outcomes) |
-| `set` | `tuning` (default) or `held-out`. Release runs use every setup on a held-out scenario; dev runs, including calibration, leave out the setups `runner\run-config.json` `heldOut` names |
+| `set` | `tuning` (default) or `held-out`. Recorded in each trial's `trial-result.json` |
 | `requirements` | Checked by the judge. Write what the prompt states or implies, or what anyone would expect; no hidden specifics; don't restate the default quality checks |
 | `skill` | Optional. The one plugin skill the scenario targets; see [Target skills](#target-skills) |
 | `ready_element` | Optional. The visible label or AutomationId of one element the app shows once it has loaded (launch level 3). Leave it out if no label is guaranteed |

@@ -81,6 +81,8 @@ function Get-StoreFrameworks([string]$Arch) {
 }
 
 $sandboxId = $null
+# Every step ends by this deadline with time left for 'wsb stop', so the harness never kills this script before its finally block.
+$deadline = (Get-Date).AddMinutes($TimeoutMinutes)
 $stage = Join-Path $env:LOCALAPPDATA ("winapp-benchmarks\installer-probe\" + [Guid]::NewGuid().ToString('n').Substring(0, 12))
 try {
     $wsbCmd = Get-Command wsb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -145,7 +147,7 @@ try {
     if ($t.TimedOut) { Save-Result @{ harnessError = 'trusting package signers timed out'; attempts = @() }; exit 0 }
     Write-Log 'installing and launching (user)'
     # The console output is kept so a guest failure is reported with its own error, not only an exit code.
-    $g = Invoke-Wsb @('exec', '--id', $sandboxId, '-r', 'ExistingLogin', '-c', "cmd /c $ps C:\probe\scripts\installer-guest.ps1 > C:\probe\out\guest-console.txt 2>&1", '--raw') ([Math]::Max(120, ($TimeoutMinutes - 3) * 60))
+    $g = Invoke-Wsb @('exec', '--id', $sandboxId, '-r', 'ExistingLogin', '-c', "cmd /c $ps C:\probe\scripts\installer-guest.ps1 > C:\probe\out\guest-console.txt 2>&1", '--raw') ([Math]::Max(60, [int]($deadline - (Get-Date)).TotalSeconds - 180))
     foreach ($f in 'guest.log', 'trust.json', 'guest-console.txt') { if (Test-Path "$stage\out\$f") { Copy-Item "$stage\out\$f" (Join-Path $OutDir "installer-$f") -Force } }
     Get-ChildItem "$stage\out" -Filter 'msi-*.log' -ErrorAction SilentlyContinue | Copy-Item -Destination $OutDir -Force
     if (-not (Test-Path "$stage\out\result.json")) {

@@ -4,7 +4,10 @@ import {
   askedOutcomeIds, commandProgram, evaluateInstaller, evaluateNotification, evaluateStartup, isOwnSender, leftoverSignInEntries,
   newDownloadName, ownedSignInEntries, planInstallers, setupFamily, validateAskedOutcomes, type InstallAttempt, type SignInEntry,
 } from "./asked-outcomes.js";
-import { lastJson, newOpenFile, toFileTime } from "./asked-outcomes-probes.js";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { lastJson, newOpenFile, runInstallerChecks, toFileTime } from "./asked-outcomes-probes.js";
 import { discoverScenarios } from "./config.js";
 
 const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -205,4 +208,29 @@ test("probe helpers: the last JSON line, FILETIME, and a random file to open", (
   const f = newOpenFile(".md", seeded(3));
   assert.match(f.content, new RegExp(`^# Release ${f.stem}`));
   assert.ok(f.content.includes(f.marker));
+});
+
+test("concurrent trials run their installer checks one at a time, because Windows allows one Sandbox", async () => {
+  const root = mkdtempSync(join(tmpdir(), "bench-sandbox-"));
+  try {
+    let running = 0, most = 0, probes = 0;
+    const runProbe = async (_script: string, args: string[]) => {
+      running++; probes++; most = Math.max(most, running);
+      await new Promise((r) => setTimeout(r, 50));
+      writeFileSync(join(args[args.indexOf("-OutDir") + 1], "installer-probe.json"), JSON.stringify({ attempts: [] }));
+      running--;
+      return { exitCode: 0, stdout: "", timedOut: false };
+    };
+    const trial = (n: number) => {
+      const workDir = join(root, `w${n}`);
+      mkdirSync(workDir, { recursive: true });
+      writeFileSync(join(workDir, "App_x64.msix"), "");
+      return runInstallerChecks({ scriptsDir: root, workDir, trialDir: join(root, `t${n}`), outcomes: { installs_from_file: true }, log: () => {} }, { winappDir: root, runProbe });
+    };
+    await Promise.all([trial(1), trial(2), trial(3)]);
+    assert.equal(probes, 3);
+    assert.equal(most, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -81,10 +81,18 @@ function readHead(path: string, bytes = 2 * 1024 * 1024): Buffer {
   } catch { return Buffer.alloc(0); } finally { if (fd !== undefined) closeSync(fd); }
 }
 
-/** G4 and G5: install the agent's installer in Windows Sandbox. */
+// Windows runs one Sandbox at a time and concurrent trial workers share this process, so installer probes take turns.
+let sandboxQueue: Promise<unknown> = Promise.resolve();
+function oneSandboxAtATime<T>(fn: () => Promise<T>): Promise<T> {
+  const turn = sandboxQueue.then(fn);
+  sandboxQueue = turn.catch(() => { /* the caller sees the error */ });
+  return turn;
+}
+
+/** G4 and G5: install the agent's installer in Windows Sandbox. `runProbe` replaces PowerShell in tests. */
 export async function runInstallerChecks(
   ctx: OutcomeContext,
-  opts: { winappDir: string; provideDotnet?: boolean; timeoutMinutes?: number },
+  opts: { winappDir: string; provideDotnet?: boolean; timeoutMinutes?: number; runProbe?: typeof runPowerShellFile },
 ): Promise<{ checks: QualityCheck[]; harnessError?: string }> {
   const hostArch = osArch() === "arm64" ? "arm64" : "x64";
   const plan = planInstallers(listFiles(ctx.workDir), hostArch, 4, (p) => setupFamily(readHead(p)) !== null);
@@ -108,22 +116,26 @@ export async function runInstallerChecks(
   const args = ["-RequestPath", requestPath, "-OutDir", outDir, "-WinappDir", opts.winappDir, "-TimeoutMinutes", String(timeoutMinutes - 2)];
   if (opts.provideDotnet) args.push("-ProvideDotnet");
   const resultPath = join(outDir, "installer-probe.json");
-  let result: InstallerProbe = { attempts: [] };
-  // A Sandbox that fails to start or sign in is usually transient; try the probe once more before calling it a harness error.
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    rmSync(resultPath, { force: true });
-    const run = await runPowerShellFile(join(ctx.scriptsDir, "Invoke-InstallerProbe.ps1"), args, timeoutMinutes * 60_000);
-    if (run.timedOut) result = { harnessError: `the Sandbox probe did not finish in ${timeoutMinutes} minutes`, attempts: [] };
-    else if (!existsSync(resultPath)) result = { harnessError: `the Sandbox probe wrote no result (exit ${run.exitCode})`, attempts: [] };
-    else {
-      try { result = JSON.parse(readFileSync(resultPath, "utf-8").replace(/^\uFEFF/, "")); }
-      catch (e) { result = { harnessError: `unreadable probe result: ${e instanceof Error ? e.message : String(e)}`, attempts: [] }; }
-      result.attempts = Array.isArray(result.attempts) ? result.attempts : result.attempts ? [result.attempts as any] : [];
+  const runProbe = opts.runProbe ?? runPowerShellFile;
+  const result = await oneSandboxAtATime(async () => {
+    let result: InstallerProbe = { attempts: [] };
+    // A Sandbox that fails to start or sign in is usually transient; try the probe once more before calling it a harness error.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      rmSync(resultPath, { force: true });
+      const run = await runProbe(join(ctx.scriptsDir, "Invoke-InstallerProbe.ps1"), args, timeoutMinutes * 60_000);
+      if (run.timedOut) result = { harnessError: `the Sandbox probe did not finish in ${timeoutMinutes} minutes`, attempts: [] };
+      else if (!existsSync(resultPath)) result = { harnessError: `the Sandbox probe wrote no result (exit ${run.exitCode})`, attempts: [] };
+      else {
+        try { result = JSON.parse(readFileSync(resultPath, "utf-8").replace(/^\uFEFF/, "")); }
+        catch (e) { result = { harnessError: `unreadable probe result: ${e instanceof Error ? e.message : String(e)}`, attempts: [] }; }
+        result.attempts = Array.isArray(result.attempts) ? result.attempts : result.attempts ? [result.attempts as any] : [];
+      }
+      if (!result.harnessError) break;
+      ctx.log(`  Installer check attempt ${attempt} could not run: ${result.harnessError}`);
+      if (attempt === 1) await new Promise((r) => setTimeout(r, 30_000));
     }
-    if (!result.harnessError) break;
-    ctx.log(`  Installer check attempt ${attempt} could not run: ${result.harnessError}`);
-    if (attempt === 1) await new Promise((r) => setTimeout(r, 30_000));
-  }
+    return result;
+  });
   return evaluateInstaller(result, { fileType, unsupported: plan.unsupported });
 }
 

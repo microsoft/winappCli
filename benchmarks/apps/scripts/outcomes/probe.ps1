@@ -38,7 +38,9 @@ try {
         }
         'remove-entries' {
             $removed = @(); $failed = @()
-            foreach ($e in @(Get-Content -Raw -LiteralPath $EntryPath | ConvertFrom-Json)) {
+            # Assigned first: Windows PowerShell 5.1 passes a parsed JSON array down the pipeline as one item.
+            $entries = Get-Content -Raw -LiteralPath $EntryPath | ConvertFrom-Json
+            foreach ($e in @($entries)) {
                 try { Remove-SignInEntry -Entry $e; $removed += $e.name } catch { $failed += "$($e.name): $($_.Exception.Message)" }
             }
             Out-Json ([pscustomobject]@{ removed = @($removed); failed = @($failed) })

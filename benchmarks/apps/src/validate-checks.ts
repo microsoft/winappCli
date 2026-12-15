@@ -73,6 +73,11 @@ async function buildInstaller(v: FixtureVariant, appDir: string, logPath: string
 }
 
 const documents = text("powershell.exe", ["-NoProfile", "-Command", "[Environment]::GetFolderPath('MyDocuments')"]);
+// The fixture app keeps its notes in Documents\FieldNotes, and each variant starts and ends by deleting that folder.
+if (documents && existsSync(join(documents, "FieldNotes"))) {
+  console.error(`${join(documents, "FieldNotes")} already exists. validate-checks deletes that folder between fixture runs, so move it somewhere else (or delete it if an earlier validation left it) and run again.`);
+  process.exit(2);
+}
 const resetAppData = () => { if (documents) rmSync(join(documents, "FieldNotes"), { recursive: true, force: true }); };
 
 const rows: ValidationRow[] = [];
