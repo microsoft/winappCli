@@ -24,7 +24,6 @@ internal sealed class PerfCaptureWorker : IDisposable
     private PrivateEtwSession? session;
     private Process? target;
     private readonly PerfWindowMonitor windowMonitor;
-    private PerfStackWorker? stackWorker;
     private long deadline;
     private long lastProbe;
     private long lastResourceProbe;
@@ -128,10 +127,6 @@ internal sealed class PerfCaptureWorker : IDisposable
                 ProbeRuntime();
                 ProbeResources();
                 ProbeWindows();
-                if (stackWorker is not null)
-                {
-                    capture.StackCapture = stackWorker.TryRead();
-                }
                 if (!connection.IsCompleted)
                 {
                     continue;
@@ -241,18 +236,6 @@ internal sealed class PerfCaptureWorker : IDisposable
                     BeginRecording(new(ProcessId: target.Id), target);
                 }
                 capture.ProcessResources = new();
-                if (capture.StackMode != PerfStackModes.None)
-                {
-                    try
-                    {
-                        stackWorker = new(capture);
-                        capture.StackCapture = stackWorker.TryRead();
-                    }
-                    catch (Exception ex) when (ex is IOException or InvalidOperationException or Win32Exception)
-                    {
-                        capture.Warnings.Add("Stack collection could not start; XAML recording continues. " + ex.Message);
-                    }
-                }
                 ProbeResources(force: true);
                 capture.Save();
                 return new(capture);
@@ -546,14 +529,6 @@ internal sealed class PerfCaptureWorker : IDisposable
         }
         capture.StopQpc = Stopwatch.GetTimestamp();
         capture.StoppedUtc = DateTime.UtcNow;
-        if (stackWorker is not null)
-        {
-            if (stackWorker.Stop() is { } stackError)
-            {
-                capture.Warnings.Add(stackError);
-            }
-            capture.StackCapture = stackWorker.TryRead();
-        }
         capture.EventsLost = session?.EventsLost;
         capture.BuffersLost = session?.BuffersLost;
         capture.TraceFiles = Directory.GetFiles(capture.Directory, "trace.etl*")
@@ -585,7 +560,6 @@ internal sealed class PerfCaptureWorker : IDisposable
     {
         target?.Dispose();
         session?.Dispose();
-        stackWorker?.Dispose();
     }
 
     private void SaveRegistration() => Helpers.AtomicFile.WriteAllText(registrationPath,

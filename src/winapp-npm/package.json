@@ -71,8 +71,6 @@
     "cs-addon-template/",
     "bin/**/*.exe",
     "bin/**/*.dll",
-    "bin/**/perf-collector/*.json",
-    "bin/**/perf-collector/*.txt",
     "README.md",
     "LICENSE"
   ]
