@@ -35,6 +35,7 @@ internal sealed class RoslynEngine : ICSharpEngine
     private HotReloadApi _api = null!;
     private Solution _solution;
     private Solution _committed;
+    private readonly Dictionary<string, string> _pendingGenerated = new(StringComparer.OrdinalIgnoreCase);
     private bool _offerExplicitInterfaces;
 
     internal RoslynEngine(ProjectGraph graph, AgentClient agent, string baseDirectory, AdhocWorkspace workspace, ProjectId projectId, Solution solution)
@@ -216,7 +217,8 @@ internal sealed class RoslynEngine : ICSharpEngine
             }
             referencesChanged = changed;
         }
-        foreach (var (path, text) in change.Generated)
+        var generatedOnly = _solution == _committed && change.Files.Count == 0 && change.Generated.Count > 0;
+        foreach (var (path, text) in change.Generated.Concat(_pendingGenerated).DistinctBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
         {
             // A library's XAML compiler writes into the library's obj folder: its code goes to the library's project.
             if (ProjectOf(path) is not { } owner)
@@ -229,6 +231,19 @@ internal sealed class RoslynEngine : ICSharpEngine
                 ? _solution.WithDocumentText(existing.Id, source)
                 : _solution.AddDocument(DocumentId.CreateNewId(owner.Id), Path.GetFileName(path), source, filePath: path);
         }
+
+        // A literal XAML edit often changes only generated checksums. Keep the latest text per file for the
+        // next real update, not a chain of Roslyn snapshots. Check before initializers request a compilation.
+        if (generatedOnly && await OnlyTriviaChangedAsync(_solution.GetChanges(_committed).GetProjectChanges(), cancellationToken).ConfigureAwait(false))
+        {
+            foreach (var (path, text) in change.Generated)
+            {
+                _pendingGenerated[path] = text;
+            }
+            _solution = _committed;
+            return new CSharpResult(CSharpOutcome.Unchanged);
+        }
+        _pendingGenerated.Clear();
 
         var (initializerRestart, initializers) = await InitializersAsync(change.Files, cancellationToken).ConfigureAwait(false);
         if (initializerRestart is not null)
@@ -630,8 +645,9 @@ internal sealed class RoslynEngine : ICSharpEngine
         }).FirstOrDefault(i => i is not null);
     }
 
-    public bool Has(string path, string text) =>
-        ProjectOf(path)?.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } document && document.TryGetText(out var current) && current.ToString() == text;
+    public bool Has(string path, string text) => _pendingGenerated.TryGetValue(path, out var pending)
+        ? pending == text
+        : ProjectOf(path)?.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } document && document.TryGetText(out var current) && current.ToString() == text;
 
     public async Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken, string? library = null)
     {

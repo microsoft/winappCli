@@ -79,13 +79,22 @@ public sealed class EngineTests
         var first = await SaveAsync(engine, paths, 1);
         for (var i = 2; i <= 5; i++)
         {
-            await SaveAsync(engine, paths, i);
+            await SaveAsync(engine, [paths[i % 2]], i);
         }
+        Assert.IsTrue(engine.Has(paths[0], Generated(paths[0], 4)));
+        Assert.IsTrue(engine.Has(paths[1], Generated(paths[1], 5)));
+        Assert.IsFalse(engine.Has(paths[0], Generated(paths[0], 1)));
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
 
         Assert.IsFalse(first.IsAlive, "the first save's generated code is still kept after four more saves");
+
+        // The next update must carry both files forward, even when it makes no change of its own.
+        var next = await engine.ApplyAsync(new CSharpChange([], new Dictionary<string, string>()), CancellationToken.None);
+        Assert.AreEqual(CSharpOutcome.Unchanged, next.Outcome);
+        Assert.IsTrue(engine.Has(paths[0], Generated(paths[0], 4)));
+        Assert.IsTrue(engine.Has(paths[1], Generated(paths[1], 5)));
     }
 
     private static string Generated(string path, int checksum) =>
