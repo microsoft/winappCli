@@ -1,5 +1,5 @@
 # Poller (Linux, read-only except dispatching and cancelling its own review runs). Every ~10 minutes:
-#   - finds the target repo's open PRs labeled for review (shadow: the mirror PRs; live: the repo's own PRs);
+#   - finds the repo's open PRs labeled for review;
 #   - reads the CI state of each head from the SOURCE repo's Build and Package runs (same commit SHA);
 #   - applies the Dev Box worker's rules (WorkerCore Update-FromObservation): wait for CI, skip heads already
 #     reviewed, full review first and re-checks after, code-only when CI waits for approval, a push in the first
@@ -39,7 +39,7 @@ foreach ($p in $open) {
   if (-not $labeled -and -not @($labels | Where-Object { $_.StartsWith('ai-review: ') }).Count) { continue }
   $M = [int]$p.number
   $N = if ($cfg.mode -eq 'shadow') {
-    if ("$($p.head.ref)" -notmatch "^$([regex]::Escape($cfg.mirror.branch_prefix))(\d+)$") { continue }   # only mirrors are reviewed in shadow mode
+    if ("$($p.head.ref)" -notmatch "^$([regex]::Escape($cfg.mirror.branch_prefix))(\d+)$") { continue }
     [int]$Matches[1]
   } else { $M }
   $state = Read-PrState $cfg $M
@@ -76,7 +76,7 @@ foreach ($p in $open) {
 
 function Get-Shown($info) {
   # What the PR should show now: the status line on the visible final (or the progress comment before the first
-  # review), and which ai-review: label. Compared with what the last run recorded, so unchanged PRs cost nothing.
+  # review), and which ai-review: label. Compared with what the last run recorded, so unchanged PRs need no run.
   $st = $info.state; $rec = $info.rec
   $note = if (Get-VisibleFinal $rec) { Get-StatusLine $st $rec } else { Get-ProgressBody $st $rec }
   @{ note = "$note"; label = "$(Get-AiReviewState $st $rec)" }

@@ -1,4 +1,4 @@
-# WinApp Reviewer on GitHub Actions: GitHub I/O for the Linux jobs (poll, publish, mirror, collect). The decision and
+# WinApp Reviewer on GitHub Actions: GitHub I/O for the Linux jobs (poll, publish). The decision and
 # comment logic is the Dev Box worker's own WorkerCore.psm1 (an unmodified copy next to this file); this module only
 # replaces the worker's I/O: state lives in JSON files on a branch, media on another branch, and every write goes
 # through the job's GITHUB_TOKEN (gh reads it from GH_TOKEN).
@@ -153,8 +153,7 @@ function Hide-OlderComments([string]$Repo, $Rec, [string]$Keep) {
 #         img src/alt/width; and <!-- --> markers) survive; other tags are shown as text. Allowed tags that an earlier
 #         version escaped (&lt;b>, from comments carried forward) are restored, so re-sanitizing heals old text;
 #   images: only from this repo's media branch (no tracking pixels or outside hosts);
-#   mentions: shadow mode defuses every @mention and #/URL reference (WorkerCore ConvertTo-ShadowBody); live mode
-#             keeps only the PR author's @mention;
+#   mentions: only the PR author's @mention is kept;
 #   length: capped below GitHub's 65,536-character limit, cutting at a section boundary.
 function ConvertTo-SafeComment([string]$Body, $Cfg, [string]$Author, [string]$MediaPrefix) {
   if ($Body -notlike "*$script:Marker*") { throw 'comment has no reviewer marker' }

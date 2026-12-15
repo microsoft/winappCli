@@ -368,9 +368,8 @@ function Get-ErrorComment($run, [int]$attempts) {
   "<sub>AI-generated, maintainers decide</sub>"
 }
 
-# Shadow previews live in another repo, so the copied comment must not reach out from there: no @mentions (they'd
-# notify the PR author), no #N / owner/repo#N references or PR/issue URLs (they'd add cross-reference events to the
-# public PR, or link to the wrong issue in the private repo). A zero-width space breaks the auto-link and leaves the
+# Defuses every @mention, #N / owner/repo#N reference and PR/issue URL in a copied comment, so it notifies nobody and
+# adds no cross-reference events (not used in live mode). A zero-width space breaks the auto-link and leaves the
 # text readable. Code fences (Mermaid) are left alone; blob links to files are fine and stay.
 function ConvertTo-ShadowBody([string]$body) {
   $z = [char]0x200B
@@ -543,7 +542,7 @@ function Get-VisibleFinal($pr) {
   @(Get-FinalIds $pr | Where-Object { $_ -notin $hidden }) | Select-Object -Last 1
 }
 
-# --- Findings, ratings and the scorecard ----------------------------------------------------------------------------
+# --- Findings and ratings ------------------------------------------------------------------------------------------
 
 $script:CiApprovalNote = "⏸️ Code-only review. A maintainer needs to approve this PR's CI run; then a full review with a live test runs automatically."
 
@@ -798,39 +797,6 @@ function Get-FindingRating([string[]]$reactions) {
   $up = @($reactions | Where-Object { $_ -eq '+1' }).Count; $down = @($reactions | Where-Object { $_ -eq '-1' }).Count
   $unsure = @($reactions | Where-Object { $_ -eq 'confused' }).Count
   if ($up -gt $down) { 'useful' } elseif ($down -gt $up) { 'wrong' } elseif ($up + $unsure -gt 0) { 'unsure' } else { 'unrated' }
-}
-
-# rows: @{ pr; n; title; severity; family; rating }; costs: @{ <pr> = @{ credits; minutes } }.
-function New-Scorecard($rows, $costs, [string]$title = 'WinApp Reviewer scorecard') {
-  $rows = @($rows)
-  $stat = {
-    param($set)
-    $c = @{ useful = 0; wrong = 0; unsure = 0; unrated = 0 }; foreach ($x in @($set)) { $c[$x.rating]++ }
-    $rated = $c.useful + $c.wrong + $c.unsure
-    $pct = if ($rated) { '{0:0}%' -f (100 * $c.useful / $rated) } else { '–' }
-    @{ c = $c; n = @($set).Count; pct = $pct }
-  }
-  $row = { param($name, $s, $extra) "| $name | $($s.n) | $($s.c.useful) | $($s.c.wrong) | $($s.c.unsure) | $($s.c.unrated) | $($s.pct) |$extra" }
-  $md = [Collections.Generic.List[string]]::new()
-  $md.Add("# $title"); $md.Add(''); $md.Add('Private. 👍 useful · 👎 wrong or noise · 😕 unsure. Useful % is among rated findings.'); $md.Add('')
-  $md.Add('## Per PR'); $md.Add(''); $md.Add('| PR | Findings | 👍 | 👎 | 😕 | Unrated | Useful % | Credits | Minutes | Credits per useful |'); $md.Add('|---|---|---|---|---|---|---|---|---|---|')
-  $totC = 0.0; $totM = 0.0
-  foreach ($g in ($rows | Group-Object pr | Sort-Object { [int]$_.Name })) {
-    $s = & $stat $g.Group; $k = $costs[[int]$g.Name]; $cr = if ($k) { [double]$k.credits } else { 0 }; $mi = if ($k) { [double]$k.minutes } else { 0 }
-    $totC += $cr; $totM += $mi
-    $per = if ($s.c.useful) { '{0:0}' -f ($cr / $s.c.useful) } else { '–' }
-    $md.Add((& $row "#$($g.Name)" $s " $([math]::Round($cr)) | $([math]::Round($mi)) | $per |"))
-  }
-  $all = & $stat $rows
-  $perAll = if ($all.c.useful) { '{0:0}' -f ($totC / $all.c.useful) } else { '–' }
-  $md.Add((& $row '**Total**' $all " $([math]::Round($totC)) | $([math]::Round($totM)) | $perAll |"))
-  foreach ($by in @(@{ name = 'By severity'; key = 'severity' }, @{ name = 'By model family that raised it'; key = 'family' })) {
-    $md.Add(''); $md.Add("## $($by.name)"); $md.Add(''); $md.Add('| | Findings | 👍 | 👎 | 😕 | Unrated | Useful % |'); $md.Add('|---|---|---|---|---|---|---|')
-    foreach ($g in ($rows | Group-Object { $_[$by.key] } | Sort-Object Name)) { $md.Add((& $row $g.Name (& $stat $g.Group) '')) }
-  }
-  $minutesPer = if ($all.c.useful) { '{0:0.0}' -f ($totM / $all.c.useful) } else { '–' }
-  $md.Add(''); $md.Add("Cost per useful finding: **$perAll credits** (about $(if ($all.c.useful) { '$' + ('{0:0.00}' -f ($totC / 100 / $all.c.useful)) } else { '–' })), **$minutesPer minutes** of review time.")
-  $md -join "`n"
 }
 
 # '1465,1366', '1465 1366' or separate args -> [int[]]. Throws on anything that isn't a PR number.

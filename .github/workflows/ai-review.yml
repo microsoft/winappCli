@@ -1,7 +1,7 @@
 # WinApp Reviewer: AI review of a labeled PR on GitHub-hosted runners. Dispatched only by ai-review-poll.yml (or a
 # maintainer). Written for a PUBLIC repo: job logs and plain artifacts are public, so the logs carry short status lines
-# only, and anything private (cost, timing, Copilot session logs, raw agent output) is encrypted to a key only the
-# private collector holds. See .github/ai-review/README.md and .github/ai-review/SECURITY.md.
+# only, and the run details (timing, Copilot session logs, raw agent output) are encrypted to config.json's age key.
+# See .github/ai-review/README.md and .github/ai-review/SECURITY.md.
 #
 #   begin    Linux, GITHUB_TOKEN: decides full review vs re-check, shows "reviewing", or applies a status/cap line
 #   health   Linux, Copilot token: one cheap model call; a failure stops here and says "not reviewed"
@@ -97,7 +97,7 @@ jobs:
     timeout-minutes: 10
     environment: ai-review
     permissions:
-      contents: read   # check out this workflow's scripts (needed in a private repo)
+      contents: read   # check out this workflow's scripts
     outputs:
       ok: ${{ steps.h.outputs.ok }}
     steps:
@@ -442,7 +442,7 @@ jobs:
     timeout-minutes: 30
     environment: ai-review
     permissions:
-      contents: read   # check out this workflow's scripts (needed in a private repo)
+      contents: read   # check out this workflow's scripts
     outputs:
       ok: ${{ steps.p.outputs.ok }}
     steps:

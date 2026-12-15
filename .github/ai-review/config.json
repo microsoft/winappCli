@@ -1,5 +1,5 @@
 {
-  "_doc": "WinApp Reviewer on GitHub Actions. mode: shadow (review mirrors of source_repo PRs inside target_repo) | live (review target_repo's own PRs; source_repo = target_repo). See README.md.",
+  "_doc": "WinApp Reviewer on GitHub Actions. mode live: review this repo's own PRs (source_repo = target_repo). See README.md.",
   "mode": "live",
   "source_repo": "microsoft/winappCli",
   "target_repo": "microsoft/winappCli",

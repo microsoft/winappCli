@@ -68,21 +68,22 @@ trap may run and Copilot must report the repo's MCP servers and hooks as skipped
 checkout, no trap may run even when the agent is told to use `lsp` and to launch the trap's custom agent. If either
 fails, the review doesn't run. Without the fix, the lsp trap ran with the token and the custom agent's MCP server
 started; with it, nothing runs (checked on the runner with the pinned Copilot CLI).
+
 ## What's public
 
 | What | Where | Protection |
 |---|---|---|
 | The review comment, images and videos | the PR; the `ai-review-media` branch | sanitized before posting: marker check, @mention defusing, raw-HTML allowlist, length cap, media file-signature check |
-| `comment.md`, `meta.json`, `tested.json`, media | artifacts `ai-review-run-<n>`, `ai-review-merged` | no secrets or cost; the review job scans its outputs for the token before upload |
+| `comment.md`, `meta.json`, `tested.json`, media | artifacts `ai-review-run-<n>`, `ai-review-merged` | no secrets; the review job scans its outputs for the token before upload |
 | Job logs | Actions | short status lines only; agent output goes to files |
-| Credits, timing, Copilot session logs, raw agent output | artifacts `ai-review-private-*` (`*.tar.age`) | encrypted with [age](https://age-encryption.org) to `config.json`'s public key; only the private cost collector has the private key |
+| Timing, Copilot session logs, raw agent output | artifacts `ai-review-private-*` (`*.tar.age`) | encrypted with [age](https://age-encryption.org) to `config.json`'s public key; only the holder of the matching private key can read them |
 | Review state (findings, comment ids) | `ai-review-state` branch | the same information as the public comments |
 
 ## What this doesn't protect against
 
 - **Prompt injection.** PR text, code and app output are untrusted input to the agent, which runs as the token's user.
   Its shells don't get the token, but a determined injection could still reach it through the agent's own process.
-  The token can only spend Copilot requests on its owner's seat, and can't read or write any repo.
+  The token can only make Copilot requests, and can't read or write any repo.
 - **A Windows privilege escalation** in PR code. This is user separation on one machine, not a VM.
 - **Network.** Side users can reach the internet, so they could send out what they can read: the public PR, its
   builds and their own files.

@@ -1,5 +1,5 @@
-# Encrypts private outputs (cost, timing, Copilot session logs, raw agent output) to the collector's age public key,
-# so they can sit in a public repo's artifacts. Only the private collector holds the matching key.
+# Encrypts run details (timing, Copilot session logs, raw agent output) to config.json's age public key, so they can
+# sit in a public repo's artifacts. Only the holder of the matching private key can read them.
 param([Parameter(Mandatory)][string]$Recipient, [Parameter(Mandatory)][string]$From, [Parameter(Mandatory)][string[]]$Items,
   [Parameter(Mandatory)][string]$To, [string]$Age = 'age')
 $ErrorActionPreference = 'Stop'

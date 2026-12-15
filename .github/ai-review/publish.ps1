@@ -5,7 +5,7 @@
 #   capped  the daily limit is reached: say "Not reviewed: daily limit reached" and label 'not reviewed'.
 #   final   the review finished (or failed): one new comment, older ones collapsed, ratings carried, sections carried,
 #           verdict label, commit status, state saved. Failures retry once (max_attempts), then post the error.
-#   unhealthy  the model token failed its health check: say so; the private collector opens the maintainer issue.
+#   unhealthy  the model token failed its health check: say so.
 #   republish  re-render this PR's posted comments (ours only) with the current sanitizer and layout rules, without a
 #           new review: heals text an older publisher escaped, and gives old re-check comments the whole-PR lead.
 # Inputs come from the environment (set by the workflow from validated dispatch inputs).
