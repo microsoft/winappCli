@@ -78,6 +78,8 @@ export interface RunEntry {
   harnessRetries?: number;
   /** A build gate (G0 framework, G3 Native AOT) failed: the agent's work was judged and failed, so the trial is still valid. */
   failedGate?: string;
+  /** A required check (the G4/G5 installer checks) couldn't be measured: left out of Score, never a success. */
+  notMeasured?: boolean;
   currentOutput: string;
   startedAt?: Date;
   finishedAt?: Date;

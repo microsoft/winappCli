@@ -1,7 +1,11 @@
 /**
- * Benchmark scoring v4 (v2 formula). Requirements the judge never ruled on or could not verify (`not-run`)
+ * Benchmark scoring v5 (v2 formula). Requirements the judge never ruled on or could not verify (`not-run`)
  * are excluded, not failed. v3 counted a requirement the judge could not verify as a failure.
  * v4 also runs the same WinUI analyzer on every app in the build Q4 reads (see winui-analyzer.ts).
+ * v5 changes the average, not a trial's score: a setup's Score counts the agent's own failures (build
+ * failed, app failed, timed out) as 0, and leaves out harness errors and trials with a required check
+ * that couldn't be measured. v4 averaged valid trials only; that average is now shown as
+ * "Score when it builds and runs" (see scoreOf in aggregate.ts).
  *
  *   score = 0                                  if any gate fails
  *   score = 60·requirements + 30·quality + 10·design/10   otherwise
@@ -26,7 +30,7 @@ export interface ScoreInput {
 
 export interface ScoreBreakdown {
   /** Bumped when the formula or what counts changes, so results from different versions are never silently compared. */
-  version: 4;
+  version: 5;
   score: number;
   gates: { builds: boolean; runs: boolean; failed: string[] };
   /** `scored` = requirements the judge ruled on. Requirements it never ruled on (`notRun`) are not counted as failures. */
@@ -38,7 +42,7 @@ export interface ScoreBreakdown {
   weights: typeof SCORE_WEIGHTS;
 }
 
-export const SCORING_VERSION = 4;
+export const SCORING_VERSION = 5;
 
 export function computeScoreV2(input: ScoreInput): ScoreBreakdown {
   const failedGates = [

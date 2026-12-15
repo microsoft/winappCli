@@ -4697,6 +4697,7 @@ async function runAskedOutcomeChecks(
   if (found.length) {
     logQualityChecks(found, log);
     (entry as any)._qualityChecks = [...(((entry as any)._qualityChecks as QualityCheck[]) || []), ...found];
+    if (found.some((c) => c.kind === "gate" && c.notMeasured)) entry.notMeasured = true;
   }
   if (harnessError) {
     log(`  ⚠️  ${harnessError}`);
@@ -5181,6 +5182,7 @@ async function revalidateBenchmarkImpl(
   // A harness error from the attempt being replaced must not skip this attempt's judge.
   entry.harnessError = undefined;
   entry.failedGate = undefined;
+  entry.notMeasured = undefined;
 
   // Find scenario config
   const scenarioResult = loadScenario(entry.scenarioPath);

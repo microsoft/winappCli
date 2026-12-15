@@ -93,7 +93,7 @@ export function ResultsView({ entries, runDir, cursorIndex = 0, onCursorClamp }:
               </Text>
               {isCursor && (
                 <Box flexDirection="column">
-                  <Text color="gray">{"     "}↳ Score from {validOfTotal(agg)}</Text>
+                  <Text color="gray">{"     "}↳ {validOfTotal(agg)}{agg.avgScoreWhenRuns != null ? ` · score when it builds and runs: ${agg.avgScoreWhenRuns}` : ""}{agg.notMeasured ? ` · ${agg.notMeasured} not measured` : ""}</Text>
                   <Text color="gray">
                     {"     "}↳ Total tokens (main+subs): {formatTok(totalInputNum)}
                     {`  |  Cached: ${formatTok(totalCachedNum)} (${totalInputNum > 0 ? (totalCachedNum / totalInputNum * 100).toFixed(1) : "0"}%)`}

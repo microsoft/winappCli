@@ -9,8 +9,9 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
-import { failedBuildGate, loadScenario, resolveScenarioPath, resultsRoot } from "./runner/config.js";
+import { failedBuildGate, hasUnmeasuredGate, loadScenario, resolveScenarioPath, resultsRoot } from "./runner/config.js";
 import { summarizeActivity } from "./runner/activity.js";
+import { pairedScores, scoreOf, scoreWhenRunsOf } from "./runner/aggregate.js";
 import { activationMarkdown } from "./runner/skill-activation.js";
 import { trialOutcome, type TrialOutcome } from "./runner/trial-result.js";
 
@@ -19,9 +20,11 @@ interface Trial {
   model: string;
   scenario: string;
   iteration: number;
-  /** Only `valid` trials are scored; the others are counted. */
+  /** Score counts the agent's failures as 0 and leaves out harness errors; see `scoreOf`. */
   outcome: TrialOutcome;
   score: number;
+  /** A required check couldn't be measured: left out of both scores, never a success. */
+  notMeasured: boolean;
   success: boolean;
   req: number | null;
   quality: number | null;
@@ -88,9 +91,10 @@ for (const name of readdirSync(runDir)) {
       failedGate: failedBuildGate(m.quality_checks),
     }),
     score: typeof m.score === "number" ? m.score : 0,
+    notMeasured: hasUnmeasuredGate(m.quality_checks),
     // A required gate that couldn't be measured (G4 for an installer that won't install unattended) isn't a pass.
     success: !!m.builds && !!m.runs && !(b?.gates?.failed?.length) && !r.fail_reason
-      && !(m.quality_checks ?? []).some((c: any) => c?.kind === "gate" && c.notMeasured === true),
+      && !hasUnmeasuredGate(m.quality_checks),
     req: b?.requirements?.pct ?? null,
     quality: b?.quality?.pct ?? null,
     design: typeof b?.design === "number" ? b.design : null,
@@ -136,10 +140,13 @@ const lines: string[] = [];
 const out = (s = "") => lines.push(s);
 
 const valid = (ts: Trial[]) => ts.filter((t) => t.outcome === "valid");
+const scores = (ts: Trial[]) => ts.map(scoreOf).filter((s): s is number => s !== undefined);
+const scoresWhenRuns = (ts: Trial[]) => ts.map(scoreWhenRunsOf).filter((s): s is number => s !== undefined);
+const unmeasured = (ts: Trial[]) => ts.filter((t) => t.notMeasured && t.outcome !== "harness-error").length;
 
 function headline(ts: Trial[]): void {
-  out("| Setup | Valid of total | Score | Success | Requirements | Quality | Design | Credits | Session min |");
-  out("|---|---:|---:|---:|---:|---:|---:|---:|---:|");
+  out("| Setup | Valid of total | Score | Score when it builds and runs | Success | Requirements | Quality | Design | Credits | Session min |");
+  out("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
   for (const arm of arms) {
     const all = ts.filter((t) => t.arm === arm);
     if (!all.length) continue;
@@ -147,7 +154,8 @@ function headline(ts: Trial[]): void {
     const at = all.filter((t) => t.outcome !== "harness-error");
     const v = valid(all);
     const ok = at.filter((t) => t.success);
-    out(`| ${arm} | ${v.length} of ${all.length} | ${v.length ? fmtCi(ci(v.map((t) => t.score))) : "–"} | ${at.length ? pct(ok.length / at.length) : "–"} | ${pct(ok.length ? mean(vals(ok, "req")) : null)} | ${pct(ok.length ? mean(vals(ok, "quality")) : null)} | ${fmt(vals(ok, "design").length ? mean(vals(ok, "design")) : null, 1)} | ${at.length ? fmtCi(ci(vals(at, "credits")), 1) : "–"} | ${at.length ? fmtCi(ci(vals(at, "minutes")), 1) : "–"} |`);
+    const s = scores(all), sr = scoresWhenRuns(all), nm = unmeasured(all);
+    out(`| ${arm} | ${v.length} of ${all.length} | ${s.length ? fmtCi(ci(s)) : "–"}${nm ? ` (${nm} not measured)` : ""} | ${sr.length ? fmtCi(ci(sr)) : "–"} | ${at.length ? pct(ok.length / at.length) : "–"} | ${pct(ok.length ? mean(vals(ok, "req")) : null)} | ${pct(ok.length ? mean(vals(ok, "quality")) : null)} | ${fmt(vals(ok, "design").length ? mean(vals(ok, "design")) : null, 1)} | ${at.length ? fmtCi(ci(vals(at, "credits")), 1) : "–"} | ${at.length ? fmtCi(ci(vals(at, "minutes")), 1) : "–"} |`);
   }
   out();
 }
@@ -159,10 +167,9 @@ function paired(ts: Trial[]): void {
   for (let i = 0; i < arms.length; i++) {
     for (let j = i + 1; j < arms.length; j++) {
       const [a, b] = [arms[i], arms[j]];
-      const A = new Map(valid(ts).filter((t) => t.arm === a).map((t) => [key(t), t]));
-      const pairs = valid(ts).filter((t) => t.arm === b && A.has(key(t))).map((t) => [A.get(key(t))!, t] as const);
+      const pairs = pairedScores(ts.filter((t) => t.arm === a), ts.filter((t) => t.arm === b), key).map((p) => [p.a, p.b, p.delta] as const);
       if (!pairs.length) continue;
-      const d = pairs.map(([x, y]) => y.score - x.score);
+      const d = pairs.map(([, , delta]) => delta);
       const dc = pairs.filter(([x, y]) => x.credits !== null && y.credits !== null).map(([x, y]) => y.credits! - x.credits!);
       const dm = pairs.filter(([x, y]) => x.minutes !== null && y.minutes !== null).map(([x, y]) => y.minutes! - x.minutes!);
       const w = d.filter((x) => x > 0).length, l = d.filter((x) => x < 0).length;
@@ -178,7 +185,7 @@ function byScenario(ts: Trial[]): void {
   out(`|---|${arms.map(() => "---:").join("|")}|`);
   for (const s of scenarios) {
     out(`| ${s} | ${arms.map((a) => {
-      const xs = valid(ts).filter((t) => t.arm === a && t.scenario === s).map((t) => t.score);
+      const xs = scores(ts.filter((t) => t.arm === a && t.scenario === s));
       return xs.length ? `${fmt(mean(xs))} (${xs.join(", ")})` : "–";
     }).join(" | ")} |`);
   }
@@ -188,7 +195,7 @@ function byScenario(ts: Trial[]): void {
 const scenarioCount = new Set(trials.map((t) => t.scenario)).size;
 out(`# Scorecard: ${runName}`);
 out();
-out(`${trials.length} trials (${valid(trials).length} valid) · ${arms.length} setups · ${models.length} model(s) (${models.join(", ")}) · ${scenarioCount} scenarios. Scores use valid trials only: build failures, apps that didn't run, timeouts and harness errors are counted, not scored. Means with 95% CI; pairs match model, scenario, and iteration and need both trials valid. Small samples show direction, not significance.`);
+out(`${trials.length} trials (${valid(trials).length} valid) · ${arms.length} setups · ${models.length} model(s) (${models.join(", ")}) · ${scenarioCount} scenarios. Score counts the agent's own failures (build failed, app didn't run, timed out) as 0 and leaves out harness errors and trials with a required check we couldn't measure (shown as "not measured"). "Score when it builds and runs" averages valid trials only. Means with 95% CI; pairs match model, scenario, and iteration and need both trials in Score. Small samples show direction, not significance.`);
 out();
 
 if (models.length > 1) {
