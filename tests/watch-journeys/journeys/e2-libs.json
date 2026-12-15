@@ -1,9 +1,16 @@
 {
   "id": "e2-libs",
-  "title": "C# in referenced class libraries (App -> Core -> Data)",
+  "title": "C# in referenced class libraries (App -> Core -> Data outside the app's folder, Multi inside it)",
   "app": "winui",
   "project": "App",
   "process": "TodoBench",
+  "setup": [
+    { "file": "App/Multi/Multi.csproj", "op": "create-file", "text": [ "<Project Sdk=\"Microsoft.NET.Sdk\">", "  <PropertyGroup>", "    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>", "    <Nullable>enable</Nullable>", "  </PropertyGroup>", "</Project>" ] },
+    { "file": "App/Multi/Late.cs", "op": "create-file", "text": [ "namespace Multi;", "", "public static class Late", "{", "    public static string Text() => \"multi-v1\";", "}" ] },
+    { "file": "App/TodoBench.csproj", "op": "replace", "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />", "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <ProjectReference Include=\"Multi\\Multi.csproj\" />\n    <Compile Remove=\"Multi\\**\" />\n    <None Remove=\"Multi\\**\" />" },
+    { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "<Button x:Name=\"LibButton\" Content=\"Lib\" Click=\"OnLib\" />", "text": "            <Button x:Name=\"MultiButton\" Content=\"Multi\" Click=\"OnMulti\" />" },
+    { "file": "App/ContactsPage.xaml.cs", "op": "insert-before", "find": "    private void OnLib(object sender, RoutedEventArgs e)", "text": "    private void OnMulti(object sender, RoutedEventArgs e) => Header.Text = MultiText();\n\n    // Its own method, so Multi.dll loads on the first click, not with the page.\n    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n    private static string MultiText() => Multi.Late.Text();\n" }
+  ],
   "parity": {
     "root": "ContactsPage",
     "navigate": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "invoke", "target": "LibButton" } ],
@@ -19,13 +26,13 @@
     {
       "id": "r41-core-body", "row": 41, "title": "Library method body (Core)",
       "file": "Core/Greeter.cs", "op": "replace", "find": "\"core-v1|\"", "text": "\"core-v2|\"",
-      "expect": { "v1": "live", "today": "restart" },
+      "expect": { "v1": "live", "today": "applied" },
       "checks": [ { "assert": "invoke", "target": "LibButton" }, { "assert": "text-equals", "target": "Header", "value": "core-v2|data-v1" } ]
     },
     {
       "id": "r41-data-body", "row": 41, "title": "Library method body two references away (Data)",
       "file": "Data/Store.cs", "op": "replace", "find": "\"data-v1\"", "text": "\"data-v2\"",
-      "expect": { "v1": "live", "today": "restart" },
+      "expect": { "v1": "live", "today": "applied" },
       "checks": [ { "assert": "invoke", "target": "LibButton" }, { "assert": "text-equals", "target": "Header", "value": "core-v2|data-v2" } ]
     },
     {
@@ -35,14 +42,21 @@
         { "file": "Core/Greeter.cs", "op": "insert-after", "find": "namespace Core;", "text": "\npublic static class Fmt\n{\n    public static string Wrap(string s) => $\"[{s}]\";\n}" },
         { "file": "Core/Greeter.cs", "op": "replace", "find": "return \"core-v2|\" + Data.Store.Greeting();", "text": "return Fmt.Wrap(\"core-v3\") + \"|\" + Data.Store.Greeting() + \"|\" + Data.Store.Extra();" }
       ],
-      "expect": { "v1": "live", "today": "restart" },
+      "expect": { "v1": "live", "today": "applied" },
       "checks": [ { "assert": "invoke", "target": "LibButton" }, { "assert": "text-equals", "target": "Header", "value": "[core-v3]|data-v2|x1" } ],
       "parity": true
     },
     {
-      "id": "r43-multi-targeted", "row": 43, "title": "Multi-targeted library",
-      "pending": "the test app has no multi-targeted library yet (dotnet-watch-probes.md: restart with -r, live without)",
-      "expect": { "v1": "live", "today": "untested" }
+      "id": "r43-multi-targeted", "row": 43, "title": "Multi-targeted library in the app's folder, before the app loads it",
+      "file": "App/Multi/Late.cs", "op": "replace", "find": "\"multi-v1\"", "text": "\"multi-v2\"",
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "MultiButton" }, { "assert": "text-equals", "target": "Header", "value": "multi-v2" } ]
+    },
+    {
+      "id": "r43-multi-loaded", "row": 43, "title": "Multi-targeted library, now loaded",
+      "file": "App/Multi/Late.cs", "op": "replace", "find": "\"multi-v2\"", "text": "\"multi-v3\"",
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "MultiButton" }, { "assert": "text-equals", "target": "Header", "value": "multi-v3" } ]
     },
     {
       "id": "r48-new-static-initializer", "row": 48, "title": "New static field with an initializer in a library",
@@ -50,18 +64,18 @@
         { "file": "Data/Store.cs", "op": "insert-after", "find": "public static class Store\n{", "text": "    public static string Tag = \"tag-v1\";\n" },
         { "file": "Core/Greeter.cs", "op": "replace", "find": "+ \"|\" + Data.Store.Extra();", "text": "+ \"|\" + Data.Store.Extra() + \"|\" + Data.Store.Tag;" }
       ],
-      "expect": { "v1": "live+note", "today": "restart" },
+      "expect": { "v1": "live+note", "today": "applied" },
       "checks": [ { "assert": "invoke", "target": "LibButton" }, { "assert": "text-equals", "target": "Header", "value": "[core-v3]|data-v2|x1|" } ]
     },
     {
       "id": "r44-comment-in-line", "row": 44, "title": "Tracker #3 in a library: a comment edit inside a line",
       "file": "Data/Store.cs", "op": "replace", "find": "namespace Data;", "text": "namespace Data; // r44",
-      "expect": { "v1": "unchanged", "today": "restart" }
+      "expect": { "v1": "unchanged", "today": "unchanged" }
     },
     {
       "id": "r44-edit-added-method", "row": 44, "title": "Tracker #3 in a library: then edit the method added earlier",
       "file": "Data/Store.cs", "op": "replace", "find": "Extra() => \"x1\";", "text": "Extra() => \"x2\";",
-      "expect": { "v1": "live", "today": "restart" },
+      "expect": { "v1": "live", "today": "applied" },
       "checks": [ { "assert": "invoke", "target": "LibButton" }, { "assert": "text-contains", "target": "Header", "value": "|x2" } ]
     },
     {
@@ -71,9 +85,10 @@
       "checks": [ { "assert": "invoke", "target": "LibButton" }, { "assert": "text-contains", "target": "Header", "value": "data-v2" } ]
     },
     {
-      "id": "r46-library-not-loaded", "row": 46, "title": "Library the app hasn't loaded yet",
-      "pending": "the test app has no library it loads late yet",
-      "expect": { "v1": "live", "today": "untested" }
+      "id": "r46-library-not-loaded", "row": 46, "title": "Library the app hasn't loaded yet (after the restart, Multi loads on the first click)",
+      "file": "App/Multi/Late.cs", "op": "replace", "find": "\"multi-v3\"", "text": "\"multi-v4\"",
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "MultiButton" }, { "assert": "text-equals", "target": "Header", "value": "multi-v4" } ]
     },
     {
       "id": "r47-library-csproj", "row": 47, "title": "Library .csproj edit (a new package)",
@@ -87,7 +102,7 @@
         { "file": "Core/Extra.cs", "op": "create-file", "text": [ "namespace Core;", "", "public static class Extra", "{", "    public static string Mark => \"+\";", "}" ] },
         { "file": "Core/Greeter.cs", "op": "replace", "find": "return Fmt.Wrap(", "text": "return Extra.Mark + Fmt.Wrap(" }
       ],
-      "expect": { "v1": "live", "today": "restart" },
+      "expect": { "v1": "live", "today": "applied" },
       "checks": [ { "assert": "invoke", "target": "LibButton" }, { "assert": "text-contains", "target": "Header", "value": "+[core-v3]" } ],
       "note": "last on purpose: on dotnet watch a project reload can fail and stop the session"
     },
