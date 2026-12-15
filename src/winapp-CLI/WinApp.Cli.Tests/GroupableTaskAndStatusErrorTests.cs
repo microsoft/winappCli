@@ -134,7 +134,8 @@ public class StatusServiceErrorMessageFallbackTests
 
         Assert.AreEqual(1, rc);
         Assert.IsTrue(
-            logger.Entries.Any(e => e.Level == LogLevel.Error && e.Message == "Operation failed without an error message."),
+            logger.Entries.Any(e => e.Level == LogLevel.Error &&
+                e.Message == $"Operation failed without an error message.{Environment.NewLine}Run with --verbose for more details."),
             "Expected fallback message when CompletedMessage is null");
     }
 
@@ -152,7 +153,8 @@ public class StatusServiceErrorMessageFallbackTests
 
         Assert.AreEqual(1, rc);
         Assert.IsTrue(
-            logger.Entries.Any(e => e.Level == LogLevel.Error && e.Message == "Operation failed without an error message."));
+            logger.Entries.Any(e => e.Level == LogLevel.Error &&
+                e.Message == $"Operation failed without an error message.{Environment.NewLine}Run with --verbose for more details."));
     }
 
     // `devtools attach --show-window` printed a bare check mark: a step that succeeds with nothing to say prints nothing.
@@ -183,8 +185,9 @@ public class StatusServiceErrorMessageFallbackTests
             CancellationToken.None);
 
         Assert.AreEqual(2, rc);
-        Assert.IsTrue(logger.Entries.Any(e => e.Level == LogLevel.Error && e.Message == "explicit failure"));
-        Assert.IsFalse(logger.Entries.Any(e => e.Message == "Operation failed without an error message."),
+        Assert.IsTrue(logger.Entries.Any(e => e.Level == LogLevel.Error &&
+            e.Message == $"explicit failure{Environment.NewLine}Run with --verbose for more details."));
+        Assert.IsFalse(logger.Entries.Any(e => e.Message.Contains("Operation failed without an error message.", StringComparison.Ordinal)),
             "Fallback must not appear when a real message is present");
     }
 
@@ -200,8 +203,10 @@ public class StatusServiceErrorMessageFallbackTests
             (_, _) => Task.FromResult((1, "msg")),
             CancellationToken.None);
 
-        Assert.IsTrue(logger.Entries.Any(e => e.Level == LogLevel.Information && e.Message.Contains("--verbose")),
-            "Verbose hint should be emitted when not at Debug level");
+        var error = logger.Entries.Single(e => e.Level == LogLevel.Error);
+        Assert.AreEqual($"msg{Environment.NewLine}Run with --verbose for more details.", error.Message);
+        Assert.IsFalse(logger.Entries.Any(e => e.Level == LogLevel.Information && e.Message.Contains("--verbose")),
+            "The hint must stay with the error instead of being written to stdout.");
     }
 
     [TestMethod]
