@@ -35,7 +35,7 @@ export function runHealth(trials, runs = [], { generatedAt = new Date().toISOStr
     const harnessShare = harness / Math.max(planned ?? 0, measured.length, 1);
 
     let completeness;
-    if (release) completeness = { state: 'complete', text: manifests.length ? 'Complete: the build checked plan.json and manifest.json.' : 'Complete: the build checked it.' };
+    if (release && !missing) completeness = { state: 'complete', text: manifests.length ? 'Complete: the build checked plan.json and manifest.json.' : 'Complete: the build checked it.' };
     else if (planned == null) completeness = { state: 'unknown', text: 'No plan.json, so missing trials can’t be counted.' };
     else if (missing === 0) completeness = { state: 'complete', text: `Every one of the ${planned} planned trials has a result.` };
     else completeness = { state: 'incomplete', text: `${missing} of ${planned} planned trials have no result yet.` };

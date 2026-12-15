@@ -104,7 +104,7 @@ All of this is in `lib\aggregate.mjs`.
 - **Overview.** The bottom line lists each headline measure with its label and sentence. Each tile shows the label row (label, won, tied and lost apps, and p) and then one row per model: the mean over apps without and with our tools, the change, and its 95% range (from 2 apps). Biggest win and biggest loss show the one app and model that changed most either way on a headline rate; when nothing got worse, the loss card says so.
 - **Built and launched** (`apps`). Valid runs where both the `builds` and `launches` checks passed. Runs our harness failed aren't counted.
 
-- **Valid runs only.** Pass rates and averages count `valid` runs. Every table says "n valid of n total", and the Outcomes tab lists every other run.
+- **Valid runs only.** Pass rates and averages count `valid` runs. Every table says "n valid of n total", and Outcomes under Details lists every other run.
 - **Debugging configurations.** The `tasks` configurations `winapp-skills`, `winui-skills` and `full-suite` are shown after the three setups and labeled as debugging.
 - **Outcomes.** Only `valid` counts as valid. `harness-error` and every other outcome count in the total and are listed under Details.
 - **Launch level** (`apps`). Counted per setup and model under Details. A file without `launchLevel` is shown as "not measured".
@@ -139,7 +139,7 @@ cd benchmarks\dashboard
 npm test
 ```
 
-The tests use the small synthetic files in `test\fixtures\data`. Real results are not committed to this repository. To also check the run 2 numbers against `slide-numbers.py`, set `WINAPP_DASH_RUN2` to the run 2 `trial-files` folder before `npm test`.
+The tests use the small synthetic files in `test\fixtures\data`. Real results are not committed to this repository. To also check the run 2 numbers against the reference values in the tests, set `WINAPP_DASH_RUN2` to the run 2 `trial-files` folder before `npm test`.
 
 ## Not done yet
 

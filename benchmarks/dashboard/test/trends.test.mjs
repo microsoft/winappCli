@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aggregateRelease } from '../lib/aggregate.mjs';
 import { buildTrends, changesBetween, comparableFor, trendSeries } from '../lib/trends.mjs';
-import { buildSiteData, loadMethodChanges } from '../build.mjs';
+import { buildSiteData, checkPublishable, loadMethodChanges } from '../build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = join(here, 'fixtures', 'data');
@@ -154,6 +154,21 @@ test('method changes load from the dashboard folder and a data folder, and the d
   }
 });
 
+test('the publish check accepts a method version recorded only in the data folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'winapp-dash-mv-'));
+  try {
+    const rel = join(dir, 'v0.99.0');
+    mkdirSync(rel);
+    writeFileSync(join(rel, 'plan.json'), JSON.stringify({ mode: 'release', methodVersion: 99, rows: [] }));
+    writeFileSync(join(rel, 'manifest.json'), JSON.stringify({ verdict: 'complete' }));
+    const unknown = (refused) => refused.flatMap((r) => r.problems).some((p) => p.includes('Method version 99'));
+    assert.ok(unknown(checkPublishable([dir])), 'refused while no method-changes.json records version 99');
+    writeFileSync(join(dir, 'method-changes.json'), JSON.stringify([{ id: 'v99', date: '2026-12-15', title: 'Method 99', methodVersion: 99 }]));
+    assert.ok(!unknown(checkPublishable([{ dir, label: null }])));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 test('end to end: a synthetic second run with scoring version 4 is marked and broken', () => {
   const root = mkdtempSync(join(tmpdir(), 'winapp-dash-run3-'));
   try {

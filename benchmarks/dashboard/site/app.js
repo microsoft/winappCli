@@ -250,7 +250,7 @@
     return `<h2>Bottom line</h2>
       ${c.provisional ? `<p class="callout warn">Development run: every label below is <strong>provisional</strong>. Only a complete release run gets final labels.</p>` : ''}
       <ul class="bottom-line">${lines}</ul>
-      <p class="muted context">${esc(armLabel(WITH))} against ${esc(armLabel(BASE))}, ${b.scenarios.length} app scenario${b.scenarios.length === 1 ? '' : 's'} on ${b.models.length} model${b.models.length === 1 ? '' : 's'} (${b.models.map(modelLabel).join(', ')}). Each app counts once in a label; its models are never added together into one number. p is corrected for the ${c.familySize} headline measures. Hover a measure for its definition.</p>
+      <p class="muted context">${esc(armLabel(WITH))} against ${esc(armLabel(BASE))}, ${b.scenarios.length} app scenario${b.scenarios.length === 1 ? '' : 's'} on ${b.models.length} model${b.models.length === 1 ? '' : 's'} (${b.models.map((m) => esc(modelLabel(m))).join(', ')}). Each app counts once in a label; its models are never added together into one number. p is corrected for the ${c.familySize} headline measures. Hover a measure for its definition.</p>
       <div class="tiles">${[...c.family, ...(c.cost ?? [])].map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>
       ${winLossCards(c)}
       <div class="tiles">${c.technique.map((f) => claimTile(f, b.models, c.provisional)).join('')}</div>

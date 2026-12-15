@@ -81,7 +81,7 @@ export function buildSiteData(sources, { rawDataUrl = DEFAULT_RAW_DATA_URL, now 
 // Release folders (vX.Y.Z) are public results, so each one must be a complete, planned release run: the same
 // check publish-results.ps1 runs (runner/integrity.mjs), recomputed here rather than trusted. Development data
 // (folders named dev) is built with a "development run" banner and never needs this.
-export function checkPublishable(sources, { methodChanges = loadMethodChanges([]) } = {}) {
+export function checkPublishable(sources, { methodChanges = loadMethodChanges(sources.map((s) => (typeof s === 'string' ? s : s.dir))) } = {}) {
   const known = methodChanges.map((c) => c.methodVersion).filter((v) => Number.isInteger(v));
   const refused = [];
   for (const s of sources) {

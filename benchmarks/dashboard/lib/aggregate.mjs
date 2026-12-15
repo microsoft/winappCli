@@ -1,6 +1,6 @@
 // Pure functions that turn trial result files (benchmarks/RESULTS-FORMAT.md) into the
 // numbers the dashboard shows. No file system access here, so tests can feed objects directly.
-import { benjaminiHochberg, claimLabel, compareMetric, holm, MIN_APPS_FOR_LABEL, MIN_SCENARIOS_FOR_CLAIM, NOISE_FLOOR } from './claims.mjs';
+import { benjaminiHochberg, claimLabel, compareMetric, holm, MIN_APPS_FOR_LABEL, MIN_SCENARIOS_FOR_CLAIM, mulberry32, NOISE_FLOOR } from './claims.mjs';
 
 // The three arms, then the tasks debugging configurations.
 export const ARM_ORDER = ['barebones', 'cli-only', 'cli-plus-skills', 'winapp-skills', 'winui-skills', 'full-suite'];
@@ -521,15 +521,6 @@ export function armDiff(byArm) {
   return { arm: SKILLS_ARM, base: BASE_ARM, all: diffMetrics(skill.all, base.all), byModel };
 }
 
-// Deterministic PRNG so the bootstrap gives the same interval on every build.
-function mulberry32(seed) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 // Per model: mean over apps of (cli-plus-skills minus barebones) for one rate, paired by app,
 // with a 95% bootstrap interval over apps (5000 resamples). Apps missing either side are skipped.
