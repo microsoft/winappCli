@@ -135,9 +135,9 @@ try {
     $probe = { (Invoke-Wsb @('exec', '--id', $sandboxId, '-r', 'ExistingLogin', '-c', 'cmd /c exit 0', '--raw') 60).GuestExit -eq 0 }
     if (-not (& $probe)) {
         Start-Process -FilePath $script:wsb -ArgumentList 'connect', '--id', $sandboxId -WindowStyle Minimized | Out-Null
-        $deadline = (Get-Date).AddMinutes(4)
+        $signInDeadline = (Get-Date).AddMinutes(4)
         while (-not (& $probe)) {
-            if ((Get-Date) -gt $deadline) { Save-Result @{ harnessError = 'Windows Sandbox never reached a signed-in session'; attempts = @() }; exit 0 }
+            if ((Get-Date) -gt $signInDeadline) { Save-Result @{ harnessError = 'Windows Sandbox never reached a signed-in session'; attempts = @() }; exit 0 }
             Start-Sleep -Seconds 3
         }
     }
