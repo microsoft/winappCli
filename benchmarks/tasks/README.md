@@ -204,7 +204,7 @@ pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -TasksDir <private checkout>\bench
 - Their files stay private until the release run: they live in a private repo, and their bundles in the private control folder. Run them only on the benchmark boxes or from that private repo.
 - A skill is drawn only once it has 10 kept scenarios; until then `-Status` says it's waiting. The first release labels only skills with 10 kept scenarios; the others show "Not measured yet".
 - It draws 3 per skill from those scenarios that were kept and passed at least once in calibration, leaving out any with `scenario.neverHeldOut`. The seed is random and recorded.
-- The list stays private until the release run: it goes to `-PrivateDir`, and `held-out-draw.json` in this folder holds only a SHA-256 commitment. `run.ps1` refuses CLI + skills on a drawn skill unless `WINAPP_BENCH_PRIVATE` points to that folder, and refuses its held-out scenarios outright.
+- The list stays private until the release run: it goes to `-PrivateDir`, and `held-out-draw.json` in this folder holds only a SHA-256 commitment. `run.ps1` refuses any configuration that loads skills (such as CLI + skills or full suite) on a drawn skill unless `WINAPP_BENCH_PRIVATE` points to that folder, and refuses its held-out scenarios outright.
 - After the release run, `-Reveal -Release <tag>` publishes each list and seed and checks them against the commitment. Then `-Retire -Release <tag>` moves them to tuning; write 3 new scenarios for the skill and draw again.
 
 ### Add a task

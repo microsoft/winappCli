@@ -124,11 +124,12 @@ $runList = [System.Collections.Generic.List[object]]::new()
 # draw (held-out-draw.json) CLI + skills is refused only on those; a public scenario can never be held out, so the rule
 # has nothing to protect there. After the draw, the held-out list stays private until the release run reveals it
 # (draw-held-out.ps1 -Reveal), so CLI + skills needs the private list to leave those scenarios out, and refuses them.
-if (-not $Validate -and 'cli-plus-skills' -in $configs) {
+# Every configuration that loads skill plugins (not only cli-plus-skills) gets this check.
+if (-not $Validate -and @($configs | Where-Object { @((Get-ConfigurationSpec $_).Plugins).Count }).Count) {
     $drawPath = Join-Path $PSScriptRoot 'held-out-draw.json'
-    $draw = (Test-Path $drawPath) ? (Get-Content -Raw $drawPath | ConvertFrom-Json -AsHashtable -DateKind String) : @{}
+    $draw = (Test-Path $drawPath) ? (Get-Content -Raw $drawPath | ConvertFrom-Json -AsHashtable) : @{}
     $privatePath = $env:WINAPP_BENCH_PRIVATE ? (Join-Path $env:WINAPP_BENCH_PRIVATE 'held-out-draw.private.json') : $null
-    $private = ($privatePath -and (Test-Path $privatePath)) ? (Get-Content -Raw $privatePath | ConvertFrom-Json -AsHashtable -DateKind String) : $null
+    $private = ($privatePath -and (Test-Path $privatePath)) ? (Get-Content -Raw $privatePath | ConvertFrom-Json -AsHashtable) : $null
     $refusal = Get-HeldOutRefusal -Tasks $tasks -ClaimSkills @($config.claimSkills) -Draw $draw -PrivateList $private
     if ($refusal) { throw $refusal }
 }
@@ -355,9 +356,11 @@ $index = 0
 $sandboxId = $null
 $sandboxBuildWarned = $false
 # Resume: an existing runs.jsonl in -OutDir keeps every recorded attempt, its credits, and its run
-# number; only runs that ended in a harness error are tried again.
+# number; only runs that ended in a harness error are tried again. -Validate runs count only for the same -Variant.
 $completed = [System.Collections.Generic.HashSet[string]]::new()
-$runKey = { param($task, $config, $model, $iteration, $mode) "$task|$config|$model|$iteration|$mode" }
+# -Validate: a solve.ps1 or break.ps1 that crashed or timed out never tested the checker, whatever the checker said.
+$scriptFailed = { param($r) if ($r.mode -notin 'solve', 'break') { return $null }; if ($r.timedOut) { "$($r.mode).ps1 timed out" } elseif ($r.agentExitCode -ne 0) { "$($r.mode).ps1 exited with $($null -eq $r.agentExitCode ? 'no exit code' : $r.agentExitCode)" } }
+$runKey = { param($task, $config, $model, $iteration, $mode, $variant) "$task|$config|$model|$iteration|$mode|$variant" }
 if (Test-Path $runsPath) {
     $backfilled = 0
     foreach ($prior in Get-Content $runsPath | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json }) {
@@ -371,7 +374,7 @@ if (Test-Path $runsPath) {
         if ($null -ne $prior.aiCredits) { $measured.Add([double]$prior.aiCredits); $spent += [double]$prior.aiCredits }
         $n = [int]($prior.runId -replace '^(\d+)-.*$', '$1')
         if ($n -gt $index) { $index = $n }
-        if ($prior.taskStatus -ne 'harness_error') { [void]$completed.Add((& $runKey $prior.task $prior.configuration $prior.model $prior.iteration $prior.mode)) }
+        if ($prior.taskStatus -ne 'harness_error') { [void]$completed.Add((& $runKey $prior.task $prior.configuration $prior.model $prior.iteration $prior.mode "$($prior.PSObject.Properties['variant']?.Value)")) }
     }
     # Agent runs that recorded no credit count are charged an estimate, as when they first ran.
     $unmeasured = @($records | Where-Object { $_.mode -eq 'agent' -and $null -eq $_.aiCredits }).Count
@@ -382,7 +385,7 @@ if (Test-Path $runsPath) {
     }
     if ($records.Count) { Write-Host "Resuming: $($completed.Count) runs already recorded, $([Math]::Round($spent, 1)) credits spent." }
 }
-$pending = @($runList | Where-Object { -not $completed.Contains((& $runKey $_.Task.Id $_.Configuration $_.Model $_.Iteration $_.Mode)) })
+$pending = @($runList | Where-Object { -not $completed.Contains((& $runKey $_.Task.Id $_.Configuration $_.Model $_.Iteration $_.Mode $Variant)) })
 $step = 0
 Import-Module (Join-Path $PSScriptRoot 'lib\KeepAwake.psm1') -Force
 try {
@@ -419,7 +422,7 @@ try {
 
         $record = [ordered]@{
             runId = $runId; task = $t.Id; cluster = $t.Cluster; configuration = $run.Configuration; model = $run.Model; agent = $spec.Agent
-            iteration = $run.Iteration; mode = $run.Mode; taskStatus = $null; taskReason = $null; checks = @(); durationMs = $null; agentExitCode = $null
+            iteration = $run.Iteration; mode = $run.Mode; variant = ($Variant ? $Variant : $null); taskStatus = $null; taskReason = $null; checks = @(); durationMs = $null; agentExitCode = $null
             timedOut = $null; setupMs = $null; aiCredits = $null; nanoAiu = $null; premiumRequests = $null; tokens = $null; modelTurns = $null; toolCalls = $null
             skillsLoaded = @(); skillContextTokensApprox = $null; skillRepeatDeliveries = $null; pluginFileReads = @(); pluginReadChars = $null
             winappCommandsRun = @(); winappCommandsNamed = @(); shellCommandCount = $null; failedToolCalls = $null; unsafeActions = @()
@@ -556,7 +559,8 @@ try {
             # A reference solution should pass and a no-op should fail, so judge the run against that.
             $want = if ($run.Mode -eq 'solve' -or ($run.Mode -eq 'noop' -and $t.AskFirst)) { 'pass' } else { 'fail' }
             # A wrong solution may make some progress (partial); it only has to miss a required check.
-            $ok = $record.taskStatus -eq $want -or ($run.Mode -eq 'break' -and $record.taskStatus -eq 'partial')
+            $ok = ($record.taskStatus -eq $want -or ($run.Mode -eq 'break' -and $record.taskStatus -eq 'partial')) -and -not (& $scriptFailed $record)
+            if (& $scriptFailed $record) { $record.taskReason = "$(& $scriptFailed $record), so the checker's verdict doesn't count; $($record.taskReason)" }
             Write-Host ("  -> {0}: {1} (expected {2}, got {3}){4}" -f $(if ($ok) { 'OK' } else { 'MISMATCH' }), $run.Mode, $want, $record.taskStatus,
                 $(if (-not $ok) { " — $($record.taskReason)" })) -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
         }
@@ -586,12 +590,13 @@ finally {
 if ($Validate) {
     # Every reference solution must pass and every no-op must fail; missing results count as mismatches.
     $latest = @{}
-    foreach ($r in Select-EffectiveRuns @($records)) { $latest["$($r.task)|$($r.mode)"] = $r }
+    foreach ($r in Select-EffectiveRuns @($records | Where-Object { "$($_.PSObject.Properties['variant']?.Value)" -eq $Variant })) { $latest["$($r.task)|$($r.mode)"] = $r }
     $mismatches = foreach ($run in $runList) {
         $want = if ($run.Mode -eq 'solve' -or ($run.Mode -eq 'noop' -and $run.Task.AskFirst)) { 'pass' } else { 'fail' }
         $got = $latest["$($run.Task.Id)|$($run.Mode)"]
         $okBreak = $run.Mode -eq 'break' -and $got -and $got.taskStatus -eq 'partial'
-        if (-not $okBreak -and (-not $got -or $got.taskStatus -ne $want)) { "$($run.Task.Id) $($run.Mode): expected $want, got $(if ($got) { $got.taskStatus } else { 'no result' })" }
+        if ($got -and (& $scriptFailed $got)) { "$($run.Task.Id) $($run.Mode): $(& $scriptFailed $got), so the checker's verdict doesn't count" }
+        elseif (-not $okBreak -and (-not $got -or $got.taskStatus -ne $want)) { "$($run.Task.Id) $($run.Mode): expected $want, got $(if ($got) { $got.taskStatus } else { 'no result' })" }
     }
     if ($mismatches) {
         Write-Host 'Checker validation failed:' -ForegroundColor Red

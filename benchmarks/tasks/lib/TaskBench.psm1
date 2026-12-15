@@ -694,15 +694,15 @@ function Resolve-HarnessCopilot {
 # The GitHub token Copilot CLI on this machine signs in with, for runs that pass a token into Windows Sandbox. Follows
 # Copilot CLI's documented order: COPILOT_GITHUB_TOKEN, GH_TOKEN, GITHUB_TOKEN, the /login token in Windows Credential
 # Manager ("copilot-cli/<host>:<login>", user from lastLoggedInUser in ~\.copilot\config.json), a /login token stored in
-# plain text in that config.json, then GitHub CLI's token (gh auth token). Returns { Token; Source }; Token and Source are
-# $null when nothing is found. Source names where the token came from, never the token itself.
+# plain text in that config.json. GitHub CLI's token (gh auth token) is never used: it usually has broad repo and workflow
+# scopes, and the agent in the networked Sandbox could read it. Returns { Token; Source }; Token and Source are $null when
+# nothing is found. Source names where the token came from, never the token itself.
 function Get-CopilotSignIn {
     param(
         [System.Collections.IDictionary]$Environment,
         [string]$ConfigPath = (Join-Path ($env:COPILOT_HOME ? $env:COPILOT_HOME : (Join-Path $HOME '.copilot')) 'config.json'),
         [scriptblock]$ReadCredential,
-        [scriptblock]$ListCredentials,
-        [scriptblock]$GhToken
+        [scriptblock]$ListCredentials
     )
     $found = { param($t, $s) [pscustomobject]@{ Token = $t; Source = $s } }
     foreach ($name in 'COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN') {
@@ -734,33 +734,22 @@ function Get-CopilotSignIn {
             elseif ($o -is [pscustomobject]) { foreach ($p in $o.PSObject.Properties) { $stack.Push($p.Value) } }
         }
     }
-    if (-not $GhToken) {
-        $GhToken = {
-            $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($gh) { $out = & $gh.Source auth token --hostname github.com 2>$null; if ($LASTEXITCODE -eq 0) { "$out".Trim() } }
-        }
-    }
-    $v = try { & $GhToken } catch { $null }
-    if (-not [string]::IsNullOrWhiteSpace($v)) { return & $found "$v".Trim() 'gh-cli' }
     return & $found $null $null
 }
 
 # Why no Copilot sign-in was found, without secrets: which token variables are set (names only), the config folder and its
 # top-level key names, who config.json says is signed in, Credential Manager entries that mention Copilot or GitHub (names
-# only), and whether GitHub CLI answered. For the heartbeat, so a box can be diagnosed remotely.
+# only). For the heartbeat, so a box can be diagnosed remotely.
 function Get-CopilotSignInDiagnosis {
     $home2 = $env:COPILOT_HOME ? $env:COPILOT_HOME : (Join-Path $HOME '.copilot')
     $cfg = Join-Path $home2 'config.json'; $keys = @(); $user = $null
     if (Test-Path -LiteralPath $cfg) {
         try { $c = Get-Content -Raw -LiteralPath $cfg | ConvertFrom-Json; $keys = @($c.PSObject.Properties.Name); $u = $c.PSObject.Properties['lastLoggedInUser']?.Value; if ($u) { $user = "$($u.host) $($u.login)" } } catch { $keys = @('(unreadable)') }
     }
-    $gh = Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $ghExit = if ($gh) { & $gh.Source auth token --hostname github.com *> $null; $LASTEXITCODE } else { $null }
     [ordered]@{
         user = [Environment]::UserName; copilotHome = $home2; configExists = (Test-Path -LiteralPath $cfg); configKeys = $keys; lastLoggedInUser = $user
         tokenVariables = @('COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN' | Where-Object { [Environment]::GetEnvironmentVariable($_) })
         credentials = @(Get-CredentialTargets | Where-Object { $_ -match '(?i)copilot|github|^gh:' })
-        ghCli = $gh ? $gh.Source : $null; ghAuthTokenExit = $ghExit
     }
 }
 

@@ -49,7 +49,9 @@ $skills = @($Skill ? $Skill : $config.claimSkills)
 
 function Get-Sha256([string]$Text) { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Text))).ToLowerInvariant() }
 function Get-Commitment([string]$SkillName, [string]$SeedValue, [string[]]$Ids) { 'sha256:' + (Get-Sha256 "$SkillName`n$SeedValue`n$((@($Ids) | Sort-Object) -join "`n")") }
-function Read-Json([string]$Path) { (Test-Path -LiteralPath $Path) ? (Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json -AsHashtable -DateKind String) : [ordered]@{} }
+# Keep dates exactly as written when this file is saved again. -DateKind needs PowerShell 7.5; on 7.4 they are read as dates.
+$jsonDates = ($PSVersionTable.PSVersion -ge [version]'7.5') ? @{ DateKind = 'String' } : @{}
+function Read-Json([string]$Path) { (Test-Path -LiteralPath $Path) ? (Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json -AsHashtable @jsonDates) : [ordered]@{} }
 function Save-Json($Value, [string]$Path) { $Value | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $Path -Encoding utf8NoBOM }
 function Get-Prop($o, [string]$n) { if ($null -eq $o) { return $null }; if ($o -is [System.Collections.IDictionary]) { return $o[$n] }; $p = $o.PSObject.Properties[$n]; $p ? $p.Value : $null }
 function Assert-PrivateDir {
@@ -141,7 +143,7 @@ switch ($PSCmdlet.ParameterSetName) {
             if (-not (Get-Prop $d 'revealed')) { throw "$s isn't revealed yet; run -Reveal -Release $Release first." }
             foreach ($id in @($d.heldOut)) {
                 $path = Join-Path $TasksDir "$id\task.json"
-                $j = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable -DateKind String
+                $j = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable @jsonDates
                 $j.set = 'tuning'
                 $j.scenario ??= [ordered]@{}
                 $j.scenario.neverHeldOut = "Held out for $Release, then moved to tuning (Q5)."
