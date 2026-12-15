@@ -89,12 +89,19 @@ internal static class Agent
     /// <summary>Applies the C# updates, then runs the initializers they added, on the UI thread when there is one.</summary>
     private static async Task<HotReloadResponse> ApplyAsync(HotReloadRequest request)
     {
+        // An update for an assembly the app hasn't loaded is held until it loads (DeltaApplier). Its classes then set up
+        // their new fields themselves when they first load, so their hidden initializers aren't called.
+        var held = request.Deltas.Any(d => !AppDomain.CurrentDomain.GetAssemblies().Any(a => !a.IsDynamic && a.ManifestModule.ModuleVersionId == d.ModuleId));
         var types = DeltaApplier.Apply(request.Deltas);
         foreach (var name in request.Initializers)
         {
             var dot = name.LastIndexOf('.');
-            var method = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).Select(a => a.GetType(name[..dot])).FirstOrDefault(t => t is not null)?
-                .GetMethod(name[(dot + 1)..], BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            var type = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).Select(a => a.GetType(name[..dot])).FirstOrDefault(t => t is not null);
+            if (type is null && held)
+            {
+                continue;
+            }
+            var method = type?.GetMethod(name[(dot + 1)..], BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
                 ?? throw new InvalidOperationException($"the update has no {name}");
             await OnUiThreadAsync(Rebuild.Dispatcher, () => Task.FromResult(method.Invoke(null, null))).ConfigureAwait(false);
         }
