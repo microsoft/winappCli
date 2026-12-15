@@ -157,7 +157,9 @@ Check 'eligibility: static mode -> STATIC' ((Get-ReviewEligibility 'static' $gre
 $sha = { param($c) "$c" * 40 }
 $ago = { param($m) (Get-Date).ToUniversalTime().AddMinutes(-$m).ToString('yyyy-MM-ddTHH:mm:ssZ') }
 $run = { param($id, $pr, $s, $status, $min) @{ id = $id; status = $status; created_at = (& $ago $min); run_started_at = $(if ($status -eq 'in_progress') { & $ago $min } else { $null }); display_title = "AI review · #$pr · full · $s · full" } }
-$pull = { param($n, $s, $draft) @{ number = $n; title = "pr $n"; user = @{ login = 'dev' }; html_url = "https://x/$n"; draft = $draft; updated_at = (& $ago 1); head = @{ sha = $s; ref = "b$n" }; labels = @(@{ name = 'auto-pr-review' }) } }
+$pull = { param($n, $s, $draft) @{ number = $n; title = "pr $n"; user = @{ login = 'dev' }; html_url = "https://x/$n"; draft = $draft; updated_at = (& $ago 1); head = @{ sha = $s; ref = "$pollRef$n" }; labels = @(@{ name = 'auto-pr-review' }) } }
+# In shadow mode the poller only reviews mirror branches (config mirror.branch_prefix + the public PR number).
+$pollCfg = Get-AiConfig (Join-Path $PSScriptRoot '..'); $pollRef = if ($pollCfg.mode -eq 'shadow') { $pollCfg.mirror.branch_prefix } else { 'b' }
 # Each scenario polls on its own, so free slots never hide a wrong dispatch.
 $fixtures = @{
   7 = @{ runs = @((& $run 9001 7 (& $sha 'a') 'in_progress' 20)); pulls = @((& $pull 7 (& $sha 'b') $false)) }
