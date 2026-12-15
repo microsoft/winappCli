@@ -337,26 +337,43 @@ internal sealed class RoslynEngine : ICSharpEngine
     private async Task<(string? Restart, List<Initializer> Initializers)> InitializersAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
     {
         // A hidden method from a save that wasn't applied (an error, a restart) is made again from the files as they are now.
-        foreach (var id in Project.Documents.Where(d => IsInitializer(d.FilePath) && _committed.GetDocument(d.Id) is null).Select(d => d.Id).ToList())
+        foreach (var id in _solution.Projects.SelectMany(p => p.Documents).Where(d => IsInitializer(d.FilePath) && _committed.GetDocument(d.Id) is null).Select(d => d.Id).ToList())
         {
             _solution = _solution.RemoveDocument(id);
         }
-        var oldProject = _committed.GetProject(_projectId)!;
-        var changes = Project.GetChanges(oldProject);
+        var initializers = new List<Initializer>();
+        foreach (var changes in _solution.GetChanges(_committed).GetProjectChanges().ToList())
+        {
+            var (restart, found) = await InitializersAsync(files, changes.OldProject, changes.ProjectId, cancellationToken).ConfigureAwait(false);
+            if (restart is not null)
+            {
+                return (restart, []);
+            }
+            initializers.AddRange(found);
+        }
+        return (null, initializers);
+    }
+
+    private async Task<(string? Restart, List<Initializer> Initializers)> InitializersAsync(IReadOnlyList<string> files, Project oldProject, ProjectId projectId,
+        CancellationToken cancellationToken)
+    {
+        // The project as this method adds hidden code to it.
+        Project Current() => _solution.GetProject(projectId)!;
+        var changes = Current().GetChanges(oldProject);
         if (!changes.GetChangedDocuments().Any() && !changes.GetAddedDocuments().Any())
         {
             return (null, []);
         }
         var before = (await oldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        var after = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        var after = (await Current().GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
         var dependencyProperty = after.GetTypeByMetadataName("Microsoft.UI.Xaml.DependencyProperty");
         var saved = new List<SyntaxTree>();
         foreach (var id in changes.GetChangedDocuments().Concat(changes.GetAddedDocuments()))
         {
-            saved.Add((await Project.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!);
+            saved.Add((await Current().GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!);
         }
         var added = new List<(string Path, IFieldSymbol Field, string Why)>();
-        foreach (var tree in saved.Concat(ChangedGeneratedTrees(oldProject, Project, before, after)))
+        foreach (var tree in saved.Concat(ChangedGeneratedTrees(oldProject, Current(), before, after)))
         {
             var model = after.GetSemanticModel(tree);
             var generated = !saved.Contains(tree);
@@ -382,8 +399,8 @@ internal sealed class RoslynEngine : ICSharpEngine
                     return (why, []);
                 }
                 var name = $"WinAppHotReloadInit{++_initializerCount}";
-                var path = Path.Combine(_graph.ProjectDirectory, "obj", name + ".cs");
-                _solution = _solution.AddDocument(DocumentId.CreateNewId(_projectId), name + ".cs",
+                var path = Path.Combine(Path.GetDirectoryName(Current().FilePath)!, "obj", name + ".cs");
+                _solution = _solution.AddDocument(DocumentId.CreateNewId(projectId), name + ".cs",
                     SourceText.From(InitializerDocument(declarator, field, name), Encoding.UTF8, SourceHashAlgorithm.Sha256), filePath: path);
                 added.Add((path, field, why));
             }
@@ -392,7 +409,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         {
             return (null, []);
         }
-        var compilation = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        var compilation = (await Current().GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
         var initializers = new List<Initializer>();
         foreach (var (path, field, why) in added)
         {

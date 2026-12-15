@@ -1,15 +1,17 @@
 {
   "id": "e2-libs",
-  "title": "C# in referenced class libraries (App -> Core -> Data outside the app's folder, Multi inside it)",
+  "title": "C# in referenced class libraries (App -> Core -> Data and the WinUI library Widgets outside the app's folder, Multi inside it)",
   "app": "winui",
   "project": "App",
   "process": "TodoBench",
   "setup": [
     { "file": "App/Multi/Multi.csproj", "op": "create-file", "text": [ "<Project Sdk=\"Microsoft.NET.Sdk\">", "  <PropertyGroup>", "    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>", "    <Nullable>enable</Nullable>", "  </PropertyGroup>", "</Project>" ] },
     { "file": "App/Multi/Late.cs", "op": "create-file", "text": [ "namespace Multi;", "", "public static class Late", "{", "    public static string Text() => \"multi-v1\";", "}" ] },
-    { "file": "App/TodoBench.csproj", "op": "replace", "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />", "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <ProjectReference Include=\"Multi\\Multi.csproj\" />\n    <Compile Remove=\"Multi\\**\" />\n    <None Remove=\"Multi\\**\" />" },
-    { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "<Button x:Name=\"LibButton\" Content=\"Lib\" Click=\"OnLib\" />", "text": "            <Button x:Name=\"MultiButton\" Content=\"Multi\" Click=\"OnMulti\" />" },
-    { "file": "App/ContactsPage.xaml.cs", "op": "insert-before", "find": "    private void OnLib(object sender, RoutedEventArgs e)", "text": "    private void OnMulti(object sender, RoutedEventArgs e) => Header.Text = MultiText();\n\n    // Its own method, so Multi.dll loads on the first click, not with the page.\n    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n    private static string MultiText() => Multi.Late.Text();\n" }
+    { "file": "Widgets/Widgets.csproj", "op": "create-file", "text": [ "<Project Sdk=\"Microsoft.NET.Sdk\">", "  <PropertyGroup>", "    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>", "    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>", "    <UseWinUI>true</UseWinUI>", "    <WinUISDKReferences>false</WinUISDKReferences>", "    <Nullable>enable</Nullable>", "  </PropertyGroup>", "  <ItemGroup>", "    <PackageReference Include=\"Microsoft.Windows.SDK.BuildTools\" Version=\"10.0.28000.2526\" />", "    <PackageReference Include=\"Microsoft.WindowsAppSDK.WinUI\" Version=\"2.7.0\" />", "  </ItemGroup>", "</Project>" ] },
+    { "file": "Widgets/Holder.cs", "op": "create-file", "text": [ "using Microsoft.UI.Xaml;", "", "namespace Widgets;", "", "public partial class Holder : DependencyObject", "{", "    public string Show() => \"holder-v1\";", "}" ] },
+    { "file": "App/TodoBench.csproj", "op": "replace", "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />", "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <ProjectReference Include=\"..\\Widgets\\Widgets.csproj\" />\n    <ProjectReference Include=\"Multi\\Multi.csproj\" />\n    <Compile Remove=\"Multi\\**\" />\n    <None Remove=\"Multi\\**\" />" },
+    { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "<Button x:Name=\"LibButton\" Content=\"Lib\" Click=\"OnLib\" />", "text": "            <Button x:Name=\"MultiButton\" Content=\"Multi\" Click=\"OnMulti\" />\n            <Button x:Name=\"WidgetButton\" Content=\"Widget\" Click=\"OnWidget\" />" },
+    { "file": "App/ContactsPage.xaml.cs", "op": "insert-before", "find": "    private void OnLib(object sender, RoutedEventArgs e)", "text": "    // Made with the page: the Holder class is loaded and set up before any save.\n    private readonly Widgets.Holder _holder = new();\n\n    private void OnWidget(object sender, RoutedEventArgs e) => Header.Text = _holder.Show();\n\n    private void OnMulti(object sender, RoutedEventArgs e) => Header.Text = MultiText();\n\n    // Its own method, so Multi.dll loads on the first click, not with the page.\n    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]\n    private static string MultiText() => Multi.Late.Text();\n" }
   ],
   "parity": {
     "root": "ContactsPage",
@@ -57,6 +59,14 @@
       "file": "App/Multi/Late.cs", "op": "replace", "find": "\"multi-v2\"", "text": "\"multi-v3\"",
       "expect": { "v1": "live", "today": "applied" },
       "checks": [ { "assert": "invoke", "target": "MultiButton" }, { "assert": "text-equals", "target": "Header", "value": "multi-v3" } ]
+    },
+    {
+      "id": "r20-library-dependency-property", "row": 20, "title": "New DependencyProperty in a WinUI library whose class the app already uses",
+      "file": "Widgets/Holder.cs", "op": "replace", "find": "    public string Show() => \"holder-v1\";",
+      "text": "    public static readonly DependencyProperty LevelProperty =\n        DependencyProperty.Register(nameof(Level), typeof(int), typeof(Holder), new PropertyMetadata(7));\n\n    public int Level { get => (int)GetValue(LevelProperty); set => SetValue(LevelProperty, value); }\n\n    public string Show() => $\"level {Level}\";",
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "WidgetButton" }, { "assert": "text-equals", "target": "Header", "value": "level 7" } ],
+      "note": "Before: the save applied with a note, LevelProperty stayed null, and the click failed"
     },
     {
       "id": "r48-new-static-initializer", "row": 48, "title": "New static field with an initializer in a library",
