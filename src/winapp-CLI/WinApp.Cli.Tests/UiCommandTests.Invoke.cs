@@ -114,6 +114,32 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    public async Task Invoke_AppErrorDuringInvoke_ReportsInvokeFailedWithoutAncestorFallback()
+    {
+        var element = new UiElement
+        {
+            Id = "throw", Selector = "btn-throw", Type = "Button",
+            InvokableAncestor = new UiElement { Id = "parent", Selector = "parent" }
+        };
+        _fakeUia.FindSingleResult = element;
+        _fakeUia.InvokeThrow = new UiInvokeFailedException(element, "InvokePattern", new InvalidOperationException("boom"));
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiInvokeCommand>(),
+            ["btn-throw", "-a", "TestApp", "--json"]);
+
+        Assert.AreEqual(UiInvokeCommand.Handler.InvokeFailedExitCode, exitCode);
+        Assert.AreNotEqual(1, exitCode, "Scripts must be able to tell an app error from an element that can't be invoked.");
+        Assert.AreEqual(1, _fakeUia.AutomaticInvokeCalls, "The call reached the app, so the ancestor must not be invoked too.");
+        var stderr = ConsoleStdErr.ToString();
+        using var document = JsonDocument.Parse(stderr.AsMemory(stderr.IndexOf('{')));
+        var error = document.RootElement.GetProperty("error");
+        Assert.AreEqual(UiJsonError.CodeInvokeFailed, error.GetProperty("code").GetString());
+        Assert.AreEqual("0x80131509", error.GetProperty("details").GetString());
+        Assert.Contains("supports InvokePattern, but the app returned an error", error.GetProperty("message").GetString()!);
+        Assert.IsTrue(string.IsNullOrWhiteSpace(TestAnsiConsole.Output));
+    }
+
+    [TestMethod]
     public void Invoke_InvalidAction_IsRejectedByParserBeforeTargetRouting()
     {
         var parsed = GetRequiredService<WinAppRootCommand>().Parse(
