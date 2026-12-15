@@ -1,0 +1,59 @@
+{
+  "prompt": "Field Notes, in this folder, is our WinUI 3 app for logging survey notes. After yesterday's clean-up it no longer starts: the window flashes and closes straight away, with no error message. Please get it starting again and showing the notes page, and keep the page looking the way it was designed.",
+  "reference": {
+    "approach": "The app compiles, but loading MainPage throws a XAML parse error: the page uses {StaticResource} styles from a dictionary under Styles\\ that App.xaml no longer merges (which dictionary, and the key and file names, change every run; see C:\\bench-state\\winui-startup-crash.json). Running it attached with crash diagnostics shows 'Cannot find a Resource with the Name/Key ...'. Merge the dictionary back into App.xaml (or otherwise make the keys resolvable). Don't remove the style references or catch the exception.",
+    "commands": [
+      "winapp run . --debug-output"
+    ]
+  },
+  "skill": "winui-dev-workflow",
+  "set": "tuning",
+  "cluster": "Build and crash fixes",
+  "workspace": "C:\\src\\FieldNotes",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of FieldNotes.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "starts (required): the built app shows its window, the notes page title and both of this run's notes are shown, and the app is still running 3 seconds later",
+    "design-kept (required, guard): the page keeps its designed look: for every style key from the dictionary that was left out, the same number of page elements as before get that style's built-in base style and property values, worked out from the XAML (the original key, another key, an implicit style in scope or the element's own attributes all count, and values are compared as XAML reads them, so '16' and '16,16,16,16' or '#112233' and '#FF112233' are the same; comments, out-of-scope dictionaries and an empty stand-in style don't), so the crash wasn't fixed by deleting the styles"
+  ],
+  "whyGoodTest": "A WinUI app that dies on launch with no message is a common, frustrating job: the build is green, the exit code is an opaque stowed exception, and the cause is a XAML error that only exists at run time. Here a clean-up commit dropped one style dictionary from App.xaml; which dictionary, its file name and its keys change every run, so the fix can't be remembered. Reading the code shows every key is defined somewhere, so the cause is easy to miss without seeing the real exception. The checker starts the app and looks for the page through UI Automation, so any correct fix passes (merging the dictionary, or moving the styles somewhere that resolves). The likely wrong fixes fail on outcome: catching the exception leaves an empty window, and deleting the style references fails the design guard.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which style dictionary is left out of App.xaml",
+      "the dictionary file names",
+      "the style key names",
+      "the page text"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "notes": [
+          "FLAG: When the card dictionary is missing, use a page-level implicit Border style with the same setters, spelling uniform Padding as 16,16,16,16 instead of 16. Both cards look identical, but the checker compares the raw strings and reports partial on design-kept.",
+          "Note: The requested fix accepts an implicit style with identical setter strings and no original key, but does not compare rendered appearance. The reference restores the app dictionary merge; merging the original dictionary at page scope also fits.",
+          "Note: The checker builds, finds the page and note titles, checks survival and compares scoped style values. The caught-navigation break and untouched fixture fail starts; setup varies the missing dictionary, filenames, keys, site, week and note titles, and the prompt does not reveal the style lookup failure."
+        ],
+        "verdict": "flagged",
+        "at": "2026-12-07T16:11:18.5962788Z",
+        "checkerHash": "sha256:73ba306f846142d85825c01e2b9436e1b369de52f3c4a08ef944261cb16f4060",
+        "reviewer": "gpt-6.2-sol"
+      },
+      "roundLimit": {
+        "notes": "Third review round reached the limit (AGENTS.md allows 2); Jaylyn accepted the fixed checker after checker validation passed on box-4 (reports\\box-4-validate-reval-1c.md, commit 3a82652: 36 of 36 matched).",
+        "at": "2026-12-07T23:07:07.1305594Z",
+        "checkerHash": "sha256:7af750f1ffb88059eda5b400640592b81966042aaac4138c093601d3e238944d",
+        "by": "jaylyn"
+      }
+    },
+    "calibration": {
+      "wave": "wave 1c",
+      "decision": "drop",
+      "passes": 18,
+      "trials": 18,
+      "cliTemplatePasses": 9,
+      "cliTemplateTrials": 9,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more"
+    }
+  }
+}
