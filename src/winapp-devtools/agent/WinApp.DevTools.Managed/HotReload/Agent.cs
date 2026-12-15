@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.IO.Pipes;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -74,7 +75,7 @@ internal static class Agent
                     BaseDirectory = AppContext.BaseDirectory,
                     ProcessId = Environment.ProcessId,
                 },
-                "apply" => new HotReloadResponse { Ok = true, UpdatedTypes = [.. DeltaApplier.Apply(request.Deltas).Select(t => t.FullName ?? t.Name)] },
+                "apply" => await ApplyAsync(request).ConfigureAwait(false),
                 "reload" => await ReloadAsync(request.Markup).ConfigureAwait(false),
                 _ => new HotReloadResponse { Error = $"unknown operation '{request.Op}'" },
             };
@@ -83,6 +84,21 @@ internal static class Agent
         {
             return new HotReloadResponse { Error = ex.GetBaseException().Message };
         }
+    }
+
+    /// <summary>Applies the C# updates, then runs the initializers they added, on the UI thread when there is one.</summary>
+    private static async Task<HotReloadResponse> ApplyAsync(HotReloadRequest request)
+    {
+        var types = DeltaApplier.Apply(request.Deltas);
+        foreach (var name in request.Initializers)
+        {
+            var dot = name.LastIndexOf('.');
+            var method = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).Select(a => a.GetType(name[..dot])).FirstOrDefault(t => t is not null)?
+                .GetMethod(name[(dot + 1)..], BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException($"the update has no {name}");
+            await OnUiThreadAsync(Rebuild.Dispatcher, () => Task.FromResult(method.Invoke(null, null))).ConfigureAwait(false);
+        }
+        return new HotReloadResponse { Ok = true, UpdatedTypes = [.. types.Select(t => t.FullName ?? t.Name)] };
     }
 
     /// <summary>Hands WinUI the compiled markup, then rebuilds what the save changed, on the app's UI thread.</summary>
@@ -94,12 +110,22 @@ internal static class Agent
             return new HotReloadResponse { Ok = true, Restart = "this app's WinUI can't load XAML while it runs" };
         }
         var dispatcher = Rebuild.Dispatcher ?? throw new InvalidOperationException("the app has no WinUI window yet");
-        var done = new TaskCompletionSource<HotReloadResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        return await OnUiThreadAsync(dispatcher, () => Rebuild.RunAsync(service, markup)).ConfigureAwait(false);
+    }
+
+    /// <summary>Runs <paramref name="action"/> on <paramref name="dispatcher"/>'s thread (here, when there's none).</summary>
+    private static async Task<T> OnUiThreadAsync<T>(Microsoft.UI.Dispatching.DispatcherQueue? dispatcher, Func<Task<T>> action)
+    {
+        if (dispatcher is null)
+        {
+            return await action().ConfigureAwait(false);
+        }
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!dispatcher.TryEnqueue(async () =>
         {
             try
             {
-                done.SetResult(await Rebuild.RunAsync(service, markup));
+                done.SetResult(await action());
             }
             catch (Exception ex)
             {

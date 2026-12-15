@@ -81,7 +81,7 @@
     {
       "id": "mt-add-observable",
       "row": 30,
-      "title": "Add an [ObservableProperty] with a value and bind it, in one save: it shows the value (a restart; the toolkit's generated static value can't be set up in the running app)",
+      "title": "Add an [ObservableProperty] with a value and bind it, in one save: it shows the value (the static value the toolkit generates for it is set up once in the app)",
       "edits": [
         {
           "file": "App/Models.cs",
@@ -97,10 +97,9 @@
         }
       ],
       "expect": {
-        "v1": "restart",
-        "reason": "^Models\\.cs: the code CommunityToolkit\\.Mvvm\\.SourceGenerators writes for this change adds a static value \\(__KnownINotifyPropertyChang(ed|ing)Args\\.Summary\\)",
-        "today": "restart",
-        "stock": "restart"
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied"
       },
       "checks": [
         {
@@ -109,7 +108,7 @@
           "value": "summary-v1"
         }
       ],
-      "note": "T2-007: B007 said applied, the text was empty even on new pages, and setting Summary threw ArgumentNullException (Parameter 'e'): the generated static PropertyChangedEventArgs stayed null"
+      "note": "T2-007: B007 said applied, the text was empty even on new pages, and setting Summary threw ArgumentNullException (Parameter 'e'): the generated static PropertyChangedEventArgs stayed null. B008-B012 restarted instead"
     },
     {
       "id": "mt-set-observable",

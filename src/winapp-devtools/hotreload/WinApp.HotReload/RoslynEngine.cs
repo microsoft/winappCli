@@ -5,6 +5,8 @@ using System.Collections.Immutable;
 using System.Reflection;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Host.Mef;
 using Microsoft.CodeAnalysis.Text;
@@ -23,7 +25,6 @@ internal sealed class RoslynEngine : ICSharpEngine
     // that is new in the update (an iterator's state machine) takes one fine, so it is offered on a retry.
     private const string ExplicitInterfaceCapability = "AddExplicitInterfaceImplementation";
     private const string RestartsTheApp = "; it takes effect when the app restarts";
-    private const string NewDependencyProperty = " is a new DependencyProperty" + RestartsTheApp;
 
     private readonly ProjectGraph _graph;
     private readonly AgentClient _agent;
@@ -169,6 +170,12 @@ internal sealed class RoslynEngine : ICSharpEngine
                 : _solution.AddDocument(DocumentId.CreateNewId(_projectId), Path.GetFileName(path), source, filePath: path);
         }
 
+        var (initializerRestart, initializers) = await InitializersAsync(change.Files, cancellationToken).ConfigureAwait(false);
+        if (initializerRestart is not null)
+        {
+            return CSharpResult.Restart(initializerRestart);
+        }
+
         var updates = await UpdatesAsync(cancellationToken).ConfigureAwait(false);
         if (updates is { Errors.Count: > 0 } && updates.Errors.All(d => d.Id == "CS9346"))
         {
@@ -223,11 +230,9 @@ internal sealed class RoslynEngine : ICSharpEngine
             _api.Discard();
             return stale;
         }
-        var notes = await NotesAsync(change.Files, cancellationToken).ConfigureAwait(false);
+        var notes = await NotesAsync([.. initializers.Select(i => i.Field)], cancellationToken).ConfigureAwait(false);
         if (notes.FirstOrDefault(n => n.EndsWith(RestartsTheApp, StringComparison.Ordinal)) is { } restart)
         {
-            // Set up only when the class first loads, which a running app can't do again: whatever uses it (a value,
-            // x:Bind, Binding, generated code) would find it missing.
             _api.Discard();
             return CSharpResult.Restart(restart);
         }
@@ -238,7 +243,8 @@ internal sealed class RoslynEngine : ICSharpEngine
             response = await _agent.SendAsync(new HotReloadRequest
             {
                 Op = "apply",
-                Deltas = [.. updates.Updates.Select(u => new DeltaPayload { ModuleId = u.ModuleId, Metadata = u.Metadata, IL = u.IL, Pdb = u.Pdb, UpdatedTypes = u.UpdatedTypes })],
+                Deltas = Payloads(updates),
+                Initializers = [.. initializers.Select(i => i.Method)],
             }, cancellationToken).ConfigureAwait(false);
         }
         catch (IOException ex)
@@ -254,6 +260,160 @@ internal sealed class RoslynEngine : ICSharpEngine
         _api.Commit();
         _committed = _solution;
         return new CSharpResult(CSharpOutcome.Applied, notes.Count > 0 ? string.Join(Environment.NewLine, notes) : null, response.UpdatedTypes);
+    }
+
+    private static List<DeltaPayload> Payloads(ApiUpdates updates) =>
+        [.. updates.Updates.Select(u => new DeltaPayload { ModuleId = u.ModuleId, Metadata = u.Metadata, IL = u.IL, Pdb = u.Pdb, UpdatedTypes = u.UpdatedTypes })];
+
+    /// <param name="Field">The field it sets up (its display name).</param>
+    /// <param name="Method">The hidden method that does, as the app finds it: the type's metadata name, a dot, the method's name.</param>
+    private sealed record Initializer(string Field, string Method);
+
+    private int _initializerCount;
+
+    /// <summary>
+    /// A new static field on a class the running app already has keeps its default value, because the class's static
+    /// initializer already ran. A DependencyProperty's registration (or a constant object a source generator caches,
+    /// such as CommunityToolkit.Mvvm's PropertyChangedEventArgs) is set up once in the app instead, the way the class
+    /// would have when it first loaded: this update adds a hidden method that assigns the field its own initializer
+    /// (<see cref="InitializerDocument"/>), and the agent calls it. The method stays: a lambda callback it registered
+    /// lives in it, and later updates never compile it again. A registration that reads the app's own state, or that
+    /// can't be written that way, restarts. Other new static fields keep the note that they start at their default.
+    /// </summary>
+    private async Task<(string? Restart, List<Initializer> Initializers)> InitializersAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
+    {
+        // A hidden method from a save that wasn't applied (an error, a restart) is made again from the files as they are now.
+        foreach (var id in Project.Documents.Where(d => IsInitializer(d.FilePath) && _committed.GetDocument(d.Id) is null).Select(d => d.Id).ToList())
+        {
+            _solution = _solution.RemoveDocument(id);
+        }
+        var oldProject = _committed.GetProject(_projectId)!;
+        var changes = Project.GetChanges(oldProject);
+        if (!changes.GetChangedDocuments().Any() && !changes.GetAddedDocuments().Any())
+        {
+            return (null, []);
+        }
+        var before = (await oldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        var after = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        var dependencyProperty = after.GetTypeByMetadataName("Microsoft.UI.Xaml.DependencyProperty");
+        var saved = new List<SyntaxTree>();
+        foreach (var id in changes.GetChangedDocuments().Concat(changes.GetAddedDocuments()))
+        {
+            saved.Add((await Project.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!);
+        }
+        var added = new List<(string Path, IFieldSymbol Field, string Why)>();
+        foreach (var tree in saved.Concat(ChangedGeneratedTrees(oldProject, before, after)))
+        {
+            var model = after.GetSemanticModel(tree);
+            var generated = !saved.Contains(tree);
+            foreach (var declarator in tree.GetRoot(cancellationToken).DescendantNodes().OfType<VariableDeclaratorSyntax>().Where(v => v.Initializer is not null))
+            {
+                if (model.GetDeclaredSymbol(declarator, cancellationToken) is not IFieldSymbol { IsStatic: true, IsConst: false } field ||
+                    before.GetTypeByMetadataName(MetadataName(field.ContainingType)) is not { } existing || !existing.GetMembers(field.Name).IsEmpty ||
+                    (!generated && !SymbolEqualityComparer.Default.Equals(field.Type, dependencyProperty)) ||
+                    // Code that doesn't compile is the update's error to report.
+                    model.GetDiagnostics(declarator.Span, cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error))
+                {
+                    continue;
+                }
+                var value = declarator.Initializer!.Value;
+                var why = generated
+                    ? $"{string.Join(", ", files.Select(p => Path.GetRelativePath(_graph.ProjectDirectory, p)))}: the code {Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(tree.FilePath)))} " +
+                        $"writes for this change adds a static value ({field.ContainingType.Name}.{field.Name}) the running app can't set up{RestartsTheApp}"
+                    : $"{field.ContainingType.Name}.{field.Name} is a new DependencyProperty{RestartsTheApp}";
+                var plain = generated || (model.GetSymbolInfo(value, cancellationToken).Symbol is IMethodSymbol { Name: "Register" or "RegisterAttached" } register &&
+                    SymbolEqualityComparer.Default.Equals(register.ContainingType, dependencyProperty));
+                if (!plain || ReadsAppState(value, model, after.Assembly, cancellationToken))
+                {
+                    return (why, []);
+                }
+                var name = $"WinAppHotReloadInit{++_initializerCount}";
+                var path = Path.Combine(_graph.ProjectDirectory, "obj", name + ".cs");
+                _solution = _solution.AddDocument(DocumentId.CreateNewId(_projectId), name + ".cs",
+                    SourceText.From(InitializerDocument(declarator, field, name), Encoding.UTF8, SourceHashAlgorithm.Sha256), filePath: path);
+                added.Add((path, field, why));
+            }
+        }
+        if (added.Count == 0)
+        {
+            return (null, []);
+        }
+        var compilation = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        var initializers = new List<Initializer>();
+        foreach (var (path, field, why) in added)
+        {
+            var tree = compilation.SyntaxTrees.First(t => SamePath(t.FilePath, path));
+            var model = compilation.GetSemanticModel(tree);
+            if (model.GetDiagnostics(cancellationToken: cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error) ||
+                model.GetDeclaredSymbol(tree.GetRoot(cancellationToken).DescendantNodes().OfType<MethodDeclarationSyntax>().Single(), cancellationToken) is not { } method)
+            {
+                // A class that isn't partial, a generic one, or a callback the hidden code can't reach.
+                return (why, []);
+            }
+            initializers.Add(new Initializer(field.ToDisplayString(), $"{MetadataName(method.ContainingType)}.{method.Name}"));
+        }
+        return (null, initializers);
+    }
+
+    /// <summary>
+    /// The hidden code that sets up a new static field: its own initializer, with the usings and namespaces around
+    /// it, assigned to the field once. Inside the class when it (and any class around it) is partial and not generic,
+    /// so private callbacks resolve; in a class of its own otherwise.
+    /// </summary>
+    internal static string InitializerDocument(VariableDeclaratorSyntax declarator, IFieldSymbol field, string name)
+    {
+        var inside = declarator.Ancestors().OfType<TypeDeclarationSyntax>().All(t => t.Modifiers.Any(SyntaxKind.PartialKeyword) && t.TypeParameterList is null);
+        var open = new StringBuilder();
+        var close = new StringBuilder();
+        foreach (var node in declarator.Ancestors().Reverse())
+        {
+            switch (node)
+            {
+                case CompilationUnitSyntax unit:
+                    // Global usings apply to it already.
+                    open.Append("#pragma warning disable\n").AppendJoin('\n', unit.Usings.Where(u => u.GlobalKeyword.IsKind(SyntaxKind.None))).Append('\n');
+                    break;
+                case BaseNamespaceDeclarationSyntax space:
+                    open.Append($"namespace {space.Name}\n{{\n").AppendJoin('\n', space.Usings).Append('\n');
+                    close.Append("}\n");
+                    break;
+                case TypeDeclarationSyntax type when inside:
+                    open.Append($"partial {type.Keyword.ValueText} {type.Identifier.ValueText}\n{{\n");
+                    close.Append("}\n");
+                    break;
+            }
+        }
+        if (!inside)
+        {
+            open.Append($"static class {name}Type\n{{\n");
+            close.Append("}\n");
+        }
+        var target = $"{field.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.{field.Name}";
+        return $"{open}private static void {name}() => global::System.Runtime.CompilerServices.Unsafe.AsRef(in {target}) = {declarator.Initializer!.Value};\n{close}";
+    }
+
+    /// <summary>
+    /// Whether evaluating <paramref name="value"/> now reads or runs the app's own code (a field, a property, a method
+    /// or a constructor), whose state may not be what it was when the app started. Callbacks it only names, nameof and
+    /// lambdas don't run now.
+    /// </summary>
+    private static bool ReadsAppState(ExpressionSyntax value, SemanticModel model, IAssemblySymbol app, CancellationToken cancellationToken) =>
+        value.DescendantNodesAndSelf(n => n is not (AnonymousFunctionExpressionSyntax or InvocationExpressionSyntax { Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" } }))
+            .OfType<ExpressionSyntax>().Any(n => model.GetSymbolInfo(n, cancellationToken).Symbol is { } symbol && SymbolEqualityComparer.Default.Equals(symbol.ContainingAssembly, app) &&
+                (symbol is IFieldSymbol { IsConst: false } or IPropertySymbol || n is InvocationExpressionSyntax or BaseObjectCreationExpressionSyntax));
+
+    private static bool IsInitializer(string? path) => Path.GetFileName(path)?.StartsWith("WinAppHotReloadInit", StringComparison.Ordinal) == true;
+
+    /// <summary>The name .NET knows a type by (Outer+Inner), which <see cref="Compilation.GetTypeByMetadataName"/> takes.</summary>
+    private static string MetadataName(INamedTypeSymbol type) => type.ContainingType is { } outer ? $"{MetadataName(outer)}+{type.MetadataName}"
+        : type.ContainingNamespace.IsGlobalNamespace ? type.MetadataName : $"{type.ContainingNamespace.ToDisplayString()}.{type.MetadataName}";
+
+    /// <summary>Source generators' output that changed in this save (it isn't a document of the project).</summary>
+    private IEnumerable<SyntaxTree> ChangedGeneratedTrees(Project oldProject, Compilation before, Compilation after)
+    {
+        var generated = before.SyntaxTrees.Where(t => oldProject.Documents.All(d => !SamePath(d.FilePath, t.FilePath))).GroupBy(t => t.FilePath).ToDictionary(g => g.Key, g => g.First());
+        return after.SyntaxTrees.Where(t => Project.Documents.All(d => !SamePath(d.FilePath, t.FilePath)) &&
+            (!generated.TryGetValue(t.FilePath, out var old) || (!ReferenceEquals(old, t) && old.ToString() != t.ToString())));
     }
 
     /// <summary>
@@ -281,7 +441,8 @@ internal sealed class RoslynEngine : ICSharpEngine
                     continue;
                 }
                 var callers = await Microsoft.CodeAnalysis.FindSymbols.SymbolFinder.FindReferencesAsync(method, _committed, cancellationToken).ConfigureAwait(false);
-                var outside = callers.SelectMany(r => r.Locations).Where(l => !saved.Contains(l.Document.Id)).ToList();
+                // The hidden code that registered a DependencyProperty already ran; it isn't compiled again.
+                var outside = callers.SelectMany(r => r.Locations).Where(l => !saved.Contains(l.Document.Id) && !IsInitializer(l.Document.FilePath)).ToList();
                 if (outside.Count == 0)
                 {
                     continue;
@@ -305,13 +466,12 @@ internal sealed class RoslynEngine : ICSharpEngine
     /// What an applied update leaves different from a restart (decision D4): code that already ran doesn't run again.
     /// A new static field keeps its default until a restart; objects that exist keep what their constructor did.
     /// </summary>
-    private async Task<List<string>> NotesAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
+    private async Task<List<string>> NotesAsync(HashSet<string> initialized, CancellationToken cancellationToken)
     {
         var notes = new List<string>();
         var oldProject = _committed.GetProject(_projectId)!;
         var before = (await oldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
         var after = (await Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        var dependencyProperty = after.GetTypeByMetadataName("Microsoft.UI.Xaml.DependencyProperty");
         foreach (var id in Project.GetChanges(oldProject).GetChangedDocuments())
         {
             var oldTree = (await oldProject.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
@@ -328,13 +488,10 @@ internal sealed class RoslynEngine : ICSharpEngine
                 {
                     // A new field or auto-property, or an existing one whose initializer changed: objects that exist don't run it.
                     var old = existing.GetMembers(member.Name).FirstOrDefault(m => m.Kind == member.Kind);
-                    if (Initializer(member) is { } initializer && (old is null || Initializer(old) != initializer))
+                    if (Initializer(member) is { } initializer && (old is null || Initializer(old) != initializer) && !initialized.Contains(member.ToDisplayString()))
                     {
                         var value = old is null ? "starts at its default" : "keeps its old value";
-                        // A new DependencyProperty on a type that exists is registered only when the class first loads.
-                        notes.Add(member is IFieldSymbol { IsStatic: true } field && old is null && SymbolEqualityComparer.Default.Equals(field.Type, dependencyProperty)
-                            ? $"{symbol.Name}.{member.Name}{NewDependencyProperty}"
-                            : member.IsStatic
+                        notes.Add(member.IsStatic
                             ? $"{symbol.Name}.{member.Name} {value} until the app restarts (its initializer runs when the class first loads)"
                             : $"{symbol.Name}.{member.Name} {value} in objects created before this save");
                     }
@@ -357,16 +514,10 @@ internal sealed class RoslynEngine : ICSharpEngine
                 }
             }
         }
-        // Code a source generator writes isn't a changed document. A new static field it initializes on a loaded class
-        // (CommunityToolkit.Mvvm's cached PropertyChangedEventArgs) stays null, and the code that uses it throws.
-        var generated = before.SyntaxTrees.Where(t => oldProject.Documents.All(d => !SamePath(d.FilePath, t.FilePath))).GroupBy(t => t.FilePath).ToDictionary(g => g.Key, g => g.First());
-        foreach (var tree in after.SyntaxTrees.Where(t => Project.Documents.All(d => !SamePath(d.FilePath, t.FilePath)) && (!generated.TryGetValue(t.FilePath, out var old) || (!ReferenceEquals(old, t) && old.ToString() != t.ToString()))))
+        // Code a source generator writes isn't a changed document.
+        var generated = before.SyntaxTrees.GroupBy(t => t.FilePath).ToDictionary(g => g.Key, g => g.First());
+        foreach (var tree in ChangedGeneratedTrees(oldProject, before, after))
         {
-            notes.AddRange(tree.GetRoot(cancellationToken).DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax>()
-                .Where(v => v.Initializer is not null).Select(v => after.GetSemanticModel(tree).GetDeclaredSymbol(v, cancellationToken)).OfType<IFieldSymbol>()
-                .Where(f => f.IsStatic && !f.IsConst && before.GetTypeByMetadataName(f.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat).Replace("global::", "")) is { } type && type.GetMembers(f.Name).IsEmpty)
-                .Select(f => $"{string.Join(", ", files.Select(p => Path.GetRelativePath(_graph.ProjectDirectory, p)))}: the code {Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(tree.FilePath)))} " +
-                    $"writes for this change adds a static value ({f.ContainingType.Name}.{f.Name}) the running app can't set up{RestartsTheApp}"));
             // A member it creates on first use ("fooCommand ??= new RelayCommand(Foo, CanFoo)") made differently now: objects
             // that already created it keep the old one (a new CanExecute doesn't reach an existing command).
             var oldLazy = generated.TryGetValue(tree.FilePath, out var oldGenerated) ? Lazy(oldGenerated) : [];

@@ -17,6 +17,11 @@ internal sealed class HotReloadRequest
     public string Op { get; set; } = "";
     public string? Token { get; set; }
     public List<DeltaPayload> Deltas { get; set; } = [];
+    /// <summary>
+    /// apply: static methods the update added that set up new static fields (Namespace.Type+Nested.Method), called once
+    /// on the UI thread after the update, as the class's static initializer would have.
+    /// </summary>
+    public List<string> Initializers { get; set; } = [];
     public List<MarkupPayload> Markup { get; set; } = [];
 }
 

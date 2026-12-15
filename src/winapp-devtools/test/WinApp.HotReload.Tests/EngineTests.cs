@@ -116,6 +116,38 @@ public sealed class EngineTests
     }
 
     [TestMethod]
+    [DataRow("partial", "OnChanged", true, DisplayName = "In a partial class: inside it, so a private callback resolves")]
+    [DataRow("", "global::App.Views.Outer.Card.OnChanged", true, DisplayName = "In a class that isn't partial, qualified as generated code is: a class of its own")]
+    [DataRow("", "OnChanged", false, DisplayName = "In a class that isn't partial, a callback by its short name: it doesn't compile (a restart)")]
+    public void ANewStaticFieldIsSetUpByAHiddenMethod(string partial, string callback, bool compiles)
+    {
+        // Callbacks comes from a using inside the namespace, which the hidden code needs too.
+        var source = $$"""
+            namespace App.Views
+            {
+                using Callbacks = System.Action;
+                public {{partial}} class Outer
+                {
+                    public {{partial}} class Card
+                    {
+                        public static readonly Callbacks Changed = {{callback}};
+                        {{(partial.Length > 0 ? "private" : "internal")}} static void OnChanged() { }
+                    }
+                }
+            }
+            """;
+        var tree = CSharpSyntaxTree.ParseText(source);
+        var compilation = CSharpCompilation.Create("App", [tree], [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var declarator = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax>().Single();
+        var field = (IFieldSymbol)compilation.GetSemanticModel(tree).GetDeclaredSymbol(declarator)!;
+
+        var hidden = CSharpSyntaxTree.ParseText(RoslynEngine.InitializerDocument(declarator, field, "WinAppHotReloadInit1"));
+        var errors = compilation.AddSyntaxTrees(hidden).GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
+        Assert.AreEqual(compiles, errors.Count == 0, string.Join("\n", errors));
+    }
+    [TestMethod]
     public void AnSdkWithoutTheHotReloadServiceSaysSo()
     {
         var sdk = Directory.CreateTempSubdirectory("winapp-sdk9-");

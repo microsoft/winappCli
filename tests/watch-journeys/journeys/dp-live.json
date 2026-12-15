@@ -1,0 +1,271 @@
+{
+  "id": "dp-live",
+  "title": "A new DependencyProperty applies live: set by a value, x:Bind, Binding and a style setter (row 20)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "steps": [
+    {
+      "id": "dl-add",
+      "row": 20,
+      "title": "Add a DependencyProperty with a private callback that shows its value: it applies, no restart",
+      "file": "App/ContactCard.xaml.cs",
+      "op": "replace",
+      "find": "    public ContactCard()",
+      "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty LevelProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Level), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0, OnChanged));\n\n    public int Level { get => (int)GetValue(LevelProperty); set => SetValue(LevelProperty, value); }\n\n    private static void OnChanged(Microsoft.UI.Xaml.DependencyObject d, Microsoft.UI.Xaml.DependencyPropertyChangedEventArgs e) => ((ContactCard)d).Show();\n\n    private void Show() => CardText.Text = $\"level {Level}\";\n\n    public ContactCard()",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-v1"
+        }
+      ],
+      "note": "Before: a restart, because .NET never runs a new static field's initializer in a loaded class, so LevelProperty stayed null"
+    },
+    {
+      "id": "dl-literal",
+      "row": 20,
+      "title": "Set it with a value in the page: the card shows it",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "<local:ContactCard x:Name=\"Card\" />",
+      "text": "<local:ContactCard x:Name=\"Card\" Level=\"2\" />",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "level 2"
+        }
+      ]
+    },
+    {
+      "id": "dl-xbind",
+      "row": 20,
+      "title": "One save: add a second DependencyProperty and x:Bind it: the card shows the bound value",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "    private void Show() => CardText.Text = $\"level {Level}\";",
+          "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty CaptionProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Caption), typeof(string), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(\"\", OnChanged));\n\n    public string Caption { get => (string)GetValue(CaptionProperty); set => SetValue(CaptionProperty, value); }\n\n    private void Show() => CardText.Text = $\"level {Level} caption {Caption}\";"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Level=\"2\" />",
+          "text": "Level=\"2\" Caption=\"{x:Bind Vm.Title, Mode=OneWay}\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "level 2 caption Team"
+        }
+      ]
+    },
+    {
+      "id": "dl-binding",
+      "row": 20,
+      "title": "One save: add a third DependencyProperty and {Binding} it to another element: the card shows the bound value",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "    private void Show() => CardText.Text = $\"level {Level} caption {Caption}\";",
+          "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty BadgeProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Badge), typeof(string), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(\"\", OnChanged));\n\n    public string Badge { get => (string)GetValue(BadgeProperty); set => SetValue(BadgeProperty, value); }\n\n    private void Show() => CardText.Text = $\"level {Level} caption {Caption} badge {Badge}\";"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Caption=\"{x:Bind Vm.Title, Mode=OneWay}\" />",
+          "text": "Caption=\"{x:Bind Vm.Title, Mode=OneWay}\" Badge=\"{Binding Text, ElementName=StatusText}\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "level 2 caption Team badge ready"
+        }
+      ]
+    },
+    {
+      "id": "dl-style",
+      "row": 20,
+      "title": "One save: add a fourth DependencyProperty and set it from a style: the card shows the style's value",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "    private void Show() => CardText.Text = $\"level {Level} caption {Caption} badge {Badge}\";",
+          "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty ToneProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Tone), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0, OnChanged));\n\n    public int Tone { get => (int)GetValue(ToneProperty); set => SetValue(ToneProperty, value); }\n\n    private void Show() => CardText.Text = $\"level {Level} caption {Caption} badge {Badge} tone {Tone}\";"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "    xmlns:local=\"using:TodoBench\">",
+          "text": "    xmlns:local=\"using:TodoBench\">\n    <Page.Resources>\n        <Style x:Key=\"ToneStyle\" TargetType=\"local:ContactCard\">\n            <Setter Property=\"Tone\" Value=\"7\" />\n        </Style>\n    </Page.Resources>"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "<local:ContactCard x:Name=\"Card\" Level=\"2\"",
+          "text": "<local:ContactCard x:Name=\"Card\" Style=\"{StaticResource ToneStyle}\" Level=\"2\""
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "level 2 caption Team badge ready tone 7"
+        }
+      ]
+    },
+    {
+      "id": "dl-lambda",
+      "row": 20,
+      "title": "One save: add a DependencyProperty whose callback is a lambda, and set it: the card shows it",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "    private void Show() => CardText.Text = $\"level {Level} caption {Caption} badge {Badge} tone {Tone}\";",
+          "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty MoodProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Mood), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0, (d, e) => ((ContactCard)d).Show()));\n\n    public int Mood { get => (int)GetValue(MoodProperty); set => SetValue(MoodProperty, value); }\n\n    private void Show() => CardText.Text = $\"level {Level} caption {Caption} badge {Badge} tone {Tone} mood {Mood}\";"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "<local:ContactCard x:Name=\"Card\" Style=\"{StaticResource ToneStyle}\" Level=\"2\"",
+          "text": "<local:ContactCard x:Name=\"Card\" Style=\"{StaticResource ToneStyle}\" Mood=\"5\" Level=\"2\""
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "level 2 caption Team badge ready tone 7 mood 5"
+        }
+      ]
+    },
+    {
+      "id": "dl-lambda-later",
+      "row": 20,
+      "title": "Then change what the callbacks show: the lambda the app registered still runs",
+      "file": "App/ContactCard.xaml.cs",
+      "op": "replace",
+      "find": "    private void Show() => CardText.Text = $\"level {Level} caption {Caption} badge {Badge} tone {Tone} mood {Mood}\";",
+      "text": "    private void Show() => CardText.Text = $\"lvl {Level} caption {Caption} badge {Badge} tone {Tone} mood {Mood}\";",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "lvl 2 caption Team badge ready tone 7 mood 5"
+        }
+      ],
+      "note": "The lambda lives in the hidden method that ran the registration, so that method stays in the app as it was"
+    },
+    {
+      "id": "dl-rename-callback",
+      "row": 20,
+      "title": "Then rename the callback everywhere: WinUI still holds the old one, which .NET deleted, so the next set fails (should restart)",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "nameof(Level), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0, OnChanged)",
+          "text": "nameof(Level), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0, OnAnyChanged)"
+        },
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "nameof(Caption), typeof(string), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(\"\", OnChanged)",
+          "text": "nameof(Caption), typeof(string), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(\"\", OnAnyChanged)"
+        },
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "nameof(Badge), typeof(string), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(\"\", OnChanged)",
+          "text": "nameof(Badge), typeof(string), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(\"\", OnAnyChanged)"
+        },
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "nameof(Tone), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0, OnChanged)",
+          "text": "nameof(Tone), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0, OnAnyChanged)"
+        },
+        {
+          "file": "App/ContactCard.xaml.cs",
+          "op": "replace",
+          "find": "private static void OnChanged(",
+          "text": "private static void OnAnyChanged("
+        }
+      ],
+      "expect": {
+        "v1": "restart",
+        "today": "error",
+        "stock": "applied"
+      },
+      "checks": [],
+      "note": "Not new: a DependencyProperty registered at startup fails the same way. The registered metadata keeps the old callback delegate; .NET replaced the renamed-away method with one that throws, and WinUI reports it as \"Failed to assign to property\". The hidden code is never compiled again, so it gives no false error. Stock WinUI: applied, because the card is never built again with Level set, so the old callback isn't called."
+    },
+    {
+      "id": "dl-reads-app-state",
+      "row": 20,
+      "title": "A registration whose default reads the app's own static field: a restart, since that field may have changed since the app started",
+      "file": "App/ContactCard.xaml.cs",
+      "op": "replace",
+      "find": "    public ContactCard()",
+      "text": "    public static int DefaultSize = 3;\n\n    public static readonly Microsoft.UI.Xaml.DependencyProperty SizeProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Size), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(DefaultSize));\n\n    public int Size { get => (int)GetValue(SizeProperty); set => SetValue(SizeProperty, value); }\n\n    public ContactCard()",
+      "expect": {
+        "v1": "restart",
+        "reason": "ContactCard\\.SizeProperty is a new DependencyProperty; it takes effect when the app restarts",
+        "today": "restart",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "lvl 2 caption Team badge ready tone 7 mood 5"
+        }
+      ],
+      "note": "Last on purpose: it restarts the app"
+    }
+  ]
+}
