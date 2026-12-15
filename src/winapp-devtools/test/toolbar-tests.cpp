@@ -925,8 +925,10 @@ static void TestToolbarContract()
                  "while switched, the caption buttons follow a page theme the app sets itself, until the app sets a caption "
                  "theme of its own, and stop following on the switch back");
     Check(overlay.find("if (const auto element = panel.try_as<DevToolsX::FrameworkElement>()) FollowCaptionTheme(element);") !=
-              std::string::npos,
-                 "after the app navigates to another page in the same window, the caption buttons follow the new page");
+              std::string::npos &&
+          captionFollowBody.find("if (!g_themeCaption || WindowIdOf(element) != g_themeCaptionWindow) return;") != std::string::npos,
+                 "after the app navigates to another page in the same window, the caption buttons follow the new page, "
+                 "but never a page in another window");
 }
 
 int RunToolbarTests()

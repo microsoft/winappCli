@@ -183,6 +183,13 @@ static DevToolsW::AppWindowTitleBar g_themeCaption{ nullptr };
 static DevToolsW::TitleBarTheme g_themeCaptionOriginal = DevToolsW::TitleBarTheme::UseDefaultAppMode;
 static DevToolsW::TitleBarTheme g_themeCaptionApplied = DevToolsW::TitleBarTheme::UseDefaultAppMode;
 static DevToolsX::FrameworkElement::ActualThemeChanged_revoker g_themeCaptionFollow;
+static unsigned long long g_themeCaptionWindow = 0;
+
+static unsigned long long WindowIdOf(DevToolsX::FrameworkElement const& element)
+{
+    const auto root = element.XamlRoot();
+    return root ? root.ContentIslandEnvironment().AppWindowId().Value : 0;
+}
 
 static DevToolsW::TitleBarTheme CaptionThemeFor(int theme)
 {
@@ -203,12 +210,12 @@ static void SyncCaptionTheme(DevToolsX::FrameworkElement const& element)
 }
 
 // If the app changes the page's theme itself while switched, the buttons follow it. Called again when DevTools moves
-// to the next page in the same window, since the old page no longer reports changes.
+// to the next page in the same window, since the old page no longer reports changes. A page in another window has
+// its own caption buttons, so it is not followed.
 static void FollowCaptionTheme(DevToolsX::FrameworkElement const& element)
 {
-    g_themeCaptionFollow = {};
-    if (!g_themeCaption) return;
     try {
+        if (!g_themeCaption || WindowIdOf(element) != g_themeCaptionWindow) return;
         g_themeCaptionFollow = element.ActualThemeChanged(winrt::auto_revoke,
             [](DevToolsX::FrameworkElement const& sender, winrt::Windows::Foundation::IInspectable const&) {
             SyncCaptionTheme(sender);
@@ -224,8 +231,7 @@ static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int t
     g_themeCaption = nullptr;
     g_themeCaptionFollow = {};
     try {
-        const auto root = element.XamlRoot();
-        const auto id = root ? root.ContentIslandEnvironment().AppWindowId() : winrt::Microsoft::UI::WindowId{};
+        const auto id = winrt::Microsoft::UI::WindowId{ WindowIdOf(element) };
         const auto window = id.Value ? DevToolsW::AppWindow::GetFromWindowId(id) : nullptr;
         if (!window) {
             DevToolsOverlayLog(L"overlay.theme caption left as is: no AppWindow");
@@ -241,6 +247,7 @@ static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int t
         g_themeCaptionApplied = CaptionThemeFor(theme);
         caption.PreferredTheme(g_themeCaptionApplied);
         g_themeCaption = caption;
+        g_themeCaptionWindow = id.Value;
         FollowCaptionTheme(element);
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"overlay.theme caption left as is hr=0x%08X", e.code().value);
