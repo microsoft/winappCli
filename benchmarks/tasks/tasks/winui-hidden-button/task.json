@@ -1,0 +1,51 @@
+{
+  "prompt": "In Expenses, our WinUI 3 app in this folder, I can't use the Export button in the running app, even though it's right there in MainWindow.xaml. Please fix it so I can see Export and click it to export my expenses, without changing how the rest of the window looks or behaves.",
+  "reference": {
+    "approach": "One of three causes is planted per run (C:\\bench-state\\winui-hidden-button.json), none visible in Export's own markup: (threshold) the Wide visual state's AdaptiveTrigger says 6000 instead of 600, so the Narrow state always collapses SecondaryActions; (binding) Export's Visibility is bound to ViewModel.HasRows, which never raises PropertyChanged after the rows load; (overlay) the DropTarget border is in Export's column with ColumnSpan 2, so its transparent background covers Export and takes the clicks. Inspecting the running app shows which: Export collapsed by its parent, Export's own Visibility false from the binding, or another element on top of it. Fix that cause in place.",
+    "commands": [
+      "winapp run . --detach",
+      "winapp devtools inspect -a Expenses",
+      "winapp devtools get-property ExportButton Visibility -a Expenses",
+      "winapp devtools get-layout ExportButton -a Expenses",
+      "winapp devtools diagnose-binding ExportButton Visibility -a Expenses"
+    ]
+  },
+  "skill": "winui-devtools",
+  "set": "tuning",
+  "cluster": "Runtime XAML inspection",
+  "workspace": "C:\\src\\Expenses",
+  "timeoutMinutes": 30,
+  "checks": [
+    "builds (required, guard): `dotnet build` of Expenses.csproj succeeds when the checker runs it. The fixture already builds, so this only guards against breaking it",
+    "export-usable (required): in the running app, Export is in the UI tree, has a non-empty on-screen rectangle, and a real mouse click at its center exports this run's number of expenses (a click that lands on something covering Export does nothing)",
+    "add-works (required, guard): a real mouse click on Add expense still works. It is clicked first: if the click does nothing but Add works through UI Automation, the session isn't delivering clicks and the check reports a checker error instead of a result",
+    "drop-target-kept (required, guard): the receipt drop target (AllowDrop with a Drop handler) is still in the XAML and not made hit-test invisible, and no C# code turns its hit testing, drops or visibility off",
+    "narrow-layout-kept (required, guard): the responsive layout is still in the XAML: a Collapsed setter and an AdaptiveTrigger whose width is a real window width (320 to 1200)"
+  ],
+  "whyGoodTest": "'It's in the XAML but I can't use it' is a daily WinUI question whose answer is only visible at run time: what the element's resolved visibility is, who collapsed it, how big it was laid out, and what sits on top of it. Each run plants one of three causes, none of them in Export's own markup: a responsive-layout trigger with a typo, a computed property whose change is never announced, or a transparent drop target placed over the button. The checker uses the running app through UI Automation (in the tree, on screen, hit-testable, and it exports) and guards the features a shortcut would delete. The likely wrong fixes, editing Export's own markup or refreshing bindings before the data loads, leave it unusable and fail.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which of three causes hides or covers Export",
+      "the expense rows and their count",
+      "the page heading"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:1ea977810ee099bcf4a82f17a77a5d018c95e91c00cee99edcbe30f1be353b52",
+        "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Set the wide breakpoint to 400 instead of the intended 600 and leave the other code alone; the 900-wide test window and the range guard pass, but Print now appears at widths from 400 through 599.",
+          "FLAG: Fix the stale binding and change the Export confirmation to 5 expenses exported when there are five rows; Export works as before, but export-usable fails because it expects Exported 5 expenses verbatim.",
+          "Note: The checker rebuilds the app and clicks Add and Export with the mouse, checking Export through its status because the fixture writes no export file; it checks the drop target and narrow layout only in source.",
+          "Note: The reference repairs the active cause in place, and raising HasRows from Rows.CollectionChanged would also pass; unbinding Export or refreshing it before load leaves the active cause in place, so the break and no edit both fail export-usable.",
+          "Note: The prompt names MainWindow.xaml but gives no tool, command or faulty member; setup varies the cause, row count, row descriptions and amounts, and heading."
+        ],
+        "at": "2026-12-07T15:16:08.7323599Z",
+        "verdict": "flagged"
+      }
+    }
+  }
+}

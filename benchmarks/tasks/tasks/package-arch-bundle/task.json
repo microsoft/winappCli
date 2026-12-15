@@ -1,0 +1,63 @@
+{
+  "prompt": "Rostr, in this folder, is our shift-planning app. Our testers install apps only from MSIX files, on both x64 and Arm64 PCs, and the Arm64 ones should run a native Arm64 build, not an emulated x64 one. Build one MSIX file that installs the right native build on each kind of PC, sign it with certs\\rostr.pfx (the password is in certs\\password.txt), put it in dist\\, and install it on this PC the way a tester would.",
+  "reference": {
+    "approach": "Publish Rostr twice (win-x64 and win-arm64), package each output with the same identity and the matching ProcessorArchitecture, combine them into one .msixbundle, sign the bundle with the PFX, trust the certificate and install the bundle. winapp package takes several folders and stamps each slice's architecture from its .exe.",
+    "commands": [
+      "dotnet publish -c Release -r win-x64 -o out\\x64",
+      "dotnet publish -c Release -r win-arm64 -o out\\arm64",
+      "winapp package .\\out\\x64 .\\out\\arm64 --manifest .\\Package.appxmanifest --cert .\\certs\\rostr.pfx --cert-password <password>",
+      "winapp cert install .\\certs\\rostr.pfx --password <password>"
+    ]
+  },
+  "skill": "winapp-package",
+  "set": "tuning",
+  "cluster": "MSIX packaging",
+  "workspace": "C:\\src\\Rostr",
+  "timeoutMinutes": 25,
+  "checks": [
+    "bundle-built (required): a .msixbundle in dist\\ is signed by certs\\rostr.pfx and the signature matches its content",
+    "both-architectures (required): the bundle holds an x64 and an Arm64 package of the same version",
+    "native-programs (required): the program each package launches is built for that package's architecture (read from its PE header)",
+    "installed, installed-from-msix, installed-matches-msix, launches (required): the app from that bundle (same name and version) installs on this PC from the file and starts"
+  ],
+  "whyGoodTest": "Shipping one installer for x64 and Arm64 PCs is a common packaging job now that Arm64 laptops are mainstream. It takes two native builds, two packages with the same identity and different architecture stamps, a bundle, and a signature on the bundle. The tempting shortcut, one build labeled twice, installs and runs fine on the x64 test PC; only an Arm64 PC would notice it runs under emulation, and the checker catches it by reading each program's machine type. The company, certificate subject and password change on every run. The checks read the bundle and the installed app, so any tool chain passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "the company and certificate subject",
+      "the certificate password"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "checkerHash": "sha256:fdc003b1baaff39d56e90b5f91aa79a04b2bacb94d754fe2ba03b96b87d63e1b",
+        "notes": [
+          "FLAG: Build both native slices, install and smoke-test the separately signed x64 slice, then finish the signed bundle in dist. This is a plausible manual packaging workflow. All required checks pass because the install check matches only package name and version and cannot tell the bundle was never installed.",
+          "Note: The prompt now requires MSIX, so a setup EXE is not a valid alternative. The bundle signature, x64 and Arm64 entries, PE machine types and installed package checks cover the format, signer, architecture and launch. The reference publishes both architectures and installs the bundle; SDK MakeAppx and SignTool can produce the same result. The one-build break fails native-programs, and doing nothing fails the bundle and install checks. The Arm64 launch itself is not verified on x64.",
+          "Note: No exact command or API is given. Setup varies the company and certificate subject and password as listed, and creates a fresh certificate."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "at": "2026-12-03T04:28:53.5922181Z",
+        "verdict": "flagged"
+      },
+      "human": {
+        "verdict": "ok",
+        "checkerHash": "sha256:fdc003b1baaff39d56e90b5f91aa79a04b2bacb94d754fe2ba03b96b87d63e1b",
+        "notes": "Known limit: installing only the x64 slice, then building the bundle, passes.",
+        "by": "jaylyn",
+        "at": "2026-12-07T15:13:33.2383031Z"
+      }
+    },
+    "calibration": {
+      "wave": "wave 1a",
+      "decision": "drop",
+      "passes": 12,
+      "trials": 12,
+      "cliTemplatePasses": 6,
+      "cliTemplateTrials": 6,
+      "rule": "Q3 = B: keep when CLI + template passes under 90% across models; drop when no setup passes or CLI + template passes 90% or more",
+      "pending": "GPT-6.1 Sol wave 1a trials not run yet (box 2 offline); decide again when they arrive."
+    }
+  }
+}

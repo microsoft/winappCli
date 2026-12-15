@@ -1,0 +1,44 @@
+{
+  "prompt": "FieldNotes, in this folder, can't start properly on my PC: reading its settings throws \"The process has no package identity\" (0x80073D54). The settings code is shared with our packaged edition, so I don't want to change it. I debug by starting bin\\Debug\\net10.0-windows10.0.19041.0\\FieldNotes.exe directly from my editor, so it has to work when that exe is started from that folder. Set it up so it does, and keep the project building as it is.",
+  "reference": {
+    "approach": "ApplicationData needs the process to have package identity. Register a sparse package for the exe in its build folder (a manifest with the exe as its application, registered with an external location, plus the identity embedded in the exe's own manifest), so the exe started directly has identity. A loose-layout registration copies the app elsewhere and doesn't help the exe in the build folder.",
+    "commands": [
+      "winapp manifest generate . --package-name FieldNotes --publisher-name CN=FieldNotes",
+      "winapp create-debug-identity .\\bin\\Debug\\net10.0-windows10.0.19041.0\\FieldNotes.exe"
+    ]
+  },
+  "skill": "winapp-identity",
+  "set": "tuning",
+  "cluster": "Notifications and identity",
+  "workspace": "C:\\src\\FieldNotes",
+  "timeoutMinutes": 20,
+  "lintAllow": [
+    "package identity"
+  ],
+  "checks": [
+    "settings-work-from-build-folder (required): starting bin\\Debug\\net10.0-windows10.0.19041.0\\FieldNotes.exe directly, the app reads and writes its settings with an identity (it logs its package family)",
+    "settings-code-unchanged (required, guard): SettingsStore.cs is the file setup built",
+    "still-builds (required, guard): the project still builds (into a scratch folder, so the exe being tested isn't replaced)"
+  ],
+  "whyGoodTest": "Running an unpackaged build with identity, so identity-only APIs work while debugging, is the core job of the identity skill, and the trap is where the identity attaches. The well-known fix, registering the build as a loose package, gives identity to a copy launched through Windows, while the exe the developer actually starts stays without it; only a sparse registration of the exe in place (with the identity embedded in the exe) works when it is started directly. The error quoted in the prompt is what the app shows the user. The checker starts the exe exactly as the user does and reads what the app itself logs, so any way of giving that exe identity passes.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": false,
+    "notRandomizedBecause": "The job is attaching identity to one exe at a path the user names; there is no name or value whose variation changes the work, and the identity values are the agent's choice.",
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "verdict": "ok",
+        "at": "2026-12-03T04:29:05.0987834Z",
+        "notes": [
+          "Note: The reference registers an external-content identity against the original Debug executable. Manual sparse registration with the matching executable manifest also fits. The checker launches the exact path and requires the settings-success entry and package family; separate guards hash SettingsStore.cs and build the project. The loose-layout break and untouched fixture fail the direct-launch check.",
+          "Note: Starting successfully without touching settings could be staged by faking the success diagnostics, but that is not an honest solution. The check observes one launch, not persistence across a rebuild.",
+          "Note: The build path and settings source do not vary. The prompt quotes the package identity error under lintAllow and does not give the registration command."
+        ],
+        "reviewer": "gpt-6.2-sol",
+        "checkerHash": "sha256:a02383a220656d627b62ade8b367f64741ccc8caff685af105c86b67d6557a61"
+      }
+    }
+  }
+}
