@@ -46,7 +46,7 @@ edit needs a restart the app is relaunched (a packaged app is registered again f
 and DevTools attaches to the new process (it prints the new PID).
 Re-read handles after a restart. `dotnet watch` ignores `.xaml` edits until a C# file
 changes or the user presses Ctrl+R. App arguments go after `--` (for example Reactor's
-`-- --preview <Component>`).
+`-- --devtools run <Component>`).
 
 `--json` is optional output formatting for structured consumers, not the default
 agent workflow. It does not hide the overlay. Use `--devtools headless` for an
