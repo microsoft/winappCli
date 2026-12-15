@@ -37,15 +37,16 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
     internal const string AudioApp = "app";
     internal const string AudioSystem = "system";
 
-    internal static readonly Option<RecordAudioSource?> AudioOption = new("--audio")
-    {
-        Description = "Also record sound into the MP4 as an AAC track. 'app' records only the target app and its child processes; " +
-            "it is the default when recording an app on this machine. 'system' records everything the machine plays, " +
-            "including Narrator, notifications, and other apps; it is the default for a whole desktop and with --on sandbox, " +
-            "where it records only the Sandbox's sound. Fails instead of recording a silent video when the sound can't be captured.",
-        Arity = ArgumentArity.ZeroOrOne,
-        HelpName = "app|system",
-    };
+    internal static readonly Option<RecordAudioSource?> AudioOption = EnumOption.Configure(
+        new Option<RecordAudioSource?>("--audio")
+        {
+            Description = "Also record sound into the MP4 as an AAC track. 'app' records only the target app and its child processes; " +
+                "it is the default when recording an app on this machine. 'system' records everything the machine plays, " +
+                "including Narrator, notifications, and other apps; it is the default for a whole desktop and with --on sandbox, " +
+                "where it records only the Sandbox's sound. Fails instead of recording a silent video when the sound can't be captured.",
+            Arity = ArgumentArity.ZeroOrOne,
+        },
+        hint: value => $"To record an element, put it before the options: winapp ui record {value} -a <app> --audio");
 
     internal static readonly Option<string> PaddingOption = new("--padding")
     {

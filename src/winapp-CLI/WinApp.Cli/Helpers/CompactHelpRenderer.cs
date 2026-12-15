@@ -413,6 +413,7 @@ internal static partial class CompactHelpRenderer
         var value = option.GetDefaultValue() switch
         {
             null or bool or "" => null,
+            Enum e => e.ToString().ToLowerInvariant(),
             System.Collections.IEnumerable and not string => null,
             var v => v.ToString(),
         };

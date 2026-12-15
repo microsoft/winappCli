@@ -97,11 +97,11 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
         {
             Description = "Generate a new development certificate"
         };
-        IfExistsOption = new Option<IfExists>("--if-exists")
+        IfExistsOption = EnumOption.Configure(new Option<IfExists>("--if-exists")
         {
             Description = "Behavior when --generate-cert finds its certificate file already exists: 'overwrite' (replace it, default), 'skip' (sign with the existing certificate), or 'error' (fail)",
             DefaultValueFactory = (argumentResult) => IfExists.Overwrite,
-        };
+        });
         NoSignOption = new Option<bool>("--no-sign")
         {
             Description = "Deliver the package unsigned, overriding any project signing configuration (e.g. for Store submission or an external signing pipeline). Cannot be combined with --cert or --generate-cert."
