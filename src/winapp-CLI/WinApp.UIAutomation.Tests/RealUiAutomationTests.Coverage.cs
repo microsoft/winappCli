@@ -1515,7 +1515,7 @@ public partial class RealUiAutomationTests
         Assert.AreSame(invokeError, ex.InnerException);
         Assert.AreEqual(unchecked((int)0x80131509), ex.HResult);
         Assert.AreEqual("InvokePattern", ex.Pattern);
-        Assert.Contains("HRESULT 0x80131509", ex.Message);
+        Assert.Contains("HRESULT 0x80131509 (InvalidOperationException)", ex.Message);
         Assert.AreEqual(0, toggles, "The call reached the app, so no other pattern may run.");
 
         // An element that disappeared during the call stays a stale-element error.

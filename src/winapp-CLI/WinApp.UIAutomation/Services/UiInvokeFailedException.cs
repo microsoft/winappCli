@@ -37,7 +37,10 @@ internal sealed class UiInvokeFailedException : Exception
         var hint = inner.HResult == UiaElementNotEnabled
             ? "The element is disabled. Wait until it is enabled, then retry."
             : "The app's handler for this action probably threw an exception. Check the app's output or debug it.";
+        // NativeAOT trims .NET's own exception messages to resource keys such as
+        // "Arg_InvalidOperationException", so name the exception type instead.
+        var detail = inner is System.Runtime.InteropServices.COMException ? inner.Message : inner.GetType().Name;
         return $"Element {element.Selector ?? element.Id} ({element.Type}) supports {pattern}, but the app returned an error " +
-            $"when it was called: HRESULT 0x{inner.HResult:X8} ({inner.Message}). {hint}";
+            $"when it was called: HRESULT 0x{inner.HResult:X8} ({detail}). {hint}";
     }
 }
