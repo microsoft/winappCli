@@ -97,9 +97,10 @@ static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, Ed
     const auto& rows = snapshot ? *snapshot : g_propRows;
     const DevToolsCardRow* row = FindPropertyRowIn(rows, prop);
     const SessionAssign* assigned = SessionAssignFind(prop);
-    if (assigned && assigned->kind == DevToolsKind::Binding && (!row || row->source != kDevToolsReadLiveEditSource)) return false;
+    const bool rowBound = row && (!row->binding.empty() || row->source == L"Binding" || row->valueState == L"binding");
+    if (assigned && assigned->kind == DevToolsKind::Binding && (!row || row->source != kDevToolsReadLiveEditSource || rowBound)) return false;
     if (OriginalFromAppChange(g_selWire, prop, out)) return true;
-    if (row && row->source == kDevToolsReadLiveEditSource) {
+    if (row && row->source == kDevToolsReadLiveEditSource && !rowBound) {
         out = EditRecord{};
         out.wire = g_selWire; out.prop = prop; out.original = preVal;
         if (!row->liveResourceKind.empty()) {

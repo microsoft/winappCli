@@ -80,7 +80,11 @@ static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op
         DevToolsJson reply;
         const std::wstring state = DevToolsJsonParse(json, reply) && reply.IsObject() ? reply.GetString(L"state") : std::wstring();
         if (state == L"restored" || state == L"cleared")
-            RunOnUiThread([wire, prop]() -> HRESULT { DevToolsBindingRow_ForgetLiveWrite(wire, prop); return S_OK; });
+            RunOnUiThread([wire, prop]() -> HRESULT {
+                DevToolsBindingRow_ForgetLiveWrite(wire, prop);
+                DevToolsBindingRow_ForgetLiveBinding(wire, prop);
+                return S_OK;
+            });
     }
     return json;
 }
@@ -141,7 +145,10 @@ static std::wstring CmdBindingInstall(unsigned long long wire, const std::wstrin
         // A value whose text prints a password (a record lists every member) is removed in this same UI turn, so
         // no other read can see it. The caller puts the previous value back.
         DevToolsJson answer;
-        if (protocolChecks && DevToolsJsonParse(*json, answer) && answer.IsObject() && answer.GetString(L"bound") == L"True") {
+        const bool installed = DevToolsJsonParse(*json, answer) && answer.IsObject() &&
+                               answer.GetString(L"bound") == L"True";
+        bool refusedSecret = false;
+        if (protocolChecks && installed) {
             std::vector<DevToolsReadProp> rows;
             const std::set<std::wstring> only{ prop };
             ReadCuratedProps(ih, &rows, nullptr, nullptr, &only, nullptr);
@@ -151,8 +158,12 @@ static std::wstring CmdBindingInstall(unsigned long long wire, const std::wstrin
                 ClearOriginatedError();
                 *json = L"{\"state\":\"unavailable\",\"secret\":true,\"reason\":\"" + DevToolsJsonEscape(L"'" + path +
                         L"' shows a secret: its value prints a member or key whose name ends in Password") + L"\"}";
+                refusedSecret = true;
                 break;
             }
+        }
+        if (installed && !refusedSecret) {
+            DevToolsBindingRow_NoteLiveBinding(wire, prop, answer.GetString(L"after"));
         }
         return S_OK;
     });

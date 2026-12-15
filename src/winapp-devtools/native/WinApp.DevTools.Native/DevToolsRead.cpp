@@ -576,8 +576,11 @@ std::wstring DevToolsRead_OriginLabel(const std::wstring& authoredKind, const st
                                       const std::wstring& liveResourceKind, const std::wstring& liveResourceKey)
 {
     if (valueSource == kDevToolsReadLiveEditSource) {
-        if (liveResourceKind.empty()) return valueSource;
-        return valueSource + (liveResourceKind == L"themeResource" ? L" ThemeResource " : L" StaticResource ") + liveResourceKey;
+        if (!liveResourceKind.empty())
+            return valueSource + (liveResourceKind == L"themeResource" ? L" ThemeResource " : L" StaticResource ") + liveResourceKey;
+        if (!binding.empty())
+            return compact ? valueSource : valueSource + L" " + binding;
+        return valueSource;
     }
     auto resource = [&](const wchar_t* kind) { return authoredKey.empty() ? std::wstring(kind) : std::wstring(kind) + L" " + authoredKey; };
     auto or_ = [](const std::wstring& value, const wchar_t* fallback) { return value.empty() ? std::wstring(fallback) : value; };

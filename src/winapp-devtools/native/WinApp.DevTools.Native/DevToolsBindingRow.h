@@ -58,6 +58,16 @@ bool DevToolsBindingRow_LiveResource(unsigned long long wire, const std::wstring
 bool DevToolsBindingRow_LiveWriteHolds(unsigned long long wire, const std::wstring& prop, const std::wstring& observed,
                                        int elementTheme = -1, const std::function<bool()>& confirmThemeValue = {});
 
+// Bindings installed by DevTools (Binding.install or the DevTools window), keyed by the runtime binding expression
+// handle. Tracked separately from local/resource live writes so binding diagnosis does not mistake a live binding
+// for a local override. UI thread only.
+void DevToolsBindingRow_NoteLiveBinding(unsigned long long wire, const std::wstring& prop,
+                                        const std::wstring& bindingId);
+void DevToolsBindingRow_ForgetLiveBinding(unsigned long long wire, const std::wstring& prop);
+bool DevToolsBindingRow_HasLiveBinding(unsigned long long wire, const std::wstring& prop);
+bool DevToolsBindingRow_LiveBindingHolds(unsigned long long wire, const std::wstring& prop,
+                                         const std::wstring& observedBindingId);
+
 // Turns a working summary into "Overridden by a live edit" when a live edit put a different value on screen than
 // the binding resolves to. Returns whether it did.
 bool DevToolsBindingRow_ApplyLiveOverride(DevToolsBindingSummary& summary, bool writtenLive, const std::wstring& shown);
