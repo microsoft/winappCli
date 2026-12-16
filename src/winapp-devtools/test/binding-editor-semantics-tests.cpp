@@ -240,6 +240,9 @@ int main()
         g_treeFilterQuery = L"keep filter";
         const auto previousSelection = g_selWire;
         const auto previousRows = g_treeRows.size();
+        OnInspectorRailSelection(InspectorView::Performance);
+        check(g_inspectorView == InspectorView::Performance && !PerformancePage::page.timer,
+            "opening Performance does not start a recording");
         OnInspectorRailSelection(InspectorView::Settings);
         check(g_inspectorView == InspectorView::Settings, "the rail opens Settings");
         OnInspectorRailSelection(InspectorView::Settings);
@@ -249,7 +252,7 @@ int main()
         OnInspectorRailSelection(InspectorView::Tree);
         check(g_inspectorView == InspectorView::Tree, "the rail returns to the visual tree");
         check(g_treeFilterQuery == L"keep filter" && g_selWire == previousSelection && g_treeRows.size() == previousRows,
-            "Settings navigation preserves the tree filter, rows and selection");
+            "Performance and Settings preserve the tree filter, rows and selection");
         g_treeFilterQuery.clear();
     }
     {

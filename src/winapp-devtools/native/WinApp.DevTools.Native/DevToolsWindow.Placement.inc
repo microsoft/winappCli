@@ -81,6 +81,7 @@ static LRESULT CALLBACK Route1MinSizeProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
                                           UINT_PTR /*id*/, DWORD_PTR generation)
 {
     if (msg == WM_CLOSE && generation == g_route1Gen && g_route1WindowInsp) {
+        ResetPerformancePage();
         RememberInspectorPlacement(hwnd);
         ReleaseInspectorCaptionTheme();
         if (!g_flushingEditor) FlushFocusedEditor(false);

@@ -173,6 +173,7 @@ void DevToolsWindow_RefreshComments();
 // Switches an open inspector to its Comments pane. UI thread only.
 void DevToolsWindow_ShowComments();
 void DevToolsWindow_ShowSettings();
+void DevToolsWindow_TogglePerformanceRecording();
 // Brings an inspector that is on screen to the front without taking focus. False when it is closed or hidden.
 bool DevToolsWindow_RevealWithoutFocus();
 

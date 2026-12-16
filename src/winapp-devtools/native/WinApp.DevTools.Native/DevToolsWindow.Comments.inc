@@ -8,9 +8,10 @@ static size_t                         g_commentsResolvedHidden = 0;
 void DevToolsWindow_SetResolvedCommentCount(size_t resolved) { g_commentsResolvedHidden = resolved; }
 static DevToolsWindowAnchorWireFn     g_anchorWireFn;
 static DevToolsWindowCommentResolveFn g_commentResolveFn;
-enum class InspectorView { Tree, Comments, Settings };
+enum class InspectorView { Tree, Comments, Performance, Settings };
 static InspectorView g_inspectorView = InspectorView::Tree;
 static void RefreshLaunchSettings();
+static void EnsurePerformancePage();
 static IInspectable* g_commentsHostChildren = nullptr;
 static void*         g_commentsScrollUi = nullptr;
 static void*         g_treeControlsUi = nullptr;
@@ -19,7 +20,8 @@ static void*         g_treeControlsUi = nullptr;
 struct InspectorShellRefs
 {
     DevToolsXC::NavigationView nav{nullptr};
-    DevToolsXC::NavigationViewItem treeTab{nullptr}, commentsTab{nullptr}, settingsTab{nullptr};
+    DevToolsXC::NavigationViewItem treeTab{nullptr}, commentsTab{nullptr}, performanceTab{nullptr}, settingsTab{nullptr};
+    DevToolsXC::Grid performancePage{nullptr};
     DevToolsXC::InfoBadge commentsBadge{nullptr};
     DevToolsXC::TextBlock detailTitle{nullptr}, detailCrumb{nullptr};
     DevToolsX::UIElement commentsHeader{nullptr}, detailsHeader{nullptr};
@@ -627,13 +629,18 @@ static void SetInspectorView(InspectorView view)
     if (g_treeControlsUi)   DevToolsPutVisibility(g_treeControlsUi, on ? 1 : 0);
     try {
         const auto shown = [](bool v) { return v ? DevToolsX::Visibility::Visible : DevToolsX::Visibility::Collapsed; };
-        if (const auto& card = g_shell.inspectorCard) card.Visibility(shown(view != InspectorView::Settings));
+        if (const auto& card = g_shell.inspectorCard) card.Visibility(shown(view == InspectorView::Tree || on));
+        if (const auto& page = g_shell.performancePage) {
+            if (view == InspectorView::Performance) EnsurePerformancePage();
+            page.Visibility(shown(view == InspectorView::Performance));
+        }
         if (const auto& page = g_shell.settingsPage) page.Visibility(shown(view == InspectorView::Settings));
         if (const auto& header = g_shell.commentsHeader) header.Visibility(shown(on));
         if (const auto& button = g_shell.showInTree)     button.Visibility(shown(on && g_selWire != 0));
         // Keep the rail in step when code switches the view (picking an element returns to the tree).
         const auto& nav = g_shell.nav;
-        const auto& item = view == InspectorView::Settings ? g_shell.settingsTab : on ? g_shell.commentsTab : g_shell.treeTab;
+        const auto& item = view == InspectorView::Settings ? g_shell.settingsTab :
+            view == InspectorView::Performance ? g_shell.performanceTab : on ? g_shell.commentsTab : g_shell.treeTab;
         if (nav && item && nav.SelectedItem() != item) {
             g_navSyncing = true;
             nav.SelectedItem(item);

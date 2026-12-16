@@ -247,7 +247,9 @@ struct DevToolsInspectRequest
     bool activate = true;         // false: an inspector already on screen is brought forward without focus
     bool comments = false;        // show the Comments pane
     bool settings = false;        // show Settings in the native window, not an external inspector
+    bool record = false;          // open Performance and start or stop recording
 };
+void DevToolsOverlay_SetRecording(bool recording);
 const DevToolsInspectRequest& DevToolsOverlay_InspectRequest();
 
 

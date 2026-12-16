@@ -235,6 +235,15 @@
           </Grid>
         </Grid>
       </ToggleButton>
+      <ToggleButton x:Name="DevToolsToolbarRecord" AllowFocusOnInteraction="False"
+                    ToolTipService.ToolTip="Start or stop a performance recording"
+                    AutomationProperties.AutomationId="DevToolsToolbarRecord"
+                    AutomationProperties.Name="Record performance">
+        <Grid>
+          <FontIcon x:Name="DevToolsRecordIcon" Glyph="&#xE7C8;" IsTextScaleFactorEnabled="True"/>
+          <SymbolIcon x:Name="DevToolsStopIcon" Symbol="Stop" Visibility="Collapsed"/>
+        </Grid>
+      </ToggleButton>
       <!-- Separator uses the internal border brush, not the outer rim. -->
       <Border Width="1" Height="18" Background="$BORDER$" Margin="3,0" VerticalAlignment="Center" />
 

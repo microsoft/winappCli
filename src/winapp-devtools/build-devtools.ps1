@@ -193,7 +193,7 @@ if (-not $SkipNativeUnitTests -and $Arch -eq $hostArch) {
     $dispatcherTestExit = $LASTEXITCODE
     $windowTestExe = Join-Path $testDir 'bin\window-runtime-tests.exe'
     $windowObjects = ($sources | Where-Object { $_ -ne 'DevToolsWindow.cpp' } | ForEach-Object { $_ -replace '\.cpp$', '.obj' }) -join ' '
-    $windowTestCl = "cl $flags `"$testDir\window-runtime-tests.cpp`" $windowObjects /Fe:`"$windowTestExe`" /Fo:`"$testDir\bin\window-runtime-tests.obj`" /Fd:`"$testDir\bin\window-runtime-tests.pdb`" /link $libs"
+    $windowTestCl = "cl $flags /bigobj `"$testDir\window-runtime-tests.cpp`" $windowObjects /Fe:`"$windowTestExe`" /Fo:`"$testDir\bin\window-runtime-tests.obj`" /Fd:`"$testDir\bin\window-runtime-tests.pdb`" /link $libs"
     & $env:ComSpec /c "call `"$VcVars`" >nul && cd /d `"$nativeDir`" && $windowTestCl"
     Assert-BuildSucceeded 'Native window test build'
     & $windowTestExe

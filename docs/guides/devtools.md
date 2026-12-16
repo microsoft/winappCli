@@ -106,6 +106,8 @@ that check fails, the running app stays open and no replacement starts. Without
   C# created.
 - Saved comments show as markers on their elements; the arrow beside **Comments**
   lists them and hides or shows the markers.
+- **Record performance** opens [Performance](#find-slow-frames) and starts recording.
+  Select it again to stop.
 - **Ctrl+Shift+F12** brings back a hidden toolbar; **⋯** hides it, keeps it open, or
   opens [Settings](#turn-devtools-on-or-off).
 - In a [Reactor app](devtools-reactor.md), a red count shows render errors and keyed-list
@@ -127,6 +129,22 @@ In a property's resource-key editor, type part of a key, then click a suggestion
 or choose it with **Down arrow** and **Enter**. Choosing fills the field without
 changing the app. Press **Enter** again or select **Apply** to assign the resource.
 
+### Find slow frames
+
+Select **Performance > Record** in the DevTools window, use your app, then select
+**Stop**. Recording stops automatically after 30 seconds. The window keeps the
+last five recordings in memory.
+
+Select a frame to see how long WinUI took to render it and the nearest process
+CPU, GPU and memory readings. **Slow frames** shows renders over 16.7 ms, the
+budget at 60 Hz. These measurements include DevTools, not just your app.
+**Copy for Copilot** copies the selected measurements to the clipboard.
+
+**Snapshots** compares visual tree counts at the start and end. Select a type
+and choose **Show example in visual tree** to inspect a live element. A change
+in count doesn't identify the cause of a slow frame. For layout and rendering
+breakdowns or startup, [record a trace](winui-performance.md).
+
 ### Drive the toolbar with `winapp ui`
 
 `winapp ui inspect` and `winapp ui search` describe your app, so they leave the toolbar
@@ -147,6 +165,7 @@ winapp ui invoke DevToolsToolbarOpenWindow -a <app>   # open the DevTools window
 | **Layout adorners** | `DevToolsToolbarLayout` |
 | **Switch app theme** | `DevToolsToolbarTheme` |
 | **Highlight updates** ([Reactor apps](devtools-reactor.md) only) | `DevToolsToolbarHighlightUpdates` |
+| **Record performance** | `DevToolsToolbarRecord` |
 | **Open DevTools window** | `DevToolsToolbarOpenWindow` |
 | **⋯** | `DevToolsToolbarMore` |
 | Comments menu: **Open comments list**, **Show comment markers** | `DevToolsCommentsMenuOpenList`, `DevToolsCommentsMenuShowMarkers` |

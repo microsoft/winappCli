@@ -633,7 +633,8 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
     });
     // Hand the last in-app pick (published by PublishOverlayPick as a wire handle) to the window so it opens with
     // that element selected. 0 when nothing was picked (plain toolbar Inspect) -> window opens with no selection.
-    InstanceHandle preselect = DevToolsOverlay_InspectRequest().settings ? 0 : g_lastPickHandle.load(std::memory_order_relaxed);
+    const auto& request = DevToolsOverlay_InspectRequest();
+    InstanceHandle preselect = request.settings || request.record ? 0 : g_lastPickHandle.load(std::memory_order_relaxed);
     // "Open in DevTools" names its element, which a comment marker opens without a pick.
     if (const InstanceHandle reveal = DevToolsOverlay_InspectRequest().element) {
         unsigned long long wire;
@@ -721,7 +722,7 @@ static bool RequestExternalInspector_ui(const DevToolsInspectRequest& request)
 static bool InprocInspect(std::wstring* error)
 {
     const DevToolsInspectRequest& request = DevToolsOverlay_InspectRequest();
-    if (!request.settings && RequestExternalInspector_ui(request)) return true;
+    if (!request.settings && !request.record && RequestExternalInspector_ui(request)) return true;
     // A pick has already selected its element in an inspector on screen; it only needs to be in view.
     if (!request.activate && !request.comments && !request.settings && DevToolsWindow_RevealWithoutFocus()) return true;
     g_ownedState.Reconcile(DevToolsStateAxis::Window, DevToolsWindow_IsOpen() ? 1ull : 0ull);
@@ -729,6 +730,7 @@ static bool InprocInspect(std::wstring* error)
     const bool open = SUCCEEDED(hr) && DevToolsWindow_IsOpen();
     if (open && request.comments) DevToolsWindow_ShowComments();
     if (open && request.settings) DevToolsWindow_ShowSettings();
+    if (open && request.record) DevToolsWindow_TogglePerformanceRecording();
     g_ownedState.Reconcile(DevToolsStateAxis::Window, open ? 1ull : 0ull);
     return open;
 }

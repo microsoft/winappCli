@@ -276,7 +276,7 @@ static void TestToolbarContract()
             "read-only expansion provides each production provenance target");
 
     for (const std::string& id : {
-            "DevToolsToolbarPick", "DevToolsToolbarComments", "DevToolsToolbarOpenWindow",
+            "DevToolsToolbarPick", "DevToolsToolbarComments", "DevToolsToolbarRecord", "DevToolsToolbarOpenWindow",
             "DevToolsToolbarLayout", "DevToolsToolbarTheme", "DevToolsMenuKeepToolbarOpen" }) {
         Check(CountOf(xaml, "x:Name=\"" + id + "\"") == 1,
                      (id + " has exactly one namescope entry").c_str());
@@ -356,8 +356,9 @@ static void TestToolbarContract()
     Check(windowShell.find("IsSettingsVisible=\"True\"") != std::string::npos &&
                      windowShell.find("x:Name=\"SettingsPage\"") > windowShell.find("x:Name=\"InspectorCard\"") &&
                      window.find("args.IsSettingsSelected() ? InspectorView::Settings") != std::string::npos &&
-                     window.find("card.Visibility(shown(view != InspectorView::Settings))") != std::string::npos,
-                 "the navigation rail opens a full-width Settings page instead of the inspector split");
+                     window.find("card.Visibility(shown(view == InspectorView::Tree || on))") != std::string::npos &&
+                     window.find("page.Visibility(shown(view == InspectorView::Performance))") != std::string::npos,
+                 "the navigation rail opens Settings and Performance instead of the inspector split");
     for (const char* name : { "StartDevToolsCard", "StartToolbarPreference" }) {
         const auto card = tag(windowShell, name);
         Check(card.find("Padding=\"16\"") != std::string::npos &&

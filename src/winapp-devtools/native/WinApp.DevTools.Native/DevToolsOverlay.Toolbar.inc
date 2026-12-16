@@ -856,6 +856,15 @@ static void ShowAllComments();
 static void OnShowAllCommentsClick(void*, void*) { CloseToolbarMenu(); ShowAllComments(); }
 static void ShowSettings();
 static void OnSettingsClick(void*, void*) { CloseToolbarMenu(); ShowSettings(); }
+static void OnRecordClick(void*, void*);
+static bool g_recording = false;
+
+void DevToolsOverlay_SetRecording(bool recording)
+{
+    g_recording = recording;
+    ProtoSetToggle(L"DevToolsToolbarRecord", L"DevToolsStopIcon", L"DevToolsRecordIcon", recording);
+}
+
 // Hidden markers stay hidden on the next launch; showing them again clears that.
 static void OnToggleMarkersClick(void*, void*)
 {
@@ -1361,6 +1370,8 @@ static void WirePrototype(IInspectable* canvas)
         wireNamedClick(L"DevToolsMenuSettings", g_protoSink[20], &OnSettingsClick);
         WireToolbarMenu(L"DevToolsMenu", L"DevToolsToolbarMore");
         wireNamedClick(L"DevToolsToolbarOpenWindow", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);
+        wireNamedClick(L"DevToolsToolbarRecord", g_protoSink[11], &ThenReturnFocus<&OnRecordClick>);
+        DevToolsOverlay_SetRecording(g_recording);
         wireNamedClick(L"DevToolsToolbarLayout", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);
         wireNamedClick(L"DevToolsToolbarTheme", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);
         wireNamedClick(L"DevToolsMenuKeepToolbarOpen", g_protoSink[7], &OnPinClick);

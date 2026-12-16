@@ -55,6 +55,13 @@
           <InfoBadge x:Name="CommentsBadge" Value="0" Visibility="Collapsed"/>
         </NavigationViewItem.InfoBadge>
       </NavigationViewItem>
+      <NavigationViewItem x:Name="PerformanceTabBtn" Content="Performance"
+                          AutomationProperties.Name="Performance (inspector)"
+                          AutomationProperties.AutomationId="ViewTabPerformance">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="&#xE9D9;"/>
+        </NavigationViewItem.Icon>
+      </NavigationViewItem>
     </NavigationView.MenuItems>
   <!-- Content (tree | splitter | props). The tree pane carries an explicit Width and its column is
        Auto, so a drag can resize it directly via FrameworkElement.Width; the props column takes the rest.
@@ -602,6 +609,7 @@
       </Border>
     </Grid>
   </Grid>
+  <Grid x:Name="PerformancePage" Visibility="Collapsed" AutomationProperties.AutomationId="DevToolsPerformancePage"/>
   <Grid x:Name="SettingsPage" Visibility="Collapsed" MaxWidth="1000">
   <ScrollViewer ZoomMode="Disabled"
                 HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"

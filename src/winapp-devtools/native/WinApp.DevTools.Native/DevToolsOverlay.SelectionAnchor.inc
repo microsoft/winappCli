@@ -43,6 +43,14 @@ static void ShowSettings()
     Inspect(request);
 }
 
+static void OnRecordClick(void*, void*)
+{
+    DevToolsInspectRequest request;
+    request.record = true;
+    Inspect(request);
+    DevToolsOverlay_SetRecording(g_recording);
+}
+
 static void OnSelOpenClick(void*, void*) { InspectElement(g_selHandle); }
 // Tear down the morph anchor (idempotent): remove the subtree from the canvas, release the held parts, and
 // release the element-count oracle freeze (the panel's async TextBox parts are gone once the subtree leaves, so

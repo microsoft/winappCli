@@ -6,6 +6,7 @@
 // per process, and the next window opens with the same source of truth.
 static void ResetCommentsViewState()
 {
+    ResetPerformancePage();
     if (g_commentsHostChildren) { g_commentsHostChildren->Release(); g_commentsHostChildren = nullptr; }
     auto drop = [](void** slot) { if (*slot) { reinterpret_cast<IUnknown*>(*slot)->Release(); *slot = nullptr; } };
     drop(&g_treeScrollUi);
@@ -129,7 +130,8 @@ if (g_route1WindowHidden) {
             }
             DevToolsOverlayLog(L"route1.open re-activate existing (live) window");
             if (preselectWire) {
-                if (g_inspectorView == InspectorView::Settings) SetInspectorView(InspectorView::Tree);
+                if (g_inspectorView == InspectorView::Settings || g_inspectorView == InspectorView::Performance)
+                    SetInspectorView(InspectorView::Tree);
                 SelectNodeByWire(preselectWire);
             }
             // The app may have changed this element since the window last read it.
@@ -341,6 +343,8 @@ if (g_route1WindowHidden) {
                 g_shell.nav = find(L"InspectorNav").try_as<DevToolsXC::NavigationView>();
                 g_shell.treeTab = find(L"TreeTabBtn").try_as<DevToolsXC::NavigationViewItem>();
                 g_shell.commentsTab = find(L"CommentsTabBtn").try_as<DevToolsXC::NavigationViewItem>();
+                g_shell.performanceTab = find(L"PerformanceTabBtn").try_as<DevToolsXC::NavigationViewItem>();
+                g_shell.performancePage = find(L"PerformancePage").try_as<DevToolsXC::Grid>();
                 g_shell.inspectorCard = find(L"InspectorCard").try_as<DevToolsX::UIElement>();
                 g_shell.settingsPage = find(L"SettingsPage").try_as<DevToolsX::UIElement>();
                 g_shell.startToolbarPreference = find(L"StartToolbarPreference").try_as<DevToolsX::UIElement>();
@@ -374,6 +378,7 @@ if (g_route1WindowHidden) {
                         // Loaded synchronizes the rail with the page requested while opening.
                         if (gen != g_route1Gen || !g_shell.settingsTab) return;
                         OnInspectorRailSelection(args.IsSettingsSelected() ? InspectorView::Settings :
+                            g_shell.performanceTab && args.SelectedItem() == g_shell.performanceTab ? InspectorView::Performance :
                             g_shell.commentsTab && args.SelectedItem() == g_shell.commentsTab ? InspectorView::Comments : InspectorView::Tree);
                     });
                 } else {
@@ -731,6 +736,7 @@ HRESULT DevToolsWindow_Close()
         return E_FAIL;
     }
     ResetAppVisibleModes(hwnd);
+    StopPerformanceRecording();
     LiveUnwatch();
     g_route1WindowHidden = true;
     if (!g_flushingEditor) FlushFocusedEditor(false);

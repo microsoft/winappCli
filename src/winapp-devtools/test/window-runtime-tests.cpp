@@ -423,6 +423,28 @@ int main()
     unsigned checks=0, failed=0, writes=0;
     auto check=[&](bool ok,const char* name){++checks;if(!ok){++failed;std::printf("FAIL %s\n",name);}};
     {
+        using namespace DevToolsPerformance;
+        Recording recording;
+        recording.AddFrame(0.01, 40);
+        recording.AddFrame(1, BudgetMs);
+        recording.AddFrame(2, 18);
+        recording.AddFrame(3, 42);
+        recording.AddFrame(4, 18);
+        recording.AddFrame(31, 90);
+        check(recording.slow == 3 && recording.longest == 42 && recording.frames.size() == 4,
+              "only complete frames within the recording count, with a strict 60 Hz budget");
+        check(recording.Rows(true, true) == std::vector<size_t>{2, 1, 3} &&
+              recording.Rows(false, false) == std::vector<size_t>{0, 1, 2, 3},
+              "duration order preserves ties and filtering does not reorder the original timeline");
+        recording.samples = {{0.5, 2, -1, 42}, {1.0, 8, 0, 44}};
+        check(recording.Nearest(0.9).gpu == 0 && recording.Nearest(0.4).gpu < 0 && recording.Nearest(3).cpu < 0,
+              "frame selection distinguishes idle counters from missing and stale samples");
+        check(recording.Nearest(0.6).gpu == 0 && recording.Nearest(0.6).memory == 42,
+              "an unavailable reading does not mask a nearby valid sample from the same recording");
+        check(CpuPercent(0, 5000000, 0.5, 4) == 25 && CpuPercent(-1, 0, 1, 4) < 0,
+              "process CPU is normalized across processors and needs two valid readings");
+    }
+    {
         TestElement rowControl, expansion, publisher;
         auto makeContext = [&] {
             KindCtx ctx;

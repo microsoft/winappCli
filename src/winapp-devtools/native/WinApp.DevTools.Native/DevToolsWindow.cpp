@@ -34,6 +34,7 @@
 #include "DevToolsRead.h"
 #include "DevToolsPickRoute.h"
 #include "DevToolsPerf.h"
+#include "DevToolsPerformance.h"
 #include "DevToolsResourceInline.h"
 #include "DevToolsResourceKeys.h"
 #include <algorithm>
@@ -335,7 +336,9 @@ static std::wstring ShortType(const std::wstring& t)
 #include "DevToolsWindow.Expansion.inc"
 #include "DevToolsWindow.PropsPane.inc"
 #include "DevToolsWindow.LiveProps.inc"
+static void ResetPerformancePage();
 #include "DevToolsWindow.Placement.inc"
 #include "DevToolsWindow.Comments.inc"
+#include "DevToolsWindow.Performance.inc"
 #include "DevToolsWindow.Settings.inc"
 #include "DevToolsWindow.Lifecycle.inc"
