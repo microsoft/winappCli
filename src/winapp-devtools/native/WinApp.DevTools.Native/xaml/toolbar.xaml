@@ -240,8 +240,8 @@
                     AutomationProperties.AutomationId="DevToolsToolbarRecord"
                     AutomationProperties.Name="Record performance">
         <Grid>
-          <FontIcon x:Name="DevToolsRecordIcon" Glyph="&#xE7C8;" IsTextScaleFactorEnabled="True"/>
-          <SymbolIcon x:Name="DevToolsStopIcon" Symbol="Stop" Visibility="Collapsed"/>
+          <FontIcon x:Name="DevToolsRecordIcon" Glyph="&#xE7C8;" FontSize="14" IsTextScaleFactorEnabled="True"/>
+          <FontIcon x:Name="DevToolsStopIcon" Glyph="&#xE71A;" FontSize="14" IsTextScaleFactorEnabled="True" Visibility="Collapsed"/>
         </Grid>
       </ToggleButton>
       <!-- Separator uses the internal border brush, not the outer rim. -->

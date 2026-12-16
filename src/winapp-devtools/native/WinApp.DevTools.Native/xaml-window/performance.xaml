@@ -35,7 +35,7 @@
   </StackPanel>
   <StackPanel x:Name="RecordingHint" Grid.Row="2" Visibility="Collapsed" Spacing="12"
               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" MaxWidth="440">
-    <FontIcon Glyph="&#xE7C8;" FontSize="32" IsTextScaleFactorEnabled="True"
+    <FontIcon x:Name="RecordingIcon" Glyph="&#xE7C8;" FontSize="32" IsTextScaleFactorEnabled="True"
               Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw"/>
     <TextBlock Text="Recording" Style="{ThemeResource SubtitleTextBlockStyle}" TextAlignment="Center" TextWrapping="Wrap"
                AutomationProperties.AutomationId="PerformanceRecording" AutomationProperties.LiveSetting="Polite"/>
@@ -57,9 +57,10 @@
       <TextBlock x:Name="Summary" TextWrapping="Wrap" VerticalAlignment="Center"
                  ToolTipService.ToolTip="Measurements include DevTools activity."
                  AutomationProperties.AutomationId="PerformanceSummary"/>
-      <Button x:Name="TimelineToggle" Grid.Column="1" ToolTipService.ToolTip="Show or hide timeline"
+      <Button x:Name="TimelineToggle" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}"
+              ToolTipService.ToolTip="Show or hide timeline"
               AutomationProperties.Name="Show or hide timeline" AutomationProperties.AutomationId="PerformanceTimelineToggle">
-        <FontIcon x:Name="TimelineIcon" Glyph="&#xE70E;" IsTextScaleFactorEnabled="True"/>
+        <FontIcon x:Name="TimelineIcon" Glyph="&#xE70E;" FontSize="12" IsTextScaleFactorEnabled="True"/>
       </Button>
     </Grid>
     <Grid x:Name="Timeline" Grid.Row="1" Margin="16,0,16,8" ColumnSpacing="12">
@@ -163,6 +164,7 @@
     <Grid x:Name="SnapshotPanel" Grid.Row="3" Visibility="Collapsed" Padding="12" RowSpacing="8">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
       <Grid ColumnSpacing="12">
@@ -174,8 +176,35 @@
         <Button x:Name="ShowTree" Grid.Column="1" Content="Show in tree" AutomationProperties.AutomationId="PerformanceShowTree"
                 ToolTipService.ToolTip="Show a live example in the visual tree"/>
       </Grid>
-      <ListView x:Name="Types" Grid.Row="1" AutomationProperties.Name="Visual tree counts at start and stop by type"
-                AutomationProperties.AutomationId="PerformanceTypes"/>
+      <Grid Grid.Row="1" Margin="16,0" ColumnSpacing="24">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="4*"/>
+          <ColumnDefinition Width="2*"/>
+          <ColumnDefinition Width="5*"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="Type" Style="{ThemeResource CaptionTextBlockStyle}"/>
+        <TextBlock Grid.Column="1" Text="Count" Style="{ThemeResource CaptionTextBlockStyle}" TextAlignment="Right"
+                   ToolTipService.ToolTip="An arrow shows the count at the start and end of the recording."/>
+        <TextBlock Grid.Column="2" Text="Example" Style="{ThemeResource CaptionTextBlockStyle}"/>
+      </Grid>
+      <ListView x:Name="Types" Grid.Row="2" AutomationProperties.Name="Visual tree counts at start and stop by type"
+                AutomationProperties.AutomationId="PerformanceTypes">
+        <ListView.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnSpacing="24">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="4*"/>
+                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="5*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="TypeName" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              <TextBlock x:Name="TypeCount" Grid.Column="1" VerticalAlignment="Center" TextAlignment="Right" TextWrapping="Wrap"/>
+              <TextBlock x:Name="ExampleName" Grid.Column="2" VerticalAlignment="Center" TextWrapping="Wrap"
+                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
     </Grid>
     <ScrollViewer x:Name="LaunchPanel" Grid.Row="3" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
                   AutomationProperties.AutomationId="PerformanceLaunchDetails">

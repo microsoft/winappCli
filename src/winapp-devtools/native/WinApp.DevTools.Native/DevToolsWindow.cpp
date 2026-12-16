@@ -53,8 +53,11 @@
 #define DEVTOOLS_COMPONENT_PANEL_WINRT
 #include "DevToolsComponentPanel.h"
 #include "DevToolsLiveRows.h"
+#include <winrt/Microsoft.UI.Composition.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.Peers.h>
+#include <winrt/Microsoft.UI.Xaml.Hosting.h>
 #include <winrt/Microsoft.UI.Xaml.Shapes.h>
+#include <winrt/Windows.UI.ViewManagement.h>
 static const size_t kMaxRenderNodes = 1000;
 
 // Hand-rolled COM event sinks must answer delegate IIDs in QI; interface IIDs come from DevToolsIid<T>().

@@ -12,6 +12,7 @@ enum class InspectorView { Tree, Comments, Performance, Settings };
 static InspectorView g_inspectorView = InspectorView::Tree;
 static void RefreshLaunchSettings();
 static void EnsurePerformancePage();
+namespace PerformancePage { static void UpdateRecordingPulse(); }
 static IInspectable* g_commentsHostChildren = nullptr;
 static void*         g_commentsScrollUi = nullptr;
 static void*         g_treeControlsUi = nullptr;
@@ -633,6 +634,7 @@ static void SetInspectorView(InspectorView view)
         if (const auto& page = g_shell.performancePage) {
             if (view == InspectorView::Performance) EnsurePerformancePage();
             page.Visibility(shown(view == InspectorView::Performance));
+            PerformancePage::UpdateRecordingPulse();
         }
         if (const auto& page = g_shell.settingsPage) page.Visibility(shown(view == InspectorView::Settings));
         if (const auto& header = g_shell.commentsHeader) header.Visibility(shown(on));

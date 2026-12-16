@@ -5,14 +5,22 @@
 namespace PerformancePage
 {
 using namespace DevToolsPerformance;
+namespace Composition = winrt::Microsoft::UI::Composition;
 namespace Shapes = winrt::Microsoft::UI::Xaml::Shapes;
 using Point = winrt::Windows::Foundation::Point;
 using Object = winrt::Windows::Foundation::IInspectable;
+
+struct SnapshotRow
+{
+    std::wstring type, count, example;
+    InstanceHandle wire;
+};
 
 struct State
 {
     DevToolsXC::Grid root{ nullptr };
     DevToolsD::DispatcherQueueTimer timer{ nullptr };
+    Composition::Visual pulsingIcon{ nullptr };
     DevToolsXM::CompositionTarget::Rendered_revoker rendered;
     std::shared_ptr<GpuProbe> gpu;
     long long lastCpu = -1;
@@ -20,7 +28,7 @@ struct State
     size_t selected = 0;
     unsigned number = 0;
     std::vector<size_t> rows;
-    std::vector<InstanceHandle> examples;
+    std::vector<SnapshotRow> snapshotRows;
     bool updating = false;
     bool timeline = true;
 };
@@ -218,7 +226,7 @@ static void PopulateSnapshots()
     auto counts = [](size_t before, size_t after) {
         return before == after ? std::to_wstring(after) : std::to_wstring(before) + L" \u2192 " + std::to_wstring(after);
     };
-    Text(L"SnapshotSummary", counts(r.before, r.after) + (r.after == 1 ? L" element" : L" elements") +
+    Text(L"SnapshotSummary", counts(r.before, r.after) + (r.after == 1 ? L" element" : L" elements") + L" in the visual tree" +
         (r.partialTree ? L" (partial)" : L""));
     std::vector<decltype(r.types)::const_iterator> types;
     for (auto it = r.types.begin(); it != r.types.end(); ++it) types.push_back(it);
@@ -227,18 +235,18 @@ static void PopulateSnapshots()
         return change(a->second) > change(b->second);
     });
     std::vector<Object> items;
-    page.examples.clear();
+    page.snapshotRows.clear();
     for (const auto& it : types) {
         const auto& t = it->second;
-        std::wstring label = ShortType(it->first) + L"     " + counts(t.before, t.after);
-        if (!t.name.empty()) label += L"     #" + t.name;
+        const auto& row = page.snapshotRows.emplace_back(ShortType(it->first), counts(t.before, t.after), t.name, t.example);
+        std::wstring label = row.type + L", count: " + row.count;
+        if (!row.example.empty()) label += L", example: " + row.example;
         items.push_back(winrt::box_value(winrt::hstring(label)));
-        page.examples.push_back(t.example);
     }
     const auto list = Part<DevToolsXC::ListView>(L"Types");
     list.ItemsSource(winrt::single_threaded_vector<Object>(std::move(items)));
-    list.SelectedIndex(page.examples.empty() ? -1 : 0);
-    Part<DevToolsXC::Button>(L"ShowTree").IsEnabled(!page.examples.empty() && page.examples.front() != 0);
+    list.SelectedIndex(page.snapshotRows.empty() ? -1 : 0);
+    Part<DevToolsXC::Button>(L"ShowTree").IsEnabled(!page.snapshotRows.empty() && page.snapshotRows.front().wire != 0);
 }
 
 static void ShowSection()
@@ -270,6 +278,33 @@ static void DisplayRecording()
     page.updating = false;
 }
 
+static void UpdateRecordingPulse()
+{
+    try {
+        if (!page.timer || g_inspectorView != InspectorView::Performance) {
+            if (page.pulsingIcon) std::exchange(page.pulsingIcon, nullptr).StopAnimation(L"Opacity");
+            return;
+        }
+        if (page.pulsingIcon || !winrt::Windows::UI::ViewManagement::UISettings().AnimationsEnabled()) return;
+
+        // Animate on the compositor so the pulse doesn't add XAML frames to the recording.
+        const auto icon = DevToolsX::Hosting::ElementCompositionPreview::GetElementVisual(Part(L"RecordingIcon"));
+        const auto compositor = icon.Compositor();
+        const auto ease = compositor.CreateCubicBezierEasingFunction({ 0.42f, 0.0f }, { 0.58f, 1.0f });
+        const auto pulse = compositor.CreateScalarKeyFrameAnimation();
+        pulse.InsertKeyFrame(0.0f, 1.0f);
+        pulse.InsertKeyFrame(0.5f, 0.6f, ease);
+        pulse.InsertKeyFrame(1.0f, 1.0f, ease);
+        pulse.Duration(std::chrono::milliseconds(1800));
+        pulse.IterationBehavior(Composition::AnimationIterationBehavior::Forever);
+        pulse.StopBehavior(Composition::AnimationStopBehavior::SetToInitialValue);
+        icon.StartAnimation(L"Opacity", pulse);
+        page.pulsingIcon = icon;
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"route1.performance recording pulse failed hr=0x%08X", e.code().value);
+    }
+}
+
 static void EndCapture()
 {
     page.rendered.revoke();
@@ -279,6 +314,7 @@ static void EndCapture()
     }
     if (page.timer) {
         auto timer = std::exchange(page.timer, nullptr);
+        UpdateRecordingPulse();
         DevToolsOverlay_SetRecording(false);
         timer.Stop();
     }
@@ -344,6 +380,7 @@ static void Start()
     page.rows.clear();
     Part<DevToolsXC::SelectorBar>(L"Sections").SelectedItem(Part<DevToolsXC::SelectorBarItem>(L"FramesTab"));
     SetCommands(true);
+    UpdateRecordingPulse();
     Message(L"");
     page.updating = false;
     page.gpu = std::make_shared<GpuProbe>();
@@ -427,16 +464,26 @@ static void Wire()
         Message(L"");
         FrameDetail();
     });
-    Part<DevToolsXC::ListView>(L"Types").SelectionChanged([gen](auto&&, auto&&) {
+    const auto types = Part<DevToolsXC::ListView>(L"Types");
+    types.ContainerContentChanging([gen](auto&&, const DevToolsXC::ContainerContentChangingEventArgs& args) {
+        if (!Current(gen) || args.InRecycleQueue() || static_cast<size_t>(args.ItemIndex()) >= page.snapshotRows.size()) return;
+        const auto row = args.ItemContainer().ContentTemplateRoot().try_as<DevToolsXC::Grid>();
+        if (!row) return;
+        const auto& item = page.snapshotRows[args.ItemIndex()];
+        row.FindName(L"TypeName").as<DevToolsXC::TextBlock>().Text(item.type);
+        row.FindName(L"TypeCount").as<DevToolsXC::TextBlock>().Text(item.count);
+        row.FindName(L"ExampleName").as<DevToolsXC::TextBlock>().Text(item.example);
+    });
+    types.SelectionChanged([gen](auto&&, auto&&) {
         if (!Current(gen) || page.updating) return;
         const auto index = static_cast<size_t>(Part<DevToolsXC::ListView>(L"Types").SelectedIndex());
-        Part<DevToolsXC::Button>(L"ShowTree").IsEnabled(index < page.examples.size() && page.examples[index] != 0);
+        Part<DevToolsXC::Button>(L"ShowTree").IsEnabled(index < page.snapshotRows.size() && page.snapshotRows[index].wire != 0);
     });
     Part<DevToolsXC::Button>(L"ShowTree").Click([gen](auto&&, auto&&) {
         if (!Current(gen)) return;
         const auto index = static_cast<size_t>(Part<DevToolsXC::ListView>(L"Types").SelectedIndex());
-        if (index >= page.examples.size()) return;
-        const auto wire = page.examples[index];
+        if (index >= page.snapshotRows.size()) return;
+        const auto wire = page.snapshotRows[index].wire;
         if (!g_ctx.wireLiveFn || !g_ctx.wireLiveFn(wire)) {
             Message(L"This example is no longer in the app. Record again to update the snapshots.");
             return;
