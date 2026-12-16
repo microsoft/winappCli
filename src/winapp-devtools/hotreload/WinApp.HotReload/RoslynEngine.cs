@@ -226,10 +226,9 @@ internal sealed class RoslynEngine : ICSharpEngine
                 _solution = _committed;
                 return CSharpResult.Restart($"{Path.GetRelativePath(_graph.ProjectDirectory, path)}: its project isn't the one the running app loaded; it takes effect when the app restarts");
             }
-            var source = SourceText.From(text, Encoding.UTF8, SourceHashAlgorithm.Sha256);
             _solution = owner.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } existing
-                ? _solution.WithDocumentText(existing.Id, source)
-                : _solution.AddDocument(DocumentId.CreateNewId(owner.Id), Path.GetFileName(path), source, filePath: path);
+                ? await SavedText.ApplyAsync(_solution, existing.Id, text, cancellationToken).ConfigureAwait(false)
+                : _solution.AddDocument(DocumentId.CreateNewId(owner.Id), Path.GetFileName(path), SavedText.From(text), filePath: path);
         }
 
         // A literal XAML edit often changes only generated checksums. Keep the latest text per file for the
@@ -734,15 +733,16 @@ internal sealed class RoslynEngine : ICSharpEngine
                     "take effect when the app restarts (hot reload can't match it to the assembly the app loaded)";
             }
             var existing = project.Documents.FirstOrDefault(d => SamePath(d.FilePath, path));
-            var text = SourceText.From(await ReadSharedAsync(path, cancellationToken).ConfigureAwait(false), Encoding.UTF8, SourceHashAlgorithm.Sha256);
-            if (existing is not null && (await existing.GetTextAsync(cancellationToken).ConfigureAwait(false)).ContentEquals(text))
+            var saved = await ReadSharedAsync(path, cancellationToken).ConfigureAwait(false);
+            var old = existing is null ? null : await existing.GetTextAsync(cancellationToken).ConfigureAwait(false);
+            if (old is not null && old.ToString() == saved)
             {
                 continue;
             }
             var folders = Path.GetRelativePath(Path.GetDirectoryName(project.FilePath)!, Path.GetDirectoryName(path)!).Split(Path.DirectorySeparatorChar).Where(f => f != ".").ToList();
             _solution = existing is null
-                ? _solution.AddDocument(DocumentId.CreateNewId(project.Id), Path.GetFileName(path), text, folders, path)
-                : _solution.WithDocumentText(existing.Id, text);
+                ? _solution.AddDocument(DocumentId.CreateNewId(project.Id), Path.GetFileName(path), SavedText.From(saved), folders, path)
+                : await SavedText.ApplyAsync(_solution, existing.Id, saved, cancellationToken).ConfigureAwait(false);
         }
         return null;
     }
