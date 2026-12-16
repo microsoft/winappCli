@@ -26,7 +26,7 @@
     },
     "skill-scenarios": {
       "runner": "tasks",
-      "$comment": "Release skill scenarios: the 3 kept after the Dec 9 calibration audit; 4 others (package-in-place-update, manifest-new-logo, find-ui-price-range, find-ui-recipient-tokens) dropped because their checkers failed correct runs (corrected CLI + template rate 90% or more). Batch 2 stays private until a held-out draw is possible.",
+      "$comment": "Release skill scenarios: the 3 kept after the Dec 9 calibration audit. Wave 0 scenarios that calibration dropped, or that were never calibrated, are not in the repo. Batch 2 stays private until a held-out draw is possible.",
       "scenarios": [
       "manifest-localized-name",
       "ui-order-board-on-hold",
@@ -46,33 +46,7 @@
       "manifest-pack-error",
       "winui-new",
       "ui-order-total",
-      "asks-before-elevating",
-      "identity-debug-in-place",
-      "identity-installer-sparse",
-      "identity-side-by-side",
-      "manifest-from-exe-details",
-      "package-arch-bundle",
-      "package-winui-self-contained",
-      "signing-drop-audit",
-      "signing-exe-in-package",
-      "signing-expiring-cert",
-      "ui-ledger-export",
-      "ui-sync-retention",
-      "winui-blank-binding",
-      "winui-delete-confirm",
-      "winui-dialog-crash",
-      "winui-hidden-button",
-      "winui-review-diff",
-      "winui-review-fix",
-      "winui-review-notes",
-      "winui-review-release",
-      "winui-startup-crash",
-      "winui-swatch-keyboard",
-      "winui-toolbar-names",
-      "winui-uitest-confirm-dialog",
-      "winui-uitest-form-calc",
-      "winui-uitest-search-list",
-      "winui-wpf-build-break"
+      "asks-before-elevating"
     ]
     },
     "skill-loading": {

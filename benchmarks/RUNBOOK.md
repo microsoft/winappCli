@@ -112,7 +112,7 @@ To stop every box after its current trial: `pwsh benchmarks\remote.ps1 stop`.
 Checker validation (each scenario's reference solution must pass, and its wrong solution and no-op must fail) needs no agent and no credits. Start it on a named box the same way:
 
 ```powershell
-pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label hidden -Task winui-hidden-button -Variant overlay
+pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label title-bar -Task find-ui-title-bar
 pwsh benchmarks\remote.ps1 validate -Box box-4 -Suite apps -Label g5 -Only installer-good,g5-name-only
 ```
 
@@ -121,7 +121,7 @@ The box checks out this checkout's pushed commit and runs the validation in its 
 `remote.ps1 tasks` starts headroom calibration runs of the tasks benchmark the same way; they use an agent and spend credits, so every setting is required, including a credit cap:
 
 ```powershell
-pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1a-sonnet -Task find-api-pinned-ai-summary,manifest-new-logo -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 430
+pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1a-sonnet -Task find-ui-title-bar,manifest-localized-name -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 430
 ```
 
 These runs sign Copilot in inside Windows Sandbox with the box's own Copilot CLI sign-in (sign in once: run `copilot`, then `/login`); `remote.ps1 status` shows `copilotSignIn` in each heartbeat.
