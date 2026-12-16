@@ -134,6 +134,7 @@ static HRESULT PutTestPlaceholder(void*, HSTRING);
 #define DevToolsRemoveExpanding TestRemoveRowEvent
 #define DevToolsRemoveCollapsed TestRemoveRowEvent
 #define DevToolsGetRecycleElement TestRecycleElement
+#define WINAPP_DEVTOOLS_WINDOW_RUNTIME_TESTS
 #include "../native/WinApp.DevTools.Native/DevToolsWindow.cpp"
 
 struct TestElement : IInspectable {
@@ -2621,6 +2622,7 @@ int main()
         const auto savedDirty = g_dirtyNode;
         TestElement host, filterBox;
         filterBox.AddRef();
+        g_testPaneShellReady = true;
         g_propFilterTextBox = &filterBox;
         g_ctx.propsHostChildren = &host;
         g_ctx.rowsFn = [](InstanceHandle wire, std::wstring& type, std::wstring& name, std::vector<DevToolsCardRow>& rows,
@@ -2633,14 +2635,17 @@ int main()
         };
 
         ShowPropsForNode(801, L"ToggleSwitch", L"", false);
+        check(g_paneItems.size() == 3, "initial selection populates all property rows");
         filterBox.text = L"Width";
         ApplyPropFilter(L"Width");
         check(g_propFilterQuery == L"width" && g_propFilterRaw == L"Width" && g_paneItems.size() == 2,
             "filtering narrows the selected element's property list");
 
+        g_paneItems.clear();
         ShowPropsForNode(801, L"ToggleSwitch", L"", /*force*/ true);
-        check(g_propFilterQuery == L"width" && g_propFilterRaw == L"Width" && filterBox.text == L"Width",
-            "re-reading the same element keeps the active property filter");
+        check(g_propFilterQuery == L"width" && g_propFilterRaw == L"Width" && filterBox.text == L"Width" &&
+              g_paneItems.size() == 2,
+            "re-reading the same element re-applies the active property filter and preserves its original casing");
 
         // Synchronous TextChanged during the programmatic clear must be suppressed so it does not re-filter
         // the previous element's rows before the new element is loaded.
@@ -2648,11 +2653,11 @@ int main()
         reentrantPropFilter = filterSink;
         ShowPropsForNode(802, L"Border", L"", false);
         reentrantPropFilter = nullptr;
-        ApplyPropFilter(g_propFilterQuery);
         check(g_propFilterQuery.empty() && g_propFilterRaw.empty() && filterBox.text.empty() &&
               g_paneItems.size() == 3,
             "selecting a different element clears the property filter and box and shows all matching rows");
 
+        g_testPaneShellReady = false;
         ReleasePaneSinks();
         ReleasePropFilterState();
         TestClearChildren(&host);
