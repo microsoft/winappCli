@@ -84,9 +84,18 @@ public sealed class EngineTests
         Assert.IsTrue(engine.Has(paths[0], Generated(paths[0], 4)));
         Assert.IsTrue(engine.Has(paths[1], Generated(paths[1], 5)));
         Assert.IsFalse(engine.Has(paths[0], Generated(paths[0], 1)));
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
+        // Roslyn holds a new document text strongly until a queued background task saves it to temporary storage, and
+        // weakly after that: under load, that task may not have run yet. A text the engine still keeps stays alive.
+        for (var waited = 0; waited < 5000 && first.IsAlive; waited += 50)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            if (first.IsAlive)
+            {
+                await Task.Delay(50);
+            }
+        }
 
         Assert.IsFalse(first.IsAlive, "the first save's generated code is still kept after four more saves");
 
