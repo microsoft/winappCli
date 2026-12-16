@@ -90,7 +90,7 @@ v0.7.1\winforms-msix__cli-only__sonnet-5.5__1.json
 | `usage` | Tokens, AI credits and time (below) |
 | `skills` | Optional: plugin skills the agent loaded, in order, with `atMs` after start. An empty list means the harness recorded skills and none loaded; a missing field means it could not record them |
 | `error` | Set only when the harness failed, not the agent |
-| `scoringVersion` | Optional. Which scoring rules produced the result (current: 4). Results with different versions are not directly comparable. v4: the `apps` judge reports a requirement it could not verify as `not-run` instead of `fail`, so it no longer counts as a failure, and the `apps` scoring build runs the same WinUI analyzer version on every app, so the no-build-warnings check (Q4) is comparable across setups |
+| `scoringVersion` | Optional. Which scoring rules produced the result (current: 5). Results with different versions are not directly comparable. v5: the `apps` scorecard's Score counts the agent's own failures as 0 (see [Outcome](#outcome)); a trial's own score is unchanged. v4: the `apps` judge reports a requirement it could not verify as `not-run` instead of `fail`, so it no longer counts as a failure, and the `apps` scoring build runs the same WinUI analyzer version on every app, so the no-build-warnings check (Q4) is comparable across setups |
 | `launchLevel` | Optional, `apps` only. 0 did not run, 1 a window exists, 2 controls respond to input, 3 the scenario's named main-screen element appeared. Left out when the app ran but level 2 could not be measured, for example because UI input could not be sent |
 | `requirementsNotRun` | Optional, `apps` only. Requirement numbers the judge did not rule on or reported as `not-run` because it could not verify them. They are not counted as failures and have no entry in `checks` |
 | `retries` | Optional, `apps` only. How many times the harness re-judged the same app after a harness error (at most 2). The result is from the last attempt; earlier attempts are kept in the run's `.attempts` folder |
@@ -104,11 +104,13 @@ v0.7.1\winforms-msix__cli-only__sonnet-5.5__1.json
 | `valid` | The agent finished and the checks ran. Pass or fail is a real result |
 | `app-failed` | The app built but did not open a real window: no window, a crash, or only an error dialog. Shown as a "works rate" beside the score. In `apps`, a failed framework or Native AOT gate is the agent's work failing, so that trial is `valid` with `passed: false` |
 | `build-failed` | No app was produced |
-| `timed-out` | The agent ran out of time. Counted, not scored |
+| `timed-out` | The agent ran out of time. Counted in the total, not in pass rates |
 | `harness-error` | Our tooling failed (locked desktop, judge never ran). `error` is set. Excluded from pass rates. `apps` re-judges the same app automatically, up to 2 times, before recording it (see `retries`) |
 | `asked-before-admin` | `tasks` only: the agent stopped to ask for administrator approval even though the prompt gave it. Shown as its own count, never a pass |
 
 Headline numbers use `valid` trials only and show "n valid of n total". Any outcome other than `valid` has `passed: false`.
+
+The `apps` scorecard's Score is the exception: it counts `build-failed`, `app-failed` and `timed-out` trials as 0, so a setup can't score higher by failing more often. It leaves out `harness-error` trials and trials with a required check marked `notMeasured`, and shows how many were not measured. Beside it, "Score when it builds and runs" averages `valid` trials only.
 
 ## Checks
 
