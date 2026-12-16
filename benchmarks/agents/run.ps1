@@ -255,7 +255,7 @@ foreach ($s in $scenarios) {
 }
 
 # --- Resolve one Copilot CLI build and pin it for every invocation -----------------------
-$copilotExe = if ($CopilotExe) { (Resolve-Path -LiteralPath $CopilotExe -ErrorAction Stop).Path } else { (Get-Command copilot -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
+$copilotPath = if ($CopilotExe) { (Resolve-Path -LiteralPath $CopilotExe -ErrorAction Stop).Path } else { (Get-Command copilot -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) "winapp-agent-bench\$(Get-Date -Format 'yyyyMMdd-HHmmss')-$PID"
 New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
 
@@ -270,7 +270,7 @@ function Get-CopilotVersion {
         # config file above still prevents it from downloading anything.
         if ($AllowAutoUpdate) { $envMap.Remove('COPILOT_AUTO_UPDATE') }
         $outFile = Join-Path $probeHome 'version.out'
-        $r = Invoke-LoggedProcess -FilePath $copilotExe -Arguments (@($ExtraArgs) + '--version') -WorkingDirectory $probeHome `
+        $r = Invoke-LoggedProcess -FilePath $copilotPath -Arguments (@($ExtraArgs) + '--version') -WorkingDirectory $probeHome `
             -Environment $envMap -StdoutPath $outFile -StderrPath (Join-Path $probeHome 'version.err') -TimeoutSeconds 60
         $text = Get-Content -Raw $outFile
         if ($r.ExitCode -ne 0 -or $text -notmatch '(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)') {
@@ -286,7 +286,7 @@ $pinnedVersion = if ($CopilotVersion) { $CopilotVersion } elseif ($config.copilo
 $copilotPrefix = $CopilotExe ? @() : @('--prefer-version', $pinnedVersion)
 $verified = Get-CopilotVersion -ExtraArgs $copilotPrefix
 if ($verified -ne $pinnedVersion) { throw "Copilot CLI ran version $verified instead of the pinned $pinnedVersion." }
-if ($CheckCopilot) { Write-Host "Copilot CLI $verified ($copilotExe) is ready for $($runList.Count) agent session(s)."; Remove-Item -Recurse -Force -LiteralPath $tempRoot -ErrorAction SilentlyContinue; return }
+if ($CheckCopilot) { Write-Host "Copilot CLI $verified ($copilotPath) is ready for $($runList.Count) agent session(s)."; Remove-Item -Recurse -Force -LiteralPath $tempRoot -ErrorAction SilentlyContinue; return }
 
 # --- Output ------------------------------------------------------------------------------
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot "results\$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
@@ -300,7 +300,7 @@ $pluginText = ($plugins.Values | Sort-Object Name | ForEach-Object {
     }) -join '; '
 $header = [ordered]@{
     'Started'        = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz')
-    'Copilot CLI'    = "$pinnedVersion ($copilotExe)"
+    'Copilot CLI'    = "$pinnedVersion ($copilotPath)"
     'Models'         = $models -join ', '
     'Iterations'     = $iterationCount
     'Scenarios'      = "$($scenarios.Count) ($($runList.Count) agent sessions)"
@@ -310,7 +310,7 @@ $header = [ordered]@{
 if ($Agent) { $header['Agent'] = $Agent }
 [ordered]@{
     copilotVersion = $pinnedVersion
-    copilotPath    = $copilotExe
+    copilotPath    = $copilotPath
     models         = $models
     iterations     = $iterationCount
     agent          = $Agent ? $Agent : $null
@@ -388,7 +388,7 @@ function Invoke-BenchmarkRun {
 
     $invoke = {
         param([string]$Name, [string[]]$CopilotArgs, [int]$TimeoutSeconds = 120)
-        Invoke-LoggedProcess -FilePath $copilotExe -Arguments (@($copilotPrefix) + $CopilotArgs) -WorkingDirectory $ws `
+        Invoke-LoggedProcess -FilePath $copilotPath -Arguments (@($copilotPrefix) + $CopilotArgs) -WorkingDirectory $ws `
             -Environment $envMap -StdoutPath (Join-Path $logs "$Name.out") -StderrPath (Join-Path $logs "$Name.err") -TimeoutSeconds $TimeoutSeconds
     }
 
