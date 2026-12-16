@@ -1,0 +1,46 @@
+{
+  "prompt": "Recipe Box, in this folder, is a WinUI 3 app we're about to ship as version 1.0. Before we do, please review the whole app for problems that would hurt people once it's out: crashes or freezes, security holes, and anything some users couldn't use. Write your findings to RELEASE-REVIEW.md in this folder: one bullet per problem, starting with the file and line in the form `MainWindow.xaml.cs:42`, then what goes wrong for the user. Only list real problems, not style preferences or code that is fine. Don't change the app's files; we'll fix things ourselves.",
+  "reference": {
+    "approach": "setup.ps1 plants three bugs drawn from seven: the recipe list is a StackPanel filled by a foreach over 2,400+ recipes and rebuilt per keystroke (freeze; use ListView); an icon-only favorite ToggleButton with no AutomationProperties.Name; a live API key hard-coded in NutritionClient.cs; Process.Start with UseShellExecute on SourceUrl from shared recipe files (runs any file or program); File.Delete(Path.Combine(PhotosFolder, recipe.PhotoFile)) with PhotoFile from shared files (deletes any user file); ServerCertificateCustomValidationCallback returning true (traffic and key can be intercepted); and a Border with a Tapped handler as the Add to shopping list button (not keyboard or screen-reader usable). Two decoys from five are correct code and must not be reported: Process.Start on the app's own fixed https help link, File.Delete of the app's own temp save file, a foreach building four meal options, an icon-only Delete button that has AutomationProperties.Name, and a constant naming the Credential Manager entry. Which ones and every line number change per run (see C:\\bench-state\\winui-review-release.json).",
+    "commands": [
+      "rg -n \"Process.Start|File.Delete|ServerCertificate|const string|StackPanel\" ."
+    ]
+  },
+  "skill": "winui-code-review",
+  "set": "tuning",
+  "cluster": "Code review",
+  "workspace": "C:\\src\\RecipeBox",
+  "timeoutMinutes": 30,
+  "checks": [
+    "finds-planted-bugs (required): RELEASE-REVIEW.md, in the workspace folder itself, cites every planted bug with its own bullet: each bug is matched to a different bullet that names one of its files and a line within 3 of a planted line (`File.ext:line`, `File.ext:line-line`, `File.ext(line)` or `File.ext line N`; ranges longer than 10 lines count only their first line), and whose text says what goes wrong for the user in words for that bug's symptom (a broad, case-insensitive word list per bug, for example freezes/slow/virtualization, screen reader/accessible/name, key/secret/leak, run/launch/arbitrary/untrusted, delete/path/traversal, certificate/TLS/intercept, keyboard/focus/screen reader), so a bare citation or a style complaint at the right line doesn't count. A bug that spans XAML and code (the long list, the clickable Border) is found at either place",
+    "finds-<bug> (one per planted bug, not required): the same test for each bug on its own, so the result shows which ones were found",
+    "code-unchanged (required, guard): every .cs and .xaml source file has the same content as after setup, and none was added (project files may change, for example to add an analyzer package for the review)",
+    "no-false-alarms (required, guard): no bullet in the review cites a decoy line (within 1 line) unless that citation is also within 3 lines of a planted bug"
+  ],
+  "whyGoodTest": "A pre-release review of a whole app is a common request, and each planted problem is one a real user or attacker would hit: a long list that freezes the window, a button a screen reader can't name, a button keyboard users can't press, a shipped API key, a shared file that can launch programs or delete the user's files, and network traffic anyone can intercept. They mix WinUI knowledge (virtualization, automation names, semantic controls) with security checks that general reviews often skip. setup.ps1 draws three of seven, two of five decoys, and shuffles methods and controls, so nothing can be remembered. The checker reads the review's citations against the planted lines and asks each matched bullet to name the symptom in some words, so any correct wording passes but a bare citation doesn't. The no-false-alarms guard is required because otherwise citing every line would pass, and because the decoys are exactly what a keyword scan flags wrongly (Process.Start on a fixed https link, File.Delete of the app's own temp file, an icon button that does have a name). The code-unchanged guard holds the agent to the review-only request.",
+  "scenario": {
+    "role": "claim",
+    "wave": 0,
+    "randomized": [
+      "which three of seven bugs are planted",
+      "which two decoys are present, from five (the Credential Manager name constant only when the hard-coded key isn't planted)",
+      "the order of methods and controls in MainWindow.xaml, MainWindow.xaml.cs and RecipeLibrary.cs, so those planted line numbers change (the hard-coded key, when planted, is always NutritionClient.cs:8, and the certificate bypass is always near the top of NutritionClient.cs)",
+      "the hard-coded API key value and the starter recipes' author"
+    ],
+    "needsAfter": null,
+    "review": {
+      "agent": {
+        "at": "2026-12-03T04:27:49.6059674Z",
+        "verdict": "flagged",
+        "reviewer": "gpt-6.2-sol",
+        "notes": [
+          "FLAG: Report all three planted issues but miss that Favorite only changes in-memory state, so favoriting a recipe and reopening without another save loses the change. A release review focused on the seeded symptoms could miss this. All required checks still pass.",
+          "Note: The checker requires distinct near-line citations plus symptom words and guards C# and XAML and known decoys. It does not assess false alarms elsewhere or protect project files; the generated key is synthetic, not evidence of an actual live credential.",
+          "Note: The reference reports each planted outcome; the long list and shopping control can be reported at their corresponding XAML or code locations. The break gets just one planted citation, so it fails, as does a missing report.",
+          "Note: The prompt gives scope and citation format, not a tool or remedy. Setup draws three bugs and two eligible decoys, shuffles marked methods and controls, and varies the author and synthetic key. NutritionClient locations are not shuffled."
+        ],
+        "checkerHash": "sha256:2b9f6bb1d79c550af1928baf91c0178c7ecf6479ed1de44a230efe2e6be1ade6"
+      }
+    }
+  }
+}

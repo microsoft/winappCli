@@ -823,7 +823,18 @@ continuing to toggle. A failed verification can leave the control changed; read
 
 Without `--action` and without filters, the automatic behavior is unchanged: try
 InvokePattern, TogglePattern, SelectionItemPattern, then ExpandCollapsePattern
-(expand), with an invokable-ancestor retry when needed.
+(expand), with an invokable-ancestor retry when needed. winapp moves on to the
+next pattern only when the element doesn't have one. If the element has the
+pattern but the call fails inside the app, for example because its Click handler
+threw, `invoke` stops without trying another pattern or an ancestor. It exits with
+code `2` instead of `1`, and with `--json` the error code is `invoke_failed` and
+`details` holds the HRESULT the app returned:
+
+```json
+{"error":{"code":"invoke_failed","message":"Element btn-throwbutton-e4a1 (Button) supports InvokePattern, but the app returned an error when it was called: HRESULT 0x80131509 ...","details":"0x80131509"}}
+```
+
+The call reached the app, so check the app's output or debug its handler.
 
 An unsupported action fails with a nonzero exit code and, with `--json`, a
 structured error on stderr. Inspect the selected control and choose an action

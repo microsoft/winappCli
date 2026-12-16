@@ -1086,11 +1086,13 @@ public partial class RealUiAutomationTests
         var root = ComProxy<IUIAutomationElement>((method, _) => method.Name == "FindFirst" ? target : ThrowCom());
         UiAutomationService.s_getRootElement = (_, _, _) => root;
 
-        var invokePattern = await svc.InvokeAsync(uiTarget, model, CancellationToken.None);
+        // TogglePattern is available but its call fails, so invoke reports that rather than expanding.
+        var invokeFailure = await Assert.ThrowsExactlyAsync<UiInvokeFailedException>(
+            () => svc.InvokeAsync(uiTarget, model, CancellationToken.None));
         var props = await svc.GetPropertiesAsync(uiTarget, model, null, CancellationToken.None);
         await svc.ScrollIntoViewAsync(uiTarget, model, CancellationToken.None);
 
-        Assert.AreEqual("ExpandCollapsePattern", invokePattern);
+        Assert.AreEqual("TogglePattern", invokeFailure.Pattern);
         Assert.AreEqual("999", props["ToggleState"]);
         Assert.AreEqual("999", props["ExpandCollapseState"]);
         foreach (var (name, _) in UiAutomationService.TextAttributes)
@@ -1469,6 +1471,66 @@ public partial class RealUiAutomationTests
         var props = await svc.GetPropertiesAsync(uiTarget, model, "IsSelected", CancellationToken.None);
 
         Assert.AreEqual(true, props["IsSelected"]);
+    }
+
+    [TestMethod]
+    public async Task InvokeAsync_PatternCallFailsInApp_ReportsInvokeFailedWithoutTryingOtherPatterns()
+    {
+        var svc = NewService();
+        var uiTarget = new UiTarget { ProcessId = Environment.ProcessId, ProcessName = "fake" };
+        var model = new UiElement { Id = "throw", Type = "Button", AutomationId = "ThrowButton", Selector = "btn-throw" };
+        Exception invokeError = new InvalidOperationException("boom from Click");
+        Exception? lookupError = null;
+        var toggles = 0;
+        var invokePattern = ComProxy<IUIAutomationInvokePattern>((method, _) =>
+            method.Name == "Invoke" ? throw invokeError : ThrowCom());
+        var togglePattern = ComProxy<IUIAutomationTogglePattern>((method, _) =>
+        {
+            if (method.Name == "Toggle") { toggles++; return null; }
+            return ThrowCom();
+        });
+        var target = ComProxy<IUIAutomationElement>((method, args) => method.Name switch
+        {
+            "GetCurrentPattern" => (UIA_PATTERN_ID)args![0]! switch
+            {
+                UIA_PATTERN_ID.UIA_InvokePatternId => lookupError is null ? invokePattern : throw lookupError,
+                UIA_PATTERN_ID.UIA_TogglePatternId => togglePattern,
+                _ => ThrowCom(),
+            },
+            "get_CurrentBoundingRectangle" => new RECT { left = 0, top = 0, right = 10, bottom = 10 },
+            "get_CurrentName" => EmptyBstr(),
+            "get_CurrentAutomationId" => EmptyBstr(),
+            "get_CurrentClassName" => EmptyBstr(),
+            "get_CurrentControlType" => UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId,
+            "get_CurrentIsEnabled" => true,
+            "get_CurrentIsOffscreen" => false,
+            _ => ThrowCom(),
+        });
+        UiAutomationService.s_getRootElement = (_, _, _) =>
+            ComProxy<IUIAutomationElement>((method, _) => method.Name == "FindFirst" ? target : ThrowCom());
+
+        // The app's handler threw: report it, and don't fall through to TogglePattern.
+        var ex = await Assert.ThrowsExactlyAsync<UiInvokeFailedException>(
+            () => svc.InvokeAsync(uiTarget, model, CancellationToken.None));
+        Assert.AreSame(invokeError, ex.InnerException);
+        Assert.AreEqual(unchecked((int)0x80131509), ex.HResult);
+        Assert.AreEqual("InvokePattern", ex.Pattern);
+        Assert.Contains("HRESULT 0x80131509 (InvalidOperationException)", ex.Message);
+        Assert.AreEqual(0, toggles, "The call reached the app, so no other pattern may run.");
+
+        // An element that disappeared during the call stays a stale-element error.
+        invokeError = new COMException("gone", unchecked((int)0x80040201));
+        var stale = await Assert.ThrowsExactlyAsync<COMException>(
+            () => svc.InvokeAsync(uiTarget, model, CancellationToken.None));
+        Assert.AreSame(invokeError, stale);
+        Assert.AreEqual(0, toggles);
+
+        // So does one that disappeared before its pattern could be looked up.
+        lookupError = new COMException("gone before lookup", unchecked((int)0x80040201));
+        var staleLookup = await Assert.ThrowsExactlyAsync<COMException>(
+            () => svc.InvokeAsync(uiTarget, model, CancellationToken.None));
+        Assert.AreSame(lookupError, staleLookup);
+        Assert.AreEqual(0, toggles, "A stale element must not fall through to another pattern.");
     }
 
     [TestMethod]

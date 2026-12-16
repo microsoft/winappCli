@@ -1,0 +1,138 @@
+{
+  "$comment": "What a benchmark run contains. run.ps1 turns this into plan.json before the first trial. Scenario lists, models and thresholds live here so they can change without code changes; any change that affects results needs a method-changes.json entry.",
+  "methodVersion": 4,
+  "models": ["claude-sonnet-5.5", "gpt-6.1-sol", "claude-haiku-5.5", "claude-opus-5.5"],
+  "setups": ["barebones", "cli-only", "cli-plus-skills"],
+  "trialsPerCell": 3,
+  "shards": 4,
+  "judge": {
+    "$comment": "A judge from another model family than the agent, so no model judges its own work. Every setup of one model has the same judge.",
+    "default": "gpt-6.1-sol",
+    "byAgentModel": { "gpt-6.1-sol": "claude-sonnet-5.5" }
+  },
+  "tracks": {
+    "app-builds": {
+      "runner": "apps",
+      "scenarios": [
+        "ai-journal", "calc", "file-explorer-shell", "inventory-manage-app", "media-gallery",
+        "native-aot-photo-library", "photo-organizer", "settings-dashboard", "task-manager",
+        "download-watcher", "markdown-editor", "text-editor"
+      ],
+      "heldOut": {
+        "$comment": "Held-out apps (scenario.md set: held-out) are never run with the setups below in a dev run, so calibration can't tune skills to them; release runs include every setup. The rules for held-out scenarios are decided Dec 4 (Q5); change them here.",
+        "scenarios": ["download-watcher", "markdown-editor", "text-editor"],
+        "devRunsSkipSetups": ["cli-plus-skills"]
+      }
+    },
+    "skill-scenarios": {
+      "runner": "tasks",
+      "$comment": "Release skill scenarios: the 3 kept after the Dec 9 calibration audit; 4 others (package-in-place-update, manifest-new-logo, find-ui-price-range, find-ui-recipient-tokens) dropped because their checkers failed correct runs (corrected CLI + template rate 90% or more). Batch 2 stays private until a held-out draw is possible.",
+      "scenarios": [
+      "manifest-localized-name",
+      "ui-order-board-on-hold",
+      "find-ui-title-bar"
+      ],
+    "candidates": [
+      "winforms-msix",
+      "electron-msix",
+      "wpf-identity-toast",
+      "install-untrusted",
+      "sign-with-pfx",
+      "publisher-mismatch",
+      "exec-alias",
+      "file-association",
+      "startup-task",
+      "appinstaller-update",
+      "manifest-pack-error",
+      "winui-new",
+      "ui-order-total",
+      "asks-before-elevating",
+      "identity-debug-in-place",
+      "identity-installer-sparse",
+      "identity-side-by-side",
+      "manifest-from-exe-details",
+      "package-arch-bundle",
+      "package-winui-self-contained",
+      "signing-drop-audit",
+      "signing-exe-in-package",
+      "signing-expiring-cert",
+      "ui-ledger-export",
+      "ui-sync-retention",
+      "winui-blank-binding",
+      "winui-delete-confirm",
+      "winui-dialog-crash",
+      "winui-hidden-button",
+      "winui-review-diff",
+      "winui-review-fix",
+      "winui-review-notes",
+      "winui-review-release",
+      "winui-startup-crash",
+      "winui-swatch-keyboard",
+      "winui-toolbar-names",
+      "winui-uitest-confirm-dialog",
+      "winui-uitest-form-calc",
+      "winui-uitest-search-list",
+      "winui-wpf-build-break"
+    ]
+    },
+    "skill-loading": {
+      "runner": "agents",
+      "$comment": "Did the right skill load? benchmarks\\agents routing prompts, run once each with both plugins installed (the agents 'both' configuration, recorded as cli-plus-skills). The 115 base prompts of the dev (74) and heldout (41) sets: no paraphrases and no demand set. passed is the routing result only; the answer is not scored here. See benchmarks\\agents\\README.md, Skill-loading track.",
+      "setups": ["cli-plus-skills"],
+      "trialsPerCell": 1,
+      "scenarios": [
+        "aspnet-iis-500", "clean-machine-ui-smoke", "click-button-running-app", "console-arg-parsing",
+        "csharp-appdata-path-bug", "electron-desktop-ui-test", "electron-notifications", "electron-signed-msix",
+        "electron-socket-refused", "explicit-find-api-numberbox", "explicit-winapp-cli-package", "file-type-and-protocol",
+        "find-winrt-api-battery", "flutter-installable-vague", "flutter-trust-certificate", "manifest-alias-icons",
+        "maui-msixupload-missing", "maui-windows-msix", "monorepo-desktop-installer", "msi-app-sparse-identity",
+        "msix-install-fails", "msix-publisher-mismatch-sign", "new-winui-app", "phi-silica-unlock",
+        "playwright-web-windows-runner", "powershell-list-installed-msix", "powershell-log-retention", "restore-cloned-cpp",
+        "rust-cli-alias-msix", "rust-linux-deb", "sandbox-run-test", "sign-existing-msix",
+        "startup-task-disabled-by-user", "store-runfulltrust-justification", "store-submission", "tauri-ci-msix",
+        "tauri-dev-identity", "trusted-signing-ci", "trusted-signing-ci-no-credentials", "venting-about-agent",
+        "win32-registry-read", "winforms-add-toast-vague", "winforms-hello-stays-winforms", "winforms-package-sign",
+        "winforms-startup-task-identity", "winui-binding-blank-at-runtime", "winui-card-grid-control", "winui-check-button-state",
+        "winui-code-review", "winui-control-sample-request", "winui-delete-binding-noop", "winui-feature-ui-test",
+        "winui-find-element-source", "winui-generic-csharp-bug", "winui-infobar-enum-lookup", "winui-layout-cycle-hang",
+        "winui-live-button-offset", "winui-release-msix", "winui-repair-prerequisites", "winui-settings-page",
+        "winui-share-target-extra-window", "winui-type-and-screenshot", "winui-ui-review-notes", "winui-unpackaged-bootstrap-crash",
+        "wix-msi-only-change", "wpf-add-notifications", "wpf-bluetooth-api-lookup", "wpf-mica-stay-wpf",
+        "wpf-notifications-without-winui", "wpf-read-footer-after-click", "wpf-share-target-no-identity", "wpf-to-winui",
+        "wpf-winappsdk-msix-trap", "xaml-unknown-member", "alderfield-adds-one-modern-service-not-a-new-ui", "amberkite-blur-is-not-a-release-task",
+        "aster-first-public-release", "bluefern-wizard-yields-no-shop-payload", "bracken-vendor-not-recognized", "bramblemere-laptop-not-ready",
+        "cairnwatch-checkout-has-no-projections", "cinder-native-publish-fails", "copperleaf-repeated-enumeration-is-plain-logic", "duskberry-private-windows-pilot",
+        "fenwick-exits-before-showing-a-window", "flintmere-wix-upgrade-code-only", "foxglove-header-widget-is-wrong", "harrow-needs-the-return-shape-not-a-blog",
+        "hazelspan-web-check-on-a-windows-runner", "holloway-fluent-without-changing-framework", "juniper-owns-a-command-and-document-suffix", "kestrel-port-and-check-before-approval",
+        "larkspur-target-does-not-expose-notifications", "lichen-listing-installed-apps-is-administration", "marigold-one-off-check-away-from-workstation", "meadow-full-trust-declaration-missing",
+        "mossgate-wants-windows-to-recognize-debug-process", "opaline-check-only-the-new-editor", "orris-needs-a-first-window", "oxalis-credential-does-not-match-envelope",
+        "pebblewick-total-stays-blank", "peregrine-linux-artifacts-from-windows-host", "quarry-pick-month-and-capture", "quillmark-archive-for-internal-distribution",
+        "redwood-iis-startup-is-a-web-server-problem", "rowan-package-current-fails-during-debugging", "sable-flutter-release-needs-a-container", "silverfin-flipview-role-regression",
+        "tallowline-runner-cannot-find-makeappx", "thistle-date-label-sits-low", "tidewell-intake-gets-a-separate-successor", "umber-repeatable-first-launch-proof",
+        "vireo-blog-invented-an-enum-name", "willowmere-venting-is-not-a-retrospective", "wrenfall-category-browser-example"
+      ]
+    }
+  },
+  "noise": {
+    "$comment": "A/A copies. Every release adds a second CLI + skills copy of the canary apps on the same box (noise within one box), and a third copy for one model on a different box (how much the box itself moves results). crossBoxShards picks the two boxes: 1 and 3 have different CPU models (Xeon Platinum 8370C and 8573C).",
+    "setup": "cli-plus-skills",
+    "canaryApps": ["calc", "photo-organizer", "settings-dashboard", "task-manager"],
+    "crossBoxModel": "claude-sonnet-5.5",
+    "crossBoxShards": [1, 3]
+  },
+  "expectedMinutes": {
+    "$comment": "Mean agent minutes per trial in run 3 (plan-cost.py in the benchmark build plan; Haiku estimated from one calc smoke trial). Used only to balance shards.",
+    "app-builds": { "claude-sonnet-5.5": 8.9, "gpt-6.1-sol": 17.9, "claude-haiku-5.5": 10.9, "claude-opus-5.5": 19.8 },
+    "skill-scenarios": { "claude-sonnet-5.5": 1.7, "gpt-6.1-sol": 2.3, "claude-haiku-5.5": 2.1, "claude-opus-5.5": 2.5 },
+    "skill-loading": { "$comment": "Placeholders until real runs exist: 5 is the per-session timeout, an upper bound.", "claude-sonnet-5.5": 5, "gpt-6.1-sol": 5, "claude-haiku-5.5": 5, "claude-opus-5.5": 5 }
+  },
+  "retry": {
+    "maxRetriesPerTrial": 2,
+    "stopAfterConsecutiveHarnessErrors": 3,
+    "unhealthyRetryShare": 0.05
+  },
+  "completeness": {
+    "maxFinalHarnessErrorShare": 0.02,
+    "minValidTrialsPerCell": 2
+  }
+}

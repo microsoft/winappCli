@@ -138,6 +138,53 @@ internal partial class PriService(
     [GeneratedRegex(@"qualifiers=""[^""]*Language-([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)", RegexOptions.IgnoreCase, "en-US")]
     private static partial Regex PriDumpLanguageQualifierRegex();
 
+    private static List<string> DiscoverPackageReswFiles(DirectoryInfo packageDir, TaskContext taskContext)
+    {
+        // Only index .resw files under the package root's Strings\ folder (the standard MRT layout)
+        // so duplicate or stray .resw files in unrelated subfolders (e.g. node_modules\) do not fail MakePri.
+        var options = new EnumerationOptions
+        {
+            MatchCasing = MatchCasing.CaseInsensitive,
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = true,
+        };
+
+        var stringsPrefix = "Strings" + Path.DirectorySeparatorChar;
+        var included = new List<string>();
+        var skipped = new List<string>();
+
+        foreach (var file in packageDir.EnumerateFiles("*.resw", options))
+        {
+            var relativePath = Path.GetRelativePath(packageDir.FullName, file.FullName);
+            if (relativePath.StartsWith(stringsPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                included.Add(relativePath);
+            }
+            else
+            {
+                skipped.Add(relativePath);
+            }
+        }
+
+        if (skipped.Count > 0)
+        {
+            skipped.Sort(StringComparer.OrdinalIgnoreCase);
+            const int maxDisplayed = 3;
+            var preview = string.Join(", ", skipped.Take(maxDisplayed));
+            if (skipped.Count > maxDisplayed)
+            {
+                preview = $"{preview}, and {skipped.Count - maxDisplayed} more";
+            }
+
+            var noun = skipped.Count == 1 ? ".resw file" : ".resw files";
+            taskContext.AddStatusMessage(
+                $"{UiSymbols.Warning} Skipped {skipped.Count} {noun} outside Strings\\ ({preview}). If these are your app's strings, move them under Strings\\<lang>\\.");
+        }
+
+        return included;
+    }
+
     /// <summary>
     /// Creates a PRI configuration file for the given package directory
     /// </summary>
@@ -162,8 +209,7 @@ internal partial class PriService(
         priResourceCandidates = [.. priResourceCandidates
             .Where(path => MrtAssetHelper.PriIncludedExtensions.Contains(Path.GetExtension(path)))
             // String resources are referenced by key (ms-resource:), not by manifest file paths.
-            .Concat(packageDir.EnumerateFiles("*.resw", SearchOption.AllDirectories)
-                .Select(file => Path.GetRelativePath(packageDir.FullName, file.FullName)))
+            .Concat(DiscoverPackageReswFiles(packageDir, taskContext))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)];
 
