@@ -143,6 +143,15 @@ The tests use the small synthetic files in `test\fixtures\data`. Real results ar
 
 ## Publishing to GitHub Pages
 
+### Set up once (repository admin)
+
+1. Copy `data-branch\.github\workflows\deploy-dashboard.yml` from this folder to `.github\workflows\deploy-dashboard.yml` on the `benchmark-data` branch.
+2. In the repository's **Settings** > **Pages**, set **Source** to **GitHub Actions**.
+
+Until both are done, merging into `benchmark-data` publishes nothing.
+
+### Publish
+
 Merging a results pull request into the `benchmark-data` branch publishes the site. The branch's trigger file, `.github\workflows\deploy-dashboard.yml` (its source is `data-branch\` in this folder), starts the `Benchmark dashboard` workflow on `main`. That workflow builds the site with `build.mjs` from `main`'s code and `benchmark-data`'s results, and deploys it. If the build refuses a release folder or fails, nothing is deployed and the live site keeps the last good build. To rebuild after a dashboard change on `main`, run the workflow by hand:
 
 ```powershell
