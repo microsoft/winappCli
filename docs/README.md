@@ -201,6 +201,7 @@ WinApp CLI is open source. You can find the source code, file issues, and contri
 - [CLI reference](usage.md)
 - [Debugging with package identity](debugging.md)
 - [Security guidance](security.md)
+- [Troubleshooting](troubleshooting.md)
 - [UI automation](ui-automation.md)
 - [Windows Sandbox execution](sandbox-execution.md)
 - [NPM programmatic API](npm-usage.md)
