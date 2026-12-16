@@ -636,7 +636,7 @@ internal partial class MsixService(
                 {
                     await CreateMsixPackageFromFolderAsync(stagingDir, stagingMsix, taskContext, cancellationToken);
                     await SignMsixPackageAsync(outputFolder, certificatePassword, generateDevCert, installDevCert, finalPackageName, extractedPublisher, stagingMsix, certificatePath, resolvedManifestPath, taskContext, cancellationToken, timestampUrl, certIfExists);
-                    File.Move(stagingMsix.FullName, outputMsixPath.FullName, overwrite: true);
+                    MoveToOutput(stagingMsix, outputMsixPath);
                 }
                 catch
                 {
@@ -715,6 +715,23 @@ internal partial class MsixService(
         var stem = Path.GetFileNameWithoutExtension(finalPath.Name);
         var extension = finalPath.Extension; // includes the leading dot, or empty when there is none
         return new FileInfo(Path.Combine(directory, $"{stem}.winapp-{Guid.NewGuid():N}{extension}"));
+    }
+
+    /// <summary>
+    /// Moves the finished package over the output path. A locked or protected output file gets a plain message
+    /// that says what to do. `package` prints the innermost exception, so it's thrown without the original as
+    /// inner exception.
+    /// </summary>
+    internal static void MoveToOutput(FileInfo stagedPackage, FileInfo outputPath)
+    {
+        try
+        {
+            File.Move(stagedPackage.FullName, outputPath.FullName, overwrite: true);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || (ex is IOException && CliErrorText.IsFileInUse(ex)))
+        {
+            throw new InvalidOperationException($"Can't write {outputPath.Name}: the file is in use or you don't have access. Close any program using it, or pick another --output.");
+        }
     }
 
     private static FileInfo GetGeneratedCertPath(DirectoryInfo outputFolder, string packageName)

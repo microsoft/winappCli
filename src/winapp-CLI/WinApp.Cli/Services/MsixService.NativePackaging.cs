@@ -73,7 +73,7 @@ internal partial class MsixService
                     signed = true;
                 }
 
-                File.Move(stagingMsix.FullName, finalMsixPath.FullName, overwrite: true);
+                MoveToOutput(stagingMsix, finalMsixPath);
                 taskContext.AddDebugMessage($"{UiSymbols.Package} Delivered native package to {finalMsixPath.FullName}");
                 return new CreateMsixPackageResult(finalMsixPath, signed);
             }
