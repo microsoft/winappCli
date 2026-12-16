@@ -128,12 +128,34 @@ function Get-FinalIds($pr) {
   @($pr.reviews | Where-Object { $_.status -in 'done', 'gave-up' -and $_.commentId -and "$($_.commentId)" -notlike 'dry-*' } | ForEach-Object { [string]$_.commentId })
 }
 
-# Verdict from the comment header: @{ blocking = N (⛔ counts as 1); text }.
-function Get-VerdictInfo([string]$md) {
+# The verdict the comment header claims, in one of the prompt's three exact forms:
+#   "✅ No blocking findings" -> clean, 0;  "⚠️ N blocking finding(s)" -> blocking, N;  "⛔ Blocked: …" -> blocked.
+# Anything else (a missing emoji selector, "One blocking finding", …) is $null: never read as clean.
+function Get-VerdictClaim([string]$md) {
   $m = [regex]::Match("$md", '(?m)^### 🤖 AI (?:review|re-check) · (.+)$')
-  $t = if ($m.Success) { $m.Groups[1].Value.Trim() } else { '' }
-  $b = if ($t -match '⚠️\s*(\d+)') { [int]$Matches[1] } elseif ($t -like '⛔*') { 1 } else { 0 }
-  @{ blocking = $b; text = $t }
+  if (-not $m.Success) { return $null }
+  $t = $m.Groups[1].Value.Trim()
+  if ($t -cmatch '^✅ No blocking findings$') { return @{ kind = 'clean'; n = 0; text = $t } }
+  if ($t -cmatch "^\u26A0\uFE0F ([1-9]\d{0,2}) blocking findings?$") { return @{ kind = 'blocking'; n = [int]$Matches[1]; text = $t } }
+  if ($t -cmatch '^⛔ Blocked\b') { return @{ kind = 'blocked'; n = $null; text = $t } }
+  $null
+}
+
+# The review's own findings, as publish uses them: meta.json's list, or (without one) read back from comment.md.
+function Get-ReviewFindings([string]$md, $meta) {
+  if ($meta -is [Collections.IDictionary] -and $meta.Contains('findings') -and @($meta.findings).Count) { return @($meta.findings | Where-Object { $_ -is [Collections.IDictionary] }) }
+  @(Get-FindingsFromComment $md)
+}
+
+# Why a review's verdict can't be trusted, or $null: the header must be one of the exact forms, and its count must
+# equal the blocking findings the review itself lists. A mismatch is a malformed report (retried, then reported).
+function Get-VerdictError([string]$md, $findings) {
+  $v = Get-VerdictClaim $md
+  if (-not $v) { return 'the verdict header is not "✅ No blocking findings", "⚠️ N blocking finding(s)" or "⛔ Blocked: …"' }
+  if ($v.kind -eq 'blocked') { return $null }
+  $claimed = @($findings | Where-Object { $_ -is [Collections.IDictionary] -and "$($_['severity'])".ToLowerInvariant() -in 'blocking', 'critical', 'high' }).Count
+  if ($v.n -ne $claimed) { return "the verdict header says $($v.n) blocking but the review lists $claimed" }
+  $null
 }
 
 # The Next → line should name the same side as the label: the author when something blocks, maintainers otherwise.
@@ -616,7 +638,9 @@ function Get-FindingsFromComment([string]$md) {
   $list.ToArray()
 }
 
-# Enforces the blocking rule on comment.md: 🟠 findings that don't qualify become 🟡, and the verdict header is recounted.
+# Enforces the blocking rule on comment.md: 🟠 findings that don't qualify become 🟡, and the verdict header is
+# rewritten from the findings that still block. `blocking` (what the label and commit status use) comes from those
+# validated findings, never from the header; "⛔ Blocked" counts at least 1.
 function Repair-BlockingRule([string]$md, $findings) {
   $down = @(foreach ($f in @($findings | Where-Object { $_ -is [Collections.IDictionary] })) { if ((Resolve-FindingSeverity $f).downgraded) { "$($f['title'])" } })
   $lines = [Collections.Generic.List[string]]::new([string[]]($md -split "`r?`n"))
@@ -624,11 +648,13 @@ function Repair-BlockingRule([string]$md, $findings) {
     $i = $lines.FindIndex([Predicate[string]] { param($l) $l.StartsWith("**🟠 Blocking** · $t") })
     if ($i -ge 0) { $lines[$i] = $lines[$i].Replace('**🟠 Blocking**', '**🟡 Needs a human check**') }
   }
-  $n = @($lines | Where-Object { $_ -like '**🟠 Blocking** ·*' }).Count
+  $n = @($findings | Where-Object { $_ -is [Collections.IDictionary] -and (Resolve-FindingSeverity $_).severity -eq 'blocking' }).Count
+  $v = Get-VerdictClaim $md
   $h = $lines.FindIndex([Predicate[string]] { param($l) $l -match '^### 🤖 AI (review|re-check) · ' })
-  if ($down.Count -and $h -ge 0 -and $lines[$h] -match '^(### 🤖 AI (?:review|re-check) · )(✅|⚠️)') {
+  if ($v -and $v.kind -ne 'blocked' -and $h -ge 0 -and $lines[$h] -match '^(### 🤖 AI (?:review|re-check) · )') {
     $lines[$h] = $Matches[1] + $(if ($n) { "⚠️ $n blocking finding$(if ($n -ne 1) { 's' })" } else { '✅ No blocking findings' })
   }
+  if ($v -and $v.kind -eq 'blocked') { $n = [math]::Max($n, 1) }
   @{ body = $lines -join "`n"; downgraded = $down; blocking = $n }
 }
 

@@ -183,5 +183,30 @@ Check 'poll: no second review while one runs (#7)' ($log[7] -notmatch '#7 dispat
 Check 'poll: a draft cancels every run (#8)' ($log[8] -match '#8 cancel run 9002' -and $log[8] -match '#8 cancel run 9003') $log[8]
 Check 'poll: cancel and restart works with every slot taken (#9)' ($log[9] -match '#9 cancel run 9004' -and $log[9] -match '#9 dispatch full') $log[9]
 
+# 14. Verdict: the header must be one of the exact forms and match the review's own blocking findings; the label and
+#     commit status take the count from the validated findings, never from the header text.
+$hdr = { param($v) "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · $v`n**Next →** @author fix it.`n`n#### Findings`n**🟠 Blocking** · Crash on start · [x](https://github.com/o/r/blob/a/f.cs#L1) <!-- finding F1 -->" }
+$confirmed = @(@{ id = 'F1'; title = 'Crash on start'; severity = 'blocking'; raised_by = 'claude'; confirmed_by = @('gpt'); reproduced_live = $false })
+$unconfirmed = @(@{ id = 'F1'; title = 'Crash on start'; severity = 'blocking'; raised_by = 'claude'; confirmed_by = @(); reproduced_live = $false })
+$warn = "$([char]0x26A0)$([char]0xFE0F)"
+Check 'verdict: exact forms parse' ((Get-VerdictClaim (& $hdr "$warn 2 blocking findings")).n -eq 2 -and (Get-VerdictClaim (& $hdr '✅ No blocking findings')).n -eq 0 -and (Get-VerdictClaim (& $hdr '⛔ Blocked: no build')).kind -eq 'blocked')
+foreach ($v in @("$([char]0x26A0) 1 blocking finding", "$warn One blocking finding", 'Looks good')) {
+  $md = ConvertTo-SafeComment (& $hdr $v) $live 'author' 'media/'
+  Check "verdict: '$v' is malformed, not clean" ($null -eq (Get-VerdictClaim $md) -and [bool](Get-VerdictError $md $confirmed))
+}
+Check 'verdict: clean header over a blocking finding is malformed' ([bool](Get-VerdictError (& $hdr '✅ No blocking findings') $confirmed))
+$md = & $hdr "$warn 1 blocking finding"
+$fix = Repair-BlockingRule $md $confirmed
+Check 'verdict: confirmed finding -> blocking 1, status failure' (-not (Get-VerdictError $md $confirmed) -and $fix.blocking -eq 1 -and (Get-ReviewStatus 'done' ('a' * 40) $fix.blocking).state -eq 'failure') "$($fix.blocking)"
+$fix = Repair-BlockingRule $md $unconfirmed
+Check 'verdict: unconfirmed finding downgraded -> clean header, blocking 0' (-not (Get-VerdictError $md $unconfirmed) -and $fix.blocking -eq 0 -and $fix.body.Contains('### 🤖 AI review · ✅ No blocking findings') -and $fix.body.Contains('**🟡 Needs a human check** · Crash on start')) $fix.body
+$fix = Repair-BlockingRule (& $hdr '⛔ Blocked: no build') @()
+Check 'verdict: blocked counts as blocking' ($fix.blocking -eq 1)
+$d = New-Runs @((& $hdr "$([char]0x26A0) 1 blocking finding"))
+try {
+  Set-Content (Join-Path $d 'runs/ai-review-run-1/meta.json') (@{ live_test = 'done'; findings = $confirmed } | ConvertTo-Json -Depth 5)
+  $o = Invoke-Merge $d 'prepare'; Check 'merge: unrecognized verdict -> ok=false (failed attempt)' ($o.ok -eq 'false') "$($o.ok)"
+} finally { Remove-Item $d -Recurse -Force; Remove-Item env:GITHUB_OUTPUT -ErrorAction SilentlyContinue }
+
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'

@@ -168,7 +168,10 @@ $ok = $Outcome -eq 'success' -and $Merged -and (Test-Path (Join-Path $Merged 'co
 # A comment the sanitizer would reject is a failed attempt, recorded like any other, so the poller doesn't re-run the
 # whole review forever (merge.ps1 already filters these; this is the backstop).
 if ($ok) {
-  $bad = Get-CommentFormatError (Get-Content (Join-Path $Merged 'comment.md') -Raw)
+  $rawIn = Get-Content (Join-Path $Merged 'comment.md') -Raw
+  $metaIn = try { Get-Content (Join-Path $Merged 'meta.json') -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable } catch { $null }
+  $bad = Get-CommentFormatError $rawIn
+  if (-not $bad) { $bad = Get-VerdictError $rawIn (Get-ReviewFindings $rawIn $metaIn) }
   if ($bad) { $ok = $false; $Detail = "the review output was malformed: $bad"; Write-Status $Detail }
 }
 $c = Complete-Run $state $run $(if ($ok) { 'success' } else { 'failure' }) $now ([int]$cfg.max_attempts) $Detail
@@ -188,12 +191,11 @@ if ($c.post -eq 'review') {
   # The model's text is made safe first, with only relative media references allowed; our URLs are added after.
   $raw = ConvertTo-SafeComment $raw $cfg $rec.author 'media/'
   if ($kind -eq 'delta') { $raw = ConvertTo-WholePrComment $raw $head $prev }
-  if ($meta -and $meta.Contains('findings') -and @($meta.findings).Count) {
-    $findings = @($meta.findings | Where-Object { $_ -is [Collections.IDictionary] })
-    $fix = Repair-BlockingRule $raw $findings
-    if ($fix.downgraded.Count) { Write-Status "blocking rule: $($fix.downgraded.Count) finding(s) shown as 'needs a human check'" }
-    $raw = $fix.body
-  } else { $findings = @(Get-FindingsFromComment $raw) }
+  $findings = @(Get-ReviewFindings $raw $meta)
+  $fix = Repair-BlockingRule $raw $findings
+  if ($fix.downgraded.Count) { Write-Status "blocking rule: $($fix.downgraded.Count) finding(s) shown as 'needs a human check'" }
+  $raw = $fix.body
+  $verdict = @{ blocking = [int]$fix.blocking }
   $prFiles = @(try { (Get-Content (Join-Path $Merged 'inputs/pr.json') -Raw | ConvertFrom-Json).files.path } catch { })
   $raw = Add-CiApprovalNote $raw $mode $rec.ciReason $prFiles
   $prevStatus = if ($meta -and $meta.Contains('previous_findings_status')) { @($meta.previous_findings_status | Where-Object { $_ -is [Collections.IDictionary] }) } else { @() }
@@ -201,7 +203,6 @@ if ($c.post -eq 'review') {
   $earlier = @(Get-FinalIds $rec); [array]::Reverse($earlier)
   $carryBoxes = Merge-RatingBoxes @($earlier | ForEach-Object { (Get-OwnComment $tgt $_).body } | Where-Object { $_ })
   $raw = (Add-RatingBoxes $raw $findings $carryBoxes).body
-  $verdict = Get-VerdictInfo $raw
 }
 $vis = Get-VisibleFinal $rec
 if ($c.post -ne 'review' -and $vis) {

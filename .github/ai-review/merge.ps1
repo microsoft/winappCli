@@ -4,14 +4,18 @@
 # to the run with the better evidence, so a merge failure never loses a finished review.
 param([Parameter(Mandatory)][ValidateSet('prepare', 'check')][string]$Phase, [Parameter(Mandatory)][string]$Runs, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
-Import-Module (Join-Path $PSScriptRoot 'lib/AiReview.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib/WorkerCore.psm1') -Force; Import-Module (Join-Path $PSScriptRoot 'lib/AiReview.psm1') -Force
 function Set-Output([string]$k, [string]$v) { if ($env:GITHUB_OUTPUT) { "$k=$v" | Add-Content $env:GITHUB_OUTPUT } }
 function Read-Json([string]$f) { try { Get-Content $f -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable } catch { $null } }
-# A usable review: comment.md with the v1 marker and the structure the publisher requires (Get-CommentFormatError).
+# A usable review: comment.md with the v1 marker and the structure the publisher requires (Get-CommentFormatError),
+# and a verdict header that matches the review's own blocking findings (Get-VerdictError).
 function Test-Review([string]$d) {
   $p = Join-Path $d 'comment.md'; if (-not (Test-Path $p)) { return $false }
   $t = "$(Get-Content $p -Raw)"
-  $t.Contains('<!-- winapp-reviewer v1 -->') -and -not (Get-CommentFormatError $t)
+  if (-not $t.Contains('<!-- winapp-reviewer v1 -->') -or (Get-CommentFormatError $t)) { return $false }
+  $why = Get-VerdictError $t (Get-ReviewFindings $t (Read-Json (Join-Path $d 'meta.json')))
+  if ($why) { Write-Status "$(Split-Path $d -Leaf): $why" }
+  -not $why
 }
 # Better evidence: a finished live test, then clips that passed the strip check, then annotated images.
 function Get-EvidenceScore([string]$d) {
