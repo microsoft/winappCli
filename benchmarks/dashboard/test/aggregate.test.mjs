@@ -436,11 +436,18 @@ test('user-facing quality counts only user-facing checks; technique checks count
 
 test('a technique check the prompt asks for counts in user-facing quality in that app only', () => {
   const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness' });
-  const asked = metrics([t({ scenario: 'native-aot-photo-library', checks: [c('p2', false), c('q0', true)] })]);
+  const asked = metrics([t({ scenario: 'photo-organizer', checks: [c('v2', false), c('q0', true)] })]);
   assert.deepEqual([asked.qualityMet, asked.qualityTotal, asked.practicesTotal], [1, 2, 0]);
-  const other = metrics([t({ scenario: 'calc', checks: [c('p2', false), c('q0', true)] })]);
+  const other = metrics([t({ scenario: 'calc', checks: [c('v2', false), c('q0', true)] })]);
   assert.deepEqual([other.qualityMet, other.qualityTotal, other.practicesMet, other.practicesTotal], [1, 1, 0, 1]);
-  assert.equal(other.packagingTotal, 1, 'Packaged app still counts packaging in every app');
+});
+
+test('an unpackaged Native AOT app is not marked down in the headline, because its prompt does not ask for packaging', () => {
+  const c = (id, passed, kind = 'improvement') => ({ id, kind, passed, source: 'harness' });
+  const m = metrics([t({ scenario: 'native-aot-photo-library', checks: [c('g3', true, 'required'), c('q0', true), c('p2', false), c('p3', false)] })]);
+  assert.deepEqual([m.qualityMet, m.qualityTotal, m.qualityRate], [1, 1, 1]);
+  assert.deepEqual([m.practicesMet, m.practicesTotal], [0, 2]);
+  assert.deepEqual([m.packagingMet, m.packagingTotal], [0, 2], 'Packaged app still counts packaging in every app');
 });
 
 test('check category: a recorded category wins, and only apps checks have categories', () => {
@@ -450,6 +457,38 @@ test('check category: a recorded category wins, and only apps checks have catego
   assert.equal(checkCategory({ id: 'q0' }, { benchmark: 'tasks', scenario: 'calc' }), 'works');
   const m = metrics([t({ benchmark: 'tasks', checks: [{ id: 'q0', kind: 'improvement', passed: true }] })]);
   assert.equal(m.qualityTotal, 0);
+});
+
+test('check category: whether a technique was asked for follows the current prompts, even in trials recorded before', () => {
+  const apps = (scenario) => ({ benchmark: 'apps', scenario });
+  assert.equal(checkCategory({ id: 'p2', category: 'outcome-when-asked' }, apps('native-aot-photo-library')), 'technique');
+  assert.equal(checkCategory({ id: 'v1', category: 'technique' }, apps('photo-organizer')), 'outcome-when-asked');
+  assert.equal(checkCategory({ id: 'g4', category: 'outcome-when-asked' }, apps('markdown-editor')), 'outcome-when-asked');
+  assert.equal(checkCategory({ id: 'x9', category: 'technique' }, apps('calc')), 'technique', 'a check the list does not know keeps its recorded category');
+  const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness', category: 'outcome-when-asked' });
+  const m = metrics([t({ scenario: 'native-aot-photo-library', checks: [c('p2', false), c('p3', false), { ...c('q0', true), category: 'user-facing' }] })]);
+  assert.deepEqual([m.qualityRate, m.practicesTotal], [1, 2]);
+});
+
+test('asked-for gates (G4 to G7) fail the run and the working app, not user-facing quality', () => {
+  const c = (id, passed, kind = 'required') => ({ id, kind, passed, source: 'harness' });
+  const checks = (g4) => [c('builds', true), c('launches', true), c('requirement-1', true), c('g4', g4), c('q0', true, 'improvement')];
+  const ok = t({ scenario: 'markdown-editor', passed: true, checks: checks(true) });
+  const bad = t({ scenario: 'markdown-editor', trial: 2, passed: false, checks: checks(false) });
+  assert.equal(isWorking(ok), true);
+  assert.equal(isWorking(bad), false);
+  const m = metrics([ok, bad]);
+  assert.deepEqual([m.passRate, m.qualityRate, m.qualityTotal], [0.5, 1, 2]);
+});
+
+test('a quality topic is a Modern WinUI practice only when every check counted for it in the shown setups is a technique', () => {
+  const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness' });
+  const backdrop = (trials) => aggregateBenchmark(trials).qualityTopics.find((q) => q.topic === 'Backdrop');
+  assert.equal(backdrop([t({ scenario: 'calc', checks: [c('v2', true)] })]).practice, true);
+  assert.equal(backdrop([
+    t({ scenario: 'calc', checks: [c('v2', true)] }),
+    t({ scenario: 'photo-organizer', arm: 'cli-plus-skills', checks: [c('v2', true)] }),
+  ]).practice, false);
 });
 
 test('per-model change is the mean of paired per-app changes, with a repeatable bootstrap interval', () => {

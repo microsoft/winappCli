@@ -53,5 +53,15 @@
     "scoringVersion": 5,
     "comparable": true,
     "detail": "The apps scorecard's Score now counts a build that failed, an app that failed and a timed-out run as 0, instead of leaving them out, and shows the old average beside it as Score when it builds and runs. Harness errors and runs with a required check that couldn't be measured are left out of both. Each run's own score is unchanged, so this dashboard's pass rates and checks compare across this change."
+  },
+  {
+    "date": "2026-12-16",
+    "id": "when-asked-prompts",
+    "title": "Asked-for techniques follow the app prompts",
+    "affects": [
+      "apps"
+    ],
+    "comparable": true,
+    "detail": "A technique check counts in User-facing quality only in apps whose prompt explicitly asks for it. Packaging (P2, P3) in native-aot-photo-library is now a Modern WinUI practice, because that prompt asks only for a Native AOT executable (G3). The custom title bar (V1) and Mica or Acrylic backdrop (V2) now count in User-facing quality in photo-organizer, media-gallery, settings-dashboard and file-explorer-shell, whose prompts ask for both. The dashboard applies this to trials recorded before the change too, so runs compare across it."
   }
 ]

@@ -11,8 +11,9 @@ export const MODEL_ORDER = ['claude-sonnet-5.5', 'claude-opus-5.5', 'gpt-6.1-sol
 // apps packaging checks (MSIX packaging), also reported on their own as "Packaged app".
 export const PACKAGING = new Set(['p2', 'p3']);
 
-// Check categories (RESULTS-FORMAT.md `checks[].category`). User-facing quality counts user-facing checks, plus
-// outcome-when-asked ones in the scenarios that ask for them; technique checks are Modern WinUI practices.
+// Check categories (RESULTS-FORMAT.md `checks[].category`). User-facing quality counts user-facing improvement checks,
+// plus outcome-when-asked ones in the scenarios that ask for them; technique checks are Modern WinUI practices. The
+// asked-for gates G4 to G7 are required checks: they count in the pass rate and working apps, not in User-facing quality.
 const CATEGORIES = createRequire(import.meta.url)('../../runner/check-categories.json');
 
 // A scenario that the `barebones` arm passes this often is a sanity check (#1253).
@@ -39,10 +40,11 @@ export const QUALITY_TOPICS = [
 
 // Pass rate of each topic's checks per arm and model, over valid runs. Checks are matched by id,
 // case-insensitively. Topics with no matching check in any run are left out. Models are never pooled.
+// A topic is a Modern WinUI practice only when every check counted for it in the shown arms is a technique there.
 export function qualityTopics(trials, arms) {
   const out = [];
   const models = orderBy(trials.map((t) => t.model), MODEL_ORDER);
-  const count = (arm, model, q) => {
+  const count = (arm, model, q, seen) => {
     let passed = 0, total = 0;
     for (const t of trials) {
       if (t.arm !== arm || t.model !== model || t.outcome !== 'valid') continue;
@@ -50,19 +52,21 @@ export function qualityTopics(trials, arms) {
         if (!q.checks.includes(String(c.id).toLowerCase())) continue;
         total++;
         if (checkPassed(c)) passed++;
+        seen.add(checkCategory(c, t));
       }
     }
     return { passed, total, rate: ratio(passed, total) };
   };
   for (const q of QUALITY_TOPICS) {
     const byModel = {};
+    const seen = new Set();
     for (const m of models) {
-      const byArm = Object.fromEntries(arms.map((a) => [a, count(a, m, q)]));
+      const byArm = Object.fromEntries(arms.map((a) => [a, count(a, m, q, seen)]));
       if (!arms.some((a) => byArm[a].total)) continue;
       const w = byArm[SKILLS_ARM]?.rate, o = byArm[BASE_ARM]?.rate;
       byModel[m] = { byArm, change: w == null || o == null ? null : w - o };
     }
-    if (Object.keys(byModel).length) out.push({ ...q, practice: checkCategory({ id: q.checks[0] }, { benchmark: 'apps' }) === 'technique', byModel });
+    if (Object.keys(byModel).length) out.push({ ...q, practice: [...seen].every((x) => x === 'technique'), byModel });
   }
   return out;
 }
@@ -157,12 +161,20 @@ export function isPackagingCheck(c) {
 }
 
 // A check's category: the one the runner recorded (schema 2), otherwise the same lookup as Get-CheckCategory in
-// runner\lib\RunPlan.psm1. Only apps checks have categories; every other benchmark's checks are works.
+// runner\lib\RunPlan.psm1. Only apps checks have categories; every other benchmark's checks are works. Whether a
+// technique was asked for follows the current whenAsked list, even when a trial recorded the other one, so a
+// correction to which prompts ask for a technique also applies to trials recorded before it.
+const ASKABLE = new Set(['technique', 'outcome-when-asked']);
 export function checkCategory(c, t = {}) {
-  if (c.category) return c.category;
-  if (t.benchmark && t.benchmark !== 'apps') return CATEGORIES.default;
-  const id = String(c.id).toLowerCase();
-  if ((CATEGORIES.whenAsked[t.scenario] ?? []).some((x) => x.toLowerCase() === id)) return 'outcome-when-asked';
+  const apps = !t.benchmark || t.benchmark === 'apps';
+  if (c.category && !(apps && ASKABLE.has(c.category))) return c.category;
+  if (!apps) return CATEGORIES.default;
+  const current = configCategory(String(c.id).toLowerCase(), t.scenario);
+  return c.category && !ASKABLE.has(current) ? c.category : current;
+}
+
+function configCategory(id, scenario) {
+  if ((CATEGORIES.whenAsked[scenario] ?? []).some((x) => x.toLowerCase() === id)) return 'outcome-when-asked';
   for (const [k, v] of Object.entries(CATEGORIES.checks)) {
     const key = k.toLowerCase();
     if (key === id || (key.endsWith('*') && id.startsWith(key.slice(0, -1)))) return v;
@@ -383,8 +395,8 @@ export function metrics(trials) {
     improvementsRate: ratio(impMet, impTotal),
     qualityMet,
     qualityTotal,
-    // User-facing quality: user-facing checks, plus outcome-when-asked ones. qualityAll* is every non-requirement
-    // improvement check.
+    // User-facing quality: improvement checks that are user-facing or outcome-when-asked. Required checks, including
+    // the asked-for gates G4 to G7, count in passRate instead. qualityAll* is every non-requirement improvement check.
     qualityRate: ratio(qualityMet, qualityTotal),
     qualityByCheck,
     qualityAllMet: allMet,
