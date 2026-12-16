@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 
 namespace WinApp.Cli.Services;
@@ -112,11 +113,13 @@ internal interface IProjectRunService
     /// during publish (<c>PublishAppxPackage=true</c>), and returns the produced (unsigned) <c>.msix</c>.
     /// The SDK owns file selection and native/managed filtering, so the caller signs and delivers the
     /// artifact without repackaging it. <paramref name="packageDir"/> is a caller-owned scratch directory.
+    /// <paramref name="packageVersion"/> (<c>--version</c>) makes the SDK package with that Identity Version.
     /// </summary>
     Task<NativeMsixPublishOutcome> PublishNativeMsixAsync(
         FileInfo csproj,
         ProjectPackagePreparation preparation,
         DirectoryInfo packageDir,
+        MsixVersion? packageVersion,
         CancellationToken cancellationToken);
 
     /// <summary>

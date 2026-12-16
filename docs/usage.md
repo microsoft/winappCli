@@ -336,7 +336,7 @@ winapp pack <input-folder> [input-folder...] [options]
 
 - `--output <filename>` - Output file name. For single packages: `<name>_<version>_<arch>.msix` (falling back to `<name>_<version>.msix`, `<name>_<arch>.msix`, or `<name>.msix`). For bundles: `<name>_<version>_<arch1>_<arch2>.msixbundle`.
 - `--name <name>` - Package name (default: from manifest)
-- `--version <version>` - Package version for this run, as four numbers from 0 to 65535 (e.g. `1.2.3.4`). Sets the package's Identity version and the default file name without editing your manifest. Works for every input: folders, bundles (each slice and the bundle), sparse manifests, and `.csproj`/`.vcxproj` projects.
+- `--version <version>` - Package version for this run, as four numbers from 0 to 65535 (e.g. `1.2.3.4`). Sets the package's Identity version, and the version in the default file name, without editing your manifest. Works for every input: folders, bundles (each slice and the bundle), sparse manifests, and `.csproj`/`.vcxproj` projects.
 - `--manifest <path>` - Path to manifest file (`Package.appxmanifest` preferred, `appxmanifest.xml` also supported; default: auto-detect)
 - `--cert <path>` - Path to signing certificate (enables auto-signing)
 - `--cert-password <password>` - Certificate password (default: "password")

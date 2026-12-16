@@ -213,7 +213,7 @@ Use the `microsoft/setup-winapp` action to install winapp on GitHub-hosted runne
 
 **Tips for CI/CD pipelines:**
 - Use `--quiet` (or `-q`) to suppress progress output
-- Use `--version 1.2.3.4` to set the package version for that run (for example, from a git tag) instead of editing `Package.appxmanifest`
+- Use `--version 1.2.3.4` to set the package version for that run instead of editing `Package.appxmanifest`. It needs four numbers, so a git tag `v1.4.0` becomes `--version 1.4.0.0`
 - Use `--if-exists skip` with `winapp cert generate` to avoid regenerating existing certificates
 - Store your PFX certificate as a repository secret and decode it in CI
 - Use `--use-defaults` (or `--no-prompt`) with `winapp init` to avoid interactive prompts

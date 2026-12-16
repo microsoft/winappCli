@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
 
@@ -47,6 +48,7 @@ internal sealed class FakeProjectRunService : IProjectRunService
     public List<FileInfo> BuildAndResolveCalls { get; } = [];
     public List<FileInfo> PublishAndResolveCalls { get; } = [];
     public List<FileInfo> PublishNativeMsixCalls { get; } = [];
+    public List<MsixVersion?> NativeMsixVersions { get; } = [];
     public List<ProjectRunOptions> BuildOptions { get; } = [];
     public List<ProjectRunOptions> AotOptions { get; } = [];
     public List<FileInfo> BuildAndResolveSingleFileCalls { get; } = [];
@@ -138,9 +140,10 @@ internal sealed class FakeProjectRunService : IProjectRunService
     /// <summary>When set, <see cref="PublishNativeMsixAsync"/> throws it (simulates a guardrail violation).</summary>
     public ProjectRunException? NativeMsixThrows { get; set; }
 
-    public Task<NativeMsixPublishOutcome> PublishNativeMsixAsync(FileInfo csproj, ProjectPackagePreparation preparation, DirectoryInfo packageDir, CancellationToken cancellationToken)
+    public Task<NativeMsixPublishOutcome> PublishNativeMsixAsync(FileInfo csproj, ProjectPackagePreparation preparation, DirectoryInfo packageDir, MsixVersion? packageVersion, CancellationToken cancellationToken)
     {
         PublishNativeMsixCalls.Add(csproj);
+        NativeMsixVersions.Add(packageVersion);
         BuildOptions.Add(preparation.Options);
         if (NativeMsixThrows != null)
         {

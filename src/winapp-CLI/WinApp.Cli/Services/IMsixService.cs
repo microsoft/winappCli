@@ -39,8 +39,8 @@ internal interface IMsixService
 
     /// <summary>
     /// Delivers an SDK-produced MSIX (from <c>PublishNativeMsixAsync</c>): copies it to the final
-    /// destination per folder-mode <c>--output</c> precedence and signs it once if requested. The SDK
-    /// payload is kept as-is; with <paramref name="version"/>, only Identity/@Version is changed.
+    /// destination per folder-mode <c>--output</c> precedence and signs it once if requested. It never
+    /// repackages the SDK output, and fails when it doesn't carry <paramref name="version"/>.
     /// </summary>
     public Task<CreateMsixPackageResult> DeliverNativeMsixAsync(
         FileInfo producedMsix,

@@ -444,7 +444,7 @@ internal partial class PackageCommand
                     NativeMsixPublishOutcome nativeOutcome;
                     try
                     {
-                        nativeOutcome = await projectRunService.PublishNativeMsixAsync(csproj, preparation, packageStagingDir, cancellationToken);
+                        nativeOutcome = await projectRunService.PublishNativeMsixAsync(csproj, preparation, packageStagingDir, version, cancellationToken);
                     }
                     catch (ProjectRunException ex)
                     {
@@ -855,7 +855,7 @@ internal partial class PackageCommand
 
                 try
                 {
-                    var outcome = await projectRunService.PublishNativeMsixAsync(csproj, preparation, sliceDir, cancellationToken);
+                    var outcome = await projectRunService.PublishNativeMsixAsync(csproj, preparation, sliceDir, version, cancellationToken);
                     return (outcome.PackagePath, outcome.ExitCode, null);
                 }
                 catch (ProjectRunException ex)

@@ -560,6 +560,77 @@ public class ProjectRunServiceTests
 
 
     [TestMethod]
+    public async Task PackagingReferenceTargets_WithPackageVersion_PackagesAVersionedCopyOfTheManifest()
+    {
+        // Stands in for the Windows App SDK targets: _ValidatePresenceOfAppxManifestItems reads @(AppxManifest) and the
+        // manifest is generated into $(FinalAppxManifestName).
+        WriteFile("Package.appxmanifest", """
+            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Identity Name="App" Publisher="CN=A" Version="1.0.0.0" /></Package>
+            """);
+        var project = WriteFile("App.proj", """
+            <Project DefaultTargets="Build">
+              <PropertyGroup>
+                <AppxPackageDir>$(MSBuildProjectDirectory)\pkg\</AppxPackageDir>
+                <FinalAppxManifestName>$(MSBuildProjectDirectory)\bin\AppxManifest.xml</FinalAppxManifestName>
+              </PropertyGroup>
+              <ItemGroup>
+                <AppxManifest Include="Package.appxmanifest" />
+              </ItemGroup>
+              <Import Project="$(CustomAfterDirectoryBuildTargets)" />
+              <Target Name="_ValidatePresenceOfAppxManifestItems">
+                <Copy SourceFiles="@(AppxManifest)" DestinationFiles="$(FinalAppxManifestName)" />
+              </Target>
+              <Target Name="Build" DependsOnTargets="_ValidatePresenceOfAppxManifestItems" />
+            </Project>
+            """);
+        var environment = ProjectRunService.WithPackagingReferenceTargets(null, string.Empty, Path.Join(_tempDir.FullName, "msbuild"))!;
+
+        async Task<int> BuildAsync(params string[] properties)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("dotnet")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WorkingDirectory = _tempDir.FullName,
+            };
+            foreach (var argument in (string[])["msbuild", project.FullName, "-nologo", "-nodeReuse:false", "-v:m", .. properties])
+            {
+                start.ArgumentList.Add(argument);
+            }
+            start.Environment[ProjectRunService.CustomAfterDirectoryBuildTargetsVariable] = environment[ProjectRunService.CustomAfterDirectoryBuildTargetsVariable];
+            using var process = System.Diagnostics.Process.Start(start)!;
+            _ = await process.StandardOutput.ReadToEndAsync();
+            _ = await process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            return process.ExitCode;
+        }
+
+        Assert.AreEqual(0, await BuildAsync());
+        Assert.AreEqual(0, await BuildAsync("-p:WinappPackageVersion=2.3.4.5"));
+
+        Assert.AreEqual("2.3.4.5", AppxManifestDocument.Load(Path.Join(_tempDir.FullName, "pkg", "winapp-version", "AppxManifest.xml")).IdentityVersion);
+        Assert.AreEqual("1.0.0.0", AppxManifestDocument.Load(Path.Join(_tempDir.FullName, "bin", "AppxManifest.xml")).IdentityVersion, "the project's own generated manifest is untouched");
+        Assert.AreEqual("1.0.0.0", AppxManifestDocument.Load(Path.Join(_tempDir.FullName, "Package.appxmanifest")).IdentityVersion, "the source manifest is untouched");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BuildNativeMsixPublishArguments_PackageVersion_PassedOnlyWhenGiven(bool withVersion)
+    {
+        var csproj = new FileInfo(Path.Combine(_tempDir.FullName, "App.csproj"));
+        var options = new ProjectRunOptions("Release", "arm64", null, NoBuild: false, NoRestore: false, Properties: []);
+        var pkgDir = new DirectoryInfo(Path.Combine(_tempDir.FullName, "pkgout"));
+
+        var args = ProjectRunService.BuildNativeMsixPublishArguments(csproj, options, pkgDir, "minimal",
+            packageVersion: withVersion ? MsixVersion.Parse("2.3.4.5") : null);
+
+        Assert.AreEqual(withVersion, args.Contains("-p:WinappPackageVersion=2.3.4.5"));
+        Assert.AreEqual(withVersion, args.Any(a => a.Contains("WinappPackageVersion", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
     public void BuildNativeMsixPublishArguments_TriggersSdkPackagingAndCapturesOutput()
     {
         var csproj = new FileInfo(Path.Combine(_tempDir.FullName, "App.csproj"));

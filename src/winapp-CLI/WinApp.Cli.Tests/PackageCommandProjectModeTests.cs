@@ -637,6 +637,9 @@ public class PackageCommandProjectModeTests : BaseCommandTests
         Assert.IsNotEmpty(_fakeMsixService.VersionCalls);
         Assert.IsTrue(_fakeMsixService.VersionCalls.All(v => v == MsixVersion.Parse("2.3.4.5")),
             "every package, delivery, and bundle step must receive --version");
+        Assert.IsTrue(_fakeProjectRunService.NativeMsixVersions.All(v => v == MsixVersion.Parse("2.3.4.5")),
+            "the Windows App SDK packaging publish must receive --version");
+        Assert.AreEqual(native ? (bundle ? 2 : 1) : 0, _fakeProjectRunService.NativeMsixVersions.Count);
     }
 
     [TestMethod]

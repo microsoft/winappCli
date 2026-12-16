@@ -13,9 +13,9 @@ internal partial class MsixService
     /// <summary>
     /// Composes one architecture <c>.msixbundle</c> from packages produced per-slice by project mode (each
     /// already a complete <c>.msix</c>). Validates cross-slice identity/version and distinct architecture,
-    /// bundles the produced files via <see cref="IBundleService.CreateBundleAsync"/> (repackaging a slice
-    /// only to set its version when <c>--version</c> is given), signs the outer bundle once if requested,
-    /// and delivers it transactionally per <c>--output</c> precedence (spec §8).
+    /// bundles the produced files via <see cref="IBundleService.CreateBundleAsync"/> (never repackaging
+    /// them), signs the outer bundle once if requested, and delivers it transactionally per <c>--output</c>
+    /// precedence (spec §8).
     /// </summary>
     public async Task<CreateMsixBundleResult> CreateBundleFromPackagesAsync(
         IReadOnlyList<FileInfo> sliceMsixFiles,
@@ -40,13 +40,11 @@ internal partial class MsixService
 
         // Extract each slice's manifest for cross-slice validation, naming, and signing-publisher resolution.
         var extractedManifests = new List<FileInfo>();
-        var versionDir = new DirectoryInfo(Path.Join(Path.GetTempPath(), $"winapp-bundle-version-{Guid.NewGuid():N}"));
         try
         {
             var slices = new List<(FileInfo Msix, AppxManifestDocument Doc, string Arch)>();
-            foreach (var sliceMsix in sliceMsixFiles)
+            foreach (var msix in sliceMsixFiles)
             {
-                var msix = sliceMsix;
                 var manifestTemp = new FileInfo(Path.Combine(Path.GetTempPath(), $"winapp-bundle-manifest-{Guid.NewGuid():N}.xml"));
                 extractedManifests.Add(manifestTemp);
                 using (var archive = ZipFile.OpenRead(msix.FullName))
@@ -59,18 +57,11 @@ internal partial class MsixService
                     entry.ExtractToFile(manifestTemp.FullName, overwrite: true);
                 }
                 var doc = AppxManifestDocument.Load(manifestTemp.FullName);
+                ThrowIfVersionNotApplied(doc, version, msix.Name);
                 var arch = doc.IdentityProcessorArchitecture
                     ?? throw new InvalidOperationException($"Bundle slice '{msix.Name}' has no Identity/@ProcessorArchitecture.");
-
-                // --version: a slice the Windows App SDK built still carries the project manifest's version.
-                if (version is { } packageVersion && doc.IdentityVersion != packageVersion.ToString())
-                {
-                    msix = await SetPackageVersionAsync(msix, packageVersion, versionDir.CreateSubdirectory(arch), taskContext, cancellationToken);
-                    doc.IdentityVersion = packageVersion.ToString();
-                }
                 slices.Add((msix, doc, arch));
             }
-            sliceMsixFiles = slices.Select(s => s.Msix).ToList();
 
             // Cross-slice invariants: run the SAME consistency validation the folder-bundle path uses
             // (identity Name/Publisher/Version, capabilities, dependencies, target device families,
@@ -158,7 +149,6 @@ internal partial class MsixService
         }
         finally
         {
-            TryDeleteDirectory(versionDir);
             foreach (var manifest in extractedManifests)
             {
                 try

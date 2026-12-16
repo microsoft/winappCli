@@ -2855,33 +2855,17 @@ public class PackageCommandTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task SetPackageVersionAsync_BuiltPackage_ChangesOnlyVersionAndFileName()
+    public void ThrowIfVersionNotApplied_SdkPackageWithoutTheVersion_FailsWithNextStep()
     {
-        // The Windows App SDK builds MSIX-tooling projects itself, so --version re-versions the finished package.
-        var packageDir = new DirectoryInfo(Path.Combine(_tempDirectory.FullName, "BuiltPackage"));
-        CreateTestPackageStructure(packageDir);
-        File.WriteAllText(Path.Combine(packageDir.FullName, "data file.txt"), "payload");
-        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
-        var built = await _msixService.CreateMsixPackageAsync(
-            inputFolder: packageDir,
-            outputPath: _tempDirectory.CreateSubdirectory("built"),
-            TestTaskContext,
-            skipPri: true,
-            cancellationToken: TestContext.CancellationToken);
-        Assert.AreEqual("TestPackage_1.0.0.0.msix", built.MsixPath.Name);
+        // A project with its own CustomAfterDirectoryBuildTargets skips the build step that applies --version.
+        var manifest = AppxManifestDocument.Parse(StandardTestManifestContent);
 
-        var versioned = await ((MsixService)_msixService).SetPackageVersionAsync(
-            built.MsixPath, MsixVersion.Parse("2.3.4.5"), _tempDirectory.CreateSubdirectory("versioned"), TestTaskContext, TestContext.CancellationToken);
-
-        Assert.AreEqual("TestPackage_2.3.4.5.msix", versioned.Name);
-        var extractDir = Path.Combine(_tempDirectory.FullName, "extract-versioned");
-        ZipFile.ExtractToDirectory(versioned.FullName, extractDir);
-        var manifest = AppxManifestDocument.Load(Path.Combine(extractDir, "AppxManifest.xml"));
-        Assert.AreEqual("2.3.4.5", manifest.IdentityVersion);
-        Assert.AreEqual("TestPackage", manifest.IdentityName);
-        using var archive = ZipFile.OpenRead(versioned.FullName);
-        using var payload = new StreamReader(archive.GetEntry("data%20file.txt")!.Open());
-        Assert.AreEqual("payload", payload.ReadToEnd(), "the payload must be packed again unchanged");
+        MsixService.ThrowIfVersionNotApplied(manifest, null, "App_1.0.0.0_x64.msix");
+        MsixService.ThrowIfVersionNotApplied(manifest, MsixVersion.Parse("1.0.0.0"), "App_1.0.0.0_x64.msix");
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            MsixService.ThrowIfVersionNotApplied(manifest, MsixVersion.Parse("2.3.4.5"), "App_1.0.0.0_x64.msix"));
+        Assert.Contains("--version 2.3.4.5 wasn't applied", ex.Message);
+        Assert.Contains("Package.appxmanifest", ex.Message);
     }
 
     [TestMethod]
