@@ -187,6 +187,7 @@ function isVariadicOption(optDef) {
  * an underlying tool). We add a `string[]` property for the extra args.
  */
 const PASSTHROUGH_COMMANDS = {
+  profiler: { propName: 'profilerArgs', description: 'Arguments to pass unchanged to the standalone WinUI Profiler.', separator: '' },
   tool: { propName: 'toolArgs', description: "Arguments to pass to the SDK tool, e.g. ['makeappx', 'pack', '/d', './folder', '/p', './out.msix'].", separator: ' -- ' },
   store: { propName: 'storeArgs', description: 'Arguments to pass through to the Microsoft Store Developer CLI.', separator: '' },
   run: { propName: 'appArgs', description: 'Arguments to pass to the launched application (forwarded after --).', separator: ' -- ' },
@@ -351,7 +352,7 @@ function generate(schema) {
   L("  if (opts.quiet) flags.push('--quiet');");
   L("  if (opts.verbose) flags.push('--verbose');");
   L('  if (flags.length === 0) return;');
-  L("  const sep = args.indexOf('--');");
+  L("  const sep = args[0] === 'profiler' ? 0 : args.indexOf('--');");
   L('  if (sep === -1) args.push(...flags);');
   L('  else args.splice(sep, 0, ...flags);');
   L('}');

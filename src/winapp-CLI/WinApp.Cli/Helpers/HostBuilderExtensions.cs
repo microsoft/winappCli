@@ -57,6 +57,7 @@ internal static class StoreHostBuilderExtensions
             .AddSingleton<IPackageInstallationService, PackageInstallationService>()
             .AddSingleton<IPackageLayoutService, PackageLayoutService>()
             .AddSingleton<IWinappDirectoryService, WinappDirectoryService>()
+            .AddSingleton<ProfilerToolCache>()
             .AddSingleton<IApiMetadataService, ApiMetadataService>()
             .AddSingleton<ISdkPackageSource, SdkPackageSource>()
             .AddSingleton<IWinmdService, WinmdService>()
@@ -182,6 +183,7 @@ internal static class StoreHostBuilderExtensions
                 .UseCommandHandler<DevToolsCommentsUpdateCommand, DevToolsCommentsUpdateCommand.Handler>()
                 .UseCommandHandler<DevToolsCommentsDeleteCommand, DevToolsCommentsDeleteCommand.Handler>()
                 .ConfigureCommand<PerfCommand>()
+                .ConfigureCommand<ProfilerCommand>()
                 // GuestLaunchCommand shares RunCommand.Handler rather than a second handler
                 // instance: it is a structurally distinct, hidden verb (see
                 // RunCommand.GuestLaunch.cs) dispatched from the same class, because it reuses

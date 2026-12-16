@@ -29,6 +29,19 @@ Existing `run` restrictions still apply; for example,
 `--debug-output` cannot be combined with `--detach` or `--json`. Debugger pauses
 distort elapsed timings, so avoid attaching a debugger while profiling.
 
+## Use the standalone WinUI Profiler
+
+```powershell
+winapp profiler --help  # First use: download and build the profiler, then show its help.
+winapp profiler --help  # Next use: run the cached profiler without downloading or building.
+```
+
+Unlike `winapp perf`, this command runs the [WinUI Profiler CLI](https://github.com/microsoft/microsoft-ui-xaml/tree/25abbf8c98011b49ee012d0ab6daabbc4e09c684/tools/WinUIProfiler).
+The first build needs Windows 11, PowerShell, Git, .NET SDK 10.0.403 or later 10.0,
+Visual Studio 2022 or 2026 (Build Tools is enough) with MSBuild and both x64 and ARM64
+C++ tools, and Windows SDK 10.0.26100.0. If setup fails, check the error, install
+any missing tools, and run the same command again. WinApp does not install them.
+
 ## Record an existing app
 
 ```powershell

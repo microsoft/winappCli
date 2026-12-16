@@ -81,12 +81,23 @@ internal static class Program
             return Services.XamlTriageRunner.Run(args);
         }
 
-        // Ensure UTF-8 I/O for emoji-capable terminals; fall back silently if not supported
-        ConfigureConsoleEncoding(static () =>
+        // Nothing after the profiler verb belongs to WinApp, including --help and --json.
+        string[]? profilerArgs = null;
+        var profilerIndex = ProfilerCommand.FindVerb(args);
+        if (profilerIndex >= 0)
         {
-            Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-            Console.InputEncoding = Encoding.UTF8;
-        });
+            profilerArgs = args[(profilerIndex + 1)..];
+            // WinApp declares logging options on individual commands. Parse only the host prefix.
+            args = [ProfilerCommand.Verb, .. args[..profilerIndex]];
+        }
+        else
+        {
+            ConfigureConsoleEncoding(static () =>
+            {
+                Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+                Console.InputEncoding = Encoding.UTF8;
+            });
+        }
 
         var loggingMode = ResolveLoggingMode(args);
         if (loggingMode.ConflictError is not null)
@@ -125,6 +136,11 @@ internal static class Program
 
         if (args.Length > 0)
         {
+            if (profilerArgs is not null)
+            {
+                var profiler = serviceProvider.GetRequiredService<ProfilerCommand>();
+                profiler.BindInvocation(profilerArgs, () => serviceProvider.GetRequiredService<ProfilerToolCache>());
+            }
             parseResult = rootCommand.Parse(args, WinAppParserConfiguration.Default);
 
             if (!framedStdout && parseResult.CommandResult.Command is GuestDevToolsLaunchCommand or GuestCommentRelayCommand)
@@ -193,6 +209,22 @@ internal static class Program
                 }
 
                 return 1;
+            }
+
+            if (profilerArgs is not null && parseResult.CommandResult.Command is ProfilerCommand)
+            {
+                if (parseResult.Errors.Count != 0 || !ExecutionTargetSelection.IsCommandInvocation(parseResult))
+                {
+                    return await parseResult.InvokeAsync();
+                }
+                if (ExecutionTargetSelection.Validate(parseResult) is { } error)
+                {
+                    Console.Error.WriteLine(error.Message);
+                    return TargetOutput.InvalidCommandLineExitCode;
+                }
+                // The profiler owns console cancellation after launch. Do not apply WinApp's
+                // invocation timeout, telemetry, update checks or result formatting to this child.
+                return await ((System.CommandLine.Invocation.AsynchronousCommandLineAction)parseResult.Action!).InvokeAsync(parseResult);
             }
 
             // `winapp ui <unknown>` (and `devtools`) fails before anything else, even with --help or --on:
