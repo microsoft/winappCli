@@ -409,9 +409,20 @@ public sealed class PerfEtwTests
             };
             var warning = PerfCaptureWorker.UnfilteredProvidersWarning(capture);
             Assert.IsNotNull(warning);
-            Assert.Contains("Microsoft-Windows-XAML-Diagnostics", warning);
+            Assert.Contains("Note: Windows did not apply event filtering for this provider", warning);
+            Assert.Contains("\n  Microsoft-Windows-XAML-Diagnostics\n", warning);
             Assert.Contains("--max-size-mib", warning);
             Assert.IsFalse(warning!.Contains("DotNETRuntime"));
+
+            capture.ProviderStates =
+            [
+                new(PerfProviders.Diagnostics, "enabled", false),
+                new(PerfProviders.Clr, "enabled", false),
+            ];
+            var pluralWarning = PerfCaptureWorker.UnfilteredProvidersWarning(capture);
+            Assert.IsNotNull(pluralWarning);
+            Assert.Contains("Note: Windows did not apply event filtering for these providers", pluralWarning);
+            Assert.Contains("\n  Microsoft-Windows-XAML-Diagnostics\n  Microsoft-Windows-DotNETRuntime\n", pluralWarning);
 
             capture.ProviderStates = [new(PerfProviders.Diagnostics, "enabled", true)];
             Assert.IsNull(PerfCaptureWorker.UnfilteredProvidersWarning(capture));

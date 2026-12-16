@@ -31,7 +31,7 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
-    [DataRow("start", "recording", null, "Capture ID: capture-id\nStop: winapp perf stop capture-id\n")]
+    [DataRow("start", "recording", null, "Performance recording started in the background (capture ID capture-id).\nTo stop it, run: winapp perf stop capture-id\n\nRecording to: C:\\capture\n")]
     [DataRow("mark", "recording", null, "Added mark scenario-start\n")]
     [DataRow("stop", "completed", "requested", "Recording stopped.\n")]
     [DataRow("status", "recording", null, "Capture state: recording.\n")]
@@ -50,6 +50,37 @@ public class PerfCommandTests : BaseCommandTests
 
         PerfCommand.PrintCapture(capture, false, TestAnsiConsole, operation, "scenario-start");
 
+        Assert.AreEqual(expected, TestAnsiConsole.Output.Replace("\r\n", "\n"));
+    }
+
+    [TestMethod]
+    public void StartOutputShowsSummaryStopCommandDirectoryAndEventFilteringNote()
+    {
+        TestAnsiConsole.Profile.Width = 200;
+        var capture = new PerfCaptureDocument
+        {
+            Id = "capture-id", Directory = @"C:\capture\run1", SessionName = "test", State = "recording",
+            ProviderStates =
+            [
+                new(PerfProviders.Diagnostics, "enabled", false),
+                new(PerfProviders.Clr, "enabled", false),
+                new(PerfProviders.DirectComposition, "enabled", false),
+            ],
+        };
+        capture.Warnings.Add(PerfCaptureWorker.UnfilteredProvidersWarning(capture)!);
+
+        PerfCommand.PrintCapture(capture, false, TestAnsiConsole, "start");
+
+        var expected =
+            "Performance recording started in the background (capture ID capture-id).\n" +
+            "To stop it, run: winapp perf stop capture-id\n" +
+            "\n" +
+            "Recording to: C:\\capture\\run1\n" +
+            "Note: Windows did not apply event filtering for these providers, so the recording also includes events winapp doesn't use:\n" +
+            "  Microsoft-Windows-XAML-Diagnostics\n" +
+            "  Microsoft-Windows-DotNETRuntime\n" +
+            "  Microsoft-Windows-DirectComposition\n" +
+            "If the recording stops with size-limit, raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.\n";
         Assert.AreEqual(expected, TestAnsiConsole.Output.Replace("\r\n", "\n"));
     }
 

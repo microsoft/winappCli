@@ -513,8 +513,10 @@ internal sealed class PerfCommand : Command, IShortDescription
                 switch (operation)
                 {
                     case "start":
-                        console.WriteLine($"Capture ID: {capture.Id}");
-                        console.WriteLine($"Stop: winapp perf stop {capture.Id}");
+                        console.WriteLine($"Performance recording started in the background (capture ID {capture.Id}).");
+                        console.WriteLine($"To stop it, run: winapp perf stop {capture.Id}");
+                        console.WriteLine();
+                        console.WriteLine($"Recording to: {capture.Directory}");
                         break;
                     case "mark":
                         console.WriteLine($"Added mark {markerName}");
