@@ -3,6 +3,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using WinApp.Cli.Commands;
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
 
@@ -613,6 +614,29 @@ public class PackageCommandProjectModeTests : BaseCommandTests
         Assert.IsTrue(_fakeMsixService.CreatePackageCalls.Count >= 2, "each generic slice must call CreateMsixPackageAsync");
         Assert.AreEqual(recipePath, _fakeMsixService.LastCreatePackageArgs!.AppxRecipe!.FullName,
             "the evaluated recipe must be forwarded into the generic bundle slice, not rediscovered from targetDir");
+    }
+
+    [TestMethod]
+    [DataRow(false, false, DisplayName = "generic project")]
+    [DataRow(true, false, DisplayName = "MSIX-tooling project")]
+    [DataRow(true, true, DisplayName = "MSIX-tooling multi-arch bundle")]
+    public async Task ProjectMode_Version_ReachesEveryPackagingStep(bool native, bool bundle)
+    {
+        var csproj = CreateCsproj();
+        SetPackagedOutcome(csproj, CreateTargetDir(withManifest: true));
+        var produced = new FileInfo(Path.Join(_tempDirectory.FullName, "App_1.0.0.0_x64.msix"));
+        File.WriteAllText(produced.FullName, "msix");
+        _fakeProjectRunService.IsNativeMsixProject = native;
+        _fakeProjectRunService.NativeMsixOutcome = new NativeMsixPublishOutcome(produced, 0);
+        string[] arches = bundle ? ["--arch", "x64", "--arch", "arm64"] : [];
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<PackageCommand>(),
+            [csproj.FullName, "--version", "2.3.4.5", "--no-sign", .. arches]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.IsNotEmpty(_fakeMsixService.VersionCalls);
+        Assert.IsTrue(_fakeMsixService.VersionCalls.All(v => v == MsixVersion.Parse("2.3.4.5")),
+            "every package, delivery, and bundle step must receive --version");
     }
 
     [TestMethod]

@@ -2833,6 +2833,58 @@ public class PackageCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task CreateMsixPackageAsync_WithVersion_SetsPackageVersionButNotSourceManifest()
+    {
+        var packageDir = new DirectoryInfo(Path.Combine(_tempDirectory.FullName, "VersionPackage"));
+        CreateTestPackageStructure(packageDir);
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+
+        var result = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            skipPri: true,
+            version: MsixVersion.Parse("2.3.4.5"),
+            cancellationToken: TestContext.CancellationToken);
+
+        Assert.AreEqual("TestPackage_2.3.4.5.msix", result.MsixPath.Name);
+        var packagedManifest = AppxManifestDocument.Parse(await ExtractManifestContentFromPackageAsync(result.MsixPath, "extract-version"));
+        Assert.AreEqual("2.3.4.5", packagedManifest.IdentityVersion);
+        var sourceManifest = AppxManifestDocument.Load(Path.Combine(packageDir.FullName, "AppxManifest.xml"));
+        Assert.AreEqual("1.0.0.0", sourceManifest.IdentityVersion, "--version must not edit the source manifest");
+    }
+
+    [TestMethod]
+    public async Task SetPackageVersionAsync_BuiltPackage_ChangesOnlyVersionAndFileName()
+    {
+        // The Windows App SDK builds MSIX-tooling projects itself, so --version re-versions the finished package.
+        var packageDir = new DirectoryInfo(Path.Combine(_tempDirectory.FullName, "BuiltPackage"));
+        CreateTestPackageStructure(packageDir);
+        File.WriteAllText(Path.Combine(packageDir.FullName, "data file.txt"), "payload");
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+        var built = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory.CreateSubdirectory("built"),
+            TestTaskContext,
+            skipPri: true,
+            cancellationToken: TestContext.CancellationToken);
+        Assert.AreEqual("TestPackage_1.0.0.0.msix", built.MsixPath.Name);
+
+        var versioned = await ((MsixService)_msixService).SetPackageVersionAsync(
+            built.MsixPath, MsixVersion.Parse("2.3.4.5"), _tempDirectory.CreateSubdirectory("versioned"), TestTaskContext, TestContext.CancellationToken);
+
+        Assert.AreEqual("TestPackage_2.3.4.5.msix", versioned.Name);
+        var extractDir = Path.Combine(_tempDirectory.FullName, "extract-versioned");
+        ZipFile.ExtractToDirectory(versioned.FullName, extractDir);
+        var manifest = AppxManifestDocument.Load(Path.Combine(extractDir, "AppxManifest.xml"));
+        Assert.AreEqual("2.3.4.5", manifest.IdentityVersion);
+        Assert.AreEqual("TestPackage", manifest.IdentityName);
+        using var archive = ZipFile.OpenRead(versioned.FullName);
+        using var payload = new StreamReader(archive.GetEntry("data%20file.txt")!.Open());
+        Assert.AreEqual("payload", payload.ReadToEnd(), "the payload must be packed again unchanged");
+    }
+
+    [TestMethod]
     public async Task CreateMsixPackageAsync_SelfContainedWithoutSdkRuntime_ThrowsWithRuntimeNotFound()
     {
         // Arrange - a self-contained package request with no Windows App SDK version resolvable
