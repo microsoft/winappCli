@@ -11,7 +11,8 @@ name: Benchmark (GitHub-hosted runners)
 #
 # Needs, once, from a repository admin:
 #   - an environment named "benchmark" with required reviewers, deployment branches limited to main, and no secrets:
-#     approving its one job (approve) starts a paid run.
+#     approving its one job (approve) starts a paid run. Re-running jobs of an approved run reuses that approval, so a
+#     re-run spends credits without a new approval or a new max_credits check.
 #   - an environment named "benchmark-run" with no reviewers and deployment branches limited to main, holding the secret
 #     BENCHMARK_COPILOT_TOKEN: a fine-grained token whose only permission is Copilot Requests, owned by the account whose
 #     Copilot credits pay. Every job that reads it needs approve.

@@ -138,7 +138,7 @@ This combines the 4 zips and checks the whole run. It prints `Complete` or a lis
 
 ## Run on GitHub-hosted runners
 
-The benchmark can also run in GitHub Actions, with no box to set up and no one to sign in. Each job gets a fresh `windows-2025` runner. Start from the Actions tab (**Benchmark (GitHub-hosted runners)** > **Run workflow**) or with `gh workflow run`. A paid run waits until a reviewer of the `benchmark` environment approves it on the run page, once: the approval starts every job of that run.
+The benchmark can also run in GitHub Actions, with no box to set up and no one to sign in. Each job gets a fresh `windows-2025` runner. Start from the Actions tab (**Benchmark (GitHub-hosted runners)** > **Run workflow**) or with `gh workflow run`. A paid run waits until a reviewer of the `benchmark` environment approves it on the run page, once: the approval starts every job of that run. **Re-running jobs of an approved run ("Re-run this job" or "Re-run failed jobs") reuses that approval:** the re-run spends credits without a new approval or a new `max_credits` check, so ask the approver before you re-run paid jobs.
 
 ### A release run
 
