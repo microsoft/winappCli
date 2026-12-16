@@ -1,0 +1,22 @@
+EventPipe reader from microsoft/perfview, release v4.0.2
+https://github.com/microsoft/perfview/tree/ea4e78e0e363a0838c963338619221f3e211ddb5/src/TraceEvent/EventPipe
+Commit: ea4e78e0e363a0838c963338619221f3e211ddb5
+License: MIT; see LICENSE.txt.
+
+Retained files under EventPipe:
+EventCache.cs, EventPipeEventSource.cs, FixedBuffer.cs, LabelListCache.cs,
+RewindableStream.cs, SpanReader.cs, StackCache.cs, ThreadCache.cs.
+
+Local changes:
+- Disable nullable annotations for the retained upstream source.
+- Replace EventPipeEventSource's TraceEventDispatcher/ETW event-record bridge
+  with a raw metadata/header callback and clock accessors. Retain the block,
+  compressed event, ordering, thread/label, stack and sequence-loss readers.
+- Bound block/native-buffer lengths, validate pointer size and stack counts,
+  and release cached native buffers without dispatch on errors or early stop.
+- Reject negative span/string lengths before slicing.
+- Accumulate sequence loss without overflowing before saturation.
+
+EventPipeMetadata.cs, PerfEventPipeDecoder.cs and PerfMethodMap.cs are local
+adapters, not the upstream TraceEvent metadata/object model. No TraceLog,
+ETLX, generated CLR parsers, native symbol reader or PDB/DIA bridge is included.

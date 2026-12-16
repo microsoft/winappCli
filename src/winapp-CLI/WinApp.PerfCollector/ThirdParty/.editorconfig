@@ -1,0 +1,3 @@
+# Preserve upstream formatting and exclude vendored code from repository style rules.
+[*.cs]
+generated_code = true
