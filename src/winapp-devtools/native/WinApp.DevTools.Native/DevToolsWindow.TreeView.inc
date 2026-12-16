@@ -501,6 +501,8 @@ struct PropFilterSink : DevToolsSinkBase
                 WindowsDeleteString(h);
             }
         }
+        while (!text.empty() && text.back() == L' ') text.pop_back();
+        if (text == g_propFilterRaw) return S_OK;
         ApplyPropFilter(text);
         return S_OK;
     }

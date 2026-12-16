@@ -5,6 +5,7 @@
 #include <commctrl.h>
 static HRESULT FindTestName(void*, HSTRING, IInspectable**);
 static HRESULT PutTestText(void*, HSTRING);
+static HRESULT GetTestText(void*, HSTRING*);
 static HRESULT PutTestAutomationName(void*, void*, HSTRING);
 static HRESULT PutTestAutomationId(void*, void*, HSTRING);
 static HRESULT GetTestElement(void*, int, IInspectable**);
@@ -111,6 +112,7 @@ static HRESULT PutTestPlaceholder(void*, HSTRING);
 #define DevToolsGetSelectedIndex TestSelectedIndex
 #define DevToolsPutSelectedIndex TestPutSelectedIndex
 #define DevToolsPutTextBoxText PutTestText
+#define DevToolsGetTextBoxText GetTestText
 #define DevToolsXamlReaderLoad TestLoadMarkup
 #define DevToolsPutBorderBackground TestBorderBackground
 #define DevToolsOverlay_SetFocusTracking TestSetFocusTracking
@@ -367,6 +369,11 @@ static HRESULT PutTestText(void* element, HSTRING value)
     if (element == &testHex && reentrantHexCommit) reentrantHexCommit->Invoke(nullptr,nullptr);
     if (element == g_propFilterTextBox && reentrantPropFilter) reentrantPropFilter->Invoke(nullptr,nullptr);
     return S_OK;
+}
+static HRESULT GetTestText(void* element, HSTRING* value)
+{
+    const auto& text = static_cast<TestElement*>(element)->text;
+    return WindowsCreateString(text.c_str(), static_cast<UINT32>(text.size()), value);
 }
 static HRESULT PutTestPlaceholder(void* element, HSTRING value)
 {
@@ -2686,6 +2693,17 @@ int main()
         check(g_propFilterQuery.empty() && g_propFilterRaw.empty() && filterBox.text.empty() &&
               g_paneItems.size() == 3,
             "selecting a different element clears the property filter and box and shows all matching rows");
+
+        // Delayed async TextChanged after programmatic clear must be ignored when the box already matches
+        // the cleared filter state, so it does not re-show the empty-state message on a removed element.
+        TestElement emptyUi;
+        emptyUi.visibility = 1;
+        g_propEmptyUi = &emptyUi;
+        g_propRows.clear(); g_propRowLabels.clear(); g_propRowTotal = 0; g_paneItems.clear();
+        filterSink->Invoke(nullptr, nullptr);
+        check(emptyUi.visibility == 1,
+            "delayed TextChanged after clearing the filter does not re-show the empty-state message");
+        g_propEmptyUi = nullptr;
 
         g_testPaneShellReady = false;
         ReleasePaneSinks();
