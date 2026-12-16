@@ -109,9 +109,9 @@ static void PositionCursor(const Recording& recording, const Frame* frame)
     }
     const auto sample = recording.Nearest(frame ? frame->seconds : recording.seconds);
     Text(L"FrameValue", frame ? Value(frame->ms, L" ms") : L"");
-    Text(L"CpuValue", sample.cpu < 0 ? L"CPU" : L"CPU   " + Value(sample.cpu, L"%"));
-    Text(L"GpuValue", sample.gpu < 0 ? L"GPU" : L"GPU   " + Value(sample.gpu, L"%"));
-    Text(L"MemoryValue", sample.memory < 0 ? L"RAM" : L"RAM   " + Value(sample.memory, L" MiB", 0));
+    Text(L"CpuValue", sample.cpu < 0 ? L"" : Value(sample.cpu, L"%"));
+    Text(L"GpuValue", sample.gpu < 0 ? L"" : Value(sample.gpu, L"%"));
+    Text(L"MemoryValue", sample.memory < 0 ? L"" : Value(sample.memory, L" MiB", 0));
 }
 
 static const Frame* SelectedFrame(const Recording& recording)
@@ -266,12 +266,15 @@ static void DisplayRecording()
     Part<DevToolsXC::ComboBox>(L"Filter").SelectedIndex(r.slow ? 0 : 1);
     PopulateFrames();
     PopulateSnapshots();
-    auto summary = Value(r.seconds, L" s");
+    auto totals = Value(r.seconds, L" s");
     if (!r.frames.empty()) {
-        summary += L"   \u00B7   " + std::to_wstring(r.frames.size()) + (r.frames.size() == 1 ? L" frame" : L" frames") +
-            L"   \u00B7   " + std::to_wstring(r.slow) + L" slow   \u00B7   Longest " + Value(r.longest, L" ms");
+        totals += L"   \u00B7   " + std::to_wstring(r.frames.size()) + (r.frames.size() == 1 ? L" frame" : L" frames") + L"   \u00B7   ";
+        if (!r.slow) totals += L"0 slow";
     }
-    Text(L"Summary", summary);
+    Part<DevToolsXDoc::Run>(L"SummaryTotals").Text(totals);
+    Part<DevToolsXDoc::Run>(L"SummarySlow").Text(r.slow ? std::to_wstring(r.slow) + L" slow" : L"");
+    Part<DevToolsXDoc::Run>(L"SummaryLongestLabel").Text(r.frames.empty() ? L"" : L"   \u00B7   Longest ");
+    Part<DevToolsXDoc::Run>(L"SummaryLongest").Text(r.frames.empty() ? L"" : Value(r.longest, L" ms"));
     Text(L"EndTime", Value(r.seconds, L" s"));
     Draw();
     ShowSection();

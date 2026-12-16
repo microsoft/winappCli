@@ -54,9 +54,13 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <TextBlock x:Name="Summary" TextWrapping="Wrap" VerticalAlignment="Center"
+      <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                  ToolTipService.ToolTip="Measurements include DevTools activity."
-                 AutomationProperties.AutomationId="PerformanceSummary"/>
+                 AutomationProperties.AutomationId="PerformanceSummary">
+        <Run x:Name="SummaryTotals"/><Run x:Name="SummarySlow" FontWeight="SemiBold"
+            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/><Run x:Name="SummaryLongestLabel"/><Run
+            x:Name="SummaryLongest" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}"/>
+      </TextBlock>
       <Button x:Name="TimelineToggle" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}"
               ToolTipService.ToolTip="Show or hide timeline"
               AutomationProperties.Name="Show or hide timeline" AutomationProperties.AutomationId="PerformanceTimelineToggle">
@@ -76,12 +80,21 @@
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
       <StackPanel VerticalAlignment="Center">
-        <TextBlock Text="UI frame" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock Text="UI frame" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         <TextBlock x:Name="FrameValue" Style="{ThemeResource SubtitleTextBlockStyle}"/>
       </StackPanel>
-      <TextBlock x:Name="CpuValue" Grid.Row="1" VerticalAlignment="Center" ToolTipService.ToolTip="Process CPU across all logical processors"/>
-      <TextBlock x:Name="GpuValue" Grid.Row="2" VerticalAlignment="Center" ToolTipService.ToolTip="Busiest GPU engine for this process"/>
-      <TextBlock x:Name="MemoryValue" Grid.Row="3" VerticalAlignment="Center" ToolTipService.ToolTip="Working set: process memory currently in RAM"/>
+      <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="12" ToolTipService.ToolTip="Process CPU across all logical processors">
+        <TextBlock Text="CPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+        <TextBlock x:Name="CpuValue" Grid.Column="1" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextAlignment="Right"/>
+      </Grid>
+      <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="12" ToolTipService.ToolTip="Busiest GPU engine for this process">
+        <TextBlock Text="GPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+        <TextBlock x:Name="GpuValue" Grid.Column="1" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextAlignment="Right"/>
+      </Grid>
+      <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="12" ToolTipService.ToolTip="Working set: process memory currently in RAM">
+        <TextBlock Text="RAM" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+        <TextBlock x:Name="MemoryValue" Grid.Column="1" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextAlignment="Right"/>
+      </Grid>
       <Border Grid.Column="1" Grid.RowSpan="4" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
               BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
               CornerRadius="{ThemeResource ControlCornerRadius}"/>
@@ -98,9 +111,9 @@
         <Line x:Name="Cursor" Stroke="{ThemeResource TextFillColorPrimaryBrush}" Visibility="Collapsed"/>
       </Canvas>
       <Grid Grid.Column="1" Grid.Row="4" Margin="0,4,0,0">
-        <TextBlock Text="0 s" Style="{ThemeResource CaptionTextBlockStyle}"/>
-        <TextBlock Text="60 Hz budget: 16.7 ms" HorizontalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"/>
-        <TextBlock x:Name="EndTime" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}"/>
+        <TextBlock Text="0 s" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock Text="60 Hz budget: 16.7 ms" HorizontalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="EndTime" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
       </Grid>
     </Grid>
     <Border Grid.Row="2" BorderThickness="0,1,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
