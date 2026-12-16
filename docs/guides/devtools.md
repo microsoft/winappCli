@@ -140,10 +140,10 @@ CPU, GPU and memory readings. **Slow frames** shows renders over 16.7 ms, the
 budget at 60 Hz. These measurements include DevTools, not just your app.
 **Copy for Copilot** copies the selected measurements to the clipboard.
 
-**Snapshots** compares visual tree counts at the start and end. Select a type
-and choose **Show example in visual tree** to inspect a live element. A change
-in count doesn't identify the cause of a slow frame. For layout and rendering
-breakdowns or startup, [record a trace](winui-performance.md).
+**Snapshots** shows visual tree counts. An arrow marks a change from start to
+stop, such as `Button 3 → 5`. Select a type and choose **Show in tree** to
+inspect a live example. For layout and rendering breakdowns or startup,
+[record a trace](winui-performance.md).
 
 ### Drive the toolbar with `winapp ui`
 

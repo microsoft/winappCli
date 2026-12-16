@@ -19,7 +19,7 @@
     <Button x:Name="Record" Grid.Column="2" Style="{ThemeResource AccentButtonStyle}"
             AutomationProperties.Name="Record" AutomationProperties.AutomationId="PerformanceRecord">
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <FontIcon x:Name="RecordIcon" Glyph="&#xE7C8;" IsTextScaleFactorEnabled="True"/>
+        <FontIcon x:Name="RecordIcon" Glyph="&#xE7C8;" FontSize="12" IsTextScaleFactorEnabled="True"/>
         <TextBlock x:Name="RecordLabel" Text="Record" VerticalAlignment="Center"/>
       </StackPanel>
     </Button>
@@ -30,18 +30,16 @@
               Margin="24" MaxWidth="420" Spacing="12">
     <FontIcon Glyph="&#xE9D9;" FontSize="32" IsTextScaleFactorEnabled="True" AutomationProperties.AccessibilityView="Raw"/>
     <TextBlock Text="Find slow frames" Style="{ThemeResource SubtitleTextBlockStyle}" TextAlignment="Center" TextWrapping="Wrap"/>
-    <TextBlock Text="Select Record, use your app, then select Stop. Compare frame times with CPU, GPU, memory and changes in the visual tree."
-               TextAlignment="Center" TextWrapping="Wrap"/>
-    <TextBlock Text="Recording stops after 30 seconds. Measurements include DevTools."
+    <TextBlock Text="Record up to 30 seconds of app activity."
                Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" TextWrapping="Wrap"/>
   </StackPanel>
   <StackPanel x:Name="RecordingHint" Grid.Row="2" Visibility="Collapsed" Spacing="12"
               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24" MaxWidth="440">
     <FontIcon Glyph="&#xE7C8;" FontSize="32" IsTextScaleFactorEnabled="True"
               Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw"/>
-    <TextBlock Text="Recording performance" Style="{ThemeResource SubtitleTextBlockStyle}" TextAlignment="Center" TextWrapping="Wrap"
+    <TextBlock Text="Recording" Style="{ThemeResource SubtitleTextBlockStyle}" TextAlignment="Center" TextWrapping="Wrap"
                AutomationProperties.AutomationId="PerformanceRecording" AutomationProperties.LiveSetting="Polite"/>
-    <TextBlock Text="Use your app, then select Stop. The timeline appears when recording ends, after at most 30 seconds."
+    <TextBlock Text="Stops after 30 seconds." Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                TextAlignment="Center" TextWrapping="Wrap"/>
   </StackPanel>
   <Grid x:Name="Results" Grid.Row="2" Visibility="Collapsed">
@@ -57,6 +55,7 @@
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
       <TextBlock x:Name="Summary" TextWrapping="Wrap" VerticalAlignment="Center"
+                 ToolTipService.ToolTip="Measurements include DevTools activity."
                  AutomationProperties.AutomationId="PerformanceSummary"/>
       <Button x:Name="TimelineToggle" Grid.Column="1" ToolTipService.ToolTip="Show or hide timeline"
               AutomationProperties.Name="Show or hide timeline" AutomationProperties.AutomationId="PerformanceTimelineToggle">
@@ -99,7 +98,7 @@
       </Canvas>
       <Grid Grid.Column="1" Grid.Row="4" Margin="0,4,0,0">
         <TextBlock Text="0 s" Style="{ThemeResource CaptionTextBlockStyle}"/>
-        <TextBlock Text="16.7 ms budget at 60 Hz" HorizontalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"/>
+        <TextBlock Text="60 Hz budget: 16.7 ms" HorizontalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}"/>
         <TextBlock x:Name="EndTime" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}"/>
       </Grid>
     </Grid>
@@ -107,64 +106,59 @@
       <SelectorBar x:Name="Sections" Margin="8,0" AutomationProperties.Name="Recording details" AutomationProperties.AutomationId="PerformanceSections">
         <SelectorBarItem x:Name="FramesTab" Text="Frames" IsSelected="True" AutomationProperties.AutomationId="PerformanceFrames"/>
         <SelectorBarItem x:Name="SnapshotsTab" Text="Snapshots" AutomationProperties.AutomationId="PerformanceSnapshots"/>
-        <SelectorBarItem x:Name="LaunchTab" Text="Launch" AutomationProperties.AutomationId="PerformanceLaunch"/>
+        <SelectorBarItem x:Name="LaunchTab" Text="Profile startup" AutomationProperties.AutomationId="PerformanceLaunch"/>
       </SelectorBar>
     </Border>
-    <Grid x:Name="FramePanel" Grid.Row="3">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*"/>
-        <ColumnDefinition Width="*"/>
-      </Grid.ColumnDefinitions>
-      <Grid Padding="8" RowSpacing="4" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto"/>
-          <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        <Grid ColumnSpacing="8">
+    <Grid x:Name="FramePanel" Grid.Row="3" Padding="12" RowSpacing="8">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <ComboBox x:Name="Filter" SelectedIndex="0" AutomationProperties.Name="Show frames"
+                  AutomationProperties.AutomationId="PerformanceFilter">
+          <ComboBoxItem Content="Slow frames"/>
+          <ComboBoxItem Content="All frames"/>
+        </ComboBox>
+        <ComboBox x:Name="Sort" Grid.Column="1" SelectedIndex="0" AutomationProperties.Name="Sort frames"
+                  AutomationProperties.AutomationId="PerformanceSort">
+          <ComboBoxItem Content="Longest first"/>
+          <ComboBoxItem Content="Time order"/>
+        </ComboBox>
+        <Grid x:Name="Detail" Grid.Column="2" ColumnSpacing="12" AutomationProperties.AutomationId="PerformanceFrameDetails">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
           </Grid.ColumnDefinitions>
-          <ComboBox x:Name="Filter" SelectedIndex="0" HorizontalAlignment="Stretch" AutomationProperties.Name="Show frames"
-                    AutomationProperties.AutomationId="PerformanceFilter">
-            <ComboBoxItem Content="Slow frames"/>
-            <ComboBoxItem Content="All frames"/>
-          </ComboBox>
-          <ComboBox x:Name="Sort" Grid.Column="1" SelectedIndex="0" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="Sort frames" AutomationProperties.AutomationId="PerformanceSort">
-            <ComboBoxItem Content="Longest first"/>
-            <ComboBoxItem Content="Time order"/>
-          </ComboBox>
+          <TextBlock x:Name="FrameDetail" TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center"
+                     IsTextSelectionEnabled="True" AutomationProperties.AutomationId="PerformanceFrameText"/>
+          <Button x:Name="Copy" Grid.Column="1" Content="Copy for Copilot" AutomationProperties.AutomationId="PerformanceCopy"
+                  ToolTipService.ToolTip="Copy frame timing and nearby process readings to the clipboard"/>
         </Grid>
-        <ListView x:Name="FrameList" Grid.Row="1" AutomationProperties.Name="Frame end time and duration"
-                  AutomationProperties.AutomationId="PerformanceFrameList">
-          <ListView.ItemTemplate>
-            <DataTemplate>
-              <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" MinWidth="64"/>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto" MinWidth="76"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Name="Time" VerticalAlignment="Center"/>
-                <ProgressBar x:Name="Duration" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
-                <TextBlock x:Name="Length" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"/>
-              </Grid>
-            </DataTemplate>
-          </ListView.ItemTemplate>
-        </ListView>
-        <TextBlock x:Name="NoFrames" Grid.Row="1" Margin="8" TextWrapping="Wrap" Visibility="Collapsed"/>
       </Grid>
-      <ScrollViewer Grid.Column="1" HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="PerformanceFrameDetails">
-        <StackPanel x:Name="Detail" Padding="16" Spacing="8">
-          <TextBlock x:Name="FrameTitle" TextWrapping="Wrap" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-          <TextBlock x:Name="FrameDetail" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="PerformanceFrameText"/>
-          <TextBlock Text="Measurements include DevTools. Frame timing alone can't identify the control responsible."
-                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
-          <Button x:Name="Copy" Content="Copy for Copilot" AutomationProperties.AutomationId="PerformanceCopy"
-                  ToolTipService.ToolTip="Copy the selected frame and nearby resource measurements to the clipboard"/>
-        </StackPanel>
-      </ScrollViewer>
+      <ListView x:Name="FrameList" Grid.Row="1" AutomationProperties.Name="Frame end time and duration"
+                AutomationProperties.AutomationId="PerformanceFrameList">
+        <ListView.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" MinWidth="64"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto" MinWidth="76"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="Time" VerticalAlignment="Center"/>
+              <ProgressBar x:Name="Duration" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+              <TextBlock x:Name="Length" Grid.Column="2" VerticalAlignment="Center" TextAlignment="Right"/>
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+      <TextBlock x:Name="NoFrames" Grid.Row="1" Margin="8" TextWrapping="Wrap" Visibility="Collapsed"/>
     </Grid>
     <Grid x:Name="SnapshotPanel" Grid.Row="3" Visibility="Collapsed" Padding="12" RowSpacing="8">
       <Grid.RowDefinitions>
@@ -177,7 +171,8 @@
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <TextBlock x:Name="SnapshotSummary" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.AutomationId="PerformanceSnapshotSummary"/>
-        <Button x:Name="ShowTree" Grid.Column="1" Content="Show example in visual tree" AutomationProperties.AutomationId="PerformanceShowTree"/>
+        <Button x:Name="ShowTree" Grid.Column="1" Content="Show in tree" AutomationProperties.AutomationId="PerformanceShowTree"
+                ToolTipService.ToolTip="Show a live example in the visual tree"/>
       </Grid>
       <ListView x:Name="Types" Grid.Row="1" AutomationProperties.Name="Visual tree counts at start and stop by type"
                 AutomationProperties.AutomationId="PerformanceTypes"/>
@@ -185,12 +180,10 @@
     <ScrollViewer x:Name="LaunchPanel" Grid.Row="3" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
                   AutomationProperties.AutomationId="PerformanceLaunchDetails">
       <StackPanel Padding="16" Spacing="8">
-        <TextBlock Text="Startup wasn't recorded" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap"/>
-        <TextBlock Text="DevTools attached after launch. To include startup, run this in your project and approve the recorder's elevation prompt:"
-                   TextWrapping="Wrap"/>
+        <TextBlock Text="Run from your project folder. Approve the elevation prompt." TextWrapping="Wrap"/>
         <TextBlock Text="winapp run . --profile .\startup --profile-mode elevated --detach&#xA;winapp perf stop CAPTURE_ID"
                    TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-        <TextBlock Text="Replace CAPTURE_ID with the ID printed by winapp run." TextWrapping="Wrap"/>
+        <TextBlock Text="Use the capture ID from winapp run." TextWrapping="Wrap"/>
       </StackPanel>
     </ScrollViewer>
   </Grid>

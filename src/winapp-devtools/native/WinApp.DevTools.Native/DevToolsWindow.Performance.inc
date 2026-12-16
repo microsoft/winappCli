@@ -100,10 +100,10 @@ static void PositionCursor(const Recording& recording, const Frame* frame)
         cursor.X1(x); cursor.X2(x); cursor.Y2(plot.ActualHeight());
     }
     const auto sample = recording.Nearest(frame ? frame->seconds : recording.seconds);
-    Text(L"FrameValue", frame ? Value(frame->ms, L" ms") : L"\u2014");
-    Text(L"CpuValue", L"CPU   " + Value(sample.cpu, L"%"));
-    Text(L"GpuValue", L"GPU   " + Value(sample.gpu, L"%"));
-    Text(L"MemoryValue", L"RAM   " + Value(sample.memory, L" MiB", 0));
+    Text(L"FrameValue", frame ? Value(frame->ms, L" ms") : L"");
+    Text(L"CpuValue", sample.cpu < 0 ? L"CPU" : L"CPU   " + Value(sample.cpu, L"%"));
+    Text(L"GpuValue", sample.gpu < 0 ? L"GPU" : L"GPU   " + Value(sample.gpu, L"%"));
+    Text(L"MemoryValue", sample.memory < 0 ? L"RAM" : L"RAM   " + Value(sample.memory, L" MiB", 0));
 }
 
 static const Frame* SelectedFrame(const Recording& recording)
@@ -188,10 +188,8 @@ static void FrameDetail()
     PositionCursor(r, f);
     Show(L"Detail", f != nullptr);
     if (!f) return;
-    Text(L"FrameTitle", L"Frame at " + Value(f->seconds, L" s", 3) + L"   \u00B7   " + Value(f->ms, L" ms", 2));
     Text(L"FrameDetail", Value(std::abs(f->ms - BudgetMs), L" ms", 2) +
-        (f->Slow() ? L" over" : L" under") + L" the 60 Hz budget. " +
-        (f->Slow() ? L"Compare snapshots to see which element counts grew." : L""));
+        (f->Slow() ? L" over budget" : L" under budget"));
 }
 
 static void PopulateFrames()
@@ -209,16 +207,19 @@ static void PopulateFrames()
     list.ItemsSource(winrt::single_threaded_vector<Object>(std::move(items)));
     list.SelectedIndex(page.rows.empty() ? -1 : 0);
     Show(L"NoFrames", page.rows.empty());
-    Text(L"NoFrames", r.frames.empty() ? L"No frames reported by WinUI. Record while interacting with the app." :
-        L"No frames over 16.7 ms. Choose All frames to see this recording.");
+    Text(L"NoFrames", r.frames.empty() ? L"No frames recorded. Try interacting with the app." :
+        L"No slow frames. Choose All frames.");
     FrameDetail();
 }
 
 static void PopulateSnapshots()
 {
     const auto& r = page.history[page.selected];
-    Text(L"SnapshotSummary", L"Visual tree   " + std::to_wstring(r.before) + L" \u2192 " + std::to_wstring(r.after) +
-        (r.partialTree ? L" elements (partial snapshots)" : L" elements at start and stop"));
+    auto counts = [](size_t before, size_t after) {
+        return before == after ? std::to_wstring(after) : std::to_wstring(before) + L" \u2192 " + std::to_wstring(after);
+    };
+    Text(L"SnapshotSummary", counts(r.before, r.after) + (r.after == 1 ? L" element" : L" elements") +
+        (r.partialTree ? L" (partial)" : L""));
     std::vector<decltype(r.types)::const_iterator> types;
     for (auto it = r.types.begin(); it != r.types.end(); ++it) types.push_back(it);
     auto change = [](const TreeCount& t) { return static_cast<long long>(t.after) - static_cast<long long>(t.before); };
@@ -229,7 +230,7 @@ static void PopulateSnapshots()
     page.examples.clear();
     for (const auto& it : types) {
         const auto& t = it->second;
-        std::wstring label = ShortType(it->first) + L"     " + std::to_wstring(t.before) + L" \u2192 " + std::to_wstring(t.after);
+        std::wstring label = ShortType(it->first) + L"     " + counts(t.before, t.after);
         if (!t.name.empty()) label += L"     #" + t.name;
         items.push_back(winrt::box_value(winrt::hstring(label)));
         page.examples.push_back(t.example);
@@ -257,9 +258,12 @@ static void DisplayRecording()
     Part<DevToolsXC::ComboBox>(L"Filter").SelectedIndex(r.slow ? 0 : 1);
     PopulateFrames();
     PopulateSnapshots();
-    Text(L"Summary", Value(r.seconds, L" s") + L"   \u00B7   " + std::to_wstring(r.frames.size()) +
-        L" frames   \u00B7   " + std::to_wstring(r.slow) + L" slow" +
-        (r.frames.empty() ? L"" : L"   \u00B7   Longest " + Value(r.longest, L" ms")));
+    auto summary = Value(r.seconds, L" s");
+    if (!r.frames.empty()) {
+        summary += L"   \u00B7   " + std::to_wstring(r.frames.size()) + (r.frames.size() == 1 ? L" frame" : L" frames") +
+            L"   \u00B7   " + std::to_wstring(r.slow) + L" slow   \u00B7   Longest " + Value(r.longest, L" ms");
+    }
+    Text(L"Summary", summary);
     Text(L"EndTime", Value(r.seconds, L" s"));
     Draw();
     ShowSection();
@@ -448,11 +452,14 @@ static void Wire()
         const auto f = SelectedFrame(r);
         if (!f) return;
         const auto sample = r.Nearest(f->seconds);
-        const std::wstring text = L"Help me investigate this WinUI render in my app: " + Value(f->ms, L" ms", 2) +
-            L" at " + Value(f->seconds, L" s", 3) + L" (60 Hz budget: 16.7 ms). Nearby process samples: CPU " +
-            Value(sample.cpu, L"%") + L", busiest GPU engine " + Value(sample.gpu, L"%") + L", working set " +
-            Value(sample.memory, L" MiB") + L". Includes in-process DevTools. No per-element timings were captured.";
-        Message(CopyTextToClipboard(text) ? L"Frame details copied to the clipboard." : L"Couldn't copy. Try again.");
+        std::wstring text = L"Investigate this WinUI frame: " + Value(f->ms, L" ms", 2) +
+            L" at " + Value(f->seconds, L" s", 3) + L" (60 Hz budget: 16.7 ms).";
+        if (sample.cpu >= 0 || sample.gpu >= 0 || sample.memory >= 0) text += L" Nearby process readings:";
+        if (sample.cpu >= 0) text += L" CPU " + Value(sample.cpu, L"%") + L".";
+        if (sample.gpu >= 0) text += L" Busiest GPU engine " + Value(sample.gpu, L"%") + L".";
+        if (sample.memory >= 0) text += L" Working set " + Value(sample.memory, L" MiB") + L".";
+        text += L" Measurements include DevTools. No per-element timings.";
+        Message(CopyTextToClipboard(text) ? L"Copied." : L"Couldn't copy. Try again.");
     });
     Part(L"Plot").SizeChanged([gen](auto&&, auto&&) {
         if (Current(gen)) Draw();
