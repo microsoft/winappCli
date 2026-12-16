@@ -232,10 +232,19 @@ jobs:
           if ($env:WINAPP_BENCH_INSTALLER_HANDOVER) { ./benchmarks/actions/installer-handover.ps1 -Start -Script ./benchmarks/run.ps1 -Arguments $a }
           else { ./benchmarks/run.ps1 @a }
 
+      # The bundle holds what the agent built on a runner whose environment has the token, and artifacts are public.
+      - name: Check the installer bundle doesn't hold the token
+        id: bundle-check
+        if: steps.run.outputs.handover == 'true'
+        env:
+          WINAPP_BENCH_SECRET: ${{ !inputs.dry_run && secrets.BENCHMARK_COPILOT_TOKEN || '' }}
+          BUNDLE: ${{ runner.temp }}/installer-handover/request/bundle
+        run: ./benchmarks/actions/export-trial.ps1 -Check $env:BUNDLE
+
       # Only when the harness handed over an installer: the bundle Windows Sandbox would get, for the clean runner.
       - name: Hand the installer to a clean runner
         id: handover
-        if: steps.run.outputs.handover == 'true'
+        if: steps.run.outputs.handover == 'true' && steps.bundle-check.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: clean-pc-request-${{ matrix.label }}-${{ matrix.trial }}-${{ github.run_attempt }}
@@ -393,10 +402,19 @@ jobs:
             exit $LASTEXITCODE
           }
 
+      # The bundle holds what the agents built on a runner whose environment has the token, and artifacts are public.
+      - name: Check the installer bundle doesn't hold the token
+        id: bundle-check
+        if: steps.run.outputs.handover == 'true'
+        env:
+          WINAPP_BENCH_SECRET: ${{ !inputs.dry_run && secrets.BENCHMARK_COPILOT_TOKEN || '' }}
+          BUNDLE: ${{ runner.temp }}/installer-handover/request/bundle
+        run: ./benchmarks/actions/export-trial.ps1 -Check $env:BUNDLE
+
       # Only when the harness handed over an installer: the bundle Windows Sandbox would get, for the clean runner.
       - name: Hand the installer to a clean runner
         id: handover
-        if: steps.run.outputs.handover == 'true'
+        if: steps.run.outputs.handover == 'true' && steps.bundle-check.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: clean-pc-request-shard-${{ matrix.shard }}-${{ github.run_attempt }}

@@ -230,6 +230,58 @@ Describe 'export-trial.ps1' {
         $r.Exit | Should -Not -Be 0
         Test-Path (Join-Path $TestDrive 'export3') | Should -BeFalse
     }
+
+    It 'deletes an app package that holds the token from the shard zip' {
+        $home_ = Join-Path $TestDrive 'bench4'; $secret = 'github_pat_TEST' + ([guid]::NewGuid().ToString('n'))
+        New-Item -ItemType Directory -Force "$home_\out", "$TestDrive\pkg4", "$TestDrive\shard4" | Out-Null
+        Set-Content "$TestDrive\pkg4\appsettings.json" "{ ""token"": ""$secret"" }"
+        Compress-Archive "$TestDrive\pkg4\*" "$TestDrive\shard4\App.zip"; Move-Item "$TestDrive\shard4\App.zip" "$TestDrive\shard4\App.msix"
+        Set-Content "$TestDrive\shard4\trial.json" '{}'
+        Compress-Archive "$TestDrive\shard4\*" "$home_\out\shard.zip"
+        $env:WINAPP_BENCH_SECRET = $secret
+        try { $r = Invoke-Script 'export-trial.ps1' @('-Out', (Join-Path $TestDrive 'export4'), '-BenchHome', $home_) } finally { $env:WINAPP_BENCH_SECRET = $null }
+        $r.Exit | Should -Be 0
+        Expand-Archive "$TestDrive\export4\shard.zip" "$TestDrive\check4" -Force
+        Test-Path "$TestDrive\check4\App.msix" | Should -BeFalse
+        Test-Path "$TestDrive\check4\trial.json" | Should -BeTrue
+    }
+}
+
+Describe 'export-trial.ps1 -Check' {
+    BeforeAll {
+        $script:secret = 'github_pat_TEST' + ([guid]::NewGuid().ToString('n'))
+        function New-Bundle([string]$Name, [string]$Content) {
+            # in\App.msixbundle holds App.msix, which holds $Content: two packages deep, as a bundled installer is.
+            $b = Join-Path $TestDrive $Name; $src = Join-Path $TestDrive "$Name-src"
+            New-Item -ItemType Directory -Force "$b\in", "$src\msix", "$src\bundle" | Out-Null
+            Set-Content "$src\msix\config.json" $Content
+            Compress-Archive "$src\msix\*" "$src\bundle\App.zip"; Move-Item "$src\bundle\App.zip" "$src\bundle\App.msix"
+            Compress-Archive "$src\bundle\*" "$src\b.zip"; Move-Item "$src\b.zip" "$b\in\App.msixbundle"
+            Set-Content "$b\probe.json" '{}'
+            return $b
+        }
+    }
+
+    It 'fails, changing nothing, when the token is inside a package in the bundle' {
+        $b = New-Bundle 'leaky' "{ ""t"": ""$secret"" }"
+        $before = (Get-FileHash "$b\in\App.msixbundle").Hash
+        $env:WINAPP_BENCH_SECRET = $secret
+        try { $r = Invoke-Script 'export-trial.ps1' @('-Check', $b) } finally { $env:WINAPP_BENCH_SECRET = $null }
+        $r.Exit | Should -Not -Be 0
+        $r.Text | Should -Match 'The token is in 1 file\(s\)'
+        $r.Text | Should -Match 'App\.msixbundle'
+        (Get-FileHash "$b\in\App.msixbundle").Hash | Should -Be $before
+    }
+
+    It 'passes a bundle without the token, and a dry run that has no token' {
+        $b = New-Bundle 'clean' '{ "t": "nothing here" }'
+        $env:WINAPP_BENCH_SECRET = $secret
+        try { $r = Invoke-Script 'export-trial.ps1' @('-Check', $b) } finally { $env:WINAPP_BENCH_SECRET = $null }
+        $r.Exit | Should -Be 0
+        $r = Invoke-Script 'export-trial.ps1' @('-Check', (New-Bundle 'dry' "{ ""t"": ""$secret"" }"))
+        $r.Exit | Should -Be 0
+        $r.Text | Should -Match 'nothing to check'
+    }
 }
 
 Describe 'prepare-runner.ps1' {
