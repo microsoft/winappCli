@@ -13,11 +13,10 @@
     - After the release run, -Reveal publishes each skill's list and seed and checks them against the commitment.
     - After each release, -Retire moves that skill's held-out scenarios to tuning; write 3 new ones, then draw again.
     - Only never-public scenarios can be held out (decided Dec 9, 2026): a scenario is eligible only if its task.json
-      has scenario.privateUntilRelease = true. Their files stay private (a private repo or the private control folder)
-      until the release run, so draw from a private checkout with -TasksDir <private checkout>\benchmarks\tasks\tasks.
-      The draw refuses any eligible scenario whose folder is tracked on a branch of the public repository: the remote
-      of the checkout that holds -TasksDir whose URL is github.com/microsoft/winappCli. A checkout without that remote
-      can't be checked, so the draw stops and says how to add it.
+      has scenario.privateUntilRelease = true. Their files stay private until the release run; point -TasksDir at the
+      tasks folder that holds them. The draw refuses any eligible scenario whose folder is tracked on a branch of the
+      public repository: the remote of the checkout that holds -TasksDir whose URL is github.com/microsoft/winappCli.
+      A checkout without that remote can't be checked, so the draw stops and says how to add it.
     Calibration decisions come from each task.json's scenario.calibration block ({ decision: keep|drop, passes }).
 .EXAMPLE
     pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -PrivateDir "$env:OneDriveCommercial\winapp-benchmark-private"
@@ -78,8 +77,8 @@ function Get-Pool([string]$SkillName) {
 
 function Get-PublicScenarioIds {
     # Scenario folders under -TasksDir that a branch of the public repository (the remote whose URL is
-    # github.com/microsoft/winappCli) tracks: they are public. In a private checkout, origin is the private repository,
-    # so origin's branches don't say what is public. Not a git checkout (the private control folder): nothing to check.
+    # github.com/microsoft/winappCli) tracks: they are public. Origin may not be the public repository, so origin's
+    # branches don't say what is public. Not a git checkout: nothing to check.
     $top = git -C $TasksDir rev-parse --show-toplevel 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $top) { return @{} }
     $rel = [IO.Path]::GetRelativePath($top, [IO.Path]::GetFullPath($TasksDir)).Replace('\', '/').TrimEnd('/')

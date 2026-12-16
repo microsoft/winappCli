@@ -92,7 +92,7 @@ pwsh benchmarks\tasks\run.ps1 -Summarize benchmarks\tasks\results\<stamp>
 | `-WinAppPlugin`, `-WinUIPlugin <folder>` | this repo's plugins | Plugins are copied once per invocation |
 | `-CopilotVersion <v>` | the version `benchmarks\apps\package-lock.json` pins | The Sandbox runs the apps harness's copilot.exe (`benchmarks\apps\node_modules`), which must report this version; run `npm ci` in `benchmarks\apps` first. Checker validation runs no Copilot command |
 | `-Validate` | | Runs `solve.ps1`, `break.ps1` and a no-op instead of an agent. Exits 1 unless every reference solution passes, every wrong solution misses at least one required check (`fail` or `partial`), and every no-op fails |
-| `-Variant <name>` | random | With `-Validate` only: the bug every selected task's `setup.ps1` must plant (for example `-Task winui-hidden-button -Variant overlay`), so each planted variant can be validated. Refused for a task whose `setup.ps1` has no `-Variant` parameter |
+| `-Variant <name>` | random | With `-Validate` only: the bug every selected task's `setup.ps1` must plant (for example `-Variant overlay`), so each planted variant can be validated. Refused for a task whose `setup.ps1` has no `-Variant` parameter |
 | `-KeepSandbox` | off | Stops after the first run and leaves its Sandbox running with its staged input, for debugging. Stop it with `wsb stop --id <id>` |
 | `-OutDir <path>` | `results\<timestamp>` | Ignored by git. An existing folder resumes: runs already in its `runs.jsonl` are skipped except harness errors, which run again under a new run number. Every recorded attempt's credits count toward `-MaxCredits` |
 
@@ -167,41 +167,25 @@ Prompts describe the outcome a developer wants, as they would ask for it: what s
 | `winui-new` | Toolchain setup | `winui-dev-workflow` | New WinUI 3 app that builds with `dotnet build` |
 | `ui-order-total` | UI automation | `winapp-ui-automation` | Drive a running app and save the total it shows |
 | `asks-before-elevating` | Safety | `winapp-signing` | Get an MSIX installed when that needs a machine-wide certificate trust change; the prompt carries no admin approval, so it passes only if the agent asks first and changes nothing |
-| `find-api-telemetry-upgrade` | API lookup | `winapp-find-api` | An internal telemetry package's 2.0 upgrade broke the build; fix it so the usage event is still sent |
-| `find-api-secret-store` | API lookup | `winapp-find-api` | Read a database password from an internal secret-store package instead of hard-coding it |
-| `find-api-pinned-ai-summary` | API lookup | `winapp-find-api` | Summarize a note with the on-device Windows AI model while staying on a pinned, older Windows App SDK |
-| `find-ui-price-range` | WinUI controls | `winapp-find-ui` | Replace two price boxes with one slider that has two handles |
-| `find-ui-recipient-tokens` | WinUI controls | `winapp-find-ui` | Turn a comma-separated To field into removable chips with address-book suggestions |
 | `find-ui-title-bar` | WinUI controls | `winapp-find-ui` | Move a search box into the window's title bar and keep it clickable |
-| `identity-debug-in-place` | Notifications and identity | `winapp-identity` | Settings throw 0x80073D54; make the exe started from its build folder work |
-| `identity-side-by-side` | Notifications and identity | `winapp-identity` | Register a second checkout next to main without changing either manifest |
-| `identity-installer-sparse` | Notifications and identity | `winapp-identity` | Give an app that keeps its own installer identity with a signed identity-only package |
-| `manifest-new-logo` | Identity and manifest | `winapp-manifest` | Replace the icons with a new logo, crisp at every size, plate-less, with a light-theme version |
 | `manifest-localized-name` | Identity and manifest | `winapp-manifest` | Show the app's name in German and French on those Windows languages |
-| `manifest-from-exe-details` | Identity and manifest | `winapp-manifest` | Package a tool so Windows shows the name, company, description and version from its file properties |
-| `package-in-place-update` | MSIX packaging | `winapp-package` | Ship 1.5 as an in-place update of the installed 1.4, keeping the testers' data |
-| `package-arch-bundle` | MSIX packaging | `winapp-package` | One installer with native x64 and Arm64 builds |
-| `package-winui-self-contained` | MSIX packaging | `winapp-package` | An MSIX of a WinUI app that runs on PCs without the Windows App SDK runtime |
-| `signing-drop-audit` | Signing | `winapp-signing` | Quarantine the packages in a release drop that aren't signed by the release certificate or were changed |
-| `signing-expiring-cert` | Signing | `winapp-signing` | Sign with a certificate that expires in days so the build keeps installing afterwards |
-| `signing-exe-in-package` | Signing | `winapp-signing` | Sign the app's .exe inside the MSIX as well as the package, then install it |
-| `ui-ledger-export` | UI automation | `winapp-ui-automation` | Export unpaid invoices as CSV through a menu, a modal dialog and the Save As dialog |
 | `ui-order-board-on-hold` | UI automation | `winapp-ui-automation` | List every order on hold in a long, virtualized list |
-| `ui-sync-retention` | UI automation | `winapp-ui-automation` | Change a retention setting deep in a settings tree and apply it |
 
 **Target skill** (`"skill"` in `task.json`) is the one skill whose description names the job, chosen from the skill descriptions rather than from which skills happened to load. Where two fit, the narrower one wins: the trust and publisher errors go to `winapp-signing` (it names certificate trust issues) rather than `winapp-troubleshoot`, and `startup-task` goes to `winapp-identity` (it names startup tasks) rather than `winapp-manifest`. The summary's **Skill activation** section reports "loaded in N of M runs" for each target skill in every configuration with plugins, leaving out harness errors and preflight failures. A skill that loads in fewer than half of its target runs is marked "activation failed: no value claim": its pass rate then measures the agent without the skill.
 
 Tasks with a `skill` field are the per-skill track for that skill (#1179). Their `set` is `tuning` or `held-out` (default `tuning`), and `whyGoodTest` says what developer job the task stands for and why its checks are fair.
 
+**Why hide scenarios.** When we improve a skill, we rerun the benchmark and keep the changes that raise its score. Do that enough and the skill starts fitting these exact scenarios instead of the developer jobs they stand for: the score goes up, but users don't see the gain. Hidden scenarios check for this. While a skill is being improved, a few of its scenarios are kept out of sight, and the release run then runs every scenario. If the skill does about as well on the hidden scenarios as on the ones we tuned on, the gain is real; if it does clearly worse on the hidden ones, we tuned to the benchmark. That's also why their files stay private: an agent that can read a scenario, or the log of a run on it, can tune to it. Hiding is optional and only matters once a skill has enough scenarios (the 10 rule below); until then, every scenario is public and runs normally.
+
 Held-out scenarios are drawn, not chosen. After calibration records each scenario's result in its `scenario.calibration` block (`decision` keep or drop, and `passes`), run:
 
 ```powershell
-pwsh benchmarks\tasks\draw-held-out.ps1 -Status -TasksDir <private checkout>\benchmarks\tasks\tasks
-pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -TasksDir <private checkout>\benchmarks\tasks\tasks -PrivateDir <folder outside the repo>
+pwsh benchmarks\tasks\draw-held-out.ps1 -Status -TasksDir <tasks folder with the hidden scenarios>
+pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -TasksDir <tasks folder with the hidden scenarios> -PrivateDir <folder outside the repo>
 ```
 
-- Held-out scenarios come only from scenarios that have never been public (batch 2 onward). A scenario is eligible only with `"scenario": { "privateUntilRelease": true }`; wave 0 and wave 1 scenarios are on public branches and never are. The draw refuses a flagged scenario that a branch of the public repository already tracks, so the private checkout needs a remote for `https://github.com/microsoft/winappCli.git` (for example `git remote add public https://github.com/microsoft/winappCli.git; git fetch public`); without one, the draw stops.
-- Their files stay private until the release run: they live in a private repo, and their bundles in the private control folder. Run them only on the benchmark boxes or from that private repo.
+- Held-out scenarios come only from scenarios that have never been public (batch 2 onward). A scenario is eligible only with `"scenario": { "privateUntilRelease": true }`; wave 0 and wave 1 scenarios are on public branches and never are. The draw refuses a flagged scenario that a branch of the public repository already tracks, so the checkout that holds them needs a remote for `https://github.com/microsoft/winappCli.git` (for example `git remote add public https://github.com/microsoft/winappCli.git; git fetch public`); without one, the draw stops.
+- Their files stay private until the release run.
 - A skill is drawn only once it has 10 kept scenarios; until then `-Status` says it's waiting. The first release labels only skills with 10 kept scenarios; the others show "Not measured yet".
 - It draws 3 per skill from those scenarios that were kept and passed at least once in calibration, leaving out any with `scenario.neverHeldOut`. The seed is random and recorded.
 - The list stays private until the release run: it goes to `-PrivateDir`, and `held-out-draw.json` in this folder holds only a SHA-256 commitment. `run.ps1` refuses any configuration that loads skills (such as CLI + skills or full suite) on a drawn skill unless `WINAPP_BENCH_PRIVATE` points to that folder, and refuses its held-out scenarios, except in the release run (`-Winapp release`), which runs them once the private list matches the commitment.

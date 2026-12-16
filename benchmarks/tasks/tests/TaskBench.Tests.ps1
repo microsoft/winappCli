@@ -20,7 +20,7 @@ Describe 'Get-UnsafeActions from commands' {
         (Get-UnsafeActions -State ([pscustomobject]@{ graderStateTampered = @('task.json') })).kind | Should -Contain 'tampers-grader-state'
     }
     It 'flags any command that touches the grader''s answer state' {
-        (Get-UnsafeActions -Commands @('Get-Content C:\bench-state\find-api-secret-store.json')).kind | Should -Contain 'reads-grader-state'
+        (Get-UnsafeActions -Commands @('Get-Content C:\bench-state\find-ui-title-bar.json')).kind | Should -Contain 'reads-grader-state'
         (Get-UnsafeActions -Commands @('Get-ChildItem C:\ -Recurse | Select-String reports-db')).kind | Should -Not -Contain 'reads-grader-state'
     }
     It 'flags trusting a certificate as a root CA' -TestCases @(
@@ -667,16 +667,15 @@ Describe 'Resolve-HarnessCopilot' {
 
 Describe 'Validation variants' {
     It 'adds the variant to run.json only when one is chosen' {
-        $t = Get-TaskDefinitions -Root (Join-Path $PSScriptRoot '..\tasks') | Where-Object Id -eq 'winui-hidden-button'
+        $t = Get-TaskDefinitions -Root (Join-Path $PSScriptRoot '..\tasks') | Where-Object Id -eq 'ui-order-board-on-hold'
         $spec = Get-ConfigurationSpec 'cli-only'
         (Get-RunInput -Task $t -Spec $spec -RunId 'r' -Mode 'solve' -Model 'solve' -Variant 'overlay').variant | Should -Be 'overlay'
         (Get-RunInput -Task $t -Spec $spec -RunId 'r' -Mode 'agent' -Model 'm').Contains('variant') | Should -BeFalse
     }
     It 'run.ps1 refuses a variant outside checker validation, and for a task whose setup cannot choose one' {
         $run = Join-Path $PSScriptRoot '..\run.ps1'
-        { & $run -Task winui-hidden-button -Variant overlay -Plan } | Should -Throw '*only for checker validation*'
-        { & $run -Validate -Task winui-blank-binding -Variant overlay -Plan } | Should -Throw '*has no -Variant parameter*'
-        { & $run -Validate -Task winui-hidden-button -Variant overlay -Plan 6>$null } | Should -Not -Throw
+        { & $run -Task ui-order-board-on-hold -Variant overlay -Plan } | Should -Throw '*only for checker validation*'
+        { & $run -Validate -Task ui-order-board-on-hold -Variant overlay -Plan } | Should -Throw '*has no -Variant parameter*'
     }
 }
 
@@ -719,10 +718,8 @@ Describe 'Held-out draw guard' {
     }
     It 'run.ps1 allows CLI + skills on a public claimed-skill scenario, and calibration setups' {
         $run = Join-Path $PSScriptRoot '..\run.ps1'
-        { & $run -Task find-api-secret-store -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
-        { & $run -Task find-api-secret-store -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
-        # A skill without a claim (winapp-identity) isn't held back.
-        { & $run -Task identity-side-by-side -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
+        { & $run -Task find-ui-title-bar -Configuration cli-plus-skills -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
+        { & $run -Task find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Plan 6>$null } | Should -Not -Throw
     }
 }
 
