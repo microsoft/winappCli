@@ -100,14 +100,16 @@ internal sealed class XamlCompiler : IDisposable
         foreach (var path in references.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var item = (built.FirstOrDefault(b => string.Equals((string?)b["FullPath"], path, StringComparison.OrdinalIgnoreCase)) ?? built[0]).DeepClone().AsObject();
-            item["ItemSpec"] = path;
-            item["FullPath"] = path;
+            // A library's image stays (the project file save didn't change its code): one start, not a second one at the next save.
+            var image = Path.Combine(Intermediate, "WinAppHotReloadImages", Path.GetFileNameWithoutExtension(path) + ".dll");
+            var use = _images.ContainsKey(Path.GetFileNameWithoutExtension(path)) && File.Exists(image) ? image : path;
+            item["ItemSpec"] = use;
+            item["FullPath"] = use;
             items.Add(item);
         }
         json["ReferenceAssemblies"] = items;
         _inputs = Path.Combine(Intermediate, "input.hotreload.json");
         File.WriteAllText(_inputs, json.ToJsonString());
-        _images.Clear();
         Stop();
         _warm = WarmUpAsync();
     }
