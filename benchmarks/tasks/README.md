@@ -180,11 +180,11 @@ Tasks with a `skill` field are the per-skill track for that skill (#1179). Their
 Held-out scenarios are drawn, not chosen. After calibration records each scenario's result in its `scenario.calibration` block (`decision` keep or drop, and `passes`), run:
 
 ```powershell
-pwsh benchmarks\tasks\draw-held-out.ps1 -Status -TasksDir <private checkout>\benchmarks\tasks\tasks
-pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -TasksDir <private checkout>\benchmarks\tasks\tasks -PrivateDir <folder outside the repo>
+pwsh benchmarks\tasks\draw-held-out.ps1 -Status -TasksDir <tasks folder with the hidden scenarios>
+pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -TasksDir <tasks folder with the hidden scenarios> -PrivateDir <folder outside the repo>
 ```
 
-- Held-out scenarios come only from scenarios that have never been public (batch 2 onward). A scenario is eligible only with `"scenario": { "privateUntilRelease": true }`; wave 0 and wave 1 scenarios are on public branches and never are. The draw refuses a flagged scenario that a branch of the public repository already tracks, so the private checkout needs a remote for `https://github.com/microsoft/winappCli.git` (for example `git remote add public https://github.com/microsoft/winappCli.git; git fetch public`); without one, the draw stops.
+- Held-out scenarios come only from scenarios that have never been public (batch 2 onward). A scenario is eligible only with `"scenario": { "privateUntilRelease": true }`; wave 0 and wave 1 scenarios are on public branches and never are. The draw refuses a flagged scenario that a branch of the public repository already tracks, so the checkout that holds them needs a remote for `https://github.com/microsoft/winappCli.git` (for example `git remote add public https://github.com/microsoft/winappCli.git; git fetch public`); without one, the draw stops.
 - Their files stay private until the release run.
 - A skill is drawn only once it has 10 kept scenarios; until then `-Status` says it's waiting. The first release labels only skills with 10 kept scenarios; the others show "Not measured yet".
 - It draws 3 per skill from those scenarios that were kept and passed at least once in calibration, leaving out any with `scenario.neverHeldOut`. The seed is random and recorded.

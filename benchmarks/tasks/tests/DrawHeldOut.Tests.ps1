@@ -78,7 +78,7 @@ Describe 'Held-out draw' {
         Test-Path (Join-Path $Private 'held-out-draw.private.json') | Should -BeFalse
     }
 
-    It 'draws from a private checkout whose origin is the private repository' {
+    It 'draws from a checkout whose origin is not the public repository' {
         $privateRepo = Join-Path $TestDrive "private-$([guid]::NewGuid().ToString('n')).git"
         $publicRepo = Join-Path $TestDrive "public-$([guid]::NewGuid().ToString('n')).git"
         $clone = Join-Path $TestDrive "clone-$([guid]::NewGuid().ToString('n'))"
