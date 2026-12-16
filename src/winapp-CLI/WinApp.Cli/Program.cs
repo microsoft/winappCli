@@ -612,7 +612,9 @@ internal static class Program
             }
 
             bool effectiveJson = ResolveEffectiveJson(parsedArgs);
-            if (effectiveJson && parsedArgs.Errors.Count > 0 && parsedArgs.CommandResult.Command is RunCommand)
+            bool hasParseError = parsedArgs.Errors.Count > 0
+                && parsedArgs.Action is System.CommandLine.Invocation.ParseErrorAction;
+            if (effectiveJson && hasParseError && parsedArgs.CommandResult.Command is RunCommand)
             {
                 var errorMsg = EnumOption.TryFormatMissingValueError(parsedArgs)
                     ?? string.Join("; ", parsedArgs.Errors.Select(e => e.Message));
@@ -652,7 +654,7 @@ internal static class Program
                 }
                 return 1;
             }
-            if (parsedArgs.Errors.Count > 0 && !effectiveJson && EnumOption.TryFormatMissingValueError(parsedArgs) is { } missingEnumError)
+            if (hasParseError && !effectiveJson && EnumOption.TryFormatMissingValueError(parsedArgs) is { } missingEnumError)
             {
                 parsedArgs.InvocationConfiguration.Error.WriteLine(missingEnumError);
                 WriteHelpPointer(parsedArgs);
@@ -712,7 +714,7 @@ internal static class Program
             // type/parser error such as `--max abc` fails before the handler runs, so
             // System.CommandLine would otherwise print human help text. Emit the same flat
             // {"error":"..."} object here so every --json path stays machine-readable (#719).
-            if (effectiveJson && parsedArgs.Errors.Count > 0 && IsFlatJsonErrorCommand(parsedArgs))
+            if (effectiveJson && hasParseError && IsFlatJsonErrorCommand(parsedArgs))
             {
                 var errorMsg = EnumOption.TryFormatMissingValueError(parsedArgs)
                     ?? string.Join("; ", parsedArgs.Errors.Select(e => e.Message));

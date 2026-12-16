@@ -112,6 +112,20 @@ public class EnumOptionTests : BaseCommandTests
 
     [TestMethod]
     [DoNotParallelize]
+    [DataRow(new[] { "manifest", "generate", "--cli-schema", "--template" }, "generate")]
+    [DataRow(new[] { "cert", "generate", "--cli-schema", "--json", "--if-exists", "bogus" }, "generate")]
+    [DataRow(new[] { "run", ".", "--cli-schema", "--json", "--devtools" }, "run")]
+    public async Task CliSchema_WithEnumParseError_PrintsSchemaAndExitsZero(string[] args, string expectedCommandName)
+    {
+        var (stdout, _, exitCode) = await InvokeProgramAsync(args);
+
+        Assert.AreEqual(0, exitCode);
+        using var document = JsonDocument.Parse(stdout);
+        Assert.AreEqual(expectedCommandName, document.RootElement.GetProperty("name").GetString());
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
     public async Task NonUiCommand_InvalidEnumValue_PrintsSingleLineAndHelpPointer_NoFullHelp()
     {
         var (stdout, stderr, exitCode) = await InvokeProgramAsync(
