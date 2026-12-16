@@ -802,7 +802,17 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
         var fresh = _graph.CreateProjectInfo(_workspace, arguments!);
         var current = Project;
-        // A loaded library stays a project reference.
+        // A loaded library stays a project reference, also one the app references again (loaded from its assembly in the
+        // app's folder after a restart, while the project didn't reference it).
+        var loaded = _solution.Projects.Where(p => p.Id != _projectId).GroupBy(p => p.AssemblyName, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
+        var linked = current.ProjectReferences.Select(r => r.ProjectId).ToHashSet();
+        if (fresh.MetadataReferences.OfType<PortableExecutableReference>().Select(r => loaded.GetValueOrDefault(Path.GetFileNameWithoutExtension(r.FilePath!)))
+            .OfType<ProjectId>().Where(id => !linked.Contains(id)).Distinct().ToList() is { Count: > 0 } relinked)
+        {
+            _solution = _solution.AddProjectReferences(_projectId, relinked.Select(id => new ProjectReference(id)));
+            current = Project;
+        }
         var libraries = _solution.Projects.Select(p => p.AssemblyName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var freshReferences = fresh.MetadataReferences.Where(r => r is not PortableExecutableReference p || !libraries.Contains(Path.GetFileNameWithoutExtension(p.FilePath!))).ToList();
         var currentPaths = current.MetadataReferences.OfType<PortableExecutableReference>().Select(r => r.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);

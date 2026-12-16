@@ -66,6 +66,12 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
 
     public async Task<SaveResult> RunAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
     {
+        var result = await RunSaveAsync(files, cancellationToken).ConfigureAwait(false);
+        return Compilers.SelectMany(c => c.TakeHealthNotes()).ToList() is { Count: > 0 } health ? result with { Notes = [.. result.Notes ?? [], .. health] } : result;
+    }
+
+    private async Task<SaveResult> RunSaveAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
+    {
         // A WinUI that can't load XAML while the app runs: the save isn't applied, and says so. The rest of it is. (When
         // every save restarts, for example in Release, XAML restarts too.)
         if (xaml is null && engine is not RestartingEngine && files.Where(f => Is(f, ".xaml")).ToList() is { Count: > 0 } stock)
@@ -76,7 +82,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             {
                 return new SaveResult(Outcome.NotApplied, line);
             }
-            var applied = await RunAsync(rest, cancellationToken).ConfigureAwait(false);
+            var applied = await RunSaveAsync(rest, cancellationToken).ConfigureAwait(false);
             return applied.Outcome switch
             {
                 Outcome.Applied => applied with { Notes = [.. applied.Notes ?? [], line] },
@@ -168,6 +174,11 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         var notes = result.Detail?.Split(Environment.NewLine).ToList() ?? [];
         if (xaml is not null && files.Contains(graph.ProjectFile, StringComparer.OrdinalIgnoreCase))
         {
+            if (Compilers.Any(c => c.StateReplaced() is not null))
+            {
+                // Building a new project also rebuilt one the app references, with new XAML hot reload state.
+                return await RestartAsync($"{names}: building the new reference also rebuilt a project the app references; it takes effect when the app restarts", cancellationToken).ConfigureAwait(false);
+            }
             // New packages or projects: markup can use their types from the next save on.
             xaml.UseReferences(graph.References());
         }

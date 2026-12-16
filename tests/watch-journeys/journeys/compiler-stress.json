@@ -1,0 +1,5957 @@
+{
+  "id": "compiler-stress",
+  "title": "XAML compiler services under load: 224 saves in one session that add and remove a control library reference and use its controls, with XAML saves across pages and libraries",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "Controls/Controls.csproj",
+      "op": "create-file",
+      "text": [
+        "<Project Sdk=\"Microsoft.NET.Sdk\">",
+        "  <PropertyGroup>",
+        "    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>",
+        "    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>",
+        "    <RootNamespace>Controls</RootNamespace>",
+        "    <UseWinUI>true</UseWinUI>",
+        "    <WinUISDKReferences>false</WinUISDKReferences>",
+        "    <Nullable>enable</Nullable>",
+        "  </PropertyGroup>",
+        "  <ItemGroup>",
+        "    <PackageReference Include=\"Microsoft.Windows.SDK.BuildTools\" Version=\"10.0.28000.2526\" />",
+        "    <PackageReference Include=\"Microsoft.WindowsAppSDK.WinUI\" Version=\"2.7.0\" />",
+        "  </ItemGroup>",
+        "</Project>"
+      ]
+    },
+    {
+      "file": "Controls/Badge.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<UserControl x:Class=\"Controls.Badge\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <StackPanel Orientation=\"Horizontal\" Spacing=\"8\">",
+        "        <TextBlock x:Name=\"BadgeText\" Text=\"badge-v1\" />",
+        "        <Button x:Name=\"BadgeButton\" Content=\"tap\" Click=\"OnTap\" />",
+        "    </StackPanel>",
+        "</UserControl>"
+      ]
+    },
+    {
+      "file": "Controls/Badge.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml;",
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace Controls;",
+        "",
+        "public sealed partial class Badge : UserControl",
+        "{",
+        "    private int _taps;",
+        "",
+        "    public Badge()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "",
+        "    private void OnTap(object sender, RoutedEventArgs e) => BadgeButton.Content = $\"taps {++_taps}\";",
+        "}"
+      ]
+    },
+    {
+      "file": "Controls/Hidden.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<UserControl x:Class=\"Controls.Hidden\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <TextBlock Text=\"hidden-v1\" />",
+        "</UserControl>"
+      ]
+    },
+    {
+      "file": "Controls/Hidden.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace Controls;",
+        "",
+        "public sealed partial class Hidden : UserControl",
+        "{",
+        "    public Hidden()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "}"
+      ]
+    },
+    {
+      "file": "Controls/Themes/Styles.xaml",
+      "op": "create-file",
+      "text": [
+        "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <x:String x:Key=\"LibText\">lib-v1</x:String>",
+        "</ResourceDictionary>"
+      ]
+    },
+    {
+      "file": "App/TodoBench.csproj",
+      "op": "replace",
+      "find": "<ProjectReference Include=\"..\\Core\\Core.csproj\" />",
+      "text": "<ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+    },
+    {
+      "file": "App/App.xaml",
+      "op": "insert-after",
+      "find": "                <XamlControlsResources xmlns=\"using:Microsoft.UI.Xaml.Controls\" />",
+      "text": "                <ResourceDictionary Source=\"ms-appx:///Controls/Themes/Styles.xaml\" />"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "xmlns:local=\"using:TodoBench\">",
+      "text": "xmlns:local=\"using:TodoBench\"\n    xmlns:lib=\"using:Controls\">"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "insert-after",
+      "find": "            <local:ContactCard x:Name=\"Card\" />",
+      "text": "            <lib:Badge x:Name=\"LibBadge\" />\n            <TextBlock x:Name=\"LibTextBlock\" Text=\"{StaticResource LibText}\" />"
+    },
+    {
+      "file": "Chips/Chips.csproj",
+      "op": "create-file",
+      "text": [
+        "<Project Sdk=\"Microsoft.NET.Sdk\">",
+        "  <PropertyGroup>",
+        "    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>",
+        "    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>",
+        "    <UseWinUI>true</UseWinUI>",
+        "    <WinUISDKReferences>false</WinUISDKReferences>",
+        "    <Nullable>enable</Nullable>",
+        "  </PropertyGroup>",
+        "  <ItemGroup>",
+        "    <PackageReference Include=\"Microsoft.Windows.SDK.BuildTools\" Version=\"10.0.28000.2526\" />",
+        "    <PackageReference Include=\"Microsoft.WindowsAppSDK.WinUI\" Version=\"2.7.0\" />",
+        "  </ItemGroup>",
+        "</Project>"
+      ]
+    },
+    {
+      "file": "Chips/Chip.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace Chips;",
+        "",
+        "// A control library with no XAML of its own.",
+        "public partial class Chip : Button",
+        "{",
+        "}"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "s01-add-ref",
+      "title": "Cycle 1: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s01-use-chip",
+      "title": "Cycle 1: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip01\" Content=\"chip-01\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip01"
+        }
+      ]
+    },
+    {
+      "id": "s01-drop-chip",
+      "title": "Cycle 1: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip01\" Content=\"chip-01\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip01"
+        }
+      ]
+    },
+    {
+      "id": "s01-remove-ref",
+      "title": "Cycle 1: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s01-page",
+      "title": "Cycle 1: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts\"",
+          "text": "Text=\"Contacts 01\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 01"
+        }
+      ]
+    },
+    {
+      "id": "s01-lib-control",
+      "title": "Cycle 1: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-v1\"",
+          "text": "Text=\"badge-01\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-01"
+        }
+      ]
+    },
+    {
+      "id": "s01-card",
+      "title": "Cycle 1: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-v1\"",
+          "text": "Text=\"card-01\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-01"
+        }
+      ]
+    },
+    {
+      "id": "s02-add-ref",
+      "title": "Cycle 2: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s02-use-chip",
+      "title": "Cycle 2: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip02\" Content=\"chip-02\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip02"
+        }
+      ]
+    },
+    {
+      "id": "s02-drop-chip",
+      "title": "Cycle 2: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip02\" Content=\"chip-02\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip02"
+        }
+      ]
+    },
+    {
+      "id": "s02-remove-ref",
+      "title": "Cycle 2: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s02-page",
+      "title": "Cycle 2: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 01\"",
+          "text": "Text=\"Contacts 02\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 02"
+        }
+      ]
+    },
+    {
+      "id": "s02-lib-control",
+      "title": "Cycle 2: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-01\"",
+          "text": "Text=\"badge-02\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-02"
+        }
+      ]
+    },
+    {
+      "id": "s02-lib-dictionary",
+      "title": "Cycle 2: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-v1<",
+          "text": ">lib-02<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-02"
+        }
+      ]
+    },
+    {
+      "id": "s03-add-ref",
+      "title": "Cycle 3: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s03-use-chip",
+      "title": "Cycle 3: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip03\" Content=\"chip-03\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip03"
+        }
+      ]
+    },
+    {
+      "id": "s03-drop-chip",
+      "title": "Cycle 3: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip03\" Content=\"chip-03\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip03"
+        }
+      ]
+    },
+    {
+      "id": "s03-remove-ref",
+      "title": "Cycle 3: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s03-page",
+      "title": "Cycle 3: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 02\"",
+          "text": "Text=\"Contacts 03\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 03"
+        }
+      ]
+    },
+    {
+      "id": "s03-lib-control",
+      "title": "Cycle 3: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-02\"",
+          "text": "Text=\"badge-03\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-03"
+        }
+      ]
+    },
+    {
+      "id": "s03-card",
+      "title": "Cycle 3: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-01\"",
+          "text": "Text=\"card-03\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-03"
+        }
+      ]
+    },
+    {
+      "id": "s04-add-ref",
+      "title": "Cycle 4: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s04-use-chip",
+      "title": "Cycle 4: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip04\" Content=\"chip-04\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip04"
+        }
+      ]
+    },
+    {
+      "id": "s04-new-control",
+      "title": "Cycle 4: a new control in the library, used from the page",
+      "edits": [
+        {
+          "file": "Controls/Fresh04.xaml",
+          "op": "create-file",
+          "text": [
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+            "<UserControl x:Class=\"Controls.Fresh04\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+            "    <TextBlock x:Name=\"Fresh04Text\" Text=\"fresh-04\" />",
+            "</UserControl>"
+          ]
+        },
+        {
+          "file": "Controls/Fresh04.xaml.cs",
+          "op": "create-file",
+          "text": [
+            "using Microsoft.UI.Xaml.Controls;",
+            "",
+            "namespace Controls;",
+            "",
+            "public sealed partial class Fresh04 : UserControl",
+            "{",
+            "    public Fresh04()",
+            "    {",
+            "        InitializeComponent();",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <lib:Fresh04 x:Name=\"Fresh04Box\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Fresh04Text",
+          "value": "fresh-04"
+        }
+      ]
+    },
+    {
+      "id": "s04-drop-control",
+      "title": "Cycle 4: remove the new control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <lib:Fresh04 x:Name=\"Fresh04Box\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Fresh04Text"
+        }
+      ]
+    },
+    {
+      "id": "s04-drop-chip",
+      "title": "Cycle 4: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip04\" Content=\"chip-04\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip04"
+        }
+      ]
+    },
+    {
+      "id": "s04-remove-ref",
+      "title": "Cycle 4: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s04-page",
+      "title": "Cycle 4: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 03\"",
+          "text": "Text=\"Contacts 04\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 04"
+        }
+      ]
+    },
+    {
+      "id": "s04-lib-control",
+      "title": "Cycle 4: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-03\"",
+          "text": "Text=\"badge-04\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-04"
+        }
+      ]
+    },
+    {
+      "id": "s04-lib-dictionary",
+      "title": "Cycle 4: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-02<",
+          "text": ">lib-04<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-04"
+        }
+      ]
+    },
+    {
+      "id": "s05-add-ref",
+      "title": "Cycle 5: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s05-use-chip",
+      "title": "Cycle 5: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip05\" Content=\"chip-05\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip05"
+        }
+      ]
+    },
+    {
+      "id": "s05-drop-chip",
+      "title": "Cycle 5: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip05\" Content=\"chip-05\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip05"
+        }
+      ]
+    },
+    {
+      "id": "s05-remove-ref",
+      "title": "Cycle 5: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s05-page",
+      "title": "Cycle 5: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 04\"",
+          "text": "Text=\"Contacts 05\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 05"
+        }
+      ]
+    },
+    {
+      "id": "s05-lib-control",
+      "title": "Cycle 5: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-04\"",
+          "text": "Text=\"badge-05\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-05"
+        }
+      ]
+    },
+    {
+      "id": "s05-card",
+      "title": "Cycle 5: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-03\"",
+          "text": "Text=\"card-05\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-05"
+        }
+      ]
+    },
+    {
+      "id": "s06-add-ref",
+      "title": "Cycle 6: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s06-use-chip",
+      "title": "Cycle 6: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip06\" Content=\"chip-06\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip06"
+        }
+      ]
+    },
+    {
+      "id": "s06-drop-chip",
+      "title": "Cycle 6: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip06\" Content=\"chip-06\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip06"
+        }
+      ]
+    },
+    {
+      "id": "s06-remove-ref",
+      "title": "Cycle 6: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s06-page",
+      "title": "Cycle 6: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 05\"",
+          "text": "Text=\"Contacts 06\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 06"
+        }
+      ]
+    },
+    {
+      "id": "s06-lib-control",
+      "title": "Cycle 6: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-05\"",
+          "text": "Text=\"badge-06\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-06"
+        }
+      ]
+    },
+    {
+      "id": "s06-lib-dictionary",
+      "title": "Cycle 6: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-04<",
+          "text": ">lib-06<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-06"
+        }
+      ]
+    },
+    {
+      "id": "s07-add-ref",
+      "title": "Cycle 7: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s07-use-chip",
+      "title": "Cycle 7: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip07\" Content=\"chip-07\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip07"
+        }
+      ]
+    },
+    {
+      "id": "s07-drop-chip",
+      "title": "Cycle 7: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip07\" Content=\"chip-07\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip07"
+        }
+      ]
+    },
+    {
+      "id": "s07-remove-ref",
+      "title": "Cycle 7: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s07-page",
+      "title": "Cycle 7: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 06\"",
+          "text": "Text=\"Contacts 07\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 07"
+        }
+      ]
+    },
+    {
+      "id": "s07-lib-control",
+      "title": "Cycle 7: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-06\"",
+          "text": "Text=\"badge-07\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-07"
+        }
+      ]
+    },
+    {
+      "id": "s07-card",
+      "title": "Cycle 7: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-05\"",
+          "text": "Text=\"card-07\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-07"
+        }
+      ]
+    },
+    {
+      "id": "s08-add-ref",
+      "title": "Cycle 8: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s08-use-chip",
+      "title": "Cycle 8: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip08\" Content=\"chip-08\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip08"
+        }
+      ]
+    },
+    {
+      "id": "s08-new-control",
+      "title": "Cycle 8: a new control in the library, used from the page",
+      "edits": [
+        {
+          "file": "Controls/Fresh08.xaml",
+          "op": "create-file",
+          "text": [
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+            "<UserControl x:Class=\"Controls.Fresh08\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+            "    <TextBlock x:Name=\"Fresh08Text\" Text=\"fresh-08\" />",
+            "</UserControl>"
+          ]
+        },
+        {
+          "file": "Controls/Fresh08.xaml.cs",
+          "op": "create-file",
+          "text": [
+            "using Microsoft.UI.Xaml.Controls;",
+            "",
+            "namespace Controls;",
+            "",
+            "public sealed partial class Fresh08 : UserControl",
+            "{",
+            "    public Fresh08()",
+            "    {",
+            "        InitializeComponent();",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <lib:Fresh08 x:Name=\"Fresh08Box\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Fresh08Text",
+          "value": "fresh-08"
+        }
+      ]
+    },
+    {
+      "id": "s08-drop-control",
+      "title": "Cycle 8: remove the new control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <lib:Fresh08 x:Name=\"Fresh08Box\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Fresh08Text"
+        }
+      ]
+    },
+    {
+      "id": "s08-drop-chip",
+      "title": "Cycle 8: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip08\" Content=\"chip-08\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip08"
+        }
+      ]
+    },
+    {
+      "id": "s08-remove-ref",
+      "title": "Cycle 8: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s08-page",
+      "title": "Cycle 8: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 07\"",
+          "text": "Text=\"Contacts 08\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 08"
+        }
+      ]
+    },
+    {
+      "id": "s08-lib-control",
+      "title": "Cycle 8: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-07\"",
+          "text": "Text=\"badge-08\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-08"
+        }
+      ]
+    },
+    {
+      "id": "s08-lib-dictionary",
+      "title": "Cycle 8: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-06<",
+          "text": ">lib-08<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-08"
+        }
+      ]
+    },
+    {
+      "id": "s09-add-ref",
+      "title": "Cycle 9: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s09-use-chip",
+      "title": "Cycle 9: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip09\" Content=\"chip-09\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip09"
+        }
+      ]
+    },
+    {
+      "id": "s09-drop-chip",
+      "title": "Cycle 9: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip09\" Content=\"chip-09\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip09"
+        }
+      ]
+    },
+    {
+      "id": "s09-remove-ref",
+      "title": "Cycle 9: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s09-page",
+      "title": "Cycle 9: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 08\"",
+          "text": "Text=\"Contacts 09\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 09"
+        }
+      ]
+    },
+    {
+      "id": "s09-lib-control",
+      "title": "Cycle 9: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-08\"",
+          "text": "Text=\"badge-09\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-09"
+        }
+      ]
+    },
+    {
+      "id": "s09-card",
+      "title": "Cycle 9: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-07\"",
+          "text": "Text=\"card-09\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-09"
+        }
+      ]
+    },
+    {
+      "id": "s10-add-ref",
+      "title": "Cycle 10: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s10-use-chip",
+      "title": "Cycle 10: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip10\" Content=\"chip-10\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip10"
+        }
+      ]
+    },
+    {
+      "id": "s10-drop-chip",
+      "title": "Cycle 10: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip10\" Content=\"chip-10\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip10"
+        }
+      ]
+    },
+    {
+      "id": "s10-remove-ref",
+      "title": "Cycle 10: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s10-page",
+      "title": "Cycle 10: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 09\"",
+          "text": "Text=\"Contacts 10\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 10"
+        }
+      ]
+    },
+    {
+      "id": "s10-lib-control",
+      "title": "Cycle 10: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-09\"",
+          "text": "Text=\"badge-10\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-10"
+        }
+      ]
+    },
+    {
+      "id": "s10-lib-dictionary",
+      "title": "Cycle 10: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-08<",
+          "text": ">lib-10<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-10"
+        }
+      ]
+    },
+    {
+      "id": "s11-add-ref",
+      "title": "Cycle 11: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s11-use-chip",
+      "title": "Cycle 11: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip11\" Content=\"chip-11\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip11"
+        }
+      ]
+    },
+    {
+      "id": "s11-drop-chip",
+      "title": "Cycle 11: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip11\" Content=\"chip-11\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip11"
+        }
+      ]
+    },
+    {
+      "id": "s11-remove-ref",
+      "title": "Cycle 11: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s11-page",
+      "title": "Cycle 11: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 10\"",
+          "text": "Text=\"Contacts 11\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 11"
+        }
+      ]
+    },
+    {
+      "id": "s11-lib-control",
+      "title": "Cycle 11: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-10\"",
+          "text": "Text=\"badge-11\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-11"
+        }
+      ]
+    },
+    {
+      "id": "s11-card",
+      "title": "Cycle 11: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-09\"",
+          "text": "Text=\"card-11\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-11"
+        }
+      ]
+    },
+    {
+      "id": "s12-add-ref",
+      "title": "Cycle 12: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s12-use-chip",
+      "title": "Cycle 12: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip12\" Content=\"chip-12\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip12"
+        }
+      ]
+    },
+    {
+      "id": "s12-new-control",
+      "title": "Cycle 12: a new control in the library, used from the page",
+      "edits": [
+        {
+          "file": "Controls/Fresh12.xaml",
+          "op": "create-file",
+          "text": [
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+            "<UserControl x:Class=\"Controls.Fresh12\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+            "    <TextBlock x:Name=\"Fresh12Text\" Text=\"fresh-12\" />",
+            "</UserControl>"
+          ]
+        },
+        {
+          "file": "Controls/Fresh12.xaml.cs",
+          "op": "create-file",
+          "text": [
+            "using Microsoft.UI.Xaml.Controls;",
+            "",
+            "namespace Controls;",
+            "",
+            "public sealed partial class Fresh12 : UserControl",
+            "{",
+            "    public Fresh12()",
+            "    {",
+            "        InitializeComponent();",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <lib:Fresh12 x:Name=\"Fresh12Box\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Fresh12Text",
+          "value": "fresh-12"
+        }
+      ]
+    },
+    {
+      "id": "s12-drop-control",
+      "title": "Cycle 12: remove the new control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <lib:Fresh12 x:Name=\"Fresh12Box\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Fresh12Text"
+        }
+      ]
+    },
+    {
+      "id": "s12-drop-chip",
+      "title": "Cycle 12: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip12\" Content=\"chip-12\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip12"
+        }
+      ]
+    },
+    {
+      "id": "s12-remove-ref",
+      "title": "Cycle 12: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s12-page",
+      "title": "Cycle 12: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 11\"",
+          "text": "Text=\"Contacts 12\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 12"
+        }
+      ]
+    },
+    {
+      "id": "s12-lib-control",
+      "title": "Cycle 12: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-11\"",
+          "text": "Text=\"badge-12\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-12"
+        }
+      ]
+    },
+    {
+      "id": "s12-lib-dictionary",
+      "title": "Cycle 12: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-10<",
+          "text": ">lib-12<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-12"
+        }
+      ]
+    },
+    {
+      "id": "s13-add-ref",
+      "title": "Cycle 13: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s13-use-chip",
+      "title": "Cycle 13: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip13\" Content=\"chip-13\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip13"
+        }
+      ]
+    },
+    {
+      "id": "s13-drop-chip",
+      "title": "Cycle 13: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip13\" Content=\"chip-13\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip13"
+        }
+      ]
+    },
+    {
+      "id": "s13-remove-ref",
+      "title": "Cycle 13: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s13-page",
+      "title": "Cycle 13: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 12\"",
+          "text": "Text=\"Contacts 13\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 13"
+        }
+      ]
+    },
+    {
+      "id": "s13-lib-control",
+      "title": "Cycle 13: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-12\"",
+          "text": "Text=\"badge-13\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-13"
+        }
+      ]
+    },
+    {
+      "id": "s13-card",
+      "title": "Cycle 13: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-11\"",
+          "text": "Text=\"card-13\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-13"
+        }
+      ]
+    },
+    {
+      "id": "s14-add-ref",
+      "title": "Cycle 14: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s14-use-chip",
+      "title": "Cycle 14: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip14\" Content=\"chip-14\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip14"
+        }
+      ]
+    },
+    {
+      "id": "s14-drop-chip",
+      "title": "Cycle 14: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip14\" Content=\"chip-14\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip14"
+        }
+      ]
+    },
+    {
+      "id": "s14-remove-ref",
+      "title": "Cycle 14: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s14-page",
+      "title": "Cycle 14: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 13\"",
+          "text": "Text=\"Contacts 14\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 14"
+        }
+      ]
+    },
+    {
+      "id": "s14-lib-control",
+      "title": "Cycle 14: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-13\"",
+          "text": "Text=\"badge-14\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-14"
+        }
+      ]
+    },
+    {
+      "id": "s14-lib-dictionary",
+      "title": "Cycle 14: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-12<",
+          "text": ">lib-14<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-14"
+        }
+      ]
+    },
+    {
+      "id": "s15-add-ref",
+      "title": "Cycle 15: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s15-use-chip",
+      "title": "Cycle 15: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip15\" Content=\"chip-15\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip15"
+        }
+      ]
+    },
+    {
+      "id": "s15-drop-chip",
+      "title": "Cycle 15: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip15\" Content=\"chip-15\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip15"
+        }
+      ]
+    },
+    {
+      "id": "s15-remove-ref",
+      "title": "Cycle 15: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s15-page",
+      "title": "Cycle 15: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 14\"",
+          "text": "Text=\"Contacts 15\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 15"
+        }
+      ]
+    },
+    {
+      "id": "s15-lib-control",
+      "title": "Cycle 15: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-14\"",
+          "text": "Text=\"badge-15\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-15"
+        }
+      ]
+    },
+    {
+      "id": "s15-card",
+      "title": "Cycle 15: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-13\"",
+          "text": "Text=\"card-15\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-15"
+        }
+      ]
+    },
+    {
+      "id": "s16-add-ref",
+      "title": "Cycle 16: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s16-use-chip",
+      "title": "Cycle 16: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip16\" Content=\"chip-16\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip16"
+        }
+      ]
+    },
+    {
+      "id": "s16-new-control",
+      "title": "Cycle 16: a new control in the library, used from the page",
+      "edits": [
+        {
+          "file": "Controls/Fresh16.xaml",
+          "op": "create-file",
+          "text": [
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+            "<UserControl x:Class=\"Controls.Fresh16\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+            "    <TextBlock x:Name=\"Fresh16Text\" Text=\"fresh-16\" />",
+            "</UserControl>"
+          ]
+        },
+        {
+          "file": "Controls/Fresh16.xaml.cs",
+          "op": "create-file",
+          "text": [
+            "using Microsoft.UI.Xaml.Controls;",
+            "",
+            "namespace Controls;",
+            "",
+            "public sealed partial class Fresh16 : UserControl",
+            "{",
+            "    public Fresh16()",
+            "    {",
+            "        InitializeComponent();",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <lib:Fresh16 x:Name=\"Fresh16Box\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Fresh16Text",
+          "value": "fresh-16"
+        }
+      ]
+    },
+    {
+      "id": "s16-drop-control",
+      "title": "Cycle 16: remove the new control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <lib:Fresh16 x:Name=\"Fresh16Box\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Fresh16Text"
+        }
+      ]
+    },
+    {
+      "id": "s16-drop-chip",
+      "title": "Cycle 16: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip16\" Content=\"chip-16\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip16"
+        }
+      ]
+    },
+    {
+      "id": "s16-remove-ref",
+      "title": "Cycle 16: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s16-page",
+      "title": "Cycle 16: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 15\"",
+          "text": "Text=\"Contacts 16\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 16"
+        }
+      ]
+    },
+    {
+      "id": "s16-lib-control",
+      "title": "Cycle 16: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-15\"",
+          "text": "Text=\"badge-16\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-16"
+        }
+      ]
+    },
+    {
+      "id": "s16-lib-dictionary",
+      "title": "Cycle 16: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-14<",
+          "text": ">lib-16<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-16"
+        }
+      ]
+    },
+    {
+      "id": "s17-add-ref",
+      "title": "Cycle 17: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s17-use-chip",
+      "title": "Cycle 17: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip17\" Content=\"chip-17\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip17"
+        }
+      ]
+    },
+    {
+      "id": "s17-drop-chip",
+      "title": "Cycle 17: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip17\" Content=\"chip-17\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip17"
+        }
+      ]
+    },
+    {
+      "id": "s17-remove-ref",
+      "title": "Cycle 17: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s17-page",
+      "title": "Cycle 17: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 16\"",
+          "text": "Text=\"Contacts 17\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 17"
+        }
+      ]
+    },
+    {
+      "id": "s17-lib-control",
+      "title": "Cycle 17: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-16\"",
+          "text": "Text=\"badge-17\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-17"
+        }
+      ]
+    },
+    {
+      "id": "s17-card",
+      "title": "Cycle 17: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-15\"",
+          "text": "Text=\"card-17\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-17"
+        }
+      ]
+    },
+    {
+      "id": "s18-add-ref",
+      "title": "Cycle 18: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s18-use-chip",
+      "title": "Cycle 18: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip18\" Content=\"chip-18\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip18"
+        }
+      ]
+    },
+    {
+      "id": "s18-drop-chip",
+      "title": "Cycle 18: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip18\" Content=\"chip-18\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip18"
+        }
+      ]
+    },
+    {
+      "id": "s18-remove-ref",
+      "title": "Cycle 18: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s18-page",
+      "title": "Cycle 18: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 17\"",
+          "text": "Text=\"Contacts 18\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 18"
+        }
+      ]
+    },
+    {
+      "id": "s18-lib-control",
+      "title": "Cycle 18: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-17\"",
+          "text": "Text=\"badge-18\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-18"
+        }
+      ]
+    },
+    {
+      "id": "s18-lib-dictionary",
+      "title": "Cycle 18: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-16<",
+          "text": ">lib-18<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-18"
+        }
+      ]
+    },
+    {
+      "id": "s19-add-ref",
+      "title": "Cycle 19: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s19-use-chip",
+      "title": "Cycle 19: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip19\" Content=\"chip-19\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip19"
+        }
+      ]
+    },
+    {
+      "id": "s19-drop-chip",
+      "title": "Cycle 19: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip19\" Content=\"chip-19\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip19"
+        }
+      ]
+    },
+    {
+      "id": "s19-remove-ref",
+      "title": "Cycle 19: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s19-page",
+      "title": "Cycle 19: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 18\"",
+          "text": "Text=\"Contacts 19\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 19"
+        }
+      ]
+    },
+    {
+      "id": "s19-lib-control",
+      "title": "Cycle 19: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-18\"",
+          "text": "Text=\"badge-19\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-19"
+        }
+      ]
+    },
+    {
+      "id": "s19-card",
+      "title": "Cycle 19: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-17\"",
+          "text": "Text=\"card-19\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-19"
+        }
+      ]
+    },
+    {
+      "id": "s20-add-ref",
+      "title": "Cycle 20: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s20-use-chip",
+      "title": "Cycle 20: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip20\" Content=\"chip-20\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip20"
+        }
+      ]
+    },
+    {
+      "id": "s20-new-control",
+      "title": "Cycle 20: a new control in the library, used from the page",
+      "edits": [
+        {
+          "file": "Controls/Fresh20.xaml",
+          "op": "create-file",
+          "text": [
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+            "<UserControl x:Class=\"Controls.Fresh20\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+            "    <TextBlock x:Name=\"Fresh20Text\" Text=\"fresh-20\" />",
+            "</UserControl>"
+          ]
+        },
+        {
+          "file": "Controls/Fresh20.xaml.cs",
+          "op": "create-file",
+          "text": [
+            "using Microsoft.UI.Xaml.Controls;",
+            "",
+            "namespace Controls;",
+            "",
+            "public sealed partial class Fresh20 : UserControl",
+            "{",
+            "    public Fresh20()",
+            "    {",
+            "        InitializeComponent();",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <lib:Fresh20 x:Name=\"Fresh20Box\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Fresh20Text",
+          "value": "fresh-20"
+        }
+      ]
+    },
+    {
+      "id": "s20-drop-control",
+      "title": "Cycle 20: remove the new control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <lib:Fresh20 x:Name=\"Fresh20Box\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Fresh20Text"
+        }
+      ]
+    },
+    {
+      "id": "s20-drop-chip",
+      "title": "Cycle 20: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip20\" Content=\"chip-20\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip20"
+        }
+      ]
+    },
+    {
+      "id": "s20-remove-ref",
+      "title": "Cycle 20: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s20-page",
+      "title": "Cycle 20: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 19\"",
+          "text": "Text=\"Contacts 20\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 20"
+        }
+      ]
+    },
+    {
+      "id": "s20-lib-control",
+      "title": "Cycle 20: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-19\"",
+          "text": "Text=\"badge-20\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-20"
+        }
+      ]
+    },
+    {
+      "id": "s20-lib-dictionary",
+      "title": "Cycle 20: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-18<",
+          "text": ">lib-20<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-20"
+        }
+      ]
+    },
+    {
+      "id": "s21-add-ref",
+      "title": "Cycle 21: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s21-use-chip",
+      "title": "Cycle 21: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip21\" Content=\"chip-21\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip21"
+        }
+      ]
+    },
+    {
+      "id": "s21-drop-chip",
+      "title": "Cycle 21: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip21\" Content=\"chip-21\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip21"
+        }
+      ]
+    },
+    {
+      "id": "s21-remove-ref",
+      "title": "Cycle 21: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s21-page",
+      "title": "Cycle 21: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 20\"",
+          "text": "Text=\"Contacts 21\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 21"
+        }
+      ]
+    },
+    {
+      "id": "s21-lib-control",
+      "title": "Cycle 21: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-20\"",
+          "text": "Text=\"badge-21\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-21"
+        }
+      ]
+    },
+    {
+      "id": "s21-card",
+      "title": "Cycle 21: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-19\"",
+          "text": "Text=\"card-21\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-21"
+        }
+      ]
+    },
+    {
+      "id": "s22-add-ref",
+      "title": "Cycle 22: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s22-use-chip",
+      "title": "Cycle 22: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip22\" Content=\"chip-22\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip22"
+        }
+      ]
+    },
+    {
+      "id": "s22-drop-chip",
+      "title": "Cycle 22: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip22\" Content=\"chip-22\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip22"
+        }
+      ]
+    },
+    {
+      "id": "s22-remove-ref",
+      "title": "Cycle 22: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s22-page",
+      "title": "Cycle 22: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 21\"",
+          "text": "Text=\"Contacts 22\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 22"
+        }
+      ]
+    },
+    {
+      "id": "s22-lib-control",
+      "title": "Cycle 22: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-21\"",
+          "text": "Text=\"badge-22\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-22"
+        }
+      ]
+    },
+    {
+      "id": "s22-lib-dictionary",
+      "title": "Cycle 22: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-20<",
+          "text": ">lib-22<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-22"
+        }
+      ]
+    },
+    {
+      "id": "s23-add-ref",
+      "title": "Cycle 23: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s23-use-chip",
+      "title": "Cycle 23: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip23\" Content=\"chip-23\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip23"
+        }
+      ]
+    },
+    {
+      "id": "s23-drop-chip",
+      "title": "Cycle 23: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip23\" Content=\"chip-23\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip23"
+        }
+      ]
+    },
+    {
+      "id": "s23-remove-ref",
+      "title": "Cycle 23: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s23-page",
+      "title": "Cycle 23: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 22\"",
+          "text": "Text=\"Contacts 23\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 23"
+        }
+      ]
+    },
+    {
+      "id": "s23-lib-control",
+      "title": "Cycle 23: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-22\"",
+          "text": "Text=\"badge-23\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-23"
+        }
+      ]
+    },
+    {
+      "id": "s23-card",
+      "title": "Cycle 23: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-21\"",
+          "text": "Text=\"card-23\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-23"
+        }
+      ]
+    },
+    {
+      "id": "s24-add-ref",
+      "title": "Cycle 24: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s24-use-chip",
+      "title": "Cycle 24: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip24\" Content=\"chip-24\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip24"
+        }
+      ]
+    },
+    {
+      "id": "s24-new-control",
+      "title": "Cycle 24: a new control in the library, used from the page",
+      "edits": [
+        {
+          "file": "Controls/Fresh24.xaml",
+          "op": "create-file",
+          "text": [
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+            "<UserControl x:Class=\"Controls.Fresh24\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+            "    <TextBlock x:Name=\"Fresh24Text\" Text=\"fresh-24\" />",
+            "</UserControl>"
+          ]
+        },
+        {
+          "file": "Controls/Fresh24.xaml.cs",
+          "op": "create-file",
+          "text": [
+            "using Microsoft.UI.Xaml.Controls;",
+            "",
+            "namespace Controls;",
+            "",
+            "public sealed partial class Fresh24 : UserControl",
+            "{",
+            "    public Fresh24()",
+            "    {",
+            "        InitializeComponent();",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <lib:Fresh24 x:Name=\"Fresh24Box\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Fresh24Text",
+          "value": "fresh-24"
+        }
+      ]
+    },
+    {
+      "id": "s24-drop-control",
+      "title": "Cycle 24: remove the new control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <lib:Fresh24 x:Name=\"Fresh24Box\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Fresh24Text"
+        }
+      ]
+    },
+    {
+      "id": "s24-drop-chip",
+      "title": "Cycle 24: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip24\" Content=\"chip-24\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip24"
+        }
+      ]
+    },
+    {
+      "id": "s24-remove-ref",
+      "title": "Cycle 24: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s24-page",
+      "title": "Cycle 24: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 23\"",
+          "text": "Text=\"Contacts 24\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 24"
+        }
+      ]
+    },
+    {
+      "id": "s24-lib-control",
+      "title": "Cycle 24: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-23\"",
+          "text": "Text=\"badge-24\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-24"
+        }
+      ]
+    },
+    {
+      "id": "s24-lib-dictionary",
+      "title": "Cycle 24: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-22<",
+          "text": ">lib-24<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-24"
+        }
+      ]
+    },
+    {
+      "id": "s25-add-ref",
+      "title": "Cycle 25: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s25-use-chip",
+      "title": "Cycle 25: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip25\" Content=\"chip-25\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip25"
+        }
+      ]
+    },
+    {
+      "id": "s25-drop-chip",
+      "title": "Cycle 25: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip25\" Content=\"chip-25\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip25"
+        }
+      ]
+    },
+    {
+      "id": "s25-remove-ref",
+      "title": "Cycle 25: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s25-page",
+      "title": "Cycle 25: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 24\"",
+          "text": "Text=\"Contacts 25\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 25"
+        }
+      ]
+    },
+    {
+      "id": "s25-lib-control",
+      "title": "Cycle 25: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-24\"",
+          "text": "Text=\"badge-25\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-25"
+        }
+      ]
+    },
+    {
+      "id": "s25-card",
+      "title": "Cycle 25: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-23\"",
+          "text": "Text=\"card-25\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-25"
+        }
+      ]
+    },
+    {
+      "id": "s26-add-ref",
+      "title": "Cycle 26: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s26-use-chip",
+      "title": "Cycle 26: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip26\" Content=\"chip-26\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip26"
+        }
+      ]
+    },
+    {
+      "id": "s26-drop-chip",
+      "title": "Cycle 26: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip26\" Content=\"chip-26\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip26"
+        }
+      ]
+    },
+    {
+      "id": "s26-remove-ref",
+      "title": "Cycle 26: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s26-page",
+      "title": "Cycle 26: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 25\"",
+          "text": "Text=\"Contacts 26\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 26"
+        }
+      ]
+    },
+    {
+      "id": "s26-lib-control",
+      "title": "Cycle 26: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-25\"",
+          "text": "Text=\"badge-26\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-26"
+        }
+      ]
+    },
+    {
+      "id": "s26-lib-dictionary",
+      "title": "Cycle 26: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-24<",
+          "text": ">lib-26<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-26"
+        }
+      ]
+    },
+    {
+      "id": "s27-add-ref",
+      "title": "Cycle 27: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s27-use-chip",
+      "title": "Cycle 27: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip27\" Content=\"chip-27\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip27"
+        }
+      ]
+    },
+    {
+      "id": "s27-drop-chip",
+      "title": "Cycle 27: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip27\" Content=\"chip-27\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip27"
+        }
+      ]
+    },
+    {
+      "id": "s27-remove-ref",
+      "title": "Cycle 27: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s27-page",
+      "title": "Cycle 27: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 26\"",
+          "text": "Text=\"Contacts 27\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 27"
+        }
+      ]
+    },
+    {
+      "id": "s27-lib-control",
+      "title": "Cycle 27: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-26\"",
+          "text": "Text=\"badge-27\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-27"
+        }
+      ]
+    },
+    {
+      "id": "s27-card",
+      "title": "Cycle 27: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-25\"",
+          "text": "Text=\"card-27\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-27"
+        }
+      ]
+    },
+    {
+      "id": "s28-add-ref",
+      "title": "Cycle 28: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s28-use-chip",
+      "title": "Cycle 28: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip28\" Content=\"chip-28\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip28"
+        }
+      ]
+    },
+    {
+      "id": "s28-new-control",
+      "title": "Cycle 28: a new control in the library, used from the page",
+      "edits": [
+        {
+          "file": "Controls/Fresh28.xaml",
+          "op": "create-file",
+          "text": [
+            "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+            "<UserControl x:Class=\"Controls.Fresh28\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+            "    <TextBlock x:Name=\"Fresh28Text\" Text=\"fresh-28\" />",
+            "</UserControl>"
+          ]
+        },
+        {
+          "file": "Controls/Fresh28.xaml.cs",
+          "op": "create-file",
+          "text": [
+            "using Microsoft.UI.Xaml.Controls;",
+            "",
+            "namespace Controls;",
+            "",
+            "public sealed partial class Fresh28 : UserControl",
+            "{",
+            "    public Fresh28()",
+            "    {",
+            "        InitializeComponent();",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <lib:Fresh28 x:Name=\"Fresh28Box\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Fresh28Text",
+          "value": "fresh-28"
+        }
+      ]
+    },
+    {
+      "id": "s28-drop-control",
+      "title": "Cycle 28: remove the new control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <lib:Fresh28 x:Name=\"Fresh28Box\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Fresh28Text"
+        }
+      ]
+    },
+    {
+      "id": "s28-drop-chip",
+      "title": "Cycle 28: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip28\" Content=\"chip-28\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip28"
+        }
+      ]
+    },
+    {
+      "id": "s28-remove-ref",
+      "title": "Cycle 28: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s28-page",
+      "title": "Cycle 28: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 27\"",
+          "text": "Text=\"Contacts 28\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 28"
+        }
+      ]
+    },
+    {
+      "id": "s28-lib-control",
+      "title": "Cycle 28: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-27\"",
+          "text": "Text=\"badge-28\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-28"
+        }
+      ]
+    },
+    {
+      "id": "s28-lib-dictionary",
+      "title": "Cycle 28: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-26<",
+          "text": ">lib-28<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-28"
+        }
+      ]
+    },
+    {
+      "id": "s29-add-ref",
+      "title": "Cycle 29: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s29-use-chip",
+      "title": "Cycle 29: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip29\" Content=\"chip-29\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip29"
+        }
+      ]
+    },
+    {
+      "id": "s29-drop-chip",
+      "title": "Cycle 29: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip29\" Content=\"chip-29\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip29"
+        }
+      ]
+    },
+    {
+      "id": "s29-remove-ref",
+      "title": "Cycle 29: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s29-page",
+      "title": "Cycle 29: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 28\"",
+          "text": "Text=\"Contacts 29\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 29"
+        }
+      ]
+    },
+    {
+      "id": "s29-lib-control",
+      "title": "Cycle 29: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-28\"",
+          "text": "Text=\"badge-29\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-29"
+        }
+      ]
+    },
+    {
+      "id": "s29-card",
+      "title": "Cycle 29: the app's UserControl text",
+      "edits": [
+        {
+          "file": "App/ContactCard.xaml",
+          "op": "replace",
+          "find": "Text=\"card-27\"",
+          "text": "Text=\"card-29\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "CardText",
+          "value": "card-29"
+        }
+      ]
+    },
+    {
+      "id": "s30-add-ref",
+      "title": "Cycle 30: add a reference to the control library Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s30-use-chip",
+      "title": "Cycle 30: use its control on the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\">",
+          "text": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "insert-after",
+          "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+          "text": "\n            <chips:Chip x:Name=\"Chip30\" Content=\"chip-30\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Chip30"
+        }
+      ]
+    },
+    {
+      "id": "s30-drop-chip",
+      "title": "Cycle 30: remove the control from the page",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "xmlns:lib=\"using:Controls\"\n    xmlns:chips=\"using:Chips\">",
+          "text": "xmlns:lib=\"using:Controls\">"
+        },
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "\n            <chips:Chip x:Name=\"Chip30\" Content=\"chip-30\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "Chip30"
+        }
+      ]
+    },
+    {
+      "id": "s30-remove-ref",
+      "title": "Cycle 30: remove the reference to Chips",
+      "edits": [
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Chips\\Chips.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "HelloButton"
+        }
+      ]
+    },
+    {
+      "id": "s30-page",
+      "title": "Cycle 30: app page text",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml",
+          "op": "replace",
+          "find": "Text=\"Contacts 29\"",
+          "text": "Text=\"Contacts 30\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "Header",
+          "value": "Contacts 30"
+        }
+      ]
+    },
+    {
+      "id": "s30-lib-control",
+      "title": "Cycle 30: library UserControl text",
+      "edits": [
+        {
+          "file": "Controls/Badge.xaml",
+          "op": "replace",
+          "find": "Text=\"badge-29\"",
+          "text": "Text=\"badge-30\""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "BadgeText",
+          "value": "badge-30"
+        }
+      ]
+    },
+    {
+      "id": "s30-lib-dictionary",
+      "title": "Cycle 30: library dictionary merged in App.xaml",
+      "edits": [
+        {
+          "file": "Controls/Themes/Styles.xaml",
+          "op": "replace",
+          "find": ">lib-28<",
+          "text": ">lib-30<"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied|unchanged|applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "LibTextBlock",
+          "value": "lib-30"
+        }
+      ]
+    }
+  ]
+}

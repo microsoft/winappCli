@@ -190,7 +190,7 @@ function Invoke-Journey([string]$Name) {
         while ((Get-Date) -lt $deadline -and -not $first.HasExited -and -not (& $started)) { Start-Sleep -Milliseconds 500 }
         Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($dir) -and $_.ProcessId -ne $PID } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        Get-Process $journey.process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($src, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
+        Get-Process $journey.process -ErrorAction SilentlyContinue | Where-Object { ($runningPath = $_.Path) -and $runningPath.StartsWith($src, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
         if (-not (& $started)) { throw "incrementalLaunch: the first session never started (see $firstLog)." }
         Start-Sleep -Seconds 2
         (Get-Item (Join-Path $src $journey.incrementalLaunch)).LastWriteTime = Get-Date
@@ -209,7 +209,14 @@ function Invoke-Journey([string]$Name) {
         $script:offset = $end + 1
         return @($chunk -split "`r?`n" | Select-Object -SkipLast 1)
     }
-    function Get-AppPid { (Get-Process $journey.process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($src, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object StartTime -Descending | Select-Object -First 1).Id }
+    function Get-AppPid { (Get-Process $journey.process -ErrorAction SilentlyContinue | Where-Object { ($runningPath = $_.Path) -and $runningPath.StartsWith($src, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object StartTime -Descending | Select-Object -First 1).Id }
+    # This journey's XAML compiler services (XamlCompiler.exe --serve), found under its winapp process.
+    function Get-JourneyCompilers {
+        $tree = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, PrivatePageCount, WorkingSetSize, HandleCount)
+        $ids = [System.Collections.Generic.HashSet[uint32]]@([uint32]$process.Id)
+        do { $added = 0; foreach ($p in $tree) { if ($ids.Contains($p.ParentProcessId) -and $ids.Add($p.ProcessId)) { $added++ } } } while ($added)
+        $tree | Where-Object { $_.Name -eq 'XamlCompiler.exe' -and $ids.Contains($_.ProcessId) }
+    }
     function Invoke-Before([int]$ProcessId) { foreach ($check in @($journey.before | Where-Object { $_ })) { $null = Wait-UiCheck $check $ProcessId } }
     # The build an editor runs for IntelliSense: the XAML compiler's first pass only, into the app's obj folder.
     function Invoke-DesignTimeBuild([switch]$Background) {
@@ -248,6 +255,7 @@ function Invoke-Journey([string]$Name) {
         foreach ($step in @($journey.steps)) {
             $row = [ordered]@{ Row = $step.row; Step = $step.id; Title = $step.title; V1 = $step.expect.v1; Today = $step.expect.today; Observed = ''; Reason = ''; Status = ''; Checks = @(); Ms = $null; SameProcess = $null; Note = $step.note }
             $pending = if ($step.pending) { $step.pending } elseif ($WinUI -and $step.stockOnly) { 'checks stock WinUI; run without -WinUI' }
+                elseif (-not $WinUI -and $step.killCompiler) { 'stops the XAML compiler service, which stock WinUI does not have; run with -WinUI' }
             if ($pending) {
                 $row.Status = 'pending'; $row.Reason = $pending
                 $rows.Add([pscustomobject]$row); Write-Host ("[{0}] {1,-28} pending: {2}" -f $Name, $step.id, $pending); continue
@@ -258,11 +266,8 @@ function Invoke-Journey([string]$Name) {
             if ($step.designTimeBuild -eq 'before') { $null = Invoke-DesignTimeBuild; $null = Read-NewLines }
             if ($step.killCompiler) {
                 # The XAML compiler service ends during the session (a crash, or winapp stopping it after a compiler
-                # failure): only this journey's, found under its winapp process.
-                $tree = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name)
-                $ids = [System.Collections.Generic.HashSet[uint32]]@([uint32]$process.Id)
-                do { $added = 0; foreach ($p in $tree) { if ($ids.Contains($p.ParentProcessId) -and $ids.Add($p.ProcessId)) { $added++ } } } while ($added)
-                $compilers = @($tree | Where-Object { $_.Name -eq 'XamlCompiler.exe' -and $ids.Contains($_.ProcessId) })
+                # failure): only this journey's.
+                $compilers = @(Get-JourneyCompilers)
                 if (-not $compilers) { throw 'killCompiler: no XAML compiler service is running under this journey.' }
                 $compilers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
             }
@@ -334,6 +339,8 @@ function Invoke-Journey([string]$Name) {
             }
             # Save to the last line it printed (the time a developer waited), not counting the quiet period.
             $row.Ms = [int](($(if ($lines.Count) { $lastLine } else { Get-Date }) - $saveStart).TotalMilliseconds)
+            # The compiler services after the save (to see them grow, leak handles or start again).
+            $row.Compilers = @(Get-JourneyCompilers | ForEach-Object { [pscustomobject]@{ Pid = $_.ProcessId; PrivateMB = [int]($_.PrivatePageCount / 1MB); WorkingSetMB = [int]($_.WorkingSetSize / 1MB); Handles = $_.HandleCount } })
             $row.Observed = if ($result) { $result.Outcome } elseif (@($lines | Where-Object { $_.Trim() }).Count -eq 0) { 'ignored' } else { 'timeout' }
             $row.Reason = if ($result) { $result.Reason } else { '' }
             if ($row.Observed -in 'restart', 'restart-no-reason') { Start-Sleep -Seconds 2; $appPid = Get-AppPid; if ($appPid) { Invoke-Before $appPid } }
@@ -376,7 +383,7 @@ function Invoke-Journey([string]$Name) {
     finally {
         Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($dir) -and $_.ProcessId -ne $PID } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        Get-Process $journey.process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($src, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
+        Get-Process $journey.process -ErrorAction SilentlyContinue | Where-Object { ($runningPath = $_.Path) -and $runningPath.StartsWith($src, [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
         if ($journey.packaged) { Start-Sleep -Milliseconds 500; $null = & $Winapp unregister $projectDir --quiet 2>&1 }
         if ($keys) { $keys.Dispose() }
         $rows | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $dir 'results.json')

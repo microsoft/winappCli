@@ -382,7 +382,9 @@ internal sealed class XamlCompiler : IDisposable
             var xbf = (pass2.Xbf ?? []).FirstOrDefault(p => string.Equals(p.Key, xbfPath, StringComparison.OrdinalIgnoreCase)).Value;
             if (xbf is null)
             {
-                return XamlResult.Failed($"{Relative(file)}: the XAML compiler produced no .xbf for it");
+                // Wrong output: the next save starts a fresh service.
+                Stop();
+                return XamlResult.Failed($"{Relative(file)}: the XAML compiler produced no .xbf for it; save again to retry, or press Ctrl+R to restart");
             }
             var text = await RoslynEngine.ReadSharedAsync(file, cancellationToken).ConfigureAwait(false);
             // Kept for the next save only when the file didn't change while it compiled.
@@ -513,12 +515,19 @@ internal sealed class XamlCompiler : IDisposable
         return null;
     }
 
-    /// <summary>Stops the service: a build must not run while it holds the compiler's state in obj. The next compile starts it again.</summary>
+    /// <summary>
+    /// Stops the service: a build must not run while it holds the compiler's state in obj. The next compile starts it
+    /// again. A service that already stopped by itself (a crash) is reported.
+    /// </summary>
     public void Stop()
     {
         _gate.Wait();
         try
         {
+            if (_process is { HasExited: true } exited)
+            {
+                Unhealthy($"stopped (exit code {exited.ExitCode})");
+            }
             StopProcess();
         }
         finally
@@ -545,12 +554,12 @@ internal sealed class XamlCompiler : IDisposable
             // A type or member the running app uses was renamed or removed: only a restart applies it. The service is fine.
             return XamlResult.Failed($"{string.Join(", ", files.Select(Relative))}: {renamed.Message}") with { Restart = true };
         }
-        if (diagnostics.Count > 0 && !diagnostics.Any(d => d.ErrorCode == "WMC9999"))
+        if (diagnostics.Count > 0 && !diagnostics.Any(d => d.ErrorCode is "WMC9999" or null))
         {
             return XamlResult.Failed(error);
         }
         Stop();
-        var detail = diagnostics.FirstOrDefault() is { } d ? $"{d.ErrorCode}: {d.Message}" : "it reported no error";
+        var detail = diagnostics.FirstOrDefault() is { } d ? (d.ErrorCode is null ? d.Message : $"{d.ErrorCode}: {d.Message}") : "it reported no error";
         return XamlResult.Failed($"{string.Join(", ", files.Select(Relative))}: the XAML compiler failed ({detail}); save again to retry, or press Ctrl+R to restart");
     }
 
@@ -562,19 +571,83 @@ internal sealed class XamlCompiler : IDisposable
 
     private string Relative(string path) => Path.GetRelativePath(_appDirectory, path);
 
+    /// <summary>The longest wait for one answer before the service counts as hung.</summary>
+    internal static TimeSpan AnswerTimeout { get; set; } = TimeSpan.FromSeconds(120);
+
+    /// <summary>Private memory above which the service starts again after it answers.</summary>
+    internal static long MemoryLimit { get; set; } = 2L << 30;
+
+    private readonly List<string> _health = [];
+
+    /// <summary>What happened to the service since the last call (it stopped, hung, or grew too large, and started again).</summary>
+    public List<string> TakeHealthNotes()
+    {
+        var notes = _health.ToList();
+        _health.Clear();
+        return notes;
+    }
+
+    /// <summary>
+    /// One request. A service that stopped, doesn't answer in time or answers what isn't JSON starts again, and the
+    /// request is sent once more; a second failure is a compiler failure (<see cref="CompilerFailed"/>).
+    /// </summary>
     private async Task<ServeResponse> SendAsync(ServeRequest request, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var process = _process is { HasExited: false } running ? running : StartProcess();
-            request.Id = ++_nextId;
+            for (var attempt = 1; ; attempt++)
+            {
+                if (_process is { HasExited: true } exited)
+                {
+                    Unhealthy($"stopped (exit code {exited.ExitCode})");
+                }
+                var process = _process ?? StartProcess();
+                try
+                {
+                    var response = await ExchangeAsync(process, request, cancellationToken).ConfigureAwait(false);
+                    process.Refresh();
+                    if (process.PrivateMemorySize64 > MemoryLimit)
+                    {
+                        Unhealthy($"used {process.PrivateMemorySize64 >> 20} MB of memory");
+                    }
+                    return response;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or JsonException or TimeoutException && !cancellationToken.IsCancellationRequested)
+                {
+                    Unhealthy(ex is JsonException ? "gave an answer winapp can't read" : ex.Message);
+                    if (attempt == 2)
+                    {
+                        return new ServeResponse { Diagnostics = [new ServeDiagnostic { Type = "Error", Message = $"the service {ex.Message} twice" }] };
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private void Unhealthy(string what)
+    {
+        StopProcess();
+        _health.Add($"the XAML compiler service {what}; winapp started it again");
+    }
+
+    private async Task<ServeResponse> ExchangeAsync(Process process, ServeRequest request, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(AnswerTimeout);
+        request.Id = ++_nextId;
+        try
+        {
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request)).ConfigureAwait(false);
-            await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
+            await process.StandardInput.FlushAsync(timeout.Token).ConfigureAwait(false);
             while (true)
             {
-                var line = await process.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException($"the XAML compiler stopped (exit code {(process.HasExited ? process.ExitCode : 0)})");
+                var line = await process.StandardOutput.ReadLineAsync(timeout.Token).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"stopped (exit code {(process.WaitForExit(2000) ? process.ExitCode : 0)})");
                 // The compiler may print other lines; responses are the JSON objects with this request's ID.
                 if (line.StartsWith('{') && JsonSerializer.Deserialize<ServeResponse>(line) is { } response && response.Id == request.Id)
                 {
@@ -582,9 +655,9 @@ internal sealed class XamlCompiler : IDisposable
                 }
             }
         }
-        finally
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            _gate.Release();
+            throw new TimeoutException($"didn't answer in {AnswerTimeout.TotalSeconds:0} s");
         }
     }
 

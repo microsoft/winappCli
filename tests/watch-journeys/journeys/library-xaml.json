@@ -303,6 +303,270 @@
         }
       ],
       "note": "the app's XAML compiler starts again with the library's new types (a metadata image of Controls) before it compiles the page"
+    },
+    {
+      "id": "hc-app-service-stopped",
+      "row": 41,
+      "title": "The XAML compiler services stop between saves (a crash): the next app XAML save applies, with a note that winapp started the service again",
+      "killCompiler": true,
+      "file": "App/ContactCard.xaml",
+      "op": "replace",
+      "find": "Text=\"card-v1\"",
+      "text": "Text=\"card-hc\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied"
+      },
+      "printed": "note: the XAML compiler service stopped \\(exit code -?\\d+\\); winapp started it again",
+      "checks": [
+        {
+          "target": "CardText",
+          "assert": "text-equals",
+          "value": "card-hc"
+        }
+      ],
+      "note": "Before: the service started again without a word, so a developer never learned that it had crashed"
+    },
+    {
+      "id": "hc-library-service-stopped",
+      "row": 41,
+      "title": "Then the library's XAML: its service stopped too, and the save applies with the same note",
+      "file": "Controls/Badge.xaml",
+      "op": "replace",
+      "find": "Text=\"badge-v2\"",
+      "text": "Text=\"badge-hc\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "printed": "note: the XAML compiler service stopped \\(exit code -?\\d+\\); winapp started it again",
+      "checks": [
+        {
+          "target": "BadgeText",
+          "assert": "text-equals",
+          "value": "badge-hc"
+        }
+      ]
+    },
+    {
+      "id": "lx-add-built-reference",
+      "row": 40,
+      "title": "After library XAML saves, add a reference to a project that is already built (Data): nothing is built again",
+      "file": "App/TodoBench.csproj",
+      "op": "replace",
+      "find": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />",
+      "text": "<ProjectReference Include=\"..\\Controls\\Controls.csproj\" />\n    <ProjectReference Include=\"..\\Data\\Data.csproj\" />",
+      "expect": {
+        "v1": "unchanged",
+        "today": "unchanged",
+        "stock": "not-applied"
+      },
+      "note": "On stock WinUI: not applied until Ctrl+R, because l4's new library control (Fresh.xaml.cs) needs XAML that stock WinUI doesn't compile while the app runs"
+    },
+    {
+      "id": "lx-library-xaml-after-reference",
+      "row": 41,
+      "title": "Then the library's XAML again: it applies",
+      "file": "Controls/Badge.xaml",
+      "op": "replace",
+      "find": "Text=\"badge-hc\"",
+      "text": "Text=\"badge-ref\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "BadgeText",
+          "assert": "text-equals",
+          "value": "badge-ref"
+        }
+      ],
+      "note": "Before: reading the references built Controls again (its XAML changed since the app's build), which replaced its XAML hot reload state, and every XAML save after it said \"another build replaced the XAML hot reload state\" until Ctrl+R"
+    },
+    {
+      "id": "lx-add-new-project",
+      "row": 40,
+      "title": "Add a reference to a new project: building it also builds Controls, whose XAML changed, so the app restarts and says why",
+      "edits": [
+        {
+          "file": "Extra/Extra.csproj",
+          "op": "create-file",
+          "text": [
+            "<Project Sdk=\"Microsoft.NET.Sdk\">",
+            "  <PropertyGroup>",
+            "    <TargetFramework>net10.0</TargetFramework>",
+            "  </PropertyGroup>",
+            "</Project>"
+          ]
+        },
+        {
+          "file": "Extra/Info.cs",
+          "op": "create-file",
+          "text": [
+            "namespace Extra;",
+            "",
+            "public static class Info",
+            "{",
+            "    public static string Name => \"extra-v1\";",
+            "}"
+          ]
+        },
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "<ProjectReference Include=\"..\\Data\\Data.csproj\" />",
+          "text": "<ProjectReference Include=\"..\\Data\\Data.csproj\" />\n    <ProjectReference Include=\"..\\Extra\\Extra.csproj\" />"
+        }
+      ],
+      "expect": {
+        "v1": "restart",
+        "today": "restart",
+        "stock": "not-applied",
+        "reason": "also rebuilt a project the app references"
+      },
+      "checks": [
+        {
+          "target": "BadgeText",
+          "assert": "text-equals",
+          "value": "badge-ref"
+        }
+      ],
+      "note": "Before: the save said unchanged, and every XAML save after it was not applied until Ctrl+R. On stock WinUI: not applied until Ctrl+R, because l4's new library control (Fresh.xaml.cs) needs XAML that stock WinUI doesn't compile while the app runs"
+    },
+    {
+      "id": "lx-xaml-after-restart",
+      "row": 41,
+      "title": "Then the library's XAML again: it applies",
+      "file": "Controls/Badge.xaml",
+      "op": "replace",
+      "find": "Text=\"badge-ref\"",
+      "text": "Text=\"badge-new\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "target": "BadgeText",
+          "assert": "text-equals",
+          "value": "badge-new"
+        }
+      ]
+    },
+    {
+      "id": "lx-use-extra",
+      "row": 40,
+      "title": "Use the new project from C#",
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "return \"hello-v1\";",
+      "text": "return \"hello-\" + Extra.Info.Name;",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "hello-extra-v1"
+        }
+      ],
+      "note": "On stock WinUI: not applied until Ctrl+R, because l4's new library control (Fresh.xaml.cs) needs XAML that stock WinUI doesn't compile while the app runs"
+    },
+    {
+      "id": "lx-remove-extra",
+      "row": 40,
+      "title": "Remove the use and the reference in one save",
+      "edits": [
+        {
+          "file": "App/ContactsPage.xaml.cs",
+          "op": "replace",
+          "find": "return \"hello-\" + Extra.Info.Name;",
+          "text": "return \"hello-v2\";"
+        },
+        {
+          "file": "App/TodoBench.csproj",
+          "op": "replace",
+          "find": "\n    <ProjectReference Include=\"..\\Extra\\Extra.csproj\" />",
+          "text": ""
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "hello-v2"
+        }
+      ],
+      "note": "On stock WinUI: not applied until Ctrl+R, because l4's new library control (Fresh.xaml.cs) needs XAML that stock WinUI doesn't compile while the app runs"
+    },
+    {
+      "id": "lx-restart",
+      "row": 40,
+      "title": "Ctrl+R: the app is built without Extra (its assembly stays in the app's folder)",
+      "op": "key",
+      "key": "ctrl+r",
+      "expect": {
+        "v1": "restart",
+        "today": "restart"
+      }
+    },
+    {
+      "id": "lx-readd-extra",
+      "row": 40,
+      "title": "Add the reference to Extra again",
+      "file": "App/TodoBench.csproj",
+      "op": "replace",
+      "find": "<ProjectReference Include=\"..\\Data\\Data.csproj\" />",
+      "text": "<ProjectReference Include=\"..\\Data\\Data.csproj\" />\n    <ProjectReference Include=\"..\\Extra\\Extra.csproj\" />",
+      "expect": {
+        "v1": "live",
+        "today": "applied"
+      }
+    },
+    {
+      "id": "lx-use-extra-again",
+      "row": 40,
+      "title": "Then use it from C# again: it applies",
+      "file": "App/ContactsPage.xaml.cs",
+      "op": "replace",
+      "find": "return \"hello-v2\";",
+      "text": "return \"hello-\" + Extra.Info.Name;",
+      "expect": {
+        "v1": "live",
+        "today": "applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "hello-extra-v1"
+        }
+      ],
+      "note": "Before: an error ('Extra' not found): hot reload loaded Extra as a project from its assembly in the app's folder, but didn't link the app to it when the reference came back"
     }
   ]
 }

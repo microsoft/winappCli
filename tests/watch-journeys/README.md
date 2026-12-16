@@ -104,8 +104,11 @@ an error must be about the files as saved.
   Ctrl+R rebuilds the app; `"afterBuild"` starts one the moment winapp's rebuild prints `Built`. The journey-level
   `designTimeBuildAfterLaunch: true` does the same after the launch build. `xaml-moves-design-time` is `xaml-moves`
   with all of these.
-- `killCompiler: true` ends the journey's XAML compiler service (`XamlCompiler.exe --serve`) before the step's save, the
-  way a crash or winapp's restart after a compiler failure does.
+- `killCompiler: true` ends the journey's XAML compiler services (`XamlCompiler.exe --serve`) before the step's save, the
+  way a crash or winapp's restart after a compiler failure does. With stock WinUI (no `-WinUI`), there's no service, so
+  the step is `pending`.
+- Each row of `results.json` has `Compilers`: the journey's compiler services after the save (PID, private and working
+  set MB, handles), to see them grow or start again. `compiler-stress` (made by `New-CompilerStress.ps1`) uses it.
 - `incrementalLaunch: "<file>"` makes the journey's launch build incremental, like a developer's next session: winapp
   runs once until the app starts, the session ends, the file is touched, and then the journey starts. An incremental
   XAML build orders the app's members differently from a full one; `winui-gallery` uses it, the other journeys start

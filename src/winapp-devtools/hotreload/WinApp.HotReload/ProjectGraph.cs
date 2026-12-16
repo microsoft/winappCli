@@ -116,7 +116,13 @@ internal sealed class ProjectGraph
     {
         var before = ReadLines(SettingsFile);
         File.Delete(Path.Combine(_capture, SettingsFile));
-        var (exitCode, output) = await DotnetAsync([.. ReadLines("build.args"), "-t:WinAppHotReloadReferences"], cancellationToken).ConfigureAwait(false);
+        // Projects the app references are only built when one has no assembly yet (a new project): building one the
+        // session changed would replace the XAML hot reload state the running app was built with.
+        var (exitCode, output) = await DotnetAsync([.. ReadLines("build.args"), "-t:WinAppHotReloadReferences", "-p:BuildProjectReferences=false"], cancellationToken).ConfigureAwait(false);
+        if (exitCode == 0 && References().Any(r => !File.Exists(r)))
+        {
+            (exitCode, output) = await DotnetAsync([.. ReadLines("build.args"), "-t:WinAppHotReloadReferences"], cancellationToken).ConfigureAwait(false);
+        }
         if (exitCode != 0)
         {
             File.WriteAllLines(Path.Combine(_capture, SettingsFile), before);
