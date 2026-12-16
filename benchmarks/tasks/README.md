@@ -175,6 +175,8 @@ Prompts describe the outcome a developer wants, as they would ask for it: what s
 
 Tasks with a `skill` field are the per-skill track for that skill (#1179). Their `set` is `tuning` or `held-out` (default `tuning`), and `whyGoodTest` says what developer job the task stands for and why its checks are fair.
 
+**Why hide scenarios.** When we improve a skill, we rerun the benchmark and keep the changes that raise its score. Do that enough and the skill starts fitting these exact scenarios instead of the developer jobs they stand for: the score goes up, but users don't see the gain. Hidden scenarios check for this. While a skill is being improved, a few of its scenarios are kept out of sight, and the release run then runs every scenario. If the skill does about as well on the hidden scenarios as on the ones we tuned on, the gain is real; if it does clearly worse on the hidden ones, we tuned to the benchmark. That's also why their files stay private: an agent that can read a scenario, or the log of a run on it, can tune to it. Hiding is optional and only matters once a skill has enough scenarios (the 10 rule below); until then, every scenario is public and runs normally.
+
 Held-out scenarios are drawn, not chosen. After calibration records each scenario's result in its `scenario.calibration` block (`decision` keep or drop, and `passes`), run:
 
 ```powershell
@@ -183,7 +185,7 @@ pwsh benchmarks\tasks\draw-held-out.ps1 -Draw -TasksDir <private checkout>\bench
 ```
 
 - Held-out scenarios come only from scenarios that have never been public (batch 2 onward). A scenario is eligible only with `"scenario": { "privateUntilRelease": true }`; wave 0 and wave 1 scenarios are on public branches and never are. The draw refuses a flagged scenario that a branch of the public repository already tracks, so the private checkout needs a remote for `https://github.com/microsoft/winappCli.git` (for example `git remote add public https://github.com/microsoft/winappCli.git; git fetch public`); without one, the draw stops.
-- Their files stay private until the release run: they live in a private repo, and their bundles in the private control folder. Run them only on the benchmark boxes or from that private repo.
+- Their files stay private until the release run.
 - A skill is drawn only once it has 10 kept scenarios; until then `-Status` says it's waiting. The first release labels only skills with 10 kept scenarios; the others show "Not measured yet".
 - It draws 3 per skill from those scenarios that were kept and passed at least once in calibration, leaving out any with `scenario.neverHeldOut`. The seed is random and recorded.
 - The list stays private until the release run: it goes to `-PrivateDir`, and `held-out-draw.json` in this folder holds only a SHA-256 commitment. `run.ps1` refuses any configuration that loads skills (such as CLI + skills or full suite) on a drawn skill unless `WINAPP_BENCH_PRIVATE` points to that folder, and refuses its held-out scenarios, except in the release run (`-Winapp release`), which runs them once the private list matches the commitment.
