@@ -87,7 +87,7 @@ Describe 'plan-release.ps1' {
         $c.models = @('claude-sonnet-5.5', 'claude-haiku-5.5')
         foreach ($t in @($c.tracks.PSObject.Properties.Name | Where-Object { $_ -notin 'app-builds', 'skill-scenarios' })) { $c.tracks.PSObject.Properties.Remove($t) }
         $c.tracks.'app-builds'.scenarios = @('calc', 'markdown-editor'); $c.tracks.'app-builds'.heldOut.scenarios = @('markdown-editor')
-        $c.tracks.'skill-scenarios'.scenarios = @('find-api-telemetry-upgrade')
+        $c.tracks.'skill-scenarios'.scenarios = @('ui-order-board-on-hold')
         $script:smallConfig = Join-Path $TestDrive 'run-config.json'
         $c | ConvertTo-Json -Depth 20 | Set-Content $smallConfig
         # Paid runs: no skill scenarios, whose CLI + skills setup the tasks harness refuses until the held-out draw.
@@ -140,8 +140,8 @@ Describe 'plan-release.ps1' {
 
     It 'never plans a release that holds a scenario marked privateUntilRelease, even a rehearsal' {
         $tasks = Join-Path $TestDrive 'tasks'
-        New-Item -ItemType Directory -Force "$tasks\find-api-telemetry-upgrade" | Out-Null
-        @{ id = 'find-api-telemetry-upgrade'; scenario = @{ privateUntilRelease = $true } } | ConvertTo-Json | Set-Content "$tasks\find-api-telemetry-upgrade\task.json"
+        New-Item -ItemType Directory -Force "$tasks\ui-order-board-on-hold" | Out-Null
+        @{ id = 'ui-order-board-on-hold'; scenario = @{ privateUntilRelease = $true } } | ConvertTo-Json | Set-Content "$tasks\ui-order-board-on-hold\task.json"
         $r = Invoke-Plan ($base + @('-StandIn', '-TasksRoot', $tasks))
         $r.Exit | Should -Not -Be 0
         $r.Text | Should -Match 'privateUntilRelease'
@@ -324,16 +324,16 @@ Describe 'tasks\run.ps1 -Isolation Runner' {
     }
 
     It 'refuses to run directly on a machine that is not a hosted runner' {
-        Invoke-Tasks @{} @('-Validate', '-Isolation', 'Runner', '-Task', 'winui-toolbar-names', '-ValidateMode', 'noop', '-OutDir', (Join-Path $TestDrive 'a')) |
+        Invoke-Tasks @{} @('-Validate', '-Isolation', 'Runner', '-Task', 'ui-order-board-on-hold', '-ValidateMode', 'noop', '-OutDir', (Join-Path $TestDrive 'a')) |
             Should -Match 'throwaway GitHub-hosted'
     }
 
     It 'refuses -ValidateMode without -Validate, which would start agent runs' {
-        Invoke-Tasks @{ ImageOS = 'win25' } @('-Task', 'winui-toolbar-names', '-ValidateMode', 'noop', '-OutDir', (Join-Path $TestDrive 'c')) |
+        Invoke-Tasks @{ ImageOS = 'win25' } @('-Task', 'ui-order-board-on-hold', '-ValidateMode', 'noop', '-OutDir', (Join-Path $TestDrive 'c')) |
             Should -Match 'only for checker validation'
     }
     It 'refuses more than one run on one runner' {
-        Invoke-Tasks @{ ImageOS = 'win25' } @('-Validate', '-Isolation', 'Runner', '-Task', 'winui-toolbar-names', '-ValidateMode', 'solve,noop', '-OutDir', (Join-Path $TestDrive 'b')) |
+        Invoke-Tasks @{ ImageOS = 'win25' } @('-Validate', '-Isolation', 'Runner', '-Task', 'ui-order-board-on-hold', '-ValidateMode', 'solve,noop', '-OutDir', (Join-Path $TestDrive 'b')) |
             Should -Match 'exactly one run per runner'
     }
 }
