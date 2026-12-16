@@ -180,6 +180,7 @@ struct LiveBinding {
     std::wstring bindingId;
 };
 std::vector<LiveBinding> g_liveBindings;
+std::vector<std::pair<unsigned long long, std::wstring>> g_capturedLiveBindings;
 
 std::vector<LiveWrite>::iterator FindLiveWrite(unsigned long long wire, const std::wstring& prop)
 {
@@ -293,6 +294,25 @@ bool DevToolsBindingRow_LiveBindingHolds(unsigned long long wire, const std::wst
     if (!observedBindingId.empty() && it->bindingId == observedBindingId) return true;
     g_liveBindings.erase(it);
     return false;
+}
+
+void DevToolsBindingRow_NoteCapturedLiveBinding(unsigned long long wire, const std::wstring& prop, bool live)
+{
+    if (!wire || prop.empty()) return;
+    const auto it = std::find_if(g_capturedLiveBindings.begin(), g_capturedLiveBindings.end(),
+                                 [&](const auto& entry) { return entry.first == wire && entry.second == prop; });
+    if (live) {
+        if (it == g_capturedLiveBindings.end()) g_capturedLiveBindings.emplace_back(wire, prop);
+    } else if (it != g_capturedLiveBindings.end()) {
+        g_capturedLiveBindings.erase(it);
+    }
+}
+
+bool DevToolsBindingRow_CapturedWasLiveBinding(unsigned long long wire, const std::wstring& prop)
+{
+    return std::find_if(g_capturedLiveBindings.begin(), g_capturedLiveBindings.end(),
+                        [&](const auto& entry) { return entry.first == wire && entry.second == prop; }) !=
+           g_capturedLiveBindings.end();
 }
 
 bool DevToolsBindingRow_ApplyLiveOverride(DevToolsBindingSummary& summary, bool writtenLive, const std::wstring& shown)

@@ -534,6 +534,7 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
             bool readable = false;
             prop.value  = ResolveDisplayValue(name, prop.type, rawValue, isHandle, &prop.type, &readable);
             prop.source = ValueSourceLabel(v[i], s, sc);
+            prop.isBinding = isBinding;
             // These framework properties inherit while retaining the Default slot. A matching parent value
             // cannot prove inheritance, and a custom property named FontSize need not inherit at all.
             const std::wstring owner = v[i].DeclaringType ? v[i].DeclaringType : L"";
@@ -765,7 +766,7 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
                 const unsigned int si = v[i].PropertyChainIndex;
                 const bool local = e.source == L"Local";
                 const bool liveBindingEntry = e.source == L"Binding" && (!s || si >= sc || s[si].Source == 4 /*Local*/) &&
-                                              liveNames.count(name);
+                                              DevToolsBindingRow_LiveBindingHolds(wire, name, raw);
                 if ((local && liveNames.count(name)) || liveBindingEntry) e.source = kDevToolsReadLiveEditSource;
                 else if (local && unsetNames.count(name)) e.source = L"Default";
                 const bool xamlChecked = authoredState == DevToolsAuthoredState::Available && authoredLocation.bodyRead;

@@ -28,6 +28,25 @@ static std::wstring CmdElementProps(const std::vector<std::wstring>& p)
     return DevToolsRead_SerializeProps(wire, *props, *authoredState);
 }
 
+static std::wstring ReadLocalBindingId_ui(InstanceHandle ih, const std::wstring& prop)
+{
+    const unsigned int idx = FindPropIndex(ih, prop);
+    unsigned int sc = 0, pc = 0;
+    PropertyChainSource* s = nullptr; PropertyChainValue* v = nullptr;
+    std::wstring bindingId;
+    if (idx != 0xFFFFFFFF && g_vts3 && SUCCEEDED(ReadPropChain(ih, &sc, &s, &pc, &v)) && v) {
+        for (unsigned int i = 0; i < pc; ++i) {
+            if (v[i].Index != idx || !((long long)v[i].MetadataBits & 0x10) || !v[i].Value) continue;
+            const unsigned int si = v[i].PropertyChainIndex;
+            if (s && si < sc && s[si].Source != 4 /*Local*/) continue;
+            bindingId = v[i].Value;
+            break;
+        }
+    }
+    FreePropChain(sc, s, pc, v);
+    return bindingId;
+}
+
 // This is the first tap verb the tap CANNOT answer from native state. DevToolsBindingRelay refuses that call rather
 // than hanging, so the rule is enforced and not merely written down here.
 static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op, const std::wstring& prop,
@@ -44,7 +63,7 @@ static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op
 
     DevToolsBindingApartment apartment;
     if (FAILED(apartment.result)) return L"ERR " + HrStr(apartment.result);
-    struct BindState { winrt::com_ptr<IAgileReference> element; std::wstring authored; };
+    struct BindState { winrt::com_ptr<IAgileReference> element; std::wstring authored; bool capturedLiveBinding = false; };
     auto st = std::make_shared<BindState>();
     st->authored = authoredOverride;
     HRESULT hr = RunOnUiThread([wire, prop, op, st]() -> HRESULT {
@@ -54,6 +73,9 @@ static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op
         InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;
         AcquireSRWLockShared(&g_censusLock); ok = ResolveWire_nolock(wire, &ih, &e); ReleaseSRWLockShared(&g_censusLock);
         if (!ok) return E_INVALIDARG;
+        if (op == L"capture") {
+            st->capturedLiveBinding = DevToolsBindingRow_LiveBindingHolds(wire, prop, ReadLocalBindingId_ui(ih, prop));
+        }
         // writesource carries the value in this slot, so an empty value must not be replaced by the markup.
         if (st->authored.empty() && op != L"writesource" && op != L"writesourceprotocol") {
             std::vector<DevToolsReadProp> props;
@@ -73,6 +95,16 @@ static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op
 
     std::wstring json;
     DevToolsBindingRelay_Binding(op, st->element.get(), prop, st->authored, &json);
+    if (op == L"capture") {
+        DevToolsJson reply;
+        if (DevToolsJsonParse(json, reply) && reply.IsObject() && reply.GetString(L"state") == L"captured") {
+            const bool capturedLive = st->capturedLiveBinding;
+            RunOnUiThread([wire, prop, capturedLive]() -> HRESULT {
+                DevToolsBindingRow_NoteCapturedLiveBinding(wire, prop, capturedLive);
+                return S_OK;
+            });
+        }
+    }
     // A successful restore or clear replaces the live edit. A refusal, a confirmation request or a missing agent
     // leaves the edited value in place, so the edit is still what the app shows.
     if (op == L"restore" || op == L"restoreconfirmed" || op == L"restoreoriginal" || op == L"restoreoriginalconfirmed" ||
@@ -80,9 +112,23 @@ static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op
         DevToolsJson reply;
         const std::wstring state = DevToolsJsonParse(json, reply) && reply.IsObject() ? reply.GetString(L"state") : std::wstring();
         if (state == L"restored" || state == L"cleared")
-            RunOnUiThread([wire, prop]() -> HRESULT {
+            RunOnUiThread([wire, prop, op]() -> HRESULT {
                 DevToolsBindingRow_ForgetLiveWrite(wire, prop);
-                DevToolsBindingRow_ForgetLiveBinding(wire, prop);
+                if (op == L"restore" || op == L"restoreconfirmed") {
+                    if (DevToolsBindingRow_CapturedWasLiveBinding(wire, prop)) {
+                        InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;
+                        AcquireSRWLockShared(&g_censusLock); ok = ResolveWire_nolock(wire, &ih, &e); ReleaseSRWLockShared(&g_censusLock);
+                        const std::wstring restoredId = ok ? ReadLocalBindingId_ui(ih, prop) : std::wstring();
+                        if (!restoredId.empty()) DevToolsBindingRow_NoteLiveBinding(wire, prop, restoredId);
+                        else DevToolsBindingRow_ForgetLiveBinding(wire, prop);
+                    } else {
+                        DevToolsBindingRow_ForgetLiveBinding(wire, prop);
+                    }
+                } else {
+                    DevToolsBindingRow_ForgetLiveBinding(wire, prop);
+                    if (op == L"restoreoriginal" || op == L"restoreoriginalconfirmed")
+                        DevToolsBindingRow_NoteCapturedLiveBinding(wire, prop, false);
+                }
                 return S_OK;
             });
     }

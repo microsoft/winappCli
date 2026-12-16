@@ -564,6 +564,7 @@ struct ElementLineTreeService : TextTreeService {
     std::wstring resolvedKey;
     ResourceType resolvedType = ResourceTypeStatic;
     bool localBinding = false;
+    bool animatedOverBinding = false;
     std::wstring createdText;
     std::function<void()> onResourceWrite;
     HRESULT STDMETHODCALLTYPE ResolveResource(InstanceHandle,LPCWSTR key,ResourceType type,unsigned int) override {
@@ -593,6 +594,13 @@ struct ElementLineTreeService : TextTreeService {
         if(SUCCEEDED(hr) && *sc==2 && *pc==4){
             if(localBinding) (*values)[0].MetadataBits=IsValueBindingExpression;
             if(chainText){SysFreeString((*values)[0].Value);(*values)[0].Value=SysAllocString(chainText);}
+            if(animatedOverBinding){
+                (*sources)[1].Source=static_cast<BaseValueSource>(12); // Animation
+                std::swap((*values)[0],(*values)[1]);
+                (*values)[0].Index=(*values)[1].Index;
+                (*values)[0].Overridden=FALSE;
+                (*values)[1].Overridden=TRUE;
+            }
             (*sources)[0].Handle=901;
             (*sources)[0].SrcInfo.FileName=SysAllocString(L"ms-appx:///MainWindow.xaml");
             (*sources)[0].SrcInfo.LineNumber=46;
@@ -920,6 +928,23 @@ static void CheckLocalProvenance(const std::function<void(bool,const char*)>& ch
           row->chain[0].source==kDevToolsReadLiveEditSource && row->chain[0].file.empty() && row->chain[0].line==0 &&
           !DevToolsBindingRow_WasWrittenLive(wire,L"Text"),
         "a DevTools-installed binding reads as DevTools, drops the XAML chain line, and is not a local-write override");
+    // When an animation overrides a DevTools-installed binding, the animation stays the winning source while the
+    // underlying local binding chain entry keeps its DevTools provenance and omits the stale XAML line.
+    tree.animatedOverBinding=true;
+    read(props);
+    row=text(props);
+    check(row!=props.end() && row->source==L"Animation" && row->chain.size()==2 &&
+          row->chain[0].source==L"Animation" && row->chain[0].winner &&
+          row->chain[1].source==kDevToolsReadLiveEditSource && row->chain[1].file.empty() && row->chain[1].line==0,
+        "an animation over a DevTools-installed binding keeps Animation as winner and DevTools on the underlying binding entry");
+    tree.animatedOverBinding=false;
+    // Capturing a DevTools-installed binding remembers its provenance so restore re-registers the restored handle.
+    DevToolsBindingRow_NoteCapturedLiveBinding(wire,L"Text",true);
+    check(DevToolsBindingRow_CapturedWasLiveBinding(wire,L"Text"),
+        "capturing a DevTools-installed binding records its provenance for restore");
+    DevToolsBindingRow_NoteCapturedLiveBinding(wire,L"Text",false);
+    check(!DevToolsBindingRow_CapturedWasLiveBinding(wire,L"Text"),
+        "capturing or restoring an app binding clears captured DevTools provenance");
     tree.chainText=L"expr-2";
     read(props);
     row=text(props);

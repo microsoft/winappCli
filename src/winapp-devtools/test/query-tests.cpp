@@ -43,6 +43,13 @@ int RunQueryTests()
     row.source = L"Binding";
     check(Compare(&row, {L"Text", L"==", L"Save"}).verdict == Verdict::Unevaluated,
         "null from a binding stays unknown even when the binding can't be described");
+    row.source = L"DevTools"; row.isBinding = true; row.binding.clear();
+    check(Compare(&row, {L"Text", L"==", L"Save"}).verdict == Verdict::Unevaluated,
+        "null from an undescribed DevTools-installed binding stays unknown");
+    row.binding = L"{Binding Heading}";
+    check(Compare(&row, {L"Text", L"==", L"Save"}).verdict == Verdict::Unevaluated,
+        "null from a described DevTools-installed binding also stays unknown");
+    row.isBinding = false; row.binding.clear();
     row.source.clear();
     row.valueState = L"binding"; row.value = L"Today"; row.binding = L"{Binding Heading}";
     check(Compare(&row, {L"Text", L"==", L"Today"}).verdict == Verdict::Match, "binding compares effective value");
