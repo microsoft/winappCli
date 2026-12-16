@@ -49,7 +49,7 @@ $heldOut = $config.tracks.$Track.PSObject.Properties['heldOut']?.Value
 if ($Track -eq 'skill-scenarios') {
     Import-Module (Join-Path $PSScriptRoot 'Refusals.psm1') -Force
     $private = @(Get-PrivateScenarios -Scenario $Scenario -TasksRoot ($TasksRoot ? $TasksRoot : (Join-Path $repo 'benchmarks\tasks\tasks')))
-    if ($private) { throw "$($private -join ', ') $(($private.Count -eq 1) ? 'is' : 'are') marked privateUntilRelease, and this workflow runs in a public repository. Run hidden scenarios on the boxes or in a private repository." }
+    if ($private) { throw "$($private -join ', ') $(($private.Count -eq 1) ? 'is' : 'are') marked privateUntilRelease, and this workflow runs in a public repository." }
     $refusal = Get-TasksHarnessRefusal -RepoRoot $repo -Scenario $Scenario -Setup $Setup -Model $Model
     if ($refusal) { throw "The tasks harness refuses this selection: $refusal" }
 }
