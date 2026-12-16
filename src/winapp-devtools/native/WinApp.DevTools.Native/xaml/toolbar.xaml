@@ -235,13 +235,19 @@
           </Grid>
         </Grid>
       </ToggleButton>
-      <ToggleButton x:Name="DevToolsToolbarRecord" AllowFocusOnInteraction="False"
-                    ToolTipService.ToolTip="Start or stop a performance recording"
-                    AutomationProperties.AutomationId="DevToolsToolbarRecord"
-                    AutomationProperties.Name="Record performance">
-        <Grid>
-          <FontIcon x:Name="DevToolsRecordIcon" Glyph="&#xE7C8;" FontSize="14" IsTextScaleFactorEnabled="True"/>
-          <FontIcon x:Name="DevToolsStopIcon" Glyph="&#xE71A;" FontSize="14" IsTextScaleFactorEnabled="True" Visibility="Collapsed"/>
+      <ToggleButton x:Name="DevToolsToolbarRecord" Style="{x:Null}" AllowFocusOnInteraction="False" MinWidth="30" MinHeight="26" Padding="0" BorderThickness="0" CornerRadius="6"
+              Background="#00000000" Foreground="$TEXT$" VerticalAlignment="Center"
+              ToolTipService.ToolTip="Start or stop a performance recording"
+              AutomationProperties.AutomationId="DevToolsToolbarRecord"
+              AutomationProperties.Name="Record performance">
+        <Grid MinWidth="30" MinHeight="26">
+          <FontIcon x:Name="DevToolsRecordIcon" Glyph="&#xE7C8;" FontSize="14" IsTextScaleFactorEnabled="True"
+                    Foreground="$TEXT$" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Grid x:Name="DevToolsStopIcon" Visibility="Collapsed" HighContrastAdjustment="None">
+            <Border CornerRadius="6" Background="{ThemeResource DevToolsToggleBackground}"/>
+            <FontIcon Glyph="&#xE71A;" FontSize="14" IsTextScaleFactorEnabled="True"
+                      Foreground="{ThemeResource DevToolsToggleForeground}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
         </Grid>
       </ToggleButton>
       <!-- Separator uses the internal border brush, not the outer rim. -->

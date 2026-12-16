@@ -312,7 +312,7 @@ static void TestToolbarContract()
           highContrast.find(
               "<SolidColorBrush x:Key=\"DevToolsToggleForeground\" Color=\"{ThemeResource SystemColorHighlightTextColor}\" />") != std::string::npos,
         "High Contrast uses the user's paired system highlight and highlight text colours");
-    for (const char* name : { "DevToolsPickOn", "DevToolsLayoutOn" }) {
+    for (const char* name : { "DevToolsPickOn", "DevToolsLayoutOn", "DevToolsStopIcon" }) {
         const auto start = xaml.find(std::string("<Grid x:Name=\"") + name + "\"");
         const auto end = xaml.find("</Grid>", start);
         const std::string selected = start != std::string::npos && end != std::string::npos
@@ -322,8 +322,8 @@ static void TestToolbarContract()
               selected.find("Foreground=\"{ThemeResource DevToolsToggleForeground}\"") != std::string::npos,
             "each selected mode preserves its system-aware background and icon pairing");
     }
-    Check(CountOf(xaml, "HighContrastAdjustment=\"None\"") == 2,
-        "only the two custom system-aware selected mode surfaces opt out of automatic contrast adjustment");
+    Check(CountOf(xaml, "HighContrastAdjustment=\"None\"") == 3,
+        "only the three custom system-aware selected mode surfaces opt out of automatic contrast adjustment");
     Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsMenuKeepToolbarOpen\"") != std::string::npos &&
                      xaml.find("x:Name=\"DevToolsPinOn\"") == std::string::npos &&
                      xaml.find("DevToolsProtoPinDot") == std::string::npos &&
