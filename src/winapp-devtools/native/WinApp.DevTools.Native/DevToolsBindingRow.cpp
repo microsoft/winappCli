@@ -197,7 +197,6 @@ std::vector<LiveBinding>::iterator FindLiveBinding(unsigned long long wire, cons
 void DevToolsBindingRow_NoteLiveWrite(unsigned long long wire, const std::wstring& prop)
 {
     if (!wire) return;
-    DevToolsBindingRow_ForgetLiveBinding(wire, prop);
     auto it = FindLiveWrite(wire, prop);
     if (it == g_liveWrites.end()) it = g_liveWrites.insert(g_liveWrites.end(), LiveWrite{ wire, prop });
     it->valueKnown = false;

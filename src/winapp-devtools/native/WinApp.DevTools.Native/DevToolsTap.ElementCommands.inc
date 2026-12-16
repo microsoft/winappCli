@@ -162,7 +162,7 @@ static std::wstring CmdBindingInstall(unsigned long long wire, const std::wstrin
                 break;
             }
         }
-        if (installed && !refusedSecret) {
+        if (installed && !refusedSecret && answer.GetString(L"uncertain").empty()) {
             DevToolsBindingRow_NoteLiveBinding(wire, prop, answer.GetString(L"after"));
         }
         return S_OK;
