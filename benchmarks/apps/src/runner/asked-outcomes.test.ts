@@ -7,7 +7,7 @@ import {
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lastJson, newOpenFile, runInstallerChecks, toFileTime } from "./asked-outcomes-probes.js";
+import { installerProbeMode, lastJson, newOpenFile, runInstallerChecks, toFileTime } from "./asked-outcomes-probes.js";
 import { discoverScenarios } from "./config.js";
 
 const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -233,4 +233,15 @@ test("concurrent trials run their installer checks one at a time, because Window
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the installer check hands over to a clean runner once when the workflow sets a handover folder, else uses Windows Sandbox twice", () => {
+  assert.deepEqual(installerProbeMode({}), { where: "in Windows Sandbox", timeoutMinutes: 25, attempts: 2 });
+  assert.deepEqual(installerProbeMode({ WINAPP_BENCH_INSTALLER_HANDOVER: "  " }), { where: "in Windows Sandbox", timeoutMinutes: 25, attempts: 2 });
+  const m = installerProbeMode({ WINAPP_BENCH_INSTALLER_HANDOVER: "D:\\a\\_temp\\installer-handover" });
+  assert.equal(m.handoverDir, "D:\\a\\_temp\\installer-handover");
+  // A job hands over one installer at most, so a second attempt would only be refused.
+  assert.equal(m.attempts, 1);
+  // The harness waits longer than the courier (40 minutes), so the courier's own error reaches the trial.
+  assert.ok(m.timeoutMinutes - 2 > 40);
 });

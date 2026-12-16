@@ -424,6 +424,29 @@ Describe 'Filter validation' {
     }
 }
 
+Describe 'Copilot CLI version pin' {
+    It 'pins the copilot on PATH with --prefer-version when -CopilotExe is not given' {
+        $run = Join-Path $PSScriptRoot '..\run.ps1'
+        $bin = Join-Path $TestDrive 'fake-copilot'
+        New-Item -ItemType Directory -Path $bin | Out-Null
+        # Reports the pinned build only when the launcher is asked for it.
+        Set-Content (Join-Path $bin 'copilot.cmd') "@echo off`r`nif ""%1""==""--prefer-version"" (echo %2) else (echo 0.0.1)" -Encoding ascii
+        $oldPath = $env:PATH
+        try {
+            $env:PATH = "$bin;$oldPath"
+            $out = & pwsh -NoProfile -File $run -CheckCopilot -CopilotVersion 9.9.9 -Configuration none -Model m -Iterations 1 2>&1
+        }
+        finally { $env:PATH = $oldPath }
+        ($out -join "`n") | Should -Match 'Copilot CLI 9\.9\.9 .* is ready'
+        $LASTEXITCODE | Should -Be 0
+
+        # A pinned copilot.exe is already one build, so it is run as it is.
+        $out = & pwsh -NoProfile -File $run -CheckCopilot -CopilotExe (Join-Path $bin 'copilot.cmd') -CopilotVersion 0.0.1 -Configuration none -Model m -Iterations 1 2>&1
+        ($out -join "`n") | Should -Match 'Copilot CLI 0\.0\.1 .* is ready'
+        $LASTEXITCODE | Should -Be 0
+    }
+}
+
 Describe 'Split-ListArgument' {
     It 'splits comma-separated strings and flattens arrays' {
         Split-ListArgument @('a,b , c') | Should -Be @('a', 'b', 'c')
