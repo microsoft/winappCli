@@ -1,0 +1,39 @@
+{
+  "$comment": "Category of every app-builds check (spec section 2.3). User-facing quality, the headline, counts improvement checks that are user-facing or outcome-when-asked; technique checks are shown only as Modern WinUI practices. A technique check becomes outcome-when-asked in scenarios listed under whenAsked, because their prompt explicitly asks for it. G4 to G7 are outcome-when-asked in the scenarios that ask for them, but they are required gates, not improvement checks: a failed one fails the trial (pass rate) and the app is not working, and they are not in User-facing quality. Checks not listed (for example skill-scenario checks and requirement-N) are works. Changing a category needs a method-changes.json entry.",
+  "checks": {
+    "builds": "works",
+    "launches": "works",
+    "g0": "works",
+    "g3": "works",
+    "l2": "works",
+    "requirement-*": "works",
+    "q0": "user-facing",
+    "q1": "user-facing",
+    "q4": "user-facing",
+    "q5": "user-facing",
+    "p6": "user-facing",
+    "v9": "user-facing",
+    "p2": "technique",
+    "p3": "technique",
+    "v1": "technique",
+    "v2": "technique",
+    "v3": "technique",
+    "v5": "technique",
+    "q3": "technique",
+    "g4": "works",
+    "g5": "works",
+    "g6": "works",
+    "g7": "works",
+    "routing": "works"
+  },
+  "whenAsked": {
+    "photo-organizer": ["v1", "v2"],
+    "media-gallery": ["v1", "v2"],
+    "settings-dashboard": ["v1", "v2"],
+    "file-explorer-shell": ["v1", "v2"],
+    "markdown-editor": ["g4", "g5"],
+    "text-editor": ["g4"],
+    "download-watcher": ["g6", "g7"]
+  },
+  "default": "works"
+}

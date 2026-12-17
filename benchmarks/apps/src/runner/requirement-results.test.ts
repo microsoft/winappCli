@@ -15,3 +15,9 @@ test("skipping a required requirement or every requirement is incomplete judging
   assert.equal(incompleteJudging([{ id: 1, status: "not-run" }]), "Validation ruled on no requirements");
   assert.equal(incompleteJudging([{ id: 1, status: "fail" }, { id: 2, status: "pass" }], [2]), undefined);
 });
+
+test("rulings keyed R1 or written as a list of { id, status } are read, not dropped", () => {
+  const reqs = ["a", "b"];
+  assert.deepEqual(extractRequirementResults({ requirements: { R1: { status: "pass" }, "req-2": { status: "fail" } } }, reqs).map((x) => [x.id, x.status]), [[1, "pass"], [2, "fail"]]);
+  assert.deepEqual(extractRequirementResults({ requirements: [{ id: 2, status: "pass" }, { id: "R1", status: "fail" }] }, reqs).map((x) => [x.id, x.status]), [[1, "fail"], [2, "pass"]]);
+});

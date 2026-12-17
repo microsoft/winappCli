@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="FieldNotes.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Field Notes">
+
+    <Grid x:Name="RootGrid" Padding="24" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Field Notes" FontSize="28" FontWeight="SemiBold" />
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+            <TextBox x:Name="NewNoteBox" Width="360" PlaceholderText="Write a note"
+                     AutomationProperties.Name="New note" KeyDown="NewNoteBox_KeyDown" />
+            <Button x:Name="AddButton" Content="Add note" Click="AddButton_Click" />
+            <Button x:Name="ReloadButton" Content="Reload notes" Click="ReloadButton_Click" />
+        </StackPanel>
+
+        <InfoBar x:Name="ErrorBar" Grid.Row="2" Severity="Error" IsOpen="False" IsClosable="False"
+                 Title="Your notes couldn't be read">
+            <InfoBar.ActionButton>
+                <Button Content="Try again" Click="ReloadButton_Click" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
+        <Grid Grid.Row="3" ColumnSpacing="24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Grid>
+                <ListView x:Name="NotesList" ItemsSource="{Binding Notes}" SelectionMode="None"
+                          AutomationProperties.Name="Notes">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Text}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                <Button Grid.Column="1" Click="DeleteButton_Click" Tag="{Binding}"
+                                        AutomationProperties.Name="Delete note" ToolTipService.ToolTip="Delete note">
+                                    <SymbolIcon Symbol="Delete" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <StackPanel x:Name="LoadingPanel" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                    <ProgressRing IsActive="True" AutomationProperties.Name="Loading notes" />
+                    <TextBlock Text="Loading your notes..." />
+                </StackPanel>
+
+                <TextBlock x:Name="EmptyText" Text="No notes yet. Write one above and select Add note."
+                           VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Visibility="Collapsed" />
+            </Grid>
+
+            <StackPanel Grid.Column="1" Spacing="8">
+                <TextBlock x:Name="OpenedFileName" Text="No file opened" FontWeight="SemiBold" />
+                <TextBox x:Name="OpenedFileText" AcceptsReturn="True" TextWrapping="Wrap" Height="220"
+                         AutomationProperties.Name="Opened file text" PlaceholderText="Open a .md file from File Explorer to see it here" />
+                <TextBlock Text="New downloads" FontWeight="SemiBold" />
+                <ListView x:Name="DownloadsList" Height="140" SelectionMode="None" AutomationProperties.Name="New downloads" />
+            </StackPanel>
+        </Grid>
+
+        <TextBlock x:Name="StatusText" Grid.Row="4" Text="" />
+    </Grid>
+</Window>
