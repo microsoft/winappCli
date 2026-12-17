@@ -1,7 +1,7 @@
 
 ## This run is a quick re-check (delta), not a full review
 A review already ran on an earlier commit of this PR. `{{OUT}}/inputs/memory.md` holds that commit (`{{PREV}}`), its verdict, its findings as posted, and what it tested live. These rules override the steps below:
-- **Scope:** only what changed since `{{PREV}}` (`git diff {{PREV}}..HEAD`). If that commit is missing (force-push), diff against `origin/main`, say so in `meta.json`, and review only the files the PR changed. Don't re-review unchanged code.
+- **Scope:** only what changed since `{{PREV}}` (the git tool: `["diff","{{PREV}}..HEAD"]`). If that commit is missing (force-push), diff against `origin/main`, say so in `meta.json`, and review only the files the PR changed. Don't re-review unchanged code.
 - **Previous findings:** for each one, decide **fixed**, **still open** or **no longer applies**, with a one-line reason and a link. A previous blocking finding stays blocking until the code shows it is fixed.
 - **New findings:** only blocking problems in the changed lines. Skip minor nits.
 - **Fan-out:** one reviewer per family (Opus, GPT, Gemini; same models as below) on the delta only. Run a cross round only if the families disagree about a blocking finding.

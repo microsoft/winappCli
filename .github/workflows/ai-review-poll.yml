@@ -1,6 +1,7 @@
 # WinApp Reviewer poller. Every ~10 minutes (and on demand): find PRs labeled auto-pr-review whose head has a finished
 # CI build and dispatch ai-review.yml for them, or a cheap status run when only the status line or label must change.
-# Reads PRs and runs; writes nothing except dispatching and cancelling its own review runs.
+# Reads PRs and runs; writes nothing except dispatching and cancelling its own review runs. kill=true is the emergency
+# stop: it cancels every AI review run in flight and disables both workflows.
 name: AI review poll
 
 on:
@@ -9,6 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run: { description: 'only log what would be dispatched', type: boolean, default: false }
+      kill: { description: 'EMERGENCY STOP: cancel every running AI review and disable both AI review workflows', type: boolean, default: false }
 
 permissions: {}
 
@@ -21,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      actions: write         # dispatch and cancel ai-review.yml runs
+      actions: write         # dispatch and cancel ai-review.yml runs; kill: disable the workflows
       contents: read         # the ai-review-state branch
       pull-requests: read
       issues: read
@@ -33,4 +35,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run }}
-        run: '& .github/ai-review/poll.ps1 -DryRun:($env:DRY_RUN -eq ''true'')'
+          KILL: ${{ inputs.kill }}
+        run: '& .github/ai-review/poll.ps1 -DryRun:($env:DRY_RUN -eq ''true'') -Kill:($env:KILL -eq ''true'')'

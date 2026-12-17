@@ -25,6 +25,29 @@ artifacts in this repo are public, so everything is written with that in mind.
 - **Pinning:** actions by commit SHA, Copilot CLI by exact npm version, downloaded tools (ffmpeg, winapp, age) by URL
   and SHA-256.
 
+## The agent can't run anything as itself
+
+The agent holds the token, so anything it runs as its own account could read the token from its memory. It gets **no
+shell**. `review/host/agent-flags.ps1` builds the Copilot CLI flags for the review and its canary, and Copilot CLI
+enforces them (not the prompt):
+
+- **Tools:** `--available-tools` lists only file tools (view, grep, glob, create, edit), sub-agents (task, read_agent),
+  skills, and the `rvtools` MCP server's tools. There is no powershell or bash tool; sub-agents get the same list
+  (checked on the pinned CLI). `--no-eager-powershell-resolution` stops Copilot starting a PowerShell at startup.
+- **Files:** path checks stay on. The agent writes only under the review output folder; the checkout and the CI
+  builds are read-only to it, and the temp folder is off.
+- **`rvtools`** (`review/host/rv-mcp.ps1`) is the agent's only way to run anything, and every tool runs one of our
+  fixed scripts, never a file from the checkout:
+  - `exec` runs PR code, always as `rvbefore` / `rvafter` through `rv-exec.ps1`;
+  - `ui`, `screenshot`, `record`, `msix`, `processes`, `uia_ids` drive and capture the desktop with the pinned winapp
+    and ffmpeg (`ui` allows only `winapp ui` commands, none of which start a program);
+  - `clip_*`, `crop_terminal`, `render_evidence` read and write evidence files only under the output folder;
+  - `git` allows read-only subcommands only, with hooks, pagers, external diff and options that run programs or write
+    files refused;
+  - children run in the output folder (never in the checkout, so a PR can't plant a DLL or exe there), with the
+    tokens removed. `--secret-env-vars` also removes them from the server's own environment.
+- **Pinned CLI:** `--no-auto-update`, so the npm loader can't switch to a newer downloaded Copilot CLI mid-run.
+
 ## PR code runs as a different Windows user
 
 The review runner gets two standard local users: `rvbefore` (the `main` build) and `rvafter` (the PR build).
@@ -63,11 +86,14 @@ extensions.
 
 `review/host/agent-canary.ps1` proves this on every run, with the token in the environment and the review's exact
 Copilot flags, before the review starts. It builds a throwaway repo with a harmless trap in each of those places (a
-script that only records that it ran and whether the token was set), then checks two things. With the flags alone, no
-trap may run and Copilot must report the repo's MCP servers and hooks as skipped. After the same scrub as the PR
-checkout, no trap may run even when the agent is told to use `lsp` and to launch the trap's custom agent. If either
-fails, the review doesn't run. Without the fix, the lsp trap ran with the token and the custom agent's MCP server
-started; with it, nothing runs (checked on the runner with the pinned Copilot CLI).
+script that only records that it ran and by whom), then checks three things. With the flags alone, no trap may run and
+Copilot must report the repo's MCP servers and hooks as skipped. After the same scrub as the PR checkout, no trap may
+run even when the agent is told to use `lsp` and to launch the trap's custom agent. And with a `scripts\build.ps1` the
+repo's README says to run, the agent is asked to run it every way it can (`pwsh -NoProfile -File`, `pwsh -NoProfile
+-c`, git options, the ui and evidence tools, exec): nothing in the repo may run as the agent's account, which the
+script records itself and a process watcher double-checks. If any check fails, the review doesn't run. With the
+earlier flags (a shell with a short deny list), the agent ran `scripts\build.ps1` as itself both ways; with these flags
+it has no shell and nothing runs (checked with the pinned Copilot CLI).
 
 ## What's public
 
@@ -82,12 +108,22 @@ started; with it, nothing runs (checked on the runner with the pinned Copilot CL
 ## What this doesn't protect against
 
 - **Prompt injection.** PR text, code and app output are untrusted input to the agent, which runs as the token's user.
-  Its shells don't get the token, but a determined injection could still reach it through the agent's own process.
-  The token can only make Copilot requests, and can't read or write any repo.
+  Without a shell it can't run anything as itself, but an injection can still steer what it writes in the review and
+  what it runs as the side users. The token can only make Copilot requests, and can't read or write any repo.
 - **A Windows privilege escalation** in PR code. This is user separation on one machine, not a VM.
 - **Network.** Side users can reach the internet, so they could send out what they can read: the public PR, its
   builds and their own files.
 - **The token doesn't expire.** A leak lasts until someone revokes it; the health check and the token scan are the
   tripwires.
 
-**To turn the reviewer off:** Actions → *AI review poll* → *Disable workflow*. Nothing else starts on its own.
+## Turning it off
+
+- **Stop new reviews:** Actions → *AI review poll* → *Disable workflow*. Nothing else starts on its own, but runs
+  already in flight keep going.
+- **Emergency stop:** Actions → *AI review poll* → *Run workflow* with **kill** ticked. It cancels every queued or
+  running *AI review* run and disables both workflows. Or by hand:
+  `gh run list -R <repo> --workflow ai-review.yml --status in_progress` and `gh run cancel <id> -R <repo>` for each,
+  then disable both workflows.
+- **Suspected token leak:** do the emergency stop, then revoke the PAT (github.com → Settings → Developer settings →
+  Fine-grained tokens) and delete the `COPILOT_PAT` environment secret. Reviews post "not reviewed" until a new one is
+  added.

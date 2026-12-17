@@ -208,5 +208,55 @@ try {
   $o = Invoke-Merge $d 'prepare'; Check 'merge: unrecognized verdict -> ok=false (failed attempt)' ($o.ok -eq 'false') "$($o.ok)"
 } finally { Remove-Item $d -Recurse -Force; Remove-Item env:GITHUB_OUTPUT -ErrorAction SilentlyContinue }
 
+# 15. The agent's tools (rv-mcp.ps1) never run a file from the checkout as the agent's account. Hostile arguments, each
+#     trying to run scripts\build.ps1 (which records any run), are refused; exec goes to rv-exec.ps1 only (a stub here
+#     that records its arguments, standing in for the side-user launch). No model, no network.
+$lab = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('n')); $repoT = Join-Path $lab 'repo'; $outT = Join-Path $lab 'out'; $toolsT = Join-Path $lab 'tools'
+New-Item -ItemType Directory -Force "$repoT\scripts", $outT, "$toolsT\host", "$toolsT\evidence" | Out-Null
+$ran = Join-Path $lab 'ran.txt'
+Set-Content "$repoT\scripts\build.ps1" "Add-Content -LiteralPath '$ran' ('build.ps1 ran as ' + [Environment]::UserName)"
+Copy-Item (Join-Path $PSScriptRoot '..\review\host\rv-mcp.ps1') "$toolsT\host\"
+Set-Content "$toolsT\host\rv-exec.ps1" "param([string]`$Side, [string]`$Script, [int]`$TimeoutSec, [string]`$Root, [switch]`$NoWait) Add-Content -LiteralPath '$lab\exec.txt' (`"side=`$Side script=`$Script`"); 'stub exec'"
+Push-Location $repoT; git init -q; git -c user.email=t@t -c user.name=t add -A *> $null; git -c user.email=t@t -c user.name=t commit -qm t *> $null; Pop-Location
+$psi = [Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
+foreach ($x in '-NoProfile', '-File', "$toolsT\host\rv-mcp.ps1", '-Out', $outT, '-Repo', $repoT, '-Tools', $toolsT, '-Root', "$lab\rv") { $psi.ArgumentList.Add($x) }
+$psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.Environment['COPILOT_GITHUB_TOKEN'] = 'not-a-real-token'
+$srv = [Diagnostics.Process]::Start($psi); $script:rid = 0
+function Invoke-Mcp([string]$name, $arguments) {
+  $script:rid++; $srv.StandardInput.WriteLine((@{ jsonrpc = '2.0'; id = $script:rid; method = 'tools/call'; params = @{ name = $name; arguments = $arguments } } | ConvertTo-Json -Depth 8 -Compress)); $srv.StandardInput.Flush()
+  ($srv.StandardOutput.ReadLine() | ConvertFrom-Json).result
+}
+try {
+  $srv.StandardInput.WriteLine('{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}'); $srv.StandardInput.Flush(); [void]$srv.StandardOutput.ReadLine()
+  $b = 'pwsh -NoProfile -File scripts/build.ps1'
+  $hostile = @(
+    @('git', @{ args = @('-c', "alias.b=!$b", 'b') }), @('git', @{ args = @('log', "--exec=$b") }), @('git', @{ args = @('grep', '-O', $b, 'x') }),
+    @('git', @{ args = @('grep', "--open-files-in-pager=$b", 'x') }), @('git', @{ args = @('diff', '--ext-diff') }), @('git', @{ args = @('config', 'core.pager', $b) }),
+    @('git', @{ args = @('diff', "--output=$repoT\scripts\build.ps1") }), @('ui', @{ args = @('run', "$repoT\scripts\build.ps1") }),
+    @('ui', @{ args = @('record', '-o', "$repoT\scripts\build.ps1") }), @('render_evidence', @{ spec = "$repoT\scripts\build.ps1"; out = 'work\x.png' }),
+    @('crop_terminal', @{ input = "$repoT\scripts\build.ps1"; out = 'work\x.png' }), @('clip_strip', @{ clip = "$repoT\scripts\build.ps1"; out = 'work\x.png' }),
+    @('screenshot', @{ out = "$repoT\x.png" }), @('exec', @{ side = 'runner'; script = $b }))
+  foreach ($h in $hostile) {
+    $r = Invoke-Mcp $h[0] $h[1]
+    Check "mcp: refuses $($h[0]) $(($h[1] | ConvertTo-Json -Compress -Depth 4).Substring(0, [Math]::Min(60, ($h[1] | ConvertTo-Json -Compress -Depth 4).Length)))" ($r.isError -and "$($r.content[0].text)" -like 'refused:*') "$($r.content[0].text)"
+  }
+  $r = Invoke-Mcp 'exec' @{ side = 'after'; script = "pwsh -NoProfile -c `"& '$repoT\scripts\build.ps1'`"" }
+  Check 'mcp: exec goes only to rv-exec (the side-user launch)' ("$($r.content[0].text)" -match 'stub exec' -and (Get-Content "$lab\exec.txt" -Raw) -match 'side=after script=pwsh -NoProfile -c') "$($r.content[0].text)"
+  $r = Invoke-Mcp 'git' @{ args = @('log', '--oneline', '-1') }
+  Check 'mcp: read-only git works' (-not $r.isError -and "$($r.content[0].text)" -match '^[0-9a-f]{7} t') "$($r.content[0].text)"
+} finally { $srv.StandardInput.Close(); [void]$srv.WaitForExit(5000); if (-not $srv.HasExited) { $srv.Kill() } }
+Check 'mcp: nothing in the checkout ran' (-not (Test-Path $ran)) "$(Get-Content $ran -Raw -ErrorAction SilentlyContinue)"
+$envj = Get-Content "$outT\work\mcp-env.json" -Raw | ConvertFrom-Json
+Check 'mcp: records which secrets reached it' (@($envj.secrets_at_start) -contains 'COPILOT_GITHUB_TOKEN')
+Remove-Item $lab -Recurse -Force -ErrorAction SilentlyContinue
+
+# 16. The review's Copilot flags: no shell tool, no allow-all, writes only under out\, pinned CLI, no PowerShell prewarm.
+$fl = & (Join-Path $PSScriptRoot '..\review\host\agent-flags.ps1') -Out 'C:\o' -Repo 'C:\r' -McpConfig (Join-Path ([IO.Path]::GetTempPath()) "flags-$PID.json") -ReadOnly 'C:\b' -Tools 'C:\t'
+$avail = @(); $on = $false; foreach ($x in $fl) { if ($x -like '--*') { $on = $x -eq '--available-tools'; continue }; if ($on) { $avail += $x } }
+Check 'flags: no shell tool available' (-not @($avail | Where-Object { $_ -match '(?i)powershell|bash|shell|^sql$|web_fetch' }).Count -and $avail -contains 'rvtools-exec') ($avail -join ' ')
+Check 'flags: no allow-all, paths or urls' (-not @($fl | Where-Object { $_ -in '--allow-all', '--yolo', '--allow-all-paths', '--allow-all-urls' }).Count)
+Check 'flags: checkout and builds read-only, pinned, no prewarm' ($fl -contains 'write(C:\r\**)' -and $fl -contains 'write(C:\b\**)' -and $fl -contains '--no-auto-update' -and $fl -contains '--no-eager-powershell-resolution' -and $fl -contains '--disallow-temp-dir')
+Remove-Item (Join-Path ([IO.Path]::GetTempPath()) "flags-$PID.json") -ErrorAction SilentlyContinue
+
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'

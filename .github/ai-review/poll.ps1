@@ -7,7 +7,9 @@
 #   - dispatches ai-review.yml once per PR that needs a review (at most max_parallel at once, FIFO, re-checks first,
 #     a daily cap on full reviews), or a cheap "status" run when only the status line or the ai-review: label must
 #     change. State is never written here: the review runs keep it on the state branch.
-param([switch]$DryRun)
+#   -Kill (emergency stop): cancels every queued or running AI review run, then disables both workflows. Nothing runs
+#   again until a maintainer re-enables them (Actions -> the workflow -> Enable workflow).
+param([switch]$DryRun, [switch]$Kill)
 $ErrorActionPreference = 'Stop'
 $lib = Join-Path $PSScriptRoot 'lib'
 Import-Module (Join-Path $lib 'WorkerCore.psm1') -Force; Import-Module (Join-Path $lib 'AiReview.psm1') -Force
@@ -23,7 +25,17 @@ function Get-ReviewRuns([string]$query) {
     if ($m.Success) { [ordered]@{ id = $_.id; pr = [int]$m.Groups[1].Value; kind = $m.Groups[2].Value; sha = $m.Groups[3].Value; mode = $(if ($m.Groups[4].Success) { $m.Groups[4].Value } else { 'full' }); status = $_.status; created = $_.created_at; started = $_.run_started_at } }
   }
 }
-$active = @(foreach ($s in 'queued', 'in_progress', 'waiting', 'pending', 'requested') { Get-ReviewRuns "status=$s" }) | Where-Object { $_.kind -in 'full', 'delta' }
+if ($Kill) {
+  $n = 0
+  foreach ($s in 'queued', 'in_progress', 'waiting', 'pending', 'requested') {
+    foreach ($r in @((Invoke-Gh GET "repos/$tgt/actions/workflows/$wf/runs?status=$s&per_page=100" -AllowMissing).workflow_runs | Where-Object { $_ })) {
+      Write-Status "kill: cancel run $($r.id) ($s)"; if (-not $DryRun) { [void](Invoke-Gh POST "repos/$tgt/actions/runs/$($r.id)/force-cancel" -AllowMissing) }; $n++
+    }
+  }
+  foreach ($w in $wf, 'ai-review-poll.yml') { Write-Status "kill: disable $w"; if (-not $DryRun) { [void](Invoke-Gh PUT "repos/$tgt/actions/workflows/$w/disable" -AllowMissing) } }
+  Write-Status "kill: $n run(s) cancelled; both workflows disabled. If a token leak is suspected, also revoke COPILOT_PAT."
+  return
+}$active = @(foreach ($s in 'queued', 'in_progress', 'waiting', 'pending', 'requested') { Get-ReviewRuns "status=$s" }) | Where-Object { $_.kind -in 'full', 'delta' }
 $since = $now.AddHours(-24).ToString('yyyy-MM-ddTHH:mm:ssZ')
 $recent = @(Get-ReviewRuns "created=%3E%3D$since")
 $fullToday = @($recent | Where-Object { $_.kind -eq 'full' }).Count

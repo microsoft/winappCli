@@ -15,7 +15,7 @@ ai-review.yml        per PR head     begin → health → review ×2 (Windows) �
 | poll | Linux | none | `actions: write` (dispatch/cancel its own runs) | no |
 | begin | Linux | none | `contents`, `issues`, `pull-requests`, `statuses: write` | no |
 | health | Linux | `COPILOT_PAT` (env `ai-review`) | none | no |
-| review ×2 | Windows | `COPILOT_PAT` (env `ai-review`) | `contents: read`, `actions: read` | **yes, only as the local users `rvbefore`/`rvafter`**, which can't read the token (checked every run) |
+| review ×2 | Windows | `COPILOT_PAT` (env `ai-review`) | `contents: read`, `actions: read` | **yes, only as the local users `rvbefore`/`rvafter`**, which can't read the token (checked every run). The agent has no shell: file tools plus the `rvtools` MCP server (`review/host/rv-mcp.ps1`) |
 | merge | Linux | `COPILOT_PAT` (env `ai-review`) | none | no (file tools only, confined to its folder) |
 | publish | Linux | none (`GITHUB_TOKEN`) | `contents`, `issues`, `pull-requests`, `statuses: write` | no |
 
@@ -25,6 +25,7 @@ ai-review.yml        per PR head     begin → health → review ×2 (Windows) �
 - `poll.ps1`, `publish.ps1`, `merge.ps1`, `republish-media.ps1`.
 - `lib/WorkerCore.psm1`: the Dev Box worker's decision logic (state, re-checks, carry-forward, labels), unchanged.
 - `lib/AiReview.psm1`: GitHub I/O, the comment sanitizer, state and media branches.
+- `review/host/agent-flags.ps1`: the review agent's Copilot CLI flags (no shell); `review/host/rv-mcp.ps1`: its tools.
 - `review/`: the review prompt (`e2e-prompt.md`, `delta-prompt.md`), the merge prompt, CI-facts prep, and the runner
   host scripts that stand in for the Dev Box VMs (two local users, recording, UI driving, evidence images).
 
