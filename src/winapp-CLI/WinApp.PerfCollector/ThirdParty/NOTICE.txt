@@ -16,6 +16,8 @@ Local changes:
   and release cached native buffers without dispatch on errors or early stop.
 - Reject negative span/string lengths before slicing.
 - Accumulate sequence loss without overflowing before saturation.
+- Remove ended threads by their trace-local cache index, not their OS ID.
+- For known size-limited captures only, retain complete blocks before an incomplete tail and flush their pending events. Other malformed input is still rejected.
 
 EventPipeMetadata.cs, PerfEventPipeDecoder.cs and PerfMethodMap.cs are local
 adapters, not the upstream TraceEvent metadata/object model. No TraceLog,

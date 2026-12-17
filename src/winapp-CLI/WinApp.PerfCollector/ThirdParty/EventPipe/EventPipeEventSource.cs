@@ -177,7 +177,7 @@ namespace Microsoft.Diagnostics.Tracing
             _stream.Dispose();
         }
 
-        public bool Process()
+        public bool Process(bool allowTruncated = false)
         {
             // If we are streaming we defer header parsing until now, otherwise we do it in the constructor
             if (_isStreaming)
@@ -186,7 +186,15 @@ namespace Microsoft.Diagnostics.Tracing
             }
 
             HeadersDeserialized?.Invoke();
-            _parser.ParseRemainder();
+            try
+            {
+                _parser.ParseRemainder();
+            }
+            catch (FormatException) when (allowTruncated && _stream.ReadPastEnd)
+            {
+                // Only an owned, size-limited trace may omit its final block or end marker.
+                EventCache.Flush();
+            }
             if (stopProcessing)
             {
                 EventCache.DiscardBuffers();

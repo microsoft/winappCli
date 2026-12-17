@@ -10,6 +10,8 @@ namespace WinApp.PerfCollector;
 
 internal static class ManagedCollector
 {
+    private const string SizeLimitMessage = "Managed stack collection reached its size limit. Shorten the scenario or increase the capture size limit (up to 64 MiB for stacks).";
+
     public static async Task RunAsync(Process target, CaptureStore store, CancellationToken token)
     {
         var state = new PerfStackSource(State: "starting");
@@ -80,13 +82,25 @@ internal static class ManagedCollector
                     }
                 }
             }
-            state = state with { State = "decoding", EndQpc = state.EndQpc ?? Stopwatch.GetTimestamp() };
+            state = state with
+            {
+                State = "decoding",
+                EndQpc = state.EndQpc ?? Stopwatch.GetTimestamp(),
+                SizeLimited = full.Task.IsCompleted,
+                Error = full.Task.IsCompleted ? PerfStackModes.BoundName(SizeLimitMessage + " " + state.Error) : state.Error,
+            };
             store.Update(state);
             state = Decode(trace, samples, target.Id, store.MaximumBytes, state);
         }
         catch (Exception ex)
         {
-            state = state with { State = "failed", Error = PerfStackModes.BoundName(ex.Message), EndQpc = Stopwatch.GetTimestamp() };
+            state = state with
+            {
+                State = "failed",
+                SizeLimited = full.Task.IsCompleted,
+                Error = PerfStackModes.BoundName((full.Task.IsCompleted ? SizeLimitMessage + " " : "") + ex.Message),
+                EndQpc = Stopwatch.GetTimestamp(),
+            };
         }
         if (File.Exists(samples))
         {
@@ -99,6 +113,7 @@ internal static class ManagedCollector
         TaskCompletionSource full, CancellationToken token)
     {
         var buffer = new byte[65536];
+        var stopAt = maximum - Math.Min(maximum / 4, 4L * 1024 * 1024);
         long written = 0;
         while (true)
         {
@@ -113,11 +128,11 @@ internal static class ManagedCollector
                 await output.WriteAsync(buffer.AsMemory(0, keep), token);
             }
             written += keep;
-            if (written == maximum)
+            if (written >= stopAt)
             {
                 full.TrySetResult();
             }
-            // Keep draining after the disk cap so StopAsync and runtime rundown cannot deadlock.
+            // Reserve room for method rundown, and keep draining even if it exceeds the hard disk cap.
         }
     }
 

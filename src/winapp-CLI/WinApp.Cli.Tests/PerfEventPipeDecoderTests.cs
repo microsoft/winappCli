@@ -119,6 +119,58 @@ public sealed class PerfEventPipeDecoderTests
     }
 
     [TestMethod]
+    public void RemovingAThreadUsesItsIndexInsteadOfAnotherThreadsOperatingSystemId()
+    {
+        using var trace = new TraceFixture();
+        trace.Thread(42, 84);
+        trace.Sample(110, []);
+        trace.RemoveThread(1, 1);
+        trace.Checkpoint(120, checkpointThread: false);
+        trace.Sample(130, [], sequence: 1, threadIndex: 42, captureThreadIndex: 42);
+
+        var (state, rows) = trace.Decode();
+
+        Assert.AreEqual("completed", state.State);
+        Assert.AreEqual(0, state.EventsLost);
+        Assert.AreSequenceEqual<uint>([42, 84], rows.Select(row => row.ThreadId).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(1, 2)]
+    [DataRow(40, 1)]
+    public void KnownSizeLimitedTailsKeepCompleteSamplesWithoutClaimingCompleteCoverage(int removed, int expected)
+    {
+        using var trace = new TraceFixture();
+        trace.Method(105, "Before");
+        trace.Sample(110, [0x1005]);
+        trace.Sample(120, [0x1005]);
+        File.WriteAllBytes(trace.Input, trace.Bytes()[..^removed]);
+
+        var (state, rows) = trace.DecodeExisting(sizeLimited: true);
+
+        Assert.AreEqual("partial", state.State);
+        Assert.IsTrue(state.SizeLimited);
+        Assert.HasCount(expected, rows);
+        Assert.IsTrue(rows.All(row => row.Frames[0] == "Example.Generic`1.Before(!0)"));
+    }
+
+    [TestMethod]
+    public void SizeLimitedRundownKeepsSamplesAndMarksMissingNamesUnresolved()
+    {
+        using var trace = new TraceFixture();
+        trace.Sample(110, [0x1005]);
+        trace.Method(200, "Incomplete", rundown: true);
+        File.WriteAllBytes(trace.Input, trace.Bytes()[..^40]);
+
+        var (state, rows) = trace.DecodeExisting(sizeLimited: true);
+
+        Assert.AreEqual("partial", state.State);
+        Assert.HasCount(1, rows);
+        Assert.AreEqual(1, rows[0].UnresolvedFrames);
+        Assert.AreEqual("[unresolved:0x1005]", rows[0].Frames[0]);
+    }
+
+    [TestMethod]
     public void FrameAndNameLimitsAreVisibleAndOutputLimitStopsWriting()
     {
         using var trace = new TraceFixture();
@@ -149,6 +201,7 @@ public sealed class PerfEventPipeDecoderTests
         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(20), (1 << 24) | 0xffffff);
         File.WriteAllBytes(trace.Input, bytes[..60]);
         Assert.ThrowsExactly<FormatException>(() => trace.DecodeExisting());
+        Assert.ThrowsExactly<FormatException>(() => trace.DecodeExisting(sizeLimited: true));
     }
 
     [TestMethod]
@@ -190,22 +243,8 @@ public sealed class PerfEventPipeDecoderTests
                 writer.Write(8);
                 writer.Write(0);
             }));
-            blocks.Add(Block(6, writer =>
-            {
-                for (uint index = 1; index <= 2; index++)
-                {
-                    var thread = Payload(data =>
-                    {
-                        VarUInt(data, index);
-                        data.Write((byte)2);
-                        VarUInt(data, index == 1 ? 123U : 999U);
-                        data.Write((byte)3);
-                        VarUInt(data, 42);
-                    });
-                    writer.Write((ushort)thread.Length);
-                    writer.Write(thread);
-                }
-            }));
+            Thread(1, 42);
+            Thread(2, 42, pid: 999);
             blocks.Add(Block(3, writer =>
             {
                 writer.Write((ushort)0);
@@ -216,7 +255,34 @@ public sealed class PerfEventPipeDecoderTests
             }));
         }
 
-        internal void Sample(long timestamp, ulong[] addresses, int kind = 2, int? sequence = null, long threadIndex = 1)
+        internal void Thread(uint index, uint threadId, uint pid = 123)
+        {
+            blocks.Add(Block(6, writer =>
+            {
+                var thread = Payload(data =>
+                {
+                    VarUInt(data, index);
+                    data.Write((byte)2);
+                    VarUInt(data, pid);
+                    data.Write((byte)3);
+                    VarUInt(data, threadId);
+                });
+                writer.Write((ushort)thread.Length);
+                writer.Write(thread);
+            }));
+        }
+
+        internal void RemoveThread(uint index, uint sequence)
+        {
+            blocks.Add(Block(7, writer =>
+            {
+                VarUInt(writer, index);
+                VarUInt(writer, sequence);
+            }));
+        }
+
+        internal void Sample(long timestamp, ulong[] addresses, int kind = 2, int? sequence = null,
+            long threadIndex = 1, long captureThreadIndex = 1)
         {
             var id = addresses.Length == 0 ? 0 : ++stackId;
             if (id != 0)
@@ -232,7 +298,7 @@ public sealed class PerfEventPipeDecoderTests
                     }
                 }));
             }
-            Event(1, timestamp, Payload(writer => writer.Write(kind)), id, sequence, threadIndex);
+            Event(1, timestamp, Payload(writer => writer.Write(kind)), id, sequence, threadIndex, captureThreadIndex);
         }
 
         internal void Method(long timestamp, string name, ulong methodId = 1, ulong address = 0x1000,
@@ -250,20 +316,24 @@ public sealed class PerfEventPipeDecoderTests
             }));
         }
 
-        internal void Checkpoint(long timestamp)
+        internal void Checkpoint(long timestamp, bool checkpointThread = true)
         {
             blocks.Add(Block(4, writer =>
             {
                 writer.Write(timestamp);
                 writer.Write(0U);
-                writer.Write(1U);
-                VarUInt(writer, 1);
-                VarUInt(writer, (uint)sequence);
+                writer.Write(checkpointThread ? 1U : 0U);
+                if (checkpointThread)
+                {
+                    VarUInt(writer, 1);
+                    VarUInt(writer, (uint)sequence);
+                }
             }));
             stackId = 0;
         }
 
-        private void Event(int metadata, long timestamp, byte[] payload, int stack = 0, int? number = null, long thread = 1)
+        private void Event(int metadata, long timestamp, byte[] payload, int stack = 0, int? number = null,
+            long thread = 1, long captureThread = 1)
         {
             sequence = number ?? sequence + 1;
             blocks.Add(Block(2, writer =>
@@ -276,7 +346,7 @@ public sealed class PerfEventPipeDecoderTests
                 writer.Write(metadata);
                 writer.Write(sequence);
                 writer.Write(thread);
-                writer.Write(1L);
+                writer.Write(captureThread);
                 writer.Write(0);
                 writer.Write(stack);
                 writer.Write(timestamp);
@@ -305,11 +375,12 @@ public sealed class PerfEventPipeDecoderTests
             return DecodeExisting(maximum);
         }
 
-        internal (CollectorSource State, CollectorSample[] Rows) DecodeExisting(long maximum = 1024 * 1024)
+        internal (CollectorSource State, CollectorSample[] Rows) DecodeExisting(long maximum = 1024 * 1024,
+            bool sizeLimited = false)
         {
             var output = Path.Join(directory, Guid.NewGuid().ToString("N") + ".ndjson");
             var state = ManagedCollector.Decode(Input, output, 123, maximum,
-                new CollectorSource(AttachBeforeQpc: 99, AttachAfterQpc: 101));
+                new CollectorSource(SizeLimited: sizeLimited, AttachBeforeQpc: 99, AttachAfterQpc: 101));
             var rows = File.ReadLines(output)
                 .Select(line => JsonSerializer.Deserialize(line, CollectorJson.Default.PerfStackSample)!).ToArray();
             return (state, rows);

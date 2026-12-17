@@ -43,6 +43,8 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
 
         public long Position => _cacheStreamOffset;
 
+        public bool ReadPastEnd { get; private set; }
+
         public int MaxCacheSize => _cachedBytes.Length;
 
         private int ReadFromCache(Span<byte> buffer)
@@ -79,6 +81,7 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
                 int read = _stream.Read(buffer.Slice(bytesRead));
                 if (read == 0)
                 {
+                    ReadPastEnd = true;
                     throw new FormatException("Read past end of stream.");
                 }
                 bytesRead += read;

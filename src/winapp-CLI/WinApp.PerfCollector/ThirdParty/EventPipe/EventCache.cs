@@ -150,7 +150,7 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
         {
             SortAndDispatch(long.MaxValue);
             FreeOldEventBuffers(long.MaxValue);
-            CheckForPendingThreadRemoval();
+            _threads.RemovePendingThreads();
         }
 
         internal void DiscardBuffers()
@@ -171,17 +171,6 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
                 Debug.Assert(thread.Events.Count == 0, "There shouldn't be any pending events after a sequence point");
                 thread.Events.Clear();
                 thread.Events.TrimExcess();
-            }
-        }
-
-        private void CheckForPendingThreadRemoval()
-        {
-            foreach (var thread in _threads.Values)
-            {
-                if (thread.RemovalPending && thread.Events.Count == 0)
-                {
-                    _threads.RemoveThread(thread.ThreadId);
-                }
             }
         }
 

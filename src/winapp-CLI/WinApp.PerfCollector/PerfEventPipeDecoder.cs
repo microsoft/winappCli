@@ -34,7 +34,7 @@ internal static class PerfEventPipeDecoder
                     ReadMethod(methods, metadata, ref header);
                 }
             };
-            source.Process();
+            source.Process(allowTruncated: state.SizeLimited);
             start = source.StartQpc;
             lost = source.EventsLost;
         }
@@ -59,7 +59,7 @@ internal static class PerfEventPipeDecoder
                     }
                 }
             };
-            source.Process();
+            source.Process(allowTruncated: state.SizeLimited);
         }
         var limited = state.SizeLimited || writer.SizeLimited || methods.SizeLimited;
         return state with

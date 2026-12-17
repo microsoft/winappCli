@@ -114,7 +114,16 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
             _threads[threadIndex] = thread;
         }
 
-        public void RemoveThread(long threadIndex) => _threads.Remove(threadIndex);
+        public void RemovePendingThreads()
+        {
+            foreach (var entry in _threads)
+            {
+                if (entry.Value.RemovalPending && entry.Value.Events.Count == 0)
+                {
+                    _threads.Remove(entry.Key);
+                }
+            }
+        }
 
         public void Flush()
         {

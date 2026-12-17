@@ -100,6 +100,20 @@ public sealed class PerfStackTests
     }
 
     [TestMethod]
+    public async Task ManagedDiskCapSignalsStopWhileThereIsStillRoomForFinalMethodMetadata()
+    {
+        using var input = new MemoryStream(new byte[800]);
+        using var output = new MemoryStream();
+        var full = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await ManagedCollector.CopyBoundedAsync(input, output, 1000, full, CancellationToken.None);
+
+        Assert.IsTrue(full.Task.IsCompletedSuccessfully);
+        Assert.AreEqual(input.Length, output.Length);
+        Assert.IsLessThan(1000L, output.Length);
+    }
+
+    [TestMethod]
     public async Task ManagedSamplesRemainReadableWhenTargetExitsNormally()
     {
         using var fixture = new Fixture([]);
