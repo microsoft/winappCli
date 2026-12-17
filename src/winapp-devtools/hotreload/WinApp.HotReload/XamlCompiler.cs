@@ -315,6 +315,9 @@ internal sealed class XamlCompiler : IDisposable
             var first = _files.Keys.Take(1).ToList();
             await SendAsync(new ServeRequest { Pass = 1, Files = first }, CancellationToken.None).ConfigureAwait(false);
             await SendAsync(new ServeRequest { Pass = 2, Files = first }, CancellationToken.None).ConfigureAwait(false);
+            // The app never gets the warm-up's output: the service forgets it, so the next compile returns XamlTypeInfo
+            // when a page uses a type the app doesn't have yet (a project reference just added).
+            await SendAsync(new ServeRequest { Discard = true }, CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException)
         {

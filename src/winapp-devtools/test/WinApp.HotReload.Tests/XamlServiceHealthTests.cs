@@ -151,7 +151,9 @@ public sealed class XamlServiceHealthTests
         await compiler.CompileAsync([page], Task.FromResult<byte[]?>(null), (_, _) => false, CancellationToken.None);
 
         string[] compiles = ["compile", "compile"];
-        CollectionAssert.AreEqual((string[])[.. compiles, .. compiles, "accept", .. compiles, "discard", .. compiles], Requests(), string.Join(", ", Requests()));
+        // The warm-up's output never reaches the app, so the service forgets it (else it never returns that
+        // XamlTypeInfo again: a type from a reference just added stays unknown to the app).
+        CollectionAssert.AreEqual((string[])[.. compiles, "discard", .. compiles, "accept", .. compiles, "discard", .. compiles], Requests(), string.Join(", ", Requests()));
     }
 
     [TestMethod]
