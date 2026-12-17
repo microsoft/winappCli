@@ -34,6 +34,7 @@ public sealed class XamlServiceHealthTests
                 string line;
                 while ((line = Console.ReadLine()) != null && line.Length > 0)
                 {
+                    File.AppendAllText(Path.Combine(dir, "requests.txt"), line + "\n");
                     if (mode == "exit") return 3;
                     if (mode == "hang") Thread.Sleep(Timeout.Infinite);
                     if (mode == "garbage") Console.WriteLine("{not json");
@@ -135,6 +136,41 @@ public sealed class XamlServiceHealthTests
         await SaveAsync();
         Assert.AreEqual(3, Starts(), "the next save started the service a second time for an image it already had");
         StringAssert.Contains(File.ReadAllText(Path.Combine(compiler.Intermediate, "input.hotreload.json")), "WinAppHotReloadImages");
+    }
+
+    [TestMethod]
+    public async Task TheServiceHearsWhetherTheAppTookTheCompile()
+    {
+        using var compiler = StartFake("answer", [], out var page, out var tools);
+        string[] Requests() => [.. File.ReadAllLines(Path.Combine(tools, "requests.txt")).Select(l => l.Contains("\"Accept\":true") ? "accept" : l.Contains("\"Discard\":true") ? "discard" : "compile")];
+
+        await compiler.CompileAsync([page], Task.FromResult<byte[]?>(null), (_, _) => false, CancellationToken.None);
+        compiler.Applied();
+        // A save the app didn't take (a C# error, markup the app rejected), then the next save.
+        await compiler.CompileAsync([page], Task.FromResult<byte[]?>(null), (_, _) => false, CancellationToken.None);
+        await compiler.CompileAsync([page], Task.FromResult<byte[]?>(null), (_, _) => false, CancellationToken.None);
+
+        string[] compiles = ["compile", "compile"];
+        CollectionAssert.AreEqual((string[])[.. compiles, .. compiles, "accept", .. compiles, "discard", .. compiles], Requests(), string.Join(", ", Requests()));
+    }
+
+    [TestMethod]
+    public async Task AServiceStartedAgainDuringASaveHearsThatTheAppTookIt()
+    {
+        using var compiler = StartFake("answer", [], out var page, out var tools);
+        await compiler.CompileAsync([page], Task.FromResult<byte[]?>(null), (_, _) => false, CancellationToken.None);
+        compiler.Applied();
+        foreach (var running in Process.GetProcessesByName("XamlCompiler").Where(p => string.Equals(p.MainModule?.FileName, Path.Combine(tools, "XamlCompiler.exe"), StringComparison.OrdinalIgnoreCase)))
+        {
+            running.Kill();
+            running.WaitForExit();
+        }
+
+        // The save finds the service stopped, and compiles on a new one: that one keeps what the app took.
+        Assert.IsNull((await compiler.CompileAsync([page], Task.FromResult<byte[]?>(null), (_, _) => false, CancellationToken.None)).Error);
+        compiler.Applied();
+
+        StringAssert.EndsWith(File.ReadAllLines(Path.Combine(tools, "requests.txt"))[^1], "\"Accept\":true}");
     }
 
     /// <summary>A compiler on the fake service, for an app with one page and these reference assemblies.</summary>

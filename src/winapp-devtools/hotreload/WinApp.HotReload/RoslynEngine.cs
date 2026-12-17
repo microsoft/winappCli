@@ -244,6 +244,12 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
         _pendingGenerated.Clear();
 
+        if (await KeepRemovedFieldsAsync(cancellationToken).ConfigureAwait(false) is { } keptRestart)
+        {
+            _solution = _committed;
+            return CSharpResult.Restart(keptRestart);
+        }
+
         var (initializerRestart, initializers) = await InitializersAsync(change.Files, cancellationToken).ConfigureAwait(false);
         if (initializerRestart is not null)
         {
@@ -495,9 +501,40 @@ internal sealed class RoslynEngine : ICSharpEngine
 
     private static bool IsInitializer(string? path) => Path.GetFileName(path)?.StartsWith("WinAppHotReloadInit", StringComparison.Ordinal) == true;
 
+    /// <summary>The XAML compiler's code: a .g.cs in a project's obj folder.</summary>
+    private static bool IsXamlCode(string? path) => path is not null && path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) &&
+        path.Split(Path.DirectorySeparatorChar).Contains("obj", StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// After a save changed the XAML compiler's code: what it no longer declares stays in the running app, put back in
+    /// its generated file (<see cref="KeptMembers"/>); a later save that declares it again takes it back. Returns why
+    /// the save restarts when something can't be kept.
+    /// </summary>
+    private async Task<string?> KeepRemovedFieldsAsync(CancellationToken cancellationToken)
+    {
+        foreach (var changes in _solution.GetChanges(_committed).GetProjectChanges().ToList())
+        {
+            if (!changes.GetChangedDocuments().Concat(changes.GetAddedDocuments()).Any(id => IsXamlCode(_solution.GetDocument(id)!.FilePath)))
+            {
+                continue;
+            }
+            var project = _solution.GetProject(changes.ProjectId)!;
+            var (texts, restart) = KeptMembers.Texts((await changes.OldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!,
+                (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!, IsXamlCode);
+            if (restart is not null)
+            {
+                return restart;
+            }
+            foreach (var (path, text) in texts ?? [])
+            {
+                _solution = await SavedText.ApplyAsync(_solution, project.Documents.First(d => SamePath(d.FilePath, path)).Id, text, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        return null;
+    }
+
     /// <summary>The name .NET knows a type by (Outer+Inner), which <see cref="Compilation.GetTypeByMetadataName"/> takes.</summary>
-    private static string MetadataName(INamedTypeSymbol type) => type.ContainingType is { } outer ? $"{MetadataName(outer)}+{type.MetadataName}"
-        : type.ContainingNamespace.IsGlobalNamespace ? type.MetadataName : $"{type.ContainingNamespace.ToDisplayString()}.{type.MetadataName}";
+    private static string MetadataName(INamedTypeSymbol type) => KeptMembers.MetadataName(type);
 
     /// <summary>Source generators' output that changed in this save (it isn't a document of the project).</summary>
     private static IEnumerable<SyntaxTree> ChangedGeneratedTrees(Project oldProject, Project project, Compilation before, Compilation after)

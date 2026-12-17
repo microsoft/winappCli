@@ -70,6 +70,22 @@ internal sealed class XamlCompiler : IDisposable
     /// <summary>The latest generated C# per path, which errors in generated code refer to.</summary>
     private readonly Dictionary<string, string> _generated = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The app took the compiles' output: the service keeps what they learned (new pages, connection IDs, XamlTypeInfo).</summary>
+    public void Applied()
+    {
+        if (_pending)
+        {
+            SendAsync(new ServeRequest { Accept = true }, CancellationToken.None).GetAwaiter().GetResult();
+            _pending = false;
+        }
+    }
+
+    /// <summary>
+    /// A compile's output the app hasn't taken yet: the service is told whether the app took it. A service restarted
+    /// meanwhile hears it too (the retry compiled there; to a new service with nothing pending, it changes nothing).
+    /// </summary>
+    private bool _pending;
+
     /// <summary>A XAML file the build didn't compile (new since): the service compiles it like the others.</summary>
     public void Add(string file) => _files.TryAdd(file, Path.GetRelativePath(_projectDirectory, file).Replace('\\', '/'));
 
@@ -317,6 +333,13 @@ internal sealed class XamlCompiler : IDisposable
     public async Task<XamlResult> CompileAsync(IReadOnlyList<string> xaml, Task<byte[]?> appImage, Func<string, string, bool> has, CancellationToken cancellationToken)
     {
         await _warm.ConfigureAwait(false);
+        if (_pending)
+        {
+            // The app didn't take the last compile's output: the service goes back to what it had.
+            await SendAsync(new ServeRequest { Discard = true }, cancellationToken).ConfigureAwait(false);
+            _pending = false;
+        }
+        _pending = true;
         var files = xaml.ToList();
         var shapes = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in files)
@@ -687,8 +710,8 @@ internal sealed class XamlCompiler : IDisposable
         {
             if (!process.HasExited)
             {
-                // An empty line asks the service to exit.
-                process.StandardInput.WriteLine();
+                // The service exits at the end of its input.
+                process.StandardInput.Close();
                 if (!process.WaitForExit(2000))
                 {
                     process.Kill();
@@ -715,6 +738,11 @@ internal sealed class XamlCompiler : IDisposable
         public List<string>? Files { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? LocalAssemblyImage { get; set; }
+        /// <summary>Instead of a compile: the app has (Accept) or doesn't have (Discard) the output since the last of these.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Accept { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool Discard { get; set; }
     }
 
     private sealed class ServeDiagnostic

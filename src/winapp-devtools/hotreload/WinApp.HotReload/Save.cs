@@ -170,6 +170,11 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
                 ? new SaveResult(Outcome.NotApplied, uncompiled)
                 : InGeneratedCode(result.Detail!);
         }
+        // The app runs this save's generated code (even if its markup then fails to load): every service keeps what it learned.
+        foreach (var compiler in Compilers)
+        {
+            compiler.Applied();
+        }
         var names = string.Join(", ", files.Select(Relative));
         var notes = result.Detail?.Split(Environment.NewLine).ToList() ?? [];
         if (xaml is not null && files.Contains(graph.ProjectFile, StringComparer.OrdinalIgnoreCase))

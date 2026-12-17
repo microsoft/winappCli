@@ -1,0 +1,232 @@
+{
+  "id": "removed-members",
+  "title": "Markup saves that remove generated members (x:Name fields, x:Bind connections): .NET hot reload can't remove a field, so they stay in the running app",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "steps": [
+    {
+      "id": "rm-unused-name",
+      "row": 4,
+      "title": "Remove an element with an x:Name the code doesn't use (NoteBox): its field stays, the save applies",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "            <TextBox x:Name=\"NoteBox\" Width=\"200\" PlaceholderText=\"Note\" />\n",
+      "text": "",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "NoteBox"
+        },
+        {
+          "assert": "exists",
+          "target": "CountText"
+        }
+      ],
+      "note": "The compiler keeps no removed members: winapp puts the field back in the page's generated file, in the same class (in another file .NET would see a rename, ENC0020)"
+    },
+    {
+      "id": "rm-name-back",
+      "row": 4,
+      "title": "Put NoteBox back: the markup declares the field again, the save applies",
+      "file": "App/ContactsPage.xaml",
+      "op": "insert-after",
+      "find": "            <TextBlock x:Name=\"CountText\" Text=\"clicks 0\" />\n",
+      "text": "            <TextBox x:Name=\"NoteBox\" Width=\"200\" PlaceholderText=\"Note\" />\n",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "NoteBox"
+        }
+      ]
+    },
+    {
+      "id": "rm-used-name",
+      "row": 4,
+      "title": "Remove an element whose x:Name the code still uses (CountText, in OnCount): the build's error, nothing applied",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "            <TextBlock x:Name=\"CountText\" Text=\"clicks 0\" />\n",
+      "text": "",
+      "expect": {
+        "v1": "error",
+        "today": "error",
+        "stock": "not-applied",
+        "reason": "CountText"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "clicks 0"
+        }
+      ],
+      "note": "Never applied with a kept field: a build of the files as saved fails on CountText"
+    },
+    {
+      "id": "rm-used-name-fixed",
+      "row": 4,
+      "title": "Then CountText is back: the save applies",
+      "file": "App/ContactsPage.xaml",
+      "op": "insert-before",
+      "find": "            <TextBox x:Name=\"NoteBox\"",
+      "text": "            <TextBlock x:Name=\"CountText\" Text=\"clicks 0\" />\n",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "invoke",
+          "target": "CountButton"
+        },
+        {
+          "assert": "text-equals",
+          "target": "CountText",
+          "value": "clicks 1"
+        }
+      ]
+    },
+    {
+      "id": "rm-binding-edit",
+      "row": 9,
+      "title": "Edit an x:Bind (its FallbackValue): the element keeps its connection ID, the save applies",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "FallbackValue='(none)'",
+      "text": "FallbackValue='(nobody)'",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "DetailName",
+          "value": "(nobody)"
+        }
+      ]
+    },
+    {
+      "id": "rm-binding-edit-again",
+      "row": 9,
+      "title": "Edit the same x:Bind again: applies again",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "FallbackValue='(nobody)'",
+      "text": "FallbackValue='(no one)'",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "DetailName",
+          "value": "(no one)"
+        }
+      ]
+    },
+    {
+      "id": "rm-rejected-then-fixed",
+      "row": 7,
+      "title": "A save the app rejects (a missing StaticResource), then a fixed save: the compiler forgets the rejected compile, and the fix applies",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" />",
+      "text": "<TextBlock x:Name=\"StatusText\" Text=\"{StaticResource NoSuchKey}\" />",
+      "expect": {
+        "v1": "error",
+        "today": "error",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "ready"
+        }
+      ]
+    },
+    {
+      "id": "rm-rejected-fixed",
+      "row": 7,
+      "title": "Then the key is fixed: the save applies",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "<TextBlock x:Name=\"StatusText\" Text=\"{StaticResource NoSuchKey}\" />",
+      "text": "<TextBlock x:Name=\"StatusText\" Text=\"ready again\" />",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "ready again"
+        }
+      ],
+      "note": "winapp sends Discard before this compile (the app didn't take the last one) and Accept after it"
+    },
+    {
+      "id": "rm-binding-element",
+      "row": 9,
+      "title": "Remove the element with the page's OneWay x:Bind (DetailName): its Bindings fields stay, and so does the tracking class it needed, with code that does nothing",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "            <TextBlock x:Name=\"DetailName\" Text=\"{x:Bind Vm.Selected.Name, Mode=OneWay, FallbackValue='(no one)'}\" />\n",
+      "text": "",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "absent",
+          "target": "DetailName"
+        },
+        {
+          "assert": "exists",
+          "target": "CountText"
+        }
+      ],
+      "note": "The tracking class's old code calls update methods the markup no longer generates: winapp keeps the class with its fields, and its methods do nothing (nothing new calls them)"
+    },
+    {
+      "id": "rm-after-binding-element",
+      "row": 9,
+      "title": "A later save on the same page still applies (the kept tracking class doesn't get in the way)",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "<TextBlock x:Name=\"StatusText\" Text=\"ready again\" />",
+      "text": "<TextBlock x:Name=\"StatusText\" Text=\"still live\" />",
+      "expect": {
+        "v1": "live",
+        "today": "applied",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "target": "StatusText",
+          "value": "still live"
+        }
+      ]
+    }
+  ]
+}
