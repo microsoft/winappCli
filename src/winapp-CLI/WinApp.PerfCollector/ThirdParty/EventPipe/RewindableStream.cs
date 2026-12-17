@@ -1,10 +1,8 @@
 ﻿#nullable disable
 
 using System;
-using System.Buffers;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -114,45 +112,4 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
         }
     }
 
-    internal static class StreamExtensions
-    {
-        delegate int StreamReadDelegate(Stream stream, Span<byte> buffer);
-
-        internal static bool IsFastSpanReadAvailable => s_streamReadDelegate != SlowStreamRead;
-
-        private static readonly StreamReadDelegate s_streamReadDelegate = InitSpanRead();
-
-        private static StreamReadDelegate InitSpanRead()
-        {
-            // Opportunistically use it if reflection shows it is available, otherwise fallback to
-            // the slower Read(byte[], int, int) method + a copy.
-            MethodInfo method = typeof(Stream).GetMethod("Read", new Type[] { typeof(Span<byte>) });
-            if (method != null)
-            {
-                return (StreamReadDelegate)method.CreateDelegate(typeof(StreamReadDelegate), null);
-            }
-            else
-            {
-                return SlowStreamRead;
-            }
-        }
-
-        // A slower fallback for when Stream.Read(Span<byte>) is not available.
-        private static int SlowStreamRead(Stream stream, Span<byte> buffer)
-        {
-            byte[] arrayBuffer = ArrayPool<byte>.Shared.Rent(buffer.Length);
-            int ret = stream.Read(arrayBuffer, 0, buffer.Length);
-            if (ret > 0)
-            {
-                arrayBuffer.AsSpan(0, ret).CopyTo(buffer);
-            }
-            ArrayPool<byte>.Shared.Return(arrayBuffer);
-            return ret;
-        }
-
-        public static int Read(this Stream stream, Span<byte> buffer)
-        {
-            return s_streamReadDelegate(stream, buffer);
-        }
-    }
 }

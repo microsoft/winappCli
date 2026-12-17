@@ -12,6 +12,7 @@ Local changes:
 - Replace EventPipeEventSource's TraceEventDispatcher/ETW event-record bridge
   with a raw metadata/header callback and clock accessors. Retain the block,
   compressed event, ordering, thread/label, stack and sequence-loss readers.
+- Remove unsupported V1-V3/netperf paths, unused streaming/label/debug APIs and reader types, and old Stream.Read compatibility code. Retain V4-V6 wire decoding.
 - Bound block/native-buffer lengths, validate pointer size and stack counts,
   and release cached native buffers without dispatch on errors or early stop.
 - Reject negative span/string lengths before slicing.

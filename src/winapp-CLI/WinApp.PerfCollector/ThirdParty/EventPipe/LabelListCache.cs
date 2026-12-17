@@ -99,51 +99,6 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
         public byte? Level { get; private set; }
         public byte? Version { get; private set; }
 
-        public IEnumerable<KeyValuePair<string, object>> AllLabels
-        {
-            get
-            {
-                if (ActivityId.HasValue)
-                {
-                    yield return new KeyValuePair<string, object>("ActivityId", ActivityId.Value.ToString());
-                }
-                if (RelatedActivityId.HasValue)
-                {
-                    yield return new KeyValuePair<string, object>("RelatedActivityId", RelatedActivityId.Value.ToString());
-                }
-                if (TraceId.HasValue)
-                {
-                    yield return new KeyValuePair<string, object>("TraceId", TraceId.Value.ToString());
-                }
-                if (SpanId.HasValue)
-                {
-                    yield return new KeyValuePair<string, object>("SpanId", (long)SpanId.Value);
-                }
-                if (OtherLabels != null)
-                {
-                    foreach (var label in OtherLabels)
-                    {
-                        yield return label;
-                    }
-                }
-                if (OpCode.HasValue)
-                {
-                    yield return new KeyValuePair<string, object>("OpCode", OpCode.Value);
-                }
-                if (Keywords.HasValue)
-                {
-                    yield return new KeyValuePair<string, object>("Keywords", Keywords.Value);
-                }
-                if (Level.HasValue)
-                {
-                    yield return new KeyValuePair<string, object>("Level", Level.Value);
-                }
-                if (Version.HasValue)
-                {
-                    yield return new KeyValuePair<string, object>("Version", Version.Value);
-                }
-            }
-        }
     }
 
     internal class LabelListCache

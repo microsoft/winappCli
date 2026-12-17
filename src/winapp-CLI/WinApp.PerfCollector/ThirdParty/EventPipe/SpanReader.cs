@@ -21,7 +21,6 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
         public ReadOnlySpan<byte> RemainingBytes => _buffer;
         public long StreamOffset => _spanEndStreamOffset - _buffer.Length;
 
-        public sbyte ReadInt8() => Read<sbyte>();
         public byte ReadUInt8() => Read<byte>();
         public short ReadInt16() => Read<short>();
         public ushort ReadUInt16() => Read<ushort>();

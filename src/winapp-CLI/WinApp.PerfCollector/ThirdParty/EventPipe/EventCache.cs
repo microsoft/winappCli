@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 
 namespace Microsoft.Diagnostics.Tracing.EventPipe
 {
@@ -426,20 +425,4 @@ namespace Microsoft.Diagnostics.Tracing.EventPipe
         public EventPipeEventHeader Header;
     }
 
-    internal class PinnedBuffer
-    {
-        public PinnedBuffer(byte[] data)
-        {
-            Data = data;
-            PinningHandle = GCHandle.Alloc(data, GCHandleType.Pinned);
-        }
-
-        ~PinnedBuffer()
-        {
-            PinningHandle.Free();
-        }
-
-        public byte[] Data { get; private set; }
-        public GCHandle PinningHandle { get; private set; }
-    }
 }
