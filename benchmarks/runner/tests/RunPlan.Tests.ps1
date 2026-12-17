@@ -241,9 +241,10 @@ Describe 'ConvertTo-TrialV2' {
         Test-Json -Json ($t | ConvertTo-Json -Depth 20) -Schema $SchemaV2 -ErrorAction SilentlyContinue | Should -BeFalse
     }
 
-    It 'makes packaging an outcome in a scenario whose prompt asks for it' {
-        Get-CheckCategory -CheckId 'p3' -Scenario 'native-aot-photo-library' -Categories $Categories | Should -Be 'outcome-when-asked'
-        Get-CheckCategory -CheckId 'p3' -Scenario 'calc' -Categories $Categories | Should -Be 'technique'
+    It 'makes a technique an outcome only in a scenario whose prompt asks for it' {
+        Get-CheckCategory -CheckId 'v1' -Scenario 'photo-organizer' -Categories $Categories | Should -Be 'outcome-when-asked'
+        Get-CheckCategory -CheckId 'v1' -Scenario 'calc' -Categories $Categories | Should -Be 'technique'
+        Get-CheckCategory -CheckId 'p3' -Scenario 'native-aot-photo-library' -Categories $Categories | Should -Be 'technique'
         Get-CheckCategory -CheckId 'requirement-7' -Scenario 'calc' -Categories $Categories | Should -Be 'works'
         Get-CheckCategory -CheckId 'g5' -Scenario 'markdown-editor' -Categories $Categories | Should -Be 'outcome-when-asked'
         Get-CheckCategory -CheckId 'g7' -Scenario 'download-watcher' -Categories $Categories | Should -Be 'outcome-when-asked'

@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
-  aggregateBenchmark, aggregateRelease, compareEntries, extremes, skillLoading, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
+  aggregateBenchmark, aggregateRelease, checkCategory, compareEntries, extremes, skillLoading, checkPassed, compareReleases, costBottomLine, costRatio, costSentence, dotnetTarget, isWorking, metrics, pairedGap, skillActivation, typicalCostRatio, wilson, workingCostInterval,
 } from '../lib/aggregate.mjs';
 import { loadData } from '../lib/load.mjs';
 import { buildSiteData, loadTargetSkills, parseCli } from '../build.mjs';
@@ -407,11 +407,13 @@ test('quality topics pool their check ids per setup and model over valid runs, a
   assert.deepEqual(pack.byModel.m1.byArm['cli-plus-skills'], { passed: 2, total: 2, rate: 1 });
   assert.equal(pack.byModel.m1.change, 0.5);
   assert.ok(pack.skills.includes('winapp-manifest'));
+  assert.equal(pack.practice, true);
+  assert.equal(b.qualityTopics.find((q) => q.checks.includes('q4')).practice, false);
   assert.equal(b.qualityTopics.find((q) => q.checks.includes('q4')).byModel.m1.change, -1);
   assert.ok(!b.qualityTopics.some((q) => q.topic === 'Typography'), 'topics with no checks are left out');
 });
 
-test('packaging checks are counted on their own and left out of quality checks met', () => {
+test('packaging checks are counted on their own, and as Modern WinUI practices when the prompt did not ask for them', () => {
   const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness' });
   const m = metrics([
     t({ checks: [c('p2', true), c('P3', false), c('q0', true), c('q5', false), { id: 'requirement-1', kind: 'improvement', passed: true }] }),
@@ -420,7 +422,73 @@ test('packaging checks are counted on their own and left out of quality checks m
   assert.deepEqual([m.packagingMet, m.packagingTotal, m.packagingRate], [1, 2, 0.5]);
   assert.deepEqual([m.qualityMet, m.qualityTotal, m.qualityRate], [1, 2, 0.5]);
   assert.deepEqual([m.qualityAllMet, m.qualityAllTotal, m.qualityAllRate], [2, 4, 0.5]);
+  assert.deepEqual([m.practicesMet, m.practicesTotal], [1, 2]);
   assert.deepEqual([m.reqMet, m.reqTotal], [1, 1]);
+});
+
+test('user-facing quality counts only user-facing checks; technique checks count as Modern WinUI practices', () => {
+  const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness' });
+  const m = metrics([t({ checks: [c('Q0', true), c('q1', true), c('v2', false), c('q3', false), c('V1', true)] })]);
+  assert.deepEqual([m.qualityMet, m.qualityTotal, m.qualityRate], [2, 2, 1], 'failed technique checks do not lower the headline');
+  assert.deepEqual([m.practicesMet, m.practicesTotal], [1, 3]);
+  assert.deepEqual(Object.keys(m.qualityByCheck).sort(), ['q0', 'q1']);
+});
+
+test('a technique check the prompt asks for counts in user-facing quality in that app only', () => {
+  const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness' });
+  const asked = metrics([t({ scenario: 'photo-organizer', checks: [c('v2', false), c('q0', true)] })]);
+  assert.deepEqual([asked.qualityMet, asked.qualityTotal, asked.practicesTotal], [1, 2, 0]);
+  const other = metrics([t({ scenario: 'calc', checks: [c('v2', false), c('q0', true)] })]);
+  assert.deepEqual([other.qualityMet, other.qualityTotal, other.practicesMet, other.practicesTotal], [1, 1, 0, 1]);
+});
+
+test('an unpackaged Native AOT app is not marked down in the headline, because its prompt does not ask for packaging', () => {
+  const c = (id, passed, kind = 'improvement') => ({ id, kind, passed, source: 'harness' });
+  const m = metrics([t({ scenario: 'native-aot-photo-library', checks: [c('g3', true, 'required'), c('q0', true), c('p2', false), c('p3', false)] })]);
+  assert.deepEqual([m.qualityMet, m.qualityTotal, m.qualityRate], [1, 1, 1]);
+  assert.deepEqual([m.practicesMet, m.practicesTotal], [0, 2]);
+  assert.deepEqual([m.packagingMet, m.packagingTotal], [0, 2], 'Packaged app still counts packaging in every app');
+});
+
+test('check category: a recorded category wins, and only apps checks have categories', () => {
+  assert.equal(checkCategory({ id: 'v2', category: 'user-facing' }, { benchmark: 'apps', scenario: 'calc' }), 'user-facing');
+  assert.equal(checkCategory({ id: 'requirement-3' }, { benchmark: 'apps', scenario: 'calc' }), 'works');
+  assert.equal(checkCategory({ id: 'G4' }, { benchmark: 'apps', scenario: 'markdown-editor' }), 'outcome-when-asked');
+  assert.equal(checkCategory({ id: 'q0' }, { benchmark: 'tasks', scenario: 'calc' }), 'works');
+  const m = metrics([t({ benchmark: 'tasks', checks: [{ id: 'q0', kind: 'improvement', passed: true }] })]);
+  assert.equal(m.qualityTotal, 0);
+});
+
+test('check category: whether a technique was asked for follows the current prompts, even in trials recorded before', () => {
+  const apps = (scenario) => ({ benchmark: 'apps', scenario });
+  assert.equal(checkCategory({ id: 'p2', category: 'outcome-when-asked' }, apps('native-aot-photo-library')), 'technique');
+  assert.equal(checkCategory({ id: 'v1', category: 'technique' }, apps('photo-organizer')), 'outcome-when-asked');
+  assert.equal(checkCategory({ id: 'g4', category: 'outcome-when-asked' }, apps('markdown-editor')), 'outcome-when-asked');
+  assert.equal(checkCategory({ id: 'x9', category: 'technique' }, apps('calc')), 'technique', 'a check the list does not know keeps its recorded category');
+  const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness', category: 'outcome-when-asked' });
+  const m = metrics([t({ scenario: 'native-aot-photo-library', checks: [c('p2', false), c('p3', false), { ...c('q0', true), category: 'user-facing' }] })]);
+  assert.deepEqual([m.qualityRate, m.practicesTotal], [1, 2]);
+});
+
+test('asked-for gates (G4 to G7) fail the run and the working app, not user-facing quality', () => {
+  const c = (id, passed, kind = 'required') => ({ id, kind, passed, source: 'harness' });
+  const checks = (g4) => [c('builds', true), c('launches', true), c('requirement-1', true), c('g4', g4), c('q0', true, 'improvement')];
+  const ok = t({ scenario: 'markdown-editor', passed: true, checks: checks(true) });
+  const bad = t({ scenario: 'markdown-editor', trial: 2, passed: false, checks: checks(false) });
+  assert.equal(isWorking(ok), true);
+  assert.equal(isWorking(bad), false);
+  const m = metrics([ok, bad]);
+  assert.deepEqual([m.passRate, m.qualityRate, m.qualityTotal], [0.5, 1, 2]);
+});
+
+test('a quality topic is a Modern WinUI practice only when every check counted for it in the shown setups is a technique', () => {
+  const c = (id, passed) => ({ id, kind: 'improvement', passed, source: 'harness' });
+  const backdrop = (trials) => aggregateBenchmark(trials).qualityTopics.find((q) => q.topic === 'Backdrop');
+  assert.equal(backdrop([t({ scenario: 'calc', checks: [c('v2', true)] })]).practice, true);
+  assert.equal(backdrop([
+    t({ scenario: 'calc', checks: [c('v2', true)] }),
+    t({ scenario: 'photo-organizer', arm: 'cli-plus-skills', checks: [c('v2', true)] }),
+  ]).practice, false);
 });
 
 test('per-model change is the mean of paired per-app changes, with a repeatable bootstrap interval', () => {
@@ -456,8 +524,9 @@ test('the build-warnings check counts C# warnings only', () => {
   assert.deepEqual([topic.byModel.m1.byArm['cli-plus-skills'].passed, topic.byModel.m1.byArm.barebones.passed], [1, 0]);
 });
 
-// Optional check against the real run 2 files. Rates and per-model means match slide-numbers.py
-// except where q4 is counted by C# warnings only (quality checks met and its per-model change).
+// Optional check against the real run 2 files. All-checks, packaging and q4 rates match slide-numbers.py.
+// User-facing quality, Modern WinUI practices and the paired quality change use the check categories
+// in runner/check-categories.json, which slide-numbers.py predates, so they pin this dashboard's values.
 // Set WINAPP_DASH_RUN2 to the trial-files folder to run it.
 test('run 2 numbers match the reference script', { skip: !process.env.WINAPP_DASH_RUN2 }, () => {
   const d = buildSiteData([{ dir: process.env.WINAPP_DASH_RUN2, label: 'Run 2' }]);
@@ -465,7 +534,8 @@ test('run 2 numbers match the reference script', { skip: !process.env.WINAPP_DAS
   const o = b.headline.barebones.all, w = b.headline['cli-plus-skills'].all;
   const near = (x, want) => assert.ok(Math.abs(x * 100 - want) < 0.05 + 1e-9, `${(x * 100).toFixed(2)} vs ${want}`);
   near(o.qualityAllRate, 65.9); near(w.qualityAllRate, 86.1);
-  near(o.qualityRate, 76.9); near(w.qualityRate, 83.6);
+  near(o.qualityRate, 79.9); near(w.qualityRate, 82.4);
+  near(o.practicesRate, 55.0); near(w.practicesRate, 88.9);
   near(o.packagingRate, 11.7); near(w.packagingRate, 98.8);
   const q4 = b.qualityTopics.find((q) => q.checks.includes('q4'));
   const q4Rate = (arm) => {
@@ -473,9 +543,9 @@ test('run 2 numbers match the reference script', { skip: !process.env.WINAPP_DAS
     return cells.reduce((s, c) => s + c.passed, 0) / cells.reduce((s, c) => s + c.total, 0);
   };
   near(q4Rate('barebones'), 100.0); near(q4Rate('cli-plus-skills'), 98.8);
-  near(b.pairedQualityGap['claude-sonnet-5.5'].mean, 6.9);
-  near(b.pairedQualityGap['gpt-6.1-sol'].mean, 8.7);
-  near(b.pairedQualityGap['claude-opus-5.5'].mean, 7.1);
+  near(b.pairedQualityGap['claude-sonnet-5.5'].mean, 0.8);
+  near(b.pairedQualityGap['gpt-6.1-sol'].mean, 2.0);
+  near(b.pairedQualityGap['claude-opus-5.5'].mean, 2.5);
   // Target-skill activation from target-skills.json (run 2 trial files carry no targetSkill).
   const act = (bench, skill) => d.releases[0].benchmarks[bench].activation.perSkill.find((s) => s.skill === skill);
   assert.deepEqual(['loaded', 'runs', 'activationFailed'].map((k) => act('apps', 'winapp-find-api')[k]), [3, 9, true]);

@@ -1,5 +1,5 @@
 {
-  "$comment": "Category of every app-builds check (spec section 2.3). The headline uses only works and user-facing. A technique check becomes outcome-when-asked in scenarios listed under whenAsked, because their prompt asks for it. Checks not listed (for example skill-scenario checks and requirement-N) are works. Changing a category needs a method-changes.json entry.",
+  "$comment": "Category of every app-builds check (spec section 2.3). User-facing quality, the headline, counts improvement checks that are user-facing or outcome-when-asked; technique checks are shown only as Modern WinUI practices. A technique check becomes outcome-when-asked in scenarios listed under whenAsked, because their prompt explicitly asks for it. G4 to G7 are outcome-when-asked in the scenarios that ask for them, but they are required gates, not improvement checks: a failed one fails the trial (pass rate) and the app is not working, and they are not in User-facing quality. Checks not listed (for example skill-scenario checks and requirement-N) are works. Changing a category needs a method-changes.json entry.",
   "checks": {
     "builds": "works",
     "launches": "works",
@@ -27,7 +27,10 @@
     "routing": "works"
   },
   "whenAsked": {
-    "native-aot-photo-library": ["p2", "p3"],
+    "photo-organizer": ["v1", "v2"],
+    "media-gallery": ["v1", "v2"],
+    "settings-dashboard": ["v1", "v2"],
+    "file-explorer-shell": ["v1", "v2"],
     "markdown-editor": ["g4", "g5"],
     "text-editor": ["g4"],
     "download-watcher": ["g6", "g7"]

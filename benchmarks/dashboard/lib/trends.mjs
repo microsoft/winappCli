@@ -9,7 +9,7 @@ export const CONTROL_SHIFT = 0.05;
 // so an app is flagged only above that.
 export const APP_SHIFT = 0.12;
 
-const RATE_KEYS = ['qualityRate', 'packagingRate', 'reqRate', 'passRate'];
+const RATE_KEYS = ['qualityRate', 'practicesRate', 'packagingRate', 'reqRate', 'passRate'];
 const day = (iso) => (iso ? iso.slice(0, 10) : '');
 
 function pick(m, exclude = new Set()) {

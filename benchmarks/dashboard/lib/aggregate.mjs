@@ -1,5 +1,6 @@
 // Pure functions that turn trial result files (benchmarks/RESULTS-FORMAT.md) into the
 // numbers the dashboard shows. No file system access here, so tests can feed objects directly.
+import { createRequire } from 'node:module';
 import { benjaminiHochberg, claimLabel, compareMetric, holm, MIN_APPS_FOR_LABEL, MIN_SCENARIOS_FOR_CLAIM, mulberry32, NOISE_FLOOR } from './claims.mjs';
 
 // The three arms, then the tasks debugging configurations.
@@ -7,9 +8,13 @@ export const ARM_ORDER = ['barebones', 'cli-only', 'cli-plus-skills', 'winapp-sk
 
 export const MODEL_ORDER = ['claude-sonnet-5.5', 'claude-opus-5.5', 'gpt-6.1-sol'];
 
-// apps packaging checks (MSIX packaging). The app prompts don't ask for packaging, so these
-// are reported on their own and left out of "quality checks met" everywhere on the dashboard.
+// apps packaging checks (MSIX packaging), also reported on their own as "Packaged app".
 export const PACKAGING = new Set(['p2', 'p3']);
+
+// Check categories (RESULTS-FORMAT.md `checks[].category`). User-facing quality counts user-facing improvement checks,
+// plus outcome-when-asked ones in the scenarios that ask for them; technique checks are Modern WinUI practices. The
+// asked-for gates G4 to G7 are required checks: they count in the pass rate and working apps, not in User-facing quality.
+const CATEGORIES = createRequire(import.meta.url)('../../runner/check-categories.json');
 
 // A scenario that the `barebones` arm passes this often is a sanity check (#1253).
 export const SANITY_PASS_RATE = 0.9;
@@ -35,10 +40,11 @@ export const QUALITY_TOPICS = [
 
 // Pass rate of each topic's checks per arm and model, over valid runs. Checks are matched by id,
 // case-insensitively. Topics with no matching check in any run are left out. Models are never pooled.
+// A topic is a Modern WinUI practice only when every check counted for it in the shown arms is a technique there.
 export function qualityTopics(trials, arms) {
   const out = [];
   const models = orderBy(trials.map((t) => t.model), MODEL_ORDER);
-  const count = (arm, model, q) => {
+  const count = (arm, model, q, seen) => {
     let passed = 0, total = 0;
     for (const t of trials) {
       if (t.arm !== arm || t.model !== model || t.outcome !== 'valid') continue;
@@ -46,19 +52,21 @@ export function qualityTopics(trials, arms) {
         if (!q.checks.includes(String(c.id).toLowerCase())) continue;
         total++;
         if (checkPassed(c)) passed++;
+        seen.add(checkCategory(c, t));
       }
     }
     return { passed, total, rate: ratio(passed, total) };
   };
   for (const q of QUALITY_TOPICS) {
     const byModel = {};
+    const seen = new Set();
     for (const m of models) {
-      const byArm = Object.fromEntries(arms.map((a) => [a, count(a, m, q)]));
+      const byArm = Object.fromEntries(arms.map((a) => [a, count(a, m, q, seen)]));
       if (!arms.some((a) => byArm[a].total)) continue;
       const w = byArm[SKILLS_ARM]?.rate, o = byArm[BASE_ARM]?.rate;
       byModel[m] = { byArm, change: w == null || o == null ? null : w - o };
     }
-    if (Object.keys(byModel).length) out.push({ ...q, byModel });
+    if (Object.keys(byModel).length) out.push({ ...q, practice: [...seen].every((x) => x === 'technique'), byModel });
   }
   return out;
 }
@@ -129,8 +137,8 @@ function mean(values) {
 
 const ratio = (met, total) => (total ? met / total : null);
 
-// apps: judge `requirement-N` checks are the scenario requirements. Every other improvement
-// check (harness quality checks, and judge quality checks such as q5) is a quality check.
+// apps: judge `requirement-N` checks are the scenario requirements. Other improvement checks count by category
+// (checkCategory): user-facing quality or Modern WinUI practices.
 export function isRequirementCheck(c) {
   return /^requirement-\d+$/.test(c.id);
 }
@@ -150,6 +158,28 @@ export function checkPassed(c) {
 
 export function isPackagingCheck(c) {
   return PACKAGING.has(String(c.id).toLowerCase());
+}
+
+// A check's category: the one the runner recorded (schema 2), otherwise the same lookup as Get-CheckCategory in
+// runner\lib\RunPlan.psm1. Only apps checks have categories; every other benchmark's checks are works. Whether a
+// technique was asked for follows the current whenAsked list, even when a trial recorded the other one, so a
+// correction to which prompts ask for a technique also applies to trials recorded before it.
+const ASKABLE = new Set(['technique', 'outcome-when-asked']);
+export function checkCategory(c, t = {}) {
+  const apps = !t.benchmark || t.benchmark === 'apps';
+  if (c.category && !(apps && ASKABLE.has(c.category))) return c.category;
+  if (!apps) return CATEGORIES.default;
+  const current = configCategory(String(c.id).toLowerCase(), t.scenario);
+  return c.category && !ASKABLE.has(current) ? c.category : current;
+}
+
+function configCategory(id, scenario) {
+  if ((CATEGORIES.whenAsked[scenario] ?? []).some((x) => x.toLowerCase() === id)) return 'outcome-when-asked';
+  for (const [k, v] of Object.entries(CATEGORIES.checks)) {
+    const key = k.toLowerCase();
+    if (key === id || (key.endsWith('*') && id.startsWith(key.slice(0, -1)))) return v;
+  }
+  return CATEGORIES.default;
 }
 
 export function credits(t) {
@@ -299,7 +329,7 @@ export function metrics(trials) {
   const valid = trials.filter((t) => t.outcome === 'valid');
   const passed = valid.filter((t) => t.passed).length;
   let qualityMet = 0, qualityTotal = 0, reqMet = 0, reqTotal = 0, impMet = 0, impTotal = 0;
-  let packMet = 0, packTotal = 0, allMet = 0, allTotal = 0;
+  let packMet = 0, packTotal = 0, allMet = 0, allTotal = 0, practMet = 0, practTotal = 0;
   // Per check, so trends can leave out checks that earlier runs rarely measured.
   const qualityByCheck = {};
   for (const t of valid) {
@@ -315,7 +345,12 @@ export function metrics(trials) {
         if (isPackagingCheck(c)) {
           packTotal++;
           if (checkPassed(c)) packMet++;
-        } else {
+        }
+        const category = checkCategory(c, t);
+        if (category === 'technique') {
+          practTotal++;
+          if (checkPassed(c)) practMet++;
+        } else if (category === 'user-facing' || category === 'outcome-when-asked') {
           qualityTotal++;
           if (checkPassed(c)) qualityMet++;
           const id = String(c.id).toLowerCase();
@@ -360,12 +395,16 @@ export function metrics(trials) {
     improvementsRate: ratio(impMet, impTotal),
     qualityMet,
     qualityTotal,
-    // Quality checks without packaging; qualityAll* includes packaging.
+    // User-facing quality: improvement checks that are user-facing or outcome-when-asked. Required checks, including
+    // the asked-for gates G4 to G7, count in passRate instead. qualityAll* is every non-requirement improvement check.
     qualityRate: ratio(qualityMet, qualityTotal),
     qualityByCheck,
     qualityAllMet: allMet,
     qualityAllTotal: allTotal,
     qualityAllRate: ratio(allMet, allTotal),
+    practicesMet: practMet,
+    practicesTotal: practTotal,
+    practicesRate: ratio(practMet, practTotal),
     packagingMet: packMet,
     packagingTotal: packTotal,
     packagingRate: ratio(packMet, packTotal),
@@ -507,7 +546,7 @@ function diffMetrics(a, b) {
   const d = (k) => (a?.[k] == null || b?.[k] == null ? null : a[k] - b[k]);
   return {
     passRate: d('passRate'), worksRate: d('worksRate'), reqRate: d('reqRate'), qualityRate: d('qualityRate'),
-    qualityAllRate: d('qualityAllRate'), packagingRate: d('packagingRate'),
+    qualityAllRate: d('qualityAllRate'), packagingRate: d('packagingRate'), practicesRate: d('practicesRate'),
     designMean: d('designMean'), creditsMean: d('creditsMean'), minutesMean: d('minutesMean'),
   };
 }
@@ -606,14 +645,15 @@ export function dotnetTargetCounts(trials) {
   return list.length ? list.map(([v, n]) => `${v} ×${n}`).join(', ') : null;
 }
 
-// The headline family (spec §4.4), in the order the bottom line reads. Holm-corrected together. Packaging is a
-// technique the app prompts don't ask for, so it is compared but never labeled or put in the bottom line.
+// The headline family (spec §4.4), in the order the bottom line reads. Holm-corrected together. Technique checks
+// (Modern WinUI practices, and packaging when the prompt doesn't ask for it) are compared but never labeled or put
+// in the bottom line.
 export const HEADLINE = [
   { key: 'worksRate', name: 'Built and launched' },
   { key: 'reqRate', name: 'Requirements met' },
-  { key: 'qualityRate', name: 'Quality checks met' },
+  { key: 'qualityRate', name: 'User-facing quality' },
 ];
-export const TECHNIQUE = [{ key: 'packagingRate', name: 'Packaged app' }];
+export const TECHNIQUE = [{ key: 'practicesRate', name: 'Modern WinUI practices' }, { key: 'packagingRate', name: 'Packaged app' }];
 // Cost has no noise floor until an A/A run measures one, so it is shown per model but never labeled, and stays out
 // of the Holm family.
 export const COST_UNLABELED = 'Not labeled yet: no noise floor for cost until the A/A run.';
