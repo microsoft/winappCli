@@ -35,6 +35,11 @@ static const wchar_t* GroupTitle(int g)
 
 static std::vector<std::wstring> EnumMembersFor(const std::wstring& type) { return DevToolsEnumMembersFor(type); }
 
+static std::vector<std::wstring> EnumMembersForRow(const DevToolsCardRow& r)
+{
+    return !r.enumValues.empty() ? r.enumValues : EnumMembersFor(r.type);
+}
+
 static int PropGroupIndexForView(const DevToolsCardRow& r)
 {
     if (!ShowingSetView()) return PropGroupIndex(r.name);
@@ -73,6 +78,16 @@ static bool PropRowIsRendered(const DevToolsCardRow& owner)
 static int EnumIndexOf(const std::vector<std::wstring>& members, const std::wstring& value)
 {
     return DevToolsEnumIndexOf(members, value);
+}
+
+static int EnumIndexForRow(const DevToolsCardRow& r, const std::vector<std::wstring>& members, const std::wstring& value)
+{
+    if (!r.enumValues.empty()) {
+        for (size_t i = 0; i < members.size(); ++i)
+            if (_wcsicmp(members[i].c_str(), value.c_str()) == 0) return (int)i;
+        return -1;
+    }
+    return EnumIndexOf(members, value);
 }
 
 static std::vector<std::wstring> SplitFields(const std::wstring& v, size_t count)

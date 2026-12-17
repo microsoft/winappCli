@@ -1174,7 +1174,7 @@ static void CommitKind(const KindCtx& c, bool confirmedReplacement = false)
             t->Release();
         }
     } else if (ek == L"enum") {
-        value = ReadCombo(c.expFe, L"PCombo", EnumMembersFor(c.row->type));
+        value = ReadCombo(c.expFe, L"PCombo", EnumMembersForRow(*c.row));
     } else if (ek == L"color") {
         value = ReadBox(c.expFe, L"PHex");
     } else if (ek == L"fields") {
