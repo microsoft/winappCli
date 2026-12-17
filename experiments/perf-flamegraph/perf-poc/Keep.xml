@@ -1,0 +1,22 @@
+<linker>
+  <assembly fullname="Microsoft.Diagnostics.Tracing.TraceEvent">
+    <type fullname="Microsoft.Diagnostics.Tracing.Etlx.TraceCodeAddresses/ILToNativeMap">
+      <method signature="System.Void .ctor()" />
+    </type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.DynamicTraceEventParserState">
+      <method signature="System.Void .ctor()" />
+    </type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.ExternalTraceEventParserState">
+      <method signature="System.Void .ctor()" />
+    </type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.KernelTraceEventParserState">
+      <method signature="System.Void .ctor()" />
+    </type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.KernelToUserDriveMapping">
+      <method signature="System.Void .ctor()" />
+    </type>
+    <type fullname="Microsoft.Diagnostics.Tracing.Parsers.Clr.ClrTraceEventParserState">
+      <method signature="System.Void .ctor()" />
+    </type>
+  </assembly>
+</linker>

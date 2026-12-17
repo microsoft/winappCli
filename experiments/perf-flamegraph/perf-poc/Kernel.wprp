@@ -1,0 +1,59 @@
+<WindowsPerformanceRecorder Version="1.0">
+  <Profiles>
+    <SystemCollector Id="SystemCollectorProbe" Name="WinAppPerfProbe Kernel">
+      <BufferSize Value="256" />
+      <Buffers Value="256" />
+    </SystemCollector>
+    <EventCollector Id="ClrCollectorProbe" Name="WinAppPerfProbe CLR">
+      <BufferSize Value="256" />
+      <Buffers Value="128" />
+    </EventCollector>
+    <SystemProvider Id="KernelProvider">
+      <Keywords>
+        <Keyword Value="Loader" />
+        <Keyword Value="ProcessThread" />
+        <Keyword Value="SampledProfile" />
+      </Keywords>
+      <Stacks>
+        <Stack Value="SampledProfile" />
+      </Stacks>
+    </SystemProvider>
+    <EventProvider Id="ClrMethods" Name="e13c0d23-ccbc-4e12-931b-d9cc2eee27e4" Level="5">
+      <Keywords>
+        <Keyword Value="0x20098" />
+      </Keywords>
+      <CaptureStateOnSave Timeout="8">
+        <Keyword Value="0x20118" />
+      </CaptureStateOnSave>
+    </EventProvider>
+    <EventProvider Id="ClrRundown" Name="a669021c-c450-4609-a035-5af59af4df18" Level="0" CaptureStateOnly="true">
+      <CaptureStateOnSave Timeout="8">
+        <Keyword Value="0x20118" />
+      </CaptureStateOnSave>
+    </EventProvider>
+    <Profile Id="WinAppCpu.Verbose.Memory" Name="WinAppCpu" Description="Sampled CPU stacks and CLR methods" LoggingMode="Memory" DetailLevel="Verbose">
+      <Collectors>
+        <SystemCollectorId Value="SystemCollectorProbe">
+          <SystemProviderId Value="KernelProvider" />
+        </SystemCollectorId>
+        <EventCollectorId Value="ClrCollectorProbe">
+          <EventProviders>
+            <EventProviderId Value="ClrMethods" />
+            <EventProviderId Value="ClrRundown" />
+          </EventProviders>
+        </EventCollectorId>
+      </Collectors>
+      <TraceMergeProperties>
+        <TraceMergeProperty Id="MergeProbe" Name="MergeProbe">
+          <DeletePreMergedTraceFiles Value="true" />
+          <CustomEvents>
+            <CustomEvent Value="ImageId" />
+            <CustomEvent Value="BuildInfo" />
+            <CustomEvent Value="VolumeMapping" />
+            <CustomEvent Value="EventMetadata" />
+          </CustomEvents>
+        </TraceMergeProperty>
+      </TraceMergeProperties>
+    </Profile>
+  </Profiles>
+</WindowsPerformanceRecorder>

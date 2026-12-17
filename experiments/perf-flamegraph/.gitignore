@@ -1,0 +1,7 @@
+*.nettrace
+*.etl
+*.etlx
+*.json
+*.html
+!flame-demo/template.html
+symbols/

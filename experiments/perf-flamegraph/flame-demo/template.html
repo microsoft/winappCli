@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>PowerToys Settings · Startup flame graph</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #212835;
+  --muted: #596473;
+  --line: #e1e5eb;
+  --brand: #983e20;
+  --mono: "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f6f8; color: var(--ink); font: 14px/1.5 "Segoe UI", sans-serif; }
+main { max-width: 1460px; padding: 26px clamp(14px, 3.2vw, 46px); margin: auto; }
+header, .bar, .meta, .tools, .legend, .nav, .bottom, .shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+header, .bar, .meta, .bottom { justify-content: space-between; }
+h1 { font-size: clamp(21px, 2.4vw, 31px); letter-spacing: -.65px; margin: 4px 0 6px; font-weight: 650; line-height: 1.3; }
+h1 span { white-space: nowrap; }
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  color: var(--brand);
+}
+.logo { display: flex; gap: 2px; align-items: flex-end; height: 15px; }
+.logo i { display: block; width: 4px; border-radius: 1px; background: #ec7144; height: 100%; }
+.logo i:first-child { height: 53%; background: #f4aa42; }
+.logo i:last-child { height: 75%; background: #ce4930; }
+.sub, .legend, .meta, .bottom, .nav, .shortcuts, .foot { font-size: 12px; color: var(--muted); }
+code { font: inherit; font-family: var(--mono); }
+.stats { display: flex; flex-wrap: wrap; gap: 24px; font-variant-numeric: tabular-nums; }
+.stats strong { font-size: 26px; line-height: 1.1; font-weight: 600; display: block; }
+.stats span { font-size: 12px; color: var(--muted); }
+section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 2px 4px #222e4510;
+  margin-top: 20px;
+  overflow: hidden;
+}
+.bar { border-bottom: 1px solid var(--line); padding: 14px 18px; }
+.mode { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: #eff1f5; }
+.mode button { border: 0; background: none; color: var(--muted); border-radius: 6px; padding: 6px 14px; }
+.mode [aria-pressed=true] { background: white; color: var(--ink); box-shadow: 0 1px 4px #0002; font-weight: 600; }
+button, input { font: inherit; font-size: 13px; color: var(--ink); }
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 7px;
+  padding: 7px 12px;
+  line-height: 1.4;
+}
+button:not(:disabled):hover { background: #f4f5f8; border-color: #bdc4cd; }
+button:disabled { cursor: default; color: #929ba6; }
+button:focus-visible, input:focus-visible { outline: 2px solid #3048b6; outline-offset: 2px; }
+.tools { flex: 1; justify-content: flex-end; gap: 7px; }
+.find {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 110px;
+  width: min(300px, 100%);
+  flex: 1 1 120px;
+  max-width: 315px;
+  border: 1px solid #ccd2db;
+  border-radius: 7px;
+  padding: 0 10px;
+}
+.find svg { flex: none; color: var(--muted); }
+input { width: 100%; min-width: 0; background: none; border: 0; height: 33px; outline-offset: 0; }
+.inside { padding: 13px 18px 0; }
+.meta { gap: 8px; }
+.legend { gap: 12px; }
+.legend span { white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 10px; background: var(--c); border-radius: 3px; }
+.info { color: #465363; }
+#scroller {
+  max-height: min(62vh, 630px);
+  min-height: 140px;
+  overflow-y: auto;
+  margin-top: 13px;
+  overscroll-behavior: auto;
+  background: repeating-linear-gradient(0deg, #f2f4f7 0 1px, transparent 1px 100%);
+  background-size: 100% var(--step);
+  border-bottom: 1px solid #fff;
+}
+#graph { position: relative; min-height: 140px; width: 100%; }
+.frame {
+  position: absolute;
+  display: block;
+  height: var(--step);
+  padding: 0;
+  text-align: left;
+  border-radius: 3px;
+  background: var(--tile);
+  border: 0;
+  box-shadow: inset -1px 1px #fff;
+  overflow: hidden;
+  color: #361d13;
+  font: 12px/1.2 var(--mono);
+  white-space: nowrap;
+  cursor: zoom-in;
+  font-variant-ligatures: none;
+}
+.frame span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 5px; }
+.frame:hover, .frame:focus-visible {
+  z-index: 3;
+  outline: 2px solid #372719;
+  outline-offset: -2px;
+  background: var(--tile)!important;
+  filter: brightness(1.03);
+}
+.frame.active { cursor: default; font-weight: bold; }
+.dim { opacity: .18; }
+.hit { box-shadow: inset 0 0 0 2px #7733b3; background: #e1c7ff!important; color: #381f50; z-index: 2; }
+.bottom { padding: 11px 0 13px; gap: 6px; }
+.nav { gap: 6px; min-width: 0; flex: 1; }
+.nav code {
+  color: #222937;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.nav span { white-space: nowrap; }
+#count { font-weight: 600; font-variant-numeric: tabular-nums; color: #364253; }
+#count.match { color: #712aad; }
+.shortcuts { border-top: 1px solid var(--line); background: #fbfcfd; padding: 13px 18px; gap: 7px; }
+.shortcuts button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: white;
+  color: #3f4650;
+  padding: 5px 9px;
+  font: 12px var(--mono);
+}
+.shortcuts [aria-pressed=true] { border-color: #8551b4; color: #592397; background: #f5ecff; }
+.foot { line-height: 1.8; margin: 13px 3px; }
+.foot strong { color: #38404b; }
+#tip {
+  pointer-events: none;
+  position: fixed;
+  max-width: min(430px, calc(100vw - 20px));
+  z-index: 5;
+  background: #1d2634;
+  color: white;
+  padding: 12px 15px;
+  border-radius: 8px;
+  box-shadow: 0 6px 28px #14203133;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#tip code { display: block; font-size: 13px; font-weight: 600; color: #fff6e4; }
+#tip small { display: block; margin: 4px 0; color: #c8d2e4; font-size: 12px; }
+#tip b { color: #ffd096; }
+@media (max-width: 790px) {
+  main { padding-top: 17px; }
+  header { gap: 14px; }
+  .stats { gap: 20px; }
+  .stats strong { display: inline-block; margin-right: 6px; font-size: 19px; }
+  .bar, .inside, .shortcuts { padding-left: 12px; padding-right: 12px; }
+  .legend { gap: 8px; }
+  section { margin-top: 14px; }
+  .frame { font-size: 11px; }
+  .meta { gap: 6px; }
+  .bar { display: grid; grid-template-columns: 1fr auto auto; gap: 7px; padding-block: 10px; }
+  .tools { display: contents; }
+  .find { grid-row: 2; grid-column: 1/-1; width: 100%; max-width: none; }
+  .mode { justify-self: start; }
+  .frame span { padding-inline: 3px; }
+  .shortcuts { padding-block: 10px; }
+  .bottom { padding-block: 9px; }
+  .inside { padding-top: 10px; }
+}
+@media (max-width: 480px) {
+  .stats { gap: 12px; }
+  .stats strong { font-size: 17px; }
+  .bar button { padding: 6px 9px; }
+  h1 { font-size: 20px; }
+  .sub { font-size: 11px; }
+  .shortcuts button { font-size: 11px; }
+}
+@media (max-width: 375px) {
+  .bar button { padding: 6px 5px; font-size: 12px; }
+  .nav { flex-basis: 100%; }
+  .stats { gap: 9px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="label"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>EventPipe</div>
+      <h1>PowerToys Settings <span>startup flame graph</span></h1>
+      <div class="sub"><code>App.OnLaunched</code> subtree · <span id="threads"></span></div>
+    </div>
+    <div class="stats">
+      <div><strong id="n"></strong><span>Launch samples</span></div>
+      <div><strong id="paths"></strong><span>Distinct paths</span></div>
+      <div><strong id="lost"></strong><span>Trace events lost</span></div>
+    </div>
+  </header>
+  <section aria-label="Interactive managed call stacks">
+    <div class="bar">
+      <div class="mode" role="group" aria-label="Frames">
+        <button id="app" aria-pressed="true">App only</button>
+        <button id="full" aria-pressed="false">Include framework</button>
+      </div>
+      <div class="tools">
+        <label class="find">
+          <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+            <circle cx="7.4" cy="7.4" r="5.5"/><path d="M11.5 11.5 16.5 16.5"/>
+          </svg>
+          <input id="query" aria-label="Find a method" type="search" placeholder="Find a method" autocomplete="off">
+        </label>
+        <button id="back" disabled>Back</button>
+        <button id="reset" disabled>Reset</button>
+      </div>
+    </div>
+    <div class="inside">
+      <div class="meta"><div id="legend" class="legend"></div><span id="help" class="info"></span></div>
+      <div id="scroller"><div id="graph" role="group" aria-label="Read bottom up. Click a method to zoom in."></div></div>
+      <div class="bottom">
+        <div class="nav"><span>Zoomed to</span><code id="current"></code></div>
+        <span id="count" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="shortcuts" id="shortcuts"><span>Quick search</span></div>
+  </section>
+  <p class="foot">
+    <strong>Read from the bottom up.</strong> A method sits above its caller. Width counts samples that passed through that path, including those in its children.
+    Do not add parent and child counts. The horizontal axis is not a timeline.<br>
+    <span id="note"></span> Samples can include waits. They do not measure CPU usage or time per call.
+  </p>
+</main>
+<div id="tip" role="tooltip" hidden><code id="method"></code><small id="assembly"></small><div id="weight"></div></div>
+<script>
+const data = /*__DATA__*/;
+const byId = id => document.getElementById(id);
+const text = (id, value) => byId(id).textContent = value;
+const graph = byId('graph'), scroller = byId('scroller'), query = byId('query'), tip = byId('tip');
+const total = data.rows.reduce((sum, [n]) => sum + n, 0);
+const pct = (n, d) => (100 * n / d).toFixed(1) + '%';
+text('n', total);
+text('paths', data.rows.length);
+text('lost', data.lost);
+text('threads', `${data.threads} matching thread${data.threads === 1 ? '' : 's'}`);
+
+const colors = [
+  ['App', '#ff906b', ['#fa936f', '#ffae87', '#ffa079', '#ffba94', '#fe9573']],
+  ['Controls', '#ffb43f', ['#fbb34d', '#ffc564', '#ffd08a', '#ffbc55']],
+  ['Settings library', '#ffda63', ['#ffe397', '#ffda73', '#ffe695', '#ffcf5d']],
+  ['Framework and other', '#9acbef', ['#abd5f9', '#badefb', '#99c8f4', '#b6d2f0']],
+  ['Unresolved', '#ccced4', ['#d3d7df']]
+];
+const meta = data.names.map(([mod, fn]) => {
+  const app = /^powertoys\./i.test(mod) && fn !== '[unresolved]';
+  const category = fn === '[unresolved]' ? 4 : !app ? 3 : /\.controls$/i.test(mod) ? 1 : /\.lib$/i.test(mod) ? 2 : 0;
+  const name = fn.split('(')[0];
+  const short = name.replace(/^Microsoft\.PowerToys\.Settings\.UI\./, '')
+    .replace(/^(Views|ViewModels|Controls|Library|Helpers|Services|PowerToys_Settings_XamlTypeInfo)\./, '')
+    .replace(/`\d+\[System\.__Canon\]/g, '').replace(/\.\.(c?ctor)$/, '.$1');
+  return { mod, name, short, category, app, search: (name + ' ' + short).toLowerCase() };
+});
+
+function make(tag, cls = '', label = '') {
+  const el = document.createElement(tag);
+  el.className = cls;
+  el.textContent = label;
+  return el;
+}
+
+let full = false, root, zoom, tiles, historyStack;
+function build() {
+  const head = { children: new Map() };
+  for (const [n, ids] of data.rows) {
+    let parent = head;
+    for (const id of ids) {
+      if (!full && !meta[id].app) continue;
+      if (!parent.children.has(id)) {
+        parent.children.set(id, { id, n: 0, parent, children: new Map() });
+      }
+      parent = parent.children.get(id);
+      parent.n += n;
+    }
+  }
+
+  function order(node) {
+    node.kids = [...node.children.values()].sort((a, b) => b.n - a.n || a.id - b.id);
+    node.kids.forEach(order);
+    node.height = 1 + Math.max(0, ...node.kids.map(child => child.height));
+    if (node.kids.reduce((sum, child) => sum + child.n, 0) > node.n) throw Error('Invalid child count');
+  }
+  root = head.children.values().next().value;
+  order(root);
+  if (root.n !== total) throw Error('Missing samples');
+  zoom = root;
+  historyStack = [];
+  byId('app').setAttribute('aria-pressed', String(!full));
+  byId('full').setAttribute('aria-pressed', String(full));
+  const legend = byId('legend');
+  legend.replaceChildren();
+  for (const [label, color] of colors.slice(0, full ? 5 : 3)) {
+    const item = make('span'), dot = make('i');
+    dot.style.setProperty('--c', color);
+    item.append(dot, label);
+    legend.append(item);
+  }
+  text('note', full ? 'Gray frames have no resolved method name.' :
+    'App only hides framework and unresolved frames, so adjacent methods may have calls between them.');
+  draw();
+}
+
+function describe(node, event, el) {
+  const m = meta[node.id];
+  text('method', m.name);
+  text('assembly', m.mod || 'Unknown module');
+  byId('weight').replaceChildren(make('b', '', `${node.n} samples`),
+    ` · ${pct(node.n, zoom.n)} of view · ${pct(node.n, total)} of launch samples`);
+  tip.hidden = false;
+  const rect = el.getBoundingClientRect(), x = event.clientX ?? rect.left, y = event.clientY ?? rect.top;
+  tip.style.left = Math.max(8, Math.min(x + 12, innerWidth - tip.offsetWidth - 10)) + 'px';
+  tip.style.top = Math.max(8, y > tip.offsetHeight + 18 ? y - tip.offsetHeight - 12 :
+    Math.min(innerHeight - tip.offsetHeight - 8, y + 20)) + 'px';
+}
+
+function draw() {
+  tip.hidden = true;
+  tiles = [];
+  graph.replaceChildren();
+  const height = innerHeight * (innerWidth < 791 ? 0.46 : 0.54);
+  const step = full ? 20 : Math.min(27, Math.max(17, Math.floor(height / root.height)));
+  scroller.style.setProperty('--step', step + 'px');
+  graph.style.height = Math.max(step * zoom.height, Math.min(280, step * root.height)) + 'px';
+  const width = graph.clientWidth;
+
+  function add(node, start, depth) {
+    const m = meta[node.id], el = make('button', depth ? 'frame' : 'frame active');
+    const shades = colors[m.category][2], w = width * node.n / zoom.n;
+    const color = shades[(node.id * 3 + depth) % shades.length];
+    el.style.cssText = `left:${100 * start / zoom.n}%;width:${100 * node.n / zoom.n}%;bottom:${step * depth}px;--tile:${color}`;
+    el.setAttribute('aria-label', `${m.name}, ${node.n} samples, ${pct(node.n, zoom.n)}`);
+    if (w > 34) {
+      const last = m.short.split('.').pop();
+      const label = w > m.short.length * 7 + 12 || last === 'ctor' || last === 'cctor' ? m.short : last;
+      el.append(make('span', '', label + (w > label.length * 7 + 64 ? `  ·  ${node.n}` : '')));
+    }
+    el.onpointermove = el.onfocus = event => describe(node, event, el);
+    el.onpointerleave = el.onblur = () => tip.hidden = true;
+    el.onclick = () => {
+      if (node === zoom) return;
+      historyStack.push(zoom);
+      zoom = node;
+      draw();
+    };
+    graph.append(el);
+    tiles.push({ node, el });
+    for (const child of node.kids) {
+      add(child, start, depth + 1);
+      start += child.n;
+    }
+  }
+  add(zoom, 0, 0);
+  text('current', meta[zoom.id].short);
+  byId('back').disabled = historyStack.length === 0;
+  text('help', (scroller.scrollHeight > scroller.clientHeight + 1 ? 'Scroll up for deeper calls · ' : '') +
+    'Hover for details · Click to zoom');
+  highlight();
+  scroller.scrollTop = scroller.scrollHeight;
+}
+
+function highlight() {
+  const q = query.value.trim().toLowerCase();
+  let count = 0;
+  const matches = new Set();
+  for (const { node, el } of tiles) {
+    const hit = q !== '' && meta[node.id].search.includes(q);
+    el.classList.toggle('dim', !!q && !hit);
+    el.classList.toggle('hit', hit);
+    if (hit) {
+      // Parents are drawn first. Count each matching sample only once.
+      let p = node.parent;
+      while (p !== zoom.parent && !matches.has(p)) p = p.parent;
+      if (p === zoom.parent) count += node.n;
+      matches.add(node);
+    }
+  }
+  byId('count').classList.toggle('match', !!q);
+  text('count', q ? `Matched ${count} / ${zoom.n} samples · ${pct(count, zoom.n)}` :
+    `${zoom.n} / ${total} samples · ${pct(zoom.n, total)}`);
+  byId('reset').disabled = zoom === root && !q && !full;
+  for (const button of shortcuts.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.q.toLowerCase() === q));
+  }
+}
+
+const shortcuts = byId('shortcuts');
+for (const q of ['MainWindow.ctor', 'MainWindow.NavigateToSection', 'DashboardViewModel.ctor', 'SettingsUtils.GetFile']) {
+  if (!meta.some(m => m.app && m.search.includes(q.toLowerCase()))) continue;
+  const button = make('button', '', q);
+  button.dataset.q = q;
+  button.onclick = () => {
+    query.value = query.value === q ? '' : q;
+    zoom = root;
+    historyStack = [];
+    draw();
+    graph.querySelector('.hit')?.scrollIntoView({ block: 'nearest' });
+  };
+  shortcuts.append(button);
+}
+if (!shortcuts.querySelector('button')) shortcuts.remove();
+byId('app').onclick = () => { if (full) { full = false; build(); } };
+byId('full').onclick = () => { if (!full) { full = true; build(); } };
+byId('back').onclick = () => { if (historyStack.length) { zoom = historyStack.pop(); draw(); } };
+byId('reset').onclick = () => { full = false; query.value = ''; build(); };
+query.oninput = highlight;
+query.onkeydown = event => { if (event.key === 'Enter') graph.querySelector('.hit')?.focus(); };
+window.onkeydown = event => {
+  if (event.key !== 'Escape') return;
+  if (query.value) {
+    query.value = '';
+    highlight();
+  } else {
+    byId('back').click();
+  }
+};
+scroller.onscroll = () => tip.hidden = true;
+window.onresize = draw;
+build();
+</script>
+</body>
+</html>
