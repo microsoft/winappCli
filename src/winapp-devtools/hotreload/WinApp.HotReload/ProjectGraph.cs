@@ -30,6 +30,8 @@ internal sealed class ProjectGraph
             ? [.. Directory.EnumerateDirectories(projects).Where(d => File.Exists(Path.Combine(d, "project.txt")) && File.Exists(Path.Combine(d, "csc.rsp")))
                 .Select(d => new LibraryBuild(File.ReadAllText(Path.Combine(d, "project.txt")).Trim(), d))]
             : [];
+        Generators = [.. LibraryBuilds.Select(b => Path.Combine(b.Capture, "generators.txt")).Prepend(Path.Combine(_capture, "generators.txt"))
+            .Where(File.Exists).SelectMany(File.ReadAllLines).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>A referenced project as one build of it compiled it (a multi-targeted project has one per target framework).</summary>
@@ -67,7 +69,15 @@ internal sealed class ProjectGraph
     public IReadOnlyList<string> Libraries { get; }
 
     /// <summary>The folders to watch: the app's and each library's.</summary>
-    public IEnumerable<string> Roots => Libraries.Select(Path.GetDirectoryName).OfType<string>().Prepend(ProjectDirectory).Distinct(StringComparer.OrdinalIgnoreCase);
+    public IEnumerable<string> Roots => Libraries.Concat(Generators).Select(Path.GetDirectoryName).OfType<string>().Prepend(ProjectDirectory).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Projects that build a source generator or analyzer the app or a library compiles with.</summary>
+    public IReadOnlyList<string> Generators { get; }
+
+    /// <summary>The generator project a file belongs to (its folder is the deepest project folder holding the file), or null.</summary>
+    public string? GeneratorOf(string path) => Generators.Where(g => IsUnder(path, Path.GetDirectoryName(g)!)).MaxBy(g => g.Length) is { } generator &&
+        Path.GetDirectoryName(generator)!.Length > (LibraryOf(path) is { } library ? Path.GetDirectoryName(library)!.Length : IsUnder(path, ProjectDirectory) ? ProjectDirectory.Length : 0)
+        ? generator : null;
 
     /// <summary>The library project a file belongs to (the deepest project folder holding it), or null for the app's own files.</summary>
     public string? LibraryOf(string path) => Libraries

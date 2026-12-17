@@ -32,6 +32,8 @@ internal sealed class HotReloadCapture : IDisposable
           <Target Name="WinAppHotReloadCapture" AfterTargets="CoreCompile" DependsOnTargets="WinAppHotReloadSettings" Condition="'$(WinAppHotReloadProject)' == '$(MSBuildProjectFullPath)'">
             <WriteLinesToFile File="$(WinAppHotReloadOut)\csc.rsp" Lines="@(CscCommandLineArgs)" Overwrite="true" />
             <WriteLinesToFile File="$(WinAppHotReloadOut)\projects.txt" Lines="@(ReferencePath->WithMetadataValue('ReferenceSourceTarget','ProjectReference')->'%(MSBuildSourceProjectFile)')" Overwrite="true" />
+            <!-- Source generators and analyzers built from a project: their saves restart, since the compile must run them again. -->
+            <WriteLinesToFile File="$(WinAppHotReloadOut)\generators.txt" Lines="@(ProjectReference->WithMetadataValue('OutputItemType','Analyzer')->'%(FullPath)')" Overwrite="true" />
             <!-- The sources as compiled, so a save made while the app starts is compared with what runs. -->
             <ItemGroup>
               <_WinAppHotReloadSource Include="@(Compile)" Condition="!$([System.IO.Path]::IsPathRooted('%(Compile.Identity)')) and !$([System.String]::Copy('%(Compile.Identity)').StartsWith('..'))" />
@@ -42,6 +44,7 @@ internal sealed class HotReloadCapture : IDisposable
           <Target Name="WinAppHotReloadLibrary" AfterTargets="CoreCompile" Condition="'$(WinAppHotReloadLibraryOut)' != '' and '@(CscCommandLineArgs)' != ''">
             <WriteLinesToFile File="$(WinAppHotReloadLibraryOut)\project.txt" Lines="$(MSBuildProjectFullPath)" Overwrite="true" />
             <WriteLinesToFile File="$(WinAppHotReloadLibraryOut)\csc.rsp" Lines="@(CscCommandLineArgs)" Overwrite="true" />
+            <WriteLinesToFile File="$(WinAppHotReloadLibraryOut)\generators.txt" Lines="@(ProjectReference->WithMetadataValue('OutputItemType','Analyzer')->'%(FullPath)')" Overwrite="true" />
             <ItemGroup>
               <_WinAppHotReloadLibrarySource Include="@(Compile)" Condition="!$([System.IO.Path]::IsPathRooted('%(Compile.Identity)')) and !$([System.String]::Copy('%(Compile.Identity)').StartsWith('..'))" />
             </ItemGroup>

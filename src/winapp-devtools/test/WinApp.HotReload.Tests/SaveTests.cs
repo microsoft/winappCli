@@ -167,6 +167,23 @@ public sealed class SaveTests
         Assert.AreEqual(Path.Combine(_root.FullName, "capture", "src", "Page.cs"), graph.AsBuiltCopy(Path.Combine(_root.FullName, "App", "Page.cs")));
     }
     [TestMethod]
+    public async Task ASourceGeneratorSaveRestartsWithAReasonInsteadOfSayingUnchanged()
+    {
+        // A sibling project the app compiles with (OutputItemType="Analyzer"): its build is recorded too, but the app
+        // doesn't reference its assembly.
+        var generator = Path.Combine(_root.FullName, "Gen", "Gen.csproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(generator)!);
+        File.WriteAllLines(Path.Combine(_root.FullName, "capture", "generators.txt"), [generator]);
+        var save = new Save(_engine, new ProjectGraph(_app, Path.Combine(_root.FullName, "capture")));
+        var source = Write(@"Gen\ControlInfo.cs", "class ControlInfo {}");
+
+        var result = await save.RunAsync([source], CancellationToken.None);
+
+        Assert.AreEqual(new SaveResult(Outcome.Restart, @"..\Gen\ControlInfo.cs: Gen is a source generator or analyzer the app uses; the change takes effect when the app is rebuilt"), result);
+        Assert.AreEqual(0, _engine.Files.Count);
+    }
+
+    [TestMethod]
     public async Task LibraryProjectFileRestartsAndNamesTheLibrary()
     {
         var project = Write(@"Core\Core.csproj", "<Project />");

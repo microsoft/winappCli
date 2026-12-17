@@ -100,8 +100,8 @@
         { "file": "WinUIGallery.SourceGenerator/ControlInfoData.cs", "op": "insert-before", "find": "namespace WinUIGallery.SourceGenerator;", "text": "// generator touched by the journey" },
         { "file": "WinUIGallery/WinUIGallery.csproj", "op": "insert-before", "find": "</Project>", "text": "  <!-- project touched by the journey -->" }
       ],
-      "expect": { "v1": "restart", "reason": "WinUIGallery\\.csproj: the change rebuilds a source generator or analyzer that hot reload has loaded", "today": "restart", "stock": "restart" },
-      "note": "T2-003: the helper has the generator DLL loaded, so re-reading the project failed with MSB3027 naming winapp's own .NET Host, and every later save repeated it until a restart. Last on purpose: it restarts the app"
+      "expect": { "v1": "restart", "reason": "ControlInfoData\\.cs: WinUIGallery\\.SourceGenerator is a source generator or analyzer the app uses; the change takes effect when the app is rebuilt", "today": "restart", "stock": "restart" },
+      "note": "A save to the generator project restarts and names it: the app's code changes only when its compile runs the new generator. Before, the watch did not see the generator's folder (only projects the app compiles against), so this save said \"unchanged WinUIGallery.csproj\". T2-003: the restart also releases the generator DLL that the helper has loaded. Last on purpose: it restarts the app"
     }
   ]
 }

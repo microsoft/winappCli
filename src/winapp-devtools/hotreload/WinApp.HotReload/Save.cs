@@ -242,6 +242,11 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         foreach (var file in files)
         {
             var name = Relative(file);
+            if (graph.GeneratorOf(file) is { } generator)
+            {
+                // The app's code changes only when its compile runs the new generator: a rebuild.
+                return $"{name}: {Path.GetFileNameWithoutExtension(generator)} is a source generator or analyzer the app uses; the change takes effect when the app is rebuilt";
+            }
             // A library's C# goes to the engine like the app's, and its XAML to its own compiler; other files restart.
             if (graph.LibraryOf(file) is { } library && LibraryRestart(file, library) is { } libraryReason)
             {
