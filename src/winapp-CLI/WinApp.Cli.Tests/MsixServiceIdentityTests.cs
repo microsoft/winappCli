@@ -2085,7 +2085,8 @@ public class MsixServiceIdentityTests : BaseCommandTests
             proxies.Clear();
             proxies.Add(result.InspectorAlias.AliasName!, result.InspectorAlias.Target!);
             _fakeRegistration.FakeDevPackages =
-                [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0", output.FullName, IsDevelopmentMode: true)];
+                [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0", output.FullName,
+                    IsDevelopmentMode: true, Publisher: "CN=TestPublisher")];
         }
     }
 
@@ -2154,7 +2155,8 @@ public class MsixServiceIdentityTests : BaseCommandTests
         Assert.AreEqual(sourceXml, await File.ReadAllTextAsync(manifest.FullName, TestContext.CancellationToken));
 
         _fakeRegistration.FakeDevPackages =
-            [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0", output.FullName, IsDevelopmentMode: true)];
+            [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0", output.FullName,
+                IsDevelopmentMode: true, Publisher: "CN=TestPublisher")];
         _msixService.AliasProxyExists = _ => true;
         _msixService.ReadAliasTarget = _ => first.InspectorAlias.Target;
         var second = await Stage();
@@ -2505,6 +2507,272 @@ public class MsixServiceIdentityTests : BaseCommandTests
         // x-generate should have been resolved during processing.
         var written = await File.ReadAllTextAsync(Path.Combine(output.FullName, "appxmanifest.xml"), TestContext.CancellationToken);
         Assert.DoesNotContain("x-generate", written, "x-generate language token should be resolved");
+    }
+
+    [TestMethod]
+    [DataRow(false, false, true, DisplayName = "raw manifest")]
+    [DataRow(true, false, true, DisplayName = "MSBuild manifest")]
+    [DataRow(true, true, true, DisplayName = "MSBuild manifest with a UTF-8 BOM")]
+    [DataRow(false, false, false, DisplayName = "leftover manifest without a registration")]
+    public async Task AddLooseLayoutIdentityAsync_FailedUpdate_RestoresManifestOnlyForRegisteredLayout(bool msbuild, bool hasBom, bool registered)
+    {
+        var srcDir = _tempDirectory.CreateSubdirectory("update-source");
+        var output = _tempDirectory.CreateSubdirectory("registered-layout");
+        var previousManifest = msbuild ? BuildMSBuildManifest() : BuildRawManifest();
+        var sourceManifest = new FileInfo(Path.Join(srcDir.FullName, msbuild ? "AppxManifest.xml" : "Package.appxmanifest"));
+        var newManifest = previousManifest.Replace("Version=\"1.0.0.0\"", "Version=\"1.0.0.1\"");
+        await File.WriteAllTextAsync(sourceManifest.FullName, newManifest, TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(srcDir.FullName, "TestApp.exe"), "old executable", TestContext.CancellationToken);
+        var layoutManifestPath = Path.Join(output.FullName, "appxmanifest.xml");
+        await File.WriteAllTextAsync(layoutManifestPath, previousManifest, new UTF8Encoding(hasBom), TestContext.CancellationToken);
+        var previousManifestBytes = await File.ReadAllBytesAsync(layoutManifestPath, TestContext.CancellationToken);
+
+        if (registered)
+        {
+            _fakeRegistration.FakeDevPackages =
+                [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0",
+                    output.FullName, IsDevelopmentMode: true, Publisher: "CN=TestPublisher")];
+        }
+        _fakeRegistration.RegisterLooseLayoutThrows = new InvalidOperationException("Missing framework dependency");
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            _msixService.AddLooseLayoutIdentityAsync(sourceManifest, srcDir, output, TestTaskContext,
+                selfContained: true, cancellationToken: TestContext.CancellationToken));
+
+        Assert.Contains("Missing framework dependency", error.InnerException?.Message ?? "");
+        Assert.Contains("Missing framework dependency", error.Message,
+            "The user-facing error should retain the cause and the recovery information.");
+        Assert.IsEmpty(_fakeRegistration.UnregisterCalls);
+        Assert.IsEmpty(_fakeRegistration.UnregisterByFullNameCalls);
+        Assert.AreEqual(registered, error.Message.Contains("did not unregister", StringComparison.Ordinal));
+        var actualManifestBytes = await File.ReadAllBytesAsync(layoutManifestPath, TestContext.CancellationToken);
+        Assert.AreEqual(registered, previousManifestBytes.SequenceEqual(actualManifestBytes));
+    }
+
+    [TestMethod]
+    public async Task AddLooseLayoutIdentityAsync_CancelledUpdate_PropagatesCancellationWhenRestoreFails()
+    {
+        var srcDir = _tempDirectory.CreateSubdirectory("cancelled-update-source");
+        var output = _tempDirectory.CreateSubdirectory("registered-layout");
+        var sourceManifest = new FileInfo(Path.Join(srcDir.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(sourceManifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(srcDir.FullName, "TestApp.exe"), "exe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(output.FullName, "appxmanifest.xml"), "<Package", TestContext.CancellationToken);
+        _fakeRegistration.FakeDevPackages =
+            [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0",
+                output.FullName, IsDevelopmentMode: true, Publisher: "CN=TestPublisher")];
+        var cancellation = new OperationCanceledException(new CancellationToken(canceled: true));
+        _fakeRegistration.RegisterLooseLayoutThrows = cancellation;
+
+        var error = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
+            _msixService.AddLooseLayoutIdentityAsync(sourceManifest, srcDir, output, TestTaskContext,
+                selfContained: true, cancellationToken: TestContext.CancellationToken));
+
+        Assert.AreSame(cancellation, error);
+        Assert.IsEmpty(_fakeRegistration.UnregisterByFullNameCalls);
+    }
+
+    [TestMethod]
+    public async Task AddLooseLayoutIdentityAsync_CancelledBeforeRegistration_RestoresManifest()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        var source = _tempDirectory.CreateSubdirectory("cancel-source");
+        var output = _tempDirectory.CreateSubdirectory("cancel-layout");
+        var sourceManifest = new FileInfo(Path.Join(source.FullName, "AppxManifest.xml"));
+        var outputManifest = Path.Join(output.FullName, "appxmanifest.xml");
+        var oldManifest = BuildMSBuildManifest();
+        await File.WriteAllTextAsync(sourceManifest.FullName, oldManifest.Replace("1.0.0.0", "1.0.0.1"), cancellation.Token);
+        await File.WriteAllTextAsync(Path.Join(source.FullName, "TestApp.exe"), "exe", cancellation.Token);
+        await File.WriteAllTextAsync(outputManifest, oldManifest, cancellation.Token);
+        _fakeRegistration.FakeDevPackages = [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0",
+            output.FullName, IsDevelopmentMode: true, Publisher: "CN=TestPublisher")];
+        _msixService.AliasProxyExists = _ =>
+        {
+            cancellation.Cancel();
+            return false;
+        };
+
+        var error = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() =>
+            _msixService.AddLooseLayoutIdentityAsync(sourceManifest, source, output, TestTaskContext,
+                selfContained: true, inspectorAlias: new InspectorAliasRequest(), cancellationToken: cancellation.Token));
+
+        Assert.AreEqual(cancellation.Token, error.CancellationToken);
+        Assert.IsEmpty(_fakeRegistration.RegisterLooseLayoutCalls);
+        Assert.IsEmpty(_fakeRegistration.UnregisterByFullNameCalls);
+        Assert.AreEqual(oldManifest, await File.ReadAllTextAsync(outputManifest, TestContext.CancellationToken));
+    }
+
+    [TestMethod]
+    [DataRow(false, false, DisplayName = "raw manifest")]
+    [DataRow(true, false, DisplayName = "MSBuild manifest")]
+    [DataRow(true, true, DisplayName = "Windows reports a junction pointing to the same layout")]
+    public async Task AddLooseLayoutIdentityAsync_SuccessfulUpdate_RegistersWithoutRemovingExistingPackage(bool msbuild, bool junction)
+    {
+        var srcDir = _tempDirectory.CreateSubdirectory("update-success-source");
+        var output = _tempDirectory.CreateSubdirectory("registered-layout");
+        var previousManifest = msbuild ? BuildMSBuildManifest() : BuildRawManifest();
+        var sourceManifest = new FileInfo(Path.Join(srcDir.FullName, msbuild ? "AppxManifest.xml" : "Package.appxmanifest"));
+        await File.WriteAllTextAsync(sourceManifest.FullName,
+            previousManifest.Replace("Version=\"1.0.0.0\"", "Version=\"1.0.0.1\""), TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(srcDir.FullName, "TestApp.exe"), "exe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(output.FullName, "appxmanifest.xml"), previousManifest, TestContext.CancellationToken);
+        var reportedLocation = junction ? Path.Join(_tempDirectory.FullName, "junction-layout") : output.FullName;
+        if (junction && !TryCreateJunction(reportedLocation, output.FullName))
+        {
+            Assert.Inconclusive("Could not create a directory junction on this machine.");
+        }
+
+        try
+        {
+            _fakeRegistration.FakeDevPackages = [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0",
+                reportedLocation, IsDevelopmentMode: true, Publisher: "CN=TestPublisher")];
+
+            await _msixService.AddLooseLayoutIdentityAsync(sourceManifest, srcDir, output, TestTaskContext,
+                selfContained: true, cancellationToken: TestContext.CancellationToken);
+        }
+        finally
+        {
+            if (junction)
+            {
+                Directory.Delete(reportedLocation, recursive: false);
+            }
+        }
+
+        Assert.HasCount(1, _fakeRegistration.RegisterLooseLayoutCalls);
+        Assert.IsEmpty(_fakeRegistration.UnregisterByFullNameCalls);
+    }
+
+    [TestMethod]
+    [DataRow(false, "success", DisplayName = "move a raw manifest layout")]
+    [DataRow(true, "success", DisplayName = "move an MSBuild layout")]
+    [DataRow(false, "registration failure", DisplayName = "restore the old layout when registration fails")]
+    [DataRow(true, "stale registration", DisplayName = "restore the old layout when Windows reports false success")]
+    [DataRow(false, "cancelled", DisplayName = "restore the old layout when cancellation follows removal")]
+    [DataRow(false, "unrecoverable", DisplayName = "keep the old registration if its manifest cannot restore it")]
+    [DataRow(false, "architecture changed", DisplayName = "keep the old registration if its architecture changed")]
+    [DataRow(false, "resource changed", DisplayName = "keep the old registration if its resource ID changed")]
+    [DataRow(false, "neutral", DisplayName = "accept an omitted architecture for a neutral package")]
+    [DataRow(false, "rollback identity changed", DisplayName = "report failed recovery if a different package was restored")]
+    public async Task AddLooseLayoutIdentityAsync_MovedOutput_PreservesAppDataAndRecoversOnFailure(bool msbuild, string outcome)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        var oldLayout = _tempDirectory.CreateSubdirectory("old-layout");
+        var newLayout = _tempDirectory.CreateSubdirectory("new-layout");
+        var source = _tempDirectory.CreateSubdirectory("move-source");
+        var sourceManifest = new FileInfo(Path.Join(source.FullName, msbuild ? "AppxManifest.xml" : "Package.appxmanifest"));
+        var manifest = msbuild ? BuildMSBuildManifest() : BuildRawManifest();
+        var oldManifest = Path.Join(oldLayout.FullName, "AppxManifest.xml");
+        var newManifest = Path.Join(newLayout.FullName, "appxmanifest.xml");
+        var previousLayout = AppxManifestDocument.Parse(manifest);
+        switch (outcome)
+        {
+            case "unrecoverable":
+                previousLayout.IdentityName = "AnotherApp";
+                break;
+            case "architecture changed":
+                previousLayout.IdentityProcessorArchitecture = "arm64";
+                break;
+            case "resource changed":
+                previousLayout.IdentityResourceId = "otherResource";
+                break;
+            case "neutral":
+                previousLayout.IdentityProcessorArchitecture = null;
+                break;
+        }
+        previousLayout.Save(oldManifest);
+        await File.WriteAllTextAsync(sourceManifest.FullName, manifest, cancellation.Token);
+        await File.WriteAllTextAsync(Path.Join(source.FullName, "TestApp.exe"), "new binary", cancellation.Token);
+
+        var oldArchitecture = outcome == "neutral" ? "neutral" : "x64";
+        var oldPackage = new DevPackageInfo($"TestApp_1.0.0.0_{oldArchitecture}__test", "TestApp", "1.0.0.0",
+            oldLayout.FullName, IsDevelopmentMode: true, Publisher: "CN=TestPublisher");
+        var otherPublisher = oldPackage with { FullName = "TestApp_1.0.0.0_x64__other", Publisher = "CN=testpublisher" };
+        var moveSucceeds = outcome is "success" or "neutral";
+        var registrationThrows = outcome is "registration failure" or "rollback identity changed";
+        _fakeRegistration.FakeDevPackages = [oldPackage, otherPublisher];
+        _fakeRegistration.OnUnregisterByFullName = (fullName, _) =>
+        {
+            Assert.AreEqual(oldPackage.FullName, fullName);
+            _fakeRegistration.FakeDevPackages.Remove(oldPackage);
+            if (outcome == "cancelled")
+            {
+                cancellation.Cancel();
+            }
+        };
+        _fakeRegistration.OnRegisterLooseLayout = (path, token) =>
+        {
+            Assert.IsFalse(token.IsCancellationRequested);
+            Assert.IsFalse(_fakeRegistration.FakeDevPackages.Contains(oldPackage), "Registration must follow removal of the old layout.");
+            if (path == newManifest && registrationThrows)
+            {
+                throw new InvalidOperationException("Missing framework dependency");
+            }
+            if (path == oldManifest || moveSucceeds)
+            {
+                var architecture = outcome == "rollback identity changed" ? "arm64" : "x64";
+                _fakeRegistration.FakeDevPackages.Add(oldPackage with
+                {
+                    FullName = $"TestApp_1.0.0.0_{architecture}__test",
+                    InstallLocation = Path.GetDirectoryName(path),
+                });
+            }
+        };
+
+        Task<MsixIdentityResult> Move() => _msixService.AddLooseLayoutIdentityAsync(sourceManifest, source, newLayout,
+            TestTaskContext, selfContained: true, cancellationToken: cancellation.Token);
+
+        if (outcome is "unrecoverable" or "architecture changed" or "resource changed")
+        {
+            var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(Move);
+            Assert.Contains("previous loose-layout manifest is unavailable", error.Message);
+            Assert.IsEmpty(_fakeRegistration.UnregisterByFullNameCalls);
+            Assert.IsEmpty(_fakeRegistration.RegisterLooseLayoutCalls);
+            return;
+        }
+
+        if (moveSucceeds)
+        {
+            Assert.AreEqual("TestApp", (await Move()).PackageName);
+        }
+        else if (outcome == "cancelled")
+        {
+            await Assert.ThrowsExactlyAsync<OperationCanceledException>(Move);
+        }
+        else
+        {
+            var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(Move);
+            Assert.Contains(registrationThrows ? "Missing framework dependency" : "Windows did not register", error.Message);
+            Assert.Contains(outcome == "rollback identity changed"
+                ? $"Windows did not restore '{oldPackage.FullName}'"
+                : "The previous registration was restored", error.Message);
+        }
+
+        Assert.AreEqual((oldPackage.FullName, true), _fakeRegistration.UnregisterByFullNameCalls.Single());
+        Assert.AreEqual(moveSucceeds ? newManifest : oldManifest, _fakeRegistration.RegisterLooseLayoutCalls.Last());
+        Assert.AreEqual(moveSucceeds ? newLayout.FullName : oldLayout.FullName,
+            _fakeRegistration.FakeDevPackages.Single(package => package.Publisher == oldPackage.Publisher).InstallLocation);
+        Assert.Contains(otherPublisher, _fakeRegistration.FakeDevPackages);
+    }
+
+    [TestMethod]
+    public async Task AddLooseLayoutIdentityAsync_CleanUpdate_RemovesExistingPackageBeforeRegistration()
+    {
+        var srcDir = _tempDirectory.CreateSubdirectory("clean-update-source");
+        var output = _tempDirectory.CreateSubdirectory("registered-layout");
+        var sourceManifest = new FileInfo(Path.Join(srcDir.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(sourceManifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(srcDir.FullName, "TestApp.exe"), "exe", TestContext.CancellationToken);
+        _fakeRegistration.FakeDevPackages =
+            [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0",
+                output.FullName, IsDevelopmentMode: true, Publisher: "CN=TestPublisher")];
+
+        await _msixService.AddLooseLayoutIdentityAsync(sourceManifest, srcDir, output, TestTaskContext,
+            clean: true, selfContained: true, cancellationToken: TestContext.CancellationToken);
+
+        Assert.HasCount(1, _fakeRegistration.UnregisterByFullNameCalls);
+        Assert.IsFalse(_fakeRegistration.UnregisterByFullNameCalls[0].PreserveAppData,
+            "An explicit --clean request must still clear the existing application's data.");
+        Assert.HasCount(1, _fakeRegistration.RegisterLooseLayoutCalls);
     }
 
     [TestMethod]
