@@ -60,7 +60,8 @@
     {
       "id": "r24-generic-xaml", "row": 24, "title": "Themes/Generic.xaml: a templated control's default style",
       "file": "App/Themes/Generic.xaml", "op": "replace", "find": "Text=\"badge-v1\"", "text": "Text=\"badge-v2\"",
-      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "expect": { "v1": "live", "today": "restart", "stock": "not-applied" },
+      "note": "WinUI reads default styles once, from a URI the generated code does not choose, so the new-URI design restarts for Generic.xaml until WinUI can load them again",
       "checks": [ { "assert": "exists", "target": "badge-v2" } ]
     },
     {

@@ -25,6 +25,7 @@ internal static class Program
         }
         using var stop = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
+        string? baseDirectory = null;
         try
         {
             var clock = Stopwatch.StartNew();
@@ -40,6 +41,7 @@ internal static class Program
                 Console.WriteLine($"[watch] error the app refused hot reload: {hello.Error}");
                 return 1;
             }
+            baseDirectory = hello.BaseDirectory;
             using var app = Process.GetProcessById(hello.ProcessId);
             _ = app.WaitForExitAsync(stop.Token).ContinueWith(_ => stop.Cancel(), TaskScheduler.Default);
 
@@ -82,6 +84,10 @@ internal static class Program
             Console.WriteLine($"[watch] error hot reload stopped: {ex.Message}");
             Console.Error.WriteLine(ex);
             return 1;
+        }
+        finally
+        {
+            UpdateFiles.Remove(baseDirectory);
         }
     }
 

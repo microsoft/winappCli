@@ -103,10 +103,26 @@ bool DevToolsSourcePath_IsWithinRoot(const std::wstring& canonicalRoot,
         && IsSlash(canonicalCandidate[root.size()]);
 }
 
+// A hot reload save loads a component from a new URI next to the original (Page.u7.xaml for Page.xaml).
+static std::wstring WithoutUpdateSuffix(std::wstring uri)
+{
+    constexpr wchar_t extension[] = L".xaml";
+    constexpr size_t length = _countof(extension) - 1;
+    if (uri.size() <= length ||
+        CompareStringOrdinal(uri.c_str() + uri.size() - length, (int)length, extension, (int)length, TRUE) != CSTR_EQUAL) {
+        return uri;
+    }
+    const size_t end = uri.size() - length;
+    size_t digits = end;
+    while (digits > 0 && iswdigit(uri[digits - 1])) --digits;
+    if (digits == end || digits < 2 || (uri[digits - 1] != L'u' && uri[digits - 1] != L'U') || uri[digits - 2] != L'.') return uri;
+    return uri.erase(digits - 2, end - (digits - 2));
+}
+
 std::wstring DevToolsSourcePath_AppUri(const wchar_t* runtimeUri)
 {
     if (!runtimeUri) return {};
-    std::wstring uri = runtimeUri;
+    std::wstring uri = WithoutUpdateSuffix(runtimeUri);
     constexpr wchar_t prefix[] = L"ms-resource:///Files/";
     constexpr size_t length = _countof(prefix) - 1;
     if (uri.size() <= length || CompareStringOrdinal(uri.c_str(), (int)length, prefix, (int)length, TRUE) != CSTR_EQUAL ||

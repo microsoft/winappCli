@@ -23,7 +23,7 @@ internal sealed record XamlResult(string? Error, IReadOnlyDictionary<string, str
 /// app's build gave it (input.json, next to XamlTypeInfo.g.cs) and what that build recorded so each save's code fits
 /// the running app (stable connection IDs, kept members), and returns its output without writing the build's folders.
 /// Its errors point at the XAML line, and C# errors in its generated code are mapped back to the XAML line that caused
-/// them. The app's build turns this code on with EnableXamlHotReloadCodegen=true.
+/// them. The app's build turns this code on with EnableXamlUpdatableCodegen=true.
 /// </summary>
 internal sealed class XamlCompiler : IDisposable
 {
@@ -67,19 +67,8 @@ internal sealed class XamlCompiler : IDisposable
     /// <summary>The app's XAML files, by full path, with the path the app loads them by (relative, '/').</summary>
     public IReadOnlyDictionary<string, string> Files => _files;
 
-    /// <summary>The .xbf the app runs for each URI it was given since its build (by default, the build's in obj).</summary>
-    private readonly Dictionary<string, byte[]> _applied = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>The latest generated C# per path, which errors in generated code refer to.</summary>
     private readonly Dictionary<string, string> _generated = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>Records markup the app took, to go back to if a later save's doesn't load.</summary>
-    public void Applied(IEnumerable<MarkupPayload> markup)
-    {
-        foreach (var payload in markup)
-        {
-            _applied[payload.Uri] = payload.Xbf;
-        }
-    }
 
     /// <summary>A XAML file the build didn't compile (new since): the service compiles it like the others.</summary>
     public void Add(string file) => _files.TryAdd(file, Path.GetRelativePath(_projectDirectory, file).Replace('\\', '/'));
@@ -163,8 +152,8 @@ internal sealed class XamlCompiler : IDisposable
 
     /// <summary>
     /// The compiler of the app's WinUI package, started and warming up, when the app's build made code for it to
-    /// update (EnableXamlHotReloadCodegen, which only a WinUI with hot reload support honors: it leaves its state in
-    /// obj\...\XamlHotReload); null otherwise, with the reason when it should have worked.
+    /// update (EnableXamlUpdatableCodegen, which only a WinUI with hot reload support honors: it leaves its state in
+    /// obj\...\XamlCompileHistory); null otherwise, with the reason when it should have worked.
     /// </summary>
     public static XamlCompiler? Start(string[] compilerArguments, string projectDirectory, string inputsAsBuilt, string buildAsBuilt, out string? unavailable)
     {
@@ -173,7 +162,7 @@ internal sealed class XamlCompiler : IDisposable
         var typeInfo = compilerArguments.Select(a => a.Trim('"')).FirstOrDefault(a => !a.StartsWith('/') && !a.StartsWith('-') &&
             a.EndsWith("XamlTypeInfo.g.cs", StringComparison.OrdinalIgnoreCase));
         var intermediate = typeInfo is null ? null : Path.GetDirectoryName(Path.GetFullPath(Path.Combine(projectDirectory, typeInfo)))!;
-        if (intermediate is null || !File.Exists(Path.Combine(intermediate, "XamlHotReload", "typeinfo.txt")))
+        if (intermediate is null || !File.Exists(Path.Combine(intermediate, StateFolder, "typeinfo.txt")))
         {
             // The app's build made hot reload state, and another build removed it before this session started.
             unavailable = File.Exists(buildAsBuilt) ? StateRemoved : null;
@@ -206,7 +195,7 @@ internal sealed class XamlCompiler : IDisposable
         var directory = Path.GetDirectoryName(libraryProject)!;
         using var json = JsonDocument.Parse(File.ReadAllText(inputs));
         var intermediate = Path.GetFullPath(Path.Combine(directory, json.RootElement.GetProperty("OutputPath").GetString()!));
-        if (!File.Exists(Path.Combine(intermediate, "XamlHotReload", "typeinfo.txt")))
+        if (!File.Exists(Path.Combine(intermediate, StateFolder, "typeinfo.txt")))
         {
             unavailable = StateRemoved;
             return null;
@@ -246,7 +235,7 @@ internal sealed class XamlCompiler : IDisposable
         var compiler = new XamlCompiler(exe, inputs, intermediate, projectDirectory, files, prefix, appDirectory)
         {
             // The build the running app came from; an older package writes no ID, and its state ties to "".
-            _buildId = ReadBuildId(File.Exists(buildAsBuilt) ? buildAsBuilt : Path.Combine(intermediate, "XamlHotReload", "build.txt")),
+            _buildId = ReadBuildId(File.Exists(buildAsBuilt) ? buildAsBuilt : Path.Combine(intermediate, StateFolder, "build.txt")),
         };
         if (compiler.StateReplaced() is { } replaced)
         {
@@ -256,6 +245,9 @@ internal sealed class XamlCompiler : IDisposable
         compiler._warm = compiler.WarmUpAsync();
         return compiler;
     }
+
+    /// <summary>The compiler's state for a build with EnableXamlUpdatableCodegen, in the obj folder.</summary>
+    private const string StateFolder = "XamlCompileHistory";
 
     private const string StateRemoved =
         "a build without XAML hot reload (dotnet build, for example) removed the hot reload state the running app was built with; press Ctrl+R to rebuild and restart";
@@ -270,7 +262,7 @@ internal sealed class XamlCompiler : IDisposable
     /// </summary>
     public string? StateReplaced()
     {
-        var state = Path.Combine(Intermediate, "XamlHotReload");
+        var state = Path.Combine(Intermediate, StateFolder);
         if (!File.Exists(Path.Combine(state, "typeinfo.txt")))
         {
             return StateRemoved;
@@ -279,7 +271,7 @@ internal sealed class XamlCompiler : IDisposable
     }
 
     public const string StateReplacedByBuild =
-        "another build replaced the XAML hot reload state the running app was built with (a build with EnableXamlHotReloadCodegen, or a second winapp); press Ctrl+R to restart from it";
+        "another build replaced the XAML hot reload state the running app was built with (a build with EnableXamlUpdatableCodegen, or a second winapp); press Ctrl+R to restart from it";
 
     /// <summary>From the app's compiler references: the package with Microsoft.WinUI.dll ships its XAML compiler in tools\net472.</summary>
     private static string? FindCompiler(IEnumerable<string> compilerArguments) =>
@@ -410,7 +402,6 @@ internal sealed class XamlCompiler : IDisposable
                     : "dictionary",
                 ClassName = className,
                 Xbf = Convert.FromBase64String(xbf),
-                Previous = _applied.GetValueOrDefault(uri) ?? (File.Exists(xbfPath) ? await File.ReadAllBytesAsync(xbfPath, cancellationToken).ConfigureAwait(false) : []),
             });
         }
         return new XamlResult(null, generated, markup);

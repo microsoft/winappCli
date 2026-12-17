@@ -50,7 +50,7 @@ internal sealed class ProjectGraph
     /// <summary>The XAML compiler's inputs as the build used them (an editor's design-time build rewrites obj's).</summary>
     public string XamlInputsAsBuilt => Path.Combine(_capture, "xaml-input.json");
 
-    /// <summary>The ID of the build whose XAML hot reload state the running app has (XamlHotReload\build.txt).</summary>
+    /// <summary>The ID of the build whose XAML hot reload state the running app has (XamlCompileHistory\build.txt).</summary>
     public string XamlBuildAsBuilt => Path.Combine(_capture, "xaml-build.txt");
 
     /// <summary>The copy of a source the build compiled (the app's or a library's), or null for other files.</summary>

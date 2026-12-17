@@ -142,9 +142,9 @@ public sealed class XamlServiceHealthTests
     {
         var project = Directory.CreateDirectory(Path.Combine(_root, "App")).FullName;
         var obj = Directory.CreateDirectory(Path.Combine(project, "obj")).FullName;
-        Directory.CreateDirectory(Path.Combine(obj, "XamlHotReload"));
-        File.WriteAllText(Path.Combine(obj, "XamlHotReload", "typeinfo.txt"), "");
-        File.WriteAllText(Path.Combine(obj, "XamlHotReload", "build.txt"), "1");
+        Directory.CreateDirectory(Path.Combine(obj, "XamlCompileHistory"));
+        File.WriteAllText(Path.Combine(obj, "XamlCompileHistory", "typeinfo.txt"), "");
+        File.WriteAllText(Path.Combine(obj, "XamlCompileHistory", "build.txt"), "1");
         var inputs = Path.Combine(obj, "input.json");
         File.WriteAllText(inputs, $$"""
             { "CompileMode": "RealBuildPass2", "XamlPages": [ { "ItemSpec": "MainPage.xaml" } ],

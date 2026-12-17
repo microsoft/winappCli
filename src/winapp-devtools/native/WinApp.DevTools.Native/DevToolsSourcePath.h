@@ -15,7 +15,7 @@ bool DevToolsSourcePath_ResolvePri(const std::wstring& payloadRoot, std::wstring
 
 // The runtime reports a classless ResourceDictionary's elements as ms-resource:///Files/<path>, the app package's
 // file resource map. Returns that as ms-appx:///<path>; any other URI (another package, a framework component) is
-// returned unchanged.
+// returned unchanged. A hot reload save's URI (Page.u7.xaml) is returned as the file's own (Page.xaml).
 std::wstring DevToolsSourcePath_AppUri(const wchar_t* runtimeUri);
 
 // Exposed for focused containment tests. Both inputs must already be canonical.

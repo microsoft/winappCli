@@ -76,7 +76,9 @@ an error must be about the files as saved.
 
 - `row` is the row in the design's journey matrix. `expect.reason`, a regular expression, names the cause an `error` or
   `restart` must give, so the same outcome for another cause doesn't pass. `expect.notReason`, also a regular
-  expression, is text the outcome's reason or notes must not contain (a wrong note); a match is a `fail`.
+  expression, is text the outcome's reason or notes must not contain (a wrong note); a match is a `fail`. An error whose
+  text describes another save (a stale error) is a `fail`, unless `expect.knownStale` says why it is known: then it is
+  a `gap` until the fix lands.
 - Edits: `op` is `replace`, `insert-after`, `insert-before` (each needs exactly one match of `find`), `create-file`,
   `delete-file` or `rename-file` (`to`). Paths are relative to the app folder in `apps\`. Several files in one save go
   in `edits`; `delayMs` spaces them out, the way an agent or a rename writes them. A `waiting` or `error` printed for
@@ -114,7 +116,7 @@ an error must be about the files as saved.
   XAML build orders the app's members differently from a full one; `winui-gallery` uses it, the other journeys start
   from a clean build, and parity always compares with a clean build.
 - `buildBefore: "plain"` runs `dotnet build` by hand before the step; `"hotreload"` adds
-  `-p:EnableXamlHotReloadCodegen=true`, as another session would (`other-builds`).
+  `-p:EnableXamlUpdatableCodegen=true`, as another session would (`other-builds`).
 
 The apps: `apps\winui` is a WinUI app (`App`, with `Core` and `Data` class libraries beside it) and `apps\reactor` is a
 Microsoft.UI.Reactor app. Both use the stock Windows App SDK 2.7.0 through `Microsoft.WindowsAppSDK.WinUI` and

@@ -31,6 +31,8 @@ internal static class Agent
         // list, so .NET wouldn't find it when updated code first uses it.
         AssemblyLoadContext.Default.Resolving += (context, name) =>
             Path.Combine(AppContext.BaseDirectory, name.Name + ".dll") is var path && File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
+        // Before the app's first component loads, so the UI thread is known without calling WinUI from another thread.
+        XamlService.AdviseComponentLoaded(Rebuild.ComponentLoaded);
         _ = Task.Run(() => ServeAsync(pipeName, token));
     }
 
@@ -64,7 +66,7 @@ internal static class Agent
             if (request.Op == "hello")
             {
                 // XAML hot reload starts following the app now, so what the user changes before the first save counts.
-                _ = XamlService.AcquireAsync();
+                _ = XamlService.Acquire();
             }
             return request.Op switch
             {
@@ -111,7 +113,7 @@ internal static class Agent
     /// <summary>Hands WinUI the compiled markup, then rebuilds what the save changed, on the app's UI thread.</summary>
     private static async Task<HotReloadResponse> ReloadAsync(List<MarkupPayload> markup)
     {
-        var service = await XamlService.AcquireAsync().ConfigureAwait(false);
+        var service = XamlService.Acquire();
         if (service is null)
         {
             return new HotReloadResponse { Ok = true, Restart = "this app's WinUI can't load XAML while it runs" };
@@ -156,143 +158,79 @@ internal static class UpdateLanded
 }
 
 /// <summary>
-/// WinUI's hot reload runtime hook (IXamlHotReloadService in xamlom.winui.h), offered only on the XAML diagnostics
-/// site of a WinUI that has it. The DevTools tap receives that site and hands the service out
-/// (DevToolsTap_GetXamlHotReloadService).
+/// WinUI's support for markup that changes while the app runs: a save's .xbf goes next to the original under a new name
+/// (<see cref="UpdateFiles"/>), and the code the XAML compiler generates with EnableXamlUpdatableCodegen loads the
+/// component from that URI. A WinUI without it has no XamlNotifyTypesChanged export.
 /// </summary>
 internal sealed class XamlService
 {
-    /// <summary>E_XAMLHOTRELOAD_NOTENABLED: the app isn't stamped for hot reload (not a Debug build).</summary>
-    private const int NotEnabled = unchecked((int)0x802B0029);
-    private const int NotReady = unchecked((int)0x80070015);
-    private static readonly Guid CallbackIid = new("7AF94B54-7C75-42C3-B717-44F25C491A27");
-    private static Task<XamlService?>? s_acquire;
+    /// <summary>The AppContext key the generated InitializeComponent reads for a component's URI (as the generated code writes it).</summary>
+    private const string UriKey = "Microsoft.UI.Xaml.Markup.ComponentUri:";
+    private static XamlService? s_service;
 
-    private readonly IntPtr _service;
+    /// <summary>WinUI's XamlNotifyTypesChanged: zero while WinUI isn't loaded yet; null on a WinUI without it.</summary>
+    internal static Func<IntPtr?> FindNotifyTypesChanged = () =>
+        GetModuleHandleW("Microsoft.ui.xaml.dll") is var xaml && xaml != IntPtr.Zero
+            ? NativeLibrary.TryGetExport(xaml, "XamlNotifyTypesChanged", out var notify) ? notify : null
+            : IntPtr.Zero;
 
-    private XamlService(IntPtr service) => _service = service;
+    /// <summary>Started once, from the first call after WinUI loaded.</summary>
+    internal static Func<XamlService, Task> Started = Rebuild.StartAsync;
 
-    /// <summary>The service once DevTools has attached (up to 30 s), or null on a WinUI without it or an app not enabled for it.</summary>
-    public static Task<XamlService?> AcquireAsync() => s_acquire ??= Task.Run(async () =>
+    private readonly IntPtr _notifyTypesChanged;
+    private int _save;
+
+    private XamlService(IntPtr notifyTypesChanged) => _notifyTypesChanged = notifyTypesChanged;
+
+    /// <summary>
+    /// The service, or null on a WinUI without it. Also null while WinUI hasn't loaded (a slow start): nothing is kept, so
+    /// the next call (the next save) looks again.
+    /// </summary>
+    public static XamlService? Acquire()
     {
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (true)
+        if (s_service is { } service)
         {
-            var hr = TryCreate(out var service);
-            if (service is not null)
-            {
-                await Rebuild.StartAsync(service).ConfigureAwait(false);
-                return service;
-            }
-            if (hr != NotReady || DateTime.UtcNow > deadline)
-            {
-                return null;
-            }
-            await Task.Delay(100).ConfigureAwait(false);
+            return service;
         }
-    });
-
-    private static int TryCreate(out XamlService? service)
-    {
-        service = null;
-        var hr = TryGet(out var pointer);
-        if (hr < 0)
+        if (FindNotifyTypesChanged() is not { } notify || notify == IntPtr.Zero)
         {
-            return hr;
+            return null;
         }
-        var created = new XamlService(pointer);
-        // Every method refuses an app without the hot reload stamp.
-        hr = created.InvalidateTypeCaches();
-        service = hr == NotEnabled ? null : created;
-        return hr;
+        var created = new XamlService(notify);
+        if (Interlocked.CompareExchange(ref s_service, created, null) is null)
+        {
+            UpdateFiles.Remove(AppContext.BaseDirectory);
+            _ = Started(created);
+        }
+        return s_service;
     }
+    /// <summary>The URI the app loads <paramref name="uri"/>'s markup from now.</summary>
+    public static string Resolve(string uri) => AppContext.GetData(UriKey + uri) as string ?? uri;
 
-    private static unsafe int TryGet(out IntPtr service)
+    /// <summary>
+    /// The app loads <paramref name="payload"/>'s markup for its URI from now on, the next time it creates the component.
+    /// Returns how to go back to the markup it had.
+    /// </summary>
+    public Action Write(MarkupPayload payload)
     {
-        service = IntPtr.Zero;
-        var module = GetModuleHandleW("WinApp.DevTools.Native.dll");
-        if (module == IntPtr.Zero || !NativeLibrary.TryGetExport(module, "DevToolsTap_GetXamlHotReloadService", out var export))
-        {
-            // The tap attaches right after launch.
-            return NotReady;
-        }
-        IntPtr result;
-        var hr = ((delegate* unmanaged[Stdcall]<IntPtr*, int>)export)(&result);
-        service = result;
-        return hr;
-    }
-
-    private unsafe void** Vtbl => *(void***)_service;
-
-    /// <summary>The app loads <paramref name="xbf"/> for <paramref name="uri"/> from now on (the runtime copies it).</summary>
-    public unsafe int SetComponentXbf(string uri, byte[] xbf)
-    {
-        fixed (char* u = uri)
-        fixed (byte* content = xbf)
-        {
-            return ((delegate* unmanaged[Stdcall]<IntPtr, char*, uint, byte*, int>)Vtbl[3])(_service, u, (uint)xbf.Length, content);
-        }
+        var relative = UpdateFiles.Original(new Uri(payload.Uri).AbsolutePath.TrimStart('/'));
+        var name = $"{Path.ChangeExtension(relative, null)}.u{++_save}";
+        var file = Path.Combine(AppContext.BaseDirectory, name + ".xbf");
+        // A packaged layout keeps the built .xbf files in its resources.pri, so the folder may not exist. An app installed
+        // from an .msix has a read-only folder: the write fails and the save restarts the app.
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, payload.Xbf);
+        var key = UriKey + payload.Uri;
+        var previous = AppContext.GetData(key);
+        AppContext.SetData(key, $"ms-appx:///{name.Replace('\\', '/')}.xaml");
+        return () => AppContext.SetData(key, previous);
     }
 
     /// <summary>The app's types changed: the runtime reads them again the next time markup uses them, so new members are found.</summary>
-    public unsafe int InvalidateTypeCaches() => ((delegate* unmanaged[Stdcall]<IntPtr, int>)Vtbl[6])(_service);
+    public unsafe int NotifyTypesChanged() => ((delegate* unmanaged[Stdcall]<int>)_notifyTypesChanged)();
 
-    private static Action<object>? s_loaded;
-
-    /// <summary>Calls <paramref name="loaded"/> with every component (page, UserControl, window) as its markup loads.</summary>
-    public unsafe void AdviseComponentLoaded(Action<object> loaded)
-    {
-        s_loaded = loaded;
-        uint cookie;
-        Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint*, int>)Vtbl[4])(_service, Callback, &cookie));
-    }
-
-    /// <summary>An IXamlComponentLoadedCallback that lives as long as the process (its reference count is ignored).</summary>
-    private static readonly IntPtr Callback = CreateCallback();
-
-    private static unsafe IntPtr CreateCallback()
-    {
-        var vtbl = (IntPtr*)NativeMemory.Alloc((nuint)(4 * sizeof(IntPtr)));
-        vtbl[0] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr*, int>)&QueryInterface;
-        vtbl[1] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint>)&AddRef;
-        vtbl[2] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint>)&AddRef;
-        vtbl[3] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr, char*, int>)&OnComponentLoaded;
-        var instance = (IntPtr*)NativeMemory.Alloc((nuint)sizeof(IntPtr));
-        instance[0] = (IntPtr)vtbl;
-        return (IntPtr)instance;
-    }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static unsafe int QueryInterface(IntPtr self, Guid* iid, IntPtr* result)
-    {
-        if (*iid == CallbackIid || *iid == new Guid("00000000-0000-0000-C000-000000000046"))
-        {
-            *result = self;
-            return 0;
-        }
-        *result = IntPtr.Zero;
-        return unchecked((int)0x80004002);
-    }
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static uint AddRef(IntPtr self) => 1;
-
-    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-    private static unsafe int OnComponentLoaded(IntPtr self, IntPtr component, char* uri)
-    {
-        try
-        {
-            if (s_loaded is { } loaded && WinRT.MarshalInspectable<object>.FromAbi(component) is { } instance)
-            {
-                loaded(instance);
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Trace.TraceWarning("Hot reload component callback failed: {0}", ex.Message);
-        }
-        return 0;
-    }
+    /// <summary>Calls <paramref name="loaded"/> on the UI thread with every component (page, UserControl, window) as its markup loads.</summary>
+    public static void AdviseComponentLoaded(Action<object> loaded) => AppContext.SetData("Microsoft.UI.Xaml.Markup.ComponentLoaded", loaded);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr GetModuleHandleW(string name);

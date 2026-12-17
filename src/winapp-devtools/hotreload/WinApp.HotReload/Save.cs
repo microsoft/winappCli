@@ -211,10 +211,6 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
                 ? " The app now runs the code from this save with its old markup: fix the markup and save again, or press Ctrl+R."
                 : " The app is unchanged."));
         }
-        foreach (var compiler in Compilers)
-        {
-            compiler.Applied(compiled.Markup);
-        }
         foreach (var payload in compiled.Markup)
         {
             if (FileOf(payload.Uri) is { } file && documents.TryGetValue(file, out var document))

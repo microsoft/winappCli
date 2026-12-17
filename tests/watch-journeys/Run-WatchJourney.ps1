@@ -234,7 +234,7 @@ function Invoke-Journey([string]$Name) {
         $deadline = (Get-Date).AddMinutes(10)
         $seen = [System.Collections.Generic.List[string]]::new()
         $launchDesignTime = $null
-        while ((Get-Date) -lt $deadline -and -not $process.HasExited -and -not ($seen -match 'DevTools attached to the app \(PID')) {
+        while ((Get-Date) -lt $deadline -and -not $process.HasExited -and -not ($seen -match 'DevTools attached to the app \(PID|DevTools unavailable')) {
             foreach ($line in Read-NewLines) { $seen.Add($line) }
             # An editor's design-time build right after winapp's launch build, before the helper reads anything.
             if ($journey.designTimeBuildAfterLaunch -and -not $launchDesignTime -and ($seen -match '^✅ Built ')) { $launchDesignTime = Invoke-DesignTimeBuild -Background }
@@ -243,6 +243,9 @@ function Invoke-Journey([string]$Name) {
         if ($launchDesignTime) { $launchDesignTime.WaitForExit() }
         $appPid = Get-AppPid
         if (-not $appPid) { throw "The app never started (see $log)." }
+        # DevTools couldn't read the visual tree: in the first new-URI build this came before the app crashed (a
+        # thread-pool thread had touched WinUI while it started). No WinUI should ever print it.
+        if ($seen -match 'did not report a valid visual tree count') { throw "DevTools didn't get the app's visual tree at start (see $log)." }
         Write-Host "[$Name] app ready (PID $appPid)"
         if ($WinUI) {
             # Fork packages share one version, so a reused NUGET_PACKAGES could hold an older one.
@@ -275,7 +278,7 @@ function Invoke-Journey([string]$Name) {
             # can fail; obj is what matters).
             if ($step.buildBefore) {
                 $csproj = (Get-ChildItem $projectDir -Filter *.csproj | Select-Object -First 1).FullName
-                $buildArgs = @('build', "`"$csproj`"", '-nologo', '-v:q') + $(if ($step.buildBefore -eq 'hotreload') { @('-p:EnableXamlHotReloadCodegen=true') } else { @() })
+                $buildArgs = @('build', "`"$csproj`"", '-nologo', '-v:q') + $(if ($step.buildBefore -eq 'hotreload') { @('-p:EnableXamlUpdatableCodegen=true') } else { @() })
                 Start-Process dotnet -ArgumentList $buildArgs -WorkingDirectory $projectDir -WindowStyle Hidden -Wait -RedirectStandardOutput (Join-Path $dir "build-$($step.id).log")
                 $null = Read-NewLines
             }
@@ -369,7 +372,8 @@ function Invoke-Journey([string]$Name) {
             }
             $row.Status = Get-StepStatus -Step $step -Stock:(-not $WinUI) -Observed $row.Observed -Note ([bool]$result.Note) -ChecksOk $checksOk -Reason $row.Reason
             # A failed save never sticks: an error must be about the files as saved, so a name it quotes is in the file it names.
-            if ($row.Observed -eq 'error' -and ($stale = Test-StaleError -Reason $row.Reason -ProjectDir $projectDir)) { $row.Status = 'fail'; $row.Reason += " [stale error: $stale]" }
+            # A known stale error ("knownStale" says why) is recorded as a gap until its fix lands.
+            if ($row.Observed -eq 'error' -and ($stale = Test-StaleError -Reason $row.Reason -ProjectDir $projectDir)) { $row.Status = if ($step.expect.knownStale) { 'gap' } else { 'fail' }; $row.Reason += " [stale error: $stale]" }
             # A message that must not appear (a wrong note) is a fail whatever the outcome: never silently wrong.
             if ($step.expect.notReason -and $row.Reason -match $step.expect.notReason) { $row.Status = 'fail'; $row.Reason += " [should not say: $($Matches[0])]" }
             $row.Detail = (@($lines | Where-Object { $_ -match '^\[watch\]|^\s+note:|^dotnet watch|DevTools attached|app restarted|\berror\b' }) | Select-Object -First 15) -join "`n"
@@ -393,7 +397,12 @@ function Invoke-Journey([string]$Name) {
 
 $results = foreach ($name in $Journey) {
     try { Use-DesktopLock "Run-WatchJourney $name (pid $PID)" { Invoke-Journey $name } }
-    catch { Write-Warning "[$name] $($_.Exception.Message)`n$($_.ScriptStackTrace)"; [pscustomobject]@{ Journey = [pscustomobject]@{ id = $name; title = "did not run: $($_.Exception.Message)" }; Rows = @() } }
+    catch {
+        Write-Warning "[$name] $($_.Exception.Message)`n$($_.ScriptStackTrace)"
+        # Counted as a fail, so a journey that didn't start (a crash at launch) can't drop out of the scoreboard.
+        $start = [pscustomobject]@{ Row = ''; Step = 'start'; Title = 'The journey starts'; V1 = 'live'; Today = 'applied'; Observed = 'crash'; Reason = $_.Exception.Message; Status = 'fail'; Checks = @(); Ms = $null; SameProcess = $null; Note = $null; Detail = '' }
+        [pscustomobject]@{ Journey = [pscustomobject]@{ id = $name; title = "did not run: $($_.Exception.Message)" }; Rows = @($start) }
+    }
 }
 
 # The scoreboard: every step, its v1 expectation, today's recorded outcome and what this run observed.

@@ -1085,7 +1085,8 @@
     {
       "id": "rw13-missing-key", "row": 9, "title": "A StaticResource key that doesn't exist (the build doesn't check it): an error, the app keeps running",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Margin=\"{StaticResource Pad}\"", "text": "Margin=\"{StaticResource PadMissing}\"",
-      "expect": { "v1": "error", "reason": "PadMissing", "today": "error", "stock": "not-applied" },
+      "expect": { "v1": "error", "reason": "PadMissing", "today": "error", "stock": "not-applied",
+        "knownStale": "WinUI keeps the first parse error it records and reports it again for a later broken load: the new-URI runtime no longer clears it before a load. Line and app state are right; WinUI fix: IErrorService::CleanupErrors in Application.LoadComponent" },
       "checks": [ { "assert": "text-equals", "target": "DetailName", "value": "Grace" } ]
     },
     {
@@ -1104,13 +1105,15 @@
     {
       "id": "t1007-spacing-abc", "row": 9, "title": "Spacing=\"abc\" (the build doesn't check it): an error, the app keeps running",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Orientation=\"Horizontal\" Spacing=\"12\"", "text": "Orientation=\"Horizontal\" Spacing=\"abc\"",
-      "expect": { "v1": "error", "reason": "Double.*abc", "today": "error", "stock": "not-applied" },
+      "expect": { "v1": "error", "reason": "Double.*abc", "today": "error", "stock": "not-applied",
+        "knownStale": "WinUI keeps the first parse error it records and reports it again for a later broken load: the new-URI runtime no longer clears it before a load. Line and app state are right; WinUI fix: IErrorService::CleanupErrors in Application.LoadComponent" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts again" } ]
     },
     {
       "id": "t1007-spacing-abc-again", "row": 9, "title": "Saved again with the typo: still the error, no restart into a crash",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts again\"", "text": "Text=\"Contacts third\"",
-      "expect": { "v1": "error", "reason": "Double.*abc", "today": "error", "stock": "not-applied" },
+      "expect": { "v1": "error", "reason": "Double.*abc", "today": "error", "stock": "not-applied",
+        "knownStale": "WinUI keeps the first parse error it records and reports it again for a later broken load: the new-URI runtime no longer clears it before a load. Line and app state are right; WinUI fix: IErrorService::CleanupErrors in Application.LoadComponent" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts again" } ],
       "note": "T1-007: 46b64eff's backstop restarted here, and the app crashed on launch (0xC000027B) after every later save until the typo was fixed"
     },

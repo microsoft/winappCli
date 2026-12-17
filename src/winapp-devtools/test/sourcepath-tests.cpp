@@ -41,6 +41,11 @@ int RunSourcePathTests()
           "another package's resource is not treated as app source");
     Check(DevToolsSourcePath_AppUri(L"ms-appx:///MainPage.xaml") == L"ms-appx:///MainPage.xaml",
           "an app URI is unchanged");
+    Check(DevToolsSourcePath_AppUri(L"ms-appx:///Views/MainPage.u12.xaml") == L"ms-appx:///Views/MainPage.xaml",
+          "a hot reload save's URI is the file's own");
+    Check(DevToolsSourcePath_AppUri(L"ms-appx:///Menu.xaml") == L"ms-appx:///Menu.xaml" &&
+              DevToolsSourcePath_AppUri(L"ms-appx:///Page.u.xaml") == L"ms-appx:///Page.u.xaml",
+          "a name that only looks like a save's is unchanged");
     wchar_t temp[MAX_PATH];
     DWORD tempLength = GetTempPathW(_countof(temp), temp);
     Check(tempLength > 0 && tempLength < _countof(temp), "temporary directory is available");

@@ -34,8 +34,6 @@ internal sealed class MarkupPayload
     public string Kind { get; set; } = "";
     public string? ClassName { get; set; }
     public byte[] Xbf { get; set; } = [];
-    /// <summary>The .xbf the app had for this URI before the save: it goes back to it when the save's doesn't load.</summary>
-    public byte[] Previous { get; set; } = [];
     /// <summary>application and dictionary: the x:Key values this save removed from the markup.</summary>
     public List<string> DroppedKeys { get; set; } = [];
 }
@@ -118,5 +116,41 @@ internal static class HotReloadFrames
             read += count;
         }
         return true;
+    }
+}
+
+/// <summary>
+/// A save's markup, written next to the original under a name never used before (Views\Page.u7.xbf for Views\Page.xaml):
+/// WinUI keeps parsed markup by URI for the life of the process, and the markup's relative URIs resolve against its own.
+/// </summary>
+internal static class UpdateFiles
+{
+    private static readonly System.Text.RegularExpressions.Regex Suffix = new(@"\.u\d+(?=\.(xaml|xbf)$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>"ms-appx:///Views/Page.u7.xaml" as "ms-appx:///Views/Page.xaml".</summary>
+    public static string Original(string path) => Suffix.Replace(path, "");
+
+    /// <summary>Deletes the update files under <paramref name="directory"/>, and the folders that held only them.</summary>
+    public static void Remove(string? directory)
+    {
+        if (directory is null || !Directory.Exists(directory))
+        {
+            return;
+        }
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, "*.u*.xbf", SearchOption.AllDirectories).Where(f => Suffix.IsMatch(f)))
+            {
+                File.Delete(file);
+                for (var folder = Path.GetDirectoryName(file); folder is not null && folder.Length > directory.TrimEnd('\\').Length && !Directory.EnumerateFileSystemEntries(folder).Any(); folder = Path.GetDirectoryName(folder))
+                {
+                    Directory.Delete(folder);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Left behind (the app holds it, or the folder is read-only): the next session deletes it.
+        }
     }
 }

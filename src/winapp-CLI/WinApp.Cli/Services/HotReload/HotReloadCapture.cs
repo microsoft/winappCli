@@ -59,7 +59,7 @@ internal sealed class HotReloadCapture : IDisposable
             <Copy SourceFiles="$(XamlGeneratedOutputPath)input.json" DestinationFiles="$(_WinAppHotReloadXamlOut)\xaml-input.json" />
             <!-- Which build's hot reload state the app runs with: another build that replaces it starts a new session. -->
             <Delete Files="$(_WinAppHotReloadXamlOut)\xaml-build.txt" />
-            <Copy SourceFiles="$(XamlGeneratedOutputPath)XamlHotReload\build.txt" DestinationFiles="$(_WinAppHotReloadXamlOut)\xaml-build.txt" Condition="Exists('$(XamlGeneratedOutputPath)XamlHotReload\build.txt')" />
+            <Copy SourceFiles="$(XamlGeneratedOutputPath)XamlCompileHistory\build.txt" DestinationFiles="$(_WinAppHotReloadXamlOut)\xaml-build.txt" Condition="Exists('$(XamlGeneratedOutputPath)XamlCompileHistory\build.txt')" />
           </Target>
           <!-- The XAML as compiled, like the sources: a XAML save made after the compiler read it is handled once the app starts. -->
           <Target Name="WinAppHotReloadXamlSources" AfterTargets="MarkupCompilePass2" Condition="'$(_WinAppHotReloadXamlOut)' != ''">
@@ -101,7 +101,7 @@ internal sealed class HotReloadCapture : IDisposable
         $"CustomAfterMicrosoftCommonTargets={Commands.RunCommand.Handler.EscapeMSBuildProperty(TargetsPath)}",
         $"WinAppHotReloadProject={Commands.RunCommand.Handler.EscapeMSBuildProperty(Project.FullName)}",
         $"WinAppHotReloadOut={Commands.RunCommand.Handler.EscapeMSBuildProperty(Directory)}",
-        "EnableXamlHotReloadCodegen=true",
+        "EnableXamlUpdatableCodegen=true",
     ];
 
     public static HotReloadCapture Create(FileInfo project)

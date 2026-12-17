@@ -49,14 +49,14 @@ internal static class Rebuild
     /// <summary>Once the hot reload service is there: what's on screen gives its starting values, and components loading from now on are followed.</summary>
     public static async Task StartAsync(XamlService service)
     {
+        // The UI thread comes from the first component that loads (ComponentLoaded): no WinUI call from this thread.
         var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (Dispatcher is null && DateTime.UtcNow < deadline)
+        while (s_dispatcher is null && DateTime.UtcNow < deadline)
         {
             await Task.Delay(100).ConfigureAwait(false);
         }
-        Dispatcher?.TryEnqueue(() =>
+        s_dispatcher?.TryEnqueue(() =>
         {
-            service.AdviseComponentLoaded(ComponentLoaded);
             foreach (var window in LiveWindows())
             {
                 UiState.CaptureBaseline(window.Content);
@@ -65,8 +65,10 @@ internal static class Rebuild
         });
     }
 
-    private static void ComponentLoaded(object component)
+    /// <summary>The generated InitializeComponent calls this on the UI thread for every component, from the app's start.</summary>
+    public static void ComponentLoaded(object component)
     {
+        s_dispatcher ??= DispatcherQueue.GetForCurrentThread();
         s_builtAt.AddOrUpdate(component, new StrongBox<int>(s_generation));
         if (component is Window window)
         {
@@ -100,7 +102,7 @@ internal static class Rebuild
         if (landed.Count > 0)
         {
             // Markup that uses a member an update just added finds it.
-            _ = service.InvalidateTypeCaches();
+            _ = service.NotifyTypesChanged();
         }
         var changed = landed.Select(Outermost).Where(IsComponent).ToHashSet();
         foreach (var payload in markup.Where(m => m.Kind == "component"))
@@ -122,9 +124,24 @@ internal static class Rebuild
         {
             return new HotReloadResponse { Ok = true, Restart = restart };
         }
-        foreach (var payload in markup)
+        if (markup.FirstOrDefault(m => m.Kind == "generic") is { } generic)
         {
-            Marshal.ThrowExceptionForHR(service.SetComponentXbf(payload.Uri, payload.Xbf));
+            // WinUI reads default styles once, from a URI the generated code doesn't choose.
+            return new HotReloadResponse { Ok = true, Restart = $"{new Uri(generic.Uri).AbsolutePath.TrimStart('/')}: default styles take effect when the app restarts" };
+        }
+        // How to go back to the markup the app had, if a page then fails to load.
+        var back = new List<Action>();
+        try
+        {
+            foreach (var payload in markup)
+            {
+                back.Add(service.Write(payload));
+            }
+        }
+        catch
+        {
+            back.ForEach(action => action());
+            throw;
         }
         var notes = new List<string>();
         MarkupPayload? loading = null;
@@ -153,10 +170,7 @@ internal static class Rebuild
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Back to the markup that loaded: the next time the app loads it (another navigation), it still works.
-            foreach (var payload in markup)
-            {
-                _ = service.SetComponentXbf(payload.Uri, payload.Previous);
-            }
+            back.ForEach(action => action());
             undo.Reverse();
             undo.ForEach(action => action());
             // A page that failed after it replaced the old one (markup that fails as the page lays out, in a template):
@@ -376,19 +390,18 @@ internal static class Rebuild
     private static void LoadResources(MarkupPayload payload, List<Action> undo)
     {
         var app = Application.Current;
-        var uri = new Uri(payload.Uri);
+        var uri = new Uri(XamlService.Resolve(payload.Uri));
         if (payload.Kind == "application")
         {
             var old = app.Resources;
+            // Markup loaded onto the app adds to the dictionary it has: it starts from an empty one.
+            app.Resources = new ResourceDictionary();
+            undo.Add(() => app.Resources = old);
             Application.LoadComponent(app, uri, Microsoft.UI.Xaml.Controls.Primitives.ComponentResourceLocation.Application);
-            if (!ReferenceEquals(old, app.Resources))
+            // Resources the app's code added (in OnLaunched, say) stay; keys the markup dropped go.
+            foreach (var (key, value) in old.Where(p => !app.Resources.ContainsKey(p.Key) && !(p.Key is string k && payload.DroppedKeys.Contains(k))).ToList())
             {
-                undo.Add(() => app.Resources = old);
-                // Resources the app's code added (in OnLaunched, say) stay; keys the markup dropped go.
-                foreach (var (key, value) in old.Where(p => !app.Resources.ContainsKey(p.Key) && !(p.Key is string k && payload.DroppedKeys.Contains(k))).ToList())
-                {
-                    app.Resources[key] = value;
-                }
+                app.Resources[key] = value;
             }
             return;
         }
@@ -397,7 +410,7 @@ internal static class Rebuild
             var merged = dictionary.MergedDictionaries;
             for (var i = 0; i < merged.Count; i++)
             {
-                if (merged[i].Source is { } source && string.Equals(AppPath(source), AppPath(uri), StringComparison.OrdinalIgnoreCase))
+                if (merged[i].Source is { } source && string.Equals(UpdateFiles.Original(AppPath(source)), AppPath(new Uri(payload.Uri)), StringComparison.OrdinalIgnoreCase))
                 {
                     var (index, previous) = (i, merged[i]);
                     undo.Add(() => merged[index] = previous);
