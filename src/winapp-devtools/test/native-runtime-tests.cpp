@@ -564,6 +564,7 @@ struct ElementLineTreeService : TextTreeService {
     std::wstring resolvedKey;
     ResourceType resolvedType = ResourceTypeStatic;
     bool localBinding = false;
+    bool animatedOverBinding = false;
     std::wstring createdText;
     std::function<void()> onResourceWrite;
     HRESULT STDMETHODCALLTYPE ResolveResource(InstanceHandle,LPCWSTR key,ResourceType type,unsigned int) override {
@@ -593,6 +594,13 @@ struct ElementLineTreeService : TextTreeService {
         if(SUCCEEDED(hr) && *sc==2 && *pc==4){
             if(localBinding) (*values)[0].MetadataBits=IsValueBindingExpression;
             if(chainText){SysFreeString((*values)[0].Value);(*values)[0].Value=SysAllocString(chainText);}
+            if(animatedOverBinding){
+                (*sources)[1].Source=static_cast<BaseValueSource>(12); // Animation
+                std::swap((*values)[0],(*values)[1]);
+                (*values)[0].Index=(*values)[1].Index;
+                (*values)[0].Overridden=FALSE;
+                (*values)[1].Overridden=TRUE;
+            }
             (*sources)[0].Handle=901;
             (*sources)[0].SrcInfo.FileName=SysAllocString(L"ms-appx:///MainWindow.xaml");
             (*sources)[0].SrcInfo.LineNumber=46;
@@ -906,6 +914,48 @@ static void CheckLocalProvenance(const std::function<void(bool,const char*)>& ch
         "and the app writing the edited value back later does not credit DevTools again");
     tree.chainText=nullptr;
     DevToolsBindingRow_ForgetLiveWrite(wire,L"Text");
+
+    // A binding installed by DevTools over an authored x:Bind reads as DevTools and drops the XAML line from its chain.
+    const std::wstring authoredXBind=WriteElementLineXaml(L"<TextBlock Text=\"{x:Bind ViewModel.Greeting, Mode=OneWay}\" />");
+    DevToolsAuthored_Init(authoredXBind,0);
+    tree.localBinding=true;
+    tree.chainText=L"expr-1";
+    DevToolsBindingRow_NoteLiveBinding(wire,L"Text",L"expr-1");
+    read(props);
+    row=text(props);
+    check(row!=props.end() && row->source==kDevToolsReadLiveEditSource && row->valueState==L"binding" &&
+          row->authored==L"{x:Bind ViewModel.Greeting, Mode=OneWay}" && row->chain.size()==2 &&
+          row->chain[0].source==kDevToolsReadLiveEditSource && row->chain[0].file.empty() && row->chain[0].line==0 &&
+          !DevToolsBindingRow_WasWrittenLive(wire,L"Text"),
+        "a DevTools-installed binding reads as DevTools, drops the XAML chain line, and is not a local-write override");
+    // When an animation overrides a DevTools-installed binding, the animation stays the winning source while the
+    // underlying local binding chain entry keeps its DevTools provenance and omits the stale XAML line.
+    tree.animatedOverBinding=true;
+    read(props);
+    row=text(props);
+    check(row!=props.end() && row->source==L"Animation" && row->chain.size()==2 &&
+          row->chain[0].source==L"Animation" && row->chain[0].winner &&
+          row->chain[1].source==kDevToolsReadLiveEditSource && row->chain[1].file.empty() && row->chain[1].line==0,
+        "an animation over a DevTools-installed binding keeps Animation as winner and DevTools on the underlying binding entry");
+    tree.animatedOverBinding=false;
+    // Capturing a DevTools-installed binding remembers its provenance so restore re-registers the restored handle.
+    DevToolsBindingRow_NoteCapturedLiveBinding(wire,L"Text",true);
+    check(DevToolsBindingRow_CapturedWasLiveBinding(wire,L"Text"),
+        "capturing a DevTools-installed binding records its provenance for restore");
+    DevToolsBindingRow_NoteCapturedLiveBinding(wire,L"Text",false);
+    check(!DevToolsBindingRow_CapturedWasLiveBinding(wire,L"Text"),
+        "capturing or restoring an app binding clears captured DevTools provenance");
+    tree.chainText=L"expr-2";
+    read(props);
+    row=text(props);
+    check(row!=props.end() && row->source==L"Binding" && row->chain.size()==2 &&
+          row->chain[0].source==L"Binding" && row->chain[0].line==46 && !DevToolsBindingRow_HasLiveBinding(wire,L"Text"),
+        "once the runtime binding expression changes, it is no longer credited to DevTools");
+    tree.localBinding=false;
+    tree.chainText=nullptr;
+    DevToolsBindingRow_ForgetLiveBinding(wire,L"Text");
+    DevToolsAuthored_Init(authored,0);
+    RemoveElementLineXaml(authoredXBind);
 
     DevToolsTrust_InitializePosture(DevToolsAccess::Mutation);
     g_testResourceLookup=[](InstanceHandle,const std::wstring&) { return winrt::box_value(L"live"); };
@@ -1765,6 +1815,7 @@ static int GuestNegotiation(int argc, wchar_t** argv)
 struct ResourceTreeService : TextTreeService {
     bool local = true;
     bool bound = false;
+    std::wstring bindingId;
     std::wstring pending;
     std::vector<std::wstring> resolved;
     using TextTreeService::TextTreeService;
@@ -1777,7 +1828,10 @@ struct ResourceTreeService : TextTreeService {
         unsigned int* pc,PropertyChainValue** values) override {
         const HRESULT hr=TextTreeService::GetPropertyValuesChain(handle,sc,sources,pc,values);
         if(SUCCEEDED(hr) && !local) (*values)[0].PropertyChainIndex=1;
-        if(SUCCEEDED(hr) && bound) (*values)[0].MetadataBits=static_cast<MetadataBit>(static_cast<long long>((*values)[0].MetadataBits)|0x10);
+        if(SUCCEEDED(hr) && bound) {
+            (*values)[0].MetadataBits=static_cast<MetadataBit>(static_cast<long long>((*values)[0].MetadataBits)|0x10);
+            if(!bindingId.empty()){ SysFreeString((*values)[0].Value); (*values)[0].Value=SysAllocString(bindingId.c_str()); }
+        }
         // An animation shows its own value; the element's local value (the text) sits under it, overridden.
         if(SUCCEEDED(hr) && animated){
             auto* v=*values;
@@ -2089,7 +2143,10 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
 
     // A successful install, with no managed agent to ask about secrets.
     diagnostics.text.text=L"Hello"; tree.local=true;
-    g_bindingInstallFake=[&](InstanceHandle,const std::wstring& path){ diagnostics.text.text=L"bound "+path; };
+    g_bindingInstallFake=[&](InstanceHandle,const std::wstring& path){
+        diagnostics.text.text=L"bound "+path;
+        tree.bound=true; tree.bindingId=L"expr-1";
+    };
     g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"expr-1\"}";
     auto installed=call(L"Binding.install",target+L",\"path\":\"Vm.Title\",\"mode\":\"twoway\"");
     const DevToolsJson* result=installed.Find(L"result");
@@ -2102,6 +2159,37 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         undo->arr[1].GetString(L"method")==L"HotReload.setProperty" && undo->arr[1].Find(L"params")->GetString(L"value")==L"Hello" &&
         result->GetString(L"warning").find(L"prior managed capture")==std::wstring::npos,
         "and its undo clears the binding before writing the literal back; the warning has no window-only note");
+    {
+        auto got=call(L"Property.get",L"\"handle\":\""+handle+L"\"");
+        const DevToolsJson* gotProps=got.Find(L"result") ? got.Find(L"result")->Find(L"props") : nullptr;
+        const DevToolsJson* textRow=nullptr;
+        if (gotProps && gotProps->type==DevToolsJsonType::Array) {
+            for (const auto& entry : gotProps->arr) {
+                if (entry.GetString(L"name")==L"Text") { textRow=&entry; break; }
+            }
+        }
+        check(textRow && textRow->GetString(L"valueSource")==kDevToolsReadLiveEditSource &&
+              textRow->GetString(L"origin").rfind(kDevToolsReadLiveEditSource,0)==0,
+            "Property.get after Binding.install credits DevTools instead of any prior XAML binding");
+        // A literal write through a surviving TwoWay binding must keep DevTools binding provenance.
+        auto writeThrough=call(L"HotReload.setProperty",target+L",\"value\":\"Edited\"");
+        check(writeThrough.Find(L"result")!=nullptr && diagnostics.text.text==L"Edited",
+            "HotReload.setProperty writes through a TwoWay installed binding");
+        auto afterWrite=call(L"Property.get",L"\"handle\":\""+handle+L"\"");
+        const DevToolsJson* afterProps=afterWrite.Find(L"result") ? afterWrite.Find(L"result")->Find(L"props") : nullptr;
+        const DevToolsJson* afterRow=nullptr;
+        if (afterProps && afterProps->type==DevToolsJsonType::Array) {
+            for (const auto& entry : afterProps->arr) {
+                if (entry.GetString(L"name")==L"Text") { afterRow=&entry; break; }
+            }
+        }
+        check(afterRow && afterRow->GetString(L"valueSource")==kDevToolsReadLiveEditSource &&
+              afterRow->GetString(L"origin").rfind(kDevToolsReadLiveEditSource,0)==0,
+            "Property.get keeps DevTools provenance after a literal write through a TwoWay installed binding");
+    }
+    tree.bound=false; tree.bindingId.clear();
+    DevToolsBindingRow_ForgetLiveBinding(PackWire_nolock(901),L"Text");
+    DevToolsBindingRow_ForgetLiveWrite(PackWire_nolock(901),L"Text");
 
     // Wrong JSON types are refused before anything is touched.
     diagnostics.text.text=L"Hello";
@@ -2126,6 +2214,26 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         uncertain.Find(L"error")->Find(L"data")->GetBool(L"restored",false) && diagnostics.text.text==L"Hello" &&
         uncertain.Find(L"error")->GetString(L"message").find(L"Nothing was changed")==std::wstring::npos,
         "an install that errored but may have changed the property puts the previous value back and says so");
+    // An uncertain install over an uncaptured existing XAML binding must not relabel the app's binding as DevTools.
+    tree.bound=true; tree.bindingId=L"app-xaml-binding";
+    g_bindingInstallFake=nullptr;
+    g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"app-xaml-binding\",\"uncertain\":\"the XAML runtime reported an error while setting it\"}";
+    auto uncertainOverBinding=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
+    check(token(uncertainOverBinding)==L"binding-unavailable",
+        "an uncertain install over an uncaptured XAML binding returns an error");
+    {
+        auto got=call(L"Property.get",L"\"handle\":\""+handle+L"\"");
+        const DevToolsJson* gotProps=got.Find(L"result") ? got.Find(L"result")->Find(L"props") : nullptr;
+        const DevToolsJson* textRow=nullptr;
+        if (gotProps && gotProps->type==DevToolsJsonType::Array) {
+            for (const auto& entry : gotProps->arr) {
+                if (entry.GetString(L"name")==L"Text") { textRow=&entry; break; }
+            }
+        }
+        check(textRow && textRow->GetString(L"valueSource")==L"Binding",
+            "an uncertain Binding.install does not relabel the app's own XAML binding as DevTools");
+    }
+    tree.bound=false; tree.bindingId.clear();
     g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"False\",\"after\":\"\",\"uncertain\":\"the property did not show a binding afterwards\"}";
     auto vanished=call(L"Binding.install",target+L",\"path\":\"Vm.Draft\"");
     check(token(vanished)==L"binding-unavailable" && vanished.Find(L"error")->Find(L"data")->GetBool(L"restored",false) &&

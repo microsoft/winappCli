@@ -1657,6 +1657,13 @@ int main()
         check(CurrentKindOf(row,row.name)==DevToolsKind::Static &&
               ResourceEditorSeed(row,row.name,DevToolsKind::Static)==L"FromCli",
             "the editor uses a CLI assignment rather than stale inspector state or source XAML");
+        {
+            DevToolsCardRow devToolsBound;
+            devToolsBound.name = L"Text"; devToolsBound.source = kDevToolsReadLiveEditSource;
+            devToolsBound.valueState = L"null"; devToolsBound.isBinding = true;
+            check(CurrentKindOf(devToolsBound, devToolsBound.name) == DevToolsKind::Binding,
+                "an undescribed DevTools-installed binding resolving to null still classifies as Binding in the inspector");
+        }
         check(RowShownValue(row)==L"#FF112233 [DevTools StaticResource FromCli]" &&
               RowAccessibleName(row,row.name).find(L"StaticResource FromCli")!=std::wstring::npos,
             "the visible and accessible inspector value labels name the same resource as the CLI");

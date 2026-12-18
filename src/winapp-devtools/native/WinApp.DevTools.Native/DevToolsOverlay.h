@@ -279,6 +279,7 @@ struct DevToolsCardRow
     std::vector<std::wstring> enumValues;
     std::wstring valueState;
     std::wstring editKind;
+    bool isBinding = false;
     std::vector<DevToolsCardChainEntry> chain;
     std::vector<DevToolsCardRow> children;
 };

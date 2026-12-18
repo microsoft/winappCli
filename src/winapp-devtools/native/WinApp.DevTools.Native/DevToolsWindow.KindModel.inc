@@ -6,7 +6,7 @@
 // Observed runtime bindings win over authored history; resource keys still need a session witness.
 static DevToolsKind CurrentKindOf(const DevToolsCardRow& r, const std::wstring& path)
 {
-    if (!r.binding.empty() || r.source == L"Binding") return DevToolsKind::Binding;
+    if (r.isBinding || !r.binding.empty() || r.source == L"Binding") return DevToolsKind::Binding;
     if (r.source == kDevToolsReadLiveEditSource) {
         if (r.liveResourceKind == L"themeResource") return DevToolsKind::Theme;
         if (r.liveResourceKind == L"staticResource") return DevToolsKind::Static;
@@ -97,9 +97,10 @@ static bool OriginalFor(const std::wstring& prop, const std::wstring& preVal, Ed
     const auto& rows = snapshot ? *snapshot : g_propRows;
     const DevToolsCardRow* row = FindPropertyRowIn(rows, prop);
     const SessionAssign* assigned = SessionAssignFind(prop);
-    if (assigned && assigned->kind == DevToolsKind::Binding && (!row || row->source != kDevToolsReadLiveEditSource)) return false;
+    const bool rowBound = row && (row->isBinding || !row->binding.empty() || row->source == L"Binding" || row->valueState == L"binding");
+    if (assigned && assigned->kind == DevToolsKind::Binding && (!row || row->source != kDevToolsReadLiveEditSource || rowBound)) return false;
     if (OriginalFromAppChange(g_selWire, prop, out)) return true;
-    if (row && row->source == kDevToolsReadLiveEditSource) {
+    if (row && row->source == kDevToolsReadLiveEditSource && !rowBound) {
         out = EditRecord{};
         out.wire = g_selWire; out.prop = prop; out.original = preVal;
         if (!row->liveResourceKind.empty()) {
