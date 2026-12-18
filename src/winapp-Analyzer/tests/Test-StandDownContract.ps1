@@ -24,6 +24,7 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $AnalyzerName = 'Microsoft.WindowsAppSDK.Analyzers'
+$CodeFixesName = 'Microsoft.WindowsAppSDK.Analyzers.CodeFixes'
 $TargetsPath = Join-Path $PSScriptRoot "..\Microsoft.WindowsAppSDK.Analyzers\Microsoft.WindowsAppSDK.Analyzers.targets"
 $TargetsPath = (Resolve-Path $TargetsPath).Path
 
@@ -36,6 +37,7 @@ $ProjContent = @"
 <Project>
   <ItemGroup>
     <Analyzer Include="C:\fake\$AnalyzerName.dll" />
+    <Analyzer Include="C:\fake\$CodeFixesName.dll" />
     <Analyzer Include="C:\fake\SomeOther.Analyzer.dll" />
     <Page Include="MainPage.xaml" />
     <ApplicationDefinition Include="App.xaml" />
@@ -62,16 +64,18 @@ function Invoke-Branch([string]$Label, [string[]]$ExtraArgs) {
 }
 
 try {
-    # Branch 1 — property unset: analyzer stays, XAML gets injected.
+    # Branch 1 — property unset: analyzer and code fixes stay, XAML gets injected.
     $off = Invoke-Branch 'off' @()
-    if ($off -notcontains "ANALYZER=$AnalyzerName") { $Failures += "Default build removed the analyzer (expected it present)." }
-    if ($off -notcontains 'ADDFILE=MainPage.xaml')  { $Failures += "Default build skipped XAML injection (expected MainPage.xaml)." }
+    if ($off -notcontains "ANALYZER=$AnalyzerName")  { $Failures += "Default build removed the analyzer (expected it present)." }
+    if ($off -notcontains "ANALYZER=$CodeFixesName") { $Failures += "Default build removed the code fixes (expected them present)." }
+    if ($off -notcontains 'ADDFILE=MainPage.xaml')   { $Failures += "Default build skipped XAML injection (expected MainPage.xaml)." }
 
-    # Branch 2 — property=true: analyzer removed, XAML skipped, other analyzers untouched.
+    # Branch 2 — property=true: analyzer and code fixes removed, XAML skipped, other analyzers untouched.
     $on = Invoke-Branch 'on' @('/p:WindowsAppSDKProvidesWinUIAnalyzer=true')
-    if ($on -contains "ANALYZER=$AnalyzerName")     { $Failures += "Stand-down did NOT remove the analyzer (WindowsAppSDKProvidesWinUIAnalyzer=true)." }
+    if ($on -contains "ANALYZER=$AnalyzerName")      { $Failures += "Stand-down did NOT remove the analyzer (WindowsAppSDKProvidesWinUIAnalyzer=true)." }
+    if ($on -contains "ANALYZER=$CodeFixesName")     { $Failures += "Stand-down did NOT remove the code fixes (WindowsAppSDKProvidesWinUIAnalyzer=true)." }
     if ($on -notcontains 'ANALYZER=SomeOther.Analyzer') { $Failures += "Stand-down wrongly removed an unrelated analyzer." }
-    if ($on -contains 'ADDFILE=MainPage.xaml')      { $Failures += "Stand-down did NOT skip XAML injection." }
+    if ($on -contains 'ADDFILE=MainPage.xaml')       { $Failures += "Stand-down did NOT skip XAML injection." }
 }
 finally {
     Remove-Item -Recurse -Force $TempDir -ErrorAction SilentlyContinue

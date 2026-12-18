@@ -14,11 +14,13 @@
     <PackageReference Include="xunit.v3" Version="4.0.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.9.0" />
     <PackageReference Include="coverlet.collector" Version="10.1.1" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Microsoft.WindowsAppSDK.Analyzers\Microsoft.WindowsAppSDK.Analyzers.csproj" />
+    <ProjectReference Include="..\Microsoft.WindowsAppSDK.Analyzers.CodeFixes\Microsoft.WindowsAppSDK.Analyzers.CodeFixes.csproj" />
   </ItemGroup>
 
 </Project>

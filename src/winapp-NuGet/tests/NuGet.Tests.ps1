@@ -1624,6 +1624,15 @@ Describe "UI Automation library packages" -Skip:$script:skip {
             }
         }
 
+        It 'Ships both analyzer and code-fix assemblies in Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer' {
+            $pkg = Get-LibraryPackage 'Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer'
+            $pkg | Should -Not -BeNullOrEmpty -Because 'Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer must have been packaged'
+            $entries = Get-NupkgEntries $pkg.FullName
+            $entries | Should -Contain 'analyzers/dotnet/cs/Microsoft.WindowsAppSDK.Analyzers.dll'
+            $entries | Should -Contain 'analyzers/dotnet/cs/Microsoft.WindowsAppSDK.Analyzers.CodeFixes.dll'
+            $entries | Should -Not -Contain 'lib/netstandard2.0/Microsoft.WindowsAppSDK.Analyzers.Package.dll'
+        }
+
         It "Both library packages have been built" {
             $script:basePkg | Should -Not -BeNullOrEmpty -Because "Run scripts\build-cli.ps1 (or scripts\package-nuget.ps1 -SkipCliPackage) first."
             $script:recordingPkg | Should -Not -BeNullOrEmpty

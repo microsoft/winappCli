@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Code fixes (`Microsoft.WindowsAppSDK.Analyzers.CodeFixes`)** bundled into
+  `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer` via
+  `Microsoft.WindowsAppSDK.Analyzers.Package`. All fixers support Fix All
+  (Document / Project / Solution and `dotnet format analyzers`):
+  - **`WUI0001` & `WUI1001` namespace `using` swaps:** `Windows.UI.Xaml` → `Microsoft.UI.Xaml`
+    and `Windows.UI.Composition` → `Microsoft.UI.Composition` with duplicate-`using` removal.
+  - **`WUI0003` dispatcher fixes:** `Dispatcher.HasThreadAccess` → `DispatcherQueue.HasThreadAccess`
+    and unawaited `Dispatcher.RunAsync(CoreDispatcherPriority.{Low,Normal,High}, callback)` →
+    `DispatcherQueue.TryEnqueue(...)` (unwrapping `new DispatchedHandler(...)`, dropping `_ = `,
+    and skipping `await`/captured results and `CoreDispatcherPriority.Idle`).
+  Both analyzer and code-fix assemblies honor the `WindowsAppSDKProvidesWinUIAnalyzer`
+  stand-down contract.
 - **Migrated into the `microsoft/winappCli` repo** (from `microsoft/win-dev-skills`)
   and repackaged as **`Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer`** (the assembly
   name stays `Microsoft.WindowsAppSDK.Analyzers`). The package is packed by

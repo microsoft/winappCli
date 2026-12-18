@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <RootNamespace>Microsoft.WindowsAppSDK.Analyzers.CodeFixes</RootNamespace>
+    <AssemblyName>Microsoft.WindowsAppSDK.Analyzers.CodeFixes</AssemblyName>
+
+    <!--
+      Packed together with Microsoft.WindowsAppSDK.Analyzers by
+      Microsoft.WindowsAppSDK.Analyzers.Package into Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer.
+    -->
+    <IsPackable>false</IsPackable>
+    <IncludeSymbols>false</IncludeSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Match the analyzer's oldest supported Roslyn baseline (.NET SDK 8.0.100 / VS 17.8). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.8.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Microsoft.WindowsAppSDK.Analyzers\Microsoft.WindowsAppSDK.Analyzers.csproj" />
+  </ItemGroup>
+
+</Project>
