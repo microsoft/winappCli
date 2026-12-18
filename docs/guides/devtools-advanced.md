@@ -145,8 +145,9 @@ winapp devtools comments add <element> --app 12345 --text "Review this" --confir
 
 `diagnose-binding` evaluates path and types at that moment, not change notifications. It
 can run source getters and converters, never `ConvertBack` or setters. Different source
-and target values don't prove a fault, and without source information, finding no
-binding doesn't prove a property is unbound.
+and target values don't prove a fault. A confirmed authored literal reports `none`;
+without authored source information, no observed runtime binding instead reports
+`unavailable` and exits with code 1 because compiled `{x:Bind}` may be present.
 
 ## Comment storage and advanced authoring
 
