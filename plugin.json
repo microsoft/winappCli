@@ -63,5 +63,6 @@
     "distribution"
   ],
   "agents": "plugins/winapp/com.github.copilot/agents/",
+  "hooks": "plugins/winapp/com.github.copilot/hooks/hooks.json",
   "skills": "plugins/winapp/skills/"
 }

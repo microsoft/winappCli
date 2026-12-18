@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.0",
+  "id": "uwp-to-winapp",
+  "workspace": {
+    "marker": "migration-report.json",
+    "jsonRequirements": [
+      {
+        "path": "schemaVersion",
+        "equals": "2.0"
+      },
+      {
+        "path": "source.root",
+        "required": true
+      },
+      {
+        "path": "source.projectFile",
+        "required": true
+      },
+      {
+        "path": "target.root",
+        "required": true
+      }
+    ]
+  },
+  "shellRules": [
+    {
+      "id": "canonical-winapp-gateway",
+      "executables": [
+        "winapp",
+        "winapp.exe"
+      ],
+      "environmentInvocations": [
+        "$env:WINAPP_MIGRATE_WINAPP_PATH"
+      ],
+      "globalValueOptions": [
+        "--caller",
+        "--project-framework",
+        "--guest-comments",
+        "--guest-inspection"
+      ],
+      "verbs": [
+        "run",
+        "build",
+        "ui"
+      ],
+      "allowHelp": true,
+      "reason": "Raw 'winapp {verb}' is not permitted in an active UWP migration workspace. Use 'winapp migrate uwp dev ...' for target repair/build/debug with recorded process identity."
+    }
+  ],
+  "dynamicShellInvocationReason": "Dynamic shell invocation is not permitted in an active UWP migration workspace because the Skill execution contract cannot prove which executable will run. Invoke an approved executable by literal name or path.",
+  "opaqueProcessLaunchers": [
+    "bash",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "sh",
+    "saps",
+    "start",
+    "Start-Process"
+  ]
+}

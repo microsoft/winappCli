@@ -98,6 +98,7 @@ internal static class Program
         var minimumLogLevel = loggingMode.MinimumLevel;
         bool quiet = loggingMode.Quiet;
         bool json = loggingMode.Json;
+        bool migrationJson = false;
 
         // Check if --cli-schema is specified - this outputs machine-readable JSON
         // and should not display any interactive messages like first-run notices
@@ -115,6 +116,7 @@ internal static class Program
                 b.ClearProviders();
                 b.AddTextWriterLogger(Console.Out, Console.Error);
                 b.SetMinimumLevel(minimumLogLevel);
+                b.AddFilter((_, level) => !migrationJson || level >= LogLevel.Warning);
             });
 
         configureServices?.Invoke(services);
@@ -126,6 +128,12 @@ internal static class Program
         if (args.Length > 0)
         {
             parseResult = rootCommand.Parse(args, WinAppParserConfiguration.Default);
+            if (MigrationCommand.IsDescendant(parseResult))
+            {
+                WinAppMigration.Cli.StandardHandleInheritance.Disable();
+                migrationJson = MigrationCommand.IsStructuredOutput(parseResult);
+                json |= migrationJson;
+            }
 
             if (!framedStdout && parseResult.CommandResult.Command is GuestDevToolsLaunchCommand or GuestCommentRelayCommand)
             {

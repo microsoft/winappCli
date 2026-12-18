@@ -232,6 +232,21 @@ winapp new --use-defaults --name MyApp --json
 
 ---
 
+### migrate uwp
+
+Create a separate WinUI 3 project from a C# Universal Windows Platform (UWP) application, then track the remaining implementation work.
+
+```powershell
+winapp migrate uwp create ".\LegacyApp" --output ".\DesktopApp"
+winapp migrate uwp todo status ".\DesktopApp"
+```
+
+The source directory must contain exactly one top-level C# UWP `.csproj`. The source does not need to build, and the migration does not modify it. A manifest alone is not supported.
+
+Mechanical conversion preserves source material and reports unresolved work; it does not produce an application-equivalence verdict. Complete and record the first implementation pass for every TODO before using `winapp migrate uwp dev build` or `dev run`. See [Migrate a UWP app to WinUI 3](guides/uwp-migration.md) for prerequisites, project references, TODOs and development commands.
+
+---
+
 ### restore
 
 Restore packages and regenerate files based on existing `winapp.yaml` configuration.

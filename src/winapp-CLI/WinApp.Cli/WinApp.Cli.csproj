@@ -136,6 +136,7 @@
   <ItemGroup>
     <ProjectReference Include="..\WinApp.UIAutomation\WinApp.UIAutomation.csproj" />
     <ProjectReference Include="..\WinApp.UIAutomation.Recording\WinApp.UIAutomation.Recording.csproj" />
+    <ProjectReference Include="..\Migration\Pipelines\Uwp\UwpMigration.Enforcement\UwpMigration.Enforcement.csproj" />
   </ItemGroup>
 
   <ItemGroup>

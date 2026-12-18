@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "powershell": "& (Join-Path $env:COPILOT_HOOK_DIR 'guard-skill-execution.ps1') -ContractPath (Join-Path $env:COPILOT_HOOK_DIR '..\\..\\skills\\uwp-to-winapp\\skill-execution-contract.json')",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}

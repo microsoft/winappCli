@@ -92,6 +92,25 @@ internal static class StoreHostBuilderExtensions
             .AddSingleton<IStatusService, StatusService>()
             .AddSingleton<IMSStoreCLIService, MSStoreCLIService>()
             .AddSingleton<IUpdateNotificationService, UpdateNotificationService>()
+            .AddSingleton<UwpMigration.Mechanical.IProcessRunner, UwpMigration.Mechanical.ProcessRunner>()
+            .AddSingleton<UwpMigration.Mechanical.IMsBuildProjectItemEvaluator, UwpMigration.Mechanical.MsBuildProjectItemEvaluator>()
+            .AddSingleton(sp => new UwpMigration.Mechanical.MechanicalMigration.Engine(
+                sp.GetRequiredService<UwpMigration.Mechanical.IProcessRunner>(),
+                sp.GetRequiredService<UwpMigration.Mechanical.IMsBuildProjectItemEvaluator>())
+            {
+                ScaffoldWinUiProjectAsync = async (directory, name, output, token) =>
+                {
+                    var executable = Environment.ProcessPath
+                        ?? throw new InvalidOperationException("The current winapp executable path is unavailable.");
+                    var result = await sp.GetRequiredService<WinAppMigration.Enforcement.IEnforcementProcessRunner>()
+                        .RunAsync(executable, directory,
+                            ["new", "--template", "winui", "--name", name, "--output", output, "--use-defaults", "--json"],
+                            token);
+                    return new UwpMigration.Mechanical.ProcessResult(result.ExitCode, result.Output,
+                        result.ExitCode == 0 ? result.Error : $"{result.Output}{Environment.NewLine}{result.Error}".Trim());
+                }
+            })
+            .AddSingleton<WinAppMigration.Enforcement.IEnforcementProcessRunner, WinAppMigration.Enforcement.EnforcementProcessRunner>()
             // Azure Trusted Signing services
             .AddSingleton<IProcessRunner, ProcessRunner>()
             .AddSingleton<IAzureAuthService, AzureAuthService>()
@@ -147,6 +166,7 @@ internal static class StoreHostBuilderExtensions
                 .UseCommandHandler<InitCommand, InitCommand.Handler>()
                 .UseCommandHandler<NewCommand, NewCommand.Handler>()
                 .ConfigureCommand<WinAppRootCommand>()
+                .ConfigureCommand<MigrationCommand>()
                 .UseCommandHandler<RestoreCommand, RestoreCommand.Handler>()
                 .UseCommandHandler<PackageCommand, PackageCommand.Handler>()
                 .ConfigureCommand<ManifestCommand>()

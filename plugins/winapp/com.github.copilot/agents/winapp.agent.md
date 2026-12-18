@@ -13,6 +13,7 @@ Each skill has the exact commands, flags, and failure handling. Load it before a
 |---|---|
 | Add Windows support to an existing project, restore SDKs after cloning, update SDKs, or scaffold a new WinUI app | `winapp-setup` |
 | Framework specifics (Electron, WPF, WinForms, C++, Rust, Flutter, Tauri) | `winapp-frameworks` |
+| Migrate a C# UWP application to WinUI 3 | `uwp-to-winapp` |
 | Build an MSIX (folder, project, bundle, CI, Store upload) | `winapp-package` |
 | Sign an MSIX or exe, create/trust certificates, Azure Trusted Signing | `winapp-signing` |
 | Package identity for notifications, background tasks, share target, startup tasks; run or debug with identity; sparse packages | `winapp-identity` |
@@ -37,3 +38,4 @@ If the WinUI plugin is installed, use its skills for WinUI 3 app work: `winui-de
 4. Use `--on sandbox` only when asked, and never drop it to get past an error.
 5. Windows App SDK is not WinUI: do not route WPF, WinForms, Electron, or other non-WinUI apps to WinUI skills.
 6. For exact options, run `winapp <command> --help` or `winapp --cli-schema`.
+7. In a UWP migration, follow `uwp-to-winapp` and use `winapp migrate uwp dev` for build, launch and UI diagnostics instead of raw `winapp run` or `winapp ui`.
