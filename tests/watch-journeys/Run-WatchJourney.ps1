@@ -103,6 +103,12 @@ function Test-UiCheck($Check, [int]$ProcessId) {
             $output = Remove-Ansi (& $Winapp devtools search $target @app 2>&1 | Out-String)
             return [pscustomobject]@{ Ok = $LASTEXITCODE -eq 0; Output = $output.Trim() }
         }
+        # How many update files (Page.u7.xbf) hot reload keeps in the app's folder for one XAML file.
+        'update-files' {
+            $folder = Split-Path (Get-Process -Id $ProcessId).Path
+            $files = @(Get-ChildItem $folder -Recurse -File -Filter "$target.u*.xbf" | Where-Object Name -Match "^$([regex]::Escape($target))\.u\d+\.xbf$")
+            return [pscustomobject]@{ Ok = $files.Count -eq [int]$value; Output = "$($files.Count) update file(s): $(($files | ForEach-Object Name) -join ', ')" }
+        }
         default { throw "Unknown check '$($Check.assert)'." }
     }
 }

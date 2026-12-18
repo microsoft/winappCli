@@ -179,8 +179,17 @@ internal sealed class XamlService
 
     private readonly IntPtr _notifyTypesChanged;
     private int _save;
+    /// <summary>The update file each URI loads from now.</summary>
+    private readonly Dictionary<string, string> _current = [];
+    /// <summary>The update files this save replaces: unused once its markup has loaded.</summary>
+    private readonly List<string> _replaced = [];
+    /// <summary>Update files nothing loads any more, still to delete.</summary>
+    private readonly List<string> _unused = [];
 
-    private XamlService(IntPtr notifyTypesChanged) => _notifyTypesChanged = notifyTypesChanged;
+    /// <summary>The folder the app loads its files from.</summary>
+    internal string Root { get; set; } = AppContext.BaseDirectory;
+
+    internal XamlService(IntPtr notifyTypesChanged) => _notifyTypesChanged = notifyTypesChanged;
 
     /// <summary>
     /// The service, or null on a WinUI without it. Also null while WinUI hasn't loaded (a slow start): nothing is kept, so
@@ -215,7 +224,7 @@ internal sealed class XamlService
     {
         var relative = UpdateFiles.Original(new Uri(payload.Uri).AbsolutePath.TrimStart('/'));
         var name = $"{Path.ChangeExtension(relative, null)}.u{++_save}";
-        var file = Path.Combine(AppContext.BaseDirectory, name + ".xbf");
+        var file = Path.Combine(Root, name + ".xbf");
         // A packaged layout keeps the built .xbf files in its resources.pri, so the folder may not exist. An app installed
         // from an .msix has a read-only folder: the write fails and the save restarts the app.
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -223,7 +232,48 @@ internal sealed class XamlService
         var key = UriKey + payload.Uri;
         var previous = AppContext.GetData(key);
         AppContext.SetData(key, $"ms-appx:///{name.Replace('\\', '/')}.xaml");
-        return () => AppContext.SetData(key, previous);
+        var replaced = _current.GetValueOrDefault(payload.Uri);
+        _current[payload.Uri] = file;
+        if (replaced is not null)
+        {
+            _replaced.Add(replaced);
+        }
+        return () =>
+        {
+            AppContext.SetData(key, previous);
+            if (replaced is null)
+            {
+                _current.Remove(payload.Uri);
+            }
+            else
+            {
+                _current[payload.Uri] = replaced;
+            }
+            _replaced.Clear();
+            _unused.Add(file);
+        };
+    }
+
+    /// <summary>
+    /// After a save: deletes the update files nothing loads any more, so each component keeps one. A file the app still
+    /// holds is tried again after the next save; the session's end deletes what's left.
+    /// </summary>
+    public void RemoveUnused()
+    {
+        _unused.AddRange(_replaced);
+        _replaced.Clear();
+        _unused.RemoveAll(file =>
+        {
+            try
+            {
+                File.Delete(file);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        });
     }
 
     /// <summary>The app's types changed: the runtime reads them again the next time markup uses them, so new members are found.</summary>

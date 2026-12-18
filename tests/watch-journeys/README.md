@@ -93,7 +93,8 @@ an error must be about the files as saved.
 - Checks: `invoke`, `set-value`, `exists`, `absent`, `text-equals`, `text-contains`, `text-stays` (the text is the same 2 s later, so nothing keeps rebuilding it), `text-changes` (the text moves on
   within 2 s, so the UI thread is alive), all through UI Automation by `x:Name` or visible text, `property-equals`
   (`"Property=Value"`, read through DevTools), and `xaml-text` (text anywhere in the XAML tree, through DevTools, for
-  template content UI Automation may not expose). Checks run after every outcome but a crash: after a save that reached the
+  template content UI Automation may not expose), and `update-files` (`target` is a XAML file's name such as `DetailsPage`,
+  `value` how many of its update files, `DetailsPage.u7.xbf`, the app's folder holds). Checks run after every outcome but a crash: after a save that reached the
   app they show the change is on screen; after an `error` or `waiting`, that the app is as it was.
 - `printed`, a regular expression, is a check on what winapp says: one line it printed for the save must match it.
 - `parity: true` compares the app with a clean build after the step. The journey's `parity` object sets the `root` to

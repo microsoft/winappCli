@@ -141,6 +141,7 @@ internal static class Rebuild
         catch
         {
             back.ForEach(action => action());
+            service.RemoveUnused();
             throw;
         }
         var notes = new List<string>();
@@ -171,6 +172,7 @@ internal static class Rebuild
         {
             // Back to the markup that loaded: the next time the app loads it (another navigation), it still works.
             back.ForEach(action => action());
+            service.RemoveUnused();
             undo.Reverse();
             undo.ForEach(action => action());
             // A page that failed after it replaced the old one (markup that fails as the page lays out, in a template):
@@ -193,6 +195,7 @@ internal static class Rebuild
                 ? new HotReloadResponse { Ok = true, Error = LoadError(ex), ErrorUri = loading?.Uri }
                 : new HotReloadResponse { Ok = true, Error = $"{ex.GetType().Name}: {ex.Message}" };
         }
+        service.RemoveUnused();
         foreach (var type in changed)
         {
             s_changedAt[type] = s_generation;
