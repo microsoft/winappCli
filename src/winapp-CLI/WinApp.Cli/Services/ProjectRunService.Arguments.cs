@@ -305,7 +305,8 @@ internal sealed partial class ProjectRunService
         ProjectRunOptions options,
         DirectoryInfo packageDir,
         string verbosity,
-        string? csWinRTMetadataFolder = null)
+        string? csWinRTMetadataFolder = null,
+        MsixVersion? packageVersion = null)
     {
         var tokens = new List<string>
         {
@@ -373,6 +374,12 @@ internal sealed partial class ProjectRunService
         tokens.Add("-p:AppxBundle=Never");
         tokens.Add("-p:AppxPackageSigningEnabled=false");
         tokens.Add($"-p:AppxPackageDir={Path.TrimEndingDirectorySeparator(packageDir.FullName)}{Path.DirectorySeparatorChar}");
+
+        // --version: the WinappSetPackageVersion target (PackagingReferenceTargets) packages with this Identity Version.
+        if (packageVersion is { } version)
+        {
+            tokens.Add($"-p:WinappPackageVersion={version}");
+        }
 
         // Post-target result: the execution-time package path. A plain evaluation query cannot recover it.
         tokens.Add("--getProperty:AppxPackageOutput");

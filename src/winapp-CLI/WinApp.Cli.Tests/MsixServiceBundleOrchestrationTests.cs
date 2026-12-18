@@ -301,6 +301,26 @@ public class MsixServiceBundleOrchestrationTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task CreateMsixBundleAsync_WithVersion_SetsVersionOnSlicesAndBundle()
+    {
+        var x64Folder = CreateSliceFolder("slice-x64", 0x8664, "x64");
+        var arm64Folder = CreateSliceFolder("slice-arm64", 0xAA64, "arm64");
+        var outputDirectory = _tempDirectory.CreateSubdirectory("bundle-output");
+
+        var result = await _msixService.CreateMsixBundleAsync(
+            [x64Folder, arm64Folder],
+            outputDirectory,
+            TestTaskContext,
+            skipPri: true,
+            version: MsixVersion.Parse("2.3.4.5"),
+            cancellationToken: TestContext.CancellationToken);
+
+        Assert.AreEqual("TestApp_2.3.4.5_arm64_x64.msixbundle", result.BundlePath.Name);
+        Assert.AreEqual(MsixVersion.Parse("2.3.4.5"), _fakeBundleService.LastBundleVersion);
+        Assert.AreEqual(2, _fakeBundleValidationService.LastSliceManifests!.Count(manifest => manifest.IdentityVersion == "2.3.4.5"));
+    }
+
+    [TestMethod]
     public async Task CreateMsixBundleAsync_OutputPathWithMsixBundleExtension_UsesExplicitBundleFilePath()
     {
         // Arrange

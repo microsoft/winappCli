@@ -19,7 +19,8 @@ internal sealed partial class ProjectRunService
     internal const string CustomAfterDirectoryBuildTargetsVariable = "CustomAfterDirectoryBuildTargets";
 
     /// <summary>
-    /// MSBuild targets that make Windows App SDK packaging build each referenced project once.
+    /// MSBuild targets that make Windows App SDK packaging build each referenced project once, and keep the Windows App SDK
+    /// version check working when <c>dotnet watch</c> reloads the project.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -35,6 +36,16 @@ internal sealed partial class ProjectRunService
     /// After a build failed that way, the app's cached PRI input list (<c>pri.resfiles</c>) still names the
     /// missing file, and the PRI targets only regenerate it when their inputs change. The second target
     /// deletes that list when it names a file that no longer exists.
+    /// </para>
+    /// <para>
+    /// When a file is added, <c>dotnet watch</c> reloads the project and builds the same project instance twice.
+    /// The Windows App SDK version check (an initial target) appends to <c>_PackageInfo</c> without clearing it, so
+    /// the second run sees every component twice and fails with "expected version 2.7.0, but version 2.7.0;2.7.0
+    /// was referenced". The third target clears what an earlier run left behind.
+    /// </para>
+    /// <para>
+    /// The fourth target applies <c>winapp package --version</c>: winapp passes <c>-p:WinappPackageVersion</c> only on
+    /// the Windows App SDK packaging publish, and the SDK has no property of its own for the package version.
     /// </para>
     /// </remarks>
     internal const string PackagingReferenceTargets = """
@@ -61,6 +72,36 @@ internal sealed partial class ProjectRunService
               <_WinappMissingPriInput Include="@(_WinappPriInput)" Condition="!Exists('%(Identity)')" />
             </ItemGroup>
             <Delete Files="$(_PriResfilesPath)" Condition="'@(_WinappMissingPriInput)' != ''" />
+          </Target>
+
+          <Target Name="WinappResetWindowsAppSdkVersionCheck"
+                  BeforeTargets="VerifyReferencedWindowsAppSdkComponentVersions">
+            <ItemGroup>
+              <_PackageInfo Remove="@(_PackageInfo)" />
+              <_VersionMismatch Remove="@(_VersionMismatch)" />
+            </ItemGroup>
+          </Target>
+
+          <!-- The version option of winapp package: package from a copy of the manifest with the requested Identity Version. The
+               generated manifest and recipe go to winapp's scratch AppxPackageDir, so the project's own bin\ output is untouched. -->
+          <Target Name="WinappSetPackageVersion"
+                  BeforeTargets="_ValidatePresenceOfAppxManifestItems"
+                  Condition="'$(WinappPackageVersion)' != '' and '@(AppxManifest)' != ''">
+            <ItemGroup>
+              <FileWrites Include="$(FinalAppxManifestName)" Condition="Exists('$(FinalAppxManifestName)')" />
+            </ItemGroup>
+            <PropertyGroup>
+              <_WinappVersionedManifest>$(AppxPackageDir)winapp-version\Package.appxmanifest</_WinappVersionedManifest>
+              <FinalAppxManifestName>$(AppxPackageDir)winapp-version\AppxManifest.xml</FinalAppxManifestName>
+              <AppxPackageRecipe>$(AppxPackageDir)winapp-version\$(ProjectName).build.appxrecipe</AppxPackageRecipe>
+            </PropertyGroup>
+            <Copy SourceFiles="@(AppxManifest)" DestinationFiles="$(_WinappVersionedManifest)" />
+            <XmlPoke XmlInputPath="$(_WinappVersionedManifest)" Query="/m:Package/m:Identity/@Version" Value="$(WinappPackageVersion)"
+                     Namespaces="&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;" />
+            <ItemGroup>
+              <AppxManifest Remove="@(AppxManifest)" />
+              <AppxManifest Include="$(_WinappVersionedManifest)" />
+            </ItemGroup>
           </Target>
         </Project>
         """;

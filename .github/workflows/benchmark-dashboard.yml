@@ -1,0 +1,72 @@
+name: Benchmark dashboard
+
+# Builds the public benchmark dashboard from the results on the benchmark-data branch and deploys it to
+# GitHub Pages. The site code comes from main; the data comes from benchmark-data.
+#
+# benchmark-data holds only results, so a push there can't run a workflow stored on main. The branch's own
+# trigger file (benchmarks/dashboard/data-branch/) starts this workflow on main after every push, which is
+# every merged results pull request. Run it by hand to rebuild after a dashboard change on main.
+#
+# build.mjs refuses any release folder that isn't a complete, planned release run. A refused or failed build
+# skips the deploy, so the live site keeps the last good build.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-dashboard
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the dashboard
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the dashboard code (main)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: code
+          persist-credentials: false
+          sparse-checkout: benchmarks
+
+      - name: Check out the results (benchmark-data)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: benchmark-data
+          path: data
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Build
+        run: >-
+          node code/benchmarks/dashboard/build.mjs
+          --data data
+          --out site
+          --raw-data-url "https://github.com/${GITHUB_REPOSITORY}/tree/benchmark-data"
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

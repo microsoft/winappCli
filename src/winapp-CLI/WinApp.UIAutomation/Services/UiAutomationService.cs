@@ -1030,41 +1030,31 @@ internal sealed partial class UiAutomationService : IUiAutomation
             throw new InvalidOperationException($"Element {element.Id} is stale. Re-run 'inspect' or 'search'.");
         }
 
-        // Try InvokePattern
-        try
+        // Only a missing pattern moves on to the next one. Once a pattern is called, the call has
+        // reached the app, so a failure is reported instead of trying another pattern or an ancestor.
+        if (TryGetPattern<IUIAutomationInvokePattern>(comElement, UIA_PATTERN_ID.UIA_InvokePatternId) is { } invoke)
         {
-            var pattern = (IUIAutomationInvokePattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_InvokePatternId);
-            pattern.Invoke();
+            CallPattern(element, "InvokePattern", invoke.Invoke);
             return Task.FromResult("InvokePattern");
         }
-        catch { }
 
-        // Try TogglePattern
-        try
+        if (TryGetPattern<IUIAutomationTogglePattern>(comElement, UIA_PATTERN_ID.UIA_TogglePatternId) is { } toggle)
         {
-            var pattern = (IUIAutomationTogglePattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_TogglePatternId);
-            pattern.Toggle();
+            CallPattern(element, "TogglePattern", toggle.Toggle);
             return Task.FromResult("TogglePattern");
         }
-        catch { }
 
-        // Try SelectionItemPattern
-        try
+        if (TryGetPattern<IUIAutomationSelectionItemPattern>(comElement, UIA_PATTERN_ID.UIA_SelectionItemPatternId) is { } selectionItem)
         {
-            var pattern = (IUIAutomationSelectionItemPattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_SelectionItemPatternId);
-            pattern.Select();
+            CallPattern(element, "SelectionItemPattern", selectionItem.Select);
             return Task.FromResult("SelectionItemPattern");
         }
-        catch { }
 
-        // Try ExpandCollapsePattern
-        try
+        if (TryGetPattern<IUIAutomationExpandCollapsePattern>(comElement, UIA_PATTERN_ID.UIA_ExpandCollapsePatternId) is { } expandCollapse)
         {
-            var pattern = (IUIAutomationExpandCollapsePattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_ExpandCollapsePatternId);
-            pattern.Expand();
+            CallPattern(element, "ExpandCollapsePattern", expandCollapse.Expand);
             return Task.FromResult("ExpandCollapsePattern");
         }
-        catch { }
 
         var hint = element.InvokableAncestor is null
             ? "No invokable ancestor was found either — this element is display-only and cannot be activated."
@@ -1072,6 +1062,40 @@ internal sealed partial class UiAutomationService : IUiAutomation
 
         throw new InvalidOperationException(
             $"Element {element.Selector ?? element.Id} ({element.Type}) does not support any invoke pattern. {hint}");
+    }
+
+    private static T? TryGetPattern<T>(IUIAutomationElement comElement, UIA_PATTERN_ID patternId) where T : class
+    {
+        try
+        {
+            return comElement.GetCurrentPattern(patternId) as T;
+        }
+        catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Interop turns a provider's HRESULT into a typed exception (E_NOTIMPL becomes
+            // NotImplementedException), so any other failure means this pattern isn't usable.
+            return null;
+        }
+    }
+
+    private static void CallPattern(UiElement element, string patternName, Action call)
+    {
+        try
+        {
+            call();
+        }
+        catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new UiInvokeFailedException(element, patternName, ex);
+        }
     }
 
     public Task<UiInvokeActionResult> InvokeAsync(UiTarget uiTarget, UiElement element, UiInvokeAction action, CancellationToken ct)

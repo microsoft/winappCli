@@ -219,6 +219,7 @@ internal partial class MsixService
         bool installDevCert = false,
         string? publisher = null,
         IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         if (!manifestPath.Exists)
@@ -268,6 +269,7 @@ internal partial class MsixService
             // an older template or a hand-edit cannot ship with an incorrect RuntimeBehavior,
             // a missing ProcessorArchitecture, or a MinVersion below 10.0.19041.0.
             var normalizedManifest = NormalizeSparseIdentityManifest(manifestContent, out var corrections);
+            normalizedManifest = ApplyPackageVersion(normalizedManifest, version, taskContext);
             await File.WriteAllTextAsync(stagedManifest, normalizedManifest, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
 
             foreach (var correction in corrections)

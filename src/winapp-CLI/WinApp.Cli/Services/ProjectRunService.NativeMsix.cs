@@ -15,6 +15,7 @@ internal sealed partial class ProjectRunService
         FileInfo csproj,
         ProjectPackagePreparation preparation,
         DirectoryInfo packageDir,
+        MsixVersion? packageVersion,
         CancellationToken cancellationToken)
     {
         var workingDir = csproj.Directory ?? new DirectoryInfo(Directory.GetCurrentDirectory());
@@ -23,7 +24,7 @@ internal sealed partial class ProjectRunService
         var csWinRTMetadata = preparation.CsWinRTMetadata;
 
         var verbosity = ResolveBuildVerbosity(logger, options.Json);
-        var arguments = BuildNativeMsixPublishArguments(csproj, options, packageDir, verbosity, csWinRTMetadata);
+        var arguments = BuildNativeMsixPublishArguments(csproj, options, packageDir, verbosity, csWinRTMetadata, packageVersion);
         var argString = WindowsCommandLine.JoinArguments(arguments) ?? string.Empty;
         var display = RedactSecretsForDisplay(argString);
 
