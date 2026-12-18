@@ -119,6 +119,8 @@ internal sealed class ConfigService : IConfigService
         int lineNumber = 0;
         bool inPackages = false;
         bool sawTopLevelKey = false;
+        // Line of a `packages: []` (or null/~) value, which makes Parse ignore any entries below it.
+        int inlineEmptyLine = 0;
         // Line of the package entry being read, or 0 when no entry is open.
         int entryLine = 0;
         bool entryHasName = false;
@@ -162,29 +164,46 @@ internal sealed class ConfigService : IConfigService
                 {
                     return entryError;
                 }
-                if (t is "---" or "..." || t.StartsWith("--- #", StringComparison.Ordinal) || t.StartsWith("... #", StringComparison.Ordinal))
+                if (t.StartsWith("---", StringComparison.Ordinal) || t.StartsWith("...", StringComparison.Ordinal))
                 {
-                    // YAML document start/end markers, which Parse skips.
-                    inPackages = false;
-                    continue;
+                    // YAML document start/end markers, optionally followed by a comment, which Parse skips.
+                    // Anything else after the marker (`--- packages:`) would be skipped too, so report it.
+                    var rest = t[3..];
+                    if (rest.Length == 0 || ((rest[0] is ' ' or '\t') && rest.TrimStart().StartsWith('#')))
+                    {
+                        inPackages = false;
+                        continue;
+                    }
+                    if (rest[0] is ' ' or '\t')
+                    {
+                        return $"line {lineNumber}: expected a 'key:' line";
+                    }
                 }
                 if (inPackages && t.StartsWith('-'))
                 {
                     return $"line {lineNumber}: package entries must be indented under 'packages:'";
                 }
-                if (!IsKeyLine(t))
-                {
-                    return $"line {lineNumber}: expected a 'key:' line";
-                }
-                inPackages = IsTopLevelKey(t, "packages:");
                 sawTopLevelKey = true;
-                if (inPackages)
+                inPackages = IsTopLevelKey(t, "packages:");
+                inlineEmptyLine = 0;
+                if (!inPackages)
                 {
-                    var inlineValue = SanitizeScalar(t["packages:".Length..]);
-                    if (inlineValue.Replace(" ", string.Empty) is not ("" or "[]" or "null" or "~"))
+                    // Other top-level content is valid YAML that Parse ignores, so only a misspelled
+                    // `packages` key matters here: Parse would skip the entries under it.
+                    if (LooksLikePackagesKey(t))
                     {
-                        return $"line {lineNumber}: 'packages:' must be followed by a list of entries on the next lines";
+                        return $"line {lineNumber}: expected 'packages:'";
                     }
+                    continue;
+                }
+                var inlineValue = SanitizeScalar(t["packages:".Length..]);
+                if (inlineValue.Replace(" ", string.Empty) is not ("" or "[]" or "null" or "~"))
+                {
+                    return $"line {lineNumber}: 'packages:' must be followed by a list of entries on the next lines";
+                }
+                if (inlineValue.Length > 0)
+                {
+                    inlineEmptyLine = lineNumber;
                 }
                 continue;
             }
@@ -198,6 +217,11 @@ internal sealed class ConfigService : IConfigService
             if (!inPackages)
             {
                 continue;
+            }
+
+            if (inlineEmptyLine != 0)
+            {
+                return $"line {lineNumber}: 'packages:' on line {inlineEmptyLine} has an empty-list value, so the entries below it are ignored. Remove the value after 'packages:'";
             }
 
             var item = t;
@@ -233,18 +257,41 @@ internal sealed class ConfigService : IConfigService
             }
             var colon = item.IndexOf(':');
             var key = item[..colon];
-            var value = SanitizeScalar(item[(colon + 1)..]);
-            if (!string.IsNullOrWhiteSpace(value) && key.Equals("name", StringComparison.OrdinalIgnoreCase))
+            var isName = key.Equals("name", StringComparison.OrdinalIgnoreCase);
+            if (!isName && !key.Equals("version", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            // Parse commits a package as soon as it has both fields, so an empty or repeated field restores the
+            // wrong version or carries it into the next package.
+            if (isName ? entryHasName : entryHasVersion)
+            {
+                return $"line {lineNumber}: the package entry already has a '{key.ToLowerInvariant()}'";
+            }
+            if (string.IsNullOrWhiteSpace(SanitizeScalar(item[(colon + 1)..])))
+            {
+                return $"line {lineNumber}: '{key.ToLowerInvariant()}' needs a value";
+            }
+            if (isName)
             {
                 entryHasName = true;
             }
-            else if (!string.IsNullOrWhiteSpace(value) && key.Equals("version", StringComparison.OrdinalIgnoreCase))
+            else
             {
                 entryHasVersion = true;
             }
         }
 
         return inPackages ? CloseEntry() : null;
+    }
+
+    // A top-level line meant as the `packages` key that Parse won't read, e.g. `packages` without a colon or `"packages":`.
+    private static bool LooksLikePackagesKey(string trimmed)
+    {
+        var s = trimmed.TrimStart('"', '\'');
+        const string key = "packages";
+        return s.StartsWith(key, StringComparison.OrdinalIgnoreCase)
+            && (s.Length == key.Length || !(char.IsLetterOrDigit(s[key.Length]) || s[key.Length] is '_' or '-' or '.'));
     }
 
     // A YAML mapping line: a plain key, then ':' followed by whitespace or the end of the line.
