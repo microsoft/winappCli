@@ -1155,6 +1155,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
             ["--no-launch"] = [],
             ["--without-alias"] = [],
             ["--profile"] = [Path.Combine(_tempDirectory.FullName, "trace")],
+            ["--profile-stacks"] = ["managed"],
             ["--guest-inspector-application"] = ["App"],
         };
         var command = GetRequiredService<RunCommand>();

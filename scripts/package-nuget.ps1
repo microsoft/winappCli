@@ -209,6 +209,13 @@ try
         Get-ChildItem -Path $Arm64Path -File | Where-Object { $_.Extension -ne '.pdb' } | ForEach-Object {
             Copy-Item $_.FullName $ToolsArm64Path -Force
         }
+        foreach ($arch in @('win-x64', 'win-arm64')) {
+            $CollectorPath = Join-Path $CliBinariesPath "$arch\perf-collector"
+            if (-not (Test-Path (Join-Path $CollectorPath 'WinApp.PerfCollector.exe') -PathType Leaf)) {
+                throw "Bundled performance collector missing at $CollectorPath. Rebuild the CLI artifacts."
+            }
+            Copy-Item -LiteralPath $CollectorPath -Destination (Join-Path $ExtrasToolsPath $arch) -Recurse -Force
+        }
     
         Write-Host "[COPY] CLI binaries copied successfully" -ForegroundColor Green
     
