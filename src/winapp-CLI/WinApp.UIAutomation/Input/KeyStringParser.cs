@@ -161,10 +161,19 @@ public static class KeyStringParser
                 continue;
             }
 
+            // Brace form used by SendKeys/WinAppDriver/AutoHotkey: {Enter}, {Tab}, {ctrl+s} press the same
+            // key as enter/tab/ctrl+s. Only a braced known key or combo is unwrapped; any other braced
+            // token ({foo}, {}) stays literal text, and text={Enter} still types the braces.
+            var keyToken = token;
+            if (token.Length > 2 && token[0] == '{' && token[^1] == '}' && token.IndexOfAny(['{', '}'], 1, token.Length - 2) < 0)
+            {
+                keyToken = token[1..^1];
+            }
+
             // Modifier combo, e.g. ctrl+shift+t. Only treated as a chord when the leading segments
             // are real modifiers, so literal tokens that merely contain '+' (e.g. "C++", "a+b") are
             // typed as text instead of throwing. (A bare "+" main key is written as ctrl+plus.)
-            if (TryParseChord(token, vkKeyScan, out var chord))
+            if (TryParseChord(keyToken, vkKeyScan, out var chord))
             {
                 actions.Add(chord);
                 continue;
@@ -178,7 +187,7 @@ public static class KeyStringParser
             }
 
             // Named key: down, enter, f5 …
-            if (NamedKeys.TryGetValue(token, out var named))
+            if (NamedKeys.TryGetValue(keyToken, out var named))
             {
                 actions.Add(new KeyChord([], named.Vk, named.Extended));
                 continue;
