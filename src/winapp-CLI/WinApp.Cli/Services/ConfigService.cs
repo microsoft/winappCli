@@ -285,13 +285,28 @@ internal sealed class ConfigService : IConfigService
         return inPackages ? CloseEntry() : null;
     }
 
-    // A top-level line meant as the `packages` key that Parse won't read, e.g. `packages` without a colon or `"packages":`.
+    // A top-level line meant as the `packages` key that Parse won't read, e.g. `packages` without a colon,
+    // `"packages":`, or a flow mapping such as `{"packages": [...]}`.
     private static bool LooksLikePackagesKey(string trimmed)
     {
         var s = trimmed.TrimStart('"', '\'');
         const string key = "packages";
-        return s.StartsWith(key, StringComparison.OrdinalIgnoreCase)
-            && (s.Length == key.Length || !(char.IsLetterOrDigit(s[key.Length]) || s[key.Length] is '_' or '-' or '.'));
+        if (s.StartsWith(key, StringComparison.OrdinalIgnoreCase)
+            && (s.Length == key.Length || !(char.IsLetterOrDigit(s[key.Length]) || s[key.Length] is '_' or '-' or '.')))
+        {
+            return true;
+        }
+        // Flow mapping: `packages` as a key after `{` or `,`, optionally quoted.
+        for (var i = trimmed.IndexOf(key, StringComparison.OrdinalIgnoreCase); i >= 0; i = trimmed.IndexOf(key, i + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            var before = trimmed.AsSpan(0, i).TrimEnd().TrimEnd("\"'").TrimEnd();
+            var after = trimmed.AsSpan(i + key.Length).TrimStart("\"'").TrimStart();
+            if (before.Length > 0 && before[^1] is '{' or ',' && after.StartsWith(":"))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // A YAML mapping line: a plain key, then ':' followed by whitespace or the end of the line.

@@ -213,6 +213,7 @@ public class ConfigServiceTests
     [DataRow("packages:\n  - # first\n    name: Foo\n    version: 1\n")]
     [DataRow("packages:\n  - name: Foo\n    version: 1\ntags:\n- demo\n\"quoted key\": 1\n$schema: x\n")]
     [DataRow("packages: []\nother:\n  - x\n")]
+    [DataRow("$schema: https://example.com/packages.json\npackages:\n")]
     [DataRow("---  # pins\npackages:\n  - name: Foo\n    version: 1\n")]
     [DataRow("---\t# pins\npackages:\n  - name: Foo\n    version: 1\n")]
     public void FindFormatError_ReadableFile_ReturnsNull(string yaml)
@@ -234,6 +235,8 @@ public class ConfigServiceTests
     [DataRow("packages:\n  - name: Foo\n    version: 1\n  -name: Bar\n    version: 2\n", "line 4: expected 'name:' or 'version:'")]
     [DataRow("packages:\n  - name: Foo\n    version: \" \"\n", "line 3: 'version' needs a value")]
     [DataRow("\"packages\":\n  - name: Foo\n    version: 1\n", "line 1: expected 'packages:'")]
+    [DataRow("{\"packages\": [{\"name\": \"Foo\", \"version\": \"1\"}]}\n", "line 1: expected 'packages:'")]
+    [DataRow("{workspace: x, packages: [{name: Foo, version: 1}]}\n", "line 1: expected 'packages:'")]
     [DataRow("packages: []\n  - name: Foo\n    version: 1\n", "line 2: 'packages:' on line 1 has an empty-list value, so the entries below it are ignored. Remove the value after 'packages:'")]
     [DataRow("packages: null\n  - name: Foo\n    version: 1\n", "line 2: 'packages:' on line 1 has an empty-list value, so the entries below it are ignored. Remove the value after 'packages:'")]
     [DataRow("packages:\n  - name: Foo\n    version:\n    version: 2.7.2\n", "line 3: 'version' needs a value")]
