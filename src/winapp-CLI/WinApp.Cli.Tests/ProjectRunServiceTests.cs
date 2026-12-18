@@ -492,6 +492,46 @@ public class ProjectRunServiceTests
     }
 
     [TestMethod]
+    public async Task PackagingReferenceTargets_WindowsAppSdkVersionCheckRunsAgain_DoesNotSeeComponentsTwice()
+    {
+        // dotnet watch builds a reloaded project instance twice, so the Windows App SDK version check finds the
+        // _PackageInfo items its first run added. This project copies how that check collects versions.
+        var project = WriteFile("Check.proj", """
+            <Project InitialTargets="VerifyReferencedWindowsAppSdkComponentVersions">
+              <ItemGroup>
+                <WindowsAppSdkComponentPackages Include="packages\Microsoft.WindowsAppSDK.Foundation\2.7.0\build\..\" />
+                <_PackageInfo Include="packages\Microsoft.WindowsAppSDK.Foundation\2.7.0\build\..\" PackageVersion="2.7.0" />
+              </ItemGroup>
+              <Import Project="$(CustomAfterDirectoryBuildTargets)" />
+              <Target Name="VerifyReferencedWindowsAppSdkComponentVersions">
+                <ItemGroup>
+                  <_PackageInfo Include="@(WindowsAppSdkComponentPackages)" PackageVersion="2.7.0" />
+                </ItemGroup>
+                <Error Condition="'@(_PackageInfo->Metadata('PackageVersion'))' != '2.7.0'"
+                       Text="expected version 2.7.0, but version @(_PackageInfo->Metadata('PackageVersion')) was referenced" />
+              </Target>
+              <Target Name="Build" />
+            </Project>
+            """);
+        var environment = ProjectRunService.WithPackagingReferenceTargets(null, string.Empty, Path.Join(_tempDir.FullName, "msbuild"))!;
+        var start = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = _tempDir.FullName,
+            ArgumentList = { "msbuild", project.FullName, "-nologo", "-nodeReuse:false", "-v:m" },
+        };
+        start.Environment[ProjectRunService.CustomAfterDirectoryBuildTargetsVariable] = environment[ProjectRunService.CustomAfterDirectoryBuildTargetsVariable];
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        Assert.AreEqual(0, process.ExitCode, await output + await error);
+    }
+
+    [TestMethod]
     [DataRow("100%Dev", DisplayName = "'%' followed by hex digits")]
     [DataRow("a;b", DisplayName = "';'")]
     public void WithPackagingReferenceTargets_EscapesThePathForMSBuild(string folder)

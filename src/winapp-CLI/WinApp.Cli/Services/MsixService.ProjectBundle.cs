@@ -122,7 +122,7 @@ internal partial class MsixService
                     signed = true;
                 }
 
-                File.Move(stagingBundle.FullName, finalBundlePath.FullName, overwrite: true);
+                MoveToOutput(stagingBundle, finalBundlePath);
                 var sliceResults = slices
                     .Select(s => new BundleSliceInfo(s.Msix.Directory!, s.Arch, s.Msix))
                     .ToList();
