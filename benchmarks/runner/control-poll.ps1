@@ -190,7 +190,7 @@ function Send-Ack([string]$Id, [bool]$Ok, [string]$Message) {
 # --- Heartbeat: proves the box is up and this session is alive, even between runs --------------------------
 $active = Get-ActiveRun
 $leftover = Get-LeftoverWork
-# Where this user's Copilot CLI sign-in comes from (for example credential-manager or gh-cli), for runs that pass it into
+# Where this user's Copilot CLI sign-in comes from (for example credential-manager or GH_TOKEN), for runs that pass it into
 # Windows Sandbox; $null when there is none. Only the source name is written, never the token.
 $signInSource = $null; $signInWhyNot = $null
 try {

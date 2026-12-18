@@ -35,6 +35,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $src 'plan.json'))) { throw "$src ha
 $methodVersions = @((Get-Content -Raw (Join-Path $PSScriptRoot 'dashboard\method-changes.json') | ConvertFrom-Json) | ForEach-Object { $_.PSObject.Properties['methodVersion']?.Value } | Where-Object { $_ })
 $problems = [System.Collections.Generic.List[string]]::new()
 $plan = Get-Content -Raw (Join-Path $src 'plan.json') | ConvertFrom-Json
+if ($plan.PSObject.Properties['standIn'] -and $plan.standIn) { $problems.Add("$($plan.runId) is a stand-in rehearsal: its trials came from the harness's stand-in runner, not an agent. It is never published.") }
 if ($plan.methodVersion -notin $methodVersions) { $problems.Add("Method version $($plan.methodVersion) is not in dashboard\method-changes.json; record what changed before publishing.") }
 # plan.json must be exactly the plan the run's harness commit (its run-config.json) gives, so no trial or cell can be
 # dropped from the plan (and its trial files) after the run.
@@ -52,7 +53,10 @@ foreach ($p in @($check.problems)) { $problems.Add($p) }
 if (-not $configText) { $problems.Add("Can't check plan.json against run-config.json at harness commit $($harness.Substring(0, 9)): that commit isn't in this clone. Run git fetch and try again.") }
 else {
     Import-Module (Join-Path $PSScriptRoot 'runner\lib\RunPlan.psm1') -Force
-    $expected = New-RunPlan -Config ($configText | ConvertFrom-Json) -RunId $plan.runId -Release $plan.release -Mode $plan.mode -Commit $plan.commit -HarnessCommit $harness
+    $laneArgs = @{}
+    if ($plan.PSObject.Properties['lane'] -and $plan.lane -ne 'boxes') { $laneArgs.Lane = $plan.lane }
+    if ($plan.PSObject.Properties['standIn'] -and $plan.standIn) { $laneArgs.StandIn = $true }
+    $expected = New-RunPlan -Config ($configText | ConvertFrom-Json) -RunId $plan.runId -Release $plan.release -Mode $plan.mode -Commit $plan.commit -HarnessCommit $harness @laneArgs
     $keyOf = { param($r) '{0}|{1}' -f (Get-RowKey $r), $r.shard }
     $want = @($expected.rows | ForEach-Object { & $keyOf $_ }) -join "`n"
     $have = @($plan.rows | ForEach-Object { & $keyOf $_ }) -join "`n"

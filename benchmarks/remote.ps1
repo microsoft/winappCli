@@ -14,11 +14,11 @@
 .EXAMPLE
     pwsh benchmarks\remote.ps1 collect -Release v0.8.0
 .EXAMPLE
-    pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label hidden -Task winui-hidden-button -Variant overlay
+    pwsh benchmarks\remote.ps1 validate -Box box-1 -Suite tasks -Label title-bar -Task find-ui-title-bar
 .EXAMPLE
     pwsh benchmarks\remote.ps1 validate -Box box-4 -Suite apps -Label g5 -Only installer-good,g5-name-only
 .EXAMPLE
-    pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1-sonnet -Task find-api-secret-store -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 200
+    pwsh benchmarks\remote.ps1 tasks -Box box-1 -Label w1-sonnet -Task manifest-localized-name -Setup barebones,cli-only -Model claude-sonnet-5.5 -Trials 3 -MaxCredits 200
 .EXAMPLE
     pwsh benchmarks\remote.ps1 export -Box box-1 -Dev -Label pilot -Shard 1   # a run shard's result files (attempts too) to reports\
 .EXAMPLE

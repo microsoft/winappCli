@@ -191,14 +191,14 @@ exit `$code
 
     It 'runs the named task validation on the box and puts a report in the control folder' {
         Set-Content $ExitFile 0
-        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'hidden', '-Task', 'winui-hidden-button', '-Variant', 'overlay', '-Repeat', '2', '-Ref', $FakeHead) | Out-Null
+        Invoke-Remote @('validate', '-Box', 'box-1', '-Suite', 'tasks', '-Label', 'hidden', '-Task', 'find-ui-title-bar', '-Variant', 'overlay', '-Repeat', '2', '-Ref', $FakeHead) | Out-Null
         Invoke-Poll | Out-Null
         $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
         $ack.ok | Should -BeTrue -Because $ack.message
         $report = Wait-Finished 'hidden'
         Get-Content -Raw $report | Should -Match 'Validation hidden on box-1: PASSED'
         Get-Content -Raw $report | Should -Match 'Run 2: exit 0'
-        Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt') | Should -Match '-Validate -OutDir .+run-2 -Task winui-hidden-button -Variant overlay'
+        Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt') | Should -Match '-Validate -OutDir .+run-2 -Task find-ui-title-bar -Variant overlay'
         Join-Path $Control 'reports\box-1-validate-hidden-run1.zip' | Should -Exist
         # Each app fixture's results and log come back; build output and packages stay on the box.
         $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Control 'reports\box-1-validate-hidden-run1.zip'))
@@ -231,7 +231,7 @@ exit `$code
 
     It 'starts calibration agent runs with every setting it was given, and reports the runs' {
         Set-Content $ExitFile 0
-        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'find-api-secret-store,find-ui-title-bar', '-Setup', 'barebones,cli-only', '-Model', 'claude-sonnet-5.5', '-Trials', '3', '-MaxCredits', '200', '-Ref', $FakeHead) | Out-Null
+        Invoke-Remote @('tasks', '-Box', 'box-1', '-Label', 'w1', '-Task', 'manifest-localized-name,find-ui-title-bar', '-Setup', 'barebones,cli-only', '-Model', 'claude-sonnet-5.5', '-Trials', '3', '-MaxCredits', '200', '-Ref', $FakeHead) | Out-Null
         Invoke-Poll | Out-Null
         $ack = Get-Content -Raw (Join-Path $Control 'boxes\box-1\ack.json') | ConvertFrom-Json
         $ack.ok | Should -BeTrue -Because $ack.message
@@ -244,7 +244,7 @@ exit `$code
         $body | Should -Not -Match 'gho_'
         $started = Get-Content -Raw (Join-Path $TestDrive 'validate-args.txt')
         $started | Should -Not -Match '-Validate'
-        $started | Should -Match '-Task find-api-secret-store,find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Iterations 3 -MaxCredits 200'
+        $started | Should -Match '-Task manifest-localized-name,find-ui-title-bar -Configuration barebones,cli-only -Model claude-sonnet-5.5 -Iterations 3 -MaxCredits 200'
         # While the runs go, status.json says how many trials are done and the credits so far.
         (Get-Content -Raw (Join-Path $TestDrive 'mid-status.json') | ConvertFrom-Json).message | Should -Match '^agent runs: 2 tasks x barebones\+cli-only .+1 of 2 trials done, 2.5 credits, last: pass'
     }

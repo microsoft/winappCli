@@ -7,5 +7,15 @@
   "vmSize": "Standard_D32s_v5",
   "devBox": { "project": "WinDevelopment", "devCenter": null, "endpoint": null },
   "image": { "name": "windows-baseimage-prod", "allowedVersions": ["2026.1129.0"] },
-  "pins": { "windowsBuild": "26300.9974", "sandboxWindowsBuild": "26100.9974", "hyperV": "Enabled", "copilotCli": "1.0.96", "dotnetSdks": ["10.0.404"], "dotnetRuntimes": ["8.0.34", "9.0.23", "10.0.15"], "windowsSandbox": "0.8.114.0", "windowsSdkBuildTools": "10.0.28000.2957", "node": null, "pwsh": null, "git": null }
+  "pins": { "windowsBuild": "26300.9974", "sandboxWindowsBuild": "26100.9974", "hyperV": "Enabled", "copilotCli": "1.0.96", "dotnetSdks": ["10.0.404"], "dotnetRuntimes": ["8.0.34", "9.0.23", "10.0.15"], "windowsSandbox": "0.8.114.0", "windowsSdkBuildTools": "10.0.28000.2957", "node": null, "pwsh": null, "git": null },
+  "hosted": {
+    "$comment": "The machine a release run on GitHub-hosted runners must use (benchmark.yml, mode release; the lane is actions-<ImageOS>-<ImageVersion> in box.json, written by benchmarks\\actions\\prepare-runner.ps1). Values from the windows-2025 runners on Dec 9, 2026: x64, 4 logical processors, 16 GB, image win25-vs2026, Windows Server 2025 build 26100. Only the build number is pinned, not its update (UBR): GitHub updates the image weekly, the workflow refuses a run whose jobs land on different images, and every trial records the full build. No Dev Box, region, VM size or image version is pinned. The software pins are the boxes' pins; pins here override them: the runner has no Windows Sandbox and no Hyper-V, so those aren't pinned and skill scenarios run directly on the runner. minFreeDiskGb is the free space the run drive needs before a shard starts (50 GB on a box, for about 280 trials; a hosted shard runs at most about 8).",
+    "arch": "x64",
+    "cores": 4,
+    "memoryGb": 16,
+    "image": { "name": "win25-vs2026", "allowedVersions": [] },
+    "windowsBuildNumber": "26100",
+    "minFreeDiskGb": 20,
+    "pins": { "windowsBuild": null, "sandboxWindowsBuild": null, "hyperV": null, "windowsSandbox": null }
+  }
 }
