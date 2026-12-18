@@ -851,6 +851,29 @@ public class PackageCommandTests : BaseCommandTests
         // Verify error message format matches requirement
         Assert.Contains($"Publisher in {manifestPath} (CN=ManifestPublisher)", ex.Message);
         Assert.Contains($"does not match the publisher in the certificate {certPath} (CN=CertificatePublisher)", ex.Message);
+        // A certificate with another name is not suggested for overwrite
+        Assert.DoesNotContain("--if-exists overwrite", ex.Message);
+    }
+
+    [TestMethod]
+    public async Task CertificateService_ValidatePublisherMatch_WithDefaultDevCert_ShouldSuggestOverwritingIt()
+    {
+        // Arrange - an existing devcert.pfx whose publisher differs from the manifest
+        var certPath = new FileInfo(Path.Combine(_tempDirectory.FullName, CertificateService.DefaultCertFileName));
+        var manifestPath = new FileInfo(Path.Combine(_tempDirectory.FullName, "devcert_mismatch_manifest.xml"));
+        const string testPassword = "testpassword123";
+
+        await _certificateService.GenerateDevCertificateAsync(
+            "CN=CertificatePublisher", certPath, TestTaskContext, testPassword, cancellationToken: TestContext.CancellationToken);
+        await File.WriteAllTextAsync(manifestPath.FullName, StandardTestManifestContent.Replace(
+            "CN=TestPublisher", "CN=ManifestPublisher"), TestContext.CancellationToken);
+
+        // Act
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            async () => await CertificateService.ValidatePublisherMatchAsync(certPath, testPassword, manifestPath, TestContext.CancellationToken));
+
+        // Assert - the suggested command must replace the existing file instead of failing on it
+        Assert.Contains($"'winapp cert generate --manifest \"{manifestPath.FullName}\" --output \"{certPath.FullName}\" --if-exists overwrite'", ex.Message);
     }
 
     [TestMethod]
