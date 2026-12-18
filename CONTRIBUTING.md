@@ -111,6 +111,25 @@ A PR can be merged when:
 
 Maintainers merge approved PRs with a squash merge.
 
+### AI review
+
+A maintainer can ask for an AI review of your PR by adding the `auto-pr-review` label. For PRs from forks, it starts after a maintainer approves your PR's CI run. Usually 20 to 45 minutes after CI finishes, `github-actions[bot]` posts one comment with:
+
+- a verdict and the findings, most serious first;
+- a before/after test of your PR's CI build on a Windows machine, with screenshots and short videos.
+
+When you push new commits, it checks them and updates the same comment. An `ai-review: …` label shows whose turn it is:
+
+| Label | Meaning |
+|---|---|
+| `ai-review: waiting for CI` | It starts when CI finishes. |
+| `ai-review: reviewing` | It's running for your latest push. |
+| `ai-review: author's turn` | It found blocking findings for you to fix. |
+| `ai-review: maintainer's turn` | Nothing blocking; over to a maintainer. |
+| `ai-review: not reviewed` | It couldn't run; the comment says why. |
+
+The `AI review` check on your commit shows the same result: red means blocking findings, not a failed build. It isn't required to merge. Treat its findings like any reviewer's comments: fix them, or reply in the PR with why not. A maintainer still reviews and approves every PR.
+
 ### Responding to review feedback
 
 Reviewers may ask questions or request changes. Reply to each comment, either with a fix or with a short explanation of why you disagree.
