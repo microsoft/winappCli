@@ -199,8 +199,14 @@ static void WireSourceTree(DevToolsX::UIElement const& tree, PaneSlot::Tree& slo
 
 // Build the pane the first time a window shows an element, and make it the only child of the properties host
 // (a notice may have been shown after it).
+#ifdef WINAPP_DEVTOOLS_WINDOW_RUNTIME_TESTS
+static bool g_testPaneShellReady = false;
+#endif
 static bool EnsurePaneShell()
 {
+#ifdef WINAPP_DEVTOOLS_WINDOW_RUNTIME_TESTS
+    if (g_testPaneShellReady) return true;
+#endif
     try {
         if (!g_paneShell.root) {
             // The parse pays per resource REFERENCE, and that price rises for the life of the process. Resolve them
@@ -402,8 +408,12 @@ static void ShowPropsForNode(InstanceHandle wire, const std::wstring& label, con
                 if (!g_ctx.wireLiveFn(g_appChanged[i].wire)) g_appChanged.erase(g_appChanged.begin() + i);
         }
     }
-    // The message footer outlives the fragment, so a message about the previous element ends with its selection.
-    if (wire != g_selWire) SetStatusText(L"");
+    // The message footer and property filter belong to the element being inspected; selecting a different
+    // element resets both, while re-reading the same element keeps the active filter.
+    if (wire != g_selWire) {
+        SetStatusText(L"");
+        ClearPropFilter();
+    }
     g_selWire = wire; g_selLabel = label; g_selBreadcrumb = breadcrumb;
 
     std::wstring type, name; std::vector<DevToolsCardRow> rows;
@@ -482,7 +492,7 @@ static void ShowPropsForNode(InstanceHandle wire, const std::wstring& label, con
     }
     UpdatePaneSections(rows, authoredState, authoredXaml, haveLayout ? &layout : nullptr);
     // Fills the repeater with the rows the filter keeps.
-    ApplyPropFilter(g_propFilterQuery);
+    ApplyPropFilter(g_propFilterRaw);
     if (rows.empty() && g_propEmptyUi) DevToolsPutVisibility(g_propEmptyUi, 1);
     QueryPerformanceCounter(&tShown);
     const double ms = freq.QuadPart ? 1000.0 / (double)freq.QuadPart : 0.0;
