@@ -2833,6 +2833,42 @@ public class PackageCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task CreateMsixPackageAsync_WithVersion_SetsPackageVersionButNotSourceManifest()
+    {
+        var packageDir = new DirectoryInfo(Path.Combine(_tempDirectory.FullName, "VersionPackage"));
+        CreateTestPackageStructure(packageDir);
+        await File.WriteAllTextAsync(_configService.ConfigPath.FullName, "packages: []", TestContext.CancellationToken);
+
+        var result = await _msixService.CreateMsixPackageAsync(
+            inputFolder: packageDir,
+            outputPath: _tempDirectory,
+            TestTaskContext,
+            skipPri: true,
+            version: MsixVersion.Parse("2.3.4.5"),
+            cancellationToken: TestContext.CancellationToken);
+
+        Assert.AreEqual("TestPackage_2.3.4.5.msix", result.MsixPath.Name);
+        var packagedManifest = AppxManifestDocument.Parse(await ExtractManifestContentFromPackageAsync(result.MsixPath, "extract-version"));
+        Assert.AreEqual("2.3.4.5", packagedManifest.IdentityVersion);
+        var sourceManifest = AppxManifestDocument.Load(Path.Combine(packageDir.FullName, "AppxManifest.xml"));
+        Assert.AreEqual("1.0.0.0", sourceManifest.IdentityVersion, "--version must not edit the source manifest");
+    }
+
+    [TestMethod]
+    public void ThrowIfVersionNotApplied_SdkPackageWithoutTheVersion_FailsWithNextStep()
+    {
+        // A project with its own CustomAfterDirectoryBuildTargets skips the build step that applies --version.
+        var manifest = AppxManifestDocument.Parse(StandardTestManifestContent);
+
+        MsixService.ThrowIfVersionNotApplied(manifest, null, "App_1.0.0.0_x64.msix");
+        MsixService.ThrowIfVersionNotApplied(manifest, MsixVersion.Parse("1.0.0.0"), "App_1.0.0.0_x64.msix");
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            MsixService.ThrowIfVersionNotApplied(manifest, MsixVersion.Parse("2.3.4.5"), "App_1.0.0.0_x64.msix"));
+        Assert.Contains("--version 2.3.4.5 wasn't applied", ex.Message);
+        Assert.Contains("Package.appxmanifest", ex.Message);
+    }
+
+    [TestMethod]
     public async Task CreateMsixPackageAsync_SelfContainedWithoutSdkRuntime_ThrowsWithRuntimeNotFound()
     {
         // Arrange - a self-contained package request with no Windows App SDK version resolvable

@@ -43,6 +43,10 @@ internal sealed partial class ProjectRunService
     /// the second run sees every component twice and fails with "expected version 2.7.0, but version 2.7.0;2.7.0
     /// was referenced". The third target clears what an earlier run left behind.
     /// </para>
+    /// <para>
+    /// The fourth target applies <c>winapp package --version</c>: winapp passes <c>-p:WinappPackageVersion</c> only on
+    /// the Windows App SDK packaging publish, and the SDK has no property of its own for the package version.
+    /// </para>
     /// </remarks>
     internal const string PackagingReferenceTargets = """
         <Project>
@@ -75,6 +79,28 @@ internal sealed partial class ProjectRunService
             <ItemGroup>
               <_PackageInfo Remove="@(_PackageInfo)" />
               <_VersionMismatch Remove="@(_VersionMismatch)" />
+            </ItemGroup>
+          </Target>
+
+          <!-- The version option of winapp package: package from a copy of the manifest with the requested Identity Version. The
+               generated manifest and recipe go to winapp's scratch AppxPackageDir, so the project's own bin\ output is untouched. -->
+          <Target Name="WinappSetPackageVersion"
+                  BeforeTargets="_ValidatePresenceOfAppxManifestItems"
+                  Condition="'$(WinappPackageVersion)' != '' and '@(AppxManifest)' != ''">
+            <ItemGroup>
+              <FileWrites Include="$(FinalAppxManifestName)" Condition="Exists('$(FinalAppxManifestName)')" />
+            </ItemGroup>
+            <PropertyGroup>
+              <_WinappVersionedManifest>$(AppxPackageDir)winapp-version\Package.appxmanifest</_WinappVersionedManifest>
+              <FinalAppxManifestName>$(AppxPackageDir)winapp-version\AppxManifest.xml</FinalAppxManifestName>
+              <AppxPackageRecipe>$(AppxPackageDir)winapp-version\$(ProjectName).build.appxrecipe</AppxPackageRecipe>
+            </PropertyGroup>
+            <Copy SourceFiles="@(AppxManifest)" DestinationFiles="$(_WinappVersionedManifest)" />
+            <XmlPoke XmlInputPath="$(_WinappVersionedManifest)" Query="/m:Package/m:Identity/@Version" Value="$(WinappPackageVersion)"
+                     Namespaces="&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;" />
+            <ItemGroup>
+              <AppxManifest Remove="@(AppxManifest)" />
+              <AppxManifest Include="$(_WinappVersionedManifest)" />
             </ItemGroup>
           </Target>
         </Project>

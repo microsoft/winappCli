@@ -26,6 +26,7 @@ internal partial class MsixService
         bool selfContained = false,
         string? executable = null,
         IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         // Stage intermediates under a short-path temp dir to avoid MAX_PATH issues
@@ -105,6 +106,10 @@ internal partial class MsixService
                 // Force-stamp the detected architecture (overrides whatever UpdateAppxManifestContentAsync detected)
                 var doc = AppxManifestDocument.Parse(manifestContent);
                 doc.IdentityProcessorArchitecture = arch;
+                if (version is { } packageVersion)
+                {
+                    doc.IdentityVersion = packageVersion.ToString();
+                }
                 manifestContent = doc.ToXml();
                 doc = AppxManifestDocument.Parse(manifestContent);
 
