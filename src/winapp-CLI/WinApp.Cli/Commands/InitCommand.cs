@@ -63,11 +63,10 @@ internal class InitCommand : Command, IShortDescription, ICompactHelpCommand
             Description = "Directory to read/store configuration (default: the selected project directory, or current directory if no project is detected)"
         };
         ConfigDirOption.AcceptExistingOnly();
-        SetupSdksOption = new Option<SdkInstallMode?>("--setup-sdks")
+        SetupSdksOption = EnumOption.Configure(new Option<SdkInstallMode?>("--setup-sdks")
         {
             Description = "SDK installation mode: 'stable' (default), 'preview', 'experimental', or 'none' (skip SDK installation)",
-            HelpName = "stable|preview|experimental|none"
-        };
+        });
         IgnoreConfigOption = new Option<bool>("--ignore-config", "--no-config")
         {
             Description = "Don't use configuration file for version management"

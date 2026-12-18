@@ -57,11 +57,11 @@ internal class CertGenerateCommand : Command, IShortDescription
         {
             Description = "Install the certificate to the local machine store after generation"
         };
-        IfExistsOption = new Option<IfExists>("--if-exists")
+        IfExistsOption = EnumOption.Configure(new Option<IfExists>("--if-exists")
         {
             Description = "Behavior when output file exists: 'error' (fail, default), 'skip' (keep existing), or 'overwrite' (replace)",
             DefaultValueFactory = (argumentResult) => IfExists.Error,
-        };
+        });
         ExportCerOption = new Option<bool>("--export-cer")
         {
             Description = "Export a .cer file (public key only) alongside the .pfx"

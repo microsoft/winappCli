@@ -53,13 +53,12 @@ internal partial class RunCommand
         }
     }
 
-    public static Option<DevToolsMode?> DevToolsOption { get; } = new("--devtools")
+    public static Option<DevToolsMode?> DevToolsOption { get; } = EnumOption.Configure(new Option<DevToolsMode?>("--devtools")
     {
-        HelpName = "on|off|headless",
         Description = "WinUI XAML inspection: on (the in-app toolbar), headless (nothing drawn in the app) or off. " +
             "On by default for WinUI projects outside CI; change the default with 'winapp config set run.devtools'. " +
             "Packaged apps need App execution aliases enabled. Cannot be combined with --no-launch or --without-alias.",
-    };
+    });
 
     public static Option<bool> WatchOption { get; } = new("--watch")
     {
@@ -95,20 +94,6 @@ internal partial class RunCommand
         if (withoutAlias) { conflicts.Add("--without-alias"); }
         return conflicts.Count == 0 ? null
             : $"--watch runs 'dotnet watch' in this terminal until you stop it, rebuilding and relaunching the app as you edit, so it can't be combined with {string.Join(", ", conflicts)}.";
-    }
-
-    /// <summary>The one-line error for a missing or unknown <c>--devtools</c> value, or null when it parsed.</summary>
-    internal static string? DevToolsValueError(ParseResult parseResult)
-    {
-        if (parseResult.CommandResult.Command is not RunCommand ||
-            parseResult.GetResult(DevToolsOption) is not { Implicit: false } option ||
-            !parseResult.Errors.Any(error => error.SymbolResult is { } symbol && (symbol == option || symbol.Parent == option)))
-        {
-            return null;
-        }
-        return option.Tokens.Count == 0
-            ? "--devtools needs a value: on, off or headless"
-            : $"--devtools must be on, off or headless, not '{option.Tokens[0].Value}'";
     }
 
     public partial class Handler
