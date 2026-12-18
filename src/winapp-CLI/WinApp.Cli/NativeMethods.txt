@@ -74,6 +74,7 @@ GetWindowThreadProcessId
 FindWindowEx
 GetWindow
 IsWindowVisible
+SendMessageTimeout
 SHOW_WINDOW_CMD
 MiniDumpWriteDump
 MINIDUMP_TYPE
