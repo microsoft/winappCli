@@ -1,0 +1,307 @@
+{
+  "id": "generic-xaml",
+  "title": "Default styles in a class library's Themes/Generic.xaml: live, and a broken save keeps the old style (row 24)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "Controls/Controls.csproj",
+      "op": "create-file",
+      "text": [
+        "<Project Sdk=\"Microsoft.NET.Sdk\">",
+        "  <PropertyGroup>",
+        "    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>",
+        "    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>",
+        "    <RootNamespace>Controls</RootNamespace>",
+        "    <UseWinUI>true</UseWinUI>",
+        "    <WinUISDKReferences>false</WinUISDKReferences>",
+        "    <Nullable>enable</Nullable>",
+        "  </PropertyGroup>",
+        "  <ItemGroup>",
+        "    <PackageReference Include=\"Microsoft.Windows.SDK.BuildTools\" Version=\"10.0.28000.2526\" />",
+        "    <PackageReference Include=\"Microsoft.WindowsAppSDK.WinUI\" Version=\"2.7.0\" />",
+        "  </ItemGroup>",
+        "</Project>"
+      ]
+    },
+    {
+      "file": "Controls/Badge.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<UserControl x:Class=\"Controls.Badge\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <StackPanel Orientation=\"Horizontal\" Spacing=\"8\">",
+        "        <TextBlock x:Name=\"BadgeText\" Text=\"badge-v1\" />",
+        "        <Button x:Name=\"BadgeButton\" Content=\"tap\" Click=\"OnTap\" />",
+        "    </StackPanel>",
+        "</UserControl>"
+      ]
+    },
+    {
+      "file": "Controls/Badge.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml;",
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace Controls;",
+        "",
+        "public sealed partial class Badge : UserControl",
+        "{",
+        "    private int _taps;",
+        "",
+        "    public Badge()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "",
+        "    private void OnTap(object sender, RoutedEventArgs e) => BadgeButton.Content = $\"taps {++_taps}\";",
+        "}"
+      ]
+    },
+    {
+      "file": "Controls/Hidden.xaml",
+      "op": "create-file",
+      "text": [
+        "<?xml version=\"1.0\" encoding=\"utf-8\" ?>",
+        "<UserControl x:Class=\"Controls.Hidden\" xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <TextBlock Text=\"hidden-v1\" />",
+        "</UserControl>"
+      ]
+    },
+    {
+      "file": "Controls/Hidden.xaml.cs",
+      "op": "create-file",
+      "text": [
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace Controls;",
+        "",
+        "public sealed partial class Hidden : UserControl",
+        "{",
+        "    public Hidden()",
+        "    {",
+        "        InitializeComponent();",
+        "    }",
+        "}"
+      ]
+    },
+    {
+      "file": "Controls/Themes/Styles.xaml",
+      "op": "create-file",
+      "text": [
+        "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">",
+        "    <x:String x:Key=\"LibText\">lib-v1</x:String>",
+        "</ResourceDictionary>"
+      ]
+    },
+    {
+      "file": "App/TodoBench.csproj",
+      "op": "replace",
+      "find": "<ProjectReference Include=\"..\\Core\\Core.csproj\" />",
+      "text": "<ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <ProjectReference Include=\"..\\Controls\\Controls.csproj\" />"
+    },
+    {
+      "file": "App/App.xaml",
+      "op": "insert-after",
+      "find": "                <XamlControlsResources xmlns=\"using:Microsoft.UI.Xaml.Controls\" />",
+      "text": "                <ResourceDictionary Source=\"ms-appx:///Controls/Themes/Styles.xaml\" />"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "xmlns:local=\"using:TodoBench\">",
+      "text": "xmlns:local=\"using:TodoBench\"\n    xmlns:lib=\"using:Controls\">"
+    },
+    {
+      "file": "App/ContactsPage.xaml",
+      "op": "insert-after",
+      "find": "            <local:ContactCard x:Name=\"Card\" />",
+      "text": "            <lib:Badge x:Name=\"LibBadge\" />\n            <TextBlock x:Name=\"LibTextBlock\" Text=\"{StaticResource LibText}\" />"
+    },
+    {
+      "op": "create-file",
+      "file": "Controls/Tag.cs",
+      "text": [
+        "using Microsoft.UI.Xaml.Controls;",
+        "",
+        "namespace Controls;",
+        "",
+        "// A templated control: its look comes from the library's Themes/Generic.xaml.",
+        "public sealed class Tag : Control",
+        "{",
+        "    public Tag()",
+        "    {",
+        "        DefaultStyleKey = typeof(Tag);",
+        "    }",
+        "}"
+      ]
+    },
+    {
+      "op": "create-file",
+      "file": "Controls/Themes/Generic.xaml",
+      "text": [
+        "<ResourceDictionary",
+        "    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"",
+        "    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"",
+        "    xmlns:local=\"using:Controls\">",
+        "    <Style TargetType=\"local:Tag\">",
+        "        <Setter Property=\"Template\">",
+        "            <Setter.Value>",
+        "                <ControlTemplate TargetType=\"local:Tag\">",
+        "                    <TextBlock Text=\"tag-v1\" />",
+        "                </ControlTemplate>",
+        "            </Setter.Value>",
+        "        </Setter>",
+        "    </Style>",
+        "</ResourceDictionary>"
+      ]
+    },
+    {
+      "op": "insert-after",
+      "file": "App/ContactsPage.xaml",
+      "find": "            <lib:Badge x:Name=\"LibBadge\" />",
+      "text": "            <lib:Tag x:Name=\"LibTag\" />"
+    }
+  ],
+  "before": [
+    {
+      "target": "BadgeText",
+      "assert": "text-equals",
+      "value": "badge-v1"
+    },
+    {
+      "target": "LibTextBlock",
+      "assert": "text-equals",
+      "value": "lib-v1"
+    }
+  ],
+  "steps": [
+    {
+      "id": "gx1-library-generic",
+      "row": 24,
+      "title": "A class library's Themes/Generic.xaml: the live control on the page takes the new template",
+      "file": "Controls/Themes/Generic.xaml",
+      "op": "replace",
+      "find": "Text=\"tag-v1\"",
+      "text": "Text=\"tag-v2\"",
+      "expect": {
+        "v1": "live",
+        "today": "restart",
+        "stock": "not-applied"
+      },
+      "note": "Applied where WinUI has XamlReplaceDefaultStyles; without it, a Generic.xaml save restarts",
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "tag-v2"
+        },
+        {
+          "assert": "absent",
+          "target": "tag-v1"
+        },
+        {
+          "assert": "update-files",
+          "target": "Generic",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "gx2-generic-broken",
+      "row": 9,
+      "title": "A broken Generic.xaml (a value in the template the build does not check): an error, and the control keeps its old template",
+      "edits": [
+        {
+          "file": "Controls/Themes/Generic.xaml",
+          "op": "replace",
+          "find": "<TextBlock Text=\"tag-v2\" />",
+          "text": "<TextBlock Text=\"tag-v3\" Margin=\"1,2,3,4,5\" />"
+        }
+      ],
+      "expect": {
+        "v1": "error",
+        "reason": "1,2,3,4,5",
+        "today": "restart",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "tag-v2"
+        },
+        {
+          "assert": "absent",
+          "target": "tag-v3"
+        }
+      ],
+      "note": "Before: the save said applied, and the app exited (0xC000027B) as the control laid out its new template. winapp now builds the live controls' templates in the save, so the error comes back with the old styles"
+    },
+    {
+      "id": "gx3-generic-fixed",
+      "row": 9,
+      "title": "Then the value is fixed: the new template applies live",
+      "file": "Controls/Themes/Generic.xaml",
+      "op": "replace",
+      "find": "Margin=\"1,2,3,4,5\"",
+      "text": "Margin=\"2\"",
+      "expect": {
+        "v1": "live",
+        "today": "restart",
+        "stock": "not-applied"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "tag-v3"
+        },
+        {
+          "assert": "absent",
+          "target": "tag-v2"
+        },
+        {
+          "assert": "update-files",
+          "target": "Generic",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "gx4-generic-bad-setter",
+      "row": 9,
+      "title": "A setter value WinUI can't convert: it skips it, as at start, so the save applies",
+      "edits": [
+        {
+          "file": "Controls/Themes/Generic.xaml",
+          "op": "replace",
+          "find": "Text=\"tag-v3\"",
+          "text": "Text=\"tag-v4\""
+        },
+        {
+          "file": "Controls/Themes/Generic.xaml",
+          "op": "insert-before",
+          "find": "        <Setter Property=\"Template\">",
+          "text": "        <Setter Property=\"Padding\" Value=\"1,2,3,4,5\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live",
+        "today": "restart",
+        "stock": "not-applied"
+      },
+      "note": "Checked with Ctrl+R: the app started with this Generic.xaml also has the new template and Padding 0,0,0,0, so applied matches a restart",
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "tag-v4"
+        },
+        {
+          "assert": "property-equals",
+          "target": "LibTag",
+          "value": "Padding=0,0,0,0"
+        }
+      ]
+    }
+  ]
+}
