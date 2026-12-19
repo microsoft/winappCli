@@ -61,8 +61,14 @@
       "id": "r24-generic-xaml", "row": 24, "title": "Themes/Generic.xaml: a templated control's default style",
       "file": "App/Themes/Generic.xaml", "op": "replace", "find": "Text=\"badge-v1\"", "text": "Text=\"badge-v2\"",
       "expect": { "v1": "live", "today": "restart", "stock": "not-applied" },
-      "note": "WinUI reads default styles once, from a URI the generated code does not choose, so the new-URI design restarts for Generic.xaml until WinUI can load them again",
+      "note": "Applied where WinUI has XamlReplaceDefaultStyles (the live Badge takes the new template); a WinUI without it reads default styles once, so the save restarts",
       "checks": [ { "assert": "exists", "target": "badge-v2" } ]
+    },
+    {
+      "id": "r24-generic-xaml-again", "row": 24, "title": "Themes/Generic.xaml saved again: the newest styles, and one update file for it",
+      "file": "App/Themes/Generic.xaml", "op": "replace", "find": "Text=\"badge-v2\"", "text": "Text=\"badge-v3\"",
+      "expect": { "v1": "live", "today": "restart", "stock": "not-applied" },
+      "checks": [ { "assert": "exists", "target": "badge-v3" }, { "assert": "absent", "target": "badge-v2" }, { "assert": "update-files", "target": "Generic", "value": "1" } ]
     },
     {
       "id": "r25-app-xaml-autosuggestbox", "row": 25, "title": "App.xaml saved with text in an AutoSuggestBox",

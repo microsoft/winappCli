@@ -276,6 +276,26 @@ internal sealed class XamlService
         });
     }
 
+    /// <summary>WinUI's XamlReplaceDefaultStyles, when it can load a Themes/Generic.xaml again; zero when it can't.</summary>
+    private IntPtr ReplaceDefaultStylesExport => _replaceDefaultStyles ??=
+        GetModuleHandleW("Microsoft.ui.xaml.dll") is var xaml && xaml != IntPtr.Zero && NativeLibrary.TryGetExport(xaml, "XamlReplaceDefaultStyles", out var export) ? export : IntPtr.Zero;
+    private IntPtr? _replaceDefaultStyles;
+
+    public bool CanReplaceDefaultStyles => ReplaceDefaultStylesExport != IntPtr.Zero;
+
+    /// <summary>
+    /// On the UI thread: the default styles of <paramref name="uri"/> (a Themes/Generic.xaml) come from <paramref name="newUri"/>
+    /// (null: the built file). Live controls whose default style changed take the new one.
+    /// </summary>
+    public unsafe int ReplaceDefaultStyles(string uri, string? newUri)
+    {
+        fixed (char* u = uri)
+        fixed (char* n = newUri)
+        {
+            return ((delegate* unmanaged[Stdcall]<char*, char*, int>)ReplaceDefaultStylesExport)(u, n);
+        }
+    }
+
     /// <summary>The app's types changed: the runtime reads them again the next time markup uses them, so new members are found.</summary>
     public unsafe int NotifyTypesChanged() => ((delegate* unmanaged[Stdcall]<int>)_notifyTypesChanged)();
 

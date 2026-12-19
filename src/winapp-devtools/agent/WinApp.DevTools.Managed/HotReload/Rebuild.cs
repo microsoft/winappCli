@@ -112,7 +112,8 @@ internal static class Rebuild
                 changed.Add(type);
             }
         }
-        var resources = markup.Any(m => m.Kind != "component");
+        // Default styles (Themes/Generic.xaml) reach live controls without rebuilding a page.
+        var resources = markup.Any(m => m.Kind is "application" or "dictionary");
         var (pages, restart, found) = Owners(changed, resources);
         if (!resources && markup.Any(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !typeof(Page).IsAssignableFrom(type) && !found.Contains(type)))
         {
@@ -124,11 +125,13 @@ internal static class Rebuild
         {
             return new HotReloadResponse { Ok = true, Restart = restart };
         }
-        if (markup.FirstOrDefault(m => m.Kind == "generic") is { } generic)
+        if (!service.CanReplaceDefaultStyles && markup.FirstOrDefault(m => m.Kind == "generic") is { } generic)
         {
-            // WinUI reads default styles once, from a URI the generated code doesn't choose.
+            // A WinUI that reads default styles once, from a URI the generated code doesn't choose.
             return new HotReloadResponse { Ok = true, Restart = $"{new Uri(generic.Uri).AbsolutePath.TrimStart('/')}: default styles take effect when the app restarts" };
         }
+        // Where each Generic.xaml loaded its default styles from before this save (null: the built file).
+        var styles = markup.Where(m => m.Kind == "generic").ToDictionary(m => m, m => XamlService.Resolve(m.Uri) is var uri && uri != m.Uri ? uri : null);
         // How to go back to the markup the app had, if a page then fails to load.
         var back = new List<Action>();
         try
@@ -153,6 +156,12 @@ internal static class Rebuild
         var undo = new List<Action>();
         try
         {
+            foreach (var (payload, previous) in styles)
+            {
+                loading = payload;
+                undo.Add(() => service.ReplaceDefaultStyles(payload.Uri, previous));
+                Marshal.ThrowExceptionForHR(service.ReplaceDefaultStyles(payload.Uri, XamlService.Resolve(payload.Uri)));
+            }
             foreach (var payload in markup.Where(m => m.Kind is "application" or "dictionary"))
             {
                 loading = payload;
