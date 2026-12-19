@@ -28,8 +28,8 @@
     {
       "id": "ws-fixed", "row": 9, "title": "Then the typo is fixed: it applies, with a note that no window is shown and to press Ctrl+R",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Orientation=\"Horizontal\" Spacing=\"abc\"", "text": "Orientation=\"Horizontal\" Spacing=\"8\"",
-      "expect": { "v1": "live+note", "reason": "no window of the app is shown; if it failed while starting, fix the error and press Ctrl\\+R",       "today": "applied|restart", "stock": "not-applied" },
-            "note": "T2-006: the save said only \"applied\" while the app had no window. restart is a known upstream gap (tracker #32): on WinUI from upstream 3155dfaf9 (the PR packages), its newer InteractiveExperiences fails fast on the async void exception before Application.UnhandledException runs, so the app started by ws-ctrl-r exits and this save rebuilds it. Stock 2.3.1 and B012 route it to the handler (applied). Recheck after the final rebase"
+      "expect": { "v1": "live+note", "reason": "no window of the app is shown; if it failed while starting, fix the error and press Ctrl\\+R",       "today": "applied|restart|waiting", "stock": "not-applied" },
+            "note": "T2-006: the save said only \"applied\" while the app had no window. restart is a known upstream gap (tracker #32): on WinUI from upstream 3155dfaf9 (the PR packages), its newer InteractiveExperiences fails fast on the async void exception before Application.UnhandledException runs, so the app started by ws-ctrl-r exits and this save rebuilds it (restart), or, when the exit comes before the save, says the app exited (waiting, seen on SDK 10). Stock 2.3.1 and B012 route it to the handler (applied). Still there on the final rebase (upstream 908a37dd4)"
     },
     {
       "id": "ws-ctrl-r-fixed", "row": 9, "title": "Ctrl+R as the note says: the app starts and shows its page",
