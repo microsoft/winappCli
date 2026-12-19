@@ -236,7 +236,7 @@
           "target": "tag-v3"
         }
       ],
-      "note": "Before: the save said applied, and the app exited (0xC000027B) as the control laid out its new template. winapp now builds the live controls' templates in the save, so the error comes back with the old styles"
+      "note": "Before: the save said applied, and the app exited (0xC000027B) as the control laid out its new template. WinUI now builds the live controls' templates in the call, so the error comes back with the old styles"
     },
     {
       "id": "gx3-generic-fixed",

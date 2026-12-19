@@ -160,11 +160,8 @@ internal static class Rebuild
             {
                 loading = payload;
                 undo.Add(() => service.ReplaceDefaultStyles(payload.Uri, previous));
-                Marshal.ThrowExceptionForHR(service.ReplaceDefaultStyles(payload.Uri, XamlService.Resolve(payload.Uri)));
-            }
-            if (styles.Count > 0)
-            {
-                ApplyTemplates();
+                // WinUI builds the live controls' new templates in the call; a template it can't build comes back as the error.
+                WinRT.ExceptionHelpers.ThrowExceptionForHR(service.ReplaceDefaultStyles(payload.Uri, XamlService.Resolve(payload.Uri)));
             }
             foreach (var payload in markup.Where(m => m.Kind is "application" or "dictionary"))
             {
@@ -563,21 +560,6 @@ internal static class Rebuild
         }
         element.Loaded += OnLoaded;
         return Task.WhenAny(loaded.Task, Task.Delay(TimeSpan.FromSeconds(2)));
-    }
-
-    /// <summary>
-    /// Builds the new templates of the live controls now, in every window. A value only the runtime rejects, in a default
-    /// style's template, otherwise fails as the control lays out, where WinUI ends the app; here it throws, and the
-    /// default styles go back to the markup that loaded.
-    /// </summary>
-    private static void ApplyTemplates()
-    {
-        var applied = new HashSet<Control>(ReferenceEqualityComparer.Instance);
-        // A template can hold controls whose own template is new: again until no control is new.
-        while (LiveWindows().SelectMany(w => Descendants(w.Content)).OfType<Control>().Where(applied.Add).ToList() is { Count: > 0 } added)
-        {
-            added.ForEach(control => control.ApplyTemplate());
-        }
     }
 
     private static Task YieldAsync(DispatcherQueue queue)
