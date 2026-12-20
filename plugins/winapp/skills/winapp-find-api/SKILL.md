@@ -69,7 +69,9 @@ again.
 ## Does the API work on this device?
 
 If the app builds but a Windows API fails at runtime, isolate the failing call
-in a .NET 10 file-based app and run `winapp run probe.cs`. Match the app's
+in a .NET 10 file-based app. Save `probe.cs` outside the app's project tree
+so the SDK doesn't compile it into the app. Run it by path, for example
+`winapp run "$env:TEMP\probe.cs"` in PowerShell. Match the app's
 Windows SDK, package references and required capabilities (see `winapp-setup`).
 Print the readiness result, then try the operation itself and report the
 failing call, exception message and HRESULT. A successful readiness check

@@ -34,9 +34,11 @@ For other packages, prefer the latest stable unless the project has a version po
 
 ### Check a Windows API on the device
 
-If a Windows API fails after the app builds, use `winapp run probe.cs` to
-run the smallest failing sequence in a .NET 10 file-based app with package
-identity. Match the app's SDK and declare the required capabilities with
+If a Windows API fails after the app builds, put the smallest failing sequence
+in a .NET 10 file-based app outside the WinUI project tree. This keeps the
+probe's entry point out of the app build. Run it with package identity by
+passing its path, for example `winapp run "$env:TEMP\probe.cs"` in PowerShell.
+Match the app's SDK and declare the required capabilities with
 `#:property WinAppCapabilities=...`. Log the readiness result and the actual
 operation, including the HRESULT on failure. If both apps fail at the same
 call, check device prerequisites and permissions. If only the WinUI app

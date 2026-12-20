@@ -23,9 +23,11 @@ and rendering. A render count can't tell you how many requests the app made.
    `Profile.StartupCoverage`; see the guide's
    [startup workflow](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#record-startup-layout).
    Do not add startup delays or replace a generated `Main`.
-3. Wait for successful recording readiness. Save the `id` from `perf start --json`
-   for `mark` and `stop`. Pass the capture directory from `--output` or `--profile`
-   to `analyze`. Its JSON identifies the recording as `captureId`.
+3. Wait for the recording to be ready. For `mark` and `stop`, use `id` from
+   `winapp perf start --json` or `Profile.CaptureId` from
+   `winapp run <project> --profile <directory> --detach --json`.
+   Pass the directory from `--output` or `--profile` to `analyze`. Its JSON
+   identifies the recording as `captureId`.
 4. Mark the beginning with `winapp perf mark <id> --name scenario-start --json`,
    drive a short repeatable scenario with verified UI selectors, wait for its
    visible outcome, then run `winapp perf mark <id> --name scenario-end --json`.
@@ -40,7 +42,7 @@ and rendering. A render count can't tell you how many requests the app made.
    scenario-start --to-marker scenario-end --json`. Use `--view calls --family
    layout` with the same marker range when the hotspot evidence points to layout.
    To find frequent layout or render operations, rank the summary by count:
-   `winapp perf analyze <directory> --from-marker scenario-start --to-marker scenario-end --sort count --json`.
+   `winapp perf analyze <directory> --view summary --from-marker scenario-start --to-marker scenario-end --sort count --json`.
    Query `--view gc --sort duration` over the same marker range to find the longest
    collection and suspension intervals, then inspect referenced interval IDs. Use
    element and event views for source and evidence drill-down. Follow `nextOffset`;
