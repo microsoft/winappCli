@@ -66,6 +66,19 @@ rebuilding is slower than one lookup and is how hallucinated APIs survive severa
 cycles. If a fix doesn't work the first time, you *must* look it up rather than guessing
 again.
 
+## Does the API work on this device?
+
+If the app builds but a Windows API fails at runtime, isolate the failing call
+in a .NET 10 file-based app and run `winapp run probe.cs`. Match the app's
+Windows SDK, package references and required capabilities (see `winapp-setup`).
+Print the readiness result, then try the operation itself and report the
+failing call, exception message and HRESULT. A successful readiness check
+alone doesn't establish that the operation works.
+
+If the probe fails the same way, check device support, prerequisites and
+permissions before changing the app. If it succeeds, compare the app's
+manifest, initialization order and inputs with the probe.
+
 ## Batch your lookups — one call, many subjects
 **This is the single most important thing to get right.** The dominant cost of a
 lookup is not the size of the answer, it is the round trip: every extra call re-sends
