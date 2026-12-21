@@ -234,8 +234,7 @@ internal static class ReactorComponentOps
         {
             return Json(w => w.WriteString("state", "none"));
         }
-        return Json(w => ReactorRenderCounts.Write(w, ReactorEvents.RenderHighlights.Available, control, component.Name,
-            ReactorEvents.RenderHighlights.Control));
+        return Json(w => ReactorRenderCounts.Write(w, control, component.IsRoot, ReactorEvents.RenderHighlights.Lookup()));
     }
 
     /// <summary>The component's identity, where it is declared and defined, its props, hooks and contexts.</summary>

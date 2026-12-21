@@ -326,10 +326,9 @@ public sealed class ReactorEventsTests
         ReactorRenderCounts.SetCounting(true);
         try
         {
-            var at = DateTime.UtcNow;
             for (var i = 0; i < 10; i++)
             {
-                ReactorRenderCounts.Note(1, "Counter", "r" + i, i, at);
+                ReactorRenderCounts.Note(1, "r" + i, i);
             }
             var (count, recent) = ReactorRenderCounts.Read(1);
             Assert.AreEqual(10, count);
@@ -338,10 +337,10 @@ public sealed class ReactorEventsTests
 
             for (long id = 2; id <= ReactorRenderCounts.MaximumComponents; id++)
             {
-                ReactorRenderCounts.Note(id, "Row", "mount", 1, at);
+                ReactorRenderCounts.Note(id, "mount", 1);
             }
-            ReactorRenderCounts.Note(1, "Counter", "state", 1, at);
-            ReactorRenderCounts.Note(ReactorRenderCounts.MaximumComponents + 1, "Row", "mount", 1, at);
+            ReactorRenderCounts.Note(1, "state", 1);
+            ReactorRenderCounts.Note(ReactorRenderCounts.MaximumComponents + 1, "mount", 1);
             Assert.AreEqual(ReactorRenderCounts.MaximumComponents, ReactorRenderCounts.Tracked);
             Assert.AreEqual(0, ReactorRenderCounts.Read(2).Count, "the component that rendered longest ago is dropped");
             Assert.AreEqual(11, ReactorRenderCounts.Read(1).Count, "one that rendered recently is kept");
@@ -356,26 +355,35 @@ public sealed class ReactorEventsTests
     }
 
     [TestMethod]
-    public void RenderCounts_AnswerForTheSelectedComponent_PreferringItsNameWhenARootSharesTheControl()
+    public void RenderCounts_AnswerForTheComponentDescribedAtTheControl_AWrapperByItsIdARootByItsContent()
     {
-        object rootContent = new(), other = new();
-        var controls = new Dictionary<long, object> { [1] = rootContent, [2] = rootContent, [3] = other };
-        string Answer(bool supported, string name) => ReactorComponentOps.Json(w =>
-            ReactorRenderCounts.Write(w, supported, rootContent, name, id => controls.GetValueOrDefault(id)));
+        // A host control holds the root's content, which is also the first child's wrapper; a second child elsewhere.
+        object host = new(), content = new(), other = new();
+        var controls = new Dictionary<long, object> { [1] = content, [2] = content, [3] = other };
+        var wrappers = new Dictionary<object, long> { [content] = 2, [other] = 3 };
+        var parents = new Dictionary<object, object> { [content] = host, [other] = content };
+        var reactor = new ReactorRenderCounts.Lookup(controls.GetValueOrDefault, c => wrappers.GetValueOrDefault(c), parents.GetValueOrDefault);
+        string Answer(object control, bool isRoot, ReactorRenderCounts.Lookup? lookup) =>
+            ReactorComponentOps.Json(w => ReactorRenderCounts.Write(w, control, isRoot, lookup));
 
-        Assert.Contains("\"state\":\"unsupported\"", Answer(false, "App"), "a Reactor without ComponentRendered");
-        Assert.Contains("\"state\":\"off\"", Answer(true, "App"), "nothing counts while the inspector is closed");
+        Assert.Contains("\"state\":\"unsupported\"", Answer(content, false, null), "a Reactor without ComponentRendered");
+        Assert.Contains("\"state\":\"off\"", Answer(content, false, reactor), "nothing counts while the inspector is closed");
         ReactorRenderCounts.SetCounting(true);
         try
         {
-            ReactorRenderCounts.Note(1, "App", "mount", 300, DateTime.UtcNow);
-            ReactorRenderCounts.Note(2, "Counter", "mount", 100, DateTime.UtcNow);
-            ReactorRenderCounts.Note(2, "Counter", "parent", 50, DateTime.UtcNow);
-            Assert.AreEqual(1, ReactorRenderCounts.IdOf(rootContent, "App", controls.GetValueOrDefault));
-            Assert.AreEqual(2, ReactorRenderCounts.IdOf(rootContent, "Counter", controls.GetValueOrDefault));
-            Assert.AreEqual(0, ReactorRenderCounts.IdOf(other, "Row", controls.GetValueOrDefault), "a component that did not render since counting started");
+            ReactorRenderCounts.Note(1, "state", 300);
+            Assert.AreEqual(0, ReactorRenderCounts.Read(ReactorRenderCounts.IdOf(content, false, reactor)).Count,
+                "a memoized child that skipped does not take its root's renders");
+            Assert.AreEqual(1, ReactorRenderCounts.IdOf(host, true, reactor), "the root, selected at its host control");
+            Assert.AreEqual(1, ReactorRenderCounts.IdOf(content, true, reactor), "and at its content");
+            ReactorRenderCounts.Note(2, "parent", 100);
+            ReactorRenderCounts.Note(2, "parent", 50);
+            Assert.AreEqual(2, ReactorRenderCounts.IdOf(content, false, reactor), "the child that shares the root's control");
+            Assert.AreEqual(1, ReactorRenderCounts.IdOf(host, true, reactor), "the root still");
+            Assert.AreEqual(0, ReactorRenderCounts.Read(ReactorRenderCounts.IdOf(other, false, reactor)).Count,
+                "a component that did not render since counting started");
 
-            var json = JsonDocument.Parse(Answer(true, "Counter")).RootElement;
+            var json = JsonDocument.Parse(Answer(content, false, reactor)).RootElement;
             Assert.AreEqual("ok", json.GetProperty("state").GetString());
             Assert.AreEqual(2, json.GetProperty("count").GetInt32());
             Assert.AreEqual("parent", json.GetProperty("recent")[0].GetProperty("reason").GetString());
@@ -386,7 +394,6 @@ public sealed class ReactorEventsTests
             ReactorRenderCounts.SetCounting(false);
         }
     }
-
     [EventSource(Name = "Microsoft-UI-Reactor")]
     private sealed class TestReactorEventSource : EventSource
     {

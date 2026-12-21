@@ -152,7 +152,7 @@ void Test_RendersShowTheCountTheLastReasonAndTheOnesBefore()
 {
     auto view = DevToolsComponentPanel_Parse(kCounter, kElement);
     view.renders = DevToolsComponentRenders_Parse(LR"({"state":"ok","count":12,"recent":[
-      {"reason":"state","elapsedUs":420,"time":"2026-12-21T10:00:02.000Z"},
+      {"reason":"state","elapsedUs":420},
       {"reason":"props","elapsedUs":1260},{"reason":"hotReload","elapsedUs":12000}]})");
     const std::wstring markup = DevToolsComponentPanel_Markup(view, true, kColors);
     Check(Has(markup, L"12 renders since the inspector opened \u00B7 last: state 420 \u00B5s"), "the count and why it last rendered");

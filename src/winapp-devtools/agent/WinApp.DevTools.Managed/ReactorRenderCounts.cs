@@ -1,7 +1,6 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
-using System.Globalization;
 using System.Text.Json;
 
 namespace WinApp.DevTools.Managed;
@@ -17,11 +16,10 @@ internal static class ReactorRenderCounts
     internal const int MaximumComponents = 2048;
     internal const int HistoryLength = 8;
 
-    internal readonly record struct Render(string Reason, long ElapsedMicroseconds, DateTime Time);
+    internal readonly record struct Render(string Reason, long ElapsedMicroseconds);
 
-    private sealed class Entry(string component)
+    private sealed class Entry
     {
-        public string Component { get; set; } = component;
         public long Count;
         public long LastSequence;
         public readonly Render[] History = new Render[HistoryLength];
@@ -58,24 +56,23 @@ internal static class ReactorRenderCounts
         }
     }
 
-    internal static void Note(ReactorEventRecord record, DateTime time)
+    internal static void Note(ReactorEventRecord record)
     {
         long id = 0, elapsed = 0;
-        string component = "", reason = "";
+        var reason = "";
         foreach (var (name, value) in record.Fields)
         {
             switch (name)
             {
                 case "componentId" when value is long l: id = l; break;
-                case "component": component = value as string ?? ""; break;
                 case "reason": reason = value as string ?? ""; break;
                 case "elapsedUs" when value is long us: elapsed = us; break;
             }
         }
-        Note(id, component, reason, elapsed, time);
+        Note(id, reason, elapsed);
     }
 
-    internal static void Note(long id, string component, string reason, long elapsedMicroseconds, DateTime time)
+    internal static void Note(long id, string reason, long elapsedMicroseconds)
     {
         if (id == 0)
         {
@@ -93,13 +90,11 @@ internal static class ReactorRenderCounts
                 {
                     Entries.Remove(Entries.MinBy(pair => pair.Value.LastSequence).Key);
                 }
-                Entries[id] = entry = new Entry(component);
+                Entries[id] = entry = new Entry();
             }
-            // A hot reload can rename the component behind the same id.
-            entry.Component = component;
             entry.Count++;
             entry.LastSequence = ++sequence;
-            entry.History[entry.Next] = new Render(reason, elapsedMicroseconds, time);
+            entry.History[entry.Next] = new Render(reason, elapsedMicroseconds);
             entry.Next = (entry.Next + 1) % HistoryLength;
         }
     }
@@ -154,32 +149,52 @@ internal static class ReactorRenderCounts
     }
 
     /// <summary>
-    /// The counted component that renders into <paramref name="control"/> (its wrapper, or a host's root content):
-    /// the one Reactor maps to that control, preferring the one named <paramref name="name"/> when a root and its first
-    /// child share it. 0 when none rendered since counting started. UI thread.
+    /// What Reactor knows about rendered components: the control a component id renders into (null once it unmounted),
+    /// the id of the component whose wrapper a control is (0 for none; never a host root's id) and a control's parent.
     /// </summary>
-    internal static long IdOf(object control, string name, Func<long, object?> resolve)
+    internal sealed record Lookup(Func<long, object?> Control, Func<object, long> IdAt, Func<object, object?> Parent);
+
+    // A host root is described at its outer anchors too (the host control, its content target), a few levels above
+    // the content Reactor maps its id to.
+    private const int MaximumRootDepth = 16;
+
+    /// <summary>
+    /// The counted id of the component Reactor describes at <paramref name="control"/>. A component's wrapper maps
+    /// straight to its id. A host root has no such mapping, and its content is often also its first child's wrapper:
+    /// it is the counted id no wrapper claims whose control is <paramref name="control"/> or nearest inside it. 0 when
+    /// it has not rendered since counting started. UI thread.
+    /// </summary>
+    internal static long IdOf(object control, bool isRoot, Lookup reactor)
     {
-        (long Id, string Component)[] candidates;
+        if (!isRoot)
+        {
+            return reactor.IdAt(control);
+        }
+        long[] ids;
         lock (Gate)
         {
-            candidates = [.. Entries.Select(pair => (pair.Key, pair.Value.Component))];
+            ids = [.. Entries.Keys];
         }
-        long other = 0;
-        foreach (var (id, component) in candidates.OrderByDescending(candidate => candidate.Component == name))
+        long best = 0;
+        var bestDepth = int.MaxValue;
+        foreach (var id in ids)
         {
-            if (!ReferenceEquals(resolve(id), control))
+            if (reactor.Control(id) is not { } content || reactor.IdAt(content) == id)
             {
                 continue;
             }
-            if (component == name)
+            var at = content;
+            for (var depth = 0; at is not null && depth < Math.Min(bestDepth, MaximumRootDepth); depth++, at = reactor.Parent(at))
             {
-                return id;
+                if (ReferenceEquals(at, control))
+                {
+                    best = id;
+                    bestDepth = depth;
+                    break;
+                }
             }
-            other = other == 0 ? id : -1;
         }
-        // Only an unambiguous match under another name (a Reactor that names it differently).
-        return other > 0 ? other : 0;
+        return best;
     }
 
     /// <summary>How many times the component rendered since counting started, and its last renders, newest first.</summary>
@@ -204,9 +219,9 @@ internal static class ReactorRenderCounts
     /// The <c>reactorrenders</c> answer for the component that renders <paramref name="control"/>: <c>off</c> while
     /// nothing counts, <c>unsupported</c> for a Reactor without <c>ComponentRendered</c>, else its count and last renders.
     /// </summary>
-    internal static void Write(Utf8JsonWriter w, bool supported, object control, string name, Func<long, object?> resolve)
+    internal static void Write(Utf8JsonWriter w, object control, bool isRoot, Lookup? reactor)
     {
-        if (!supported)
+        if (reactor is null)
         {
             w.WriteString("state", "unsupported");
             return;
@@ -216,7 +231,7 @@ internal static class ReactorRenderCounts
             w.WriteString("state", "off");
             return;
         }
-        var (count, recent) = Read(IdOf(control, name, resolve));
+        var (count, recent) = Read(IdOf(control, isRoot, reactor));
         w.WriteString("state", "ok");
         w.WriteNumber("count", count);
         w.WriteStartArray("recent");
@@ -225,7 +240,6 @@ internal static class ReactorRenderCounts
             w.WriteStartObject();
             w.WriteString("reason", render.Reason);
             w.WriteNumber("elapsedUs", render.ElapsedMicroseconds);
-            w.WriteString("time", render.Time.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
             w.WriteEndObject();
         }
         w.WriteEndArray();

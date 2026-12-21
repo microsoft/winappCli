@@ -519,7 +519,7 @@ internal static class ReactorEvents
                 }
                 if (record.Kind == "rendered")
                 {
-                    ReactorRenderCounts.Note(record, DateTime.UtcNow);
+                    ReactorRenderCounts.Note(record);
                     if (highlights)
                     {
                         RenderHighlights.Note(record);
@@ -557,6 +557,34 @@ internal static class ReactorEvents
 
         /// <summary>Reactor's control for a rendered component id; null once it unmounted. UI thread.</summary>
         internal static UIElement? Control(long id) => Resolver()?.Invoke(null, [id]) as UIElement;
+
+        private static MethodInfo? idOf;
+
+        /// <summary>
+        /// Reactor's lookups for render counts (ReactorTrace.GetComponentControl and TryGetComponentId); null for a
+        /// Reactor that does not report component renders.
+        /// </summary>
+        internal static ReactorRenderCounts.Lookup? Lookup()
+        {
+            if (Resolver() is not { } resolve)
+            {
+                return null;
+            }
+            idOf ??= resolve.DeclaringType?.GetMethod("TryGetComponentId", BindingFlags.Public | BindingFlags.Static,
+                [typeof(UIElement), typeof(long).MakeByRefType()]);
+            if (idOf is not { } tryGetId)
+            {
+                return null;
+            }
+            return new(
+                id => resolve.Invoke(null, [id]),
+                control =>
+                {
+                    object?[] args = [control, 0L];
+                    return control is UIElement && tryGetId.Invoke(null, args) is true ? (long)args[1]! : 0;
+                },
+                control => control is DependencyObject element ? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element) : null);
+        }
 
         internal static void Note(ReactorEventRecord record)
         {
