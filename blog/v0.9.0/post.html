@@ -1,25 +1,47 @@
 <a href="images/header.png"><img class="aligncenter" src="images/header.png" alt="WinApp CLI v0.9.0 release hero image" width="950" height="514" /></a>
 
-Windows App Development CLI v0.9.0 is out today. Here are the highlights:
+Windows App Development CLI v0.9.0 has shipped, and we're excited to share what's in it. Here are the highlights:
 <ul>
- 	<li><strong><code class="language-default">winapp ask</code></strong>: search WinUI samples and Microsoft Learn documentation together from one command.</li>
- 	<li><strong>Audio and unclipped menu recording</strong>: record app, system, or Windows Sandbox audio with <code class="language-default">winapp ui record --audio</code>, and capture menus past the window edge with <code class="language-default">--padding</code> and <code class="language-default">--background</code>.</li>
- 	<li><strong><code class="language-default">Microsoft.UI.Reactor</code> in DevTools and <code class="language-default">winapp perf</code></strong>: inspect Reactor components with C# source locations, edit component state, and spot wasted renders.</li>
- 	<li><strong>Live resource and binding edits in DevTools</strong>: assign <code class="language-default">{ThemeResource}</code> and <code class="language-default">{StaticResource}</code> keys from <code class="language-default">winapp devtools set-property</code>, and install or write back bindings over the protocol.</li>
- 	<li><strong>Cleaner CI packaging</strong>: override an MSIX version per run with <code class="language-default">winapp package --version</code> and control existing certificates with <code class="language-default">--generate-cert --if-exists</code>.</li>
- 	<li><strong>Performance timelines and non-admin Store app capture</strong>: view window response-delay timelines in <code class="language-default">winapp perf analyze</code> and record AppContainer apps with <code class="language-default">winapp perf start</code> without administrator rights.</li>
+ 	<li><strong><code class="language-default">Microsoft.UI.Reactor</code> in DevTools and <code class="language-default">winapp perf</code></strong>: inspect Reactor components with C# source locations, tweak component state live, and track wasted renders.</li>
+ 	<li><strong><code class="language-default">winapp ask</code></strong>: search local WinUI samples and Microsoft Learn docs from a single command.</li>
+ 	<li><strong>Audio and unclipped menus in <code class="language-default">winapp ui record</code></strong>: record app, system, or Windows Sandbox audio into the MP4, and keep flyouts past the window edge in frame.</li>
+ 	<li><strong>Live resource and binding edits in DevTools</strong>: assign <code class="language-default">{ThemeResource}</code> and <code class="language-default">{StaticResource}</code> keys with <code class="language-default">winapp devtools set-property</code>, plus binding installation and write-back over the protocol.</li>
+ 	<li><strong>Cleaner CI packaging</strong>: override MSIX versions per run with <code class="language-default">winapp package --version</code>, and control existing dev certs with <code class="language-default">--generate-cert --if-exists</code>.</li>
+ 	<li><strong>Window response-delay timelines and non-admin Store app profiling</strong>: spot UI stalls in <code class="language-default">winapp perf analyze</code> and capture AppContainer apps without running as Administrator.</li>
 </ul>
-Install or update with <code class="language-default">winget install Microsoft.WinAppCLI</code>, or visit <a href="https://github.com/microsoft/winappCli">the GitHub repository</a> for npm and other options.
+Grab it with <code class="language-default">winget install Microsoft.WinAppCLI</code>, or head to <a href="https://github.com/microsoft/winappCli">the repo</a> for npm and other install options.
 
 &nbsp;
 
 [cta-button text="Get started with the Windows App Development CLI" url="https://github.com/microsoft/winappCli" color="btn-primary" align="left"]
 
 Here's a tour of what's new.
+<h2>Inspect and profile <code class="language-default">Microsoft.UI.Reactor</code> apps</h2>
+<div>
+
+WinUI DevTools and <code class="language-default">winapp perf</code> now understand <code class="language-default">Microsoft.UI.Reactor</code> (experimental), the pure-C# component framework for WinUI. Because Reactor apps don't use XAML, DevTools used to show only raw WinUI controls with no link back to your code.
+
+In v0.9.0, <code class="language-default">inspect</code>, <code class="language-default">search</code>, and <code class="language-default">live</code> display Reactor components right next to the controls they render, complete with the C# file and line that created each one. You can target components directly with selectors like <code class="language-default">&lt;Counter&gt;/Button</code>, <code class="language-default">key=t1</code>, and <code class="language-default">App.cs:35</code>.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Inspect Reactor components alongside the WinUI controls they render
+winapp devtools inspect -a MyReactorApp
+
+# Read and update component state live
+winapp devtools get-state "&lt;Counter&gt;" -a MyReactorApp
+winapp devtools set-state "&lt;Counter&gt;" count 42 -a MyReactorApp</code></pre>
+</div>
+<!-- Screenshot placeholder: `winapp devtools inspect` and the DevTools inspector showing Reactor component hierarchy, C# source lines, and component state -->
+<div>
+
+A new set of DevTools commands (<code class="language-default">get-state</code>, <code class="language-default">set-state</code>, <code class="language-default">rerender</code>, <code class="language-default">invoke-handler</code>, <code class="language-default">get-resource</code>, <code class="language-default">set-resource</code>, and <code class="language-default">logs</code>) lets you inspect and tweak component state on the fly without rebuilding. Over in <code class="language-default">winapp perf</code>, captures now break down Reactor render costs, wasted renders, and <code class="language-default">setState</code> fan-out so you can see which state updates are doing extra work. Read more in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools-reactor.md">DevTools Reactor guide</a>.
+
+</div>
 <h2>Search WinUI samples and Microsoft Learn with <code class="language-default">winapp ask</code></h2>
 <div>
 
-Looking up a Windows feature often means bouncing between WinUI Gallery samples and Microsoft Learn documentation. <code class="language-default">winapp ask</code> searches both in one command: it returns matching local sample IDs first, followed by up to three Microsoft Learn links with short plain-text excerpts.
+Where <code class="language-default">winapp find-ui</code> searches local WinUI samples, the new <code class="language-default">winapp ask</code> searches both local samples and Microsoft Learn in one shot. You get matching sample IDs first, followed by up to three Learn links with short excerpts—handy whether you're typing it yourself or letting an AI coding agent look up a Windows feature.
 
 </div>
 <div>
@@ -28,116 +50,90 @@ Looking up a Windows feature often means bouncing between WinUI Gallery samples 
 <!-- Screenshot placeholder: `winapp ask "how do I add a jump list?"` terminal output showing sample matches and Microsoft Learn excerpts -->
 <div>
 
-<code class="language-default">winapp ask</code> returns search results rather than a generated answer. Keep queries short and focused on one feature for fast results. <code class="language-default">winapp find-ui</code> stays separate for offline, sample-only lookups; <code class="language-default">winapp ask</code> sends your query to the public Microsoft Learn search service, so do not include secrets or private project text. If Learn is offline or times out, local sample results still appear alongside the error details. See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/usage.md">CLI usage reference</a> for options including <code class="language-default">--json</code>.
+It's plain search rather than an LLM summary, so short, focused queries work best. <code class="language-default">winapp find-ui</code> is still there when you want an offline, sample-only lookup; since <code class="language-default">winapp ask</code> sends your query to Microsoft Learn, keep secrets and private project text out of it. If Learn is unreachable or times out, you still get the local sample matches along with the error details. Check the <a href="https://github.com/microsoft/winappCli/blob/main/docs/usage.md">CLI usage reference</a> for the full set of flags, including <code class="language-default">--json</code>.
 
 </div>
-<h2>Record app or Sandbox audio and unclipped menus with <code class="language-default">winapp ui record</code></h2>
+<h2>Improvements to other features</h2>
+<h3>Audio and unclipped menus in <code class="language-default">winapp ui record</code></h3>
 <div>
 
-Until now, <code class="language-default">winapp ui record</code> captured silent video and clipped any <code class="language-default">MenuFlyout</code> or popup that opened past the window edge. In v0.9.0, you can record synchronized AAC audio into the same MP4 and keep overflowing menus in frame.
+<code class="language-default">winapp ui record</code> now captures synchronized AAC audio (<code class="language-default">--audio app</code>, <code class="language-default">--audio system</code>, or <code class="language-default">--audio</code> with <code class="language-default">--on sandbox</code> / <code class="language-default">winapp target record --audio</code>) and fails with <code class="language-default">audio_unavailable</code> instead of silently writing a muted MP4. Recordings also expand up to 400 px past the window edge by default (<code class="language-default">--padding auto</code>) so <code class="language-default">MenuFlyout</code>s and popups don't get clipped, or you can set a fixed <code class="language-default">--padding &lt;px&gt;</code> with <code class="language-default">--background</code> for framed demos.
 
 </div>
 <div>
-<pre class="prettyprint language-default"><code class="language-default"># Record app audio and add a 40 px framed border
-winapp ui record -a calculator --audio app --padding 40 --background "#1e1e1e" -o demo.mp4
-
-# Record Windows Sandbox audio (including Narrator) for accessibility checks
+<pre class="prettyprint language-default"><code class="language-default">winapp ui record -a calculator --audio app --padding 40 --background "#1e1e1e" -o demo.mp4
 winapp ui record -a MyApp --on sandbox --audio --duration-sec 15 -o narrator-test.mp4</code></pre>
 </div>
 <!-- Screenshot placeholder: `winapp ui record` demo video showing an open MenuFlyout recorded past the window edge with audio -->
 <div>
 
-Pass <code class="language-default">--audio</code> (or <code class="language-default">--audio app</code>) to record only the target app and its child processes, <code class="language-default">--audio system</code> for full machine audio including Narrator, or <code class="language-default">--audio</code> with <code class="language-default">--on sandbox</code> (or <code class="language-default">winapp target record --audio</code>) to capture everything the Sandbox plays without picking up your host PC. If audio cannot be recorded, the command fails with <code class="language-default">audio_unavailable</code> instead of writing a silent video.
-
-By default (<code class="language-default">--padding auto</code>), recordings keep one steady frame size and expand to include menus that reach up to 400 px past the window edge. Pass <code class="language-default">--padding &lt;px&gt;</code> with <code class="language-default">--background</code> (<code class="language-default">#RRGGBB</code>, <code class="language-default">black</code>, <code class="language-default">white</code>, <code class="language-default">green</code>, <code class="language-default">blue</code>, or <code class="language-default">magenta</code>) for framed demos or chroma-keying, or <code class="language-default">--padding 0</code> for the window alone. Sandbox recordings default to <code class="language-default">--padding 0</code>; pass <code class="language-default">--padding auto</code> with <code class="language-default">--duration-sec</code> when you need menus past the edge. See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/ui-automation.md">UI Automation guide</a> for details.
+Sandbox recordings still default to <code class="language-default">--padding 0</code>; pass <code class="language-default">--padding auto</code> with <code class="language-default">--duration-sec</code> when you want menus past the edge. Full options are in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/ui-automation.md">UI Automation guide</a>.
 
 </div>
-<h2>Inspect and profile <code class="language-default">Microsoft.UI.Reactor</code> apps</h2>
+<h3>Live <code class="language-default">ThemeResource</code> and <code class="language-default">StaticResource</code> edits in DevTools</h3>
 <div>
 
-WinUI DevTools and <code class="language-default">winapp perf</code> now understand <code class="language-default">Microsoft.UI.Reactor</code> (experimental), the pure-C# component framework for WinUI. Because Reactor apps have no XAML, DevTools previously showed only raw controls with no source links.
+<code class="language-default">winapp devtools set-property</code> now accepts <code class="language-default">{ThemeResource}</code> and <code class="language-default">{StaticResource}</code> expressions directly (or a bare key with <code class="language-default">--resource theme|static</code>), so you can test theme brushes live without editing XAML and rebuilding.
 
 </div>
 <div>
-<pre class="prettyprint language-default"><code class="language-default"># Inspect Reactor components alongside the WinUI controls they render
-winapp devtools inspect -a MyReactorApp</code></pre>
-</div>
-<!-- Screenshot placeholder: `winapp devtools inspect` and the DevTools inspector showing Reactor component hierarchy, C# source lines, and component state -->
-<div>
-
-<code class="language-default">inspect</code>, <code class="language-default">search</code>, and <code class="language-default">live</code> now show Reactor components next to their rendered controls with the C# file and line that created each one, and selectors such as <code class="language-default">&lt;Counter&gt;/Button</code>, <code class="language-default">key=t1</code>, and <code class="language-default">App.cs:35</code> work across commands. New DevTools commands (<code class="language-default">get-state</code>, <code class="language-default">set-state</code>, <code class="language-default">rerender</code>, <code class="language-default">invoke-handler</code>, <code class="language-default">get-resource</code>, <code class="language-default">set-resource</code>, and <code class="language-default">logs</code>) let you inspect and edit component state directly. In <code class="language-default">winapp perf</code>, captures now break down Reactor component render costs, wasted renders, and <code class="language-default">setState</code> fan-out. See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools-reactor.md">DevTools Reactor guide</a>.
-
-</div>
-<h2>Assign <code class="language-default">ThemeResource</code> and <code class="language-default">StaticResource</code> keys live in DevTools</h2>
-<div>
-
-Testing a different theme brush or binding in a running WinUI app no longer requires editing XAML and rebuilding. <code class="language-default">winapp devtools set-property</code> now accepts <code class="language-default">{ThemeResource}</code> and <code class="language-default">{StaticResource}</code> expressions (or <code class="language-default">--resource theme|static</code> with a bare key).
-
-</div>
-<div>
-<pre class="prettyprint language-default"><code class="language-default">winapp devtools set-property CounterText Foreground "{ThemeResource TextFillColorPrimaryBrush}" -a &lt;pid&gt;
-winapp devtools set-property CounterText Foreground TextFillColorPrimaryBrush --resource theme -a &lt;pid&gt;</code></pre>
+<pre class="prettyprint language-default"><code class="language-default">winapp devtools set-property CounterText Foreground "{ThemeResource TextFillColorPrimaryBrush}" -a &lt;pid&gt;</code></pre>
 </div>
 <!-- Screenshot placeholder: `winapp devtools set-property` switching a ThemeResource live in a running WinUI app -->
 <div>
 
-Assigned <code class="language-default">{ThemeResource}</code> values continue updating when you switch between Light and Dark themes, and missing keys or mismatched value types fail cleanly without changing the property. External DevTools clients (such as the VS Code extension) can now assign resources, list matching resource keys, install <code class="language-default">{Binding}</code> paths, and write back through TwoWay bindings over the DevTools protocol. See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools.md">DevTools guide</a>.
+Assigned <code class="language-default">{ThemeResource}</code> values keep responding when you flip between Light and Dark themes, and external DevTools clients like the VS Code extension can now assign resources, list matching keys, install <code class="language-default">{Binding}</code> paths, and write back through TwoWay bindings over the protocol. Details are in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools.md">DevTools guide</a>.
 
 </div>
-<h2>Override MSIX versions and certificate handling in <code class="language-default">winapp package</code></h2>
+<h3>Per-run MSIX versions and certificate handling in <code class="language-default">winapp package</code></h3>
 <div>
 
-CI pipelines that derive package versions from git tags previously had to edit <code class="language-default">Package.appxmanifest</code> before running <code class="language-default">winapp package</code>. You can now pass <code class="language-default">--version</code> for a single packaging run without modifying your manifest on disk.
-
-</div>
-<div>
-<pre class="prettyprint language-default"><code class="language-default"># Set a four-part MSIX version for this run only
-winapp package .\dist --version 1.4.0.27
-
-# Control what happens when a generated certificate already exists
-winapp package .\dist --generate-cert --if-exists skip</code></pre>
-</div>
-<div>
-
-<code class="language-default">--version</code> requires a four-part MSIX version (<code class="language-default">Major.Minor.Build.Revision</code>, each 0–65535) and rejects invalid values before building. <code class="language-default">winapp package --generate-cert</code> also adds <code class="language-default">--if-exists</code> (<code class="language-default">overwrite</code> by default, <code class="language-default">skip</code> to reuse an existing <code class="language-default">.pfx</code>, or <code class="language-default">error</code> to stop before packing) with clearer guidance when a certificate file already exists. See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/packaging-cli.md">CLI packaging guide</a>.
-
-</div>
-<h2>Window response-delay timelines and non-admin Store app capture in <code class="language-default">winapp perf</code></h2>
-<div>
-
-<code class="language-default">winapp perf analyze</code> now reports when a target window was first observed, first visible, and first responding, followed by its longest sampled response-delay intervals. Each interval includes start/end timestamps, window, thread, and probe status so you can narrow XAML and GC queries to the exact window stall.
+CI pipelines that derive versions from git tags can now pass <code class="language-default">--version</code> to override the four-part MSIX version (<code class="language-default">Major.Minor.Build.Revision</code>) for a single run without touching <code class="language-default">Package.appxmanifest</code> on disk. <code class="language-default">--generate-cert</code> also adds <code class="language-default">--if-exists</code> (<code class="language-default">overwrite</code>, <code class="language-default">skip</code>, or <code class="language-default">error</code>) to control what happens when a <code class="language-default">.pfx</code> is already there.
 
 </div>
 <div>
-<pre class="prettyprint language-default"><code class="language-default"># Capture a packaged (AppContainer) app without running as Administrator
-winapp perf start -a calculator
+<pre class="prettyprint language-default"><code class="language-default">winapp package .\dist --version 1.4.0.27 --generate-cert --if-exists skip</code></pre>
+</div>
+<div>
+
+Both options are covered in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/packaging-cli.md">CLI packaging guide</a>.
+
+</div>
+<h3>Response-delay timelines and non-admin Store app capture in <code class="language-default">winapp perf</code></h3>
+<div>
+
+<code class="language-default">winapp perf analyze</code> now shows when a window was first observed, first visible, and first responding, followed by its longest sampled response-delay intervals so you can zoom XAML and GC queries straight onto a UI stall. You can also run <code class="language-default">winapp perf start</code> against packaged AppContainer apps like Calculator from a standard (non-admin) terminal without hitting <code class="language-default">StartTrace failed (5)</code>.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default">winapp perf start -a calculator
 winapp perf stop
 winapp perf analyze</code></pre>
 </div>
 <!-- Screenshot placeholder: `winapp perf analyze` output showing window first-visible, first-responding, and response-delay timeline intervals -->
 <div>
 
-Standard (non-admin) users can now run <code class="language-default">winapp perf start</code> against packaged AppContainer apps like Calculator without hitting <code class="language-default">StartTrace failed (5)</code>. WinApp grants write access on the single <code class="language-default">trace.etl</code> file only to that app's sandbox identity. See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/winui-performance.md">WinUI performance guide</a>.
+See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/winui-performance.md">WinUI performance guide</a> for the full workflow.
 
 </div>
 <h2>Other notable changes</h2>
 <ul>
- 	<li><strong>Localized strings and scale assets in PRI</strong>: <code class="language-default">winapp package</code> now includes root <code class="language-default">Strings\*.resw</code> localized resources and every scale image when generating <code class="language-default">resources.pri</code>.</li>
- 	<li><strong>More keyboard and mouse input options</strong>: <code class="language-default">winapp ui click</code> adds <code class="language-default">--modifiers</code>, and <code class="language-default">winapp ui send-keys</code> supports punctuation key names and shifted characters in combos (such as <code class="language-default">ctrl+plus</code> and <code class="language-default">ctrl+?</code>).</li>
- 	<li><strong>Faster Windows Sandbox startup</strong>: cold Sandbox starts are about 6 seconds faster, and the Sandbox window stays visible on your desktop when invoked by an agent tool.</li>
- 	<li><strong>DevTools inspector polish</strong>: brush colors (including gradient and acrylic brushes) appear in <code class="language-default">devtools search --fields</code>, the inspector remembers its last window size and position, and external clients can host the inspector UI.</li>
- 	<li><strong>Plugin directories</strong>: the <code class="language-default">winappcli</code> and <code class="language-default">winui</code> plugins are updated for the Claude and OpenAI plugin directories.</li>
+ 	<li><strong>Localized strings and scale assets in PRI</strong>: <code class="language-default">winapp package</code> now picks up root <code class="language-default">Strings\*.resw</code> files and every scale image when building <code class="language-default">resources.pri</code>.</li>
+ 	<li><strong>Richer keyboard and mouse input</strong>: <code class="language-default">winapp ui click</code> adds <code class="language-default">--modifiers</code>, and <code class="language-default">winapp ui send-keys</code> now handles punctuation key names and shifted characters in combos like <code class="language-default">ctrl+plus</code> and <code class="language-default">ctrl+?</code>.</li>
+ 	<li><strong>Faster Windows Sandbox startup</strong>: cold starts are roughly 6 seconds quicker, and the Sandbox window stays visible on your desktop when an agent invokes it.</li>
+ 	<li><strong>DevTools inspector polish</strong>: brush colors (including gradient and acrylic) now show up in <code class="language-default">devtools search --fields</code>, the inspector remembers its window size and position, and external clients can host the inspector UI.</li>
+ 	<li><strong>Plugin directories</strong>: updated the <code class="language-default">winappcli</code> and <code class="language-default">winui</code> plugins for the Claude and OpenAI plugin directories.</li>
 </ul>
 <h2>Bug fixes</h2>
 <ul>
- 	<li><strong>CLI exit codes and output</strong>: command-line parse errors now return exit code <code class="language-default">1</code>; <code class="language-default">init</code> and <code class="language-default">restore</code> no longer print literal markup tags; <code class="language-default">winapp run --watch</code> keeps working when a new <code class="language-default">.cs</code> file is added.</li>
- 	<li><strong>Windows 10 and packaging fixes</strong>: fixed DevTools attachment on Windows 10, allowed MSIX-installed <code class="language-default">winapp</code> to register apps on Windows 10 and Windows 11 22H2, improved <code class="language-default">makepri.exe</code> UTF-16 error decoding, and added plain error messages for wrong PFX passwords and locked files.</li>
- 	<li><strong>DevTools stability</strong>: stopped memory growth on repeated inspector selections, fixed blank enum dropdowns, fixed theme switching on page text and title bar buttons, and fixed slow launches when NuGet is unreachable.</li>
+ 	<li><strong>CLI behavior</strong>: parse errors now return exit code <code class="language-default">1</code>; <code class="language-default">init</code> and <code class="language-default">restore</code> no longer print raw markup tags; <code class="language-default">winapp run --watch</code> keeps watching after you add a new <code class="language-default">.cs</code> file.</li>
+ 	<li><strong>Windows 10 and packaging</strong>: fixed DevTools attachment on Windows 10, fixed app registration for MSIX-installed <code class="language-default">winapp</code> on Windows 10 and Windows 11 22H2, improved <code class="language-default">makepri.exe</code> UTF-16 error output, and added plain error messages for wrong PFX passwords and locked files.</li>
+ 	<li><strong>DevTools</strong>: plugged a memory leak on repeated inspector selections, fixed blank enum dropdowns, fixed theme switching on page text and title bar buttons, and sped up launches when NuGet isn't reachable.</li>
  	<li><strong>UI Automation and Sandbox</strong>: <code class="language-default">winapp ui focus</code> restores minimized active windows, <code class="language-default">winapp ui invoke</code> surfaces real app errors, and <code class="language-default">winapp ui --on sandbox</code> works when the Sandbox is full screen or showing a menu or tooltip.</li>
  	<li><strong>Security</strong>: removed vulnerable <code class="language-default">System.Text.Json</code> 11.0.0 (<code class="language-default">CVE-2026-128145</code>).</li>
 </ul>
 <h2>Get started today</h2>
-That's v0.9.0: combined sample and Microsoft Learn search with <code class="language-default">winapp ask</code>, audio and unclipped menu recording, <code class="language-default">Microsoft.UI.Reactor</code> DevTools and performance insights, live resource edits, per-run MSIX versioning, and window response-delay timelines. WinApp CLI is in public preview today, and your feedback shapes each release. Report issues or share ideas on our <a href="https://github.com/microsoft/winappCli">GitHub repository</a>.
+That's v0.9.0: <code class="language-default">Microsoft.UI.Reactor</code> DevTools and perf support, combined sample and Learn search with <code class="language-default">winapp ask</code>, audio and unclipped menu recording, live resource edits, per-run MSIX versioning, and window response-delay timelines. WinApp CLI is in public preview, and your feedback shapes every release—file issues or share ideas on our <a href="https://github.com/microsoft/winappCli">GitHub repository</a>.
 
 <strong>Install via WinGet:</strong>
 <pre class="prettyprint language-default"><code class="language-default">winget install Microsoft.WinAppCLI</code></pre>
