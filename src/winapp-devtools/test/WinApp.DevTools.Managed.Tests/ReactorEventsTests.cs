@@ -289,6 +289,104 @@ public sealed class ReactorEventsTests
         Assert.AreEqual(3, ReactorEvents.KeyedLists.KeyCount(["a", "b", "c"]), "CONTROL: a whole sample is counted as is");
     }
 
+    [TestMethod]
+    public async Task RenderCounts_CountOnlyWhileTheInspectorAsks_AndStartOverEachTime()
+    {
+        ReactorEvents.Start();
+        var stream = new MemoryStream();
+        var step = 0;
+        await ReactorEvents.ServeAsync(stream, 0, _ =>
+        {
+            switch (step++)
+            {
+                case 0:
+                    TestReactorEventSource.Log.ComponentRendered("Counter", 7, "mount", 120);
+                    return "MASK 2";
+                case 1:
+                    Assert.IsTrue(TestReactorEventSource.Log.IsEnabled(EventLevel.Verbose, (EventKeywords)0x4000), "counting asks Reactor for renders");
+                    TestReactorEventSource.Log.ComponentRendered("Counter", 7, "state", 80);
+                    TestReactorEventSource.Log.ComponentRendered("Counter", 7, "props", 40);
+                    var (count, recent) = ReactorRenderCounts.Read(7);
+                    Assert.AreEqual(2, count, "the render before counting started is not counted");
+                    Assert.AreSequenceEqual(new[] { "props", "state" }, recent.Select(r => r.Reason).ToArray(), "newest first");
+                    Assert.AreEqual(40, recent[0].ElapsedMicroseconds);
+                    return "MASK 0";
+                default:
+                    Assert.IsFalse(ReactorRenderCounts.Counting);
+                    return null;
+            }
+        });
+        Assert.AreEqual(0, ReactorRenderCounts.Tracked, "the counts are dropped when counting stops");
+        Assert.DoesNotContain("ComponentRendered", Encoding.UTF8.GetString(stream.ToArray()), "counting alone sends no highlights");
+    }
+
+    [TestMethod]
+    public void RenderCounts_KeepTheLastRenders_AndABoundedTable()
+    {
+        ReactorRenderCounts.SetCounting(true);
+        try
+        {
+            var at = DateTime.UtcNow;
+            for (var i = 0; i < 10; i++)
+            {
+                ReactorRenderCounts.Note(1, "Counter", "r" + i, i, at);
+            }
+            var (count, recent) = ReactorRenderCounts.Read(1);
+            Assert.AreEqual(10, count);
+            Assert.AreSequenceEqual(Enumerable.Range(2, ReactorRenderCounts.HistoryLength).Reverse().Select(i => "r" + i).ToArray(),
+                recent.Select(r => r.Reason).ToArray(), "the last renders, newest first");
+
+            for (long id = 2; id <= ReactorRenderCounts.MaximumComponents; id++)
+            {
+                ReactorRenderCounts.Note(id, "Row", "mount", 1, at);
+            }
+            ReactorRenderCounts.Note(1, "Counter", "state", 1, at);
+            ReactorRenderCounts.Note(ReactorRenderCounts.MaximumComponents + 1, "Row", "mount", 1, at);
+            Assert.AreEqual(ReactorRenderCounts.MaximumComponents, ReactorRenderCounts.Tracked);
+            Assert.AreEqual(0, ReactorRenderCounts.Read(2).Count, "the component that rendered longest ago is dropped");
+            Assert.AreEqual(11, ReactorRenderCounts.Read(1).Count, "one that rendered recently is kept");
+
+            ReactorRenderCounts.Prune(id => id == 1);
+            Assert.AreEqual(1, ReactorRenderCounts.Tracked, "unmounted components are forgotten");
+        }
+        finally
+        {
+            ReactorRenderCounts.SetCounting(false);
+        }
+    }
+
+    [TestMethod]
+    public void RenderCounts_AnswerForTheSelectedComponent_PreferringItsNameWhenARootSharesTheControl()
+    {
+        object rootContent = new(), other = new();
+        var controls = new Dictionary<long, object> { [1] = rootContent, [2] = rootContent, [3] = other };
+        string Answer(bool supported, string name) => ReactorComponentOps.Json(w =>
+            ReactorRenderCounts.Write(w, supported, rootContent, name, id => controls.GetValueOrDefault(id)));
+
+        Assert.Contains("\"state\":\"unsupported\"", Answer(false, "App"), "a Reactor without ComponentRendered");
+        Assert.Contains("\"state\":\"off\"", Answer(true, "App"), "nothing counts while the inspector is closed");
+        ReactorRenderCounts.SetCounting(true);
+        try
+        {
+            ReactorRenderCounts.Note(1, "App", "mount", 300, DateTime.UtcNow);
+            ReactorRenderCounts.Note(2, "Counter", "mount", 100, DateTime.UtcNow);
+            ReactorRenderCounts.Note(2, "Counter", "parent", 50, DateTime.UtcNow);
+            Assert.AreEqual(1, ReactorRenderCounts.IdOf(rootContent, "App", controls.GetValueOrDefault));
+            Assert.AreEqual(2, ReactorRenderCounts.IdOf(rootContent, "Counter", controls.GetValueOrDefault));
+            Assert.AreEqual(0, ReactorRenderCounts.IdOf(other, "Row", controls.GetValueOrDefault), "a component that did not render since counting started");
+
+            var json = JsonDocument.Parse(Answer(true, "Counter")).RootElement;
+            Assert.AreEqual("ok", json.GetProperty("state").GetString());
+            Assert.AreEqual(2, json.GetProperty("count").GetInt32());
+            Assert.AreEqual("parent", json.GetProperty("recent")[0].GetProperty("reason").GetString());
+            Assert.AreEqual(50, json.GetProperty("recent")[0].GetProperty("elapsedUs").GetInt32());
+        }
+        finally
+        {
+            ReactorRenderCounts.SetCounting(false);
+        }
+    }
+
     [EventSource(Name = "Microsoft-UI-Reactor")]
     private sealed class TestReactorEventSource : EventSource
     {
@@ -297,9 +395,15 @@ public sealed class ReactorEventsTests
         public static class Keywords
         {
             public const EventKeywords Errors = (EventKeywords)0x20;
+            public const EventKeywords Render = (EventKeywords)0x2;
+            public const EventKeywords RenderDetail = (EventKeywords)0x4000;
         }
 
         [Event(39, Level = EventLevel.Warning, Keywords = Keywords.Errors)]
         public void Warning(string category, string operation, string message) => WriteEvent(39, category, operation, message);
+
+        [Event(40, Level = EventLevel.Verbose, Keywords = Keywords.Render | Keywords.RenderDetail)]
+        public void ComponentRendered(string componentName, long componentId, string reason, long elapsedMicroseconds) =>
+            WriteEvent(40, componentName, componentId, reason, elapsedMicroseconds);
     }
 }

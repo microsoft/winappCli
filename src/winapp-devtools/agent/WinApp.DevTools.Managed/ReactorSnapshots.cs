@@ -98,9 +98,13 @@ internal sealed class SnapshotReactorComponent(
     object? declaringElement,
     string? propsType,
     Func<int, string, (bool Ok, string? Error)> setState,
-    Func<bool> rerender)
+    Func<bool> rerender,
+    UIElement? control = null)
 {
     public ReactorSnapshot Snapshot { get; } = snapshot;
+
+    /// <summary>The control the component is mounted at: its wrapper, or a host's root content.</summary>
+    public UIElement? Control => control;
 
     /// <summary>The props record's type as C# reads it, when the element record that mounted the component says.</summary>
     public string? PropsType { get; } = propsType;
@@ -172,7 +176,8 @@ internal sealed partial class ReactorApi
         return new SnapshotReactorComponent(snapshot, type, render, declaring,
             props is null ? null : ReactorComponents.FriendlyTypeName(props.GetType()),
             (index, text) => SetState(control, index, text),
-            () => Rerender(control));
+            () => Rerender(control),
+            control);
     }
 
     /// <summary>

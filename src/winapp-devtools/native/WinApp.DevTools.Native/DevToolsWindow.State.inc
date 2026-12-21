@@ -232,11 +232,18 @@ static std::wstring         g_selReactorLabel;
 static std::wstring         g_selTreeName;      // the row's name: the x:Name, or a Reactor element's C# name
 // The property pane's Reactor section: the component that renders the selected element, asked from a worker.
 static DevToolsWindowReactorAskFn g_reactorAskFn;
+static std::function<void(bool)> g_shownChangedFn;
 static DevToolsWindowReferencesFn g_referencesFn;
 static DevToolsWindowPendingReferencesFn g_pendingReferencesFn;
 // The selected element's References section markup, read before the pane is built.
 static std::wstring g_selReferencesMarkup;
 static DevToolsComponentSection   g_reactorSection;
+// The window was shown or hidden: render counts run only while it is on screen, and a hidden section stops asking.
+static void NoteInspectorShown(bool shown)
+{
+    if (!shown) g_reactorSection.Clear();
+    if (g_shownChangedFn) g_shownChangedFn(shown);
+}
 // What the selected Reactor element's own C# sets (ThemeRefs, record properties, modifiers), from the section's last
 // answer. It arrives after the pane is built, so the pane is built once more when it changes.
 static InstanceHandle              g_reactorFactsWire = 0;

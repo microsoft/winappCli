@@ -220,6 +220,22 @@ details have a **Reactor component** section with the same props, hooks and hand
 Type a new value into a state hook and press Enter, or select **Run** next to a
 handler.
 
+The section also shows how often the component rendered while the inspector was open,
+and why:
+
+```text
+Renders
+  12 renders since the inspector opened · last: props 420 µs
+  Before: state 1.3 ms · parent 380 µs · mount 2.1 ms
+```
+
+The reason says what made Reactor render the component: `mount`, `state`, `props`,
+`context`, `parent`, `hot reload` or `forced`. The second line lists up to seven
+earlier renders, newest first. The count updates every second and starts over each
+time you open the inspector; nothing is counted while it is closed. To rank every
+component by render time over a recording, use
+[`winapp perf`](winui-performance.md#find-expensive-reactor-components).
+
 ## Why does this element show this value?
 
 ```powershell

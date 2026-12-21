@@ -202,7 +202,7 @@ static void Test_OnlyBindingOpsAreSendable()
     Check(DevToolsBindingRelay_MaxReplyBytes(L"reactor") > DevToolsBindingRelay_MaxReplyBytes(L"diagnose"),
           "a whole-window Reactor description may be larger than one binding answer");
     Check(DevToolsBindingRelay_MaxReplyBytes(L"diagnose") == 64u * 1024, "binding answers keep their 64 KiB bound");
-    for (const wchar_t* op : { L"reactorcomponent", L"reactorsetstate", L"reactorrerender", L"reactorinvoke", L"resourceget", L"resourceset" })
+    for (const wchar_t* op : { L"reactorcomponent", L"reactorsetstate", L"reactorrerender", L"reactorinvoke", L"reactorrenders", L"resourceget", L"resourceset" })
         Check(DevToolsBindingRelay_IsAllowedOp(op), "each Reactor component and resource operation is allowed");
     Check(!DevToolsBindingRelay_IsAllowedOp(L"reactorfire"), "an operation the agent does not answer is not");
     Check(DevToolsBindingRelay_MaxReplyBytes(L"reactorcomponent") == 256u * 1024, "a component (props, hooks, contexts) may take 256 KiB");

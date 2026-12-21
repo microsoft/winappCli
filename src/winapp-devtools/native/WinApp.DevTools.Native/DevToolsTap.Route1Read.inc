@@ -600,6 +600,7 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
                                     std::wstring* out) {
         return TapReactorAskWire(static_cast<unsigned long long>(wire), op, arg, value, out);
     });
+    DevToolsWindow_SetShownChanged(&TapReactorInspectorShown);
     // The property pane's References section (LabeledBy, XYFocus*, ...), read live on the UI thread.
     DevToolsWindow_SetReferences([](InstanceHandle wire) -> std::wstring {
         InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;

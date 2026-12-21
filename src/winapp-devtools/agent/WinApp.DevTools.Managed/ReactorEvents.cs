@@ -35,6 +35,7 @@ internal static class ReactorEvents
         Persistence = 0x100, State = 0x4, RenderDetail = 0x4000;
     internal const long BaseKeywords = Errors | Lifecycle | Hosting | HotReload | Theme | Intl | Persistence | State;
     internal const int RendersMask = 1;
+    internal const int RenderCountsMask = 2;
 
     private static readonly object Gate = new();
     private static readonly Queue<(long Sequence, string Json)> Recent = new();
@@ -43,6 +44,7 @@ internal static class ReactorEvents
     private static long _dropped;
     private static Listener? _listener;
     private static int _renderSubscribers;
+    private static int _countSubscribers;
 
     internal static void Start()
     {
@@ -210,7 +212,7 @@ internal static class ReactorEvents
     /// <summary>
     /// Serves one inspector connection (<c>EVENTS1 &lt;mask&gt;</c>): the kept log entries flagged <c>replay</c>, a
     /// <c>ready</c> marker, then every event as it happens, one <c>EVENT {json}</c> line each. The inspector changes
-    /// what it wants with <c>MASK &lt;n&gt;</c> lines (1 = component renders).
+    /// what it wants with <c>MASK &lt;n&gt;</c> lines (1 = component renders, 2 = count component renders).
     /// </summary>
     internal static async Task ServeAsync(Stream stream, int mask, Func<Stream, string?> readLine)
     {
@@ -268,22 +270,33 @@ internal static class ReactorEvents
     private static void SetMask(Sink sink, int mask)
     {
         var renders = (mask & RendersMask) != 0;
-        int count;
+        var counts = (mask & RenderCountsMask) != 0;
+        int highlighting, counting;
         lock (Gate)
         {
-            if (sink.Renders == renders)
+            if (sink.Renders == renders && sink.Counts == counts)
             {
                 return;
             }
+            if (sink.Renders != renders)
+            {
+                _renderSubscribers += renders ? 1 : -1;
+            }
+            if (sink.Counts != counts)
+            {
+                _countSubscribers += counts ? 1 : -1;
+            }
             sink.Renders = renders;
-            _renderSubscribers += renders ? 1 : -1;
-            count = _renderSubscribers;
+            sink.Counts = counts;
+            highlighting = _renderSubscribers;
+            counting = _countSubscribers;
         }
-        _listener?.Configure(count > 0);
+        ReactorRenderCounts.SetCounting(counting > 0);
+        _listener?.Configure(highlighting > 0, highlighting > 0 || counting > 0);
         // A Reactor without ComponentRendered draws its own reconcile highlights when asked.
         if (!RenderHighlights.Available)
         {
-            ReconcileHighlight.Set(count > 0);
+            ReconcileHighlight.Set(highlighting > 0);
         }
     }
 
@@ -459,6 +472,8 @@ internal static class ReactorEvents
 
         public bool Renders { get; set; }
 
+        public bool Counts { get; set; }
+
         public ChannelReader<string> Reader => channel.Reader;
 
         public void Post(string json) => channel.Writer.TryWrite(json);
@@ -470,9 +485,11 @@ internal static class ReactorEvents
     {
         private EventSource? source;
         private bool renders;
+        private volatile bool highlights;
 
-        internal void Configure(bool withRenders)
+        internal void Configure(bool withHighlights, bool withRenders)
         {
+            highlights = withHighlights;
             renders = withRenders;
             if (source is { } s)
             {
@@ -502,8 +519,16 @@ internal static class ReactorEvents
                 }
                 if (record.Kind == "rendered")
                 {
-                    RenderHighlights.Note(record);
+                    ReactorRenderCounts.Note(record, DateTime.UtcNow);
+                    if (highlights)
+                    {
+                        RenderHighlights.Note(record);
+                    }
                     return;
+                }
+                if (record.Kind == "unmount")
+                {
+                    ReactorRenderCounts.NoteUnmount();
                 }
                 Publish(record);
             }
@@ -529,6 +554,9 @@ internal static class ReactorEvents
 
         /// <summary>Whether the loaded Reactor reports component renders (ReactorTrace.GetComponentControl).</summary>
         internal static bool Available => Resolver() is not null;
+
+        /// <summary>Reactor's control for a rendered component id; null once it unmounted. UI thread.</summary>
+        internal static UIElement? Control(long id) => Resolver()?.Invoke(null, [id]) as UIElement;
 
         internal static void Note(ReactorEventRecord record)
         {

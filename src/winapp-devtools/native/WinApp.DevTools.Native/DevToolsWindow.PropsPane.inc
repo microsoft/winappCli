@@ -599,6 +599,7 @@ static void ResetRoute1State()
     ReleasePaneSlot(g_layoutSlot);
     ReleasePaneSlot(g_referencesSlot);
     g_reactorSection.Clear();
+    NoteInspectorShown(false);
     RevokePaneEvents();
     ReleaseRowPools();
     if (g_statusTb) { reinterpret_cast<IUnknown*>(g_statusTb)->Release(); g_statusTb = nullptr; }
