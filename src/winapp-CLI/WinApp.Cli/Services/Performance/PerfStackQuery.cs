@@ -29,18 +29,39 @@ internal static class PerfStackQuery
             throw new InvalidDataException($"This capture has no {source} stacks. Record again with --stacks {source} or --profile-stacks {source}.");
         }
         var metadata = PerfStackCapture.Load(capture.Directory);
-        if (metadata.SchemaVersion != 1 || metadata.CaptureId != capture.Id || metadata.Pid != capture.Target.Pid ||
-            metadata.CreationUtc != capture.Target.CreationUtc || metadata.Frequency != capture.Frequency || metadata.Mode != capture.StackMode)
-        {
-            throw new InvalidDataException("Stack evidence identity or clock does not match this capture.");
-        }
+        ValidateMetadata();
         var status = metadata.Managed;
         var file = new FileInfo(Path.Join(capture.Directory, "stacks", PerfStackModes.SampleFile));
-        if (!file.Exists || file.Length > PerfStackModes.MaximumFileBytes || status.Sha256 is null ||
-            PerfStackModes.HashFile(file.FullName) != status.Sha256)
+        if (status.State == "failed" || !ValidSamples())
         {
-            throw new InvalidDataException("Stack evidence is missing, unfinished, or does not match its SHA-256. " + status.Error);
+            if (!File.Exists(Path.Join(capture.Directory, "stacks", "managed.nettrace")))
+            {
+                throw new InvalidDataException("Stack evidence is missing, unfinished, or does not match its SHA-256, " +
+                    "and the raw managed.nettrace needed to rebuild it is unavailable. " + status.Error);
+            }
+            PerfStackWorker.Rebuild(capture);
+            metadata = PerfStackCapture.Load(capture.Directory);
+            ValidateMetadata();
+            status = metadata.Managed;
+            file.Refresh();
+            if (!ValidSamples())
+            {
+                throw new InvalidDataException("Rebuilt stack evidence does not match its SHA-256.");
+            }
         }
+
+        void ValidateMetadata()
+        {
+            if (metadata.SchemaVersion != 1 || metadata.CaptureId != capture.Id || metadata.Pid != capture.Target.Pid ||
+                metadata.CreationUtc != capture.Target.CreationUtc || metadata.Frequency != capture.Frequency || metadata.Mode != capture.StackMode)
+            {
+                throw new InvalidDataException("Stack evidence identity or clock does not match this capture.");
+            }
+        }
+
+        bool ValidSamples() => file.Exists && file.Length <= PerfStackModes.MaximumFileBytes && status.Sha256 is not null &&
+            PerfStackModes.HashFile(file.FullName) == status.Sha256;
+
         double Relative(long qpc) => (qpc - origin) * 1000.0 / capture.Frequency;
         double? Marker(string? name) => name is null ? null :
             Relative(capture.Markers.SingleOrDefault(marker => marker.Name == name)?.Qpc

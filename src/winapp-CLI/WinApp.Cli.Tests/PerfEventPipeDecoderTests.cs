@@ -11,12 +11,62 @@ using ManagedCollector = perfcollector::WinApp.PerfCollector.ManagedCollector;
 using CollectorSource = perfcollector::WinApp.Cli.Services.Performance.PerfStackSource;
 using CollectorSample = perfcollector::WinApp.Cli.Services.Performance.PerfStackSample;
 using CollectorJson = perfcollector::WinApp.Cli.Services.Performance.PerfStackJsonContext;
+using CollectorCapture = perfcollector::WinApp.Cli.Services.Performance.PerfStackCapture;
+using CollectorModes = perfcollector::WinApp.Cli.Services.Performance.PerfStackModes;
+using CaptureStore = perfcollector::WinApp.PerfCollector.CaptureStore;
 
 namespace WinApp.Cli.Tests;
 
 [TestClass]
 public sealed class PerfEventPipeDecoderTests
 {
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void OfflineRebuildReplacesMissingOrDamagedSamplesAfterADecodeFailure(bool damaged)
+    {
+        using var trace = new TraceFixture();
+        trace.Sample(110, [0x1005]);
+        trace.Method(200, "Rebuilt", rundown: true);
+        var directory = Path.GetDirectoryName(trace.Input)!;
+        var stacks = Directory.CreateDirectory(Path.Join(directory, "stacks")).FullName;
+        var raw = Path.Join(stacks, "managed.nettrace");
+        File.WriteAllBytes(raw, trace.Bytes());
+        var hash = CollectorModes.HashFile(raw);
+        var samples = Path.Join(stacks, CollectorModes.SampleFile);
+        if (damaged)
+        {
+            File.WriteAllText(samples, "damaged");
+        }
+        var capture = new CollectorCapture
+        {
+            CaptureId = Guid.NewGuid().ToString("N"), Pid = 123, Mode = CollectorModes.Managed,
+            Frequency = Stopwatch.Frequency, Finalized = true,
+            Managed = new("failed", 100, 300, Error: "Previous decoder failed.", AttachBeforeQpc: 99, AttachAfterQpc: 101),
+        };
+        new CaptureStore(stacks, capture, 1024 * 1024).Save();
+
+        ManagedCollector.Rebuild(directory, 1024 * 1024);
+
+        var rebuilt = CollectorCapture.Load(directory);
+        Assert.AreEqual("completed", rebuilt.Managed.State);
+        Assert.IsNull(rebuilt.Managed.Error);
+        Assert.AreEqual(1L, rebuilt.Managed.Samples);
+        Assert.AreEqual(CollectorModes.HashFile(samples), rebuilt.Managed.Sha256);
+        var sample = JsonSerializer.Deserialize(File.ReadAllText(samples), CollectorJson.Default.PerfStackSample)!;
+        Assert.AreEqual("Example.Generic`1.Rebuilt(!0)", sample.Frames.Single());
+        Assert.AreEqual(hash, CollectorModes.HashFile(raw));
+        Assert.IsEmpty(Directory.GetFiles(stacks, "*.tmp"));
+
+        File.WriteAllBytes(raw, trace.Bytes()[..^1]);
+        var before = File.ReadAllText(samples);
+        var metadata = File.ReadAllText(Path.Join(stacks, "capture.json"));
+        Assert.ThrowsExactly<FormatException>(() => ManagedCollector.Rebuild(directory, 1024 * 1024));
+        Assert.AreEqual(before, File.ReadAllText(samples));
+        Assert.AreEqual(metadata, File.ReadAllText(Path.Join(stacks, "capture.json")));
+        Assert.IsEmpty(Directory.GetFiles(stacks, "*.tmp"));
+    }
+
     [TestMethod]
     public void RundownNamesResolveWhileUnknownAddressesAndMissingStacksStayExplicit()
     {

@@ -17,6 +17,12 @@ internal static class Program
     {
         try
         {
+            if (args.Length == 3 && args[0] == "rebuild" &&
+                long.TryParse(args[2], out var maximum) && maximum is > 0 and <= PerfStackModes.MaximumFileBytes)
+            {
+                ManagedCollector.Rebuild(Path.GetFullPath(args[1]), maximum);
+                return 0;
+            }
             if (args.Length != 7 || !int.TryParse(args[0], out var pid) || pid <= 0 ||
                 !long.TryParse(args[1], out var ticks) || !Guid.TryParseExact(args[2], "N", out _) ||
                 !PerfStackModes.IsValid(args[4]) || args[4] == PerfStackModes.None ||

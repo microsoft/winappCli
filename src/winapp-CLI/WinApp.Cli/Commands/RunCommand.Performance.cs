@@ -46,13 +46,26 @@ internal partial class RunCommand
         DefaultValueFactory = _ => PerfStackModes.None,
     }.AcceptOnlyFromAmong(PerfStackModes.None, PerfStackModes.Managed);
 
+    internal static void LogProfileWarnings(RunProfileResult? result, ILogger logger, HashSet<string> reported)
+    {
+        foreach (var warning in result?.Warnings ?? [])
+        {
+            if (reported.Add(warning))
+            {
+                logger.LogWarning("{Warning}", warning);
+            }
+        }
+    }
+
     public partial class Handler
     {
         private PerfRunCapture? profileRun;
+        private readonly HashSet<string> profileWarnings = new(StringComparer.Ordinal);
 
         public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
             profileRun = null;
+            profileWarnings.Clear();
             var directory = parseResult.GetValue(ProfileOption);
             var json = parseResult.GetValue(WinAppRootCommand.JsonOption);
             if (directory is null)
@@ -106,6 +119,7 @@ internal partial class RunCommand
                 {
                     await profileRun.StopAsync();
                 }
+                LogProfileWarnings(profileRun.Result, logger, profileWarnings);
             }
             if (profileRun.Error is { } error)
             {
@@ -150,6 +164,7 @@ internal partial class RunCommand
                 return;
             }
             await profileRun.BindAsync(pid, launchedAfter, token);
+            LogProfileWarnings(profileRun.Result, logger, profileWarnings);
             if (profileRun.Error is null)
             {
                 if (profileRun.Elevated)

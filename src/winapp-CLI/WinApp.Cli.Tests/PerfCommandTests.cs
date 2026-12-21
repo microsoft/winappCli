@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using WinApp.Cli.Commands;
 using WinApp.Cli.Services.Performance;
 
@@ -28,6 +29,26 @@ public class PerfCommandTests : BaseCommandTests
         return services
             .AddSingleton<ISystemUiQuery>(systemQuery)
             .AddSingleton<IUiAutomation>(uiAutomation);
+    }
+
+    [TestMethod]
+    public void RunCaptureShowsInitialAndFinalWarningsWithoutRepeatingThem()
+    {
+        using var logger = new LevelLogger<RunCommand>(LogLevel.Warning);
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        var result = new RunProfileResult("capture", @"C:\capture", "recording", "attached", null,
+            ["Managed stack collection did not start: diagnostics disabled."]);
+        RunCommand.LogProfileWarnings(result, logger, reported);
+        RunCommand.LogProfileWarnings(result with
+        {
+            State = "completed",
+            Warnings = [.. result.Warnings!, "Final event loss counters are unavailable."],
+        }, logger, reported);
+
+        Assert.AreSequenceEqual<string>(
+            ["Managed stack collection did not start: diagnostics disabled.", "Final event loss counters are unavailable."],
+            logger.Entries.Select(entry => entry.Message).ToArray());
+        Assert.IsTrue(logger.Entries.All(entry => entry.Level == LogLevel.Warning));
     }
 
     [TestMethod]

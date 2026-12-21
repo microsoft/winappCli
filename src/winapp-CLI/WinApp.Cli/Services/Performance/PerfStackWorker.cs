@@ -15,6 +15,42 @@ internal sealed class PerfStackWorker : IDisposable
 
     internal static string ExecutablePath => Path.Join(AppContext.BaseDirectory, "perf-collector", "WinApp.PerfCollector.exe");
 
+    internal static void Rebuild(PerfCaptureDocument capture)
+    {
+        if (!File.Exists(ExecutablePath))
+        {
+            throw new FileNotFoundException("Rebuilding stacks requires the bundled performance collector. Build or reinstall the complete winapp package.", ExecutablePath);
+        }
+        var start = new ProcessStartInfo(ExecutablePath)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            WorkingDirectory = AppContext.BaseDirectory,
+        };
+        foreach (var argument in new[]
+        {
+            "rebuild", capture.Directory,
+            Math.Min(capture.MaxSizeMiB * 1024L * 1024, PerfStackModes.MaximumFileBytes).ToString(CultureInfo.InvariantCulture),
+        })
+        {
+            start.ArgumentList.Add(argument);
+        }
+        using var decoder = Process.Start(start) ?? throw new InvalidOperationException("The stack decoder did not start.");
+        var errors = decoder.StandardError.ReadToEndAsync();
+        _ = decoder.StandardOutput.ReadToEndAsync();
+        if (!decoder.WaitForExit(60000))
+        {
+            decoder.Kill();
+            decoder.WaitForExit(5000);
+            throw new InvalidDataException("Rebuilding stacks exceeded 60 seconds. Retain the raw stack artifacts.");
+        }
+        if (decoder.ExitCode != 0)
+        {
+            throw new InvalidDataException("Could not rebuild managed samples from the retained trace. " +
+                errors.GetAwaiter().GetResult());
+        }
+    }
+
     internal static void ValidateRequest(string stacks, string mode)
     {
         if (!PerfStackModes.IsValid(stacks))

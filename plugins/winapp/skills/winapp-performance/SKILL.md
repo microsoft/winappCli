@@ -83,7 +83,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
   modules, or waits. Sampled memory/thread maxima can miss brief spikes; missing
   samples are not zero resource use.
 - Trace-local element IDs are not UI Automation selectors.
-- Stack collection is opt-in and non-elevated. Managed observations exclude external samples and do not cover C++ execution. Never convert counts or counter deltas to function CPU milliseconds. Inspect `stackSamples` for unresolved frames, truncation, errors and loss.
+- Stack collection is opt-in and non-elevated. Managed observations exclude external samples and do not cover C++ execution. Never convert counts or counter deltas to function CPU milliseconds. Inspect `stackSamples` for unresolved frames, truncation, errors and loss. Keep the raw trace and stack metadata; rerunning `--view managed-cpu` rebuilds missing or damaged derived samples. See the guide's stack section for retrying a failed decode.
 - Composition calls are elapsed API scopes, not GPU work or display latency.
   DComp device commits are notifications, not timed or displayed frames; check
   `directCompositionProvider` before interpreting missing events.

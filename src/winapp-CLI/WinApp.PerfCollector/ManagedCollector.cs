@@ -138,4 +138,34 @@ internal static class ManagedCollector
 
     internal static PerfStackSource Decode(string trace, string samples, int pid, long maximum, PerfStackSource state) =>
         PerfEventPipeDecoder.Decode(trace, samples, pid, maximum, state);
+
+    internal static void Rebuild(string directory, long maximum)
+    {
+        var capture = PerfStackCapture.Load(directory);
+        if (capture.SchemaVersion != 1 || !capture.Finalized || capture.Mode != PerfStackModes.Managed ||
+            capture.Pid <= 0 || !Guid.TryParseExact(capture.CaptureId, "N", out _) ||
+            capture.Frequency != Stopwatch.Frequency || maximum is <= 0 or > PerfStackModes.MaximumFileBytes)
+        {
+            throw new InvalidDataException("Rebuilding requires finalized managed stack metadata and a valid size limit.");
+        }
+        var stacks = Path.Join(directory, "stacks");
+        var temporary = Path.Join(stacks, Guid.NewGuid().ToString("N") + ".tmp");
+        try
+        {
+            var previous = capture.Managed;
+            var state = Decode(Path.Join(stacks, "managed.nettrace"), temporary, capture.Pid, maximum,
+                previous with
+                {
+                    State = "decoding", Samples = 0, Sha256 = null, EventsLost = null, TraceStartQpc = null,
+                    Error = previous.State == "failed" && previous.Errors == 0 ? null : previous.Error,
+                });
+            state = state with { Sha256 = PerfStackModes.HashFile(temporary) };
+            File.Move(temporary, Path.Join(stacks, PerfStackModes.SampleFile), overwrite: true);
+            new CaptureStore(stacks, capture, maximum).Update(state);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
 }
