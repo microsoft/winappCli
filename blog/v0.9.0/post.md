@@ -1,4 +1,4 @@
-# Windows App Development CLI v0.9.0: Reactor DevTools & Profiling, `winapp ask`, and More
+# Windows App Development CLI v0.9: Reactor DevTools & Profiling, `winapp ask`, and More
 
 ![WinApp CLI v0.9.0 release hero image](images/header.png)
 
@@ -30,7 +30,7 @@ winapp devtools get-state "<Counter>" -a MyReactorApp
 winapp devtools set-state "<Counter>" count 42 -a MyReactorApp
 ```
 
-<!-- Screenshot placeholder: `winapp devtools inspect` and the DevTools inspector showing Reactor component hierarchy, C# source lines, and component state -->
+![winapp devtools inspect and get-state output on a Microsoft.UI.Reactor app showing component hierarchy, C# file and line locations, and live hook state](images/reactor-devtools.png)
 
 A new set of DevTools commands (`get-state`, `set-state`, `rerender`, `invoke-handler`, `get-resource`, `set-resource`, and `logs`) lets you inspect and tweak component state on the fly without rebuilding. Over in `winapp perf`, captures now break down Reactor render costs, wasted renders, and `setState` fan-out so you can see which state updates are doing extra work. Read more in the [DevTools Reactor guide](https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools-reactor.md).
 
@@ -42,11 +42,23 @@ Where `winapp find-ui` searches local WinUI samples, the new `winapp ask` search
 winapp ask "how do I add a jump list?"
 ```
 
-<!-- Screenshot placeholder: `winapp ask "how do I add a jump list?"` terminal output showing sample matches and Microsoft Learn excerpts -->
+![winapp ask terminal output returning matching local WinUI Gallery sample IDs and three Microsoft Learn documentation excerpts](images/winapp-ask.png)
 
 It's plain search rather than an LLM summary, so short, focused queries work best. `winapp find-ui` is still there when you want an offline, sample-only lookup; since `winapp ask` sends your query to Microsoft Learn, keep secrets and private project text out of it. If Learn is unreachable or times out, you still get the local sample matches along with the error details. Check the [CLI usage reference](https://github.com/microsoft/winappCli/blob/main/docs/usage.md) for the full set of flags, including `--json`.
 
 ## Improvements to other features
+
+### Live `ThemeResource` and `StaticResource` edits in DevTools
+
+`winapp devtools set-property` now accepts `{ThemeResource}` and `{StaticResource}` expressions directly (or a bare key with `--resource theme|static`), so you can test theme brushes live without editing XAML and rebuilding.
+
+```powershell
+winapp devtools set-property CounterText Foreground "{ThemeResource TextFillColorPrimaryBrush}" -a <pid>
+```
+
+![winapp devtools set-property and get-property terminal output assigning ThemeResource AccentTextFillColorPrimaryBrush live on a running WinUI app](images/theme-resource.png)
+
+Assigned `{ThemeResource}` values keep responding when you flip between Light and Dark themes, and external DevTools clients like the VS Code extension can now assign resources, list matching keys, install `{Binding}` paths, and write back through TwoWay bindings over the protocol. Details are in the [DevTools guide](https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools.md).
 
 ### Audio and unclipped menus in `winapp ui record`
 
@@ -57,21 +69,7 @@ winapp ui record -a calculator --audio app --padding 40 --background "#1e1e1e" -
 winapp ui record -a MyApp --on sandbox --audio --duration-sec 15 -o narrator-test.mp4
 ```
 
-<!-- Screenshot placeholder: `winapp ui record` demo video showing an open MenuFlyout recorded past the window edge with audio -->
-
 Sandbox recordings still default to `--padding 0`; pass `--padding auto` with `--duration-sec` when you want menus past the edge. Full options are in the [UI Automation guide](https://github.com/microsoft/winappCli/blob/main/docs/ui-automation.md).
-
-### Live `ThemeResource` and `StaticResource` edits in DevTools
-
-`winapp devtools set-property` now accepts `{ThemeResource}` and `{StaticResource}` expressions directly (or a bare key with `--resource theme|static`), so you can test theme brushes live without editing XAML and rebuilding.
-
-```powershell
-winapp devtools set-property CounterText Foreground "{ThemeResource TextFillColorPrimaryBrush}" -a <pid>
-```
-
-<!-- Screenshot placeholder: `winapp devtools set-property` switching a ThemeResource live in a running WinUI app -->
-
-Assigned `{ThemeResource}` values keep responding when you flip between Light and Dark themes, and external DevTools clients like the VS Code extension can now assign resources, list matching keys, install `{Binding}` paths, and write back through TwoWay bindings over the protocol. Details are in the [DevTools guide](https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools.md).
 
 ### Per-run MSIX versions and certificate handling in `winapp package`
 
@@ -88,12 +86,12 @@ Both options are covered in the [CLI packaging guide](https://github.com/microso
 `winapp perf analyze` now shows when a window was first observed, first visible, and first responding, followed by its longest sampled response-delay intervals so you can zoom XAML and GC queries straight onto a UI stall. You can also run `winapp perf start` against packaged AppContainer apps like Calculator from a standard (non-admin) terminal without hitting `StartTrace failed (5)`.
 
 ```powershell
-winapp perf start -a calculator
-winapp perf stop
-winapp perf analyze
+winapp perf start -a calculator --output .\perf-trace
+winapp perf stop <capture-id>
+winapp perf analyze .\perf-trace
 ```
 
-<!-- Screenshot placeholder: `winapp perf analyze` output showing window first-visible, first-responding, and response-delay timeline intervals -->
+![winapp perf analyze output showing the Window experience timeline, UI-thread activity breakdown, and detailed XAML frame summary](images/perf-analyze.png)
 
 See the [WinUI performance guide](https://github.com/microsoft/winappCli/blob/main/docs/guides/winui-performance.md) for the full workflow.
 

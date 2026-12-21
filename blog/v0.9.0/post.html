@@ -32,7 +32,7 @@ winapp devtools inspect -a MyReactorApp
 winapp devtools get-state "&lt;Counter&gt;" -a MyReactorApp
 winapp devtools set-state "&lt;Counter&gt;" count 42 -a MyReactorApp</code></pre>
 </div>
-<!-- Screenshot placeholder: `winapp devtools inspect` and the DevTools inspector showing Reactor component hierarchy, C# source lines, and component state -->
+<a href="images/reactor-devtools.png"><img class="aligncenter" src="images/reactor-devtools.png" alt="winapp devtools inspect and get-state output on a Microsoft.UI.Reactor app showing component hierarchy, C# file and line locations, and live hook state" width="837" height="491" /></a>
 <div>
 
 A new set of DevTools commands (<code class="language-default">get-state</code>, <code class="language-default">set-state</code>, <code class="language-default">rerender</code>, <code class="language-default">invoke-handler</code>, <code class="language-default">get-resource</code>, <code class="language-default">set-resource</code>, and <code class="language-default">logs</code>) lets you inspect and tweak component state on the fly without rebuilding. Over in <code class="language-default">winapp perf</code>, captures now break down Reactor render costs, wasted renders, and <code class="language-default">setState</code> fan-out so you can see which state updates are doing extra work. Read more in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools-reactor.md">DevTools Reactor guide</a>.
@@ -47,13 +47,28 @@ Where <code class="language-default">winapp find-ui</code> searches local WinUI 
 <div>
 <pre class="prettyprint language-default"><code class="language-default">winapp ask "how do I add a jump list?"</code></pre>
 </div>
-<!-- Screenshot placeholder: `winapp ask "how do I add a jump list?"` terminal output showing sample matches and Microsoft Learn excerpts -->
+<a href="images/winapp-ask.png"><img class="aligncenter" src="images/winapp-ask.png" alt="winapp ask terminal output returning matching local WinUI Gallery sample IDs and three Microsoft Learn documentation excerpts" width="809" height="575" /></a>
 <div>
 
 It's plain search rather than an LLM summary, so short, focused queries work best. <code class="language-default">winapp find-ui</code> is still there when you want an offline, sample-only lookup; since <code class="language-default">winapp ask</code> sends your query to Microsoft Learn, keep secrets and private project text out of it. If Learn is unreachable or times out, you still get the local sample matches along with the error details. Check the <a href="https://github.com/microsoft/winappCli/blob/main/docs/usage.md">CLI usage reference</a> for the full set of flags, including <code class="language-default">--json</code>.
 
 </div>
 <h2>Improvements to other features</h2>
+<h3>Live <code class="language-default">ThemeResource</code> and <code class="language-default">StaticResource</code> edits in DevTools</h3>
+<div>
+
+<code class="language-default">winapp devtools set-property</code> now accepts <code class="language-default">{ThemeResource}</code> and <code class="language-default">{StaticResource}</code> expressions directly (or a bare key with <code class="language-default">--resource theme|static</code>), so you can test theme brushes live without editing XAML and rebuilding.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default">winapp devtools set-property CounterText Foreground "{ThemeResource TextFillColorPrimaryBrush}" -a &lt;pid&gt;</code></pre>
+</div>
+<a href="images/theme-resource.png"><img class="aligncenter" src="images/theme-resource.png" alt="winapp devtools set-property and get-property terminal output assigning ThemeResource AccentTextFillColorPrimaryBrush live on a running WinUI app" width="921" height="323" /></a>
+<div>
+
+Assigned <code class="language-default">{ThemeResource}</code> values keep responding when you flip between Light and Dark themes, and external DevTools clients like the VS Code extension can now assign resources, list matching keys, install <code class="language-default">{Binding}</code> paths, and write back through TwoWay bindings over the protocol. Details are in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools.md">DevTools guide</a>.
+
+</div>
 <h3>Audio and unclipped menus in <code class="language-default">winapp ui record</code></h3>
 <div>
 
@@ -64,25 +79,9 @@ It's plain search rather than an LLM summary, so short, focused queries work bes
 <pre class="prettyprint language-default"><code class="language-default">winapp ui record -a calculator --audio app --padding 40 --background "#1e1e1e" -o demo.mp4
 winapp ui record -a MyApp --on sandbox --audio --duration-sec 15 -o narrator-test.mp4</code></pre>
 </div>
-<!-- Screenshot placeholder: `winapp ui record` demo video showing an open MenuFlyout recorded past the window edge with audio -->
 <div>
 
 Sandbox recordings still default to <code class="language-default">--padding 0</code>; pass <code class="language-default">--padding auto</code> with <code class="language-default">--duration-sec</code> when you want menus past the edge. Full options are in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/ui-automation.md">UI Automation guide</a>.
-
-</div>
-<h3>Live <code class="language-default">ThemeResource</code> and <code class="language-default">StaticResource</code> edits in DevTools</h3>
-<div>
-
-<code class="language-default">winapp devtools set-property</code> now accepts <code class="language-default">{ThemeResource}</code> and <code class="language-default">{StaticResource}</code> expressions directly (or a bare key with <code class="language-default">--resource theme|static</code>), so you can test theme brushes live without editing XAML and rebuilding.
-
-</div>
-<div>
-<pre class="prettyprint language-default"><code class="language-default">winapp devtools set-property CounterText Foreground "{ThemeResource TextFillColorPrimaryBrush}" -a &lt;pid&gt;</code></pre>
-</div>
-<!-- Screenshot placeholder: `winapp devtools set-property` switching a ThemeResource live in a running WinUI app -->
-<div>
-
-Assigned <code class="language-default">{ThemeResource}</code> values keep responding when you flip between Light and Dark themes, and external DevTools clients like the VS Code extension can now assign resources, list matching keys, install <code class="language-default">{Binding}</code> paths, and write back through TwoWay bindings over the protocol. Details are in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools.md">DevTools guide</a>.
 
 </div>
 <h3>Per-run MSIX versions and certificate handling in <code class="language-default">winapp package</code></h3>
@@ -106,11 +105,11 @@ Both options are covered in the <a href="https://github.com/microsoft/winappCli/
 
 </div>
 <div>
-<pre class="prettyprint language-default"><code class="language-default">winapp perf start -a calculator
-winapp perf stop
-winapp perf analyze</code></pre>
+<pre class="prettyprint language-default"><code class="language-default">winapp perf start -a calculator --output .\perf-trace
+winapp perf stop &lt;capture-id&gt;
+winapp perf analyze .\perf-trace</code></pre>
 </div>
-<!-- Screenshot placeholder: `winapp perf analyze` output showing window first-visible, first-responding, and response-delay timeline intervals -->
+<a href="images/perf-analyze.png"><img class="aligncenter" src="images/perf-analyze.png" alt="winapp perf analyze output showing the Window experience timeline, UI-thread activity breakdown, and detailed XAML frame summary" width="753" height="603" /></a>
 <div>
 
 See the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/winui-performance.md">WinUI performance guide</a> for the full workflow.
