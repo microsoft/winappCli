@@ -566,24 +566,29 @@ internal static class ReactorEvents
         /// </summary>
         internal static ReactorRenderCounts.Lookup? Lookup()
         {
-            if (Resolver() is not { } resolve)
+            if (Resolver() is not { } getControl)
             {
                 return null;
             }
-            idOf ??= resolve.DeclaringType?.GetMethod("TryGetComponentId", BindingFlags.Public | BindingFlags.Static,
+            idOf ??= getControl.DeclaringType?.GetMethod("TryGetComponentId", BindingFlags.Public | BindingFlags.Static,
                 [typeof(UIElement), typeof(long).MakeByRefType()]);
             if (idOf is not { } tryGetId)
             {
                 return null;
             }
             return new(
-                id => resolve.Invoke(null, [id]),
+                // Another window's UI thread owns its controls; reading their Reactor state from here throws.
+                id => getControl.Invoke(null, [id]) is UIElement control && control.DispatcherQueue?.HasThreadAccess == true ? control : null,
                 control =>
                 {
                     object?[] args = [control, 0L];
                     return control is UIElement && tryGetId.Invoke(null, args) is true ? (long)args[1]! : 0;
                 },
-                control => control is DependencyObject element ? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element) : null);
+                control => control is DependencyObject element ? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element) : null,
+                // The inspector may hold a different managed wrapper for a control than Reactor does.
+                control => control is UIElement element && ReactorProvider.IdentityOf(element) is var identity and not 0 ? (object)identity : control,
+                control => control.GetType() is { Name: "ReactorHostControl" } type &&
+                    type.Namespace?.StartsWith("Microsoft.UI.Reactor", StringComparison.Ordinal) == true);
         }
 
         internal static void Note(ReactorEventRecord record)

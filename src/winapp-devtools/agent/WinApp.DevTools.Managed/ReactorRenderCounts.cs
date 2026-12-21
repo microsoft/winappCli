@@ -149,10 +149,13 @@ internal static class ReactorRenderCounts
     }
 
     /// <summary>
-    /// What Reactor knows about rendered components: the control a component id renders into (null once it unmounted),
-    /// the id of the component whose wrapper a control is (0 for none; never a host root's id) and a control's parent.
+    /// What Reactor knows about rendered components: the control a component id renders into on this UI thread (null
+    /// once it unmounted or when another thread owns it), the id of the component whose wrapper a control is (0 for
+    /// none; never a host root's id), a control's parent, a key that is the same for two managed wrappers of one
+    /// control, and whether a control is a host that renders a root of its own.
     /// </summary>
-    internal sealed record Lookup(Func<long, object?> Control, Func<object, long> IdAt, Func<object, object?> Parent);
+    internal sealed record Lookup(Func<long, object?> Control, Func<object, long> IdAt, Func<object, object?> Parent,
+        Func<object, object> Identity, Func<object, bool> IsHost);
 
     // A host root is described at its outer anchors too (the host control, its content target), a few levels above
     // the content Reactor maps its id to.
@@ -161,8 +164,8 @@ internal static class ReactorRenderCounts
     /// <summary>
     /// The counted id of the component Reactor describes at <paramref name="control"/>. A component's wrapper maps
     /// straight to its id. A host root has no such mapping, and its content is often also its first child's wrapper:
-    /// it is the counted id no wrapper claims whose control is <paramref name="control"/> or nearest inside it. 0 when
-    /// it has not rendered since counting started. UI thread.
+    /// it is the counted id no wrapper claims whose control is <paramref name="control"/> or nearest inside it, without
+    /// crossing into another host's root. 0 when it has not rendered since counting started. UI thread.
     /// </summary>
     internal static long IdOf(object control, bool isRoot, Lookup reactor)
     {
@@ -175,6 +178,7 @@ internal static class ReactorRenderCounts
         {
             ids = [.. Entries.Keys];
         }
+        var selected = reactor.Identity(control);
         long best = 0;
         var bestDepth = int.MaxValue;
         foreach (var id in ids)
@@ -186,10 +190,15 @@ internal static class ReactorRenderCounts
             var at = content;
             for (var depth = 0; at is not null && depth < Math.Min(bestDepth, MaximumRootDepth); depth++, at = reactor.Parent(at))
             {
-                if (ReferenceEquals(at, control))
+                if (Equals(reactor.Identity(at), selected))
                 {
                     best = id;
                     bestDepth = depth;
+                    break;
+                }
+                // A root inside a nested host belongs to that host, not to a root above it.
+                if (reactor.IsHost(at))
+                {
                     break;
                 }
             }

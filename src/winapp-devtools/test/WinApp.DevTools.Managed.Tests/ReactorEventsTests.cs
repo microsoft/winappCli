@@ -362,7 +362,8 @@ public sealed class ReactorEventsTests
         var controls = new Dictionary<long, object> { [1] = content, [2] = content, [3] = other };
         var wrappers = new Dictionary<object, long> { [content] = 2, [other] = 3 };
         var parents = new Dictionary<object, object> { [content] = host, [other] = content };
-        var reactor = new ReactorRenderCounts.Lookup(controls.GetValueOrDefault, c => wrappers.GetValueOrDefault(c), parents.GetValueOrDefault);
+        var reactor = new ReactorRenderCounts.Lookup(controls.GetValueOrDefault, c => wrappers.GetValueOrDefault(c), parents.GetValueOrDefault,
+            c => c, _ => false);
         string Answer(object control, bool isRoot, ReactorRenderCounts.Lookup? lookup) =>
             ReactorComponentOps.Json(w => ReactorRenderCounts.Write(w, control, isRoot, lookup));
 
@@ -394,6 +395,30 @@ public sealed class ReactorEventsTests
             ReactorRenderCounts.SetCounting(false);
         }
     }
+    [TestMethod]
+    public void RenderCounts_ARootDoesNotTakeANestedHostsRootsRenders_AndMatchesAnotherWrapperOfItsControl()
+    {
+        // outer content -> inner host -> inner content; only the inner root renders after the inspector opens.
+        object outerContent = new(), innerHost = new(), innerContent = new(), innerHostAgain = new();
+        var controls = new Dictionary<long, object> { [5] = innerContent };
+        var parents = new Dictionary<object, object> { [innerContent] = innerHost, [innerHost] = outerContent };
+        // innerHostAgain is a second managed wrapper of the inner host control.
+        var reactor = new ReactorRenderCounts.Lookup(controls.GetValueOrDefault, _ => 0, parents.GetValueOrDefault,
+            c => ReferenceEquals(c, innerHostAgain) ? innerHost : c, c => ReferenceEquals(c, innerHost));
+        ReactorRenderCounts.SetCounting(true);
+        try
+        {
+            ReactorRenderCounts.Note(5, "state", 10);
+            Assert.AreEqual(0, ReactorRenderCounts.IdOf(outerContent, true, reactor), "the outer root has not rendered");
+            Assert.AreEqual(5, ReactorRenderCounts.IdOf(innerHost, true, reactor), "the inner root, at its own host");
+            Assert.AreEqual(5, ReactorRenderCounts.IdOf(innerHostAgain, true, reactor), "through another wrapper of that host");
+        }
+        finally
+        {
+            ReactorRenderCounts.SetCounting(false);
+        }
+    }
+
     [EventSource(Name = "Microsoft-UI-Reactor")]
     private sealed class TestReactorEventSource : EventSource
     {
