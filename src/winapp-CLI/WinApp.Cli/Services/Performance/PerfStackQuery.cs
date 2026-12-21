@@ -75,9 +75,11 @@ internal static class PerfStackQuery
         {
             throw new ArgumentException("The selected stack range must be finite and increasing.");
         }
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var selfCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var inclusiveCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         long selected = 0, ranked = 0, external = 0, errors = 0, missing = 0, unresolved = 0, truncated = 0;
-        var bounded = false;
+        var selfBounded = false;
+        var inclusiveBounded = false;
         foreach (var sample in ReadSamples(file.FullName))
         {
             var time = Relative(sample.Qpc);
@@ -104,29 +106,20 @@ internal static class PerfStackQuery
             ranked++;
             unresolved += sample.UnresolvedFrames > 0 ? 1 : 0;
             truncated += sample.Truncated ? 1 : 0;
-            IEnumerable<string> names = options.Sort switch
+            if (options.Sort == "count")
             {
-                "inclusive" => sample.Frames.Distinct(StringComparer.Ordinal),
-                "count" => [PathName(sample.Frames)],
-                _ => [sample.Frames[0]],
-            };
-            foreach (var name in names)
+                AddCount(selfCounts, PathName(sample.Frames), ref selfBounded);
+                continue;
+            }
+            if (!sample.Frames[0].StartsWith("[unresolved:", StringComparison.Ordinal))
             {
-                if (options.Sort != "count" && name.StartsWith("[unresolved:", StringComparison.Ordinal))
+                AddCount(selfCounts, sample.Frames[0], ref selfBounded);
+            }
+            foreach (var name in sample.Frames.Distinct(StringComparer.Ordinal))
+            {
+                if (!name.StartsWith("[unresolved:", StringComparison.Ordinal))
                 {
-                    continue;
-                }
-                if (counts.TryGetValue(name, out var count))
-                {
-                    counts[name] = count + 1;
-                }
-                else if (counts.Count < 20000)
-                {
-                    counts[name] = 1;
-                }
-                else
-                {
-                    bounded = true;
+                    AddCount(inclusiveCounts, name, ref inclusiveBounded);
                 }
             }
         }
@@ -143,11 +136,14 @@ internal static class PerfStackQuery
         {
             reasons.Add("Selected stacks include errors, missing frames, unresolved symbols, or truncation.");
         }
-        if (bounded)
+        if (selfBounded || inclusiveBounded)
         {
             reasons.Add("The ranking reached its 20,000 distinct-row limit; narrow the range or select a thread.");
         }
-        var ordered = counts.OrderByDescending(row => row.Value).ThenBy(row => row.Key, StringComparer.Ordinal).ToList();
+        var counts = options.Sort == "inclusive" ? inclusiveCounts : selfCounts;
+        var ordered = counts.OrderByDescending(row => row.Value)
+            .ThenByDescending(row => options.Sort == "self" ? inclusiveCounts.GetValueOrDefault(row.Key) : 0)
+            .ThenBy(row => row.Key, StringComparer.Ordinal).ToList();
         var result = new PerfQueryResult
         {
             CaptureId = capture.Id, View = options.View, Range = new(from, to), Offset = options.Offset,
@@ -156,6 +152,8 @@ internal static class PerfStackQuery
                 Id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(row.Key)))[..16],
                 Kind = "managed-execution-samples",
                 Name = row.Key, Count = row.Value,
+                StackSelfSamples = options.Sort == "count" ? null : SampleCount(selfCounts, row.Key, selfBounded),
+                StackInclusiveSamples = options.Sort == "count" ? null : SampleCount(inclusiveCounts, row.Key, inclusiveBounded),
             }).ToList(),
             Total = ordered.Count,
             NextOffset = (long)options.Offset + options.Limit < ordered.Count ? options.Offset + options.Limit : null,
@@ -174,6 +172,25 @@ internal static class PerfStackQuery
         PerfQuery.Fit(result, options.MaxBytes);
         return result;
     }
+
+    private static void AddCount(Dictionary<string, int> counts, string name, ref bool bounded)
+    {
+        if (counts.TryGetValue(name, out var count))
+        {
+            counts[name] = count + 1;
+        }
+        else if (counts.Count < 20000)
+        {
+            counts[name] = 1;
+        }
+        else
+        {
+            bounded = true;
+        }
+    }
+
+    private static int? SampleCount(Dictionary<string, int> counts, string name, bool bounded) =>
+        counts.TryGetValue(name, out var count) ? count : bounded ? null : 0;
 
     internal static IEnumerable<PerfStackSample> ReadSamples(string path)
     {

@@ -443,7 +443,7 @@ winapp perf mark CAPTURE_ID --name scenario-start
 # Exercise the app, then mark the end and stop the capture.
 winapp perf mark CAPTURE_ID --name scenario-end
 winapp perf stop CAPTURE_ID
-winapp perf analyze .\traces\functions --view managed-cpu --sort inclusive --from-marker scenario-start --to-marker scenario-end
+winapp perf analyze .\traces\functions --view managed-cpu --from-marker scenario-start --to-marker scenario-end
 ```
 
 Stack collection is off by default. Use `--stacks managed` when starting an existing app capture. For a new launch, use `winapp run . --profile .\traces\functions --profile-stacks managed --detach`. Collection attaches after launch, requires a non-administrator terminal and `--profile-mode attach`, and never requests elevation. The complete winapp package includes the sampling helper; no separate profiler or .NET runtime installation is needed.
@@ -461,6 +461,10 @@ winapp perf analyze .\traces\functions --view managed-cpu --sort inclusive --fro
 The result shows managed execution observed during that interval, not proof that a listed function caused a delay. An interval spent waiting or in native code can have no ranked managed samples.
 
 The view accepts marker/millisecond bounds, `--thread`, paging and byte budgets. Ranges are half-open: a sample at the end marker belongs to the next range. Without explicit bounds, the view selects the collector's recorded interval; explicit ranges extending beyond that interval return partial coverage. `--sort self` ranks leaf functions, `--sort inclusive` counts each function once per stack, and `--sort count` ranks recorded call paths. JSON `stackSamples` reports excluded observations, unresolved and truncated stacks, capture errors, reported event loss and size limits. No rows means no ranked observations, not proof of zero CPU consumption.
+
+The text function report shows both **Self** (sampled leaf) and **Inclusive** (anywhere in the stack, once per sample), with counts and percentages. It defaults to Self descending, breaking ties by Inclusive and then function name. For example, 52 inclusive samples out of 138 ranked managed samples is 37.7%, not 52 calls or 52 ms. Percentages use all ranked managed samples matching the selected range and thread filter, not just the current page; they exclude external observations and are not process CPU usage. Inclusive rows overlap and must not be added together. The header identifies the thread scope, sort order and coverage.
+
+The default report shows 10 hotspot rows without expanding their callers. To inspect recorded call paths, rerun with `--sort count` and the same range and thread filter. Path rows show counts and percentages, not a reconstructed call tree. Text labels keep the owning type and method but shorten namespaces, parameter lists and long names; add `--json` for full recorded names and the selected sort metric in `count`.
 
 Sampling adds overhead and can miss short calls. Compare like-for-like recordings and keep scenarios short. Each stack artifact is bounded to the smaller of 64 MiB and the capture's size limit. Approaching that limit stops sampling early and returns retained samples as partial results. Method names can remain unresolved if the final .NET method information does not fit; shorten the scenario or increase the size limit. Stopping can take longer while .NET flushes method metadata and the collector prepares offline stack evidence.
 

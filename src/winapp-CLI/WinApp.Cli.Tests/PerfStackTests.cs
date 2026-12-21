@@ -220,11 +220,60 @@ public sealed class PerfStackTests
 
         Assert.AreEqual(1, result.Rows.Single(row => row.Name == "Recursive").Count);
         Assert.AreEqual(2, result.Rows.Single(row => row.Name == "Root").Count);
+        Assert.AreEqual(0, result.Rows.Single(row => row.Name == "Root").StackSelfSamples);
+        Assert.AreEqual(2, result.Rows.Single(row => row.Name == "Root").StackInclusiveSamples);
         Assert.AreEqual(1L, result.StackSamples!.MissingStackSamples);
         Assert.AreEqual(2L, result.StackSamples.RankedSamples);
         Assert.AreEqual(1L, result.StackSamples.SamplesWithUnresolvedFrames);
         Assert.AreEqual(1L, result.StackSamples.TruncatedStacks);
         Assert.IsFalse(result.Coverage.Complete);
+    }
+
+    [TestMethod]
+    [DataRow("self")]
+    [DataRow("inclusive")]
+    public void FunctionRowsRetainBothSampleCountsWithinTheSelectedRangeAndThread(string sort)
+    {
+        using var fixture = new Fixture(
+        [
+            new(10009, 7, "managed", ["Before"]),
+            new(10010, 7, "managed", ["Leaf", "Root"]),
+            new(10020, 7, "managed", ["Root", "Root"]),
+            new(10030, 7, "managed", ["[unresolved:0x42]", "Root"], 1),
+            new(10035, 7, "external", []),
+            new(10036, 8, "managed", ["OtherThread"]),
+            new(10040, 7, "managed", ["After"]),
+        ]);
+
+        var result = PerfStackQuery.Execute(fixture.Capture,
+            new("managed-cpu", FromMs: 10, ToMs: 40, Thread: 7, Sort: sort));
+
+        Assert.AreEqual(4L, result.StackSamples!.SelectedObservations);
+        Assert.AreEqual(3L, result.StackSamples.RankedSamples);
+        var root = result.Rows.Single(row => row.Name == "Root");
+        Assert.AreEqual(1, root.StackSelfSamples);
+        Assert.AreEqual(3, root.StackInclusiveSamples);
+        Assert.AreEqual(sort == "self" ? 1 : 3, root.Count);
+        var leaf = result.Rows.Single(row => row.Name == "Leaf");
+        Assert.AreEqual(1, leaf.StackSelfSamples);
+        Assert.AreEqual(1, leaf.StackInclusiveSamples);
+        Assert.AreEqual(2, result.Total);
+    }
+
+    [TestMethod]
+    public void SelfRankingBreaksTiesByInclusiveSamplesThenName()
+    {
+        using var fixture = new Fixture(
+        [
+            new(10010, 7, "managed", ["Zulu", "Alpha"]),
+            new(10020, 7, "managed", ["Alpha", "Beta"]),
+            new(10030, 7, "managed", ["Beta"]),
+        ]);
+
+        var result = PerfStackQuery.Execute(fixture.Capture, new("managed-cpu"));
+
+        Assert.AreSequenceEqual<string>(["Alpha", "Beta", "Zulu"], result.Rows.Select(row => row.Name!).ToArray());
+        Assert.IsTrue(result.Rows.All(row => row.Count == 1));
     }
 
     [TestMethod]

@@ -67,6 +67,8 @@ internal sealed class PerfQueryRow
     public required string Kind { get; init; }
     public string? Name { get; set; }
     public int? Count { get; init; }
+    internal int? StackSelfSamples { get; init; }
+    internal int? StackInclusiveSamples { get; init; }
     public int? BoundaryOverlaps { get; init; }
     public double? ClippedOverlapMs { get; init; }
     public double? InclusiveMs { get; init; }
