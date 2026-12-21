@@ -2,7 +2,7 @@
 
 ![WinApp CLI v0.9.0 release hero image](images/winapp-v0-9-header.png)
 
-Windows App Development CLI v0.9.0 has shipped, and we're excited to share what's in it. Here are the highlights:
+Windows App Development CLI v0.9 is out today, focusing on deeper debugging for `Microsoft.UI.Reactor` apps, faster documentation lookup from the terminal, and smoother recording and profiling workflows. What's new in this release:
 
 - **`Microsoft.UI.Reactor` in DevTools and `winapp perf`**: inspect Reactor components with C# source locations, tweak component state live, and track wasted renders.
 - **`winapp ask`**: search local WinUI samples and Microsoft Learn docs from a single command.
@@ -13,7 +13,7 @@ Windows App Development CLI v0.9.0 has shipped, and we're excited to share what'
 
 Grab it with `winget install Microsoft.WinAppCLI`, or head to [the repo](https://github.com/microsoft/winappCli) for npm and other install options.
 
-Here's a tour of what's new.
+Below is a closer look at each change.
 
 ## Inspect and profile `Microsoft.UI.Reactor` apps
 
