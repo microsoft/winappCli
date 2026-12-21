@@ -61,7 +61,8 @@ BeforeAll {
 Describe 'Get-DevBoxIdentity' {
     It 'matches this computer name case-insensitively and reads the record' {
         $az = New-AzFake ([ordered]@{ 'dev-box list' = $FourBoxes })
-        $id = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -ComputerName 'WINAPPCLI-BENCHMARK-2' -StateDir $TestDrive -Invoker $az.Invoker
+        $hostName = 'WINAPPCLI-BENCHMARK-2'
+        $id = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -ComputerName $hostName -StateDir $TestDrive -Invoker $az.Invoker
         $id.name | Should -Be 'winappcli-benchmark-2'
         $id.matchedBy | Should -Be 'computer name'
         $id.project | Should -Be 'WinDevelopment'
@@ -81,7 +82,8 @@ Describe 'Get-DevBoxIdentity' {
         $dir = Join-Path $TestDrive 'saved'; New-Item -ItemType Directory $dir | Out-Null
         @{ devBox = @{ name = 'winappcli-benchmark-3' } } | ConvertTo-Json | Set-Content (Join-Path $dir 'box.json')
         $az = New-AzFake ([ordered]@{ 'dev-box list' = $FourBoxes })
-        $id = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -ComputerName 'CPC-jaylb-ABC12' -StateDir $dir -Invoker $az.Invoker
+        $hostName = 'CPC-jaylb-ABC12'
+        $id = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -ComputerName $hostName -StateDir $dir -Invoker $az.Invoker
         $id.name | Should -Be 'winappcli-benchmark-3'
         $id.matchedBy | Should -Be 'box.json'
     }
@@ -90,7 +92,8 @@ Describe 'Get-DevBoxIdentity' {
         $az = New-AzFake ([ordered]@{ 'dev-box list' = $FourBoxes })
         $script:picks = 0
         $picker = { param($Records) $script:picks++; $Records[3] }
-        $id = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -ComputerName 'CPC-jaylb-ABC12' -StateDir $TestDrive -AllowPrompt -Picker $picker -Invoker $az.Invoker
+        $hostName = 'CPC-jaylb-ABC12'
+        $id = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -ComputerName $hostName -StateDir $TestDrive -AllowPrompt -Picker $picker -Invoker $az.Invoker
         $id.name | Should -Be 'winappcli-benchmark-4'
         $id.matchedBy | Should -Be 'picked'
         $script:picks | Should -Be 1
@@ -99,7 +102,8 @@ Describe 'Get-DevBoxIdentity' {
     It 'returns $null with a reason when it cannot tell and may not ask' {
         $az = New-AzFake ([ordered]@{ 'dev-box list' = $FourBoxes })
         $reason = $null
-        $id = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -ComputerName 'CPC-jaylb-ABC12' -StateDir $TestDrive -Invoker $az.Invoker -FailureReason ([ref]$reason) -WarningAction SilentlyContinue
+        $hostName = 'CPC-jaylb-ABC12'
+        $id = Get-DevBoxIdentity -RunnerProfile $RunnerProfile -ComputerName $hostName -StateDir $TestDrive -Invoker $az.Invoker -FailureReason ([ref]$reason) -WarningAction SilentlyContinue
         $id | Should -BeNullOrEmpty
         $reason | Should -Match 'Found 4 Dev Boxes'
     }
@@ -108,7 +112,8 @@ Describe 'Get-DevBoxIdentity' {
         $p = $RunnerProfile | ConvertTo-Json -Depth 5 | ConvertFrom-Json
         $p.devBox.endpoint = $Endpoint
         $az = New-AzFake ([ordered]@{ 'dev-box list' = ((New-DevBoxRecord 1) | ConvertTo-Json -Depth 5) })
-        $id = Get-DevBoxIdentity -RunnerProfile $p -ComputerName 'CPC-1' -StateDir $TestDrive -Invoker $az.Invoker
+        $hostName = 'CPC-1'
+        $id = Get-DevBoxIdentity -RunnerProfile $p -ComputerName $hostName -StateDir $TestDrive -Invoker $az.Invoker
         $id.matchedBy | Should -Be 'only Dev Box'
         $az.Calls[0] | Should -Match ([regex]::Escape("--endpoint $Endpoint"))
     }
