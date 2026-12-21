@@ -1,8 +1,8 @@
 <a href="images/winapp-v0-9-header.png"><img class="aligncenter" src="images/winapp-v0-9-header.png" alt="WinApp CLI v0.9.0 release hero image" width="950" height="514" /></a>
 
-Windows App Development CLI v0.9 is out today, focusing on deeper debugging for <code class="language-default">Microsoft.UI.Reactor</code> apps, faster documentation lookup from the terminal, and smoother recording and profiling workflows. What's new in this release:
+Windows App Development CLI v0.9 is out today, focusing on deeper debugging for <a href="https://github.com/microsoft/microsoft-ui-reactor"><code class="language-default">Microsoft.UI.Reactor</code></a> apps, faster documentation lookup from the terminal, and smoother recording and profiling workflows. What's new in this release:
 <ul>
- 	<li><strong><code class="language-default">Microsoft.UI.Reactor</code> in DevTools and <code class="language-default">winapp perf</code></strong>: inspect Reactor components with C# source locations, tweak component state live, and track wasted renders.</li>
+ 	<li><strong><code class="language-default">Microsoft.UI.Reactor</code> DevTools, Hot Reload, and <code class="language-default">winapp perf</code></strong>: launch or attach DevTools to Reactor apps, apply C# edits live with <code class="language-default">winapp run --watch</code>, inspect components with C# source locations, tweak state live, and track wasted renders.</li>
  	<li><strong><code class="language-default">winapp ask</code></strong>: search local WinUI samples and Microsoft Learn docs from a single command.</li>
  	<li><strong>Audio and unclipped menus in <code class="language-default">winapp ui record</code></strong>: record app, system, or Windows Sandbox audio into the MP4, and keep flyouts past the window edge in frame.</li>
  	<li><strong>Live resource and binding edits in DevTools</strong>: assign <code class="language-default">{ThemeResource}</code> and <code class="language-default">{StaticResource}</code> keys with <code class="language-default">winapp devtools set-property</code>, plus binding installation and write-back over the protocol.</li>
@@ -16,26 +16,62 @@ Grab it with <code class="language-default">winget install Microsoft.WinAppCLI</
 [cta-button text="Get started with the Windows App Development CLI" url="https://github.com/microsoft/winappCli" color="btn-primary" align="left"]
 
 Below is a closer look at each change.
-<h2>Inspect and profile <code class="language-default">Microsoft.UI.Reactor</code> apps</h2>
+<h2>DevTools, Hot Reload, and profiling for <code class="language-default">Microsoft.UI.Reactor</code></h2>
 <div>
 
-WinUI DevTools and <code class="language-default">winapp perf</code> now understand <code class="language-default">Microsoft.UI.Reactor</code> (experimental), the pure-C# component framework for WinUI. Because Reactor apps don't use XAML, DevTools used to show only raw WinUI controls with no link back to your code.
+WinUI DevTools and <code class="language-default">winapp perf</code> now support <a href="https://github.com/microsoft/microsoft-ui-reactor"><code class="language-default">Microsoft.UI.Reactor</code></a> (experimental), the pure-C# component framework for WinUI. Because Reactor apps don't use XAML, DevTools previously showed only raw WinUI controls with no link back to your C# code.
 
-In v0.9.0, <code class="language-default">inspect</code>, <code class="language-default">search</code>, and <code class="language-default">live</code> display Reactor components right next to the controls they render, complete with the C# file and line that created each one. You can target components directly with selectors like <code class="language-default">&lt;Counter&gt;/Button</code>, <code class="language-default">key=t1</code>, and <code class="language-default">App.cs:35</code>.
+</div>
+<h3>Launch or attach with the in-app DevTools bar</h3>
+<div>
+
+You don't need any extra flags when launching a Reactor project: <code class="language-default">winapp run .</code> starts DevTools automatically (enabling <code class="language-default">REACTOR_SOURCEMAP=1</code> and <code class="language-default">REACTOR_DIAGNOSTICS=1</code> for you) and brings up the in-app DevTools toolbar so you can pick elements, inspect properties, toggle themes, and leave source-anchored UI comments right inside the running app.
+
+If your .NET 8+ Reactor app is already running, <code class="language-default">winapp devtools attach</code> loads the DevTools agent into the live process:
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default"># Launch with DevTools and the in-app toolbar
+winapp run .
+
+# Or attach to an already-running Reactor app and show the toolbar
+winapp devtools attach --pid &lt;pid&gt; --overlay</code></pre>
+</div>
+<a href="images/winapp-v0-9-reactor-toolbar.png"><img class="aligncenter" src="images/winapp-v0-9-reactor-toolbar.png" alt="ReactorDemo running with the expanded WinUI DevTools toolbar attached in the bottom-right corner" width="771" height="506" /></a>
+<div>
+
+When an app is launched with <code class="language-default">REACTOR_DIAGNOSTICS=1</code> (including Native AOT and trimmed builds via <code class="language-default">winapp run . --aot -c Release</code>), Reactor writes component, call-site, key, and C# variable annotations directly onto the rendered controls—so the component tree, <code class="language-default">get-source</code>, Reactor selectors, and comments work even without loading a managed agent.
+
+</div>
+<h3>Hot Reload with <code class="language-default">winapp run --watch</code></h3>
+<div>
+
+Run <code class="language-default">winapp run . --watch</code> to iterate on Reactor C# components with .NET Hot Reload. Saving a change in your <code class="language-default">.cs</code> file applies the edit live while preserving component state, and DevTools automatically re-reads the tree so C# source lines, comment markers, and the inspector stay in sync. When an edit requires a restart, <code class="language-default">--watch</code> rebuilds, re-registers the packaged app, and re-attaches DevTools for you—and v0.9 fixes <code class="language-default">--watch</code> so it keeps watching when you add a new <code class="language-default">.cs</code> file.
+
+</div>
+<div>
+<pre class="prettyprint language-default"><code class="language-default">winapp run . --watch</code></pre>
+</div>
+<a href="images/winapp-v0-9-reactor-hot-reload.png"><img class="aligncenter" src="images/winapp-v0-9-reactor-hot-reload.png" alt="Terminal running winapp run --watch on ReactorDemo showing DevTools attached and dotnet watch applying a live App.cs Hot Reload edit in 1649ms" width="809" height="435" /></a>
+<h3>Inspect components, tweak state live, and profile renders</h3>
+<div>
+
+In v0.9.0, <code class="language-default">winapp devtools inspect</code>, <code class="language-default">search</code>, <code class="language-default">get-source</code>, and <code class="language-default">diagnose-binding</code> display Reactor components right next to the WinUI controls they render, complete with the C# file and line that created each one. You can target components in both <code class="language-default">winapp devtools</code> and <code class="language-default">winapp ui</code> using selectors like <code class="language-default">"&lt;Counter&gt;/Button"</code>, <code class="language-default">key=t1</code>, <code class="language-default">#incrementButton</code>, and <code class="language-default">App.cs:35</code>, or preview a single component directly with <code class="language-default">winapp run . -- --devtools run Counter</code>.
 
 </div>
 <div>
 <pre class="prettyprint language-default"><code class="language-default"># Inspect Reactor components alongside the WinUI controls they render
 winapp devtools inspect -a MyReactorApp
 
-# Read and update component state live
+# Read and update component state live, or stream Reactor warnings/errors
 winapp devtools get-state "&lt;Counter&gt;" -a MyReactorApp
-winapp devtools set-state "&lt;Counter&gt;" count 42 -a MyReactorApp</code></pre>
+winapp devtools set-state "&lt;Counter&gt;" count 42 -a MyReactorApp
+winapp devtools logs -a MyReactorApp --follow</code></pre>
 </div>
 <a href="images/winapp-v0-9-reactor-devtools.png"><img class="aligncenter" src="images/winapp-v0-9-reactor-devtools.png" alt="winapp devtools inspect and get-state output on a Microsoft.UI.Reactor app showing component hierarchy, C# file and line locations, and live hook state" width="837" height="491" /></a>
 <div>
 
-A new set of DevTools commands (<code class="language-default">get-state</code>, <code class="language-default">set-state</code>, <code class="language-default">rerender</code>, <code class="language-default">invoke-handler</code>, <code class="language-default">get-resource</code>, <code class="language-default">set-resource</code>, and <code class="language-default">logs</code>) lets you inspect and tweak component state on the fly without rebuilding. Over in <code class="language-default">winapp perf</code>, captures now break down Reactor render costs, wasted renders, and <code class="language-default">setState</code> fan-out so you can see which state updates are doing extra work. Read more in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools-reactor.md">DevTools Reactor guide</a>.
+New DevTools commands (<code class="language-default">get-state</code>, <code class="language-default">set-state</code>, <code class="language-default">rerender</code>, <code class="language-default">invoke-handler</code>, <code class="language-default">get-resource</code>, <code class="language-default">set-resource</code>, and <code class="language-default">logs</code>) let you inspect and change component hooks, trigger handlers, and watch keyed-list or render warnings on the fly without rebuilding. Over in <code class="language-default">winapp perf</code>, captures now break down per-component Reactor render costs, wasted renders, and <code class="language-default">setState</code> fan-out so you can spot state updates doing extra work. Reactor DevTools requires <a href="https://github.com/microsoft/microsoft-ui-reactor"><code class="language-default">Microsoft.UI.Reactor</code></a> <code class="language-default">0.1.0-preview.17</code> or later; read the full workflow in the <a href="https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools-reactor.md">DevTools Reactor guide</a>.
 
 </div>
 <h2>Search WinUI samples and Microsoft Learn with <code class="language-default">winapp ask</code></h2>
