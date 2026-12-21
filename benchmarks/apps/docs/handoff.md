@@ -66,7 +66,7 @@ All 270 trials are valid. 13 trials originally lost to machine or harness proble
 cd benchmarks\apps
 npm ci; npm run doctor
 # Your branch vs main vs published vs no plugins: one model, 3 iterations, 3 quick scenarios (36 trials, ~2–3 h, ~1,800 credits on Sonnet)
-npm run bench -- --scenario calc,counter-winui,text-editor-winui --agent "barebones,cli-only,published,cli-plus-skills@main,cli-plus-skills@my-branch" --iterations 3 --concurrency 3
+npm run bench -- --scenario calc,counter-winui,text-editor --agent "barebones,cli-only,published,cli-plus-skills@main,cli-plus-skills@my-branch" --iterations 3 --concurrency 3
 npm run scorecard -- runN
 ```
 
@@ -81,7 +81,8 @@ iteration first, so a stopped run still has balanced pairs.
 - **One headline score** (0–100) plus a scorecard: paired deltas with CIs, wins/losses, credits
   and time. Decisions should rest on the paired comparison, not raw means.
 - **Gates zero the score** (build, launch, right framework, Native AOT where required). A failed
-  gate skips the judge to save credits.
+  gate skips the judge to save credits. A failed build, launch or timeout also counts as 0 in a
+  setup's average Score; only harness errors and checks that couldn't be measured are left out.
 - **The judge is one fixed model** for every trial, never the model under test.
 - **`none` has no `winapp`** on PATH and no preinstalled templates: a genuine no-skills baseline.
 - **Every trial starts clean:** fresh `DOTNET_CLI_HOME`, isolated Copilot config, results outside

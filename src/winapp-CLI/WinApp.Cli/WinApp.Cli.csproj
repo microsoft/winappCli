@@ -54,7 +54,9 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Keep .NET's own exception text. With this set to true, errors such as a wrong PFX password printed
+         bare keys like "Cryptography_Pfx_BadPassword"; turning it off did not make the exe larger. -->
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(PublishAot)' == 'true'">

@@ -74,6 +74,11 @@ static HRESULT MoveToPanel(IXamlDiagnostics* diag, InstanceHandle newPanel, bool
         g_cachedAppHwnd = g_cachedIsland = nullptr;
         WireResizeTracking(panelInsp);
         if (g_focusTracking) WireFocusTracking();
+        if (recovering) {
+            winrt::Windows::Foundation::IInspectable panel{ nullptr };
+            winrt::copy_from_abi(panel, panelInsp);
+            if (const auto element = panel.try_as<DevToolsX::FrameworkElement>()) FollowCaptionTheme(element);
+        }
         // Re-open on the new root's popup layer, then re-derive coordinates from that surface; old-root
         // Canvas/work-area geometry can park the toolbar off-screen.
         if (recovering) {

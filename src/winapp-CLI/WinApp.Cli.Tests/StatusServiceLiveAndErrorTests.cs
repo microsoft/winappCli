@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console;
 using Spectre.Console.Testing;
 using WinApp.Cli.ConsoleTasks;
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Services;
 
 namespace WinApp.Cli.Tests;
@@ -68,6 +69,42 @@ public class StatusServiceLiveAndErrorTests
 
         Assert.AreEqual(3, rc);
         Assert.IsTrue(logger.Has(LogLevel.Error, "explicit failure"));
+    }
+
+    [TestMethod]
+    [DataRow(false, LogLevel.Information, true)]
+    [DataRow(true, LogLevel.Information, true)]
+    [DataRow(false, LogLevel.Debug, false)]
+    [DataRow(false, LogLevel.Warning, false)]
+    public async Task ExecuteWithStatusAsync_Failure_WritesHintAfterAllErrorDetailsOnStderr(
+        bool live, LogLevel minimumLevel, bool expectHint)
+    {
+        var console = InteractiveConsole();
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        using var factory = LoggerFactory.Create(builder =>
+        {
+            builder.SetMinimumLevel(minimumLevel);
+            builder.AddTextWriterLogger(stdout, stderr);
+        });
+        var svc = new StatusService(console, factory.CreateLogger<StatusService>())
+        {
+            ShouldUseLiveSpinnerProvider = (_, _) => live,
+        };
+        var message = $"Operation failed.{Environment.NewLine}Manifest.xml(22,27): registration error.";
+
+        var rc = await svc.ExecuteWithStatusAsync<string>(
+            "running", (_, _) => Task.FromResult((1, message)), CancellationToken.None);
+
+        Assert.AreEqual(1, rc);
+        var expected = $"[ERROR] - {message}{Environment.NewLine}";
+        if (expectHint)
+        {
+            expected += $"Run with --verbose for more details.{Environment.NewLine}";
+        }
+        Assert.AreEqual(expected, stderr.ToString());
+        Assert.DoesNotContain("--verbose", stdout.ToString());
+        Assert.DoesNotContain("--verbose", console.Output);
     }
 
     [TestMethod]

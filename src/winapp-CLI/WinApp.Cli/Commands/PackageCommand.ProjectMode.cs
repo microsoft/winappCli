@@ -245,6 +245,7 @@ internal partial class PackageCommand
             var manifestPath = parseResult.GetValue(ManifestOption);
             var selfContainedFlag = parseResult.GetValue(SelfContainedOption);
             var executable = parseResult.GetValue(ExecutableOption);
+            var version = GetPackageVersion(parseResult);
 
             // A single .csproj produces one .msix; two or more architectures produce one .msixbundle. Resolve
             // the requested architectures (each canonicalized to x64/arm64/x86) and reject duplicates before
@@ -409,7 +410,7 @@ internal partial class PackageCommand
             {
                 return await RunProjectBundleModeAsync(
                     csproj, resolvedArches, buildOptions, preparation, output, name, publisher,
-                    signing, selfContainedFlag, manifestPath, executable, skipPri, certIfExists, cancellationToken);
+                    signing, selfContainedFlag, manifestPath, executable, skipPri, certIfExists, version, cancellationToken);
             }
 
             if (!noBuild && preparation.IsDefinitivelyUnpackaged)
@@ -443,7 +444,7 @@ internal partial class PackageCommand
                     NativeMsixPublishOutcome nativeOutcome;
                     try
                     {
-                        nativeOutcome = await projectRunService.PublishNativeMsixAsync(csproj, preparation, packageStagingDir, cancellationToken);
+                        nativeOutcome = await projectRunService.PublishNativeMsixAsync(csproj, preparation, packageStagingDir, version, cancellationToken);
                     }
                     catch (ProjectRunException ex)
                     {
@@ -463,7 +464,7 @@ internal partial class PackageCommand
                             var result = await msixService.DeliverNativeMsixAsync(
                                 nativeOutcome.PackagePath, output, name, taskContext,
                                 signing.ShouldSign, signing.Cert, signing.CertPassword, signing.GenerateCert,
-                                signing.InstallCert, publisher, signing.TimestampUrl, certIfExists, ct);
+                                signing.InstallCert, publisher, signing.TimestampUrl, certIfExists, version, ct);
 
                             taskContext.AddStatusMessage($"{UiSymbols.Package} Package: {result.MsixPath}");
                             if (result.Signed)
@@ -594,8 +595,9 @@ internal partial class PackageCommand
                         runtimeAlreadyBundled: runtimeAlreadyBundled,
                         timestampUrl: signing.TimestampUrl,
                         appxRecipe: string.IsNullOrWhiteSpace(resolution.AppxRecipePath) ? null : new FileInfo(resolution.AppxRecipePath),
-                        cancellationToken: ct,
-                        certIfExists: certIfExists);
+                        certIfExists: certIfExists,
+                        version: version,
+                        cancellationToken: ct);
 
                     taskContext.AddStatusMessage($"{UiSymbols.Package} Package: {result.MsixPath}");
                     if (result.Signed)
@@ -728,6 +730,7 @@ internal partial class PackageCommand
             string? executable,
             bool skipPri,
             IfExists certIfExists,
+            MsixVersion? version,
             CancellationToken cancellationToken)
         {
             var bundleStagingDir = new DirectoryInfo(Path.Join(Path.GetTempPath(), $"winapp-bundle-{Guid.NewGuid():N}"));
@@ -756,7 +759,7 @@ internal partial class PackageCommand
                         return Fail(ex.Message);
                     }
                     var (sliceMsix, exitCode, error) = await ProduceProjectSliceAsync(
-                        csproj, preparation, sliceDir, selfContainedFlag, manifestPath, executable, skipPri, cancellationToken);
+                        csproj, preparation, sliceDir, selfContainedFlag, manifestPath, executable, skipPri, version, cancellationToken);
 
                     if (error != null)
                     {
@@ -777,7 +780,7 @@ internal partial class PackageCommand
                         var result = await msixService.CreateBundleFromPackagesAsync(
                             sliceMsixFiles, output, name, taskContext,
                             autoSign, signing.Cert, signing.CertPassword, signing.GenerateCert, signing.InstallCert,
-                            publisher, signing.TimestampUrl, certIfExists, ct);
+                            publisher, signing.TimestampUrl, certIfExists, version, ct);
 
                         taskContext.AddStatusMessage($"{UiSymbols.Package} Bundle: {result.BundlePath}");
                         if (result.Signed)
@@ -827,6 +830,7 @@ internal partial class PackageCommand
             FileInfo? manifestPath,
             string? executable,
             bool skipPri,
+            MsixVersion? version,
             CancellationToken cancellationToken)
         {
             if (!preparation.Options.NoBuild && preparation.IsDefinitivelyUnpackaged)
@@ -851,7 +855,7 @@ internal partial class PackageCommand
 
                 try
                 {
-                    var outcome = await projectRunService.PublishNativeMsixAsync(csproj, preparation, sliceDir, cancellationToken);
+                    var outcome = await projectRunService.PublishNativeMsixAsync(csproj, preparation, sliceDir, version, cancellationToken);
                     return (outcome.PackagePath, outcome.ExitCode, null);
                 }
                 catch (ProjectRunException ex)
@@ -914,6 +918,7 @@ internal partial class PackageCommand
                         packageGraph: packageGraph, targetArch: resolution.Architecture,
                         runtimeAlreadyBundled: runtimeAlreadyBundled,
                         appxRecipe: string.IsNullOrWhiteSpace(resolution.AppxRecipePath) ? null : new FileInfo(resolution.AppxRecipePath),
+                        version: version,
                         cancellationToken: ct);
                     producedMsix = result.MsixPath;
                     return (0, "Slice packaged.");

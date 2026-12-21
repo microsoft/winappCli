@@ -2,6 +2,7 @@
   "models": ["claude-sonnet-5.5", "claude-opus-5.5", "gpt-6.1-sol"],
   "configurations": ["barebones", "cli-only", "cli-plus-skills"],
   "iterations": 2,
+  "claimSkills": ["winui-dev-workflow", "winui-design", "winapp-find-api", "winapp-find-ui", "winapp-ui-automation", "winapp-package", "winapp-signing", "winapp-manifest"],
   "copilotVersion": null,
   "sandboxMemoryMB": 8192,
   "creditsPerRunEstimate": 15,

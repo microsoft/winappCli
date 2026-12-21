@@ -86,7 +86,7 @@
     },
     "usage": { "$ref": "#/definitions/usage" },
     "scoringVersion": {
-      "description": "Version of the scoring rules that produced this trial (current: 4; older versions stay valid). Results with different versions are not compared directly.",
+      "description": "Version of the scoring rules that produced this trial (current: 5; older versions stay valid). Results with different versions are not compared directly.",
       "type": "integer",
       "minimum": 1
     },
@@ -136,6 +136,15 @@
     "error": {
       "description": "Set when the harness itself failed (not the agent), together with outcome \"harness-error\".",
       "type": "string"
+    },
+    "environment": {
+      "description": "tasks only: the Windows Sandbox guest the trial ran in.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sandboxOsBuild": { "description": "The guest's CurrentBuild.UBR, such as 26100.9974; null when unreadable.", "type": ["string", "null"] },
+        "sandboxOsVersion": { "description": "The guest's DisplayVersion, such as 24H2; null when unreadable.", "type": ["string", "null"] }
+      }
     }
   },
   "definitions": {

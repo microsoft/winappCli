@@ -357,7 +357,7 @@ public partial class UiCommandTests
             string.Join(',', error.EnumerateObject().Select(p => p.Name).Order()));
         Assert.AreEqual("foreground_not_target", error.GetProperty("code").GetString());
         Assert.AreEqual(
-            "Target window is not in the foreground — refusing to drag to avoid acting on the wrong window. Activate the intended window manually, check for a blocking dialog, then retry.",
+            "Target window is not in the foreground — refusing to drag to avoid acting on the wrong window. Run 'winapp ui focus -w 7777' to bring it forward, check for a blocking dialog, then retry.",
             error.GetProperty("message").GetString());
         Assert.AreEqual(System.Text.Json.JsonValueKind.String, error.GetProperty("details").ValueKind);
         var details = error.GetProperty("details").GetString()!;

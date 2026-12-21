@@ -904,6 +904,31 @@ static void TestToolbarContract()
                  "the switch back leaves a Background, a brush change or a theme the app set while switched");
     Check(tap.find("DevToolsOverlay_SetHostBackdropReader(&HostHasSystemBackdrop);") != std::string::npos,
                  "the overlay reads the window's backdrop through the tap's census root");
+    const auto captionRestoreBody = bodyOf("static void RestoreCaptionTheme()");
+    const auto captionSwitchBody = bodyOf("static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int theme)");
+    Check(switchBody.find("SwitchCaptionTheme(panel, target);") != std::string::npos &&
+          restoreBody.find("RestoreCaptionTheme();") != std::string::npos &&
+          captionRestoreBody.find("if (caption.PreferredTheme() != g_themeCaptionApplied) {") != std::string::npos &&
+          captionRestoreBody.find("caption.PreferredTheme(SystemCaptionTheme());") != std::string::npos &&
+          captionRestoreBody.find("caption.PreferredTheme(g_themeCaptionOriginal);") != std::string::npos,
+                 "the theme switch sets the window's caption buttons to the switched theme, and the switch back puts back "
+                 "the app's own caption theme unless the app changed it");
+    Check(captionSwitchBody.find("g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Light ||") != std::string::npos &&
+          captionSwitchBody.find("g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Dark) {") != std::string::npos,
+                 "a Light or Dark caption theme the app chose itself is left as is");
+    const auto captionFollowBody = bodyOf("static void FollowCaptionTheme(DevToolsX::FrameworkElement const& element)");
+    const auto captionSyncBody = bodyOf("static void SyncCaptionTheme(DevToolsX::FrameworkElement const& element)");
+    Check(captionSwitchBody.find("FollowCaptionTheme(element);") != std::string::npos &&
+          captionFollowBody.find("g_themeCaptionFollow = element.ActualThemeChanged(winrt::auto_revoke,") != std::string::npos &&
+          captionSyncBody.find("g_themeCaption.PreferredTheme() != g_themeCaptionApplied) return;") != std::string::npos &&
+          captionRestoreBody.find("g_themeCaptionFollow = {};") != std::string::npos,
+                 "while switched, the caption buttons follow a page theme the app sets itself, until the app sets a caption "
+                 "theme of its own, and stop following on the switch back");
+    Check(overlay.find("if (const auto element = panel.try_as<DevToolsX::FrameworkElement>()) FollowCaptionTheme(element);") !=
+              std::string::npos &&
+          captionFollowBody.find("if (!g_themeCaption || WindowIdOf(element) != g_themeCaptionWindow) return;") != std::string::npos,
+                 "after the app navigates to another page in the same window, the caption buttons follow the new page, "
+                 "but never a page in another window");
 }
 
 int RunToolbarTests()

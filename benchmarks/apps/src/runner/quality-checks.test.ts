@@ -5,6 +5,12 @@ import {
   evaluateBuildWarnings,
   evaluateKeyboardTraversal,
   evaluateLoaded,
+  evaluateOnlyDialog,
+  evaluateExitedBeforeWindow,
+  launchWaitStep,
+  parseAppTarget,
+  formatAppTarget,
+  parseJudgeNanoAiu,
   evaluateReady,
   evaluateNativeAot,
   evaluateSourceChecks,
@@ -182,4 +188,90 @@ test("launch level 3 needs the scenario's named element", () => {
   assert.equal(evaluateReady(undefined, false).status, "na");
   assert.equal(evaluateReady("Add", true).status, "pass");
   assert.equal(evaluateReady("Add", false).status, "fail");
+});
+
+test("an app that shows only an error dialog fails the launch gate and scores 0", () => {
+  const gate = evaluateOnlyDialog([{ hwnd: 1, title: "TaskManager", className: "#32770" }]);
+  assert.equal(gate?.kind, "gate");
+  assert.equal(gate?.status, "fail");
+  assert.match(gate?.detail ?? "", /Only a dialog window: 'TaskManager'/);
+  assert.equal(computeScoreV2({ builds: true, runs: true, checks: [gate!], requirements: [{ status: "pass" }] }).score, 0);
+
+  // A real window next to a dialog, or a CLI that doesn't report window classes, is not failed.
+  assert.equal(evaluateOnlyDialog([{ hwnd: 1, title: "Tasks", className: "WinUIDesktopWin32WindowClass" }, { hwnd: 2, title: "Oops", className: "#32770" }]), undefined);
+  assert.equal(evaluateOnlyDialog([{ hwnd: 1, title: "Tasks" }]), undefined);
+  assert.equal(evaluateOnlyDialog([]), undefined);
+});
+
+test("an app that exits at startup before showing a window fails the launch gate", () => {
+  const gate = evaluateExitedBeforeWindow(false, false, 10);
+  assert.equal(gate?.id, "L1");
+  assert.equal(gate?.kind, "gate");
+  assert.equal(gate?.status, "fail");
+  assert.equal(computeScoreV2({ builds: true, runs: true, checks: [gate!], requirements: [{ status: "pass" }] }).score, 0);
+  // Still running without a window (slow start, tray app) or a window found: not failed here.
+  assert.equal(evaluateExitedBeforeWindow(false, true, 10), undefined);
+  assert.equal(evaluateExitedBeforeWindow(true, false, 10), undefined);
+});
+
+test("the launch wait passes a real window, fails an exit, and leaves a slow start alone", () => {
+  const app = { hwnd: 1, processId: 42, title: "Notes", className: "WinUIDesktopWin32WindowClass" };
+  const crash = { hwnd: 2, processId: 42, title: "Notes.exe - Application Error", className: "#32770" };
+
+  // Exit at 20 s with no window fails L1 and says how long it waited.
+  const exited = launchWaitStep([], 42, false, 20, 30);
+  assert.equal(exited.outcome, "exited");
+  assert.equal(exited.outcome === "exited" && exited.gate.status, "fail");
+  assert.match(exited.outcome === "exited" ? exited.gate.detail ?? "" : "", /exited 20 s after starting/);
+
+  // A dialog doesn't count as the app window: keep waiting while alive, fail when the process exits.
+  assert.equal(launchWaitStep([crash], 42, true, 5, 30).outcome, "waiting");
+  assert.equal(launchWaitStep([crash], 42, false, 12, 30).outcome, "exited");
+  const dialogAtDeadline = launchWaitStep([crash], 42, true, 30, 30);
+  assert.equal(dialogAtDeadline.outcome === "deadline" && dialogAtDeadline.gate?.status, "fail");
+
+  // A real window passes.
+  assert.deepEqual(launchWaitStep([crash, app], 42, true, 3, 30), { outcome: "window", hwnd: 1 });
+
+  // Still running with no window at the deadline is not failed.
+  assert.deepEqual(launchWaitStep([], 42, true, 30, 30), { outcome: "deadline", gate: undefined });
+
+  // A window owned by another process (for example an earlier instance of the same app) doesn't count.
+  assert.equal(launchWaitStep([{ ...app, processId: 7 }], 42, true, 5, 30).outcome, "waiting");
+  assert.equal(launchWaitStep([{ ...app, processId: 7 }], 42, false, 5, 30).outcome, "exited");
+});
+
+test("the app's .NET target is read from dotnet msbuild -getProperty output", () => {
+  const out = (p: Record<string, string>) => `${JSON.stringify({ Properties: p }, null, 2)}\r\n`;
+  const packaged = parseAppTarget(out({ TargetFramework: "net8.0-windows10.0.19041.0", SelfContained: "", WindowsPackageType: "" }));
+  assert.deepEqual(packaged, { targetFramework: "net8.0-windows10.0.19041.0", selfContained: false, packaged: true });
+  assert.equal(formatAppTarget(packaged), "net8.0");
+
+  const unpackaged = parseAppTarget(out({ TargetFramework: "net10.0-windows10.0.26100.0", SelfContained: "true", WindowsPackageType: "None" }));
+  assert.deepEqual(unpackaged, { targetFramework: "net10.0-windows10.0.26100.0", selfContained: true, packaged: false });
+  assert.equal(formatAppTarget(unpackaged), "net10.0 self-contained");
+
+  // A multi-targeted project, an error, or no output records null fields instead of failing the trial.
+  const unknown = { targetFramework: null, selfContained: null, packaged: null };
+  assert.deepEqual(parseAppTarget(out({ TargetFramework: "", SelfContained: "", WindowsPackageType: "" })), unknown);
+  assert.deepEqual(parseAppTarget("error MSB1009: Project file does not exist."), unknown);
+  assert.deepEqual(parseAppTarget(null), unknown);
+  assert.equal(formatAppTarget(undefined), "—");
+});
+
+test("the judge's credits are the last cumulative totalNanoAiu in its session log", () => {
+  const ev = (type: string, data: object) => JSON.stringify({ type, data });
+  const log = [
+    ev("session.start", {}),
+    ev("session.usage_checkpoint", { totalNanoAiu: 1000 }),
+    "not json",
+    ev("assistant.usage", { totalNanoAiu: 999999 }),
+    ev("session.usage_checkpoint", { totalNanoAiu: 24213310000 }),
+    "",
+  ].join("\r\n");
+  assert.equal(parseJudgeNanoAiu(log), 24213310000);
+  assert.equal(parseJudgeNanoAiu(log + ev("session.shutdown", { totalNanoAiu: 25000000000 }) + "\n"), 25000000000);
+  // No judge, or a log without a usage event.
+  assert.equal(parseJudgeNanoAiu(null), null);
+  assert.equal(parseJudgeNanoAiu(ev("session.start", {})), null);
 });

@@ -4,6 +4,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using System.Xml.Linq;
 using WinApp.Cli.Commands;
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
 
@@ -830,6 +831,18 @@ public class SparsePackRoutingTests : BaseCommandTests
         Assert.AreEqual(0, exitCode, "Sparse pack should succeed");
         Assert.AreEqual(1, _fakeMsixService.CreateSparseIdentityCalls.Count, "Should route to CreateSparseIdentityPackageAsync");
         Assert.IsFalse(_fakeMsixService.CreateSparseIdentityCalls[0].AutoSign, "No cert provided means no signing");
+    }
+
+    [TestMethod]
+    public async Task Pack_SparseManifestFile_PassesVersion()
+    {
+        var manifestPath = Path.Join(_tempDirectory.FullName, "appxmanifest.xml");
+        await File.WriteAllTextAsync(manifestPath, SparseManifest, TestContext.CancellationToken);
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<PackageCommand>(), [manifestPath, "--version", "2.3.4.5"]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreSequenceEqual(new MsixVersion?[] { MsixVersion.Parse("2.3.4.5") }, _fakeMsixService.VersionCalls.ToArray());
     }
 
     [TestMethod]
