@@ -937,6 +937,21 @@ static void CheckLocalProvenance(const std::function<void(bool,const char*)>& ch
           row->chain[0].source==L"Animation" && row->chain[0].winner &&
           row->chain[1].source==kDevToolsReadLiveEditSource && row->chain[1].file.empty() && row->chain[1].line==0,
         "an animation over a DevTools-installed binding keeps Animation as winner and DevTools on the underlying binding entry");
+    {
+        DevToolsJson serialized;
+        const std::wstring json=DevToolsRead_SerializeProps(wire,props,L"available");
+        const DevToolsJson* textJson=nullptr;
+        if(DevToolsJsonParse(json,serialized) && serialized.Find(L"props")){
+            for(const auto& entry : serialized.Find(L"props")->arr){
+                if(entry.GetString(L"name")==L"Text"){ textJson=&entry; break; }
+            }
+        }
+        check(textJson && textJson->GetString(L"valueSource")==L"Animation" &&
+              textJson->GetString(L"origin")==L"Animation" &&
+              textJson->GetString(L"authored")==L"{x:Bind ViewModel.Greeting, Mode=OneWay}" &&
+              textJson->GetString(L"authoredKind")==L"xBind",
+            "Property.get serializes Animation as origin when an animation overrides a DevTools edit while preserving authored history");
+    }
     tree.animatedOverBinding=false;
     // Capturing a DevTools-installed binding remembers its provenance so restore re-registers the restored handle.
     DevToolsBindingRow_NoteCapturedLiveBinding(wire,L"Text",true);
@@ -2361,6 +2376,81 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         callAgent(L"Binding.restore",target+L",\"confirmOwnerRebind\":true");
         check(agent.Ops()==std::vector<std::wstring>{L"restoreoriginal",L"restoreoriginalconfirmed"},
             "Binding.restore uses the protocol's restore of a saved original, leaving the window's restore as on main");
+    }
+    {
+        // Both restore routes (restoreoriginal falling back to explicit capture, and window restore) preserve DevTools
+        // provenance when restoring a captured DevTools-installed binding, while a held app original restores as Binding.
+        const unsigned long long wire=PackWire_nolock(901);
+        auto propSource=[&]() -> std::wstring {
+            auto got=call(L"Property.get",L"\"handle\":\""+handle+L"\"");
+            const DevToolsJson* gotProps=got.Find(L"result") ? got.Find(L"result")->Find(L"props") : nullptr;
+            if(gotProps && gotProps->type==DevToolsJsonType::Array){
+                for(const auto& entry : gotProps->arr){
+                    if(entry.GetString(L"name")==L"Text") return entry.GetString(L"valueSource");
+                }
+            }
+            return {};
+        };
+        bool hasHeldOriginal=false;
+        std::wstring heldId, explicitId;
+        FakeBindingAgent agent([&](const std::wstring& op) -> std::wstring {
+            if(op==L"capture"){
+                explicitId=tree.bindingId;
+                return L"{\"state\":\"captured\",\"restoreKind\":\"binding\"}";
+            }
+            if(op==L"captureoriginal"){
+                if(hasHeldOriginal) return L"{\"state\":\"captured\",\"restoreKind\":\"binding\",\"heldOriginal\":\"True\"}";
+                hasHeldOriginal=true; heldId=tree.bindingId;
+                return L"{\"state\":\"captured\",\"restoreKind\":\"binding\"}";
+            }
+            if(op==L"releaseoriginal"){ hasHeldOriginal=false; heldId.clear(); return L"{\"state\":\"released\"}"; }
+            if(op==L"clear"){ tree.bound=false; tree.bindingId.clear(); return L"{\"state\":\"cleared\"}"; }
+            if(op==L"restoreoriginal" || op==L"restoreoriginalconfirmed"){
+                tree.bound=true;
+                if(hasHeldOriginal){ tree.bindingId=heldId+L"-restored"; hasHeldOriginal=false; heldId.clear(); }
+                else { tree.bindingId=explicitId+L"-restored"; }
+                return L"{\"state\":\"restored\",\"restoreKind\":\"binding\"}";
+            }
+            if(op==L"restore" || op==L"restoreconfirmed"){
+                tree.bound=true; tree.bindingId=explicitId+L"-window";
+                return L"{\"state\":\"restored\",\"restoreKind\":\"binding\"}";
+            }
+            return L"{\"state\":\"none\"}";
+        });
+        // Route 1: literal -> Binding.install -> Binding.capture -> Binding.clearValue -> Binding.restore (restoreoriginal fallback).
+        diagnostics.text.text=L"Literal"; tree.local=true; tree.bound=false; tree.bindingId.clear();
+        DevToolsBindingRow_ForgetLiveBinding(wire,L"Text");
+        DevToolsBindingRow_ForgetHeldOriginalLiveBinding(wire,L"Text");
+        DevToolsBindingRow_NoteCapturedLiveBinding(wire,L"Text",false);
+        g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ tree.bound=true; tree.bindingId=L"dt-expr-1"; };
+        g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"dt-expr-1\"}";
+        callAgent(L"Binding.install",target+L",\"path\":\"Vm.Title\"");
+        callAgent(L"Binding.capture",target);
+        callAgent(L"Binding.clearValue",target);
+        callAgent(L"Binding.restore",target);
+        check(propSource()==kDevToolsReadLiveEditSource,
+            "Binding.restore falling back to an explicit capture of a DevTools-installed binding keeps DevTools provenance");
+
+        // Route 2: app binding -> captureoriginal -> Binding.install -> Binding.capture -> Binding.restore restores the
+        // held app original as Binding, and a subsequent window restore brings back the captured DevTools binding as DevTools.
+        tree.bound=true; tree.bindingId=L"app-expr-1";
+        DevToolsBindingRow_ForgetLiveBinding(wire,L"Text");
+        DevToolsBindingRow_ForgetHeldOriginalLiveBinding(wire,L"Text");
+        DevToolsBindingRow_NoteCapturedLiveBinding(wire,L"Text",false);
+        g_bindingInstallFake=[&](InstanceHandle,const std::wstring&){ tree.bound=true; tree.bindingId=L"dt-expr-2"; };
+        g_bindingInstallAnswer=L"{\"state\":\"bound\",\"bound\":\"True\",\"after\":\"dt-expr-2\"}";
+        callAgent(L"Binding.install",target+L",\"path\":\"Vm.Title\"");
+        callAgent(L"Binding.capture",target);
+        callAgent(L"Binding.restore",target);
+        check(propSource()==L"Binding",
+            "Binding.restore of a held app original reports Binding even when an explicit capture holds a DevTools binding");
+        CmdBindingOp(wire,L"restore",L"Text");
+        check(propSource()==kDevToolsReadLiveEditSource,
+            "window restore through CmdBindingOp re-registers an explicitly captured DevTools-installed binding");
+        tree.bound=false; tree.bindingId.clear();
+        DevToolsBindingRow_ForgetLiveBinding(wire,L"Text");
+        DevToolsBindingRow_ForgetHeldOriginalLiveBinding(wire,L"Text");
+        DevToolsBindingRow_NoteCapturedLiveBinding(wire,L"Text",false);
     }
     {
         // An earlier edit already holds the app's original: a failed second edit must not let go of it.

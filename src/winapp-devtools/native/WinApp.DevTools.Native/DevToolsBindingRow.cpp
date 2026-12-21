@@ -179,8 +179,14 @@ struct LiveBinding {
     std::wstring prop;
     std::wstring bindingId;
 };
+struct HeldOriginalBinding {
+    unsigned long long wire = 0;
+    std::wstring prop;
+    bool live = false;
+};
 std::vector<LiveBinding> g_liveBindings;
 std::vector<std::pair<unsigned long long, std::wstring>> g_capturedLiveBindings;
+std::vector<HeldOriginalBinding> g_heldOriginalBindings;
 
 std::vector<LiveWrite>::iterator FindLiveWrite(unsigned long long wire, const std::wstring& prop)
 {
@@ -313,6 +319,39 @@ bool DevToolsBindingRow_CapturedWasLiveBinding(unsigned long long wire, const st
     return std::find_if(g_capturedLiveBindings.begin(), g_capturedLiveBindings.end(),
                         [&](const auto& entry) { return entry.first == wire && entry.second == prop; }) !=
            g_capturedLiveBindings.end();
+}
+
+void DevToolsBindingRow_NoteHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop, bool live,
+                                                    bool keepExisting)
+{
+    if (!wire || prop.empty()) return;
+    const auto it = std::find_if(g_heldOriginalBindings.begin(), g_heldOriginalBindings.end(),
+                                 [&](const HeldOriginalBinding& entry) { return entry.wire == wire && entry.prop == prop; });
+    if (it == g_heldOriginalBindings.end()) {
+        g_heldOriginalBindings.push_back(HeldOriginalBinding{ wire, prop, live });
+    } else if (!keepExisting) {
+        it->live = live;
+    }
+}
+
+void DevToolsBindingRow_ForgetHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop)
+{
+    const auto it = std::find_if(g_heldOriginalBindings.begin(), g_heldOriginalBindings.end(),
+                                 [&](const HeldOriginalBinding& entry) { return entry.wire == wire && entry.prop == prop; });
+    if (it != g_heldOriginalBindings.end()) g_heldOriginalBindings.erase(it);
+}
+
+bool DevToolsBindingRow_TakeHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop,
+                                                    bool* hadHeldOriginal)
+{
+    if (hadHeldOriginal) *hadHeldOriginal = false;
+    const auto it = std::find_if(g_heldOriginalBindings.begin(), g_heldOriginalBindings.end(),
+                                 [&](const HeldOriginalBinding& entry) { return entry.wire == wire && entry.prop == prop; });
+    if (it == g_heldOriginalBindings.end()) return false;
+    const bool live = it->live;
+    g_heldOriginalBindings.erase(it);
+    if (hadHeldOriginal) *hadHeldOriginal = true;
+    return live;
 }
 
 bool DevToolsBindingRow_ApplyLiveOverride(DevToolsBindingSummary& summary, bool writtenLive, const std::wstring& shown)

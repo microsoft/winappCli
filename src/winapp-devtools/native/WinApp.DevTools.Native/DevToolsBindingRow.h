@@ -69,6 +69,11 @@ bool DevToolsBindingRow_LiveBindingHolds(unsigned long long wire, const std::wst
                                          const std::wstring& observedBindingId);
 void DevToolsBindingRow_NoteCapturedLiveBinding(unsigned long long wire, const std::wstring& prop, bool live);
 bool DevToolsBindingRow_CapturedWasLiveBinding(unsigned long long wire, const std::wstring& prop);
+void DevToolsBindingRow_NoteHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop, bool live,
+                                                    bool keepExisting = false);
+void DevToolsBindingRow_ForgetHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop);
+bool DevToolsBindingRow_TakeHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop,
+                                                    bool* hadHeldOriginal);
 
 // Turns a working summary into "Overridden by a live edit" when a live edit put a different value on screen than
 // the binding resolves to. Returns whether it did.

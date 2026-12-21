@@ -170,8 +170,14 @@ static void AppendProp(std::wstring& out, const DevToolsReadProp& source, int de
     if (!p.authoredKey.empty()) { out += L",\"authoredKey\":\""; out += DevToolsJsonEscape(p.authoredKey); out += L"\""; }
     if (!p.liveResourceKind.empty()) { out += L",\"liveResourceKind\":\""; out += DevToolsJsonEscape(p.liveResourceKind); out += L"\""; }
     if (!p.liveResourceKey.empty())  { out += L",\"liveResourceKey\":\"";  out += DevToolsJsonEscape(p.liveResourceKey);  out += L"\""; }
-    const std::wstring origin = DevToolsRead_OriginLabel(p.authoredKind, p.authored, p.authoredKey, p.binding,
-        p.source, false, p.defaultMayBeInherited, p.liveResourceKind, p.liveResourceKey);
+    bool chainHasLiveEdit = false;
+    for (const auto& c : p.chain) {
+        if (c.source == kDevToolsReadLiveEditSource) { chainHasLiveEdit = true; break; }
+    }
+    const std::wstring origin = (p.source != kDevToolsReadLiveEditSource && chainHasLiveEdit)
+        ? p.source
+        : DevToolsRead_OriginLabel(p.authoredKind, p.authored, p.authoredKey, p.binding,
+            p.source, false, p.defaultMayBeInherited, p.liveResourceKind, p.liveResourceKey);
     if (!origin.empty())        { out += L",\"origin\":\"";      out += DevToolsJsonEscape(origin);        out += L"\""; }
     if (p.redacted) out += L",\"redacted\":true";
     if (!p.chain.empty())
