@@ -47,7 +47,7 @@ internal class UiRecordCommand : Command, IShortDescription, IHelpExamples
             Arity = ArgumentArity.ZeroOrOne,
         },
         hint: (result, value) => result.Parent?.Parent is System.CommandLine.Parsing.CommandResult { Command: UiRecordCommand }
-            ? $"To record an element, put it before the options: winapp ui record {value} -a <app> --audio"
+            ? $"To record an element, put it before the options: winapp ui record {UiCommandAdvice.QuoteSelector(value)} -a <app> --audio"
             : null);
 
     internal static readonly Option<string> PaddingOption = new("--padding")

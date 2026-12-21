@@ -84,6 +84,19 @@ public class EnumOptionTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void UiRecord_InvalidAudioValueWithSpaces_QuotesSelectorInHint()
+    {
+        var root = GetRequiredService<WinAppRootCommand>();
+        var parsed = root.Parse(["ui", "record", "-a", "notepad", "--audio", "Save As..."]);
+
+        Assert.IsNotEmpty(parsed.Errors);
+        var combined = string.Join("; ", parsed.Errors.Select(e => e.Message));
+        Assert.AreEqual(
+            "--audio must be 'app' or 'system', not 'Save As...'. To record an element, put it before the options: winapp ui record 'Save As...' -a <app> --audio",
+            combined);
+    }
+
+    [TestMethod]
     public void TargetRecord_InvalidAudioValue_DoesNotEmitUiRecordHint()
     {
         var root = GetRequiredService<WinAppRootCommand>();
