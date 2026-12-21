@@ -1,6 +1,6 @@
 # Windows App Development CLI v0.9: Reactor DevTools & Profiling, `winapp ask`, and More
 
-![WinApp CLI v0.9.0 release hero image](images/header.png)
+![WinApp CLI v0.9.0 release hero image](images/winapp-v0-9-header.png)
 
 Windows App Development CLI v0.9.0 has shipped, and we're excited to share what's in it. Here are the highlights:
 
@@ -30,7 +30,7 @@ winapp devtools get-state "<Counter>" -a MyReactorApp
 winapp devtools set-state "<Counter>" count 42 -a MyReactorApp
 ```
 
-![winapp devtools inspect and get-state output on a Microsoft.UI.Reactor app showing component hierarchy, C# file and line locations, and live hook state](images/reactor-devtools.png)
+![winapp devtools inspect and get-state output on a Microsoft.UI.Reactor app showing component hierarchy, C# file and line locations, and live hook state](images/winapp-v0-9-reactor-devtools.png)
 
 A new set of DevTools commands (`get-state`, `set-state`, `rerender`, `invoke-handler`, `get-resource`, `set-resource`, and `logs`) lets you inspect and tweak component state on the fly without rebuilding. Over in `winapp perf`, captures now break down Reactor render costs, wasted renders, and `setState` fan-out so you can see which state updates are doing extra work. Read more in the [DevTools Reactor guide](https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools-reactor.md).
 
@@ -42,7 +42,7 @@ Where `winapp find-ui` searches local WinUI samples, the new `winapp ask` search
 winapp ask "how do I add a jump list?"
 ```
 
-![winapp ask terminal output returning matching local WinUI Gallery sample IDs and three Microsoft Learn documentation excerpts](images/winapp-ask.png)
+![winapp ask terminal output returning matching local WinUI Gallery sample IDs and three Microsoft Learn documentation excerpts](images/winapp-v0-9-ask.png)
 
 It's plain search rather than an LLM summary, so short, focused queries work best. `winapp find-ui` is still there when you want an offline, sample-only lookup; since `winapp ask` sends your query to Microsoft Learn, keep secrets and private project text out of it. If Learn is unreachable or times out, you still get the local sample matches along with the error details. Check the [CLI usage reference](https://github.com/microsoft/winappCli/blob/main/docs/usage.md) for the full set of flags, including `--json`.
 
@@ -56,7 +56,7 @@ It's plain search rather than an LLM summary, so short, focused queries work bes
 winapp devtools set-property CounterText Foreground "{ThemeResource TextFillColorPrimaryBrush}" -a <pid>
 ```
 
-![winapp devtools set-property and get-property terminal output assigning ThemeResource AccentTextFillColorPrimaryBrush live on a running WinUI app](images/theme-resource.png)
+![winapp devtools set-property and get-property terminal output assigning ThemeResource AccentTextFillColorPrimaryBrush live on a running WinUI app](images/winapp-v0-9-theme-resource.png)
 
 Assigned `{ThemeResource}` values keep responding when you flip between Light and Dark themes, and external DevTools clients like the VS Code extension can now assign resources, list matching keys, install `{Binding}` paths, and write back through TwoWay bindings over the protocol. Details are in the [DevTools guide](https://github.com/microsoft/winappCli/blob/main/docs/guides/devtools.md).
 
@@ -91,7 +91,7 @@ winapp perf stop <capture-id>
 winapp perf analyze .\perf-trace
 ```
 
-![winapp perf analyze output showing the Window experience timeline, UI-thread activity breakdown, and detailed XAML frame summary](images/perf-analyze.png)
+![winapp perf analyze output showing the Window experience timeline, UI-thread activity breakdown, and detailed XAML frame summary](images/winapp-v0-9-perf-analyze.png)
 
 See the [WinUI performance guide](https://github.com/microsoft/winappCli/blob/main/docs/guides/winui-performance.md) for the full workflow.
 
