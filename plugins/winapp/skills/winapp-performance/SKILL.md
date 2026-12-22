@@ -80,8 +80,8 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
 - Missing `wastedWork` or `wastedRenders` means the Reactor version doesn't
   record them, not zero waste. When they are present but a row has no
   `memoHitRate`, no memo check ran for that component (for example the root).
-- Don't compare Reactor render counts, wasted renders or memo hit rates between
-  recordings made with Reactor 0.1.0-preview.18 or earlier and later versions.
+- Don't compare Reactor render counts between recordings made with Reactor
+  0.1.0-preview.18 or earlier and later versions.
   Earlier versions also rendered every ancestor of the component that set state, so
   a drop after upgrading is not an app improvement. Compare pass times instead.
 - Process CPU counters include all target threads but do not attribute functions,

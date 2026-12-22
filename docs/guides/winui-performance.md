@@ -279,7 +279,7 @@ Longest passes (expand with --view call --id <id>):
   c8 472.016 ms; not requested by a component, 1 request
   c4688 235.465 ms; requested by App (component 1), 1 request
 Passes requested by:
-  App: 186 passes (3773.696 ms), 1.5 renders per pass, 0.6 wasted
+  App: 186 passes (3773.696 ms), 1.5 renders per pass (0.6 wasted)
   not requested by a component: 1 pass
 Reconcile edits: inserted 188, removed 178, moved 182, replaced 9
 Updates that changed nothing: 120 of 280; memo hit rate 41.2% (68 skipped, 97 rendered past the memo); setState calls in renders and effects: 214
@@ -326,7 +326,7 @@ SlowPanel                                   2791.181   2791.181        97
 - **Requested by** shows what a component's state changes cost: the passes it
   scheduled and, on average, how many components rendered in each and how many of
   those renders changed nothing. For example, `Board: 100 passes (812.300 ms),
-  2 renders per pass, 1 wasted` means that each time `Board` set state, one other
+  2 renders per pass (1 wasted)` means that each time `Board` set state, one other
   component rendered too, and one of the two renders was wasted. A pass that
   batches requests from several components counts toward the first one; the longest
   passes show their request counts. "Not requested by a component" covers the
@@ -349,12 +349,11 @@ Reactor passes run between frames, so a slow pass can leave every frame fast.
 lists every pass, component render, and reconcile. Both mark a render that
 changed nothing and show its setState calls.
 
-Don't compare render counts, wasted renders, or memo hit rates between recordings
-made with Reactor 0.1.0-preview.18 or earlier and later versions. In the earlier
-versions, a state change also rendered every ancestor of the component, up to the
-root. Later versions render an ancestor only when it has a reason of its own, or when
-the component is in content such as a flyout, so the counts drop even if your app
-didn't change. Compare pass times instead.
+Don't compare render counts between recordings made with Reactor 0.1.0-preview.18 or
+earlier and later versions. In the earlier versions, a state change also rendered
+every ancestor of the component, up to the root. Later versions render an ancestor
+only when it has a reason of its own, or when the component is in content such as a
+flyout, so the counts drop even if your app didn't change. Compare pass times instead.
 
 The spans require a Reactor version that writes the `Microsoft-UI-Reactor-Perf`
 events. Requesters, reconcile edits, call sites, render-function names, and the

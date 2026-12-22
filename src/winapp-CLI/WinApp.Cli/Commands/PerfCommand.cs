@@ -234,7 +234,7 @@ internal sealed class PerfCommand : Command, IShortDescription
                         {
                             console.WriteLine($"  {requester.Name}: {Passes(requester.Passes)} ({requester.TotalMs:F3} ms), " +
                                 $"{PerPass(requester.Renders, requester.Passes)} renders per pass" +
-                                (requester.WastedRenders is { } wastedRenders ? $", {PerPass(wastedRenders, requester.Passes)} wasted" : ""));
+                                (requester.WastedRenders is { } wastedRenders ? $" ({PerPass(wastedRenders, requester.Passes)} wasted)" : ""));
                         }
                         if (passes.UnrequestedPasses is > 0 and var unrequested)
                         {
