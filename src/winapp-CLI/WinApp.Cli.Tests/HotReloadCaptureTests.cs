@@ -151,6 +151,9 @@ public class HotReloadCaptureTests
             Assert.IsTrue(File.Exists(Path.Combine(output, "src", "Page.cs")));
             var generated = Directory.GetFiles(Path.Combine(output, "src", "obj"), "Page.g.cs", SearchOption.AllDirectories);
             Assert.AreEqual("partial class Page { }", File.ReadAllText(generated.Single()).Trim(), "the generated file as the build compiled it");
+            // An editor's design-time build empties obj's copy afterwards: the captured one keeps what the app runs.
+            File.WriteAllText(Directory.GetFiles(Path.Combine(root.FullName, "obj"), "Page.g.cs", SearchOption.AllDirectories).Single(), "");
+            Assert.AreEqual("partial class Page { }", File.ReadAllText(generated.Single()).Trim());
         }
         finally
         {

@@ -86,6 +86,15 @@ public sealed class EngineTests
     }
 
     [TestMethod]
+    public void TheXamlCompilersGeneratedCodeIsReadFromTheBuildsCopy()
+    {
+        // T2-003: generated files in obj are read from the capture (an editor's design-time build empties obj's).
+        var graph = new ProjectGraph(@"C:\app\App.csproj", @"C:\app\capture");
+
+        Assert.AreEqual(@"C:\app\capture\src\obj\Debug\win-x64\ContactsPage.g.cs", graph.AsBuiltCopy(@"C:\app\obj\Debug\win-x64\ContactsPage.g.cs"));
+    }
+
+    [TestMethod]
     public async Task ASaveThatOnlyChangesGeneratedChecksumsLetsTheOldCodeGo()
     {
         // A text change in XAML changes only the #pragma checksum line of the page's two generated files (T2-001).
