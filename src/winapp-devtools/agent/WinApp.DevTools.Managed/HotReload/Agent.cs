@@ -105,7 +105,7 @@ internal static class Agent
             {
                 return Task.FromResult<IReadOnlyList<Type>?>(null);
             }
-            var applied = DeltaApplier.Apply(request.Deltas);
+            var applied = DeltaApplier.Apply(request.Deltas, handlers: false);
             try
             {
                 Rebuild.StopBindings(applied);
@@ -122,6 +122,7 @@ internal static class Agent
             return new HotReloadResponse { Ok = false, Error = HotReloadResponse.UiThreadBusy };
         }
         var types = (await apply.ConfigureAwait(false))!;
+        DeltaApplier.RunHandlers(types);
         foreach (var name in request.Initializers)
         {
             var dot = name.LastIndexOf('.');

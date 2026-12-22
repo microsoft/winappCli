@@ -22,7 +22,8 @@ internal static class DeltaApplier
         typeof(MetadataUpdater).GetMethod("GetCapabilities", BindingFlags.NonPublic | BindingFlags.Static)?.Invoke(null, null) as string ?? "Baseline";
 
     /// <summary>Applies the updates in order; returns the types they changed.</summary>
-    public static IReadOnlyList<Type> Apply(IEnumerable<DeltaPayload> deltas)
+    /// <param name="handlers">False: the caller runs <see cref="RunHandlers"/> itself, off the UI thread (a handler that rebuilds UI there would use markup the save hasn't loaded yet).</param>
+    public static IReadOnlyList<Type> Apply(IEnumerable<DeltaPayload> deltas, bool handlers = true)
     {
         var types = new List<Type>();
         lock (s_held)
@@ -39,7 +40,10 @@ internal static class DeltaApplier
                 types.AddRange(ApplyOne(assembly, delta));
             }
         }
-        RunHandlers(types);
+        if (handlers)
+        {
+            RunHandlers(types);
+        }
         return types;
     }
 
@@ -90,7 +94,7 @@ internal static class DeltaApplier
     }
 
     /// <summary>Calls ClearCache, then UpdateApplication, on every [MetadataUpdateHandler] loaded, as .NET's own agent does.</summary>
-    private static void RunHandlers(List<Type> types)
+    internal static void RunHandlers(IReadOnlyList<Type> types)
     {
         var handlers = AppDomain.CurrentDomain.GetAssemblies()
             .SelectMany(a => a.GetCustomAttributes<MetadataUpdateHandlerAttribute>())
