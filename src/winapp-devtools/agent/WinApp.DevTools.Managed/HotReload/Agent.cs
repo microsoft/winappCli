@@ -88,6 +88,8 @@ internal static class Agent
         }
     }
 
+    internal static TimeSpan UiThreadWait { get; set; } = TimeSpan.FromSeconds(10);
+
     /// <summary>Applies the C# updates, then runs the initializers they added, on the UI thread when there is one.</summary>
     private static async Task<HotReloadResponse> ApplyAsync(HotReloadRequest request)
     {
@@ -95,12 +97,23 @@ internal static class Agent
         // their new fields themselves when they first load, so their hidden initializers aren't called.
         var held = request.Deltas.Any(d => !AppDomain.CurrentDomain.GetAssemblies().Any(a => !a.IsDynamic && a.ManifestModule.ModuleVersionId == d.ModuleId));
         // On the UI thread, with the old pages' x:Bind code stopped in the same step: nothing in the app runs between them.
-        var types = await OnUiThreadAsync(Rebuild.Dispatcher, () =>
+        // A UI thread that doesn't take it in time gets none of it, and the save says so (it's tried again with the next).
+        var started = 0;
+        var apply = OnUiThreadAsync(Rebuild.Dispatcher, () =>
         {
+            if (Interlocked.Exchange(ref started, 1) != 0)
+            {
+                return Task.FromResult<IReadOnlyList<Type>?>(null);
+            }
             var applied = DeltaApplier.Apply(request.Deltas);
             Rebuild.StopBindings(applied);
-            return Task.FromResult(applied);
-        }).ConfigureAwait(false);
+            return Task.FromResult<IReadOnlyList<Type>?>(applied);
+        });
+        if (await Task.WhenAny(apply, Task.Delay(UiThreadWait)).ConfigureAwait(false) != apply && Interlocked.Exchange(ref started, 1) == 0)
+        {
+            return new HotReloadResponse { Ok = false, Error = HotReloadResponse.UiThreadBusy };
+        }
+        var types = (await apply.ConfigureAwait(false))!;
         foreach (var name in request.Initializers)
         {
             var dot = name.LastIndexOf('.');

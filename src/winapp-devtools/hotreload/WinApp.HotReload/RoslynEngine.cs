@@ -337,7 +337,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         if (!response.Ok)
         {
             _api.Discard();
-            return CSharpResult.Restart("the app couldn't apply the update: " + response.Error);
+            return response.Error == HotReloadResponse.UiThreadBusy ? CSharpResult.Error(response.Error) : CSharpResult.Restart("the app couldn't apply the update: " + response.Error);
         }
         _api.Commit();
         _committed = _solution;

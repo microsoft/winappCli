@@ -30,6 +30,26 @@
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-2\" />",
       "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "text-equals", "target": "StatusText", "value": "ready-2" }, { "assert": "exists", "target": "TickButton" } ]
+    },
+    {
+      "id": "bs-block-ui-thread", "title": "A C# save makes the ViewModel's next tick hold the UI thread for 15 s (once)",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "    private int _ticks;", "text": "    private int _ticks;\n    private bool _slept;" },
+        { "file": "App/Models.cs", "op": "replace", "find": "        _timer.Tick += (_, _) => { _ticks++; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text))); };", "text": "        _timer.Tick += (_, _) => { _ticks++; if (!_slept) { _slept = true; System.Threading.Thread.Sleep(15000); } PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text))); };" }
+      ],
+      "expect": { "v1": "live", "today": "applied" }
+    },
+    {
+      "id": "bs-save-while-busy", "title": "A C# save while the UI thread is held: it says the UI thread is busy and nothing was applied, within about 10 s",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        return \"hello-v1\";", "text": "        return \"hello-v2\";",
+      "expect": { "v1": "error", "reason": "^the app's UI thread is busy \\(it didn't take the update in 10 s\\); nothing was applied", "today": "error" },
+      "note": "T1-002 step 124 (campaign 2): C# updates now apply on the UI thread; a UI thread that doesn't take one in 10 s gets none of it, and the save says so instead of waiting silently"
+    },
+    {
+      "id": "bs-save-after-busy", "title": "Once the UI thread is free, the next save applies, with the one that waited",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        return \"hello-v2\";", "text": "        return \"hello-v3\";",
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v3" } ]
     }
   ]
 }

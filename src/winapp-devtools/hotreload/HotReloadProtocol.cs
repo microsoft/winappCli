@@ -50,6 +50,9 @@ internal sealed class DeltaPayload
 
 internal sealed class HotReloadResponse
 {
+    /// <summary>apply: the app's UI thread didn't take the update in time; nothing was applied, and the next save tries again.</summary>
+    public const string UiThreadBusy = "the app's UI thread is busy (it didn't take the update in 10 s); nothing was applied";
+
     public bool Ok { get; set; }
     public string? Error { get; set; }
     /// <summary>hello: what the app's runtime can apply (space-separated edit-and-continue capabilities).</summary>
