@@ -374,28 +374,30 @@ public class DevToolsSelectorUiAutomationTests
     public async Task AWord_InAVeryLargeReactorApp_IsFoundByItsText(string text)
     {
         using var agent = VeryLargeReactorApp();
-        var save = new UiElement { Selector = "btn-save-1111" };
+        var save = new UiElement { Selector = "btn-save-1111", WindowHandle = 2222 };
         var inner = Proxy((method, args) => method.Name switch
         {
             nameof(IUiAutomation.FindSingleElementAsync) => Task.FromResult(((UiSelector)args![1]!).Query == text ? save : null),
             nameof(IUiAutomation.SearchAsync) => Task.FromResult(((UiSelector)args![1]!).Query == text ? new[] { save } : []),
-            nameof(IUiAutomation.InspectAsync) => Task.FromResult((string?)args![1] == text ? new[] { save } : []),
+            nameof(IUiAutomation.InspectAsync) => Task.FromResult(
+                ((UiTarget)args![0]!).WindowHandle == 2222 && (string?)args[1] == "btn-save-1111" ? new[] { save } : []),
             _ => throw new NotSupportedException(method.Name),
         });
         var bridge = new DevToolsSelectorUiAutomation(inner);
-        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 1111 };
         var selector = new UiSelector { Query = text };
 
         Assert.AreSame(save, await bridge.FindSingleElementAsync(target, selector, CancellationToken.None));
         Assert.AreSame(save, await bridge.FindSingleElementAsync(target, selector, requireUnique: true, CancellationToken.None));
         Assert.AreSame(save, (await bridge.SearchAsync(target, selector, 10, CancellationToken.None)).Single());
-        Assert.AreSame(save, (await bridge.InspectAsync(target, text, 1, CancellationToken.None)).Single());
+        Assert.AreSame(save, (await bridge.InspectAsync(target, text, 1, CancellationToken.None)).Single(), "in the window that has it");
     }
 
     [TestMethod]
     [DataRow("loadingRing", null)]
     [DataRow("#loadingRing", null)]
     [DataRow("Save As", "loadingRing")]
+    [DataRow("loadingRing", "Sidebar")]
     public async Task ACSharpName_InAVeryLargeReactorApp_IsRefusedWhenNoTextMatches_SoGoneIsNotReported(string text, string? root)
     {
         using var agent = VeryLargeReactorApp();
@@ -415,6 +417,7 @@ public class DevToolsSelectorUiAutomationTests
             "inspect would show the whole window instead");
 
         Assert.IsTrue(DevToolsSelectorUiAutomation.IsIncomplete(failure));
+        Assert.Contains("'loadingRing'", failure.Message, "the element asked for, before its root");
         Assert.DoesNotContain("again", failure.Message, "the next search is cut short too");
     }
 

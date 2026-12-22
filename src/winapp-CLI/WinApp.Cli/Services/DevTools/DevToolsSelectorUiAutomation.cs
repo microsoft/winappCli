@@ -142,7 +142,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         }
         catch (InvalidOperationException ex) when (ex.Data.Contains(CutShortKey))
         {
-            cutShort ??= ex;
+            cutShort = ex;
         }
         if (translated is { } resolved)
         {
@@ -167,11 +167,13 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         }
         catch (InvalidOperationException ex) when (ex.Data.Contains(CutShortKey))
         {
-            // Inspect and screenshot use the whole window when the text matches nothing, so check that it does first.
-            if ((await inner.SearchAsync(target, new UiSelector { Query = elementId!.Trim() }, 1, ct)).Length == 0)
+            // Inspect and screenshot look for text in one window, and use all of it when the text isn't there, so find
+            // the element, and its window, for them.
+            if (await inner.SearchAsync(target, new UiSelector { Query = elementId!.Trim() }, 1, ct) is not [{ Selector: not null } match, ..])
             {
                 throw;
             }
+            translated = Resolved.Of(match, (nint)(match.WindowHandle ?? 0));
         }
         if (translated is not { } resolved)
         {
@@ -350,8 +352,8 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             }
             var incomplete = new InvalidOperationException(error is not null
                 ? $"DevTools could not search this app for an element named '{name}': {error.Message.TrimEnd('.')}. Run the command again."
-                : $"Searching by name and AutomationId found nothing, and this app has too many elements for DevTools to check " +
-                    $"all of them for the C# name '{name}'. Pass a selector from `winapp ui inspect` instead.");
+                : $"No element matched, and this app has too many elements for DevTools to check all of them for the C# name '{name}'. " +
+                    $"Pass a selector from `winapp ui inspect` instead of '{name}'.");
             incomplete.Data[IncompleteKey] = true;
             if (error is null)
             {
