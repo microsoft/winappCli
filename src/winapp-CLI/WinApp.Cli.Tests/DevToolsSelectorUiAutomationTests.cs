@@ -363,19 +363,72 @@ public class DevToolsSelectorUiAutomationTests
         Assert.AreEqual("#general", searched?.Query);
     }
 
+    /// <summary>A Reactor app with more elements than DevTools searches, so every C# name search is cut short.</summary>
+    private static FakeDevToolsProtocolAgent VeryLargeReactorApp() => new FakeDevToolsProtocolAgent()
+        .Answer("DevTools.negotiate", ReactorNegotiation)
+        .Answer("VisualTree.find", """{"matches":[],"truncated":true}""");
+
     [TestMethod]
-    public async Task HashName_ThatATruncatedSearchMissed_InAReactorApp_IsRefused_SoGoneIsNotReported()
+    [DataRow("Save")]
+    [DataRow("#general")]
+    public async Task AWord_InAVeryLargeReactorApp_IsFoundByItsText(string text)
     {
-        using var agent = new FakeDevToolsProtocolAgent()
-            .Answer("DevTools.negotiate", ReactorNegotiation)
-            .Answer("VisualTree.find", """{"matches":[],"truncated":true}""");
-        var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
+        using var agent = VeryLargeReactorApp();
+        var save = new UiElement { Selector = "btn-save-1111" };
+        var inner = Proxy((method, args) => method.Name switch
+        {
+            nameof(IUiAutomation.FindSingleElementAsync) => Task.FromResult(((UiSelector)args![1]!).Query == text ? save : null),
+            nameof(IUiAutomation.SearchAsync) => Task.FromResult(((UiSelector)args![1]!).Query == text ? new[] { save } : []),
+            nameof(IUiAutomation.InspectAsync) => Task.FromResult((string?)args![1] == text ? new[] { save } : []),
+            _ => throw new NotSupportedException(method.Name),
+        });
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var selector = new UiSelector { Query = text };
+
+        Assert.AreSame(save, await bridge.FindSingleElementAsync(target, selector, CancellationToken.None));
+        Assert.AreSame(save, await bridge.FindSingleElementAsync(target, selector, requireUnique: true, CancellationToken.None));
+        Assert.AreSame(save, (await bridge.SearchAsync(target, selector, 10, CancellationToken.None)).Single());
+        Assert.AreSame(save, (await bridge.InspectAsync(target, text, 1, CancellationToken.None)).Single());
+    }
+
+    [TestMethod]
+    [DataRow("loadingRing", null)]
+    [DataRow("#loadingRing", null)]
+    [DataRow("Save As", "loadingRing")]
+    public async Task ACSharpName_InAVeryLargeReactorApp_IsRefusedWhenNoTextMatches_SoGoneIsNotReported(string text, string? root)
+    {
+        using var agent = VeryLargeReactorApp();
+        var inner = Proxy((method, _) => method.Name switch
+        {
+            nameof(IUiAutomation.FindSingleElementAsync) => Task.FromResult<UiElement?>(null),
+            nameof(IUiAutomation.SearchAsync) => Task.FromResult(Array.Empty<UiElement>()),
+            _ => throw new NotSupportedException(method.Name),
+        });
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var selector = new UiSelector { Query = text, Root = root is null ? null : new UiSelector { Query = root } };
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.FindSingleElementAsync(target, selector, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.SearchAsync(target, selector, 10, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.InspectAsync(target, root ?? text, 1, CancellationToken.None),
+            "inspect would show the whole window instead");
+
+        Assert.IsTrue(DevToolsSelectorUiAutomation.IsIncomplete(failure));
+        Assert.DoesNotContain("again", failure.Message, "the next search is cut short too");
+    }
+
+    [TestMethod]
+    public async Task AWord_InAVeryLargeReactorApp_WhoseTextSearchFails_IsNotADisappearance()
+    {
+        using var agent = VeryLargeReactorApp();
+        var inner = Proxy((_, _) => throw new UiAmbiguousSelectorException("Selector matched 2 elements"));
         var bridge = new DevToolsSelectorUiAutomation(inner);
         var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
 
-        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            bridge.FindSingleElementAsync(target, new UiSelector { Query = "#doesNotExist", ControlType = "Button" }, CancellationToken.None));
-        Assert.IsTrue(DevToolsSelectorUiAutomation.IsIncomplete(failure));
+        var failure = await Assert.ThrowsExactlyAsync<UiAmbiguousSelectorException>(() =>
+            bridge.FindSingleElementAsync(target, new UiSelector { Query = "Save" }, CancellationToken.None));
+        Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure), "so ui wait-for --gone does not report it gone");
     }
 
     [TestMethod]
