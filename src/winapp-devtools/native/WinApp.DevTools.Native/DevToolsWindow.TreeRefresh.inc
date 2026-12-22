@@ -209,6 +209,7 @@ static bool RowReadsSame(const DevToolsWindowNode& a, const DevToolsWindowNode& 
 }
 
 static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before);
+static void RereadSelectionAfterEdit();
 
 static bool RefreshTreeFromApp(bool refreshValues)
 {
@@ -230,6 +231,8 @@ static bool RefreshTreeFromApp(bool refreshValues)
         return false;
     }
 
+    const bool sameElements = std::equal(fresh.begin(), fresh.end(), g_allTreeNodes.begin(), g_allTreeNodes.end(),
+        [](const DevToolsWindowNode& a, const DevToolsWindowNode& b) { return a.handle == b.handle; });
     bool same = fresh.size() == g_allTreeNodes.size();
     for (size_t i = 0; same && i < fresh.size(); ++i)
         same = RowReadsSame(fresh[i], g_allTreeNodes[i]);
@@ -294,8 +297,10 @@ static bool RefreshTreeFromApp(bool refreshValues)
     const bool selectionSurvived =
         g_selectedWire && g_nodeIdxByWire.find(g_selectedWire) != g_nodeIdxByWire.end();
     const bool followed = FollowSelectedElement(priorNodes);
-    if (selectionSurvived && !followed) RevealSelectedRowAfterViewChange();
-    else if (!selectionSurvived)        RestoreTreeScrollOffset(savedScroll);
+    // Relabeling the same rows leaves the tree where the user scrolled it.
+    const bool keepScroll = !selectionSurvived || (g_reclassifying && sameElements);
+    if (selectionSurvived && !followed) RevealSelectedRowAfterViewChange(!keepScroll);
+    if (!followed && keepScroll) RestoreTreeScrollOffset(savedScroll);
 
     g_snapshotTotal = censusTotal ? censusTotal : g_allTreeNodes.size();
     SetTreeHeaderCurrent(g_allTreeNodes.size(), g_snapshotTotal);
@@ -313,6 +318,7 @@ static bool RefreshTreeFromApp(bool refreshValues)
         std::none_of(priorNodes.begin(), priorNodes.end(), [&](const DevToolsWindowNode& n) { return RowReadsSame(n, node); });
     g_selLabel = sink.label;
     g_selBreadcrumb = sink.breadcrumb;
-    if (!refreshValues || renamed) DevToolsWindow_RereadSelection(g_selWire);
+    if (renamed && !CanRereadSelection()) RereadSelectionAfterEdit();
+    else if (!refreshValues || renamed) DevToolsWindow_RereadSelection(g_selWire);
     return true;
 }

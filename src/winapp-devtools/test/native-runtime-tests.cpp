@@ -3061,15 +3061,38 @@ int wmain(int argc, wchar_t** argv)
             described(add, reset);
             check(!described(add, reset), "describing the same elements again leaves the inspector alone");
             check(described(reset, add), "a reorder that reuses its controls relabels the inspector");
-            const auto identity = TapReactorElementId(add);
             add.line = 40;
             check(described(reset, add), "so does an edit that only moves a call site");
-            check(TapReactorElementId(add) == identity && identity != TapReactorElementId(reset),
-                  "an element is told from its sibling by its C# name, wherever its call site moved");
-            add.key = reset.key = L"k";
-            check(TapReactorElementId(add) == TapReactorElementId(reset), "a key takes precedence over the C# name");
-            add.key.clear(); add.name.clear();
-            check(TapReactorElementId(add).empty(), "an unnamed element without a key has no identity to follow");
+        }
+        {
+            // Two containers of the same shape, each with a deleteButton, swapped over the same controls.
+            const auto label = [](const wchar_t* first, const wchar_t* second, unsigned int line, const wchar_t* key = L"") {
+                ReactorAnnotation top, box, inner;
+                top.element = box.element = L"Stack"; inner.element = L"Button";
+                inner.name = L"deleteButton"; inner.line = line; inner.key = key;
+                std::vector<DevToolsWindowNode> nodes(5);
+                AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+                g_reactorAnnotations.clear();
+                const auto put = [&](size_t i, InstanceHandle parent, ReactorAnnotation a) {
+                    a.wire = 1601 + i; a.parent = parent;
+                    nodes[i].handle = a.wire;
+                    g_reactorAnnotations[31 + i] = a;
+                };
+                put(0, 0, top);
+                box.name = first;  put(1, 31, box); put(2, 32, inner);
+                box.name = second; put(3, 31, box); put(4, 34, inner);
+                ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+                TapReactorLabelNodes(nodes);
+                return nodes;
+            };
+            const auto before = label(L"apples", L"pears", 40), after = label(L"pears", L"apples", 41);
+            check(before[2].reactorId == after[4].reactorId && before[2].reactorId != after[2].reactorId,
+                  "an element's identity follows its container to another control, wherever its call site moved");
+            check(before[0].reactorId == after[0].reactorId, "the root keeps its identity");
+            check(label(L"apples", L"pears", 40, L"k")[2].reactorId.find(L"deleteButton") == std::wstring::npos,
+                  "a key takes precedence over the C# name");
+            const auto unnamed = label(L"", L"", 40);
+            check(unnamed[1].reactorId != unnamed[3].reactorId, "unnamed siblings are told apart by their place");
         }
         {
             // A ReactorHostControl selected by its XAML x:Name sits above the island root it renders, so get-state

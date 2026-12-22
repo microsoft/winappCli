@@ -29,8 +29,7 @@ struct DevToolsWindowNode
     // (`<Counter>` for a component, the element kind when it differs) and its C# call site (`App.cs:35`).
     std::wstring   reactorLabel;
     std::wstring   reactorSource;
-    // What tells this Reactor element from its siblings wherever Reactor renders it (TapReactorElementId), empty when
-    // nothing does.
+    // The path of keys, C# names and components that leads to this Reactor element, wherever Reactor renders it.
     std::wstring   reactorId;
 };
 

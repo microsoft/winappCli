@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -104,12 +105,20 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
                             const std::vector<unsigned long long>& newKeys,
                             std::vector<char>& newCollapsed);
 
-// A row of one tree snapshot: its wire, and what names its element among its siblings (empty when nothing does).
-using IdentifiedRow = std::pair<unsigned long long, std::wstring>;
+// A Reactor element's identity is the path of steps from its root. A step a key, C# name or component names is told from
+// one that is only a kind of element at a place, which says nothing about which element it is.
+std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component);
+std::wstring IdentityPlace(unsigned int repeat);
+// Whether the named steps of two identities differ: the control shows another element, not the same one at another place.
+bool ShowsAnotherElement(std::wstring_view was, std::wstring_view now);
+
+// A row of one tree snapshot: its wire and its element's identity (empty when Reactor did not create it).
+using IdentifiedRow = std::pair<unsigned long long, std::wstring_view>;
 
 // The row that shows the selected element after a refresh. Reactor can render an element into another control (a reorder
-// of elements without keys reuses each control where it is), so the element is found again by its identity. The selection
-// moves only when that identity named one row before and names one now; otherwise it stays on its control.
+// of elements without keys reuses each control where it is), so when the selected control shows another element, the
+// selected one is found again by its identity. The selection moves only when that identity named one row before and names
+// one now; otherwise it stays on its control.
 unsigned long long FollowSelection(const std::vector<IdentifiedRow>& before, const std::vector<IdentifiedRow>& after,
                                    unsigned long long selected);
 

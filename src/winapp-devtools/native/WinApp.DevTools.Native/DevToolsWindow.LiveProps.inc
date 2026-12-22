@@ -233,6 +233,9 @@ static int ElementThemeOf(InstanceHandle wire)
     return theme;
 }
 
+// The element the pane still describes under the name it had before an edit began; 0 when the pane is current.
+static InstanceHandle g_rereadAfterEdit = 0;
+
 static void CALLBACK LiveRefreshProc(HWND, UINT, UINT_PTR id, DWORD)
 {
     KillTimer(nullptr, id);
@@ -249,6 +252,11 @@ static void CALLBACK LiveRefreshProc(HWND, UINT, UINT_PTR id, DWORD)
             if (g_valuesFn(g_live.wire, g_live.changed, &peek)) ReconcileLiveValues(g_live.wire, peek);
         }
         g_liveTimer = SetTimer(nullptr, 0, 250, &LiveRefreshProc);
+        return;
+    }
+    if (std::exchange(g_rereadAfterEdit, 0) == g_live.wire) {
+        g_live.changed.clear();
+        DevToolsWindow_RereadSelection(g_live.wire);
         return;
     }
     LARGE_INTEGER freq{}, t0{}, t1{};
@@ -290,6 +298,13 @@ static void CALLBACK LiveRefreshProc(HWND, UINT, UINT_PTR id, DWORD)
     QueryPerformanceCounter(&t1);
     DevToolsOverlayLog(L"route1.live update action=%d read=%zu changed=%zu uiMs=%.2f", (int)plan.action,
         names.size(), plan.changed.size(), (double)(t1.QuadPart - t0.QuadPart) * 1000.0 / (double)freq.QuadPart);
+}
+
+// The selected control shows another element, but the pane cannot be rebuilt while the user edits in it.
+static void RereadSelectionAfterEdit()
+{
+    g_rereadAfterEdit = g_selWire;
+    if (!g_liveTimer) g_liveTimer = SetTimer(nullptr, 0, 250, &LiveRefreshProc);
 }
 
 // Whether two layout reads would draw the same Size & spacing section.

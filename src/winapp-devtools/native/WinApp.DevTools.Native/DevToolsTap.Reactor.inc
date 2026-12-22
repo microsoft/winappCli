@@ -274,15 +274,6 @@ static std::wstring TapReactorSurfaceJson(const ReactorAnnotation& host)
     return out + L"}";
 }
 
-// What names a Reactor element among its siblings when Reactor renders it into another control: its Reactor parent, what
-// it is, and its key, or its C# name when it has no key. The call site is not part of it: an edit above a call moves its
-// line, and a sibling can end up on the old one. Empty for an element none of these tells apart.
-static std::wstring TapReactorElementId(const ReactorAnnotation& a)
-{
-    if (a.key.empty() && a.name.empty() && a.component.empty()) return {};
-    return std::to_wstring(a.parent) + L"\n" + TapReactorLabel(a) + L"\n" + (a.key.empty() ? L"#" + a.name : L"key=" + a.key);
-}
-
 // Whether two descriptions of one control read the same in the inspector.
 static bool TapReactorShowsSame(const ReactorAnnotation& a, const ReactorAnnotation& b)
 {
@@ -297,12 +288,18 @@ static std::map<unsigned long long, ReactorAnnotation> TapReactorSnapshotByWire(
 // differs from its WinUI type reads the kind, and each carries its call site.
 static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
 {
-    const auto reactor = TapReactorSnapshotByWire();
+    AcquireSRWLockShared(&g_reactorAuthoredLock);
+    const auto reactor = g_reactorAnnotations;
+    ReleaseSRWLockShared(&g_reactorAuthoredLock);
     if (reactor.empty()) return;
+    std::map<unsigned long long, InstanceHandle> byWire;
+    for (const auto& [ih, a] : reactor) byWire[a.wire] = ih;
+    std::map<InstanceHandle, std::wstring> ids;
+    std::map<std::wstring, unsigned int> repeats;
     for (auto& node : nodes) {
-        const auto annotation = reactor.find((unsigned long long)node.handle);
-        if (annotation == reactor.end()) continue;
-        const ReactorAnnotation& a = annotation->second;
+        const auto known = byWire.find((unsigned long long)node.handle);
+        if (known == byWire.end()) continue;
+        const ReactorAnnotation& a = reactor.at(known->second);
         const std::wstring label = TapReactorLabel(a);
         const size_t dot = node.type.find_last_of(L'.');
         const std::wstring shortType = dot == std::wstring::npos ? node.type : node.type.substr(dot + 1);
@@ -311,7 +308,14 @@ static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
         if (!a.key.empty()) node.reactorSource = L"key=" + a.key + (node.reactorSource.empty() ? L"" : L"  " + node.reactorSource);
         // The C# variable reads like an x:Name in the row, its filter (`#name`) and the breadcrumb.
         if (node.name.empty() && !a.name.empty()) node.name = a.name;
-        node.reactorId = TapReactorElementId(a);
+        // The element's identity: a path of keys, C# names and components from its root (nodes are in document order, so a
+        // parent's is known), and its place among siblings nothing else tells apart. The call site is not part of it: an
+        // edit above a call moves its line, and a sibling can end up on the old one.
+        const auto parent = ids.find(a.parent);
+        std::wstring id = parent != ids.end() ? parent->second : std::to_wstring(known->second);
+        id += DevToolsTreeLayout::IdentityStep(label, !a.key.empty() ? L"key=" + a.key : !a.name.empty() ? L"#" + a.name : std::wstring(),
+                                               !a.component.empty());
+        node.reactorId = ids[known->second] = id + DevToolsTreeLayout::IdentityPlace(repeats[id]++);
     }
 }
 
@@ -2164,12 +2168,10 @@ static void TapReactorPumpLine(const std::string& raw)
     if (replay) return;
     if (kind == L"hotReload") {
         // An edit can move call sites without changing the tree: describe again, so sources, markers and the
-        // inspector follow the new code.
-        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
-        g_reactorCacheWhole = false;
+        // inspector follow the new code. A new epoch also outdates a description already under way.
+        g_treeEpoch.fetch_add(1, std::memory_order_acq_rel);
         // Rows also show values (a button's caption), so they are read again even when every element reads the same.
         g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
-        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
         TapReactorRefreshInspectorAsync();
         TapReactorPostReread();
     } else if (kind == L"state") {

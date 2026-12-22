@@ -371,11 +371,38 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
     return restored;
 }
 
+// Named steps start with a line feed; places and unnamed steps start with a carriage return.
+std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component)
+{
+    return (name.empty() && !component ? L"\r" : L"\n") + label + L" " + name;
+}
+
+std::wstring IdentityPlace(unsigned int repeat)
+{
+    return L"\r" + std::to_wstring(repeat);
+}
+
+bool ShowsAnotherElement(std::wstring_view was, std::wstring_view now)
+{
+    const auto named = [](std::wstring_view identity) {
+        std::wstring steps;
+        bool keep = true;
+        for (const wchar_t c : identity) {
+            if (c == L'\r' || c == L'\n') keep = c == L'\n';
+            if (keep) steps += c;
+        }
+        return steps;
+    };
+    return named(was) != named(now);
+}
+
 unsigned long long FollowSelection(const std::vector<IdentifiedRow>& before, const std::vector<IdentifiedRow>& after,
                                    unsigned long long selected)
 {
-    const auto was = std::find_if(before.begin(), before.end(), [&](const IdentifiedRow& row) { return row.first == selected; });
+    const auto isSelected = [&](const IdentifiedRow& row) { return row.first == selected; };
+    const auto was = std::find_if(before.begin(), before.end(), isSelected), now = std::find_if(after.begin(), after.end(), isSelected);
     if (was == before.end() || was->second.empty()) return selected;
+    if (now != after.end() && !ShowsAnotherElement(was->second, now->second)) return selected;
     const auto named = [&](const IdentifiedRow& row) { return row.second == was->second; };
     if (std::count_if(before.begin(), before.end(), named) != 1 || std::count_if(after.begin(), after.end(), named) != 1)
         return selected;

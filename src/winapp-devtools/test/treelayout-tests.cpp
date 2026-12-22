@@ -549,19 +549,31 @@ static void Test_SelectionFollowsAReactorElementToAnotherControl()
 {
     std::printf("\nThe selection follows a Reactor element that a reorder renders into another control\n");
     using Rows = std::vector<IdentifiedRow>;
-    const Rows before = { { 1, L"" }, { 10, L"add" }, { 11, L"reset" } };
-    Check(FollowSelection(before, Rows{ { 1, L"" }, { 10, L"reset" }, { 11, L"add" } }, 10) == 11,
+    const auto named = [](const std::wstring& path, const wchar_t* name) { return path + IdentityStep(L"Button", name, false) + IdentityPlace(0); };
+    const auto placed = [](const std::wstring& path, unsigned int place) { return path + IdentityStep(L"Button", L"", false) + IdentityPlace(place); };
+    const auto add = named(L"1", L"#add"), reset = named(L"1", L"#reset"), fresh = named(L"1", L"#new");
+    const Rows before = { { 1, L"" }, { 10, add }, { 11, reset } };
+    Check(FollowSelection(before, Rows{ { 1, L"" }, { 10, reset }, { 11, add } }, 10) == 11,
           "two elements swapped over the same controls: the selection moves with its element");
-    Check(FollowSelection(before, Rows{ { 1, L"" }, { 12, L"new" }, { 10, L"add" }, { 11, L"reset" } }, 10) == 10,
+    Check(FollowSelection(before, Rows{ { 1, L"" }, { 12, fresh }, { 10, add }, { 11, reset } }, 10) == 10,
           "an element that kept its control keeps the selection");
-    Check(FollowSelection(before, Rows{ { 1, L"" }, { 10, L"reset" } }, 10) == 10,
+    Check(FollowSelection(before, Rows{ { 1, L"" }, { 10, reset } }, 10) == 10,
           "an element that is gone leaves the selection on its control");
-    Check(FollowSelection(before, Rows{ { 10, L"reset" }, { 11, L"add" }, { 12, L"add" } }, 10) == 10,
+    Check(FollowSelection(before, Rows{ { 10, reset }, { 11, add }, { 12, add } }, 10) == 10,
           "an identity two rows now share is not followed");
-    Check(FollowSelection(Rows{ { 10, L"row" }, { 11, L"row" } }, Rows{ { 10, L"reset" }, { 11, L"row" } }, 10) == 10,
+    Check(FollowSelection(Rows{ { 10, add }, { 11, add } }, Rows{ { 10, reset }, { 11, add } }, 10) == 10,
           "nor is one two rows shared before");
-    Check(FollowSelection(before, Rows{ { 1, L"add" }, { 10, L"" } }, 1) == 1 && FollowSelection(before, before, 99) == 99,
+    Check(FollowSelection(before, Rows{ { 1, add }, { 10, reset } }, 1) == 1 && FollowSelection(before, before, 99) == 99,
           "an element without an identity, or outside the tree, is left alone");
+
+    // Unnamed buttons are told apart only by place, which a control Reactor moved also changes.
+    const auto first = placed(L"1", 0), second = placed(L"1", 1);
+    Check(!ShowsAnotherElement(first, second) &&
+          FollowSelection(Rows{ { 10, first }, { 11, second } }, Rows{ { 10, second }, { 11, first } }, 10) == 10,
+          "a control whose element only changed place keeps the selection");
+    const auto inApples = placed(named(L"1", L"#apples"), 0), inPears = placed(named(L"1", L"#pears"), 0);
+    Check(FollowSelection(Rows{ { 10, inApples }, { 11, inPears } }, Rows{ { 10, inPears }, { 11, inApples } }, 10) == 11,
+          "an unnamed element inside a swapped container moves with the container");
 }
 
 static void Test_FocusRedirectsToTheNearestAuthoredAncestor()
