@@ -105,14 +105,14 @@
         { "file": "App/Models.cs", "op": "replace", "find": "public ContactsVm()", "text": "public PeopleVm()" },
         { "file": "App/Models.cs", "op": "replace", "find": "public Contact? Selected {", "text": "public Contact? Current {" }
       ],
-      "expect": { "v1": "restart", "reason": "ENC0020|The running app uses 'TodoBench\\.ContactsVm', which this change renamed or removed", "today": "restart", "stock": "not-applied" },
+      "expect": { "v1": "restart", "reason": "ENC0020|The running app uses 'TodoBench\\.ContactsVm', which this change renamed or removed", "today": "restart", "stock": "restart-needed" },
       "checks": [ { "assert": "invoke", "target": "Grace" }, { "assert": "text-equals", "target": "DetailName", "value": "Grace" } ],
       "note": "T1-003: the app image the XAML compiler checks x:Bind against failed to build (the old generated code used the old names), so it fell back to the build's types: a false WMC1110 naming the old class, on every later save"
     },
     {
       "id": "t1003-xaml-after-rename", "row": 31, "title": "Then a XAML save applies",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\" FontSize=\"24\"", "text": "Text=\"People\" FontSize=\"24\"",
-      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "expect": { "v1": "live", "today": "applied", "stock": "restart-needed" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ]
     },
     {

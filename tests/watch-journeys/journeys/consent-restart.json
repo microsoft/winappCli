@@ -37,14 +37,14 @@
     {
       "id": "cr-control-while-rude", "title": "A control's XAML while the rude edit is still saved: it applies live",
       "file": "App/ContactCard.xaml", "op": "replace", "find": "Text=\"card-v1\"", "text": "Text=\"card-v2\"",
-      "expect": { "v1": "live+note", "reason": "still waiting for a restart: .*ContactsPage\\.xaml\\.cs", "today": "applied", "stock": "not-applied" },
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: .*ContactsPage\\.xaml\\.cs", "today": "applied", "stock": "restart-needed" },
       "checks": [ { "assert": "text-equals", "target": "CardText", "value": "card-v2" } ],
       "note": "T2-001 probe step p05"
     },
     {
       "id": "cr-xaml-while-rude", "title": "The page's own XAML while the rude edit is still saved: it applies live",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts live\"", "text": "Text=\"Contacts later\"",
-      "expect": { "v1": "live+note", "reason": "still waiting for a restart: .*ContactsPage\\.xaml\\.cs", "today": "applied", "stock": "not-applied" },
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: .*ContactsPage\\.xaml\\.cs", "today": "applied", "stock": "restart-needed" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts later" } ],
       "note": "T2-001 probe step p06"
     },
