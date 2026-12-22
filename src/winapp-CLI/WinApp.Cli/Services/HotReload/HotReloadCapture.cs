@@ -95,6 +95,19 @@ internal sealed class HotReloadCapture : IDisposable
     /// <summary>Whether the last build recorded the app's compiler arguments.</summary>
     public bool Captured => File.Exists(Path.Combine(Directory, "csc.rsp"));
 
+    private static readonly string[] RecordedProjectLists = ["projects.txt", "generators.txt"];
+
+    /// <summary>
+    /// The folders whose saves count while no app runs (it crashed, or its rebuild failed): the app's, and those of the
+    /// projects it references or builds a source generator from, as its last build recorded them.
+    /// </summary>
+    public IReadOnlyList<string> SourceFolders() =>
+    [
+        .. RecordedProjectLists.Select(name => Path.Combine(Directory, name)).Where(File.Exists)
+            .SelectMany(File.ReadAllLines).Where(line => line.Length > 0).Select(Path.GetDirectoryName).OfType<string>()
+            .Prepend(Project.DirectoryName!).Distinct(StringComparer.OrdinalIgnoreCase).Where(System.IO.Directory.Exists),
+    ];
+
     /// <summary>
     /// The build properties that import the targets for the app project, and turn on the XAML compiler's hot reload
     /// code (a WinUI without it ignores the property; with it, the code each save compiles fits the running app).

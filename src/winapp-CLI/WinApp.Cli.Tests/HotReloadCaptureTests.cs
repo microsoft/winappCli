@@ -67,4 +67,47 @@ public class HotReloadCaptureTests
 
         Assert.AreEqual(expected, name);
     }
+
+    [TestMethod]
+    [DataRow("[watch] error Models.cs(16,29): CS0029: Cannot implicitly convert type 'int' to 'string' (0.4 s)", "Models.cs(16,29)", DisplayName = "C# error")]
+    [DataRow("[watch] error Views\\MainWindow.xaml(12,5): WMC0011: Unknown member 'Foo' on element 'TextBlock' (0.3 s)", "Views\\MainWindow.xaml(12,5)", DisplayName = "XAML compiler error")]
+    [DataRow("[watch] error ContactsPage.xaml: StaticResource 'Missing' not found (0.3 s)", null, DisplayName = "A markup error the app found: a rebuild may work")]
+    [DataRow("[watch] applied Models.cs (0.4 s)", null, DisplayName = "Applied")]
+    public void ACompileErrorHoldsTheFirstRestartKeyPress(string line, string? expected)
+    {
+        // T2-002: R or Ctrl+R right after a compile error would stop the app for a rebuild that fails.
+        Assert.AreEqual(expected, Commands.RunCommand.Handler.CompileErrorLocation(line));
+    }
+
+    [TestMethod]
+    public async Task WaitingForASave_CountsSavesInAReferencedLibrary()
+    {
+        // T1-004: with the app not running (it crashed, or its rebuild failed), a fix saved in a class library the app
+        // references must be seen, not only one in the app's folder.
+        var root = Directory.CreateTempSubdirectory("winapp-cli-");
+        var app = Directory.CreateDirectory(Path.Combine(root.FullName, "App")).FullName;
+        var library = Directory.CreateDirectory(Path.Combine(root.FullName, "Controls")).FullName;
+        Directory.CreateDirectory(Path.Combine(library, "obj"));
+        File.WriteAllText(Path.Combine(app, "App.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(library, "Controls.csproj"), "<Project />");
+        using var capture = HotReloadCapture.Create(new FileInfo(Path.Combine(app, "App.csproj")));
+        File.WriteAllText(Path.Combine(capture.Directory, "projects.txt"), Path.Combine(library, "Controls.csproj"));
+        try
+        {
+            Assert.AreSequenceEqual(new[] { app, library }, capture.SourceFolders().ToArray());
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var saved = Commands.RunCommand.Handler.WaitForSourceSaveAsync(capture.SourceFolders(), timeout.Token);
+
+            await File.WriteAllTextAsync(Path.Combine(library, "obj", "Badge.g.cs"), "// build output");
+            await Task.Delay(500);
+            Assert.IsFalse(saved.IsCompleted, "build output isn't a save");
+            await File.WriteAllTextAsync(Path.Combine(library, "Badge.cs"), "class Badge { }");
+
+            await saved;
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
 }

@@ -92,6 +92,7 @@ an error must be about the files as saved.
   outcome is `restart-needed`. `pressRestart` (`true` or `false`) overrides that choice.
 - `saveBeforeRestart` (a list of edits) saves those files after `restart needed` and before the runner presses Ctrl+R,
   as a developer saving again before agreeing to the restart.
+- `"op": "kill-app"` ends the app, as a crash would; winapp then waits for R or Ctrl+R (`waiting`).
 - `"op": "ctrl-c"` presses Ctrl+C in winapp's console, then runs `winapp run --watch` again. It's `restart` when winapp
   and the app both closed, winapp's `%TEMP%\winapp-hotreload` folder is gone, and the new session started; otherwise `stuck`, saying what was left running or why the
   next run failed. The following steps run in the new session.

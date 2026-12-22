@@ -24,6 +24,9 @@ internal partial class RunCommand
         /// <summary>Completes with the key's name ("R", "Ctrl+R") when the developer asks for a restart.</summary>
         private volatile TaskCompletionSource<string> restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>Where the last save's compile error is (Models.cs(16,29)), while it's the latest outcome: a rebuild would fail on it.</summary>
+        private volatile string? unresolvedError;
+
         /// <summary>
         /// <c>winapp run --watch</c> for a WinUI app with XAML pages (engine B): launches the app the way a DevTools run
         /// does, starts the hot reload helper next to it, and prints the helper's one line per save. The app is only
@@ -47,7 +50,7 @@ internal partial class RunCommand
             {
                 if (iteration > 1 || !capture.Captured)
                 {
-                    if (await RebuildAsync(csproj, buildOptions, cancellationToken) is not { } rebuilt)
+                    if (await RebuildAsync(csproj, capture, buildOptions, cancellationToken) is not { } rebuilt)
                     {
                         return -1;
                     }
@@ -65,6 +68,13 @@ internal partial class RunCommand
                 using var containment = ContainProcess(unchecked((uint)helper.Id));
                 var helperExited = helper.WaitForExitAsync(CancellationToken.None);
                 var first = await Task.WhenAny(app, helperExited, restartKey.Task);
+                // A rebuild that would fail on a known error would leave no app: the first press says so, a second one rebuilds.
+                while (first == restartKey.Task && Interlocked.Exchange(ref unresolvedError, null) is { } where)
+                {
+                    PrintWatchLine($"[watch] waiting fix {where} first: the rebuild would fail on it, so the app keeps running (press R or Ctrl+R again to rebuild anyway)");
+                    restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    first = await Task.WhenAny(app, helperExited, restartKey.Task);
+                }
                 string? key;
                 if (first == restartKey.Task)
                 {
@@ -85,7 +95,7 @@ internal partial class RunCommand
                     }
                     // It crashed, perhaps on what was just saved: it starts again when the developer asks.
                     PrintWatchLine($"[watch] waiting the app exited (exit code {exitCode}); {PressToRestart}");
-                    if (await WaitForRestartKeyAsync(csproj, $"the app isn't running; {PressToRestart}", cancellationToken) is not { } again)
+                    if (await WaitForRestartKeyAsync(capture, $"the app isn't running; {PressToRestart}", cancellationToken) is not { } again)
                     {
                         return -1;
                     }
@@ -96,7 +106,7 @@ internal partial class RunCommand
                 {
                     // The helper stopped on an error (its last line says which): the app keeps running without live edits.
                     PrintWatchLine($"[watch] waiting live edits stopped; the app keeps running ({PressToRestart})");
-                    var pressed = WaitForRestartKeyAsync(csproj, $"live edits stopped; {PressToRestart}", appRun.Token);
+                    var pressed = WaitForRestartKeyAsync(capture, $"live edits stopped; {PressToRestart}", appRun.Token);
                     await Task.WhenAny(app, pressed);
                     if (app.IsCompleted)
                     {
@@ -122,13 +132,13 @@ internal partial class RunCommand
         /// Waits for R or Ctrl+R (the key's name); null when cancelled. Each save meanwhile prints <paramref name="reminder"/>,
         /// so a save never goes unanswered.
         /// </summary>
-        private async Task<string?> WaitForRestartKeyAsync(FileInfo csproj, string reminder, CancellationToken cancellationToken)
+        private async Task<string?> WaitForRestartKeyAsync(HotReloadCapture capture, string reminder, CancellationToken cancellationToken)
         {
             try
             {
                 while (true)
                 {
-                    var why = await WaitForSaveAsync(csproj, cancellationToken);
+                    var why = await WaitForSaveAsync(capture, cancellationToken);
                     if (why is not null)
                     {
                         return why;
@@ -142,7 +152,7 @@ internal partial class RunCommand
             }
         }
         /// <summary>Builds the app again, retrying after each save while the build fails; null when cancelled.</summary>
-        private async Task<ProjectRunResolution?> RebuildAsync(FileInfo csproj, ProjectRunOptions buildOptions, CancellationToken cancellationToken)
+        private async Task<ProjectRunResolution?> RebuildAsync(FileInfo csproj, HotReloadCapture capture, ProjectRunOptions buildOptions, CancellationToken cancellationToken)
         {
             while (!cancellationToken.IsCancellationRequested)
             {
@@ -165,7 +175,7 @@ internal partial class RunCommand
                 PrintWatchLine("[watch] waiting the rebuild failed; fix the errors above and save. If they aren't in your code, another build (an editor's, for example) may have run at the same time: save again or press R or Ctrl+R");
                 try
                 {
-                    var key = await WaitForSaveAsync(csproj, cancellationToken);
+                    var key = await WaitForSaveAsync(capture, cancellationToken);
                     PrintWatchLine(key is null ? "[watch] restart a file was saved: rebuilding the app" : $"[watch] restart requested ({key}): rebuilding the app");
                 }
                 catch (OperationCanceledException)
@@ -192,7 +202,18 @@ internal partial class RunCommand
                 start.ArgumentList.Add(argument);
             }
             var helper = Process.Start(start) ?? throw new InvalidOperationException("Could not start the hot reload helper.");
-            helper.OutputDataReceived += (_, e) => { if (e.Data is { } line) { PrintWatchLine(line); } };
+            unresolvedError = null;
+            helper.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data is { } line)
+                {
+                    if (line.StartsWith("[watch] ", StringComparison.Ordinal) && !line.StartsWith("[watch] note", StringComparison.Ordinal))
+                    {
+                        unresolvedError = CompileErrorLocation(line);
+                    }
+                    PrintWatchLine(line);
+                }
+            };
             helper.ErrorDataReceived += (_, e) => { if (e.Data is { } line) { logger.LogDebug("{Line}", line); } };
             helper.BeginOutputReadLine();
             helper.BeginErrorReadLine();
@@ -259,6 +280,13 @@ internal partial class RunCommand
             }) { IsBackground = true, Name = "watch restart key" }.Start();
         }
 
+        /// <summary>For a save's outcome line, where its C# or XAML compile error is (Models.cs(16,29)); null for other outcomes.</summary>
+        internal static string? CompileErrorLocation(string line) =>
+            CompileErrorLine().Match(line) is { Success: true } match ? match.Groups["where"].Value : null;
+
+        [System.Text.RegularExpressions.GeneratedRegex(@"^\[watch\] error (?<where>\S.*?\(\d+(,\d+)?\)): (CS|WMC)\d+:")]
+        private static partial System.Text.RegularExpressions.Regex CompileErrorLine();
+
         /// <summary>The restart key's name for a key press in winapp's terminal: R (any case) or Ctrl+R; null for others.</summary>
         internal static string? RestartKeyName(ConsoleKeyInfo key) => key.Key != ConsoleKey.R ? null : key.Modifiers switch
         {
@@ -267,34 +295,64 @@ internal partial class RunCommand
             _ => null,
         };
 
-        /// <summary>Completes when a source file of the project is saved (null), or R or Ctrl+R is pressed (the key's name).</summary>
-        private async Task<string?> WaitForSaveAsync(FileInfo csproj, CancellationToken cancellationToken)
+        /// <summary>
+        /// Completes when a source file is saved in the app's folder or a project it references (null), or R or Ctrl+R is
+        /// pressed (the key's name).
+        /// </summary>
+        private async Task<string?> WaitForSaveAsync(HotReloadCapture capture, CancellationToken cancellationToken)
         {
-            var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var watcher = new FileSystemWatcher(csproj.DirectoryName!) { IncludeSubdirectories = true };
-            void OnChange(object sender, FileSystemEventArgs e)
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var saved = WaitForSourceSaveAsync(capture.SourceFolders(), stop.Token);
+            var pressed = restartKey.Task;
+            try
             {
-                var parts = Path.GetRelativePath(csproj.DirectoryName!, e.FullPath).Split(Path.DirectorySeparatorChar);
-                if (Path.GetExtension(e.FullPath).ToLowerInvariant() is ".cs" or ".xaml" or ".csproj" or ".resw" or ".appxmanifest" &&
-                    !parts.SkipLast(1).Any(p => p.Equals("bin", StringComparison.OrdinalIgnoreCase) || p.Equals("obj", StringComparison.OrdinalIgnoreCase)))
+                if (await Task.WhenAny(saved, pressed).WaitAsync(cancellationToken) != saved)
                 {
-                    saved.TrySetResult();
+                    restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    return await pressed;
                 }
             }
-            watcher.Changed += OnChange;
-            watcher.Created += OnChange;
-            watcher.Deleted += OnChange;
-            watcher.Renamed += OnChange;
-            watcher.EnableRaisingEvents = true;
-            var pressed = restartKey.Task;
-            if (await Task.WhenAny(saved.Task, pressed).WaitAsync(cancellationToken) != saved.Task)
+            finally
             {
-                restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                return await pressed;
+                stop.Cancel();
             }
             // Let the editor finish writing, and any files saved with it.
             await Task.Delay(300, cancellationToken);
             return null;
+        }
+
+        /// <summary>Completes when a source file (not under bin or obj) changes in one of <paramref name="folders"/>.</summary>
+        internal static async Task WaitForSourceSaveAsync(IEnumerable<string> folders, CancellationToken cancellationToken)
+        {
+            var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var watchers = new List<FileSystemWatcher>();
+            try
+            {
+                foreach (var folder in folders)
+                {
+                    var watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = true };
+                    void OnChange(object sender, FileSystemEventArgs e)
+                    {
+                        var parts = Path.GetRelativePath(folder, e.FullPath).Split(Path.DirectorySeparatorChar);
+                        if (Path.GetExtension(e.FullPath).ToLowerInvariant() is ".cs" or ".xaml" or ".csproj" or ".resw" or ".appxmanifest" &&
+                            !parts.SkipLast(1).Any(p => p.Equals("bin", StringComparison.OrdinalIgnoreCase) || p.Equals("obj", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            saved.TrySetResult();
+                        }
+                    }
+                    watcher.Changed += OnChange;
+                    watcher.Created += OnChange;
+                    watcher.Deleted += OnChange;
+                    watcher.Renamed += OnChange;
+                    watcher.EnableRaisingEvents = true;
+                    watchers.Add(watcher);
+                }
+                await saved.Task.WaitAsync(cancellationToken);
+            }
+            finally
+            {
+                watchers.ForEach(w => w.Dispose());
+            }
         }
     }
 }

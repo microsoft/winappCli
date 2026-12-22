@@ -13,7 +13,8 @@ namespace WinApp.HotReload;
 /// A save is handled once the files settle (no change for 100 ms, each changed file stable for 100 ms). A save that
 /// fails, waits or needs a restart is printed after 300 ms more of quiet: an editor's rename or an agent writing files
 /// one by one passes through states that don't compile, and only the final one counts. None of them changes the app:
-/// the next save handles a failed save's files again (a rude edit's too), and a save that needs a restart is remembered
+/// the next save handles a failed save's files again (a rude edit's too, and without them when the save doesn't need
+/// them), and a save that needs a restart is remembered
 /// (later saves still apply, and say so) until the developer restarts the app with R or Ctrl+R in winapp's terminal.
 /// </summary>
 internal sealed class WatchLoop : IDisposable
@@ -96,6 +97,10 @@ internal sealed class WatchLoop : IDisposable
         var restartNeeded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // The same compile error twice in a row may come from hot reload's own state, which a rebuild clears.
         string? lastError = null;
+        // A rude edit that waits for R, and its save's files: a later save is tried with them (it may fix the edit), then
+        // without them (it may not need it). A save that needs it says it waits behind it, not that it caused it.
+        string? pendingRestart = null;
+        var held = new List<string>();
         try
         {
             while (true)
@@ -105,7 +110,8 @@ internal sealed class WatchLoop : IDisposable
                 {
                     continue;
                 }
-                batch.AddRange(retry.Where(f => !batch.Contains(f, StringComparer.OrdinalIgnoreCase)));
+                var saved = batch.ToList();
+                batch.AddRange(retry.Concat(held).Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !batch.Contains(f, StringComparer.OrdinalIgnoreCase)));
                 var clock = Stopwatch.StartNew();
                 SaveResult result;
                 while (true)
@@ -116,6 +122,13 @@ internal sealed class WatchLoop : IDisposable
                     {
                         break;
                     }
+                }
+                var heldBack = false;
+                if (result is { Outcome: Outcome.Restart, UntilRestart: false } && result.Detail == pendingRestart &&
+                    batch.Except(held, StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } rest &&
+                    await HandleAsync(save, rest, cancellationToken).ConfigureAwait(false) is { Outcome: Outcome.Applied or Outcome.Unchanged } alone)
+                {
+                    (result, batch, heldBack) = (alone, rest, true);
                 }
                 var notes = new List<string>(result.Notes ?? []);
                 // Only a compile error (C# or the XAML compiler's) can come from hot reload's own state; a markup error the
@@ -139,7 +152,7 @@ internal sealed class WatchLoop : IDisposable
                     if (result.Outcome == Outcome.Applied)
                     {
                         // C# hot reload applies every C# file as saved, so one that waited (beside a rude edit since undone) went in too.
-                        restartNeeded.RemoveWhere(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && File.Exists(f));
+                        restartNeeded.RemoveWhere(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && File.Exists(f) && !(heldBack && held.Contains(f, StringComparer.OrdinalIgnoreCase)));
                     }
                 }
                 if (result.Outcome != Outcome.Restart && restartNeeded.Count > 0)
@@ -147,8 +160,17 @@ internal sealed class WatchLoop : IDisposable
                     notes.Add($"still waiting for a restart: {string.Join(", ", restartNeeded.Select(Path.GetFileName).Order(StringComparer.OrdinalIgnoreCase))} ({PressToRestart})");
                 }
                 var seconds = clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
+                var rude = result is { Outcome: Outcome.Restart, UntilRestart: false };
+                var newFiles = saved.Except(held, StringComparer.OrdinalIgnoreCase).ToList();
+                var behind = rude && result.Detail == pendingRestart && newFiles.Count > 0;
+                if (rude || (result.Outcome is Outcome.Applied or Outcome.Unchanged && !heldBack))
+                {
+                    (pendingRestart, held) = rude ? (result.Detail, behind ? held : batch) : (null, []);
+                }
                 Console.WriteLine(result.Outcome == Outcome.Restart
-                    ? $"[watch] restart needed {result.Detail}; the app keeps running ({PressToRestart}) ({seconds} s)"
+                    ? behind
+                        ? $"[watch] restart needed (pending) {result.Detail}; {string.Join(", ", newFiles.Select(Path.GetFileName))} waits behind it ({PressToRestart}, or undo that change) ({seconds} s)"
+                        : $"[watch] restart needed {result.Detail}; the app keeps running ({PressToRestart}) ({seconds} s)"
                     : $"[watch] {(result.Outcome == Outcome.NotApplied ? "not applied" : result.Outcome.ToString().ToLowerInvariant())} {result.Detail} ({seconds} s)");
                 foreach (var note in notes)
                 {
@@ -156,7 +178,8 @@ internal sealed class WatchLoop : IDisposable
                 }
                 // A rude edit or a markup change the app can't take yet is handled again with the next save: that save may
                 // fix it (the C# that follows a renamed x:Name), and then both apply together.
-                retry = result.Outcome is Outcome.Error or Outcome.Waiting || result is { Outcome: Outcome.Restart, UntilRestart: false } ? batch : [];
+                // A rude edit's save is held (above); a save that waits behind it is tried again, with it, next time.
+                retry = result.Outcome is Outcome.Error or Outcome.Waiting || behind ? batch : [];
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

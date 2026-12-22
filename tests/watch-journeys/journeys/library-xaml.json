@@ -567,6 +567,33 @@
         }
       ],
       "note": "Before: an error ('Extra' not found): hot reload loaded Extra as a project from its assembly in the app's folder, but didn't link the app to it when the reference came back"
+    },
+    {
+      "id": "lx-app-exits",
+      "row": 40,
+      "title": "The app ends (killed, as a crash would): winapp says so and waits for R or Ctrl+R",
+      "op": "kill-app",
+      "expect": { "v1": "waiting", "reason": "the app exited \\(exit code -?\\d+\\); press R or Ctrl\\+R", "today": "waiting" }
+    },
+    {
+      "id": "lx-library-save-while-down",
+      "row": 40,
+      "title": "With no app running, save the library's XAML: winapp answers the save (no rebuild until R)",
+      "file": "Controls/Badge.xaml",
+      "op": "replace",
+      "find": "Text=\"badge-new\"",
+      "text": "Text=\"badge-down\"",
+      "expect": { "v1": "waiting", "reason": "the app isn't running; press R or Ctrl\\+R", "today": "waiting" },
+      "note": "T1-004 (campaign 2): winapp only watched the app's folder while no app ran, so a save in a referenced library got no answer, and a library fix didn't retry a failed rebuild"
+    },
+    {
+      "id": "lx-restart-after-exit",
+      "row": 40,
+      "title": "Ctrl+R: the app starts again with the library's change",
+      "op": "key",
+      "key": "ctrl+r",
+      "expect": { "v1": "restart", "today": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "BadgeText", "value": "badge-down" } ]
     }
   ]
 }

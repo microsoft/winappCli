@@ -300,6 +300,8 @@ internal sealed class RoslynEngine : ICSharpEngine
         if (restartErrors.Count > 0 || updates.RudeEdits.Count > 0 || updates.NeedsRestart)
         {
             _api.Discard();
+            // Back to what the app runs: a later save without the rude edit's files (WatchLoop holds them) can still apply.
+            _solution = _committed;
             // A change in code a source generator writes (outside the project, or a whole generated class) is named by the saved files.
             return CSharpResult.Restart(restartErrors.Concat(updates.RudeEdits).Select(d => d.Location.GetLineSpan().Path is { Length: > 0 } path && InAProject(path) || change.Files.Count == 0 ? Format(d)
                 : $"{string.Join(", ", change.Files.Select(p => Path.GetRelativePath(_graph.ProjectDirectory, p)))}: {d.Id}: {d.GetMessage(System.Globalization.CultureInfo.CurrentUICulture)}")

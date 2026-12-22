@@ -97,13 +97,40 @@ public sealed class WatchLoopTests
         var lines = run.Lines("[watch] ");
         Assert.AreEqual(4, lines.Count, string.Join("\n", lines));
         StringAssert.StartsWith(lines[0], "[watch] restart needed Rude.cs(1,7): ENC0020");
-        StringAssert.StartsWith(lines[1], "[watch] restart needed Rude.cs(1,7): ENC0020", "the other file's edit says why it can't apply yet");
+        // T1-007: the other file's save says it waits behind the rude edit, not that it caused it.
+        StringAssert.StartsWith(lines[1], "[watch] restart needed (pending) Rude.cs(1,7): ENC0020");
+        StringAssert.Contains(lines[1], "; Page.cs waits behind it (press R or Ctrl+R to rebuild and restart, or undo that change)");
         // The rude file is handled again with each save, so a save that fixes it (or the C# that follows it) applies both.
         CollectionAssert.AreEquivalent(new[] { "Page.cs", "Rude.cs" }, engine.Saves[1].Select(Path.GetFileName).ToArray());
         StringAssert.StartsWith(lines[2], "[watch] applied Rude.cs");
         StringAssert.StartsWith(lines[3], "[watch] applied Page.cs");
         Assert.IsFalse(run.Output[run.Output.IndexOf(lines[2], StringComparison.Ordinal)..].Contains("still waiting for a restart", StringComparison.Ordinal),
             "nothing waits for a restart once the edit is undone");
+    }
+
+    [TestMethod]
+    public async Task ASaveThatDoesNotNeedAPendingRudeEditStillApplies()
+    {
+        // T2-001: the rude edit's file is left at what the app runs, so an unrelated save applies without it.
+        using var run = new Run();
+        var engine = new ScriptedEngine(change => change.Files.Any(f => Path.GetFileName(f) == "Rude.cs" && File.ReadAllText(f).Contains("Renamed", StringComparison.Ordinal))
+            ? CSharpResult.Restart("Rude.cs(1,7): ENC0020: Renaming class 'Rude' requires restarting the application.")
+            : new CSharpResult(CSharpOutcome.Applied));
+        await run.WriteAsync("Rude.cs", "class Rude {}");
+        run.Start(engine);
+
+        await run.WriteAsync("Rude.cs", "class Renamed {}", 1000);
+        await run.WriteAsync("Page.cs", "class Page { int X; }", 1000);
+        await run.WriteAsync("Rude.cs", "class Rude {}", 1000);
+
+        Assert.AreEqual(0, await run.StopAsync());
+        var lines = run.Lines("[watch] ");
+        Assert.AreEqual(3, lines.Count, run.Output);
+        StringAssert.StartsWith(lines[1], "[watch] applied Page.cs");
+        Assert.AreEqual("Page.cs", Path.GetFileName(engine.Saves[^2].Single()), "applied without the rude edit");
+        StringAssert.Contains(run.Output, "note: still waiting for a restart: Rude.cs (press R or Ctrl+R to rebuild and restart)");
+        StringAssert.StartsWith(lines[2], "[watch] applied Rude.cs");
+        Assert.IsFalse(run.Output[run.Output.IndexOf(lines[2], StringComparison.Ordinal)..].Contains("still waiting", StringComparison.Ordinal));
     }
 
     /// <summary>A watch loop on a temporary folder, with what it prints.</summary>

@@ -26,18 +26,47 @@
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ]
     },
     {
-      "id": "cr-other-file-while-rude", "title": "Another C# file while the rude edit is still saved: it can't apply either, and the save says why",
+      "id": "cr-other-file-while-rude", "title": "Another C# file while the rude edit is still saved: it applies live, and the save says the rude edit still waits",
       "file": "App/Models.cs", "op": "replace",
       "find": "private void Raise([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));",
       "text": "private void Raise([CallerMemberName] string? name = null)\n    {\n        var args = new PropertyChangedEventArgs(name);\n        PropertyChanged?.Invoke(this, args);\n    }",
-      "expect": { "v1": "restart-needed", "reason": "ContactsPage\\.xaml\\.cs", "today": "restart-needed" },
-      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ]
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: .*ContactsPage\\.xaml\\.cs", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ],
+      "note": "T1-007 and T2-001 (campaign 2): this repeated the rude edit's line as if this save had caused it, and nothing applied until R or an undo"
     },
     {
-      "id": "cr-undo-rude", "title": "Undo the rude edit: C# hot reload recovers, and the other file's edit goes in",
+      "id": "cr-control-while-rude", "title": "A control's XAML while the rude edit is still saved: it applies live",
+      "file": "App/ContactCard.xaml", "op": "replace", "find": "Text=\"card-v1\"", "text": "Text=\"card-v2\"",
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: .*ContactsPage\\.xaml\\.cs", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "CardText", "value": "card-v2" } ],
+      "note": "T2-001 probe step p05"
+    },
+    {
+      "id": "cr-xaml-while-rude", "title": "The page's own XAML while the rude edit is still saved: it applies live",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts live\"", "text": "Text=\"Contacts later\"",
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: .*ContactsPage\\.xaml\\.cs", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts later" } ],
+      "note": "T2-001 probe step p06"
+    },
+    {
+      "id": "cr-depends-on-rude", "title": "A new class that needs the rude edit (it derives from the page, which is sealed in the running app): it says it waits behind it",
+      "file": "App/ContactsSubPage.cs", "op": "create-file", "text": [ "namespace TodoBench;", "", "internal class ContactsSubPage : ContactsPage", "{", "}" ],
+      "expect": { "v1": "restart-needed", "reason": "^\\(pending\\) ContactsPage\\.xaml\\.cs.*; ContactsSubPage\\.cs waits behind it", "today": "restart-needed" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts later" } ],
+      "note": "T1-007 (campaign 2): a save that needs the pending rude edit names it, and doesn't say it caused it"
+    },
+    {
+      "id": "cr-drop-dependency", "title": "The class no longer derives from the page: it applies live",
+      "file": "App/ContactsSubPage.cs", "op": "replace", "find": "internal class ContactsSubPage : ContactsPage", "text": "internal class ContactsSubPage",
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: .*ContactsPage\\.xaml\\.cs", "today": "applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts later" } ]
+    },
+    {
+      "id": "cr-undo-rude", "title": "Undo the rude edit: the code is what the app runs again, so it no longer waits for a restart",
       "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "public partial class ContactsPage", "text": "public sealed partial class ContactsPage",
-      "expect": { "v1": "live+note", "reason": "still waiting for a restart: MainWindow\\.xaml", "today": "applied", "stock": "applied" },
-      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ]
+      "expect": { "v1": "unchanged", "today": "unchanged" },
+      "printed": "^note: still waiting for a restart: MainWindow\\.xaml \\(",
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" }, { "assert": "text-equals", "target": "Header", "value": "Contacts later" } ]
     },
     {
       "id": "cr-csharp-live", "title": "Then a C# edit applies live",
@@ -46,12 +75,44 @@
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
     },
     {
+      "id": "cr-csharp-error", "title": "A C# compile error: it's an error, and the app keeps running",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "return \"hello-v2\";", "text": "return 42;",
+      "expect": { "v1": "error", "reason": "ContactsPage\\.xaml\\.cs\\(\\d+,\\d+\\): CS0029", "today": "error" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
+    },
+    {
+      "id": "cr-key-on-error", "title": "Ctrl+R with that error saved: the rebuild would fail, so winapp says to fix it first and the app keeps running",
+      "op": "key", "key": "ctrl+r",
+      "expect": { "v1": "waiting", "reason": "^fix ContactsPage\\.xaml\\.cs\\(\\d+,\\d+\\) first: the rebuild would fail on it, so the app keeps running \\(press R or Ctrl\\+R again to rebuild anyway\\)", "today": "waiting" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ],
+      "note": "T2-002 (campaign 2): Ctrl+R stopped the app, the rebuild failed on the error, and no app ran until a fix was saved"
+    },
+    {
+      "id": "cr-fix-error", "title": "Fix the error: the code is back to what the app runs",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "return 42;", "text": "return \"hello-v2\";",
+      "expect": { "v1": "unchanged", "today": "unchanged", "stock": "unchanged" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
+    },
+    {
+      "id": "cr-window-error", "title": "Window XAML that doesn't compile: the XAML compiler's error shows at save time, not after Ctrl+R stops the app",
+      "file": "App/MainWindow.xaml", "op": "replace", "find": "Text=\"window-v2\"", "text": "Text=\"window-v2\" Foo=\"bar\"",
+      "expect": { "v1": "error", "reason": "MainWindow\\.xaml.*WMC\\d+", "today": "error", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "WindowStatus", "value": "window-v1" } ],
+      "note": "T2-002 (campaign 2): this said only restart needed, and Ctrl+R then stopped the app for a rebuild that failed"
+    },
+    {
+      "id": "cr-window-fixed", "title": "Fix the window XAML: a restart is needed again",
+      "file": "App/MainWindow.xaml", "op": "replace", "find": "Text=\"window-v2\" Foo=\"bar\"", "text": "Text=\"window-v2\"",
+      "expect": { "v1": "restart-needed", "reason": "MainWindow\\.xaml: a window's own XAML takes effect when the app restarts", "today": "restart-needed", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "WindowStatus", "value": "window-v1" } ]
+    },
+    {
       "id": "cr-press", "title": "Ctrl+R: winapp says it's stopping, rebuilding and starting the app, and the new app has every edit, the window's too",
       "op": "key", "key": "ctrl+r",
       "expect": { "v1": "restart", "reason": "^requested \\(Ctrl\\+R\\): stopping the app, rebuilding it and starting it again", "today": "restart" },
       "checks": [
         { "assert": "text-equals", "target": "WindowStatus", "value": "window-v2" },
-        { "assert": "text-equals", "target": "Header", "value": "Contacts live" },
+        { "assert": "text-equals", "target": "Header", "value": "Contacts later" },
         { "assert": "invoke", "target": "HelloButton" },
         { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" }
       ]

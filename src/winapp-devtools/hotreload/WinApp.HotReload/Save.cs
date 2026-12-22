@@ -109,6 +109,14 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
         if (RestartReason(files, documents) is { } reason)
         {
+            // A window's XAML is compiled first (not applied): an error shows now, not after R stops the app for a rebuild that fails.
+            if (xaml is not null && documents.Keys.Where(f => documents[f].Root?.Name.LocalName == "Window" && graph.LibraryOf(f) is null).ToList() is { Count: > 0 } windows &&
+                await xaml.CompileAsync(windows, _codeChanged || files.Any(f => Is(f, ".cs"))
+                    ? engine.AppImageAsync([.. files.Where(f => Is(f, ".cs") && File.Exists(f) && graph.LibraryOf(f) is null)], cancellationToken) : Task.FromResult<byte[]?>(null),
+                    engine.Has, cancellationToken).ConfigureAwait(false) is { Error: { } windowError, Restart: false })
+            {
+                return new SaveResult(Outcome.Error, windowError);
+            }
             return Restart(reason) with { UntilRestart = true };
         }
         var code = files.Where(f => Is(f, ".cs") || string.Equals(f, graph.ProjectFile, StringComparison.OrdinalIgnoreCase)).ToList();

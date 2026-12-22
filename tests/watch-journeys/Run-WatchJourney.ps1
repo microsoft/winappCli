@@ -294,6 +294,10 @@ function Invoke-Journey([string]$Name) {
                 if ($step.key -ne 'ctrl+r') { throw "Unknown key '$($step.key)'." }
                 $keys.WriteByte(0x12); $keys.Flush()
             }
+            elseif ($step.op -eq 'kill-app') {
+                # The app ends on its own (a crash, as the developer sees it): winapp waits for R or Ctrl+R.
+                if ($appPid) { Stop-Process -Id $appPid -Force }
+            }
             elseif ($step.op -eq 'ctrl-c') {
                 # Ctrl+C in winapp's console (from another process: attaching to it detaches this one's), then the
                 # developer's next 'winapp run --watch'. The following steps run in that new session.
