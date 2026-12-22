@@ -18,6 +18,7 @@ internal static class ReactorComponentOps
 {
     private const int TimeoutMs = 10000;
     private const int IdleBudgetMs = 3000;
+    private const int SettleBudgetMs = 1000;
 
     public static string Run(BindingTarget target, string op, string arg, string value)
     {
@@ -371,36 +372,56 @@ internal static class ReactorComponentOps
             done(Refused("secret", $"hook {index} of <{component.Name}> holds a secret; DevTools does not write it"));
             return;
         }
-        var (ok, error) = component.TrySetText(index, text);
-        if (!ok)
+        ReactorRenderRecording.During(ReactorEvents.RenderHighlights.Available, done, (recording, finish) =>
         {
-            var code = before is null ? "bad-hook"
-                : before.Kind is not ("state" or "reducer" or "persisted") ? "not-settable"
-                : "bad-value";
-            done(Refused(code, error ?? $"<{component.Name}> refused the value"));
+            var (ok, error) = component.TrySetText(index, text);
+            if (!ok)
+            {
+                var code = before is null ? "bad-hook"
+                    : before.Kind is not ("state" or "reducer" or "persisted") ? "not-settable"
+                    : "bad-value";
+                finish(Refused(code, error ?? $"<{component.Name}> refused the value"));
+                return;
+            }
+            WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, idleAfter =>
+            {
+                var current = api.FindComponent(element, out _) ?? component;
+                var after = current.Hook(index);
+                WhenSettled(element, api, recording, idleAfter, finish, writeRenders => finish(Json(w =>
+                {
+                    w.WriteString("state", "ok");
+                    w.WriteString("component", current.Name);
+                    w.WriteNumber("index", index);
+                    w.WriteString("kind", before?.Kind ?? after?.Kind ?? "state");
+                    if ((before ?? after)?.Type is { Length: > 0 } type) { w.WriteString("type", type); }
+                    w.WriteString("requested", text);
+                    w.WriteString("before", before?.Value ?? "");
+                    if (after is null) { w.WriteNull("after"); }
+                    else { w.WriteString("after", after.Value); }
+                    w.WriteBoolean("changed", after is not null && before is not null && after.Value != before.Value);
+                    w.WriteBoolean("waitedForIdle", idleBefore);
+                    WriteRendered(w, idleAfter, parked);
+                    writeRenders(w);
+                    w.WriteString("api", current.Api);
+                })));
+            });
+        });
+    }
+
+    /// <summary>
+    /// Calls <paramref name="then"/> with what writes the recorded renders, once the other hosts on this UI thread are
+    /// idle too: the action may render another window, or the element may be in a flyout, which has no host above it.
+    /// <paramref name="idle"/> is whether the element's own host finished; when it did not, waiting longer is no use.
+    /// </summary>
+    private static void WhenSettled(UIElement element, ReactorApi api, ReactorRenderRecording? recording, bool idle,
+        Action<string> done, Action<Action<Utf8JsonWriter>> then)
+    {
+        if (recording is null || !idle)
+        {
+            then(w => recording?.Write(w, settled: false));
             return;
         }
-        WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, done, idleAfter =>
-        {
-            var current = api.FindComponent(element, out _) ?? component;
-            var after = current.Hook(index);
-            done(Json(w =>
-            {
-                w.WriteString("state", "ok");
-                w.WriteString("component", current.Name);
-                w.WriteNumber("index", index);
-                w.WriteString("kind", before?.Kind ?? after?.Kind ?? "state");
-                if ((before ?? after)?.Type is { Length: > 0 } type) { w.WriteString("type", type); }
-                w.WriteString("requested", text);
-                w.WriteString("before", before?.Value ?? "");
-                if (after is null) { w.WriteNull("after"); }
-                else { w.WriteString("after", after.Value); }
-                w.WriteBoolean("changed", after is not null && before is not null && after.Value != before.Value);
-                w.WriteBoolean("waitedForIdle", idleBefore);
-                WriteRendered(w, idleAfter, parked);
-                w.WriteString("api", current.Api);
-            }));
-        });
+        WhenIdle(Low(element), () => api.HostsIdle(), SettleBudgetMs, done, settled => then(w => recording.Write(w, settled)));
     }
 
     private static void Rerender(UIElement element, ReactorApi api, Action<string> done)
@@ -419,18 +440,23 @@ internal static class ReactorComponentOps
                 done(NoComponent(element, api));
                 return;
             }
-            if (!component.Rerender())
+            ReactorRenderRecording.During(ReactorEvents.RenderHighlights.Available, done, (recording, finish) =>
             {
-                done(Refused("refused", $"<{component.Name}> could not re-render (it has unmounted or never rendered)"));
-                return;
-            }
-            WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, done, idle => done(Json(w =>
-            {
-                w.WriteString("state", "ok");
-                w.WriteString("component", component.Name);
-                WriteRendered(w, idle, row == ReactorRowState.Parked);
-                w.WriteString("api", component.Api);
-            })));
+                if (!component.Rerender())
+                {
+                    finish(Refused("refused", $"<{component.Name}> could not re-render (it has unmounted or never rendered)"));
+                    return;
+                }
+                WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, idle =>
+                    WhenSettled(element, api, recording, idle, finish, writeRenders => finish(Json(w =>
+                    {
+                        w.WriteString("state", "ok");
+                        w.WriteString("component", component.Name);
+                        WriteRendered(w, idle, row == ReactorRowState.Parked);
+                        writeRenders(w);
+                        w.WriteString("api", component.Api);
+                    }))));
+            });
         });
     }
 
@@ -468,30 +494,35 @@ internal static class ReactorComponentOps
                 done(Refused("unsupported-signature", why!));
                 return;
             }
-            try
+            ReactorRenderRecording.During(ReactorEvents.RenderHighlights.Available, done, (recording, finish) =>
             {
-                handler.Handler.DynamicInvoke(args);
-            }
-            catch (TargetInvocationException ex)
-            {
-                var inner = ex.InnerException ?? ex;
-                done(Json(w =>
+                try
                 {
-                    w.WriteString("state", "threw");
-                    w.WriteString("event", handler.Event);
-                    w.WriteString("method", ReactorComponents.HandlerName(handler.Handler));
-                    w.WriteString("exception", inner.GetType().FullName);
-                    w.WriteString("message", inner.Message);
-                }));
-                return;
-            }
-            WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, done, rendered => done(Json(w =>
-            {
-                w.WriteString("state", "ok");
-                w.WriteString("event", handler.Event);
-                w.WriteString("method", ReactorComponents.HandlerName(handler.Handler));
-                w.WriteBoolean("rendered", rendered);
-            })));
+                    handler.Handler.DynamicInvoke(args);
+                }
+                catch (TargetInvocationException ex)
+                {
+                    var inner = ex.InnerException ?? ex;
+                    finish(Json(w =>
+                    {
+                        w.WriteString("state", "threw");
+                        w.WriteString("event", handler.Event);
+                        w.WriteString("method", ReactorComponents.HandlerName(handler.Handler));
+                        w.WriteString("exception", inner.GetType().FullName);
+                        w.WriteString("message", inner.Message);
+                    }));
+                    return;
+                }
+                WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, rendered =>
+                    WhenSettled(element, api, recording, rendered, finish, writeRenders => finish(Json(w =>
+                    {
+                        w.WriteString("state", "ok");
+                        w.WriteString("event", handler.Event);
+                        w.WriteString("method", ReactorComponents.HandlerName(handler.Handler));
+                        w.WriteBoolean("rendered", rendered);
+                        writeRenders(w);
+                    }))));
+            });
         });
     }
 

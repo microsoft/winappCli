@@ -138,6 +138,7 @@ internal class DevToolsSetStateCommand : DevToolsLiveCommand, IHelpExamples
                 {
                     lines.Add("   [grey]The component was still rendering when this was read back; run get-state again to see where it settled.[/]");
                 }
+                lines.AddRange(ReactorWrites.RenderedLines(root));
                 lines.Add("   [grey]Live only: the component's C# starts from its initial value again on the next launch.[/]");
                 return lines;
             }, cancellationToken));
@@ -162,6 +163,32 @@ internal static class ReactorWrites
             _ when ReactorDescription.IsBusy(reason) => ("reactor-unavailable", ReactorDescription.BusyMessage),
             _ => ("reactor-unavailable", "Unavailable: " + Sentence(reason ?? "the managed DevTools agent did not answer")),
         };
+    }
+
+    private const int MaximumRendersShown = 10;
+
+    /// <summary>
+    /// The line that says which components the action rendered and why; none when the app's Reactor does not report it.
+    /// </summary>
+    internal static IEnumerable<string> RenderedLines(JsonElement root)
+    {
+        if (!root.TryGetProperty("renders", out var renders) || renders.ValueKind != JsonValueKind.Array)
+        {
+            yield break;
+        }
+        var entries = renders.EnumerateArray().Select(render =>
+            $"<{Markup.Escape(ReactorDescription.ReadString(render, "component") ?? "?")}> [grey]{Markup.Escape(ReactorDescription.ReadString(render, "reason") ?? "")}" +
+            (render.TryGetProperty("count", out var count) && count.TryGetInt32(out var times) && times > 1 ? $" ×{times}" : "") + "[/]").ToList();
+        var line = "   Re-rendered: " + (entries.Count == 0 ? "nothing" : string.Join(", ", entries.Take(MaximumRendersShown)));
+        if (entries.Count > MaximumRendersShown)
+        {
+            line += $" and {entries.Count - MaximumRendersShown} more [grey](--json lists them)[/]";
+        }
+        if (root.TryGetProperty("rendersIncomplete", out var incomplete) && incomplete.ValueKind == JsonValueKind.True)
+        {
+            line += " [grey](some renders may be missing)[/]";
+        }
+        yield return line;
     }
 
     private static string Sentence(string text) =>
