@@ -216,6 +216,9 @@ re-rendered only what it should:
    Re-rendered: <Counter> state, <Badge> props ×2
 ```
 
+Reactor 0.1.0-preview.18 and earlier render every parent of a changed component too, so
+there the list also has entries such as `<App> state`.
+
 The word after a component is Reactor's reason for the render: for example, `state` when
 its own state changed, `props` when it got new props, or `parent` when it rendered only
 because its parent did. `×2` counts renders, so two badges that rendered once each show
@@ -223,8 +226,7 @@ as one entry. With `--json`, read `renders` (`component`, `reason` and `count`);
 `"rendersIncomplete": true` means some renders may be missing. The list covers what
 rendered on the app's UI thread until Reactor finished, so it can include a component that
 updates by itself, such as a clock, and leaves out renders that come later, such as after
-an `await`. In Reactor 0.1.0-preview.18 and earlier, a state change also renders every
-parent of the component, so the list includes them, with the reason `state`.
+an `await`.
 
 Virtualized lists (`VirtualList`, `LazyVStack`) reuse their rows as you scroll, so a
 handle you copied for a row can go stale. When the list has parked the row off screen

@@ -254,8 +254,16 @@ public sealed class ReactorEventsTests
         {
             wide.Note(i + new string('<', 5000), "mount");
         }
-        var bytes = Encoding.UTF8.GetByteCount(ReactorComponentOps.Json(w => wide.Write(w, true)));
-        Assert.IsLessThan(48 * 1024, bytes, "escaped names leave room for the rest of a 64 KiB answer");
+        foreach (var valueLength in new[] { 0, 30_000, 58_000, 63_000 })
+        {
+            var json = ReactorComponentOps.Json(w =>
+            {
+                w.WriteString("requested", new string('x', valueLength));
+                wide.Write(w, true);
+            });
+            Assert.IsLessThan(64 * 1024 - 256, Encoding.UTF8.GetByteCount(json), $"with a {valueLength}-character value, the answer still fits in 64 KiB");
+            Assert.AreEqual(valueLength < 60_000, json.Contains("\"rendersIncomplete\":true", StringComparison.Ordinal), "a cut list says so");
+        }
         ReactorEvents.ReleaseRenderDetail();
     }
 

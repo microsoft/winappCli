@@ -165,8 +165,6 @@ internal static class ReactorWrites
         };
     }
 
-    private const int MaximumRendersShown = 10;
-
     /// <summary>
     /// The line that says which components the action rendered and why; none when the app's Reactor does not report it.
     /// </summary>
@@ -179,11 +177,7 @@ internal static class ReactorWrites
         var entries = renders.EnumerateArray().Select(render =>
             $"<{Markup.Escape(ReactorDescription.ReadString(render, "component") ?? "?")}> [grey]{Markup.Escape(ReactorDescription.ReadString(render, "reason") ?? "")}" +
             (render.TryGetProperty("count", out var count) && count.TryGetInt32(out var times) && times > 1 ? $" ×{times}" : "") + "[/]").ToList();
-        var line = "   Re-rendered: " + (entries.Count == 0 ? "nothing" : string.Join(", ", entries.Take(MaximumRendersShown)));
-        if (entries.Count > MaximumRendersShown)
-        {
-            line += $" and {entries.Count - MaximumRendersShown} more [grey](--json lists them)[/]";
-        }
+        var line = "   Re-rendered: " + (entries.Count == 0 ? "nothing" : string.Join(", ", entries));
         if (root.TryGetProperty("rendersIncomplete", out var incomplete) && incomplete.ValueKind == JsonValueKind.True)
         {
             line += " [grey](some renders may be missing)[/]";

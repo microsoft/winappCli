@@ -226,6 +226,9 @@ which follows a C#-set value to the component state that produced it (`"kind": "
 `invoke-handler <selector> OnClick` only try a change live and need the user's
 authorization like `set-property`. Their `renders` list which components re-rendered and
 why (`component`, `reason`, `count`), so check that an action rendered only what it should.
+Reactor 0.1.0-preview.18 and earlier also render every parent of a changed component (reason
+`state`), which is normal there. Renders after an `await` can be missing, so an empty list
+doesn't prove that a handler did nothing.
 An `indeterminate` result means the write may have
 happened: read back with `get-state`, never retry blindly. `get-resource` and
 `set-resource --scope app|element` read and live-edit XAML resources in .NET apps with the

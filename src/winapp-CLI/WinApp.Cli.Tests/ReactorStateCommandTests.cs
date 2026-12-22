@@ -526,8 +526,8 @@ public class ReactorStateCommandTests
     [TestMethod]
     [DataRow(0, "", "Re-rendered: nothing")]
     [DataRow(0, ",\"rendersIncomplete\":true", "Re-rendered: nothing (some renders may be missing)")]
-    [DataRow(12, "", "<C9> mount and 2 more (--json lists them)")]
-    public async Task InvokeHandler_SummarizesNoRendersAndLongLists(int count, string incomplete, string expected)
+    [DataRow(12, "", "<C10> mount, <C11> mount")]
+    public async Task InvokeHandler_ListsEveryRender_OrSaysNothingRendered(int count, string incomplete, string expected)
     {
         var renders = string.Join(",", Enumerable.Range(0, count).Select(i => $$"""{"component":"C{{i}}","reason":"mount","count":1}"""));
         using var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.invokeHandler",

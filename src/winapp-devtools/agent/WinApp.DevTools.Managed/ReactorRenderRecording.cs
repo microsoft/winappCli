@@ -13,10 +13,12 @@ namespace WinApp.DevTools.Managed;
 /// </summary>
 internal sealed class ReactorRenderRecording : EventListener
 {
-    // The native relay rejects a write answer over 64 KiB, which would report a change that was made as failed.
     internal const int MaximumEntries = 100;
     internal const int MaximumTextLength = 200;
-    internal const int MaximumTotalText = 6000;
+
+    // The native relay rejects a write answer over 64 KiB, which would report a change that was made as failed. The
+    // answer also carries the value set, so the list takes only what is left, with room for one more entry.
+    internal const int MaximumAnswerBytes = 60 * 1024;
 
     private const EventKeywords RenderDetail = (EventKeywords)0x4000;
 
@@ -25,7 +27,6 @@ internal sealed class ReactorRenderRecording : EventListener
     private readonly List<(string Component, string Reason)> order = [];
     private readonly Dictionary<(string Component, string Reason), int> counts = [];
     private EventSource? source;
-    private int totalText;
     private bool dropped;
     private bool stopped;
 
@@ -103,13 +104,11 @@ internal sealed class ReactorRenderRecording : EventListener
             counts[key] = count + 1;
             return;
         }
-        var text = key.Item1.Length + key.Item2.Length;
-        if (order.Count >= MaximumEntries || totalText + text > MaximumTotalText)
+        if (order.Count >= MaximumEntries)
         {
             dropped = true;
             return;
         }
-        totalText += text;
         order.Add(key);
         counts[key] = 1;
     }
@@ -118,13 +117,25 @@ internal sealed class ReactorRenderRecording : EventListener
 
     /// <summary>
     /// <c>renders</c>: one entry per component name and reason, in the order they first rendered.
-    /// <c>rendersIncomplete</c> only when some may be missing: the app had not settled, or the list was cut.
+    /// <c>rendersIncomplete</c> only when some may be missing: the app had not settled, or the list was cut. Writes
+    /// neither when the rest of the answer leaves no room.
     /// </summary>
     internal void Write(Utf8JsonWriter w, bool settled)
     {
+        bool Full() => w.BytesCommitted + w.BytesPending > MaximumAnswerBytes;
+        if (Full())
+        {
+            return;
+        }
+        var cut = dropped;
         w.WriteStartArray("renders");
         foreach (var key in order)
         {
+            if (Full())
+            {
+                cut = true;
+                break;
+            }
             w.WriteStartObject();
             w.WriteString("component", key.Component);
             w.WriteString("reason", key.Reason);
@@ -132,7 +143,7 @@ internal sealed class ReactorRenderRecording : EventListener
             w.WriteEndObject();
         }
         w.WriteEndArray();
-        if (!settled || dropped)
+        if (!settled || cut)
         {
             w.WriteBoolean("rendersIncomplete", true);
         }
