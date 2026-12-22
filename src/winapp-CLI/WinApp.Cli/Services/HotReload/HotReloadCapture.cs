@@ -34,11 +34,12 @@ internal sealed class HotReloadCapture : IDisposable
             <WriteLinesToFile File="$(WinAppHotReloadOut)\projects.txt" Lines="@(ReferencePath->WithMetadataValue('ReferenceSourceTarget','ProjectReference')->'%(MSBuildSourceProjectFile)')" Overwrite="true" />
             <!-- Source generators and analyzers built from a project: their saves restart, since the compile must run them again. -->
             <WriteLinesToFile File="$(WinAppHotReloadOut)\generators.txt" Lines="@(ProjectReference->WithMetadataValue('OutputItemType','Analyzer')->'%(FullPath)')" Overwrite="true" />
-            <!-- The sources as compiled, so a save made while the app starts is compared with what runs. -->
+            <!-- The sources as compiled, so a save made while the app starts is compared with what runs. The XAML compiler's generated files (full paths in obj) too: an editor's design-time build empties them there. -->
             <ItemGroup>
-              <_WinAppHotReloadSource Include="@(Compile)" Condition="!$([System.IO.Path]::IsPathRooted('%(Compile.Identity)')) and !$([System.String]::Copy('%(Compile.Identity)').StartsWith('..'))" />
+              <_WinAppHotReloadSource Include="@(Compile->'%(FullPath)')" Relative="$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)\', '%(Compile.FullPath)'))" />
+              <_WinAppHotReloadSource Remove="@(_WinAppHotReloadSource)" Condition="$([System.IO.Path]::IsPathRooted('%(Relative)')) or $([System.String]::Copy('%(Relative)').StartsWith('..'))" />
             </ItemGroup>
-            <Copy SourceFiles="@(_WinAppHotReloadSource)" DestinationFiles="@(_WinAppHotReloadSource->'$(WinAppHotReloadOut)\src\%(Identity)')" SkipUnchangedFiles="true" />
+            <Copy SourceFiles="@(_WinAppHotReloadSource)" DestinationFiles="@(_WinAppHotReloadSource->'$(WinAppHotReloadOut)\src\%(Relative)')" SkipUnchangedFiles="true" />
           </Target>
           <!-- A referenced project: its compiler arguments and sources. -->
           <Target Name="WinAppHotReloadLibrary" AfterTargets="CoreCompile" Condition="'$(WinAppHotReloadLibraryOut)' != '' and '@(CscCommandLineArgs)' != ''">
@@ -46,9 +47,10 @@ internal sealed class HotReloadCapture : IDisposable
             <WriteLinesToFile File="$(WinAppHotReloadLibraryOut)\csc.rsp" Lines="@(CscCommandLineArgs)" Overwrite="true" />
             <WriteLinesToFile File="$(WinAppHotReloadLibraryOut)\generators.txt" Lines="@(ProjectReference->WithMetadataValue('OutputItemType','Analyzer')->'%(FullPath)')" Overwrite="true" />
             <ItemGroup>
-              <_WinAppHotReloadLibrarySource Include="@(Compile)" Condition="!$([System.IO.Path]::IsPathRooted('%(Compile.Identity)')) and !$([System.String]::Copy('%(Compile.Identity)').StartsWith('..'))" />
+              <_WinAppHotReloadLibrarySource Include="@(Compile->'%(FullPath)')" Relative="$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)\', '%(Compile.FullPath)'))" />
+              <_WinAppHotReloadLibrarySource Remove="@(_WinAppHotReloadLibrarySource)" Condition="$([System.IO.Path]::IsPathRooted('%(Relative)')) or $([System.String]::Copy('%(Relative)').StartsWith('..'))" />
             </ItemGroup>
-            <Copy SourceFiles="@(_WinAppHotReloadLibrarySource)" DestinationFiles="@(_WinAppHotReloadLibrarySource->'$(WinAppHotReloadLibraryOut)\src\%(Identity)')" SkipUnchangedFiles="true" />
+            <Copy SourceFiles="@(_WinAppHotReloadLibrarySource)" DestinationFiles="@(_WinAppHotReloadLibrarySource->'$(WinAppHotReloadLibraryOut)\src\%(Relative)')" SkipUnchangedFiles="true" />
           </Target>
           <!-- The XAML compiler's inputs, right after the pass that wrote them: an editor's design-time build (VS Code,
                Visual Studio) rewrites obj's input.json for IntelliSense at any time. Only a real pass 2's are kept.

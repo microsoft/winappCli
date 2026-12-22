@@ -117,6 +117,48 @@ public class HotReloadCaptureTests
     }
 
     [TestMethod]
+    public async Task TheCaptureKeepsTheXamlCompilersGeneratedFiles()
+    {
+        // T2-003: the XAML compiler adds its .g.cs files to Compile as full paths in obj. The capture skipped them, so hot
+        // reload read them from obj at startup, where an editor's design-time build had just emptied them.
+        var root = Directory.CreateTempSubdirectory("winapp-capture-");
+        try
+        {
+            var project = Path.Combine(root.FullName, "App.csproj");
+            File.WriteAllText(project, """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+                  <Target Name="Generate" BeforeTargets="CoreCompile">
+                    <WriteLinesToFile File="$(IntermediateOutputPath)Page.g.cs" Lines="partial class Page { }" Overwrite="true" />
+                    <ItemGroup><Compile Include="$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Page.g.cs" /></ItemGroup>
+                  </Target>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(root.FullName, "Page.cs"), "partial class Page { }");
+            var output = root.CreateSubdirectory("capture").FullName;
+            var targets = Path.Combine(output, "winapp-hotreload.targets");
+            File.WriteAllText(targets, HotReloadCapture.Targets);
+            var start = new System.Diagnostics.ProcessStartInfo("dotnet") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var argument in new[] { "build", project, "-nologo", "-v:q", $"-p:CustomAfterMicrosoftCommonTargets={targets}", $"-p:WinAppHotReloadProject={project}", $"-p:WinAppHotReloadOut={output}" })
+            {
+                start.ArgumentList.Add(argument);
+            }
+            using var build = System.Diagnostics.Process.Start(start)!;
+            var log = await build.StandardOutput.ReadToEndAsync();
+            await build.WaitForExitAsync();
+            Assert.AreEqual(0, build.ExitCode, log);
+
+            Assert.IsTrue(File.Exists(Path.Combine(output, "src", "Page.cs")));
+            var generated = Directory.GetFiles(Path.Combine(output, "src", "obj"), "Page.g.cs", SearchOption.AllDirectories);
+            Assert.AreEqual("partial class Page { }", File.ReadAllText(generated.Single()).Trim(), "the generated file as the build compiled it");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task WaitingForASave_CountsSavesInAReferencedLibrary()
     {
         // T1-004: with the app not running (it crashed, or its rebuild failed), a fix saved in a class library the app
