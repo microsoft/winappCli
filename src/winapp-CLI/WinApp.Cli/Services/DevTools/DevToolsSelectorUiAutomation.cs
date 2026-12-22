@@ -167,13 +167,19 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         }
         catch (InvalidOperationException ex) when (ex.Data.Contains(CutShortKey))
         {
-            // Inspect and screenshot look for text in one window, and use all of it when the text isn't there, so find
-            // the element, and its window, for them.
-            if (await inner.SearchAsync(target, new UiSelector { Query = elementId!.Trim() }, 1, ct) is not [{ Selector: not null } match, ..])
+            // Inspect and screenshot look for text in the target window only, and use the whole window when it isn't
+            // there, so check that window first.
+            var window = new UiTarget
+            {
+                ProcessId = target.ProcessId,
+                ProcessName = target.ProcessName,
+                WindowHandle = target.WindowHandle,
+                IsExplicitWindow = true,
+            };
+            if ((await inner.SearchAsync(window, new UiSelector { Query = elementId!.Trim() }, 1, ct)).Length == 0)
             {
                 throw;
             }
-            translated = Resolved.Of(match, (nint)(match.WindowHandle ?? 0));
         }
         if (translated is not { } resolved)
         {
