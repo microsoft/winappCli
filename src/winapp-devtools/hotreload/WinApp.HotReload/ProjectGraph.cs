@@ -32,6 +32,39 @@ internal sealed class ProjectGraph
             : [];
         Generators = [.. LibraryBuilds.Select(b => Path.Combine(b.Capture, "generators.txt")).Prepend(Path.Combine(_capture, "generators.txt"))
             .Where(File.Exists).SelectMany(File.ReadAllLines).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+        _packages = PackageReferences(ProjectFile) ?? [];
+    }
+
+    /// <summary>The project file's package references when the app started ("Name Version").</summary>
+    private readonly HashSet<string> _packages;
+
+    /// <summary>
+    /// The packages the project file adds, removes or changes since the app started, or null. A package can bring
+    /// what a running app can't load (native code, XAML resources, build targets), so it waits for a rebuild; read from
+    /// the file as saved, without a restore.
+    /// </summary>
+    public string? PackageChange()
+    {
+        if (PackageReferences(ProjectFile) is not { } now)
+        {
+            // Not readable yet (a save still being written): the next save looks again.
+            return null;
+        }
+        var changed = now.Except(_packages).Concat(_packages.Except(now)).Select(p => p.Split(' ')[0]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return changed.Count == 0 ? null : string.Join(", ", changed);
+    }
+
+    private static HashSet<string>? PackageReferences(string projectFile)
+    {
+        try
+        {
+            return [.. System.Xml.Linq.XDocument.Load(projectFile).Descendants().Where(e => e.Name.LocalName == "PackageReference")
+                .Select(e => $"{(string?)e.Attribute("Include") ?? (string?)e.Attribute("Update")} {(string?)e.Attribute("Version") ?? e.Elements().FirstOrDefault(v => v.Name.LocalName == "Version")?.Value}")];
+        }
+        catch (Exception ex) when (ex is IOException or System.Xml.XmlException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>A referenced project as one build of it compiled it (a multi-targeted project has one per target framework).</summary>

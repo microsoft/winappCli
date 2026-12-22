@@ -11,8 +11,9 @@
         { "file": "App/TodoBench.csproj", "op": "replace", "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />", "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.3.260402-preview2\" />" },
         { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        CountText.Text = $\"clicks {_clicks}\";", "text": "        CountText.Text = $\"clicks {_clicks} \" + typeof(CommunityToolkit.WinUI.Controls.Segmented).Name;" }
       ],
-      "expect": { "v1": "live", "today": "applied", "stock": "applied" },
-      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "clicks 1 Segmented" } ]
+      "expect": { "v1": "restart", "reason": "package references changed", "today": "restart", "stock": "restart" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "clicks 1 Segmented" } ],
+      "note": "T1-008 (campaign 2): a package can bring native code, XAML resources or build targets the running app can't load, so any package change needs a restart, said at once (no restore on save). Before: applied (a false success for XAML or native packages) or no answer for 90 s"
     },
     {
       "id": "pu-undo", "row": 39, "title": "One save: remove the package and the line that used it",
@@ -20,7 +21,7 @@
         { "file": "App/TodoBench.csproj", "op": "replace", "find": "\n    <PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.3.260402-preview2\" />", "text": "" },
         { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        CountText.Text = $\"clicks {_clicks} \" + typeof(CommunityToolkit.WinUI.Controls.Segmented).Name;", "text": "        CountText.Text = $\"clicks {_clicks}\";" }
       ],
-      "expect": { "v1": "live", "today": "applied", "stock": "applied" },
+      "expect": { "v1": "restart", "reason": "package references changed", "today": "restart", "stock": "restart" },
       "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "clicks 1" } ],
       "note": "T2-005: the removed-reference check compiled the C# from before the save, so it was CS0103 at a line that was gone, and every later save repeated it"
     },

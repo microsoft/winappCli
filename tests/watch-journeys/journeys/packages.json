@@ -6,26 +6,16 @@
   "process": "TodoBench",
   "steps": [
     {
-      "id": "r38-add-package", "row": 38, "title": "Add a NuGet package",
+      "id": "r38-add-package", "row": 38, "title": "Add a NuGet package: a restart is needed, said at once; R rebuilds with it",
       "file": "App/TodoBench.csproj", "op": "replace", "find": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />", "text": "    <ProjectReference Include=\"..\\Core\\Core.csproj\" />\n    <PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.3.260402-preview2\" />",
-      "expect": { "v1": "live", "today": "live" },
-      "note": "Segmented 8.3.260402-preview2 is the first toolkit release that builds on Windows App SDK 2.7.0: it depends on the split Microsoft.WindowsAppSDK.WinUI package, while 8.2.x pulls in the 1.6 metapackage, which conflicts with the 2.7.0 split packages"
+      "expect": { "v1": "restart", "reason": "package references changed \\(CommunityToolkit\\.WinUI\\.Controls\\.Segmented\\)", "today": "restart" },
+      "note": "T1-008 (campaign 2): a package can bring native code, XAML resources or build targets the running app can't load, so any package change needs a restart, said at once (no restore on save). Before: applied (a false success for XAML or native packages) or no answer for 90 s. Segmented 8.3.260402-preview2 is the first toolkit release that builds on Windows App SDK 2.7.0: it depends on the split Microsoft.WindowsAppSDK.WinUI package, while 8.2.x pulls in the 1.6 metapackage, which conflicts with the 2.7.0 split packages"
     },
     {
-      "id": "r38-use-it-from-csharp-live", "row": 38, "title": "Use the new package from C# in the running app (before any restart)",
+      "id": "r38-use-it-from-csharp-live", "row": 38, "title": "Use the new package from C# in the restarted app",
       "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        CountText.Text = $\"clicks {_clicks}\";", "text": "        CountText.Text = $\"clicks {_clicks} \" + typeof(CommunityToolkit.WinUI.Controls.Segmented).Name;",
       "expect": { "v1": "live", "today": "live" },
       "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "clicks 1 Segmented" } ]
-    },
-    {
-      "id": "r38-use-its-control", "row": 38, "title": "Use its control",
-      "edits": [
-        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "    xmlns:local=\"using:TodoBench\">", "text": "    xmlns:local=\"using:TodoBench\"\n    xmlns:toolkit=\"using:CommunityToolkit.WinUI.Controls\">" },
-        { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <toolkit:Segmented x:Name=\"Picker\"><toolkit:SegmentedItem Content=\"One\" AutomationProperties.AutomationId=\"PickerOne\" /><toolkit:SegmentedItem Content=\"Two\" /></toolkit:Segmented>" }
-      ],
-      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
-      "checks": [ { "assert": "exists", "target": "PickerOne" } ],
-      "note": "Segmented's items appear in UI Automation, the Segmented itself doesn't, so the check looks for its first item"
     },
     {
       "id": "r38-use-it-from-csharp", "row": 38, "title": "Use the package from C#",
@@ -34,9 +24,10 @@
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1 Segmented" } ]
     },
     {
-      "id": "r39-remove-package-in-use", "row": 39, "title": "Remove a package still in use",
+      "id": "r39-remove-package-in-use", "row": 39, "title": "Remove a package still in use: a restart is needed (R would show the build error), and the app keeps running",
       "file": "App/TodoBench.csproj", "op": "replace", "find": "\n    <PackageReference Include=\"CommunityToolkit.WinUI.Controls.Segmented\" Version=\"8.3.260402-preview2\" />", "text": "",
-      "expect": { "v1": "error", "today": "error" }
+      "expect": { "v1": "error", "today": "restart-needed" },
+      "note": "T1-008 (campaign 2): a package can bring native code, XAML resources or build targets the running app can't load, so any package change needs a restart, said at once (no restore on save). Before: applied (a false success for XAML or native packages) or no answer for 90 s. The build's error stays v1: this is a gap"
     },
     {
       "id": "r40-add-project-reference", "row": 40, "title": "Add a ProjectReference and use it",
@@ -49,6 +40,16 @@
       "expect": { "v1": "live", "today": "live" },
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1 extra-v1" } ],
       "note": "the design's row uses a control from the referenced project; this uses a C# class until the test app has a WinUI library"
+    },
+    {
+      "id": "r38-use-its-control", "row": 38, "title": "Use its control",
+      "edits": [
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "    xmlns:local=\"using:TodoBench\">", "text": "    xmlns:local=\"using:TodoBench\"\n    xmlns:toolkit=\"using:CommunityToolkit.WinUI.Controls\">" },
+        { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <toolkit:Segmented x:Name=\"Picker\"><toolkit:SegmentedItem Content=\"One\" AutomationProperties.AutomationId=\"PickerOne\" /><toolkit:SegmentedItem Content=\"Two\" /></toolkit:Segmented>" }
+      ],
+      "expect": { "v1": "live", "today": "waiting", "stock": "not-applied" },
+      "checks": [ { "assert": "exists", "target": "PickerOne" } ],
+      "note": "Last, because the app crashes here today (0xC000027B, stowed 0x802B000A: Failed to assign to property ResourceDictionary.Source because the type String cannot be assigned to the type Uri, when WinUI loads Segmented's style). Tracked in T1-002 (campaign 2). Segmented's items appear in UI Automation, the Segmented itself doesn't, so the check looks for its first item"
     }
   ]
 }

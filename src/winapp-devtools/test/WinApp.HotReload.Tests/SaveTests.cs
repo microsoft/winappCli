@@ -204,6 +204,26 @@ public sealed class SaveTests
         Assert.AreEqual(new SaveResult(Outcome.NotApplied, @"..\Core\Badge.xaml: XAML changes need a restart on this WinUI version (press Ctrl+R)"), result);
     }
 
+    [TestMethod]
+    public async Task APackageChangeNeedsARestartRightAwayWithoutARestore()
+    {
+        // T1-008 (campaign 2): a package can bring native code, XAML resources or build targets the running app can't
+        // load, and reading its assets needs a restore that took 90 s; "applied" was a false success.
+        static string Project(string packages) => $"<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup>{packages}</ItemGroup></Project>";
+        const string Mvvm = """<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />""";
+        Write(@"App\App.csproj", Project(Mvvm));
+        var save = new Save(_engine, new ProjectGraph(_app, Path.Combine(_root.FullName, "capture")));
+
+        Write(@"App\App.csproj", Project(Mvvm + """<PackageReference Include="WinUI.TableView" Version="1.3.0" />"""));
+        var added = await save.RunAsync([_app], CancellationToken.None);
+
+        Assert.AreEqual(new SaveResult(Outcome.Restart, "App.csproj: package references changed (WinUI.TableView); packages take effect when the app is rebuilt") { UntilRestart = true }, added);
+        Assert.AreEqual(0, _engine.Files.Count, "nothing was restored or loaded");
+
+        // Back to the packages the app started with: the project file goes to the engine as before.
+        Write(@"App\App.csproj", Project(Mvvm));
+        Assert.AreEqual(Outcome.Applied, (await save.RunAsync([_app], CancellationToken.None)).Outcome);
+    }
     private sealed class RecordingEngine : ICSharpEngine
     {
         public List<string> Files { get; } = [];

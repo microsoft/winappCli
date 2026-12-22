@@ -279,6 +279,10 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             {
                 return $"{name}: string resources take effect when the app restarts";
             }
+            if (string.Equals(file, graph.ProjectFile, StringComparison.OrdinalIgnoreCase) && graph.PackageChange() is { } packages)
+            {
+                return $"{name}: package references changed ({packages}); packages take effect when the app is rebuilt";
+            }
             if (!Is(file, ".cs") && !string.Equals(file, graph.ProjectFile, StringComparison.OrdinalIgnoreCase))
             {
                 return $"{name}: build settings take effect when the app is rebuilt";
