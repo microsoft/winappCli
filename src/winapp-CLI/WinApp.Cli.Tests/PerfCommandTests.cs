@@ -351,6 +351,14 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    [DataRow(200, 100, "2")]
+    [DataRow(150, 100, "1.5")]
+    [DataRow(0, 100, "0")]
+    [DataRow(1, 100, "<0.1")]
+    public void RendersPerPassNeverRoundARealCostToZero(int total, int passes, string expected) =>
+        Assert.AreEqual(expected, PerfCommand.PerPass(total, passes));
+
+    [TestMethod]
     public async Task ReactorSpansFromAPrivateSessionAreCategorizedRankedByComponentAndShownAsHotspots()
     {
         var directory = Directory.CreateTempSubdirectory("WinApp-Perf-Reactor-");
@@ -455,6 +463,7 @@ public class PerfCommandTests : BaseCommandTests
             TestAnsiConsole.Profile.Width = 4096;
             Assert.AreEqual(0, await ParseAndInvokeWithCaptureAsync(GetRequiredService<PerfCommand>(),
                 ["analyze", directory.FullName, "--view", "components"]));
+            Assert.MatchesRegex(@"  SlowPanel: 2 passes \([\d.]+ ms\), 1\.5 renders per pass, 1 wasted", TestAnsiConsole.Output);
             Assert.Contains("Updates that changed nothing: 2 of 2", TestAnsiConsole.Output);
             Assert.Contains("SetState fan-out: App, 6 setState calls in one render or effects run", TestAnsiConsole.Output);
             Assert.Contains("changed nothing=1; memo hit rate=0.0% (0 skipped, 1 rendered past the memo); setState calls=2", TestAnsiConsole.Output);
