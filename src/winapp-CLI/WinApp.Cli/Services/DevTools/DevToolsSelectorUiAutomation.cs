@@ -176,7 +176,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
                 WindowHandle = target.WindowHandle,
                 IsExplicitWindow = true,
             };
-            if ((await inner.SearchAsync(window, new UiSelector { Query = elementId!.Trim() }, 1, ct)).Length == 0)
+            if ((await inner.SearchAsync(window, new UiSelector { Query = elementId }, 1, ct)).Length == 0)
             {
                 throw;
             }

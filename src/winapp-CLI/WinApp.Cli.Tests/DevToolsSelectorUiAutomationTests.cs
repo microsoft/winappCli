@@ -421,17 +421,20 @@ public class DevToolsSelectorUiAutomationTests
     }
 
     [TestMethod]
-    public async Task Inspect_InAVeryLargeReactorApp_IsRefusedWhenOnlyAnotherWindowHasTheText()
+    [DataRow("Export")]
+    [DataRow(" Save ")]
+    public async Task Inspect_InAVeryLargeReactorApp_IsRefusedWhenItsWindowLacksTheText(string text)
     {
         using var agent = VeryLargeReactorApp();
-        // UI Automation searches the app's other windows too, unless the target is one window.
+        // The target window has only Save. UI Automation searches the app's other windows too, unless the target is one window.
         var inner = Proxy((method, args) => method.Name == nameof(IUiAutomation.SearchAsync)
-            ? Task.FromResult(((UiTarget)args![0]!).IsExplicitWindow ? [] : new[] { new UiElement { Selector = "btn-export-1111" } })
+            ? Task.FromResult(((UiTarget)args![0]!).IsExplicitWindow && ((UiSelector)args[1]!).Query != "Save"
+                ? [] : new[] { new UiElement { Selector = "btn-1111" } })
             : throw new NotSupportedException(method.Name));
         var bridge = new DevToolsSelectorUiAutomation(inner);
         var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 1111 };
 
-        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.InspectAsync(target, "Export", 1, CancellationToken.None),
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.InspectAsync(target, text, 1, CancellationToken.None),
             "inspect would show the whole target window instead");
     }
 
