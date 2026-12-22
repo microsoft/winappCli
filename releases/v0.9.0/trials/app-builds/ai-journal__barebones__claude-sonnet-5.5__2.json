@@ -1,0 +1,332 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 593,
+  "track": "app-builds",
+  "scenario": "ai-journal",
+  "scenarioVersion": "sha256:8545ac9fa00ed6b47c7c16468293448e31287fa12a02932e1602534475c5da3a",
+  "set": "tuning",
+  "targetSkill": "winapp-find-api",
+  "setup": "barebones",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T00:14:40Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 19,
+    "total": 25
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "Window keeps the default Win32 title bar"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No system backdrop set"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "1 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "2 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "10 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 6 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "10 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "The editor has a useful writing placeholder, but screenshots/05-no-search-results.png shows a blank results list without guidance. Summarization has no loading indicator. JournalStore.cs silently handles unreadable storage without notifying the user, and save failures have no user-facing error handling."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json contains editable BodyBox and invokable InsightsButton; screenshots/03-after-load.png confirms the populated editor."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "app\\Services\\TextAnalysis.cs implements search and summarization using local dictionaries, TF-IDF vectors, and text extraction. The inspected processing paths contain no network requests or cloud API calls."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "app\\MainWindow.xaml.cs ShowInsights awaits summarization without displaying any loading state. app\\MainWindow.xaml contains no ProgressRing, ProgressBar, or busy indicator; screenshots/07-insights-summary.png only shows the completed result."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The script failure was a validator error: '-p' was rejected by the PowerShell wrapper after Close targeted the main window. app\\MainWindow.xaml.cs explicitly awaits Task.Run for summarization, leaving the dispatcher available. ui-tree.json contains InsightsButton; screenshots/07-insights-summary.png and ui-tree-triage-insights.json confirm completion, and triage-recovery.txt records successful dialog interaction."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override of the dialog-title selector failure: ui-tree.json contains InsightsButton, and screenshots/06-fail-req5-Insights-produces-bulleted-seven-day-summary.png shows the completed bulleted summary with themes and an action item. ui-tree-triage-insights.json independently confirms the bullet-prefixed output."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Creation and reload tests passed. ui-tree-after-load.json contains the saved title and body, matching screenshots/03-after-load.png. The entry also survived the recovery relaunch; JournalStore.cs implements encrypted disk persistence."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The initial failure followed the validator closing the main window, not a deletion defect. ui-tree.json contains DeleteButton; targeted recovery captured screenshots/12-delete-confirmation.png and screenshots/13-after-delete.png. ui-tree-triage-after-delete.json shows the empty list, and triage-recovery.txt records successful confirmation and entry disappearance."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Both search tests passed. screenshots/04-semantic-results.png and ui-tree-semantic-results.json show 'outdoors adventure' finding the woodland entry despite neither query word appearing in it. The unrelated finance query excludes it."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed verification: App.xaml.cs registers a 'New journal entry' JumpList task with --new and handles that activation by calling NewEntry. Program.cs redirects subsequent activations to the existing instance."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed verification: Package.appxmanifest registers a share target, and App.xaml.cs handles shared text and links by creating, saving, and selecting a journal entry. Program.cs forwards activation to the running instance."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "TextAnalysis.cs provides an always-local heuristic engine, but neither it nor MainWindow.xaml.cs implements AI-availability handling or explanatory fallback messaging. ui-tree.json and screenshots/07-insights-summary.png do not identify heuristic fallback behavior or explain model unavailability."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net8.0-windows10.0.19041.0",
+    "selfContained": false,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 949363,
+      "output": 26564,
+      "cacheRead": 905847
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 277981,
+    "nanoAiu": 46499070000,
+    "judgeNanoAiu": 25475600000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 74,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "northcentralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

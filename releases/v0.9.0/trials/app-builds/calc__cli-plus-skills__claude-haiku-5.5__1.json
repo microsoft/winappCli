@@ -1,0 +1,306 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 39,
+  "track": "app-builds",
+  "scenario": "calc",
+  "scenarioVersion": "sha256:86909e0e9c7a88d5fb21bdb6a650a2bb085ee6dd80c0f94c83bb1b5383014fa6",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 1,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-21T23:27:43Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 17,
+    "total": 18
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "1 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "4 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 3"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "25 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "25 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json and screenshots/01-00-initial-state.png provide 'No calculations yet' for empty history. screenshots/12-triage-error.png shows an understandable division-by-zero message, with subsequent recovery confirmed by triage-recovery-tree.json. No noticeable asynchronous loading operation requires an indicator."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch failures were caused by an ambiguous 'Clear' selector, not arithmetic failures. ui-tree.json identifies calculator Clear as btn-clear-283c and contains the arithmetic, decimal, sign, and backspace controls. Targeted invocation succeeded; triage-arithmetic-tree.json records 12.5 × 2 = 25, 7 − 10 = -3, the chained result 6, and Display=-6 after Backspace and sign toggle. screenshots/11-triage-arithmetic.png corroborates the populated history. MainPage.xaml.cs routes buttons and keyboard through the same engine."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrode the selector-blocked batch result: ui-tree.json contains Divide, Equals, and Display. triage-error-tree.json and screenshots/12-triage-error.png show 'Cannot divide by zero'. triage-recovery-tree.json records a subsequent 6 + 1 = 7 without a crash."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrode selector-blocked batch results using targeted send-input evidence. ui-tree.json identifies Display and HistoryList; triage-arithmetic-tree.json and screenshots/11-triage-arithmetic.png corroborate decimal multiplication, negative subtraction, and chained operators entered by keyboard. triage-command-results.txt records Enter, '=', Backspace, Escape, and F9 input; the resulting display is -6, followed by successful error recovery."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrode the selector-blocked batch result: ui-tree.json contains HistoryList and its empty-state label. triage-arithmetic-tree.json contains three completed expression/result pairs, corroborated by screenshots/11-triage-arithmetic.png. triage-recovery-tree.json adds a fourth completed calculation while preserving the previous entries."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "ui inspect",
+      "count": 4
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 3
+    },
+    {
+      "command": "ui invoke",
+      "count": 12
+    },
+    {
+      "command": "ui get-value",
+      "count": 10
+    },
+    {
+      "command": "ui send-keys",
+      "count": 13
+    },
+    {
+      "command": "ui screenshot",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 4
+  },
+  "usage": {
+    "tokens": {
+      "input": 1919867,
+      "output": 57357,
+      "cacheRead": 1826111
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 430324,
+    "nanoAiu": 5865701000,
+    "judgeNanoAiu": 18488160000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 4,
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "WestUS3",
+    "vmSize": "Standard_D4ads_v6",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

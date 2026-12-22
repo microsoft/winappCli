@@ -1,0 +1,356 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 89,
+  "track": "app-builds",
+  "scenario": "settings-dashboard",
+  "scenarioVersion": "sha256:6c5b5a12a5ca6bc3d8c8d242ee921c872c6fb1466d2393c0e93205f592b3fde0",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 3,
+  "noise": "cross-box",
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-21T22:58:51Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 24,
+    "total": 26
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "8 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 8"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "9 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "9 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/25-triage-no-matching-adapters.png and its UI-tree snapshot show an empty adapter area without explanatory text. NetworkPage.xaml.cs silently catches per-adapter exceptions, and NetworkPage.xaml provides no error presentation or loading indicator."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Navigation tests reached all four pages. ui-tree.json contains NavDashboard, NavAppearance, NavNetwork, and NavAbout; corresponding page screenshots confirm navigation. MainPage.xaml uses a content Frame."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "System-card tests retrieved populated OS, machine, CPU, and RAM values. ui-tree.json identifies all four text controls; screenshots/22-99-final-state.png confirms the styled cards."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ThemeToggleSwitch changed to On. screenshots/03-appearance-light.png and 04-appearance-dark.png show immediate changes across the content, navigation pane, and title bar; source applies the theme at the window root."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The accent-options tree and screenshots/05-accent-options.png show six predefined colors. screenshots/07-appearance-large-purple.png confirms Purple became selected."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the script's value assertion read the slider's label rather than its numeric range value. ui-tree.json contains FontSizeSlider and PreviewText; triage-log.txt records preview font sizes changing between 28 and 18. screenshots/27-triage-preview-visible.png confirms the enlarged live preview."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: Comfortable initially had zero geometry because it was below the viewport. After scrolling, ui-tree.json records all three RadioButtons as visible; screenshots/27-triage-preview-visible.png shows the spacing choices and expanded preview spacing. triage-log.txt records the successful Comfortable click."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json identifies AdapterListView with populated name, type, status, and IP fields. screenshots/16-network.png confirms all four columns, although their narrow layout clips values."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: AdapterFilterAutoSuggestBox resolves to a Group, not its editable child. ui-tree.json identifies the child Edit control as TextBox. Targeting it produced zero rows in screenshots/25-triage-no-matching-adapters.png and Ethernet-only results in 26-triage-ethernet-filter.png."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The expansion test succeeded. ui-tree.json contains visible subnet, gateway, and DNS details; screenshots/17-network-expanded.png confirms the expanded adapter content."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "About assertions found version, build information, and three links. The About tree and screenshots/21-about.png confirm the displayed version, build timestamp, and HyperlinkButtons."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Tests verified that the refresh timestamp changes at a one-second interval and that inputs 61 and 0 clamp to 60 and 1. ui-tree.json identifies the NumberBox input with Minimum1 Maximum60; screenshots/02-dashboard-refresh.png shows the interval setting."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: both script failures occurred after dialog dismissal, at the unrelated slider-value assertion. ui-tree.json records ResetConfirmDialog with PrimaryButton named Reset and CloseButton named Cancel. screenshots/11-reset-dialog-cancel.png and 13-reset-dialog-confirm.png show both options; 12-fail-req12-Reset-dialog-cancel-preserves-settings.png preserves the dark/Purple state, while 14-fail-req12-Reset-confirmation-restores-defaults.png shows restored light/Blue defaults."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "run",
+      "count": 2
+    },
+    {
+      "command": "ui click",
+      "count": 3
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 421289,
+      "output": 14237,
+      "cacheRead": 382705
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 154429,
+    "nanoAiu": 27708850000,
+    "judgeNanoAiu": 32834350000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 11,
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "EastUS3",
+    "vmSize": "Standard_D4ds_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

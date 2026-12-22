@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 636,
+  "track": "app-builds",
+  "scenario": "file-explorer-shell",
+  "scenarioVersion": "sha256:94ba892c5f2c2b39873ff4091ea4355d9afda00e41958dcbc95c4a4d51d63fb5",
+  "set": "tuning",
+  "setup": "cli-only",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T00:39:18Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 17,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "5 x:Bind, 2 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 5"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "18/46 unnamed or type-name labels: ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem'"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "44 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "Screenshots/42-empty-search.png shows an empty list with only '0 items', without a useful empty-state message. MainWindow.xaml provides neither empty-state content nor a loading indicator, while LoadCurrent in MainWindow.xaml.cs enumerates folders synchronously on the UI thread. Error dialogs are implemented, but empty and loading states are missing."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The tab test failed during address targeting, not tab creation. ui-tree.json contains Tabs, AddButton, CloseButton and all four column headers. Screenshots/04-sorted-columns.png confirms date-descending ordering; 32-fixture-corrected.png shows independent folder tabs; 43-closed-tab.png confirms closure restored the original tab."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed before exercising history because address entry was mistargeted. ui-tree.json contains BackButton, ForwardButton and UpButton; corrected invocations succeeded, and screenshots/33-folder-doubleclick.png and 34-history-restored.png show child navigation followed by restoration of the parent folder. MainWindow.xaml.cs confirms separate back/forward history handling."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "ui-tree.json exposes named TreeItems including Desktop and Documents, but screenshots/01-00-initial-state.png and 09-fail-req3-Folder-tree-navigation-expansion-collapse.png show an unlabeled, blank sidebar. Screenshot analysis found zero dark pixels across the sidebar label region. Navigation can respond to automation, but users cannot see the folder labels; expand/collapse verification was additionally blocked by foreground refusals."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch clicked a breadcrumb segment instead of the blank address area. ui-tree.json identifies Breadcrumb; triage-address-tree.json confirms AddressBox after the corrected click. Screenshots/31-address-edit-corrected.png and 32-fixture-corrected.png show editable path entry and successful navigation. MainWindow.xaml.cs also implements invalid-path dialogs."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch failures resulted from never reaching the fixture. ui-tree.json contains FileList, and triage-fixture-tree.json contains the test folder and files. Screenshots/33-folder-doubleclick.png shows the nested folder contents; default-handler-windows.json records foreground Notepad titled 'nested-test.txt - Notepad' after double-clicking the file."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch missed the fixture files because address navigation failed. ui-tree.json contains FileList; triage-context-tree.json and screenshots/36-context.png confirm all seven menu actions. MainWindow.xaml.cs implements shell opening, storage-item Copy/Cut/Paste, rename, recycle-bin deletion and native Properties through Models.cs. Mutation outcomes are source-supported rather than runtime-proven."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed during fixture setup. ui-tree.json contains SearchBox and FileList; triage-filter-selection-tree.json and screenshots/35-filter-selection.png show 'alpha-test' narrowing five items to one matching file. Screenshots/42-empty-search.png shows a nonmatching query reducing the count to zero."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Corrected selection and Share invocation opened the native Windows Share window, but triage-share-tree.json exposes ErrorTitle 'Try that again' and ErrorDetail 'We couldn’t show you all the ways you could share.' Screenshots/40-native-share.png confirms that error with no usable sharing targets. Models.cs implements recent-folder JumpList persistence, but actual taskbar entries were not observed; the source-only batch pass does not establish end-to-end shell integration."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch selected a fixture file that had not been reached. ui-tree.json contains ItemCountText and SelectionText; triage-filter-selection-tree.json reports '1 item' and '1 selected (19 B)', both confirmed by screenshots/35-filter-selection.png. Screenshots/34-history-restored.png shows the unfiltered five-item count."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "init",
+      "count": 1
+    },
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "run",
+      "count": 1
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui inspect",
+      "count": 1
+    },
+    {
+      "command": "ui invoke",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 4
+  },
+  "usage": {
+    "tokens": {
+      "input": 770086,
+      "output": 28359,
+      "cacheRead": 719373
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 492163,
+    "nanoAiu": 48229280000,
+    "judgeNanoAiu": 38284930000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 80,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "westcentralus",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

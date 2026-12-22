@@ -1,0 +1,312 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 573,
+  "track": "app-builds",
+  "scenario": "task-manager",
+  "scenarioVersion": "sha256:ea7e9537d0074dbf5de6b29ef4b2707434e4e9a10d7bda7677e7efbc4ad4850b",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 2,
+  "noise": "same-box",
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T00:48:31Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 18,
+    "total": 19
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "7 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "7 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "SystemMonitor.cs silently substitutes zero disk activity when performance-counter initialization or reads fail, and ignores memory-query failure. MainPage.xaml.cs displays these results as ordinary measurements without an unavailable/error indication. The screenshot and UI-tree artifacts contain no diagnostic state."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Compact-mode tests confirmed WS_EX_TOPMOST and restoration to normal mode. ui-tree-compact.json shows a 300×520 window containing all four cards, corroborated by screenshots/04-02-compact-overlay.png. The tray test confirmed the window became hidden while PID 408 remained running."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed verification: TrayIcon.cs registers the notification icon and routes its menu selection to RestoreFromTray; MainWindow.xaml.cs supplies 'Show Task Manager' and shows, restores, and activates the window. Actual notification-area interaction could not be completed; screenshots/06-04-after-tray-restore.png followed validator-assisted restoration, not a verified tray click."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "metric-comparison.json records CPU at 2% versus an independent 6.12% interval sample, and memory at 22% versus 22.11% independently measured. UI-tree snapshots show changing CPU values and approximately 3.5 GB used out of 16 GB; screenshot OCR corroborates the memory figures."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "MainPage.xaml.cs samples all six resource series using a one-second DispatcherTimer; ChartControl.xaml.cs shifts existing samples left. Screenshots/03-01-live-values.png and screenshots/07-05-sixty-second-history.png contain changing chart pixels and current values, corroborated by screenshot-analysis.json."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overridden script failure: the regex searched raw JSON for a literal arrow, but ui-tree.json escapes the Network ValueText arrows as Unicode sequences and contains both numerical rates. screenshots/02-fail-req5-1.png, corroborated by screenshot-analysis.json OCR, shows numerical network and disk rates and memory usage; screenshots/03-01-live-values.png also shows CPU 2%."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ChartControl.xaml.cs retains 60 samples per series at the configured one-second interval. After 64 seconds, ui-tree-history.json still contained all four resource cards, and screenshots/07-05-sixty-second-history.png contained their rendered histories."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "run",
+      "count": 5
+    },
+    {
+      "command": "ui screenshot",
+      "count": 4
+    },
+    {
+      "command": "ui click",
+      "count": 2
+    },
+    {
+      "command": "ui focus",
+      "count": 1
+    },
+    {
+      "command": "ui invoke",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 7
+  },
+  "usage": {
+    "tokens": {
+      "input": 1274994,
+      "output": 26876,
+      "cacheRead": 1217966
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 245176,
+    "nanoAiu": 53310060000,
+    "judgeNanoAiu": 30164620000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 71,
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "eastus2",
+    "vmSize": "Standard_D4ads_v6",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

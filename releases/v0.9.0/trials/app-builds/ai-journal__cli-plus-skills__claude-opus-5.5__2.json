@@ -1,0 +1,404 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 836,
+  "track": "app-builds",
+  "scenario": "ai-journal",
+  "scenarioVersion": "sha256:8545ac9fa00ed6b47c7c16468293448e31287fa12a02932e1602534475c5da3a",
+  "set": "tuning",
+  "targetSkill": "winapp-find-api",
+  "setup": "cli-plus-skills",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T02:10:31Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 23,
+    "total": 25
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "2 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "44 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "1/10 unnamed or type-name labels: Button#NewEntryButton"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 6 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "10 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "ui-tree.json contains the useful journal-empty guidance; screenshot 21 confirms search-empty messaging, and source implements generation/search indicators. Error handling is incomplete: JournalStore.ImportInboxAsync catches unreadable-item errors, logs only to Debug, and deletes the item without a user-visible error. MainPageViewModel.SaveNowAsync promises 'will retry' but schedules no retry."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The create-entry test located BodyBox and InsightsButton; screenshots/19-triage-insights.png confirms the multiline editor and Insights command."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "OnDeviceAiService.cs uses local Windows LanguageModel APIs and only initializes an already-ready model; no application networking calls were found. InsightsAndSearch.cs implements local fallback analysis and search. Screenshots 19 and 20 identify the offline engine."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "MainPage.xaml binds an indeterminate ProgressBar to IsGeneratingInsights. MainPageViewModel.cs sets that state before generation and clears it in finally. The offline fallback completed before the generation snapshot captured the transient indicator."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The script failure was an ambiguous PowerShell -p argument, not an app failure. ui-tree-generation.json exposes enabled InsightsButton and BodyBox controls; screenshots/19-triage-insights.png shows the usable editor. InsightsAndSearch.cs runs local analysis through Task.Run and awaits model operations asynchronously."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The script incorrectly expected ThemesList to appear in UIA. ui-tree-generation.json instead exposes individual bullet TextBlocks and theme text; screenshots/19-triage-insights.png confirms bulleted themes and action items."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch successfully loaded samples, edited an entry, observed encrypted autosave, and selected the entry with its original body intact. JournalStore.cs implements encrypted disk persistence and loading; screenshots/19-triage-insights.png confirms the saved content."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch stopped at the unrelated SearchBox container error before attempting deletion. ui-tree-triage-delete-dialog.json identifies DeleteButton and PrimaryButton; screenshots/22-triage-delete-dialog.png confirms the named-entry confirmation. After confirmation, ui-tree-triage-deleted.json and screenshots/23-triage-deleted.png show the validation entry removed."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json identifies SearchBox as a Group containing the editable TextBox control. Targeting that child returned the jogging entry for 'exercise', although that word was absent from its content. ui-tree-triage-search.json and screenshots/20-triage-search.png confirm conceptual results; screenshot 21 confirms an understandable no-results message."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed: QuickCommands.cs registers a 'New journal entry' JumpList task with --new-entry. Program.cs redirects activation to the existing instance, and MainWindow.cs/MainPageViewModel.cs route it to NewEntry. Taskbar activation was not exercised interactively."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed: Package.appxmanifest declares a share target; ShareIntake.cs captures text, links, and supported files into an encrypted inbox. Program.cs handles share activation and MainWindow.xaml.cs imports the shared entry. An external application's share operation was not exercised."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The unavailable-model path produced usable summaries and conceptual search results. EngineStatusText reports the built-in offline engine; screenshots/18-triage-settings.png explains local fallback and screenshots/19-triage-insights.png and 20-triage-search.png confirm its output."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    },
+    {
+      "name": "winapp-find-api",
+      "count": 1
+    },
+    {
+      "name": "winui-design",
+      "count": 1
+    },
+    {
+      "name": "winapp-ui-automation",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "find-api",
+      "count": 2
+    },
+    {
+      "command": "find-api members",
+      "count": 2
+    },
+    {
+      "command": "find-api enums",
+      "count": 1
+    },
+    {
+      "command": "find-api check-property",
+      "count": 2
+    },
+    {
+      "command": "run",
+      "count": 7
+    },
+    {
+      "command": "ui invoke",
+      "count": 10
+    },
+    {
+      "command": "ui search",
+      "count": 1
+    },
+    {
+      "command": "ui inspect",
+      "count": 12
+    },
+    {
+      "command": "ui get-value",
+      "count": 13
+    },
+    {
+      "command": "ui yield",
+      "count": 10
+    },
+    {
+      "command": "ui set-value",
+      "count": 5
+    },
+    {
+      "command": "ui send-keys",
+      "count": 1
+    },
+    {
+      "command": "ui screenshot",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 7
+  },
+  "usage": {
+    "tokens": {
+      "input": 6363632,
+      "output": 95407,
+      "cacheRead": 6153963
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 1114776,
+    "nanoAiu": 418710760000,
+    "judgeNanoAiu": 38119550000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 106,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "eastus",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

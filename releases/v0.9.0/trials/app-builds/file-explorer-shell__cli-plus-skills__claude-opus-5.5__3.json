@@ -1,0 +1,387 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 138,
+  "track": "app-builds",
+  "scenario": "file-explorer-shell",
+  "scenarioVersion": "sha256:94ba892c5f2c2b39873ff4091ea4355d9afda00e41958dcbc95c4a4d51d63fb5",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-21T23:11:25Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 20,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "9 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "1/56 unnamed or type-name labels: AppBar"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "49 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "judge",
+      "detail": "screenshots/04-second-tab-empty-folder.png provides an explicit empty-folder message, and screenshots/24-empty-search.png provides a no-match message. ExplorerView.xaml.cs activates LoadingRing during asynchronous enumeration and displays understandable ErrorBar messages for missing paths, access failures, and command errors. Loading and application-error handling were source-verified rather than visually exercised."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "two-tabs.json and closed-tab.json confirm tab creation and closure; screenshots/04-second-tab-empty-folder.png shows a different folder in the second tab. All four columns exist in ui-tree.json. Sort snapshots confirm reversed name and size ordering."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The Back, Forward, and Up batch assertions passed. history-state.json and screenshots/06-history-navigation.png confirm return to the parent folder."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "sidebar-home.json confirms sidebar navigation; sidebar-expanded.json and screenshots/07-sidebar-expanded.png show expanded Home descendants. Source implements lazy expansion and collapse."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "address-state.json and screenshots/02-typed-address.png confirm typed-path navigation and updated breadcrumbs. The invalid-path subtest was blocked by foreground focus, not an observed app failure; ExplorerView.xaml.cs explicitly reports invalid and missing paths through ErrorBar."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The initial file-opening test was blocked by the Properties dialog. ui-tree.json identifies the Files ListView as FileList; targeted recovery produced handler-final-windows.json identifying Notepad with alpha-validation.txt, and screenshots/29-notepad-opened-file.png confirms its contents. screenshots/05-folder-double-click.png confirms folder navigation."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The 'File context menu command inventory' test failed because Paste is absent from the item context menu. file-context-menu.json and screenshots/12-fail-req6-File-context-menu-command-inventory.png confirm the omission. ExplorerView.xaml.cs explicitly hides MenuPaste when an item is selected. Copy, cut, and rename worked; deletion reached confirmation but was not completed by the script."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override of the two script failures: ui-tree.json shows SearchBox is a Group whose editable child is TextBox, named Search. Using that child produced only alpha-validation.txt in triage-filtered.json and screenshots/23-filtered-correct-child.png; screenshots/24-empty-search.png confirms the no-results state."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Targeted recovery opened native Windows Share, but share-shell-tree.json and screenshots/26-share-window.png show 'Try that again' and 'We couldn’t show you all the ways you could share.' Usable sharing was therefore not demonstrated; the underlying cause is unconfirmed. JumpListService.cs implements recent-folder persistence and activation, but taskbar entries were not observed directly."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Item-count and selection-count assertions passed. selection-state.json and screenshots/10-selected-file-status.png confirm 6 items and 1 item selected, including selected size."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    },
+    {
+      "name": "winapp-ui-automation",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "find-api",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 5
+    },
+    {
+      "command": "ui screenshot",
+      "count": 9
+    },
+    {
+      "command": "ui get-value",
+      "count": 22
+    },
+    {
+      "command": "ui yield",
+      "count": 18
+    },
+    {
+      "command": "ui set-value",
+      "count": 12
+    },
+    {
+      "command": "ui invoke",
+      "count": 31
+    },
+    {
+      "command": "ui search",
+      "count": 7
+    },
+    {
+      "command": "ui click",
+      "count": 24
+    },
+    {
+      "command": "ui send-keys",
+      "count": 21
+    },
+    {
+      "command": "ui list-windows",
+      "count": 9
+    },
+    {
+      "command": "ui focus",
+      "count": 7
+    },
+    {
+      "command": "ui get-focused",
+      "count": 2
+    },
+    {
+      "command": "ui inspect",
+      "count": 7
+    },
+    {
+      "command": "ui get-property",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 7223862,
+      "output": 89540,
+      "cacheRead": 7067676
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 1100055,
+    "nanoAiu": 398513720000,
+    "judgeNanoAiu": 45864160000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 17,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "eastus",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

@@ -1,0 +1,368 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 522,
+  "track": "app-builds",
+  "scenario": "photo-organizer",
+  "scenarioVersion": "sha256:0553765a2e575f597b78cc70a8a125ce9f57e249aaaef14b2dc26c3574f3deae",
+  "set": "tuning",
+  "targetSkill": "winapp-find-ui",
+  "setup": "cli-plus-skills",
+  "model": "gpt-6.1-sol",
+  "modelReported": null,
+  "trial": 1,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T00:22:24Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 17,
+    "total": 19
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "27 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "30 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "30 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "There is an empty state (EmptyState) and an error InfoBar (LibraryError, SettingsMessage). Source has no ProgressRing, ProgressBar or IsIndeterminate anywhere, so there is no loading indicator for import or thumbnail loading."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The photos use a StaggeredLayout in an ItemsRepeater (screenshots/01-initial.png shows mixed heights). The collection is wrapped in an AdvancedCollectionView with Filter and sort on the view, not a rebuilt list. Sort and Filter combos exist (SortPhotos, FilterTags). Clicking the ColorTag_Rose swatch set SelectedColorTag to #C77970. The custom-color flyout (screenshots/06-color-picker.png) shows the full spectrum ColorPicker. Invoking SettingsNavigation switched to Settings and LibraryNavigation switched back. The script's set-value on the combos failed (ComboBox doesn't support ValuePattern set), which is a tool limit; I did not exercise sort or filter selection at runtime."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The photo grid is on the left and the editor (PhotoCropper, shape, Save crop, color tag) is on the right. The PaneSplitter is a GridSplitter. A real drag from (743,500) to (600,500) moved it from x=737 to x=684, so panes resize."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Typing 'vacation' then Enter created a RemoveTag_vacation chip. Typing 'beach,' created a RemoveTag_beach chip. Backspace removed the last chip (beach). Invoking RemoveTag_vacation (the X) removed that chip. Verified with search on RemoveTag_ after each step. The script's own test failed because send-keys treated '{ENTER}' as literal text and a flyout was open."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The CropShape combo offers Rectangle and Circle, and the source sets Cropper.CropShape Circular or Rectangular. The popup (screenshots/p3-circle.png) lists both options. Invoking SaveCrop opened a confirm dialog. Confirming set LibraryStatus to 'Crop saved to alpine-lake.png', and the editor then showed alpine-lake.png at 1,469 KB, up from 227 KB for the original jpg, so a file was written. I did not see the circle shape rendered on screen."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The Settings page has ThemeSetting, MetadataSetting, DefaultCropSetting and LibraryFolderSetting, each with an icon, header, description and control (screenshots/p2-settings.png). The ImportBehaviorExpander expands to show AutoImportSetting, DuplicateSetting and MaximumFileSizeSetting. The first script's failures here came from its own 'SettingsItem' selector; the real id is SettingsNavigation."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    },
+    {
+      "name": "winui-design",
+      "count": 1
+    },
+    {
+      "name": "winui-ui-testing",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "find-ui",
+      "count": 11
+    },
+    {
+      "command": "find-api members",
+      "count": 23
+    },
+    {
+      "command": "target",
+      "count": 1
+    },
+    {
+      "command": "target snapshot",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 5
+    },
+    {
+      "command": "ui inspect",
+      "count": 6
+    },
+    {
+      "command": "ui send-keys",
+      "count": 3
+    },
+    {
+      "command": "ui drag",
+      "count": 1
+    },
+    {
+      "command": "ui screenshot",
+      "count": 5
+    },
+    {
+      "command": "ui invoke",
+      "count": 6
+    },
+    {
+      "command": "ui get-property",
+      "count": 2
+    },
+    {
+      "command": "ui get-value",
+      "count": 4
+    },
+    {
+      "command": "ui set-value",
+      "count": 1
+    },
+    {
+      "command": "ui scroll",
+      "count": 1
+    },
+    {
+      "command": "ui wait-for",
+      "count": 1
+    },
+    {
+      "command": "ui list-windows",
+      "count": 1
+    },
+    {
+      "command": "ui search",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "claude-sonnet-5.5",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 8
+  },
+  "usage": {
+    "tokens": {
+      "input": 4593659,
+      "output": 49473,
+      "cacheRead": 4451708
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 1139305,
+    "nanoAiu": 129470030000,
+    "judgeNanoAiu": 38811570000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 65,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

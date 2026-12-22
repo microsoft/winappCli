@@ -1,0 +1,3 @@
+shard 20 (actions-win25-vs2026-20261213-340-1): 2026-12-21T22:57:47.8729723Z  Row 157 attempt 1: harness error (worker-exited); retrying.
+shard 83 (actions-win25-vs2026-20261213-340-1): 2026-12-22T00:42:38.7821836Z  Row 656 attempt 1: harness error (worker-exited); retrying.
+shard 91 (actions-win25-vs2026-20261213-340-1): 2026-12-22T01:06:34.2623486Z  Row 709 attempt 1: harness error (worker-exited); retrying.

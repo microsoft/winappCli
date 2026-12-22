@@ -1,0 +1,318 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 157,
+  "track": "app-builds",
+  "scenario": "inventory-manage-app",
+  "scenarioVersion": "sha256:8ee6dda8b6a7bc31fa6395b3ff089afe4af20caa9a847d2a805d29382b3ee445",
+  "set": "tuning",
+  "setup": "barebones",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 2,
+  "retryReasons": [
+    "worker-exited"
+  ],
+  "startedAt": "2026-12-21T22:57:51Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 16,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Package.appxmanifest found"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "Window keeps the default Win32 title bar"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "3/20 unnamed or type-name labels: AppBar#Toolbar, ComboBox#CategoryFilter, Group#SearchBox"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "19 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "Useful empty states appear in screenshots/01-00-initial-state.png and screenshots/triage-boolean-search.png; source provides validation and storage/export error messages. Loading feedback is missing: startup loading and CSV import run synchronously, while PDF export only disables its button, with no loading indicator for lengthy operations."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch check passes. ui-tree.json contains ItemsList and all six default headers; screenshots/triage-added.png corroborates the inventory table."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the batch targeted the Name header instead of the dialog editor. ui-tree.json contains AddItemButton; screenshots/triage-added.png shows the added item with quantity 27. Targeted inline editing changed it to 31, confirmed by screenshots/triage-inline-sort.png and final-inventory.json."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/triage-delete-confirm.png confirms that bulk deletion prompts for confirmation. However, Controls/InventoryRow.cs lines 138 and 146 route row-button and context-menu deletion to RequestDelete; MainWindow.xaml.cs line 138 immediately calls DeleteItems without confirmation. Confirmation before removal is therefore not consistently enforced."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override of a cascading modal/selector failure: ui-tree.json contains the Columns button, btn-columns-9d67. screenshots/triage-column-types.png shows text, numeric, date, and Yes / No choices. screenshots/triage-custom-renamed.png and persisted-inventory.json confirm an added Boolean column."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override of selector failures and a PowerShell parameter-binding error: ui-tree.json contains btn-columns-9d67. screenshots/triage-custom-renamed.png shows the renamed custom column; triage-columns-tree.json records six disabled default-column removal buttons. screenshots/triage-custom-removed.png and final-inventory.json confirm custom-column removal while retaining all defaults."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override of the SearchBox-container failure: ui-tree.json contains the Name sorting header. triage-inline-sort-tree.json and triage-descending-tree.json record ascending and descending states, corroborated by their corresponding screenshots. InventoryQuery.Apply implements typed row ordering."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "triage-export-tree.json shows the custom Boolean unchecked, and exported-pdf-text.txt renders its value as No. Searching No produces zero matches in triage-boolean-search-tree.json and screenshots/triage-boolean-search.png. Services/InventoryQuery.cs lines 17-21 index Boolean headers or empty strings rather than their Yes/No values."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override of the cascading search-selector failure: ui-tree.json contains ExportPdfButton; picker-tree.json and screenshots/triage-save-picker.png confirm a location/file-name picker. screenshots/triage-exported.png confirms successful export. MainWindow.xaml.cs exports the filtered _view and records active search/category criteria."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the batch never reached export, but targeted recovery did. ui-tree.json contains ExportPdfButton and screenshots/triage-exported.png confirms success. stocktake-validation.pdf and exported-pdf-text.txt contain seven headers, the inventory row with quantity 31, totals, and page numbering; PdfExporter.cs implements table borders, header shading, and alternating row fills."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override of the cascading search-selector failure: ui-tree.json contains ItemsList. restart-evidence.json records normal closure and relaunch. triage-restarted-tree.json and screenshots/triage-restarted.png show the same SKU and edited quantity 31 after restart, corroborated by the persisted JSON."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.19041.0",
+    "selfContained": true,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 6598094,
+      "output": 107882,
+      "cacheRead": 6454890
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 1097004,
+    "nanoAiu": 416452000000,
+    "judgeNanoAiu": 54540510000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 20,
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "westus2",
+    "vmSize": "Standard_D4ads_v6",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

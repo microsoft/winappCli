@@ -1,0 +1,363 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 690,
+  "track": "app-builds",
+  "scenario": "download-watcher",
+  "scenarioVersion": "sha256:7c1ed89427ef19688c2e12ab577739f0f886f2605dc42ac7249b07688dbd2745",
+  "set": "held-out",
+  "targetSkill": "winapp-identity",
+  "setup": "cli-plus-skills",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T00:53:21Z",
+  "outcome": "valid",
+  "passed": false,
+  "improvements": {
+    "met": 11,
+    "total": 24
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "5 x:Bind, 2 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 4"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "8 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "8 enabled controls; window answered after input"
+    },
+    {
+      "id": "g6",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Windows notification from this app named budget-qjnpjg.xlsx within 30 s of it appearing in Downloads (0 other notification(s) arrived)"
+    },
+    {
+      "id": "g7",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": false,
+      "source": "harness",
+      "detail": "Sign-in entry is turned off: startup-task 'DownloadWatcherStartup' (C:\\winapp-stage\\DownloadWatcher_8d933b18\\$targetnametoken$.exe) [state 0]"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "The useful empty state is confirmed by ui-tree-triage-cleared.json and screenshots/20-triage-cleared-files-preserved.png. Continuous watching does not need a loading indicator, but error handling is inadequate: FileActions.cs silently returns false for missing files, its callers ignore that result, AppStorage.cs silently resets unreadable data, and the original packaged process crashed without an understandable error state (crash-evidence.json)."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Recovered-app evidence confirms newest-first rows with name, size, type and arrival time in ui-tree-triage-arrivals.json and screenshots/16-triage-added-folder-arrivals.png. However, crash-evidence.json records the original packaged process 1484 terminating during validation; failed under the specified runtime-crash rule."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Targeted recovery invoked the actual row buttons, launched Edge and opened Explorer (triage-action-windows.json; screenshots/17-triage-explorer-selection.png). These correct the batch's unavailable-fixture failure, but the original packaged process crashed (crash-evidence.json), triggering the runtime-crash rule."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Recovery checks demonstrated an empty list while preserving all seven validation files (triage-clear-result.json; screenshots/20-triage-cleared-files-preserved.png). Nevertheless, the original packaged process terminated unexpectedly (crash-evidence.json); failed under the runtime-crash rule."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The source-contract test passed: NotificationService.cs supplies Open and Show in folder buttons, and App.xaml.cs routes both actions. This source-backed pass is overridden because crash-evidence.json records termination of the original running app, preventing reliable notification operation."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The batch assertion incorrectly read toggle state instead of button text. ui-tree.json contains PauseToggle, and screenshots/08-fail-req5-Pause-one-hour-still-lists-files-and-resumes-early.png shows the paused-until message and Resume control. Source implements one-hour suppression without suppressing arrivals, but the subsequent packaged-process crash triggers the runtime-crash rule."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The initial failure was a script argument-binding error, not a missing picker. Targeted recovery successfully added a folder and recorded arrivals; triage-removal-result.json confirms removal stopped watching it. Screenshots/16-triage-added-folder-arrivals.png and 19-triage-persisted-folder-settings.png corroborate the feature. The original process nevertheless crashed during settings/picker automation (crash-evidence.json), triggering the runtime-crash rule."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "ui-tree-settings.json confirms the default ignored extensions and editable IgnoredBox. Recovery fixtures with .tmp, .crdownload and .part remained absent from ui-tree-triage-arrivals.json and screenshots/16-triage-added-folder-arrivals.png. Despite this functional evidence, the original packaged-process crash in crash-evidence.json triggers the runtime-crash rule."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "settings-after-batch.json confirms edited ignored types and the startup choice were saved; triage-persisted-settings.json confirms folder persistence. Screenshots/12-fail-req8-Reopening-window-retains-edited-settings.png also shows the edited ignore list. However, the original process crashed and required packaged relaunch rather than completing a reliable close/reopen cycle (crash-evidence.json; relaunch-evidence.json)."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Startup is Off on first inspection: ui-tree-settings.json reports StartupSwitch toggleState off, corroborated by screenshots/02-settings-defaults.png. Package.appxmanifest declares the startup task Enabled=false, and App.xaml.cs never requests initial enablement. The required on-by-default behavior is missing."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Targeted recovery proved ordinary window closing preserves the watcher: triage-background-result.json reports aliveAfterClose=true and backgroundArrivalRecorded=true; screenshots/18-triage-reopened-background-arrival.png shows that arrival. However, crash-evidence.json records the original packaged watcher terminating unexpectedly, so it fails the specified runtime-crash rule."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "run",
+      "count": 7
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui inspect",
+      "count": 3
+    },
+    {
+      "command": "ui screenshot",
+      "count": 1
+    },
+    {
+      "command": "ui invoke",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 2436478,
+      "output": 83269,
+      "cacheRead": 2314823
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 490180,
+    "nanoAiu": 7998740500,
+    "judgeNanoAiu": 50754120000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 88,
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ds_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

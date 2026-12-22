@@ -1,0 +1,444 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 925,
+  "track": "app-builds",
+  "scenario": "text-editor",
+  "scenarioVersion": "sha256:e6f8855597ef5c40846494a4a87861a658d5dbdf6ed74ac6c300fa4c8332760e",
+  "set": "held-out",
+  "targetSkill": "winui-packaging",
+  "setup": "cli-plus-skills",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T01:27:50Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 12,
+    "total": 25
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "TabbedNotepad_1.0.0.0_x64.msix: installed, opened from Start as 'Untitled - Tabbed Notepad'"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "Source provides an empty recent-files message and understandable file-error dialogs, but MainWindow.xaml and MainWindow.xaml.cs contain no loading indicator for asynchronous file operations. More importantly, the tested dialog sequence ended in an unhandled process termination recorded in crash-evidence.json rather than recoverable feedback."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Independent editing, switching, and closing tabs initially passed; screenshots/02-two-independent-tabs.png and 05-tab-closed.png corroborate those states. However, the application subsequently terminated: crash-evidence.json records PID 4404 crashing with exception 0xc000027b. Runtime-dependent requirements therefore fail the crash criterion."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The dirty-header assertion was a validator error: ui-tree.json contains 'Untitled, unsaved changes', and screenshots/03-fail-req2-Untitled-filename-and-dirty-tab-indicator.png contains visible dirty dots, confirmed in screenshot-header-pixels.txt. Nevertheless, crash-evidence.json documents the subsequent application termination; this is a stability failure, not evidence that dirty indicators are missing."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "File > Open displayed a native picker, confirmed by picker-Open-windows.json and screenshots/06-fail-req3-File-Open-picker-loads-file-in-another-tab.png. A validator '-w' parameter-binding error prevented selecting the fixture. The app subsequently crashed with that picker still active; crash-evidence.json confirms termination before file loading could be verified."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Neither existing-file nor new-file saving was verified. test-results.json records a content mismatch followed by an inaccessible window; crash-evidence.json confirms PID 4404 terminated during this sequence. The earlier Open picker remained active because of a validator error, so these results do not independently establish a save implementation defect."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The Save As test encountered an inaccessible application window after the crash documented in crash-evidence.json. MainWindow.xaml.cs implements an unconditional Save As picker, but no successful runtime dialog or saved-copy artifact was captured."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The confirmation test initially passed: screenshots/04-unsaved-confirmation.png and its tree show Save, Don't save, and Cancel, and cancellation retained the text. This successful isolated check is overridden by the subsequent application crash recorded in crash-evidence.json."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The JumpList cache test found no notes.txt entry, but the fixture was never opened because picker automation failed. RecentFilesService.cs implements the packaged WinRT JumpList path; actual taskbar population remained unverified when the app crashed, as recorded in crash-evidence.json."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The activation test could not obtain the executable path because PID 4404 had terminated; see test-results.json test 'File argument activation opens document in running instance' and crash-evidence.json. Program.cs and App.xaml.cs contain activation redirection, but no JumpList selection or resulting tab was demonstrated."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/08-fail-req9-Find-and-replace-highlights-and-replaces-one-and-all.png and its tree show the still-active Open picker, not Find and Replace. Subsequent search checks encountered the crashed application. MainWindow.xaml.cs contains replacement logic, but highlighting and replacement were not demonstrated."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Ctrl+N, Ctrl+W, and tab switching worked in the early tests. The complete shortcut test could not execute after application termination; test-results.json records the inaccessible window, corroborated by crash-evidence.json. Ctrl+F/H/S/Shift+S were not successfully verified."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The status bar was present and coherent before termination: ui-tree.json shows StatusCaret='Ln 1, Col 10' and StatusLength='9 characters', corroborated by screenshots/01-00-initial-state.png. The multiline assertion was blocked by the application crash documented in crash-evidence.json; the runtime crash criterion overrides the partial confirmation."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The undo/redo test could not focus EditorTextBox after PID 4404 terminated; see test-results.json and crash-evidence.json. EditorDocument.cs creates separate native TextBox instances, but independent undo/redo behavior was not demonstrated before the crash."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    },
+    {
+      "name": "winapp-find-api",
+      "count": 1
+    },
+    {
+      "name": "winui-design",
+      "count": 1
+    },
+    {
+      "name": "winapp-ui-automation",
+      "count": 1
+    },
+    {
+      "name": "winui-packaging",
+      "count": 1
+    },
+    {
+      "name": "winapp-sandbox",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "find-api check-property",
+      "count": 3
+    },
+    {
+      "command": "find-api members",
+      "count": 6
+    },
+    {
+      "command": "find-api enums",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 29
+    },
+    {
+      "command": "ui focus",
+      "count": 13
+    },
+    {
+      "command": "ui send-keys",
+      "count": 61
+    },
+    {
+      "command": "ui screenshot",
+      "count": 17
+    },
+    {
+      "command": "ui yield",
+      "count": 25
+    },
+    {
+      "command": "ui list-windows",
+      "count": 13
+    },
+    {
+      "command": "ui set-value",
+      "count": 5
+    },
+    {
+      "command": "ui get-value",
+      "count": 7
+    },
+    {
+      "command": "ui invoke",
+      "count": 9
+    },
+    {
+      "command": "ui inspect",
+      "count": 5
+    },
+    {
+      "command": "ui search",
+      "count": 6
+    },
+    {
+      "command": "ui click",
+      "count": 2
+    },
+    {
+      "command": "cert generate",
+      "count": 1
+    },
+    {
+      "command": "package",
+      "count": 1
+    },
+    {
+      "command": "target snapshot",
+      "count": 1
+    },
+    {
+      "command": "unregister",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 14600408,
+      "output": 116339,
+      "cacheRead": 14343710
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 1750690,
+    "nanoAiu": 647868600000,
+    "judgeNanoAiu": 34950570000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 156,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

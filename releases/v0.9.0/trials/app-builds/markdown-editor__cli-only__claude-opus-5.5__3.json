@@ -1,0 +1,399 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 947,
+  "track": "app-builds",
+  "scenario": "markdown-editor",
+  "scenarioVersion": "sha256:c3cf8e03409f214795bd4d0e3b439ac2db3d014e17f90e0a4382b03268762552",
+  "set": "held-out",
+  "targetSkill": "winapp-manifest",
+  "setup": "cli-only",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T03:00:18Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 24,
+    "total": 26
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "2 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "CS: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "31 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "31 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "MarkdownEditor_1.0.0.0_x64.msix: installed, opened from Start as 'Untitled-1.md - Markdown Editor'"
+    },
+    {
+      "id": "g5",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "Opened photos-xcjxj7.md in the installed app (open with: Markdown Editor|Markdown Editor): 'checklist-97b9e4' in '# Release photos-xcjxj7\r\rReview checklist-97b9e4 before Friday.\r\r- [ ] Update the changelog\r- [ ] Tag the build\r\r'"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "The initial artifacts show 'Nothing to preview yet', and source provides understandable file-operation and missing-WebView2 error messages. However, MainPage.xaml and DocumentView.xaml provide no loading indicator for asynchronous file loading or preview initialization. Services\\SettingsService.cs also silently swallows settings persistence failures."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides selector-related failures. ui-tree.json triage snapshots and screenshots\\triage-verified-new-shortcut.png show Ctrl+N adding Untitled-6.md; triage-verified-undo-redo.png confirms Ctrl+W removed it. per-tab-and-save-evidence.json verifies independent tab contents."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original edit failed because its selector matched multiple controls. Recovered ui-tree.json snapshots contain modified Untitled tab names, and screenshots\\recovery-modified-tabs.png shows their modified dots."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides picker-selector and wrapped-output assertion failures. ui-tree.json's actual-opened snapshot contains notes.md and its Opened status; screenshots\\triage-actual-opened.png shows the loaded contents. MainPage.xaml.cs also includes .txt filtering and Ctrl+O."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides incorrect expected-path assertions: automated filename changes were not committed, but saving the suggested Untitled-5.md succeeded. ui-tree.json records the actual Saved path; screenshots\\triage-error-4.png shows its clean tab. fixtures\\Untitled-5.md and per-tab-and-save-evidence.json verify saved content and a subsequent Ctrl+S update."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The copy-path assertion failed, but the required prompt appeared for an already-saved document. ui-tree.json's picker-Save snapshot and screenshots\\triage-picker-Save.png show Save As. MainPage.xaml.cs unconditionally invokes the picker through SaveActiveAsync(true) for Ctrl+Shift+S."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original test closed an untouched tab after its edit failed. Recovered ui-tree.json contains the Unsaved changes dialog with Save, Don't save, and Cancel; screenshots\\recovery-unsaved-dialog.png confirms all three. Cancel preserved the text, and Don't save closed the modified tab."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json contains WebView2 Preview and rendered content; screenshots\\recovery-live-preview.png shows the live-update sentinel. screenshots\\triage-99-final.png shows the loaded Markdown sample, and visual-feature-evidence.json confirms the local image rendered. MarkdownRenderer.cs uses Markdig for the required syntax."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The failed check ran behind a leftover picker. ui-tree.json's verified-find snapshot contains FindBox and FindCountText '2 of 2'; screenshots\\triage-verified-find.png shows the matches. Pixel analysis confirms highlights in both panes, and MainPage.xaml.cs registers Ctrl+F."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Script layout assertions passed. ui-tree.json snapshots confirm pane visibility and width changes; screenshots\\recovery-editor-only.png, recovery-preview-only.png, and recovery-split.png show all three layouts."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides keyboard assertions blocked by the picker. ui-tree.json's verified-find snapshot and screenshots\\triage-verified-find.png show Ln 6, Col 8, 25 words, and 202 characters. triage-status-known.png additionally confirms the known three-word sample and its 12 non-newline characters."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The initial failure followed an unsuccessful automated Open. Subsequent shell inspection succeeded: ui-tree.json includes 'Jump List for Markdown Editor' with Recent > notes.md, and screenshots\\triage-jumplist.png visibly lists notes.md."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides input checks blocked by the picker. undo-evidence.json records XUndo baseline -> Undo baseline -> XUndo baseline using Ctrl+Z/Ctrl+Y. per-tab-and-save-evidence.json verifies history survived switching tabs; ui-tree.json and screenshots\\triage-verified-per-tab.png confirm the restored document."
+    },
+    {
+      "id": "requirement-13",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides blocked navigation and an incorrect Spinner assertion. ui-tree.json and screenshots\\triage-verified-settings-changed.png show editor font size 15 and Dark preview theme. triage-verified-theme-options.png shows Light/Dark choices, and triage-verified-dark-preview.png confirms the applied theme."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "package",
+      "count": 5
+    },
+    {
+      "command": "cert generate",
+      "count": 5
+    },
+    {
+      "command": "manifest",
+      "count": 2
+    },
+    {
+      "command": "find-api",
+      "count": 6
+    },
+    {
+      "command": "run",
+      "count": 5
+    },
+    {
+      "command": "ui screenshot",
+      "count": 19
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui send-keys",
+      "count": 25
+    },
+    {
+      "command": "ui click",
+      "count": 15
+    },
+    {
+      "command": "manifest update-assets",
+      "count": 3
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 9005038,
+      "output": 138397,
+      "cacheRead": 8795392
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 1568341,
+    "nanoAiu": 557502440000,
+    "judgeNanoAiu": 92455340000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 178,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "westus2",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}
