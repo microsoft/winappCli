@@ -94,7 +94,7 @@ internal partial class RunCommand
                         return 0;
                     }
                     // It crashed, perhaps on what was just saved: it starts again when the developer asks.
-                    PrintWatchLine($"[watch] waiting the app exited (exit code {exitCode}); {PressToRestart}");
+                    PrintWatchLine($"[watch] waiting {AppEnded(exitCode)}; {PressToRestart}");
                     if (await WaitForRestartKeyAsync(capture, $"the app isn't running; {PressToRestart}", cancellationToken) is not { } again)
                     {
                         return -1;
@@ -279,6 +279,11 @@ internal partial class RunCommand
                 }
             }) { IsBackground = true, Name = "watch restart key" }.Start();
         }
+
+        /// <summary>How the app ended: an exit code in the Windows error range (0xC000027B, a XAML error nobody handled) is a crash.</summary>
+        internal static string AppEnded(int exitCode) => unchecked((uint)exitCode) >= 0xC0000000
+            ? $"the app crashed (exit code 0x{unchecked((uint)exitCode):X8})"
+            : $"the app exited (exit code {exitCode})";
 
         /// <summary>For a save's outcome line, where its C# or XAML compile error is (Models.cs(16,29)); null for other outcomes.</summary>
         internal static string? CompileErrorLocation(string line) =>

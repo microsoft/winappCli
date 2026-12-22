@@ -69,6 +69,15 @@ public class HotReloadCaptureTests
     }
 
     [TestMethod]
+    [DataRow(-1073741189, "the app crashed (exit code 0xC000027B)", DisplayName = "A XAML error nobody handled")]
+    [DataRow(1, "the app exited (exit code 1)", DisplayName = "The app's own exit code")]
+    public void AnAppThatEndsOnAWindowsErrorIsSaidToHaveCrashed(int exitCode, string expected)
+    {
+        // T1-002: "exited" read like the developer closed it.
+        Assert.AreEqual(expected, Commands.RunCommand.Handler.AppEnded(exitCode));
+    }
+
+    [TestMethod]
     [DataRow("[watch] error Models.cs(16,29): CS0029: Cannot implicitly convert type 'int' to 'string' (0.4 s)", "Models.cs(16,29)", DisplayName = "C# error")]
     [DataRow("[watch] error Views\\MainWindow.xaml(12,5): WMC0011: Unknown member 'Foo' on element 'TextBlock' (0.3 s)", "Views\\MainWindow.xaml(12,5)", DisplayName = "XAML compiler error")]
     [DataRow("[watch] error ContactsPage.xaml: StaticResource 'Missing' not found (0.3 s)", null, DisplayName = "A markup error the app found: a rebuild may work")]

@@ -573,7 +573,7 @@
       "row": 40,
       "title": "The app ends (killed, as a crash would): winapp says so and waits for R or Ctrl+R",
       "op": "kill-app",
-      "expect": { "v1": "waiting", "reason": "the app exited \\(exit code -?\\d+\\); press R or Ctrl\\+R", "today": "waiting" }
+      "expect": { "v1": "waiting", "reason": "the app (exited|crashed) \\(exit code (-?\\d+|0x[0-9A-F]{8})\\); press R or Ctrl\\+R", "today": "waiting" }
     },
     {
       "id": "lx-library-save-while-down",
