@@ -426,7 +426,7 @@ static void StashCommentDraft()
 // The control the user picked while the rows could still show it under another element's name (DevToolsWindow_NotePick).
 static InstanceHandle g_pickedWire = 0;
 
-// Unsaved comments are about elements, so each goes along with its own. `taken` is a control whose comment box is open: it
+// Unsaved comments are about elements, so each goes along with its own. `taken` is a control whose comment box stays on screen: it
 // keeps its text. Two comments that end up on one control are joined, never dropped.
 static void MoveCommentDrafts(const std::vector<DevToolsTreeLayout::IdentifiedRow>& before,
                               const std::vector<DevToolsTreeLayout::IdentifiedRow>& after, InstanceHandle taken)
@@ -470,8 +470,16 @@ static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before)
                       (unsigned long long)wire, (unsigned long long)target);
         return true;
     }
-    MoveCommentDrafts(old, current, wire);
-    if (selected && now != g_allTreeNodes.end() && DevToolsTreeLayout::ShowsAnotherElement(was->reactorId, now->reactorId)) {
+    const bool another = selected && now != g_allTreeNodes.end() &&
+        DevToolsTreeLayout::ShowsAnotherElement(was->reactorId, now->reactorId);
+    if (another && CanRereadSelection()) {
+        StashCommentDraft();
+        g_selBreadcrumb.clear(); // the caller builds the pane again, with this control's own comment
+        MoveCommentDrafts(old, current, 0);
+    } else {
+        MoveCommentDrafts(old, current, wire);
+    }
+    if (another) {
         const auto title = [](const DevToolsWindowNode& n) {
             return (n.reactorLabel.empty() ? ShortType(n.type) : n.reactorLabel) + (n.name.empty() ? L"" : L" #" + n.name) +
                 (n.reactorSource.empty() ? L"" : L" (" + n.reactorSource + L")");
