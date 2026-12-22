@@ -90,6 +90,27 @@
       "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di2\" />",
       "expect": { "v1": "live+note", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "text-equals", "target": "StreakText", "value": "streak-v2 store" }, { "assert": "text-equals", "target": "HabitsText", "value": "habits store clock" } ]
+    },
+    {
+      "id": "di-singleton-new-list",
+      "title": "A singleton service gets a new List field that its existing code reads: a restart is needed, said right away (the running Store would have it null)",
+      "file": "App/Models.cs",
+      "op": "replace",
+      "find": "public sealed class Store : IStore { public string Name => \"store\"; }",
+      "text": "public sealed class Store : IStore\n{\n    private readonly List<string> _log = new() { \"opened\" };\n\n    public string Name => $\"store{_log.Count}\";\n}",
+      "expect": { "v1": "restart", "reason": "Store\\._log is new, and objects that already exist would have it null; it takes effect when the app restarts", "today": "restart" },
+      "checks": [ { "assert": "text-equals", "target": "HabitsText", "value": "habits store1 clock" } ],
+      "note": "T1-002 step 80 (campaign 2): this applied with a note, and the app crashed (NullReferenceException) the next time the running singleton read the field"
+    },
+    {
+      "id": "di-singleton-after-restart",
+      "title": "Then a XAML save after the restart applies, and the service keeps its list",
+      "file": "App/ContactsPage.xaml",
+      "op": "replace",
+      "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di2\" />",
+      "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready-di3\" />",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "StatusText", "value": "ready-di3" }, { "assert": "text-equals", "target": "StreakText", "value": "streak-v2 store1" } ]
     }
   ]
 }

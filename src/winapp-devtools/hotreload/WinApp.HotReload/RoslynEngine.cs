@@ -610,7 +610,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         return [.. notes.Distinct()];
     }
 
-    private async Task<List<string>> NotesAsync(HashSet<string> initialized, Project oldProject, Project project, CancellationToken cancellationToken)
+    internal async Task<List<string>> NotesAsync(HashSet<string> initialized, Project oldProject, Project project, CancellationToken cancellationToken)
     {
         var notes = new List<string>();
         var before = (await oldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
@@ -634,7 +634,13 @@ internal sealed class RoslynEngine : ICSharpEngine
                     if (Initializer(member) is { } initializer && (old is null || Initializer(old) != initializer) && !initialized.Contains(member.ToDisplayString()))
                     {
                         var value = old is null ? "starts at its default" : "keeps its old value";
-                        notes.Add(member.IsStatic
+                        // A new object-typed member is null in a service or view model the app already made, and code reading it
+                        // then crashes the app (T1-002). A page or UserControl on screen is made again; a null string shows as empty.
+                        var memberType = (member as IFieldSymbol)?.Type ?? ((IPropertySymbol)member).Type;
+                        notes.Add(old is null && !member.IsStatic && memberType is { IsReferenceType: true, SpecialType: not SpecialType.System_String } &&
+                            initializer is not ("null" or "null!" or "default" or "default!") && !IsUi(symbol)
+                            ? $"{symbol.Name}.{member.Name} is new, and objects that already exist would have it null{RestartsTheApp}"
+                            : member.IsStatic
                             ? $"{symbol.Name}.{member.Name} {value} until the app restarts (its initializer runs when the class first loads)"
                             : $"{symbol.Name}.{member.Name} {value} in objects created before this save");
                     }
@@ -674,6 +680,8 @@ internal sealed class RoslynEngine : ICSharpEngine
             .Where(p => p.Property?.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax)
             .GroupBy(p => $"{((Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax)p.Property!.Parent!).Identifier.ValueText}.{p.Property!.Identifier.ValueText}")
             .ToDictionary(g => g.Key, g => g.First().Value);
+
+        static bool IsUi(INamedTypeSymbol? type) => type is not null && (type.ToDisplayString() is "Microsoft.UI.Xaml.Controls.Page" or "Microsoft.UI.Xaml.Controls.UserControl" || IsUi(type.BaseType));
 
         string? Initializer(ISymbol member) => member.DeclaringSyntaxReferences.Select(r => r.GetSyntax(cancellationToken)).Select(s => s switch
         {

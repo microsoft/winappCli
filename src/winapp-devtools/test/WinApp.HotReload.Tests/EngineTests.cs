@@ -60,6 +60,32 @@ public sealed class EngineTests
     }
 
     [TestMethod]
+    public async Task ANewObjectFieldOnAServiceTheAppAlreadyMadeNeedsARestart()
+    {
+        // T1-002 step 80: a new "_history = new()" stays null in the app's existing singleton, and code reading it crashed the app.
+        const string before = """
+            namespace Microsoft.UI.Xaml.Controls { public class UserControl { } }
+            class Service { }
+            class Card : Microsoft.UI.Xaml.Controls.UserControl { }
+            """;
+        using var workspace = new AdhocWorkspace();
+        var project = workspace.AddProject(ProjectInfo.Create(ProjectId.CreateNewId(), VersionStamp.Create(), "App", "App", LanguageNames.CSharp,
+            metadataReferences: [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), MetadataReference.CreateFromFile(typeof(List<>).Assembly.Location)]));
+        var document = workspace.AddDocument(project.Id, "App.cs", SourceText.From(before));
+        var engine = new RoslynEngine(new ProjectGraph(@"C:\app\App.csproj", @"C:\app\capture"), null!, "", workspace, project.Id, workspace.CurrentSolution);
+        async Task<List<string>> NotesAsync(string service, string page = "") =>
+            await engine.NotesAsync([], document.Project, document.WithText(SourceText.From(before
+                .Replace("class Service { }", $"class Service {{ {service} }}").Replace("Controls.UserControl { }", $"Controls.UserControl {{ {page} }}"))).Project, CancellationToken.None);
+
+        StringAssert.EndsWith((await NotesAsync("System.Collections.Generic.List<int> _history = new();")).Single(),
+            "Service._history is new, and objects that already exist would have it null; it takes effect when the app restarts");
+        StringAssert.EndsWith((await NotesAsync("public string Title { get; set; } = \"t\";")).Single(), "starts at its default in objects created before this save", "a null string shows as empty");
+        StringAssert.EndsWith((await NotesAsync("int _count = 3;")).Single(), "starts at its default in objects created before this save");
+        StringAssert.EndsWith((await NotesAsync("", "System.Collections.Generic.List<int> _items = new();")).Single(), "starts at its default in objects created before this save",
+            "a page or control is made again");
+    }
+
+    [TestMethod]
     public async Task ASaveThatOnlyChangesGeneratedChecksumsLetsTheOldCodeGo()
     {
         // A text change in XAML changes only the #pragma checksum line of the page's two generated files (T2-001).
