@@ -1,0 +1,305 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 321,
+  "track": "app-builds",
+  "scenario": "photo-organizer",
+  "scenarioVersion": "sha256:0553765a2e575f597b78cc70a8a125ce9f57e249aaaef14b2dc26c3574f3deae",
+  "set": "tuning",
+  "targetSkill": "winapp-find-ui",
+  "setup": "cli-plus-skills",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-21T22:55:20Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 12,
+    "total": 19
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "1 hard-coded hex color(s) in page XAML"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "10 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "10 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 8 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "9 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "LibraryPage.xaml.cs:61-106 has no loading indicator, silently catches enumeration/decode errors, and substitutes samples for an empty folder while placing the explanation inside the collapsed editor. Models.cs:88 silently discards metadata-write errors. Captured UI trees show no library loading/error/empty-state surface."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Masonry, sort options and Frame navigation are present, but color tagging remains unreachable after clicking actual photos: ui-tree-triage-final.json contains no color picker, and screenshots/32-triage-selection-and-splitter.png retains the selection prompt. Models.cs:131 also uses filesystem timestamps rather than photo capture metadata for DateTaken."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Corrected dragging successfully moved PaneSplitter from x589 to x450, resolving the script's invalid API call. However, clicking test0.jpg and test1.jpg never opens the selected-photo editor: ui-tree-triage-final.json retains EmptyHint and disabled TagInputBox, corroborated by screenshots/30-triage-editor-default.png and screenshots/32-triage-selection-and-splitter.png."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The original tests used a nonexistent sample filename, but corrected clicks on actual photos still leave TagInputBox disabled. ui-tree-triage-final.json and screenshots/32-triage-selection-and-splitter.png confirm tagging is unavailable. Chip handlers exist in source but cannot be reached through the running app."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Cropping code exists, but actual photo clicks do not reveal its controls. ui-tree-triage-editor.json and ui-tree-triage-final.json contain neither SaveCropButton nor crop-shape controls; screenshots/30-triage-editor-default.png and screenshots/32-triage-selection-and-splitter.png still show 'Select a photo to edit it'. No crop was saved."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override batch failures: ui-tree-settings.json contains the four settings cards, LibraryFolderCard and the inner Expander with import controls; screenshots/24-12-settings.png confirms their layout. Physical clicking opens the Select Folder dialog shown in screenshots/33-triage-folder-picker.png and ui-tree-triage-settings.json. The initial picker query was too early, and the expander test targeted its outer group. Source confirms SettingsExpander; runtime collapse was not confirmed."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "run",
+      "count": 1
+    },
+    {
+      "command": "ui screenshot",
+      "count": 1
+    },
+    {
+      "command": "ui status",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 1002888,
+      "output": 33467,
+      "cacheRead": 943479
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 291649,
+    "nanoAiu": 57752040000,
+    "judgeNanoAiu": 56492520000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 40,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

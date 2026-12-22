@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 178,
+  "track": "app-builds",
+  "scenario": "settings-dashboard",
+  "scenarioVersion": "sha256:6c5b5a12a5ca6bc3d8c8d242ee921c872c6fb1466d2393c0e93205f592b3fde0",
+  "set": "tuning",
+  "setup": "barebones",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-21T23:15:29Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 22,
+    "total": 26
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Package.appxmanifest found"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "15 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 13"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "16 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 6 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "15 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "The empty-filter state is useful and confirmed by screenshots/21-triage-empty.png. However, NetworkPage.xaml.cs performs asynchronous loading with only a disabled Refresh button and no loading indicator. NetworkService.cs silently converts enumeration failures into an empty list and suppresses adapter-property errors, providing no understandable error state."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "All four pages opened. The Network test failed because PowerShell rejected the script's -p parameter, not because navigation failed: ui-tree.json contains NetworkAdapterListView and screenshots/10-fail-req1-Network-navigation.png shows the populated Network page. MainWindow.xaml.cs uses Frame.Navigate."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The populated-card test, ui-tree.json, and screenshots/02-dashboard-one-second.png confirm OS version, machine name, CPU, and installed RAM in styled cards."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ThemeToggleSwitch changed from on to off; screenshots/04-appearance-before-changes.png and 05-appearance-theme-changed.png show dark-to-light surfaces immediately. ThemeService applies the theme at the window root."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json and screenshots/06-accent-options.png show eight options, including seven predefined colors. Selecting Purple passed."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Setting FontSizeSlider to 24 updated the label to '24 px'; screenshots/08-appearance-font24-comfortable.png shows enlarged preview text, and its UIA height increased from 19 to 32 pixels."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "All three radio-button selections succeeded; ui-tree.json identifies the Compact, Normal, and Comfortable controls, and screenshots/08-appearance-font24-comfortable.png shows Comfortable selected."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The list test passed with 18 adapters. ui-tree.json and screenshots/11-network-adapters.png confirm name, type, status, and IP address columns."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Original tests incorrectly targeted the AutoSuggestBox group instead of its TextBox child. Targeted triage succeeded: ui-tree.json records TextBox containing the unmatched query, AdapterCountText showing '0 of 18 adapters', and NoAdaptersText. screenshots/21-triage-empty.png confirms the empty result; 22-triage-restored.png confirms clearing restores all 18 adapters."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original test searched only top-level tree nodes. Targeted triage invoked AdapterExpander_0 successfully; ui-tree.json records expandState='expanded' and subnet, gateway, and DNS labels. screenshots/20-triage-expanded.png shows their populated values."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The About test passed. ui-tree.json and screenshots/17-about.png confirm version, build date, configuration, runtime information, and documentation HyperlinkButtons."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The one-second refresh test observed a changing timestamp. The upper-bound assertion read the NumberBox parent rather than its editable child: ui-tree.json records InputBox value='60' after entering 61, and screenshots/03-fail-req11-Upper-interval-bound.png visibly shows 60. DashboardPage.xaml sets limits of 1–60."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Both cancel and confirm tests passed. ui-tree.json identifies ResetSettingsDialog, PrimaryButton named Reset, and CloseButton named Cancel; screenshots/09-reset-confirmation.png confirms the dialog. Cancel preserved 24 px, while confirmation restored 14 px and the default theme."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.19041.0",
+    "selfContained": false,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 7
+  },
+  "usage": {
+    "tokens": {
+      "input": 1338881,
+      "output": 45780,
+      "cacheRead": 1261826
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 455063,
+    "nanoAiu": 155318620000,
+    "judgeNanoAiu": 27517100000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 22,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

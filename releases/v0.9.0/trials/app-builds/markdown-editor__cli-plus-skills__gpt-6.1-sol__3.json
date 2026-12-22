@@ -1,0 +1,472 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 916,
+  "track": "app-builds",
+  "scenario": "markdown-editor",
+  "scenarioVersion": "sha256:c3cf8e03409f214795bd4d0e3b439ac2db3d014e17f90e0a4382b03268762552",
+  "set": "held-out",
+  "targetSkill": "winapp-manifest",
+  "setup": "cli-plus-skills",
+  "model": "gpt-6.1-sol",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T00:47:34Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 22,
+    "total": 26
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "17 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 3"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "2/34 unnamed or type-name labels: ListItem 'Welcome.md', TabItem 'Welcome.md'"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "34 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "Folio-1.0.0-x64.msix: installed, opened from Start as 'Welcome.md — Folio'"
+    },
+    {
+      "id": "g5",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "Opened notes-vhfz2a.md in the installed app (open with: Folio|Folio): 'checklist-05c983' in 'Review checklist-05c983 before Friday.'"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "judge",
+      "detail": "Empty states are handled: 'Headings appear here', 'Your next chapter awaits.', and a Welcome document on first launch. An error InfoBar (Notice) and a settings validation message exist. Loading is not needed for local files."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Invoking NewDocument added the 'Untitled 1' tab (x1.png shows 2 tabs, each with its own editor). Closing is wired to Ctrl+W and the tab X. The scripted Ctrl+N/Ctrl+W send-keys had no visible effect (03/04 screenshots unchanged), but the AddShortcut(N/W) code is present."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Tab headers show file name or 'Untitled N'. Source line 241 appends '  •' when doc.Dirty. The scripted check failed because my typing never reached the editor, so the marker was not seen at runtime."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Open_Click and Ctrl+O are wired to OpenAsync (source); File menu and toolbar Open buttons are in the UI tree. The file picker was not exercised at runtime."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+S and the Save button call SaveAsync, which uses FileSavePicker for new files (source line 364). Not exercised at runtime."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+Shift+S calls SaveAsync(d, true) (source line 98). Not exercised at runtime."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source line 398 shows a ContentDialog with Save, 'Don't save' and Cancel when doc.Dirty. Not seen at runtime."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "01-initial.png shows a split view with the live WebView2 preview rendering headings, bold, italic, a list, a link and a quote. x1.png shows a WebView2 'RootWebArea' for the new tab. Live updating was not confirmed by typing."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Edit > Find opened the find bar with FindBox and FindCount (x1.png, ui-tree). Highlighting uses editor selection (source). The Ctrl+F test failed only because the keystroke did not reach the app."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The Editor/Split/Preview SelectorBar and the View menu Ctrl+1/2/3 items are present (screenshots, XAML)."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The status bar shows 'Ln 1, Col 1' and '160 words' (01-initial.png) but no character count. WordStatus is only the word count (source line 279), and the 'status chars' test found no 'char' text."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source updates the JumpList on file open (JumpList.LoadCurrentAsync/SaveAsync). The app is packaged, so it has identity. Not verified at runtime."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Each tab has its own editor control with built-in undo, and the Edit menu has Undo/Redo. Not verified at runtime."
+    },
+    {
+      "id": "requirement-13",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The Settings button opens a dialog with 'Editor font size' (FontSizeSetting) and 'Preview theme' (PreviewThemeSetting) with Paper/Sepia/Dark options. The test found both IDs. It is a dialog rather than a page."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    },
+    {
+      "name": "winui-design",
+      "count": 1
+    },
+    {
+      "name": "winui-packaging",
+      "count": 1
+    },
+    {
+      "name": "winapp-ask",
+      "count": 1
+    },
+    {
+      "name": "winapp-manifest",
+      "count": 1
+    },
+    {
+      "name": "winapp-signing",
+      "count": 1
+    },
+    {
+      "name": "winui-ui-testing",
+      "count": 1
+    },
+    {
+      "name": "winapp-ui-automation",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "find-ui",
+      "count": 4
+    },
+    {
+      "command": "find-api members",
+      "count": 13
+    },
+    {
+      "command": "package",
+      "count": 5
+    },
+    {
+      "command": "target snapshot",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 12
+    },
+    {
+      "command": "ui screenshot",
+      "count": 9
+    },
+    {
+      "command": "ui send-keys",
+      "count": 16
+    },
+    {
+      "command": "ui inspect",
+      "count": 21
+    },
+    {
+      "command": "cert generate",
+      "count": 2
+    },
+    {
+      "command": "ui yield",
+      "count": 15
+    },
+    {
+      "command": "ui invoke",
+      "count": 7
+    },
+    {
+      "command": "manifest update-assets",
+      "count": 1
+    },
+    {
+      "command": "ui wait-for",
+      "count": 12
+    },
+    {
+      "command": "ui get-value",
+      "count": 10
+    },
+    {
+      "command": "ui list-windows",
+      "count": 9
+    },
+    {
+      "command": "ui set-value",
+      "count": 1
+    },
+    {
+      "command": "ui focus",
+      "count": 1
+    },
+    {
+      "command": "ui",
+      "count": 2
+    },
+    {
+      "command": "ui click",
+      "count": 3
+    },
+    {
+      "command": "ui scroll",
+      "count": 3
+    }
+  ],
+  "judge": {
+    "model": "claude-sonnet-5.5",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 8
+  },
+  "usage": {
+    "tokens": {
+      "input": 13743353,
+      "output": 69245,
+      "cacheRead": 13546065
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 1960025,
+    "nanoAiu": 254012200000,
+    "judgeNanoAiu": 21100870000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 147,
+    "cpu": "Intel(R) Xeon(R) 6973P-C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "westus2",
+    "vmSize": "Standard_D4ds_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

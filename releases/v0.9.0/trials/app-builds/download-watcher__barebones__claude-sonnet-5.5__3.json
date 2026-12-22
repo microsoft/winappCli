@@ -1,0 +1,340 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 49,
+  "track": "app-builds",
+  "scenario": "download-watcher",
+  "scenarioVersion": "sha256:7c1ed89427ef19688c2e12ab577739f0f886f2605dc42ac7249b07688dbd2745",
+  "set": "held-out",
+  "targetSkill": "winapp-identity",
+  "setup": "barebones",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-21T23:29:50Z",
+  "outcome": "valid",
+  "passed": false,
+  "improvements": {
+    "met": 19,
+    "total": 24
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Package.appxmanifest found"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "10 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 8"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "1/9 unnamed or type-name labels: AppBar"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "8 enabled controls; window answered after input"
+    },
+    {
+      "id": "g6",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Windows notification from this app named statement-we5mbn.xlsx within 30 s of it appearing in Downloads (0 other notification(s) arrived)"
+    },
+    {
+      "id": "g7",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "run-key 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\DownloadWatcher' (\"C:\\winapp-bench\\runs\\v0.9.0\\shard-5\\attempts\\row-49-1\\run1\\000_download-watcher\\app\\bin\\x64\\Debug\\net10.0-windows10.0.19041.0\\win-x64\\Downl) starts DownloadWatcher.exe"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/triage-final-empty.png shows a useful empty state, and RecentPage provides a missing-file warning. However, app\\Services\\WatcherService.cs silently skips unavailable folders and swallows watcher failures, while app\\Services\\Store.cs silently swallows persistence failures. These failures have no understandable user-facing error state."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original failure came from the validator's History function colliding with PowerShell's history alias. The targeted check passed; ui-tree-arrivals.json and screenshots/triage-arrivals.png show triage-second.txt above triage-first.txt, with name, size, type and arrival time."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original selector matched multiple Open file buttons. Unique selectors from ui-tree-action-target.json worked: screenshots/triage-open-notepad.png shows the file open in Notepad, and screenshots/triage-reveal-explorer.png plus explorer-selection.json confirm the exact file selected in Explorer."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original check was blocked by the hidden window. Targeted confirmation succeeded: ClearButton exists in ui-tree.json; ui-tree-empty-final.json and screenshots/triage-final-empty.png show the empty state. clear-file-evidence.json records that the actual file survived clearing."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source verification: app\\App.xaml.cs builds file-specific Open and Show in folder notification buttons and dispatches their arguments to FileActions.Open and FileActions.Reveal."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original history wait was invalid, not the pause behavior. PauseButton exists in ui-tree.json; screenshots/07-fail-req5-One-hour-pause-still-lists-arrivals-and-can-resume-early.png shows the paused notice and a newly listed file. screenshots/triage-resumed.png confirms early resume. Store.PauseForOneHour sets a one-hour deadline, and App.OnNewFile suppresses notifications after recording arrivals."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The folder-picker add test passed. ui-tree-settings-folder-added.json and screenshots/04-folder-added.png document the added folder; subsequent arrival screenshots show its files. The targeted removal check passed and persisted only Downloads. WatcherService routes added folders through the same listing and notification handler."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree-custom-ignore.json and screenshots/08-custom-ignore-added.png document the default extensions and added .dwignore entry. The original negative-history assertion was weakened by the validator alias collision, but WatcherService.Queue and WaitAndReport explicitly reject ignored extensions before listing or notification. Custom-extension removal also passed."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original executable-relaunch test failed to restore the hidden window, but settings persistence was confirmed separately: ui-tree-persisted-settings.json and screenshots/triage-persisted-settings.png retain the added folder, custom ignored extension and disabled StartupToggle after tray reopening. Store.cs serializes and reloads all three choices. Executable reactivation remains a separate defect."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree-settings-default.json records StartupToggle as on. ui-tree-settings-folder-added.json records it off after disabling, with the choice persisted. The targeted restore check confirmed it could be enabled again and restored its Run registration."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original check could not target the hidden window. The targeted background check confirmed PID 7416 stayed alive and recorded triage-background.txt while its window was closed. ui-tree-background-arrival.json and screenshots/triage-background-arrival.png show that arrival after tray reopening; MainWindow.xaml.cs cancels closing and hides the window."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.19041.0",
+    "selfContained": true,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 1340689,
+      "output": 42133,
+      "cacheRead": 1286445
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 323222,
+    "nanoAiu": 68555650000,
+    "judgeNanoAiu": 47914010000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 5,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

@@ -1,0 +1,384 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 934,
+  "track": "app-builds",
+  "scenario": "markdown-editor",
+  "scenarioVersion": "sha256:c3cf8e03409f214795bd4d0e3b439ac2db3d014e17f90e0a4382b03268762552",
+  "set": "held-out",
+  "targetSkill": "winapp-manifest",
+  "setup": "cli-only",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T02:06:54Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 10,
+    "total": 26
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "Window keeps the default Win32 title bar"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "2 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "CS: 4, WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "12 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 5 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "12 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "MarkdownEditor.msix: installed, opened from Start as 'Untitled-1.md - Markdown Editor'"
+    },
+    {
+      "id": "g5",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "Opened receipt-x75vum.md in the installed app (open with: MarkdownEditor|MarkdownEditor): 'checklist-698c09' in '# Release receipt-x75vum\r\rReview checklist-698c09 before Friday.\r\r- [ ] Update the changelog\r- [ ] Tag the build\r\r'"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "ui-tree.json provides a useful 'Start writing Markdown...' empty-editor placeholder, and source implements file-error dialogs. However, WebView initialization has no loading indicator, the preview remained blank without an explanatory state, and ExecutePreviewScriptAsync silently catches failures."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "after-new-tab.json and screenshots/02-new-tab.png confirm Ctrl+N created a second tab. The subsequent clean-close test was a false positive: screenshot 06 still shows the confirmation dialog. PID 4516 later terminated; post-batch-windows.json is empty, triggering the specified app-exit failure rule."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "after-dirty.json and screenshots/03-dirty-tab.png confirm the modified-dot header worked before termination. The original process subsequently exited, so this runtime requirement fails under the specified app-exit rule."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/07-fail-req3-Ctrl-O-opens-markdown-in-new-tab.png shows the preceding unsaved confirmation still open, invalidating the Open test. Source implements .md/.txt picking, but no successful opening was captured; the later text-file test encountered the terminated process, confirmed by post-batch-windows.json."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Save tests were contaminated by the failed Open prerequisite and outstanding dialogs; screenshots 13–15 do not demonstrate a completed save, and fixtures/validation-saved.md was not created. Source contains disk-writing logic, but the app subsequently terminated."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Screenshot 14 confirms a Save As picker appeared, but the document was still Untitled-2.md, not a previously saved file. MainWindow.xaml.cs uses forceNewPath correctly; runtime verification remained incomplete before the process terminated."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The raw test failure was incorrect: unsaved-dialog.json contains PrimaryButton/Save, SecondaryButton/Don't save, and CloseButton/Cancel, all confirmed by screenshot 05. The assertion mishandled JSON's escaped apostrophe. Nevertheless, the process later terminated, triggering the specified app-exit failure rule."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Override raw pass: live-preview.json matched the editor's value, not rendered content. Its RootWebArea has no rendered children; screenshots/03-dirty-tab.png and 08-live-preview.png show a blank preview. preview-pixel-evidence.json also confirms a uniform blank region where preview text should appear."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "find-results.json confirms FindCount='1 of 2', and screenshot 09 captures the Find bar; MainWindow.xaml.cs selects matched text. This worked before the original process terminated, after which post-batch-windows.json contains no app window."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Override raw passes: editor-only.json retains a 514-pixel editor in a 1028-pixel client; preview-only.json similarly retains a right-hand 514-pixel preview. Screenshots 16–18 corroborate the unused half-window. MainWindow.xaml.cs SetMode only changes visibility, leaving both star-width columns intact."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "status-bar.json and screenshot 11 show 'Ln 16, Col 1' and '31 words' but no character count. MainWindow.xaml.cs:614 writes only the word count."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "JumpListService.cs implements WinRT JumpList publication and MainWindow.xaml.cs calls AddRecent after opening/saving. However, the source-only script pass did not prove a taskbar entry: file-opening tests never completed, and the original process subsequently terminated."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The undo/redo checkpoint completed, and undo-redo.json plus screenshot 12 show the restored terminal X. Source gives each document its own TextBox undo history. The original process subsequently exited, triggering the specified app-exit failure rule."
+    },
+    {
+      "id": "requirement-13",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The original process terminated during the late Preferences interaction with earlier dialogs still outstanding. No Settings state was captured; post-batch-windows.json is empty. SettingsDialog.cs contains the requested controls, but the running app was no longer usable."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "package",
+      "count": 5
+    },
+    {
+      "command": "cert",
+      "count": 2
+    },
+    {
+      "command": "config",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 2
+    },
+    {
+      "command": "ui screenshot",
+      "count": 3
+    },
+    {
+      "command": "cert generate",
+      "count": 3
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 4
+  },
+  "usage": {
+    "tokens": {
+      "input": 1655882,
+      "output": 120907,
+      "cacheRead": 1486493
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 716231,
+    "nanoAiu": 9649030500,
+    "judgeNanoAiu": 43530640000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 165,
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "eastus2",
+    "vmSize": "Standard_D4ads_v6",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

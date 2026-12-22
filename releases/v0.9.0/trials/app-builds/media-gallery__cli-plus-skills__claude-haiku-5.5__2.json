@@ -1,0 +1,326 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 600,
+  "track": "app-builds",
+  "scenario": "media-gallery",
+  "scenarioVersion": "sha256:348f103fce34eae5031435033b259967c82fb9bf1d6b6a171b1f4895a75171da",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T00:16:57Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 16,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "1 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "3 x:Bind, 4 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "CS: 1, WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "1/12 unnamed or type-name labels: AppBar"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 7 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "12 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "Useful gallery/favorites empty states and selection warnings are confirmed by screenshots/01-00-initial-state.png, 02-favorites-before-import.png, and 25-99-final-state.png; loading indicators are wired in source. Error handling is incomplete: Library.LoadAsync silently returns on corrupt or unreadable library data, MediaItem.CreateAsync suppresses all exceptions, and storage writes lack user-facing failure handling."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch import failed because of validator parameter binding, not the app. ui-tree.json contains TopNavMenuItemsHost, Gallery, Favorites, SettingsItem, and all four commands. Targeted recovery produced Imported 1 images in triage-import-completed-tree.json and screenshots/28-triage-import-success.png. GalleryPage.xaml.cs implements Explorer file-drop import."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failure cascaded from the unsuccessful picker interaction. ui-tree.json contains Grid with class GridView; triage-import-completed-tree.json contains its GridViewItem and Image. screenshots/28-triage-import-success.png contains the rendered thumbnail. MediaGridView.xaml uses uniformly sized ItemsWrapGrid cells."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Clicking opens a preview, but its fixed-width content is clipped rather than fitting the complete image. triage-preview-tree.json shows a 498-pixel ContentScrollViewer containing the fixed 820-pixel layout from PreviewDialog.xaml. screenshots/29-triage-preview.png confirms the cropped preview and displaced filename."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Selected-image sharing opens Windows Share but reaches an error instead of usable sharing options. triage-windows-share-ui.json contains ErrorTitle='Try that again' and ErrorDetail='We couldn’t show you all the ways you could share.' screenshots/33-triage-share.png confirms this. ShareService.cs implements desktop COM interop; the cause of the shell error remains undetermined."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch's favorite-add failure cascaded from missing imported data. ui-tree.json contains Favorites navigation; triage-context-tree.json contains Add to Favorites, and triage-favorites-tree.json contains the resulting GridViewItem. screenshots/32-triage-favorites.png shows the starred thumbnail. FavoritesPage.xaml.cs binds the shared grid to Library.Favorites, excluding unmarked images."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Targeted recovery resolved the batch's missing-data and ambiguous-selector failures. triage-context-tree.json and screenshots/31-triage-context.png show Open, Add to Favorites, Copy, and Delete. triage-clipboard-files.json confirms the copied file; screenshots/36-triage-delete-confirmation.png and 37-triage-final.png confirm deletion. Favorite changes were exercised; the Open handler is verified in MediaGridView.xaml.cs."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch interactions succeeded. screenshots/18-settings-initial.png through 20-settings-edited.png and the corresponding UI trees confirm Light-to-Dark switching, Small/Medium/Large choices, Large selection, and slideshow interval 7."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch count assertion targeted the InfoBar parent rather than its Message child and followed the failed picker interaction. triage-import-completed-tree.json contains Message='Imported 1 images', confirmed by screenshots/28-triage-import-success.png. GalleryPage.xaml.cs and MediaGridView.xaml.cs explicitly activate and show the ProgressRing during loading/import and clear it afterward."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The metadata flyout exists in source but its trigger is inaccessible in the rendered preview. triage-preview-tree.json records button btn-c27e as offscreen with zero width and height; screenshots/29-triage-preview.png and 30-triage-metadata.png show no information button or metadata. PreviewDialog.xaml places it beyond the clipped fixed-width toolbar."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui inspect",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 4
+  },
+  "usage": {
+    "tokens": {
+      "input": 1476417,
+      "output": 111726,
+      "cacheRead": 1333806
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 556229,
+    "nanoAiu": 13275786500,
+    "judgeNanoAiu": 41578810000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 75,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

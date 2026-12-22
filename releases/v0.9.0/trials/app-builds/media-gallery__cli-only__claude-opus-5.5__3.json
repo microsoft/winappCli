@@ -1,0 +1,379 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.9.0",
+  "mode": "release",
+  "commit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+  "runId": "v0.9.0",
+  "planHash": "sha256:8bcb0f71a7a1aa3aef4dd9fd0ec42d3dceb774e321a87bda19effffbabf818c6",
+  "planRow": 791,
+  "track": "app-builds",
+  "scenario": "media-gallery",
+  "scenarioVersion": "sha256:348f103fce34eae5031435033b259967c82fb9bf1d6b6a171b1f4895a75171da",
+  "set": "tuning",
+  "setup": "cli-only",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T01:00:42Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 18,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "1 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "3 hard-coded hex color(s) in page XAML"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "6 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "1/15 unnamed or type-name labels: AppBar#GalleryCommandBar"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 6 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "Useful empty states are present in ui-tree.json and ui-favorites-empty.json, and loading indicators are wired in source. Error handling is insufficient: Models/MediaItem.cs lines 102–104 silently retain placeholders for unreadable images; ImagePreviewDialog.xaml.cs silently suppresses decode failures; Storage.cs lines 47–64 suppress persistence failures. Import can therefore report success without explaining unreadable images or unsaved changes."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json contains TopNavMenuItemsHost and all four CommandBar controls. Navigation worked. The batch import failed because FileNameControlHost was incorrect; targeted recovery using the picker Edit selector imported two images, confirmed by ui-triage-gallery.json and screenshots/triage-gallery.png. GalleryPage.xaml.cs implements File Explorer storage-item drops through the same import pipeline."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failure cascaded from the picker selector error. ui-tree.json identifies ItemsGrid; recovered ui-triage-gallery.json contains two equal-sized GridViewItems, corroborated by screenshots/triage-gallery.png. MediaGrid.xaml uses GridView with a uniform ItemsWrapGrid."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch preview failed because nothing had imported, and its Close test was a false positive against the picker. Targeted image clicking opened the actual ContentDialog: ui-triage-preview.json identifies PreviewImage at 718 by 479 pixels and CounterText '1 / 2'; screenshots/triage-preview.png captures the enlarged image."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Targeted Share invocation opened the native Windows Share surface, but it displayed 'Try that again' and 'We couldn’t show you all the ways you could share.' This is recorded in ui-triage-share.json and screenshots/triage-share.png. ShareService.cs implements desktop COM interop and storage-item payloads, but usable sharing was not achieved; an OS/environment contribution remains possible."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The initial Favorites empty-state test passed. The populated-state batch failure followed the failed import. Targeted Add to Favorites produced exactly one item: ui-triage-favorites.json reports '1 favorite' and only validation-landscape.png; screenshots/triage-favorites.png corroborates this. Both pages reuse MediaGrid."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch failures resulted from missing imported items. ui-triage-context.json and screenshots/triage-context.png establish the required menu. Favorite filtering worked; triage-clipboard.txt contains both copied file paths. ui-triage-delete-confirm.json and its screenshot show confirmation; ui-triage-final.json shows only the retained photo after deletion, while the original deleted-from-gallery file remained on disk. Context Open calls the same preview method exercised successfully."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "All three Settings tests passed. ui-settings-edited.json confirms ThemeToggle on and interval input '5'; screenshots/03-settings-light.png and screenshots/05-settings-edited.png document the theme change. The batch found Small and Medium and selected Large."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch count assertion failed because import never completed. Corrected import produced 'Imported 2 images.' in ui-triage-gallery.json and screenshots/triage-gallery.png. GalleryPage.xaml.cs connects LoadingOverlay and LoadingRing to IsBusy; GalleryService.cs sets that state around thumbnail loading. MediaGrid also includes per-image loading rings."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch metadata failure followed the failed import. Targeted Image details invocation opened a Flyout documented by ui-triage-metadata.json and screenshots/triage-metadata.png, containing filename, '1200 × 800 px', '8.79 KB', and date information."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "run",
+      "count": 9
+    },
+    {
+      "command": "ui screenshot",
+      "count": 19
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui click",
+      "count": 10
+    },
+    {
+      "command": "ui invoke",
+      "count": 24
+    },
+    {
+      "command": "ui search",
+      "count": 12
+    },
+    {
+      "command": "ui focus",
+      "count": 2
+    },
+    {
+      "command": "ui send-keys",
+      "count": 3
+    },
+    {
+      "command": "ui set-value",
+      "count": 2
+    },
+    {
+      "command": "ui list-windows",
+      "count": 5
+    },
+    {
+      "command": "devtools",
+      "count": 1
+    },
+    {
+      "command": "devtools search",
+      "count": 2
+    },
+    {
+      "command": "devtools inspect",
+      "count": 1
+    },
+    {
+      "command": "devtools get-property",
+      "count": 4
+    },
+    {
+      "command": "devtools set-property",
+      "count": 3
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 7896803,
+      "output": 68196,
+      "cacheRead": 7780737
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 970479,
+    "nanoAiu": 350022940000,
+    "judgeNanoAiu": 51058600000
+  },
+  "fingerprint": {
+    "hash": "sha256:013fbf7eb9e4ab8469d70812892b7bfdeeb9c160fcc9bb2359f7aac95d618849",
+    "winappCommit": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+    "winappVersion": "0.9.0",
+    "plugins": {
+      "winapp": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda",
+      "winui": "7c85b33841e92c2c0b7cd9cfa80164ebab839bda"
+    },
+    "skillsHash": "sha256:1bed136f773d25f3aa2e98ce927ff66b7bcec7dbeb36651f8bbe80652ae5e2ea",
+    "copilotCli": "1.0.96",
+    "harness": "17f8fb1eecf23bc55ded87ba395cd53588ed7ff4",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 101,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "eastus2",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}
