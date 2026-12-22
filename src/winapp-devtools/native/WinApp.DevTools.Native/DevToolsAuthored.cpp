@@ -527,7 +527,7 @@ bool DevToolsAuthored_WrittenSinceBuild(const std::wstring& path)
     AcquireSRWLockShared(&g_lock);
     const unsigned long long built = g_buildTimeUnix;
     ReleaseSRWLockShared(&g_lock);
-    return built && DevToolsReactorNames::ChangedSinceRunning(LastWriteUnixMs(path), built, 0);
+    return built && LastWriteUnixMs(path) / 1000 > built;
 }
 
 bool DevToolsAuthored_HasSourceRoot()

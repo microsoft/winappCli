@@ -3494,7 +3494,7 @@ int wmain(int argc, wchar_t** argv)
                 DevToolsJsonEscape(source) + L"\",\"line\":4}]}";
             DevToolsAuthored_Init(L"", 2000);
             check(CmdReactorElement(row).find(L"\"line\":4") != std::wstring::npos, "a handler in a file as built shows its line");
-            DevToolsAuthored_Init(L"", 1000);
+            DevToolsAuthored_Init(L"", 1999);
             const std::wstring moved = CmdReactorElement(row);
             check(moved.find(L"\"line\"") == std::wstring::npos && moved.find(L"\"event\":\"OnClick\"") != std::wstring::npos,
                   "a handler in a file edited since shows no line rather than one that may be wrong");
