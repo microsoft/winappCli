@@ -549,8 +549,8 @@ static void Test_SelectionFollowsAReactorElementToAnotherControl()
 {
     std::printf("\nThe selection follows a Reactor element that a reorder renders into another control\n");
     using Rows = std::vector<IdentifiedRow>;
-    const auto named = [](const std::wstring& path, const wchar_t* name) { return path + IdentityStep(L"Button", name, false) + IdentityPlace(0); };
-    const auto placed = [](const std::wstring& path, unsigned int place) { return path + IdentityStep(L"Button", L"", false) + IdentityPlace(place); };
+    const auto named = [](const std::wstring& path, const wchar_t* name) { return path + IdentityStep(L"Button", name, false, 0); };
+    const auto placed = [](const std::wstring& path, unsigned int place) { return path + IdentityStep(L"Button", L"", false, place); };
     const auto add = named(L"1", L"#add"), reset = named(L"1", L"#reset"), fresh = named(L"1", L"#new");
     const Rows before = { { 1, L"" }, { 10, add }, { 11, reset } };
     Check(FollowSelection(before, Rows{ { 1, L"" }, { 10, reset }, { 11, add } }, 10) == 11,

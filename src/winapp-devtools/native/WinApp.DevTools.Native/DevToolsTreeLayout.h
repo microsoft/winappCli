@@ -105,10 +105,10 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
                             const std::vector<unsigned long long>& newKeys,
                             std::vector<char>& newCollapsed);
 
-// A Reactor element's identity is the path of steps from its root. A step a key, C# name or component names is told from
-// one that is only a kind of element at a place, which says nothing about which element it is.
-std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component);
-std::wstring IdentityPlace(unsigned int repeat);
+// One step of a Reactor element's identity, the path from its root. A key, C# name or component names a step; siblings
+// that share it stay ambiguous. A step nothing names is a kind of element at a place among its siblings, which does not
+// say which one it is.
+std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component, unsigned int place);
 // Whether the named steps of two identities differ: the control shows another element, not the same one at another place.
 bool ShowsAnotherElement(std::wstring_view was, std::wstring_view now);
 

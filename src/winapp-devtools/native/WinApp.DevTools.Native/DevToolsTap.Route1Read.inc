@@ -643,7 +643,11 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
     if (const InstanceHandle reveal = DevToolsOverlay_InspectRequest().element) {
         unsigned long long wire;
         { AcquireSRWLockShared(&g_censusLock); wire = PackWire_nolock(reveal); ReleaseSRWLockShared(&g_censusLock); }
-        if (wire) { preselect = wire; g_lastPickHandle.store(wire, std::memory_order_relaxed); }
+        if (wire) {
+            preselect = wire;
+            g_lastPickHandle.store(wire, std::memory_order_relaxed);
+            DevToolsWindow_NotePick(wire, TapReactorCacheCurrent());
+        }
     }
     const bool canMutate = DevToolsTrust_MutationEnabled();
     HRESULT hr = DevToolsWindow_Open(g_diag, nodes, censusTotal, &Route1ReadRows,
@@ -852,6 +856,7 @@ static bool PublishOverlayPick(InstanceHandle h, bool releaseCommit) {
     unsigned long long wire;
     { AcquireSRWLockShared(&g_censusLock); wire = PackWire_nolock(h); ReleaseSRWLockShared(&g_censusLock); }
     g_lastPickHandle.store(wire, std::memory_order_relaxed);
+    DevToolsWindow_NotePick(wire, TapReactorCacheCurrent());
     unsigned long long gen = g_lastPickGen.fetch_add(1, std::memory_order_release) + 1;
 
     // PublishOverlayPick runs on the UI thread, as does the in-proc window, so the call is direct. wire==0 (no live
@@ -1003,6 +1008,7 @@ static bool OnOverlayReleasedPick(InstanceHandle h)
 // applying it again and bouncing another select at the target.
 static bool PublishProtocolSelection(unsigned long long wire, const std::wstring& origin)
 {
+    DevToolsWindow_NotePick(wire, TapReactorCacheCurrent());
     if (g_lastPickHandle.load(std::memory_order_relaxed) == wire) {
         // Selecting the element already shown is a request to look again.
         if (!ExternalInspectorOwner_ui()) DevToolsWindow_RereadSelection(wire);

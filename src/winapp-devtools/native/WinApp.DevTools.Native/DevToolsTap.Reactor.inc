@@ -295,7 +295,7 @@ static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
     std::map<unsigned long long, InstanceHandle> byWire;
     for (const auto& [ih, a] : reactor) byWire[a.wire] = ih;
     std::map<InstanceHandle, std::wstring> ids;
-    std::map<std::wstring, unsigned int> repeats;
+    std::map<InstanceHandle, unsigned int> places; // siblings seen so far, by parent
     for (auto& node : nodes) {
         const auto known = byWire.find((unsigned long long)node.handle);
         if (known == byWire.end()) continue;
@@ -309,13 +309,12 @@ static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
         // The C# variable reads like an x:Name in the row, its filter (`#name`) and the breadcrumb.
         if (node.name.empty() && !a.name.empty()) node.name = a.name;
         // The element's identity: a path of keys, C# names and components from its root (nodes are in document order, so a
-        // parent's is known), and its place among siblings nothing else tells apart. The call site is not part of it: an
-        // edit above a call moves its line, and a sibling can end up on the old one.
+        // parent's is known). The call site is not part of it: an edit above a call moves its line, and a sibling can end
+        // up on the old one.
         const auto parent = ids.find(a.parent);
-        std::wstring id = parent != ids.end() ? parent->second : std::to_wstring(known->second);
-        id += DevToolsTreeLayout::IdentityStep(label, !a.key.empty() ? L"key=" + a.key : !a.name.empty() ? L"#" + a.name : std::wstring(),
-                                               !a.component.empty());
-        node.reactorId = ids[known->second] = id + DevToolsTreeLayout::IdentityPlace(repeats[id]++);
+        const std::wstring name = !a.key.empty() ? L"key=" + a.key : !a.name.empty() ? L"#" + a.name : std::wstring();
+        node.reactorId = ids[known->second] = (parent != ids.end() ? parent->second : std::to_wstring(known->second)) +
+            DevToolsTreeLayout::IdentityStep(label, name, !a.component.empty(), a.parent ? places[a.parent]++ : 0);
     }
 }
 
@@ -1172,13 +1171,17 @@ static void TapReactorRefreshInspectorAsync()
             }
             if (wait) Sleep(static_cast<DWORD>(wait));
             const ULONGLONG started = GetTickCount64();
+            const auto described = g_reactorAnnotationGen.load(std::memory_order_acquire);
             TapReactorRefreshAuthored();
             // A Reactor app streams its trace events for the overlay's error badge and highlight updates.
             TapReactorPumpEnsure(nullptr);
             // A command can have described the change first, so compare with what the window was last told.
             static unsigned long long told = 0; // this worker only: one runs at a time
-            if (const auto version = g_reactorAuthoredVersion.load(std::memory_order_acquire); version != std::exchange(told, version))
+            const auto version = g_reactorAuthoredVersion.load(std::memory_order_acquire);
+            if (version != std::exchange(told, version))
                 RunOnUiThread([]() { DevToolsWindow_Reclassify(); return S_OK; });
+            else if (g_reactorAnnotationGen.load(std::memory_order_acquire) != described || TapReactorCacheCurrent())
+                RunOnUiThread([]() { DevToolsWindow_NamesCurrent(); return S_OK; });
             const ULONGLONG ended = GetTickCount64();
             std::lock_guard<std::mutex> lock(g_reactorRefreshLock);
             g_reactorRefreshNextAt = ended + (std::max)(kReactorRefreshGapMs, 2 * (ended - started));

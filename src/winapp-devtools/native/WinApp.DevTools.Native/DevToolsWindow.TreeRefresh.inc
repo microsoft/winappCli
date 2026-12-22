@@ -298,7 +298,7 @@ static bool RefreshTreeFromApp(bool refreshValues)
         g_selectedWire && g_nodeIdxByWire.find(g_selectedWire) != g_nodeIdxByWire.end();
     const bool followed = FollowSelectedElement(priorNodes);
     // Relabeling the same rows leaves the tree where the user scrolled it.
-    const bool keepScroll = !selectionSurvived || (g_reclassifying && sameElements);
+    const bool keepScroll = !selectionSurvived || (g_reclassifying && sameElements && g_jmxActive == priorJmxActive);
     if (selectionSurvived && !followed) RevealSelectedRowAfterViewChange(!keepScroll);
     if (!followed && keepScroll) RestoreTreeScrollOffset(savedScroll);
 

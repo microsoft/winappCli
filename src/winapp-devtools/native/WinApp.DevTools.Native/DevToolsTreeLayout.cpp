@@ -371,15 +371,13 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
     return restored;
 }
 
-// Named steps start with a line feed; places and unnamed steps start with a carriage return.
-std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component)
+// A named step starts with a line feed, an unnamed one with a carriage return.
+std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component, unsigned int place)
 {
-    return (name.empty() && !component ? L"\r" : L"\n") + label + L" " + name;
-}
-
-std::wstring IdentityPlace(unsigned int repeat)
-{
-    return L"\r" + std::to_wstring(repeat);
+    const bool named = component || !name.empty();
+    std::wstring step = label + L" " + (named ? name : std::to_wstring(place));
+    for (auto& c : step) if (c == L'\r' || c == L'\n') c = L' ';
+    return (named ? L"\n" : L"\r") + step;
 }
 
 bool ShowsAnotherElement(std::wstring_view was, std::wstring_view now)

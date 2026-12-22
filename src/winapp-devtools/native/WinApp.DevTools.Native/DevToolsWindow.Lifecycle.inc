@@ -48,6 +48,16 @@ void DevToolsWindow_SetSelectionMoved(std::function<void(InstanceHandle, Instanc
     g_selectionMovedFn = std::move(movedFn);
 }
 
+void DevToolsWindow_NamesCurrent()
+{
+    if (!g_treeReclassifyPending) g_pickedWire = 0;
+}
+
+void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent)
+{
+    g_pickedWire = namesCurrent && !g_route1WindowHidden && !g_treeReclassifyPending ? 0 : wire;
+}
+
 void DevToolsWindow_Reclassify()
 {
     // A hidden window keeps the request for when it is shown again.
@@ -117,9 +127,12 @@ if (g_route1WindowHidden) {
                     ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
                 }
                 g_route1WindowHidden = false;
-                g_keepSelectedControl = preselectWire != 0;
-                RefreshTreeFromApp(std::exchange(g_treeReclassifyPending, false));
-                g_keepSelectedControl = false;
+                const InstanceHandle selected = g_selectedWire;
+                const bool renamed = std::exchange(g_treeReclassifyPending, false);
+                RefreshTreeFromApp(renamed);
+                // An earlier pick moves along with the selection; a new one is the control itself.
+                if (preselectWire == selected && !g_pickedWire) preselectWire = g_selectedWire;
+                if (renamed) g_pickedWire = 0;
                 // Put the app-side selection chrome back on the retained selection. The close cleared it
                 // (ResetAppVisibleModes) because leaving an adorner on the app with no window to turn it off
                 // is worse; but the inspector still shows that element selected and its properties, so

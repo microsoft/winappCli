@@ -163,6 +163,12 @@ void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::fu
 
 // Re-run "Just my code" over the rows after the authored set changed. UI thread only; a no-op when closed.
 void DevToolsWindow_Reclassify();
+// The latest description changed nothing, so the names the rows show are current. UI thread only.
+void DevToolsWindow_NamesCurrent();
+// The user or a client chose this control, whether or not the window is open. `namesCurrent`: whether the latest
+// description still holds. When it does not, the rows may show the control under another element's name, so the selection
+// stays on the control instead of following that name. UI thread only.
+void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent);
 // The window moved its selection from one wire to another because the selected Reactor element is in another control now.
 // UI thread only.
 void DevToolsWindow_SetSelectionMoved(std::function<void(InstanceHandle from, InstanceHandle to)> movedFn);

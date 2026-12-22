@@ -3091,8 +3091,11 @@ int wmain(int argc, wchar_t** argv)
             check(before[0].reactorId == after[0].reactorId, "the root keeps its identity");
             check(label(L"apples", L"pears", 40, L"k")[2].reactorId.find(L"deleteButton") == std::wstring::npos,
                   "a key takes precedence over the C# name");
-            const auto unnamed = label(L"", L"", 40);
-            check(unnamed[1].reactorId != unnamed[3].reactorId, "unnamed siblings are told apart by their place");
+            const auto unnamed = label(L"", L"", 40), firstNamed = label(L"apples", L"", 40);
+            check(unnamed[1].reactorId != unnamed[3].reactorId && firstNamed[3].reactorId == unnamed[3].reactorId,
+                  "unnamed siblings are told apart by their place, which naming another sibling does not change");
+            const auto same = label(L"row", L"row", 40);
+            check(same[1].reactorId == same[3].reactorId, "siblings with one name stay ambiguous, so neither is followed");
         }
         {
             // A ReactorHostControl selected by its XAML x:Name sits above the island root it renders, so get-state
