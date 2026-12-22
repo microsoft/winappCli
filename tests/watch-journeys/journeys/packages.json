@@ -18,6 +18,16 @@
       "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "clicks 1 Segmented" } ]
     },
     {
+      "id": "r38-use-its-control", "row": 38, "title": "Use its control",
+      "edits": [
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "    xmlns:local=\"using:TodoBench\">", "text": "    xmlns:local=\"using:TodoBench\"\n    xmlns:toolkit=\"using:CommunityToolkit.WinUI.Controls\">" },
+        { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <toolkit:Segmented x:Name=\"Picker\"><toolkit:SegmentedItem Content=\"One\" AutomationProperties.AutomationId=\"PickerOne\" /><toolkit:SegmentedItem Content=\"Two\" /></toolkit:Segmented>" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "exists", "target": "PickerOne" } ],
+      "note": "T1-002 (campaign 2): after R it crashed (0xC000027B) when WinUI first loaded Segmented's style, because the incremental rebuild kept the old XamlTypeInfo.g.cs (tracker #33); winapp now has it written again. Segmented's items appear in UI Automation, the Segmented itself doesn't, so the check looks for its first item"
+    },
+    {
       "id": "r38-use-it-from-csharp", "row": 38, "title": "Use the package from C#",
       "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        StatusText.Text = Greeting();", "text": "        StatusText.Text = Greeting() + \" \" + typeof(CommunityToolkit.WinUI.Controls.Segmented).Name;",
       "expect": { "v1": "live", "today": "live" },
@@ -40,16 +50,6 @@
       "expect": { "v1": "live", "today": "live" },
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1 extra-v1" } ],
       "note": "the design's row uses a control from the referenced project; this uses a C# class until the test app has a WinUI library"
-    },
-    {
-      "id": "r38-use-its-control", "row": 38, "title": "Use its control",
-      "edits": [
-        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "    xmlns:local=\"using:TodoBench\">", "text": "    xmlns:local=\"using:TodoBench\"\n    xmlns:toolkit=\"using:CommunityToolkit.WinUI.Controls\">" },
-        { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <local:ContactCard x:Name=\"Card\" />", "text": "            <toolkit:Segmented x:Name=\"Picker\"><toolkit:SegmentedItem Content=\"One\" AutomationProperties.AutomationId=\"PickerOne\" /><toolkit:SegmentedItem Content=\"Two\" /></toolkit:Segmented>" }
-      ],
-      "expect": { "v1": "live", "today": "waiting", "stock": "not-applied" },
-      "checks": [ { "assert": "exists", "target": "PickerOne" } ],
-      "note": "Last, because the app crashes here today (0xC000027B, stowed 0x802B000A: Failed to assign to property ResourceDictionary.Source because the type String cannot be assigned to the type Uri, when WinUI loads Segmented's style). Tracked in T1-002 (campaign 2). Segmented's items appear in UI Automation, the Segmented itself doesn't, so the check looks for its first item"
     }
   ]
 }

@@ -32,11 +32,11 @@
       "note": "Since restarts need R or Ctrl+R, a save runs no build check: this now says a restart is needed (a gap), and R shows the build error"
     },
     {
-      "id": "mv-remove-attribute-and-use", "row": 30, "title": "Then the XAML stops using Goal: the restart names Models.cs, not a temp file a source generator wrote",
+      "id": "mv-remove-attribute-and-use", "row": 30, "title": "Then the XAML stops using Goal: it applies live, and the note names Models.cs (not a temp file a source generator wrote) as still waiting for a restart",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"{x:Bind Goals.Goal, Mode=OneWay}\"", "text": "Text=\"no goal\"",
-      "expect": { "v1": "restart", "reason": "^Models\\.cs: ENC\\d+: ", "today": "restart", "stock": "not-applied" },
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: Models\\.cs \\(", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "text-equals", "target": "GoalText", "value": "no goal" } ],
-      "note": "Stock WinUI: not-applied, because a save that changes XAML says XAML changes need a restart (press Ctrl+R) by design (Nov 23 decision); the restart was verified on the fork only"
+      "note": "T2-001 (campaign 2): this XAML save doesn't need the pending rude edit, so it applies without it (it restarted with the rude edit before). Stock WinUI: not-applied, because a save that changes XAML says XAML changes need a restart (press Ctrl+R) by design (Nov 23 decision); the restart was verified on the fork only"
     }
   ]
 }
