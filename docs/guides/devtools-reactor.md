@@ -147,6 +147,8 @@ key filled in, and a property the C# sets shows its C# value under **DERIVED FRO
     OnClick → lambda in Counter.Render App.cs:76
 ```
 
+After you edit a file, its handlers show the file name without a line until you rebuild.
+
 ## Read and change component state
 
 ```powershell
@@ -170,8 +172,8 @@ contexts it reads. When Reactor recorded no hook names (for example after
 `winapp devtools attach`), DevTools reads them from the render method's C#, as long as
 its hook calls run in a fixed order: not in a branch, a loop, a lambda or a custom
 hook. Those names are marked as read from the file (`"nameSource": "csharp-source-text"`
-with `--json`) and can be out of date if you edited it after the build. When Hot Reload
-hasn't applied an edit to the file, `set-state` refuses such a name and asks for the hook's index.
+with `--json`). When the output says lines may have moved, `set-state` refuses such a name
+and asks for the hook's index.
 Otherwise hooks show their index only. Pass a component
 (`"<Counter>"`) or any element inside it. `defined` is where the component's render
 method is, and follows edits that Hot Reload applies. When Hot Reload hasn't applied an

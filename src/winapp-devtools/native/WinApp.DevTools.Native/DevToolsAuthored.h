@@ -22,9 +22,13 @@ const wchar_t* DevToolsAuthored_StateToken(DevToolsAuthoredState s);
 
 void DevToolsAuthored_Init(const std::wstring& sourceRoot, unsigned long long buildTimeUnix);
 
-// When .NET Hot Reload last applied an edit to the app (Unix seconds): a C# file written before then matches the
+// When .NET Hot Reload last applied an edit to the app (Unix milliseconds): a C# file written before then matches the
 // running code even though it is newer than the build.
-void DevToolsAuthored_SetHotReloaded(unsigned long long unixTime);
+void DevToolsAuthored_SetHotReloaded(unsigned long long unixMs);
+
+// Whether a file was written after the app was built, whether or not Hot Reload applied it since: lines the build's PDB
+// recorded for it may have moved. False when either time is unknown.
+bool DevToolsAuthored_WrittenSinceBuild(const std::wstring& path);
 
 // True when the launch bound a source root; then IsProjectSource answers whether an element's source URI is one
 // of the developer's files under it (framework and library templates never are).

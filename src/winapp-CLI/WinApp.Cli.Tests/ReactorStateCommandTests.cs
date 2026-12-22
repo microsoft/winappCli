@@ -312,6 +312,14 @@ public class ReactorStateCommandTests
             Assert.Contains("Hook names read from Panels.cs", output);
             Assert.IsFalse(output.Contains("hook-pass-1", StringComparison.Ordinal) || output.Contains("ctx-pass-1", StringComparison.Ordinal), output);
 
+            using (var current = new FakeDevToolsProtocolAgent().Answer("Reactor.component",
+                LateAttachLogin(path).Replace("\"line\":4", "\"stale\":false,\"line\":4", StringComparison.Ordinal)))
+            {
+                var (_, upToDate) = await Run(new DevToolsGetStateCommand(), current, ["42"]);
+                Assert.Contains("[1] count state int = 3 settable", upToDate);
+                Assert.DoesNotContain("Hook names read from", upToDate, "names from the code that runs need no caution");
+            }
+
             using var jsonAgent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", LateAttachLogin(path));
             var (jsonExit, json) = await Run(new DevToolsGetStateCommand(), jsonAgent, ["42", "--json"]);
             Assert.AreEqual(0, jsonExit, json);
@@ -661,6 +669,18 @@ public class ReactorStateCommandTests
         using var doc = JsonDocument.Parse(json);
         Assert.AreEqual("AccentTextFillColorPrimaryBrush", doc.RootElement.GetProperty("properties")[0].GetProperty("themeResource").GetString());
         Assert.AreEqual("OnClick", doc.RootElement.GetProperty("reactor").GetProperty("handlers")[0].GetProperty("event").GetString());
+    }
+
+    [TestMethod]
+    public async Task GetProperty_LeavesOutAHandlerLineTheEngineDoesNotKnow()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Property.get", """{"handle":"42","authoredState":"noSourceInfo","props":[]}""")
+            .Answer("Reactor.element", ElementWithText.Replace(",\"line\":76", "", StringComparison.Ordinal));
+        var (_, json) = await Run(new DevToolsGetPropertyCommand(), agent, ["42", "--json"]);
+        using var doc = JsonDocument.Parse(json);
+        var handler = doc.RootElement.GetProperty("reactor").GetProperty("handlers")[0];
+        Assert.IsTrue(handler.TryGetProperty("file", out _) && !handler.TryGetProperty("line", out _), json);
     }
 
     private const string DoneToday = """

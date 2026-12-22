@@ -90,6 +90,13 @@ static bool TapReactorMaybePresent()
     return !g_reactorKnownAbsent.load(std::memory_order_acquire);
 }
 
+// Makes the next TapReactorStatusNow ask the agent, for a caller that must know of a Hot Reload applied just now.
+static void TapReactorStatusForget()
+{
+    std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+    g_reactorStatusAt = 0;
+}
+
 // The `reactor` object of DevTools.negotiate and VisualTree.enumerate, without its closing brace so a caller can
 // append the description.
 static std::wstring TapReactorStatusJson(const TapReactorStatus& status)
@@ -1670,6 +1677,9 @@ static void TapReactorFollowHotReload(DevToolsJson& answer)
         callLine = static_cast<unsigned int>(declared->GetInt(L"line", 0));
         callColumn = static_cast<unsigned int>(declared->GetInt(L"column", 0));
     }
+    // Without the event stream (a headless session) nothing else drops a probe from before the edit was applied.
+    TapReactorStatusForget();
+    TapReactorStatusNow();
     if (!DevToolsAuthored_HotReloadedRenderBody(path, type, callLine, callColumn, &line, &column)) return;
     DevToolsJson number; number.type = DevToolsJsonType::Number;
     number.num = line; number.str = std::to_wstring(line); definition.obj[L"line"] = number;
@@ -1971,6 +1981,17 @@ static std::wstring CmdReactorElement(unsigned long long wire)
     if (json.rfind(L"ERR ", 0) == 0 || !DevToolsJsonParse(json, parsed) || !parsed.IsObject() || parsed.GetString(L"state") != L"ok")
         return json;
 
+    // Handler lines come from the build's PDB, and nothing says where a handler is after an edit moved it.
+    if (auto handlers = parsed.obj.find(L"handlers"); handlers != parsed.obj.end()) {
+        bool dropped = false;
+        for (auto& handler : handlers->second.arr) {
+            std::wstring path;
+            if (handler.Find(L"line") && TapReactorMapFile(handler.GetString(L"file"), &path) &&
+                DevToolsAuthored_WrittenSinceBuild(path)) dropped = handler.obj.erase(L"line") > 0;
+        }
+        if (dropped) json = DevToolsJsonSerialize(parsed);
+    }
+
     // The agent's answer is complete; append what only the cache knows: the rendering component and where the file
     // is on this machine.
     ReactorAnnotation annotation;
@@ -2165,10 +2186,7 @@ static void TapReactorPumpLine(const std::string& raw)
     if (kind == L"hotReload") {
         // An edit can move call sites without changing the tree: describe again, so sources, markers and the
         // inspector follow the new code. Probe again too: the reused answer says when an earlier edit was applied.
-        {
-            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
-            g_reactorStatusAt = 0;
-        }
+        TapReactorStatusForget();
         AcquireSRWLockExclusive(&g_reactorAuthoredLock);
         g_reactorCacheWhole = false;
         ReleaseSRWLockExclusive(&g_reactorAuthoredLock);

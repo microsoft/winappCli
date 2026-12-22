@@ -316,7 +316,7 @@ internal sealed record ReactorComponentState(
                 yield return $"{indent}    [[?]] [bold]{Markup.Escape(name)}[/]" + (at > 0 ? $" [grey]line {at}[/]" : "") +
                     " [grey](its index is not known statically)[/]";
             }
-            if (Hooks.Any(h => h.NameSource == ReactorHookSource.NameSource))
+            if (Definition is not { Stale: false } && Hooks.Any(h => h.NameSource == ReactorHookSource.NameSource))
             {
                 var file = Definition is { } source ? Path.GetFileName(source.File.Replace('/', '\\')) : "the component's C#";
                 yield return $"{indent}    [grey]Hook names read from {Markup.Escape(file)}; they can be out of date if you edited it after the build.[/]";

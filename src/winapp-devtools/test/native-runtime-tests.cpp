@@ -3449,13 +3449,13 @@ int wmain(int argc, wchar_t** argv)
             wchar_t temp[MAX_PATH]{};
             GetTempPathW(MAX_PATH, temp);
             const std::wstring source = std::wstring(temp) + L"winapp-hot-reload-" + std::to_wstring(GetCurrentProcessId()) + L".cs";
-            auto write = [&](const char* text, unsigned long long unixTime) {
+            auto write = [&](const char* text, unsigned long long unixMs) {
                 const HANDLE file = CreateFileW(source.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
                 if (file == INVALID_HANDLE_VALUE) return;
                 DWORD written = 0;
                 WriteFile(file, text, (DWORD)strlen(text), &written, nullptr);
                 ULARGE_INTEGER ticks{};
-                ticks.QuadPart = unixTime * 10000000ULL + 116444736000000000ULL;
+                ticks.QuadPart = unixMs * 10000ULL + 116444736000000000ULL;
                 const FILETIME time{ ticks.LowPart, ticks.HighPart };
                 SetFileTime(file, nullptr, nullptr, &time);
                 CloseHandle(file);
@@ -3478,17 +3478,27 @@ int wmain(int argc, wchar_t** argv)
             const wchar_t* counter = L"\"kind\":\"class\",\"name\":\"Counter\"";
             const char* edited = "// added\nclass Counter : Component\n{\n    public override Element Render()\n    {\n"
                                  "        return Memo(ctx => TextBlock(\"x\"));\n    }\n}\n";
-            write(edited, 2000);
+            write(edited, 2000100);
             DevToolsAuthored_SetHotReloaded(0);
             check(answerFor(counter, L"", 4, 5) == L"4:5 stale", "an edited file is stale while Hot Reload has applied nothing");
-            DevToolsAuthored_SetHotReloaded(2001);
+            DevToolsAuthored_SetHotReloaded(2000200);
             check(answerFor(counter, L"", 4, 5) == L"5:5", "once Hot Reload applied it, the definition is current and its line follows the edit");
             check(answerFor(L"\"kind\":\"memo\",\"name\":\"Memo\"", L"\"line\":6,\"column\":16", 5, 28) == L"6:28",
                   "a function component's follows its call site");
             check(answerFor(L"\"kind\":\"function\",\"name\":\"Row\"", L"", 4, 5) == L"4:5 stale",
                   "a body the source doesn't place still says its line may have moved");
-            write(edited, 2002);
+            write(edited, 2000800);
             check(answerFor(counter, L"", 4, 5) == L"4:5 stale", "an edit saved after the last one Hot Reload applied is stale again");
+            // Handler lines come from the build too, and an edit leaves nothing to correct them by.
+            agentAnswer = L"{\"state\":\"ok\",\"tagged\":true,\"handlers\":[{\"event\":\"OnClick\",\"file\":\"" +
+                DevToolsJsonEscape(source) + L"\",\"line\":4}]}";
+            DevToolsAuthored_Init(L"", 2000);
+            check(CmdReactorElement(row).find(L"\"line\":4") != std::wstring::npos, "a handler in a file as built shows its line");
+            DevToolsAuthored_Init(L"", 1000);
+            const std::wstring moved = CmdReactorElement(row);
+            check(moved.find(L"\"line\"") == std::wstring::npos && moved.find(L"\"event\":\"OnClick\"") != std::wstring::npos,
+                  "a handler in a file edited since shows no line rather than one that may be wrong");
+            DevToolsAuthored_Init(L"", 0);
             DevToolsAuthored_SetHotReloaded(0);
             DeleteFileW(source.c_str());
         }

@@ -607,51 +607,48 @@ inline bool RenderMethodBody(const std::wstring& text, const std::wstring& type,
     return found;
 }
 
-// Where the body of the lambda passed to the call whose name starts at `call` starts.
-inline bool LambdaArgumentBody(const std::wstring& text, size_t call, size_t* body)
+// Where the render lambda of a function component starts, given where the name of the `RenderEachTime(...)` or
+// `Memo(...)` that made it starts. False for any other call (a helper that reports its caller's line may take an
+// unrelated callback there) and when the first argument is not a lambda itself: `useA ? ctx => ... : ctx => ...`.
+inline bool RenderLambdaBody(const std::wstring& text, size_t call, size_t* body)
 {
     size_t i = call;
     while (i < text.size() && (IsIdentifierChar(text[i]) || text[i] == L'.')) ++i;
-    if (i == call || !IsCall(text, i, text.size())) return false;
-    int depth = 0;
-    for (i = text.find(L'(', i); i < text.size(); ++i) {
+    if (i == call || !OneOf(WordEndingAt(text, (long long)i - 1), {L"RenderEachTime", L"Memo"})) return false;
+    i = SkipSpace(text, i, text.size());
+    if (i >= text.size() || text[i] != L'(') return false;
+    // Only a parameter list may come before the arrow: `ctx`, `static ctx`, `(ctx)`, `(RenderContext ctx)`.
+    int depth = 1;
+    for (++i; i < text.size() && depth > 0; ++i) {
         const wchar_t c = text[i];
-        if (c == L'(' || c == L'[' || c == L'{') ++depth;
-        else if (c == L')' || c == L']' || c == L'}') { if (--depth == 0) return false; }
+        if (c == L'(') ++depth;
+        else if (c == L')') --depth;
         else if (depth == 1 && text.compare(i, 2, L"=>") == 0) {
             *body = SkipSpace(text, i + 2, text.size());
             return *body < text.size();
         }
+        else if (!IsIdentifierChar(c) && c != L'.' && !std::iswspace(c)) return false;
     }
     return false;
 }
 
 } // namespace detail
 
-// Where a component's render body starts now, in a file edited since the build. `line` and `column` (1-based) come in as
-// the build's PDB recorded them. A class component's is the `Render()` of the class named `type`. A function component's
-// (`type` empty) is the lambda passed to the call at `callLine`/`callColumn` (0 when unknown), or a lambda still at the
-// recorded place. False, leaving both alone, when the source doesn't say for certain.
+// Where a component's render body starts now, in a file edited since the build. A class component's is the `Render()` of
+// the class named `type`. A function component's (`type` empty) is the lambda given to the call at
+// `callLine`/`callColumn`. False, leaving `line` and `column` alone, when the source doesn't say for certain.
 inline bool RenderBody(const std::vector<std::wstring>& lines, const std::wstring& type, unsigned int callLine,
                        unsigned int callColumn, unsigned int* line, unsigned int* column)
 {
     using namespace detail;
     std::vector<size_t> starts;
     const std::wstring text = MaskedText(lines, &starts);
-    auto at = [&](unsigned int l, unsigned int c, size_t* position) {
-        if (l == 0 || c == 0 || l > lines.size() || c > lines[l - 1].size()) return false;
-        *position = starts[l - 1] + c - 1;
-        return true;
-    };
-    size_t body = 0, call = 0;
+    size_t body = 0;
     if (!type.empty()) {
         if (!RenderMethodBody(text, type, &body)) return false;
-    } else if (at(callLine, callColumn, &call)) {
-        if (!LambdaArgumentBody(text, call, &body)) return false;
     } else {
-        if (!at(*line, *column, &body)) return false;
-        const long long arrow = SkipSpaceBack(text, (long long)body - 1);
-        if (arrow < 1 || text.compare((size_t)arrow - 1, 2, L"=>") != 0) return false;
+        if (callLine == 0 || callColumn == 0 || callLine > lines.size() || callColumn > lines[callLine - 1].size() ||
+            !RenderLambdaBody(text, starts[callLine - 1] + callColumn - 1, &body)) return false;
     }
     const size_t row = (size_t)(std::upper_bound(starts.begin(), starts.end(), body) - starts.begin());
     *line = (unsigned int)row;

@@ -126,7 +126,7 @@ public sealed class ReactorEventsTests
     [TestMethod]
     public void HotReload_IsReportedAsALogEntry()
     {
-        var before = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var before = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         ReactorEvents.UpdateApplication([typeof(string)]);
         var (entries, _) = ReactorEvents.Snapshot();
         Assert.Contains("\"metadataUpdate\"", entries.Single());

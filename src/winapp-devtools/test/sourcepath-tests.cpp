@@ -326,7 +326,7 @@ int RunSourcePathTests()
             L"    Element Render(int count) { return null; }\n"                                          // 6
             L"    public override Element Render()\n"                                                    // 7
             L"    {\n"                                                                                   // 8
-            L"        return VStack(Memo((ctx) => ctx.Row(x => x), title), RenderEachTime(ctx =>\n"      // 9
+            L"        return VStack(Memo((ctx) => ctx.Row(x => x), title), Ui.RenderEachTime(ctx =>\n"   // 9
             L"        {\n"                                                                               // 10
             L"            return Memo(Row);\n"                                                           // 11
             L"        }));\n"                                                                            // 12
@@ -334,7 +334,9 @@ int RunSourcePathTests()
             L"}\n"                                                                                       // 14
             L"class Badge : Component { public override Element Render() => TextBlock(\"hi\"); }\n"      // 15
             L"class Twice : Component { public override Element Render() { } }\n"                        // 16
-            L"class Twice : Component { public override Element Render() { } }\n");                      // 17
+            L"class Twice : Component { public override Element Render() { } }\n"                        // 17
+            L"var a = Stepper(() => Save());\n"                                                        // 18
+            L"var b = Memo(useA ? ctx => A(ctx) : ctx => B(ctx));\n");                                  // 19
         auto found = [&](const wchar_t* type, unsigned int callLine, unsigned int callColumn, unsigned int line, unsigned int column) {
             return RenderBody(lines, type, callLine, callColumn, &line, &column)
                 ? std::to_wstring(line) + L":" + std::to_wstring(column) : std::wstring(L"none");
@@ -343,11 +345,12 @@ int RunSourcePathTests()
         Check(found(L"Counter", 0, 0, 2, 5) == L"8:5", "a class's body is its own Render(), not a call, an overload or a nested class's");
         Check(found(L"Badge", 0, 0, 2, 5) == L"15:" + std::to_wstring(column(15, L"TextBlock")), "an expression body starts at the expression");
         Check(found(L"Twice", 0, 0, 16, 5) == L"none" && found(L"Gone", 0, 0, 8, 5) == L"none", "two candidates or none are not guessed at");
-        Check(found(L"", 9, column(9, L"RenderEachTime"), 2, 5) == L"10:9", "a function's body is the lambda passed to its call");
+        Check(found(L"", 9, column(9, L"Ui.RenderEachTime"), 2, 5) == L"10:9", "a function's body is the lambda passed to its call");
         Check(found(L"", 9, column(9, L"Memo"), 2, 5) == L"9:" + std::to_wstring(column(9, L"ctx.Row")), "a parenthesized parameter is read past");
         Check(found(L"", 11, column(11, L"Memo"), 8, 5) == L"none", "a call given a method group has no lambda to find");
-        Check(found(L"", 0, 0, 10, 9) == L"10:9", "with no call known, a lambda still at the recorded place is it");
-        Check(found(L"", 0, 0, 8, 5) == L"none" && found(L"", 0, 0, 99, 5) == L"none", "anything else there is not");
+        Check(found(L"", 18, column(18, L"Stepper"), 10, 9) == L"none", "a callback given to a helper is not the component's body");
+        Check(found(L"", 19, column(19, L"Memo"), 10, 9) == L"none", "one of two lambdas is not picked");
+        Check(found(L"", 0, 0, 10, 9) == L"none" && found(L"", 99, 1, 10, 9) == L"none", "without its call, a function's body is not guessed");
     }
 
     std::printf("== C# literals the scanner must not misread ==\n");
