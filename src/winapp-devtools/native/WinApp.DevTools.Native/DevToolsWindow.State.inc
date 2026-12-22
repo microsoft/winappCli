@@ -130,6 +130,7 @@ static DevToolsWindowElementFn g_elementFn = nullptr;
 static DevToolsWindowWalkFn g_walkFn;
 static DevToolsWindowAuthoredFn g_codeAuthoredFn;
 static std::function<void()> g_codeAuthoredRefreshFn;
+static std::function<void(InstanceHandle, InstanceHandle)> g_selectionMovedFn;
 static bool g_reclassifying = false;
 static IUnknown*     g_inspectorXamlRoot = nullptr;
 static IInspectable* g_inspectorContent = nullptr;

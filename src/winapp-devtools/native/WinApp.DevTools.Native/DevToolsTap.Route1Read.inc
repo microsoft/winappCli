@@ -595,6 +595,11 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
     // "Just my code": Reactor call sites count as authored. The set is described off the UI thread and the
     // window is reclassified when it changes.
     DevToolsWindow_SetCodeAuthored(&TapReactorAuthoredWire, &TapReactorRefreshInspectorAsync);
+    // The last pick names the same element, so reopening the window or picking its old control still works.
+    DevToolsWindow_SetSelectionMoved([](InstanceHandle from, InstanceHandle to) {
+        unsigned long long picked = from;
+        g_lastPickHandle.compare_exchange_strong(picked, to, std::memory_order_relaxed);
+    });
     // The property pane's Reactor section asks through the same commands as Reactor.* (wire handles here).
     DevToolsWindow_SetReactorAsk([](InstanceHandle wire, const std::wstring& op, const std::wstring& arg, const std::wstring& value,
                                     std::wstring* out) {

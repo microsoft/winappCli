@@ -545,6 +545,25 @@ static void Test_CollapseStateSurvivesARowRebuild()
     Check(disjointCollapsed[0] == 1 && disjointCollapsed[1] == 0, "and its defaults are left intact");
 }
 
+static void Test_SelectionFollowsAReactorElementToAnotherControl()
+{
+    std::printf("\nThe selection follows a Reactor element that a reorder renders into another control\n");
+    using Rows = std::vector<IdentifiedRow>;
+    const Rows before = { { 1, L"" }, { 10, L"add" }, { 11, L"reset" } };
+    Check(FollowSelection(before, Rows{ { 1, L"" }, { 10, L"reset" }, { 11, L"add" } }, 10) == 11,
+          "two elements swapped over the same controls: the selection moves with its element");
+    Check(FollowSelection(before, Rows{ { 1, L"" }, { 12, L"new" }, { 10, L"add" }, { 11, L"reset" } }, 10) == 10,
+          "an element that kept its control keeps the selection");
+    Check(FollowSelection(before, Rows{ { 1, L"" }, { 10, L"reset" } }, 10) == 10,
+          "an element that is gone leaves the selection on its control");
+    Check(FollowSelection(before, Rows{ { 10, L"reset" }, { 11, L"add" }, { 12, L"add" } }, 10) == 10,
+          "an identity two rows now share is not followed");
+    Check(FollowSelection(Rows{ { 10, L"row" }, { 11, L"row" } }, Rows{ { 10, L"reset" }, { 11, L"row" } }, 10) == 10,
+          "nor is one two rows shared before");
+    Check(FollowSelection(before, Rows{ { 1, L"add" }, { 10, L"" } }, 1) == 1 && FollowSelection(before, before, 99) == 99,
+          "an element without an identity, or outside the tree, is left alone");
+}
+
 static void Test_FocusRedirectsToTheNearestAuthoredAncestor()
 {
     std::printf("\nFocus on a framework element resolves to the nearest element the app authored\n");
@@ -850,6 +869,7 @@ int main()
     Test_ElementIdentityIsPathDependentAndStable();
     Test_ReactorIdentityTellsComponentsAtOnePlaceApart();
     Test_CollapseStateSurvivesARowRebuild();
+    Test_SelectionFollowsAReactorElementToAnotherControl();
     Test_FocusRedirectsToTheNearestAuthoredAncestor();
     Test_PartialPackageScanDoesNotHideTheApp();
 

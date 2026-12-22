@@ -423,6 +423,47 @@ static void StashCommentDraft()
     } catch (const winrt::hresult_error&) {}
 }
 
+// Keeps the selection on the Reactor element it was on when a refresh finds that element in another control. When it
+// cannot (the element is gone, or the user is editing the control), the selection stays and the footer says what the
+// control shows now. True when it moved.
+static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before)
+{
+    const auto wire = g_selectedWire;
+    const auto find = [wire](const std::vector<DevToolsWindowNode>& nodes) {
+        return std::find_if(nodes.begin(), nodes.end(), [wire](const DevToolsWindowNode& n) { return n.handle == wire; });
+    };
+    const auto was = find(before), now = find(g_allTreeNodes);
+    if (!wire || was == before.end() || was->reactorId.empty()) return false;
+    const auto identified = [](const std::vector<DevToolsWindowNode>& nodes) {
+        std::vector<DevToolsTreeLayout::IdentifiedRow> rows;
+        rows.reserve(nodes.size());
+        for (const auto& n : nodes) rows.emplace_back(n.handle, n.reactorId);
+        return rows;
+    };
+    const InstanceHandle target = DevToolsTreeLayout::FollowSelection(identified(before), identified(g_allTreeNodes), wire);
+    if (target != wire && g_nodeIdxByWire.count(target) && CanRereadSelection()) {
+        // An unsaved comment is about the element, so it goes along.
+        StashCommentDraft();
+        if (auto draft = g_commentDrafts.extract(wire); draft && !g_commentDrafts.count(target)) {
+            draft.key() = target;
+            g_commentDrafts.insert(std::move(draft));
+        }
+        SelectNodeByWire(target, SelectCause::Focus);
+        if (g_selectionMovedFn) g_selectionMovedFn(wire, target);
+        DevToolsOverlayLog(L"route1.refresh selection followed its element from wire=%llu to wire=%llu",
+                      (unsigned long long)wire, (unsigned long long)target);
+        return true;
+    }
+    if (now != g_allTreeNodes.end() && !now->reactorId.empty() && now->reactorId != was->reactorId) {
+        const auto title = [](const DevToolsWindowNode& n) {
+            return (n.reactorLabel.empty() ? ShortType(n.type) : n.reactorLabel) + (n.name.empty() ? L"" : L" #" + n.name) +
+                (n.reactorSource.empty() ? L"" : L" (" + n.reactorSource + L")");
+        };
+        SetStatusText(L"The selected control was " + title(*was) + L". It now shows " + title(*now) + L".");
+    }
+    return false;
+}
+
 // The element-gone notice, plus the unsaved comment and a button that copies it. The element can't take the
 // comment any more, so this is the user's only way to keep what they typed.
 static void ShowCommentDraftNotice(const wchar_t* text, const std::wstring& draft)

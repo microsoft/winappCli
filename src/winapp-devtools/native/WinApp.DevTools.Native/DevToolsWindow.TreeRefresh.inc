@@ -202,6 +202,14 @@ static void RestoreTreeScrollOffset(double offset)
     }
 }
 
+// Whether two snapshots of a row read the same. A Reactor reorder can change only what the same controls show.
+static bool RowReadsSame(const DevToolsWindowNode& a, const DevToolsWindowNode& b)
+{
+    return a.handle == b.handle && a.name == b.name && a.reactorLabel == b.reactorLabel && a.reactorSource == b.reactorSource;
+}
+
+static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before);
+
 static bool RefreshTreeFromApp(bool refreshValues)
 {
     WINAPP_DEVTOOLS_PERF(DevToolsPerfSite::WinTreeRefresh);
@@ -224,7 +232,7 @@ static bool RefreshTreeFromApp(bool refreshValues)
 
     bool same = fresh.size() == g_allTreeNodes.size();
     for (size_t i = 0; same && i < fresh.size(); ++i)
-        same = fresh[i].handle == g_allTreeNodes[i].handle;
+        same = RowReadsSame(fresh[i], g_allTreeNodes[i]);
     if (same && !refreshValues) {
         g_snapshotTotal = censusTotal ? censusTotal : fresh.size();
         SetTreeHeaderCurrent(g_allTreeNodes.size(), g_snapshotTotal);
@@ -285,16 +293,26 @@ static bool RefreshTreeFromApp(bool refreshValues)
 
     const bool selectionSurvived =
         g_selectedWire && g_nodeIdxByWire.find(g_selectedWire) != g_nodeIdxByWire.end();
-    if (selectionSurvived) RevealSelectedRowAfterViewChange();
-    else                   RestoreTreeScrollOffset(savedScroll);
+    const bool followed = FollowSelectedElement(priorNodes);
+    if (selectionSurvived && !followed) RevealSelectedRowAfterViewChange();
+    else if (!selectionSurvived)        RestoreTreeScrollOffset(savedScroll);
 
     g_snapshotTotal = censusTotal ? censusTotal : g_allTreeNodes.size();
     SetTreeHeaderCurrent(g_allTreeNodes.size(), g_snapshotTotal);
     g_treeStale = false;
     DevToolsOverlayLog(L"route1.refresh rows now describe the live app: %zu nodes (census %zu) jmx=%d selKept=%d",
                   g_allTreeNodes.size(), g_snapshotTotal, (int)g_jmxActive, (int)selectionSurvived);
+    if (followed) return true;
     // The tree changed, so the shown element's properties may have too (a Button's new content, say). An explicit
-    // value refresh re-reads the pane itself.
-    if (!refreshValues && g_nodeIdxByWire.count(g_selWire)) DevToolsWindow_RereadSelection(g_selWire);
+    // value refresh re-reads the pane itself, unless what names the element changed.
+    const auto row = g_nodeIdxByWire.find(g_selWire);
+    if (row == g_nodeIdxByWire.end() || !g_nodeSinks[row->second]) return true;
+    const auto& sink = *g_nodeSinks[row->second];
+    const auto& node = g_allTreeNodes[g_renderedOriginalIndices[row->second]];
+    const bool renamed = sink.breadcrumb != g_selBreadcrumb ||
+        std::none_of(priorNodes.begin(), priorNodes.end(), [&](const DevToolsWindowNode& n) { return RowReadsSame(n, node); });
+    g_selLabel = sink.label;
+    g_selBreadcrumb = sink.breadcrumb;
+    if (!refreshValues || renamed) DevToolsWindow_RereadSelection(g_selWire);
     return true;
 }

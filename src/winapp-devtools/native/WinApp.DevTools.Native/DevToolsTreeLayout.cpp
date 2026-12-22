@@ -371,6 +371,17 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
     return restored;
 }
 
+unsigned long long FollowSelection(const std::vector<IdentifiedRow>& before, const std::vector<IdentifiedRow>& after,
+                                   unsigned long long selected)
+{
+    const auto was = std::find_if(before.begin(), before.end(), [&](const IdentifiedRow& row) { return row.first == selected; });
+    if (was == before.end() || was->second.empty()) return selected;
+    const auto named = [&](const IdentifiedRow& row) { return row.second == was->second; };
+    if (std::count_if(before.begin(), before.end(), named) != 1 || std::count_if(after.begin(), after.end(), named) != 1)
+        return selected;
+    return std::find_if(after.begin(), after.end(), named)->first;
+}
+
 std::wstring ElideBreadcrumb(const std::wstring& full, size_t& outSegments)
 {
     static const std::wstring kSep = L" \u203A ";

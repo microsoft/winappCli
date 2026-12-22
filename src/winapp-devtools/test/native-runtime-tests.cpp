@@ -3043,6 +3043,35 @@ int wmain(int argc, wchar_t** argv)
         check(rows[1].reactorLabel == L"<Counter>" && rows[2].reactorLabel.empty() && rows[2].reactorSource.empty(),
               "a component row reads <Counter>; a control no Reactor element produced is unchanged");
         {
+            // A Hot Reload that swaps two buttons keeps both controls and swaps only what they show.
+            const auto described = [](ReactorAnnotation first, ReactorAnnotation second) {
+                const auto before = TapReactorSnapshotByWire();
+                const auto version = g_reactorAuthoredVersion.load();
+                first.wire = 1501; second.wire = 1502;
+                AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+                g_reactorAnnotations = { { 21, first }, { 22, second } };
+                TapReactorIndexAnnotations_locked(before);
+                ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+                return g_reactorAuthoredVersion.load() != version;
+            };
+            ReactorAnnotation add, reset;
+            add.element = reset.element = L"Button";
+            add.name = L"addButton"; add.line = 26;
+            reset.name = L"resetButton"; reset.line = 27;
+            described(add, reset);
+            check(!described(add, reset), "describing the same elements again leaves the inspector alone");
+            check(described(reset, add), "a reorder that reuses its controls relabels the inspector");
+            const auto identity = TapReactorElementId(add);
+            add.line = 40;
+            check(described(reset, add), "so does an edit that only moves a call site");
+            check(TapReactorElementId(add) == identity && identity != TapReactorElementId(reset),
+                  "an element is told from its sibling by its C# name, wherever its call site moved");
+            add.key = reset.key = L"k";
+            check(TapReactorElementId(add) == TapReactorElementId(reset), "a key takes precedence over the C# name");
+            add.key.clear(); add.name.clear();
+            check(TapReactorElementId(add).empty(), "an unnamed element without a key has no identity to follow");
+        }
+        {
             // A ReactorHostControl selected by its XAML x:Name sits above the island root it renders, so get-state
             // through it still names the root component's hooks.
             ReactorAnnotation island;

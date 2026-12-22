@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace DevToolsTreeLayout {
@@ -102,6 +103,15 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
                             const std::vector<char>& oldCollapsed,
                             const std::vector<unsigned long long>& newKeys,
                             std::vector<char>& newCollapsed);
+
+// A row of one tree snapshot: its wire, and what names its element among its siblings (empty when nothing does).
+using IdentifiedRow = std::pair<unsigned long long, std::wstring>;
+
+// The row that shows the selected element after a refresh. Reactor can render an element into another control (a reorder
+// of elements without keys reuses each control where it is), so the element is found again by its identity. The selection
+// moves only when that identity named one row before and names one now; otherwise it stays on its control.
+unsigned long long FollowSelection(const std::vector<IdentifiedRow>& before, const std::vector<IdentifiedRow>& after,
+                                   unsigned long long selected);
 
 // Keep the two nearest ancestors ("… › Grid › Parent"); callers show the full chain in a tooltip.
 std::wstring ElideBreadcrumb(const std::wstring& full, size_t& outSegments);
