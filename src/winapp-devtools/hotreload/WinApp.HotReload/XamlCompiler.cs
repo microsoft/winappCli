@@ -34,6 +34,9 @@ internal sealed class XamlCompiler : IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Process? _process;
     private Task _warm = Task.CompletedTask;
+
+    /// <summary>Whether the service is up and has compiled once: a compile now takes well under a second.</summary>
+    public bool Warm => _warm.IsCompletedSuccessfully;
     private int _nextId;
 
     private XamlCompiler(string exe, string inputs, string intermediate, string projectDirectory, Dictionary<string, string> links, string prefix, string appDirectory)
