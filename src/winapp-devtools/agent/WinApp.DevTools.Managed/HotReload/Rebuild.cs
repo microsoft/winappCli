@@ -417,8 +417,10 @@ internal static class Rebuild
         {
             try
             {
+                // Only its listeners (StopTracking would also mark it uninitialized, and the old page's next Loading would run it again).
                 var bindings = page.GetType().GetField("Bindings", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(page);
-                bindings?.GetType().GetMethod("StopTracking", Type.EmptyTypes)?.Invoke(bindings, null);
+                var tracking = bindings?.GetType().GetField("bindingsTracking", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(bindings);
+                tracking?.GetType().GetMethod("ReleaseAllListeners", Type.EmptyTypes)?.Invoke(tracking, null);
             }
             catch (Exception ex) when (ex is TargetInvocationException or ObjectDisposedException or COMException)
             {
