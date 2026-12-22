@@ -397,8 +397,23 @@ internal static class Rebuild
     internal static void StopBindings(IEnumerable<Type> updated)
     {
         var owners = updated.Where(t => t.DeclaringType is not null && t.Name.EndsWith("_Bindings", StringComparison.Ordinal)).Select(Outermost).ToHashSet();
-        var pages = LiveWindows().SelectMany(w => Descendants(w.Content)).OfType<Page>().Concat(s_parameters.Select(p => p.Key));
-        foreach (var page in pages.Where(p => owners.Contains(p.GetType())).Distinct())
+        if (owners.Count == 0)
+        {
+            return;
+        }
+        var pages = s_parameters.Select(p => p.Key).ToList();
+        foreach (var window in LiveWindows())
+        {
+            try
+            {
+                pages.AddRange(Descendants(window.Content).OfType<Page>());
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or COMException)
+            {
+                // A window the app already closed.
+            }
+        }
+        foreach (var page in pages.Where(p => owners.Contains(p.GetType())))
         {
             try
             {

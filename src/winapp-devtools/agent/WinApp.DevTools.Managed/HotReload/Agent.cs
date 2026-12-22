@@ -106,7 +106,15 @@ internal static class Agent
                 return Task.FromResult<IReadOnlyList<Type>?>(null);
             }
             var applied = DeltaApplier.Apply(request.Deltas);
-            Rebuild.StopBindings(applied);
+            try
+            {
+                Rebuild.StopBindings(applied);
+            }
+            catch (Exception ex) when (ex is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            {
+                // The update applied: a page it couldn't stop must not make the save say it didn't.
+                Console.Error.WriteLine(ex);
+            }
             return Task.FromResult<IReadOnlyList<Type>?>(applied);
         });
         if (await Task.WhenAny(apply, Task.Delay(UiThreadWait)).ConfigureAwait(false) != apply && Interlocked.Exchange(ref started, 1) == 0)
