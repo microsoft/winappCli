@@ -400,8 +400,15 @@ internal static class Rebuild
         var pages = LiveWindows().SelectMany(w => Descendants(w.Content)).OfType<Page>().Concat(s_parameters.Select(p => p.Key));
         foreach (var page in pages.Where(p => owners.Contains(p.GetType())).Distinct())
         {
-            var bindings = page.GetType().GetField("Bindings", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(page);
-            bindings?.GetType().GetMethod("StopTracking", Type.EmptyTypes)?.Invoke(bindings, null);
+            try
+            {
+                var bindings = page.GetType().GetField("Bindings", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(page);
+                bindings?.GetType().GetMethod("StopTracking", Type.EmptyTypes)?.Invoke(bindings, null);
+            }
+            catch (Exception ex) when (ex is TargetInvocationException or ObjectDisposedException or COMException)
+            {
+                // A page the app already closed: nothing of it runs anymore. The update itself has applied.
+            }
         }
     }
     /// <summary>App.xaml again into the application, or a merged dictionary again where it's merged; built before anything is replaced.</summary>
