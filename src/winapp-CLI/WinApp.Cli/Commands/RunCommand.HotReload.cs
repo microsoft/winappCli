@@ -15,19 +15,21 @@ internal partial class RunCommand
 {
     public partial class Handler
     {
-        private const int HelperRestartExitCode = 3;
+        private const string PressToRestart = "press R or Ctrl+R to rebuild and restart";
 
         private readonly HashSet<string> watchNotes = new(StringComparer.Ordinal);
 
         private bool hotReloadHelperRuns;
 
-        private volatile TaskCompletionSource restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>Completes with the key's name ("R", "Ctrl+R") when the developer asks for a restart.</summary>
+        private volatile TaskCompletionSource<string> restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>
         /// <c>winapp run --watch</c> for a WinUI app with XAML pages (engine B): launches the app the way a DevTools run
-        /// does, starts the hot reload helper next to it, and prints the helper's one line per save. When a save needs a
-        /// restart, the helper says why and exits, or the developer presses Ctrl+R; the app is stopped, rebuilt and
-        /// launched again (packaged apps through their alias), and DevTools attaches again.
+        /// does, starts the hot reload helper next to it, and prints the helper's one line per save. The app is only
+        /// rebuilt and restarted when the developer asks (R or Ctrl+R): a save that needs a restart says so, and the app
+        /// keeps running. On a restart the app is stopped, rebuilt and launched again (packaged apps through their
+        /// alias), and DevTools attaches again.
         /// </summary>
         /// <param name="launch">Launches one build of the app and waits for it (packaged or not); cancelling stops the app.</param>
         private async Task<int> RunHotReloadAsync(FileInfo csproj, ProjectRunResolution resolution, ProjectRunOptions buildOptions,
@@ -37,7 +39,7 @@ internal partial class RunCommand
             {
                 return Fail(problem, false);
             }
-            logger.LogInformation("{Symbol} Watching {Project}: C# edits apply to the running app, and each save says what happened. Press Ctrl+R to restart, Ctrl+C to stop.",
+            logger.LogInformation("{Symbol} Watching {Project}: C# edits apply to the running app, and each save says what happened. Press R (or Ctrl+R) to rebuild and restart, Ctrl+C to stop.",
                 UiSymbols.Search, csproj.Name);
             ListenForRestartKey();
             hotReloadHelperRuns = true;
@@ -51,7 +53,7 @@ internal partial class RunCommand
                     }
                     resolution = rebuilt;
                 }
-                // Ctrl+R pressed while it was rebuilding is already answered.
+                // A key pressed while it was rebuilding is already answered.
                 restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 capture.WriteBuildArguments(ProjectRunService.BuildBuildPassArguments(csproj, resolution.BuildOptions ?? buildOptions, "quiet", resolution.CsWinRTMetadata));
                 var (pipe, token, environment) = HotReloadCapture.NewSession();
@@ -62,13 +64,13 @@ internal partial class RunCommand
                 using var helper = StartHelper(csproj, capture, pipe, token);
                 using var containment = ContainProcess(unchecked((uint)helper.Id));
                 var helperExited = helper.WaitForExitAsync(CancellationToken.None);
-                var requested = await Task.WhenAny(app, helperExited, restartKey.Task) == restartKey.Task;
-                if (requested)
+                var first = await Task.WhenAny(app, helperExited, restartKey.Task);
+                string? key;
+                if (first == restartKey.Task)
                 {
-                    restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    ansiConsole.WriteLine("[watch] restart requested (Ctrl+R)");
+                    key = await restartKey.Task;
                 }
-                else if (app.IsCompleted || (helperExited.IsCompleted && helper.ExitCode == 0))
+                else if (app.IsCompleted || helper.ExitCode == 0)
                 {
                     // The app closed (the helper ends with it), or Ctrl+C.
                     var exitCode = await app;
@@ -81,38 +83,64 @@ internal partial class RunCommand
                     {
                         return 0;
                     }
-                    // It crashed, perhaps on what was just saved: the next save rebuilds and starts it again.
-                    ansiConsole.WriteLine($"[watch] waiting the app exited (exit code {exitCode}); save a file or press Ctrl+R to rebuild and start it again");
-                    try
-                    {
-                        var why = await WaitForSaveAsync(csproj, cancellationToken);
-                        ansiConsole.WriteLine($"[watch] restart {why ?? "a file was saved after the app exited: rebuilding it"}");
-                    }
-                    catch (OperationCanceledException)
+                    // It crashed, perhaps on what was just saved: it starts again when the developer asks.
+                    PrintWatchLine($"[watch] waiting the app exited (exit code {exitCode}); {PressToRestart}");
+                    if (await WaitForRestartKeyAsync(csproj, $"the app isn't running; {PressToRestart}", cancellationToken) is not { } again)
                     {
                         return -1;
                     }
+                    PrintRestarting(again);
                     continue;
                 }
-                else if (helper.ExitCode != HelperRestartExitCode)
+                else
                 {
-                    // The helper stopped on an error (its last line says which): the app keeps running, and the next
-                    // save rebuilds and restarts it rather than going unnoticed.
-                    ansiConsole.WriteLine("[watch] note: live edits stopped; the next save rebuilds and restarts the app");
-                    var saved = WaitForSaveAsync(csproj, appRun.Token);
-                    await Task.WhenAny(app, saved);
+                    // The helper stopped on an error (its last line says which): the app keeps running without live edits.
+                    PrintWatchLine($"[watch] waiting live edits stopped; the app keeps running ({PressToRestart})");
+                    var pressed = WaitForRestartKeyAsync(csproj, $"live edits stopped; {PressToRestart}", appRun.Token);
+                    await Task.WhenAny(app, pressed);
                     if (app.IsCompleted)
                     {
                         return cancellationToken.IsCancellationRequested ? -1 : await app;
                     }
-                    ansiConsole.WriteLine($"[watch] restart {await saved ?? "a file was saved after live edits stopped"}");
+                    key = await pressed;
+                    if (key is null)
+                    {
+                        return cancellationToken.IsCancellationRequested ? -1 : await app;
+                    }
                 }
+                PrintRestarting(key);
                 appRun.Cancel();
                 await app;
                 StopHelper(helper);
             }
         }
 
+        private void PrintRestarting(string key) =>
+            PrintWatchLine($"[watch] restart requested ({key}): stopping the app, rebuilding it and starting it again");
+
+        /// <summary>
+        /// Waits for R or Ctrl+R (the key's name); null when cancelled. Each save meanwhile prints <paramref name="reminder"/>,
+        /// so a save never goes unanswered.
+        /// </summary>
+        private async Task<string?> WaitForRestartKeyAsync(FileInfo csproj, string reminder, CancellationToken cancellationToken)
+        {
+            try
+            {
+                while (true)
+                {
+                    var why = await WaitForSaveAsync(csproj, cancellationToken);
+                    if (why is not null)
+                    {
+                        return why;
+                    }
+                    PrintWatchLine($"[watch] waiting {reminder}");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+        }
         /// <summary>Builds the app again, retrying after each save while the build fails; null when cancelled.</summary>
         private async Task<ProjectRunResolution?> RebuildAsync(FileInfo csproj, ProjectRunOptions buildOptions, CancellationToken cancellationToken)
         {
@@ -134,11 +162,11 @@ internal partial class RunCommand
                 {
                     return null;
                 }
-                ansiConsole.WriteLine("[watch] waiting the rebuild failed; fix the errors above and save. If they aren't in your code, another build (an editor's, for example) may have run at the same time: save again or press Ctrl+R");
+                PrintWatchLine("[watch] waiting the rebuild failed; fix the errors above and save. If they aren't in your code, another build (an editor's, for example) may have run at the same time: save again or press R or Ctrl+R");
                 try
                 {
-                    var why = await WaitForSaveAsync(csproj, cancellationToken);
-                    ansiConsole.WriteLine($"[watch] restart {why ?? "a file was saved: rebuilding the app"}");
+                    var key = await WaitForSaveAsync(csproj, cancellationToken);
+                    PrintWatchLine(key is null ? "[watch] restart a file was saved: rebuilding the app" : $"[watch] restart requested ({key}): rebuilding the app");
                 }
                 catch (OperationCanceledException)
                 {
@@ -204,8 +232,8 @@ internal partial class RunCommand
         }
 
         /// <summary>
-        /// Listens for Ctrl+R for the rest of the session. On redirected input (tools, the watch journeys) the Ctrl+R
-        /// character (0x12) counts, as with dotnet watch.
+        /// Listens for R or Ctrl+R for the rest of the session. On redirected input (tools, the watch journeys) only the
+        /// Ctrl+R character (0x12) counts, as with dotnet watch: other text there isn't a key press.
         /// </summary>
         private void ListenForRestartKey()
         {
@@ -215,12 +243,12 @@ internal partial class RunCommand
                 {
                     while (true)
                     {
-                        var pressed = Console.IsInputRedirected
-                            ? Console.In.Read() switch { < 0 => throw new EndOfStreamException(), var c => c == 0x12 }
-                            : Console.ReadKey(intercept: true) is { Key: ConsoleKey.R, Modifiers: ConsoleModifiers.Control };
-                        if (pressed)
+                        var key = Console.IsInputRedirected
+                            ? Console.In.Read() switch { < 0 => throw new EndOfStreamException(), 0x12 => "Ctrl+R", _ => null }
+                            : RestartKeyName(Console.ReadKey(intercept: true));
+                        if (key is not null)
                         {
-                            restartKey.TrySetResult();
+                            restartKey.TrySetResult(key);
                         }
                     }
                 }
@@ -228,10 +256,18 @@ internal partial class RunCommand
                 {
                     // No input to read (it ended, or there's no console): saves still restart when they need to.
                 }
-            }) { IsBackground = true, Name = "watch Ctrl+R" }.Start();
+            }) { IsBackground = true, Name = "watch restart key" }.Start();
         }
 
-        /// <summary>Completes when a source file of the project is saved (null), or Ctrl+R is pressed (the reason).</summary>
+        /// <summary>The restart key's name for a key press in winapp's terminal: R (any case) or Ctrl+R; null for others.</summary>
+        internal static string? RestartKeyName(ConsoleKeyInfo key) => key.Key != ConsoleKey.R ? null : key.Modifiers switch
+        {
+            ConsoleModifiers.Control => "Ctrl+R",
+            0 or ConsoleModifiers.Shift => "R",
+            _ => null,
+        };
+
+        /// <summary>Completes when a source file of the project is saved (null), or R or Ctrl+R is pressed (the key's name).</summary>
         private async Task<string?> WaitForSaveAsync(FileInfo csproj, CancellationToken cancellationToken)
         {
             var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -250,10 +286,11 @@ internal partial class RunCommand
             watcher.Deleted += OnChange;
             watcher.Renamed += OnChange;
             watcher.EnableRaisingEvents = true;
-            if (await Task.WhenAny(saved.Task, restartKey.Task).WaitAsync(cancellationToken) != saved.Task)
+            var pressed = restartKey.Task;
+            if (await Task.WhenAny(saved.Task, pressed).WaitAsync(cancellationToken) != saved.Task)
             {
                 restartKey = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                return "requested (Ctrl+R)";
+                return await pressed;
             }
             // Let the editor finish writing, and any files saved with it.
             await Task.Delay(300, cancellationToken);

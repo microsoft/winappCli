@@ -91,9 +91,9 @@
       "file": "App/ContactCard.xaml.cs", "op": "replace",
       "find": "    public static readonly Microsoft.UI.Xaml.DependencyProperty LevelProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Level), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Level { get => (int)GetValue(LevelProperty); set => SetValue(LevelProperty, value); }",
       "text": "    public static readonly Microsoft.UI.Xaml.DependencyProperty TierProperty =\n        Microsoft.UI.Xaml.DependencyProperty.Register(nameof(Tier), typeof(int), typeof(ContactCard), new Microsoft.UI.Xaml.PropertyMetadata(0));\n\n    public int Tier { get => (int)GetValue(TierProperty); set => SetValue(TierProperty, value); }",
-      "expect": { "v1": "error", "reason": "Level", "today": "error", "stock": "error" },
+      "expect": { "v1": "error", "reason": "Level", "today": "restart-needed", "stock": "restart-needed" },
       "checks": [ { "assert": "text-equals", "target": "Header", "value": "People" } ],
-      "note": "RW-018: after RW-016 the only code using Level (XamlTypeInfo.g.cs; a literal attribute leaves nothing in the page's .g.cs) was skipped, so the save restarted into a failed build and no app was left"
+      "note": "RW-018: after RW-016 the only code using Level (XamlTypeInfo.g.cs; a literal attribute leaves nothing in the page's .g.cs) was skipped, so the save restarted into a failed build and no app was left. Since restarts need R or Ctrl+R, a save runs no build check: this now says a restart is needed (a gap), and R shows the build error"
     },
     {
       "id": "rw018-xaml-follows", "row": 20, "title": "Then the page uses Tier=\"2\": both files agree, a restart",

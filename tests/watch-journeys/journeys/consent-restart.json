@@ -1,0 +1,60 @@
+{
+  "id": "consent-restart",
+  "title": "The app restarts only when the developer asks (R or Ctrl+R): saves the running app can't take say so right away, and live edits go on",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "steps": [
+    {
+      "id": "cr-window", "title": "Edit the window's own XAML: a restart is needed, said right away, and the app keeps running",
+      "file": "App/MainWindow.xaml", "op": "replace", "find": "Text=\"window-v1\"", "text": "Text=\"window-v2\"",
+      "expect": { "v1": "restart-needed", "reason": "MainWindow\\.xaml: a window's own XAML takes effect when the app restarts", "today": "restart-needed", "stock": "not-applied" },
+      "printed": "^\\[watch\\] (restart needed MainWindow\\.xaml: .*\\(press R or Ctrl\\+R to rebuild and restart\\) \\(0\\.\\d s\\)|not applied MainWindow\\.xaml: .*)$",
+      "checks": [ { "assert": "text-equals", "target": "WindowStatus", "value": "window-v1" } ],
+      "note": "Before: winapp stopped its XAML compiler services, ran a build check (40 to 60 s on a big app) and restarted the app without asking"
+    },
+    {
+      "id": "cr-page-live", "title": "Then a page's XAML: it applies live in the same app, and the save says the window's edit still waits for a restart",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"Contacts\"", "text": "Text=\"Contacts live\"",
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: MainWindow\\.xaml", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts live" }, { "assert": "text-equals", "target": "WindowStatus", "value": "window-v1" } ]
+    },
+    {
+      "id": "cr-rude", "title": "A rude C# edit (sealed removed): a restart is needed, and the app keeps running",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "public sealed partial class ContactsPage", "text": "public partial class ContactsPage",
+      "expect": { "v1": "restart-needed", "reason": "ContactsPage\\.xaml\\.cs", "today": "restart-needed" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ]
+    },
+    {
+      "id": "cr-other-file-while-rude", "title": "Another C# file while the rude edit is still saved: it can't apply either, and the save says why",
+      "file": "App/Models.cs", "op": "replace",
+      "find": "private void Raise([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));",
+      "text": "private void Raise([CallerMemberName] string? name = null)\n    {\n        var args = new PropertyChangedEventArgs(name);\n        PropertyChanged?.Invoke(this, args);\n    }",
+      "expect": { "v1": "restart-needed", "reason": "ContactsPage\\.xaml\\.cs", "today": "restart-needed" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ]
+    },
+    {
+      "id": "cr-undo-rude", "title": "Undo the rude edit: C# hot reload recovers, and the other file's edit goes in",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "public partial class ContactsPage", "text": "public sealed partial class ContactsPage",
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: MainWindow\\.xaml", "today": "applied", "stock": "applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v1" } ]
+    },
+    {
+      "id": "cr-csharp-live", "title": "Then a C# edit applies live",
+      "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "return \"hello-v1\";", "text": "return \"hello-v2\";",
+      "expect": { "v1": "live+note", "reason": "still waiting for a restart: MainWindow\\.xaml", "today": "applied", "stock": "applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
+    },
+    {
+      "id": "cr-press", "title": "Ctrl+R: winapp says it's stopping, rebuilding and starting the app, and the new app has every edit, the window's too",
+      "op": "key", "key": "ctrl+r",
+      "expect": { "v1": "restart", "reason": "^requested \\(Ctrl\\+R\\): stopping the app, rebuilding it and starting it again", "today": "restart" },
+      "checks": [
+        { "assert": "text-equals", "target": "WindowStatus", "value": "window-v2" },
+        { "assert": "text-equals", "target": "Header", "value": "Contacts live" },
+        { "assert": "invoke", "target": "HelloButton" },
+        { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" }
+      ]
+    }
+  ]
+}

@@ -65,7 +65,7 @@ internal sealed class HotReloadApi
     }
 
     public static string Unsupported(string sdkVersion, string why) =>
-        $"C# hot reload isn't supported on .NET SDK {sdkVersion} yet ({why}), so C# saves restart the app";
+        $"C# hot reload isn't supported on .NET SDK {sdkVersion} yet ({why}), so C# saves need a restart";
 
     private readonly object _service;
     private readonly object _runningProjects;

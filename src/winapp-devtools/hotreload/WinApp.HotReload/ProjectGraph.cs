@@ -159,35 +159,6 @@ internal sealed class ProjectGraph
         return (arguments, copyLocal, null, null);
     }
 
-    /// <summary>
-    /// Builds the project as the app's build did, but into a scratch folder, so the running app's files aren't touched.
-    /// Returns the build's first errors, or null when it succeeds. A restart only stops the app once its rebuild works.
-    /// </summary>
-    public async Task<string?> CheckBuildAsync(CancellationToken cancellationToken)
-    {
-        if (ReadLines("build.args") is not { Count: > 0 } build)
-        {
-            return null;
-        }
-        // The check is a full build, which takes a while on a big app: say what the wait is for.
-        Console.WriteLine("[watch] checking that the app still builds");
-        var scratch = Path.Combine(_capture, "check") + Path.DirectorySeparatorChar;
-        var arguments = build.Where(a => !a.Contains("WinAppHotReloadProject=", StringComparison.Ordinal))
-            // The XAML compiler copies .xbf files to OutputPath, the rest of the build to OutDir.
-            .Concat([$"-p:OutDir={scratch}", $"-p:OutputPath={scratch}"]);
-        var (exitCode, output) = await DotnetAsync(arguments, cancellationToken).ConfigureAwait(false);
-        if (exitCode == 0)
-        {
-            return null;
-        }
-        // "C:\app\Page.xaml(3,5): XamlCompiler error WMC1110: ... [C:\app\App.csproj]" -> "Page.xaml(3,5): XamlCompiler error WMC1110: ..."
-        var errors = output.Split('\n').Select(l => l.Trim()).Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"\berror( [A-Z]+\d+)? ?:"))
-            .Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"\s*\[[^\]]+\.\w+proj\]$", ""))
-            .Select(l => l.StartsWith(ProjectDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? l[(ProjectDirectory.Length + 1)..] : l)
-            .Distinct().Take(3).ToList();
-        return errors.Count > 0 ? string.Join(Environment.NewLine + "  ", errors) : $"{Path.GetFileName(ProjectFile)}: the build failed (exit code {exitCode})";
-    }
-
     private string MSBuildError(string output)
     {
         var log = output.Split('\n').Where(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)).Select(l => l.Trim()).Distinct().Take(3);

@@ -82,6 +82,17 @@ function Get-WatchOutcome {
     $notes = @($Lines | Where-Object { $_ -match '^\s+note:' } | ForEach-Object { $_.Trim() })
     foreach ($line in $Lines) {
         $text = (Remove-Ansi $line).Trim()
+        # A save the running app can't take: the app keeps running until R or Ctrl+R, which the runner may press.
+        if ($text -match '^\[watch\] restart needed (.*)$') {
+            if ($outcome -ne 'restart-needed') { $outcome = 'restart-needed'; $reason = $Matches[1] -replace '; the app keeps running \(press R or Ctrl\+R to rebuild and restart\)', ''; $pending = $false }
+            continue
+        }
+        if ($outcome -eq 'restart-needed') {
+            # The consent key turns it into a restart (with the save's reason); a later outcome counts only for a save
+            # written over time (-Last), whose last file can undo what needed the restart.
+            if ($text -match '^\[watch\] restart requested') { $outcome = 'restart'; continue }
+            if (-not ($Last -and $text -match '^\[watch\] (applied|unchanged|not applied|waiting|error)\b')) { continue }
+        }
         if ($outcome -in 'restart', 'restart-no-reason') {
             if ($text -match 'The app restarted \(PID \d+\)|DevTools attached to the app \(PID \d+\)|^\[watch\] ready') { $ready = $true; break }
             if ($text -match '\berror (MSB\d+|WMC\d+|CS\d+)\b' -or $text -match 'Build FAILED') {
@@ -108,7 +119,7 @@ function Get-WatchOutcome {
         elseif ($text -match '^dotnet watch .*An unexpected error occurred') { $reason = 'dotnet watch crashed' }
         if ($outcome -ne $was -or $text -match '^dotnet watch .*(changes applied|changes to apply|compilation errors|Failed to build)') { $pending = $false }
     }
-    if ($pending -and $outcome -notin 'restart', 'restart-no-reason', 'stuck') { $outcome = $null }
+    if ($pending -and $outcome -notin 'restart', 'restart-no-reason', 'stuck', 'restart-needed') { $outcome = $null }
     if (-not $outcome -and $Exited) { $outcome = 'crash'; if (-not $reason) { $reason = 'winapp run --watch ended' } }
     if (-not $outcome) { return $null }
     if ($outcome -eq 'applied' -and $notes) { $reason = $notes -join '; ' }
@@ -162,4 +173,15 @@ function Test-StaleError {
     return "$($Matches.file) contains none of $($names -join ', ')"
 }
 
-Export-ModuleMember -Function Remove-Ansi, ConvertTo-JourneyText, Invoke-JourneyEdit, Get-WatchOutcome, Get-StepStatus, Test-StaleError
+<#
+.SYNOPSIS
+  Whether the runner presses Ctrl+R after a save that needs a restart: when the step expects one today ("restart"),
+  unless the step's "pressRestart" says otherwise. Otherwise the app keeps running, as a developer would leave it.
+#>
+function Test-PressRestart {
+    param($Step, [switch]$Stock)
+    if ($null -ne $Step.pressRestart) { return [bool]$Step.pressRestart }
+    $today = if ($Stock -and $Step.expect.stock) { [string]$Step.expect.stock } else { [string]$Step.expect.today }
+    return 'restart' -in @($today -split '\|')
+}
+Export-ModuleMember -Function Remove-Ansi, ConvertTo-JourneyText, Invoke-JourneyEdit, Get-WatchOutcome, Get-StepStatus, Test-StaleError, Test-PressRestart

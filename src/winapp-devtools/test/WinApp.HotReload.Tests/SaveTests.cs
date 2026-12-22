@@ -138,7 +138,7 @@ public sealed class SaveTests
 
         var result = await _save.RunAsync([gone], CancellationToken.None);
 
-        Assert.AreEqual(new SaveResult(Outcome.Restart, "Helper.cs was deleted; it takes effect when the app is rebuilt"), result);
+        Assert.AreEqual(new SaveResult(Outcome.Restart, "Helper.cs was deleted; it takes effect when the app is rebuilt") { UntilRestart = true }, result);
         Assert.AreEqual(0, _engine.Files.Count);
     }
 
@@ -179,7 +179,7 @@ public sealed class SaveTests
 
         var result = await save.RunAsync([source], CancellationToken.None);
 
-        Assert.AreEqual(new SaveResult(Outcome.Restart, @"..\Gen\ControlInfo.cs: Gen is a source generator or analyzer the app uses; the change takes effect when the app is rebuilt"), result);
+        Assert.AreEqual(new SaveResult(Outcome.Restart, @"..\Gen\ControlInfo.cs: Gen is a source generator or analyzer the app uses; the change takes effect when the app is rebuilt") { UntilRestart = true }, result);
         Assert.AreEqual(0, _engine.Files.Count);
     }
 
@@ -190,7 +190,7 @@ public sealed class SaveTests
 
         var result = await _save.RunAsync([project], CancellationToken.None);
 
-        Assert.AreEqual(new SaveResult(Outcome.Restart, @"..\Core\Core.csproj: edits to Core, a project the app references, take effect when the app restarts"), result);
+        Assert.AreEqual(new SaveResult(Outcome.Restart, @"..\Core\Core.csproj: edits to Core, a project the app references, take effect when the app restarts") { UntilRestart = true }, result);
         Assert.AreEqual(0, _engine.Files.Count);
     }
 

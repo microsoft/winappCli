@@ -60,7 +60,7 @@
       "text": "",
       "expect": {
         "v1": "error",
-        "today": "error",
+        "today": "restart-needed",
         "stock": "not-applied",
         "reason": "CountText"
       },
@@ -70,7 +70,7 @@
           "target": "clicks 0"
         }
       ],
-      "note": "Never applied with a kept field: a build of the files as saved fails on CountText"
+      "note": "Never applied with a kept field: a build of the files as saved fails on CountText. Since restarts need R or Ctrl+R, a save runs no build check: this now says a restart is needed (a gap), and R shows the build error"
     },
     {
       "id": "rm-used-name-fixed",

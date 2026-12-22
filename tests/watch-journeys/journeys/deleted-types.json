@@ -72,7 +72,7 @@
           "value": "hello-v1greet-v1"
         }
       ],
-      "note": "RW-011: the T1-001 check counted the build's XamlTypeInfo.g.cs as a use, so this was an error naming obj\\...\\XamlTypeInfo.g.cs on every later save until Ctrl+R. A deleted .cs file now restarts through the build check (gap under Q1)"
+      "note": "RW-011: the T1-001 check counted the build's XamlTypeInfo.g.cs as a use, so this was an error naming obj\\...\\XamlTypeInfo.g.cs on every later save until Ctrl+R. A deleted .cs file now needs a restart (gap under Q1)"
     },
     {
       "id": "dt-csharp-after",
@@ -114,13 +114,13 @@
     {
       "id": "dt-delete-in-use",
       "row": 19,
-      "title": "Then delete its file: the build would fail, so it's that error, and the app is untouched",
+      "title": "Then delete its file while the page still uses it: the build would fail, and the app is untouched",
       "file": "App/Salute.cs",
       "op": "delete-file",
       "expect": {
         "v1": "error",
         "reason": "ContactsPage\\.xaml\\.cs\\(\\d+,\\d+\\): error CS0103: The name 'Salute'",
-        "today": "error"
+        "today": "restart-needed"
       },
       "checks": [
         {

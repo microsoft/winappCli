@@ -19,7 +19,7 @@
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]
     },
     {
-      "id": "s2b-rude-edit", "row": 31, "title": "A rude edit restarts the app (its build check writes a full build into the watch's temp folder)",
+      "id": "s2b-rude-edit", "row": 31, "title": "A rude edit needs a restart, and R rebuilds and restarts the app",
       "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "public sealed partial class ContactsPage", "text": "public partial class ContactsPage",
       "expect": { "v1": "restart", "today": "restart" },
       "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "hello-v2" } ]

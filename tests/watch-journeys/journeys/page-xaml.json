@@ -126,9 +126,9 @@
     },
     {
       "id": "r05-xname-rename-xaml-first", "row": 5, "title": "x:Name renamed in XAML before the C#",
-      "note": "last on purpose: on dotnet watch the C# that follows fails to compile until a restart",
+      "note": "last on purpose: on dotnet watch the C# that follows fails to compile until a restart. The code still uses StatusText, so the rename is a restart for now; the C# that follows applies both",
       "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "<TextBlock x:Name=\"StatusLabel\" Text=\"ready\" />",
-      "expect": { "v1": "error", "today": "error", "stock": "not-applied" }
+      "expect": { "v1": "error", "today": "restart-needed", "stock": "not-applied" }
     },
     {
       "id": "r05-csharp-follows", "row": 5, "title": "Then the C# follows the rename (both uses, one save)",

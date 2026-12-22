@@ -12,13 +12,17 @@ namespace WinApp.HotReload;
 
 internal enum Outcome { Applied, Unchanged, NotApplied, Waiting, Error, Restart }
 
-internal sealed record SaveResult(Outcome Outcome, string Detail, IReadOnlyList<string>? Notes = null);
+internal sealed record SaveResult(Outcome Outcome, string Detail, IReadOnlyList<string>? Notes = null)
+{
+    /// <summary>A restart a file needs whatever comes next (a window's XAML, string resources): later saves don't retry it.</summary>
+    public bool UntilRestart { get; init; }
+}
 
 /// <summary>
 /// One save, end to end: the XAML compiler compiles the saved XAML, its generated C# and the saved C# go through the
 /// engine seam, and the app hands WinUI the new markup and rebuilds what changed (the "reload" request). Without a
 /// WinUI that can do that (<paramref name="xaml"/> null), a XAML save isn't applied: it says it needs a restart. Edits
-/// to referenced projects, the package manifest and string resources restart the app with a reason.
+/// to referenced projects, the package manifest and string resources need a restart, which the save says (with why).
 /// </summary>
 /// <param name="reload">Sends the reload request to the app; null without live XAML.</param>
 /// <param name="xamlUnavailable">Why a WinUI that can apply XAML can't in this session; null on a WinUI that can't.</param>
@@ -105,7 +109,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
         if (RestartReason(files, documents) is { } reason)
         {
-            return await RestartAsync(reason, cancellationToken).ConfigureAwait(false);
+            return Restart(reason) with { UntilRestart = true };
         }
         var code = files.Where(f => Is(f, ".cs") || string.Equals(f, graph.ProjectFile, StringComparison.OrdinalIgnoreCase)).ToList();
         _codeChanged |= code.Count > 0;
@@ -131,7 +135,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
                 var part = await Library(library.Key)!.CompileAsync([.. library], libraryImage, engine.Has, cancellationToken).ConfigureAwait(false);
                 if (part.Error is { } libraryError)
                 {
-                    return part.Restart ? await RestartAsync(libraryError, cancellationToken).ConfigureAwait(false) : new SaveResult(Outcome.Error, libraryError);
+                    return part.Restart ? Restart(libraryError) : new SaveResult(Outcome.Error, libraryError);
                 }
                 // The library's generated code goes to the engine with the app's, which updates the library's module.
                 compiled = compiled with { Generated = compiled.Generated.Concat(part.Generated).ToDictionary(), Markup = [.. compiled.Markup, .. part.Markup] };
@@ -148,7 +152,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
                 var appPart = await xaml.CompileAsync(app, image, engine.Has, cancellationToken).ConfigureAwait(false);
                 if (appPart.Error is { } xamlError)
                 {
-                    return appPart.Restart ? await RestartAsync(xamlError, cancellationToken).ConfigureAwait(false) : new SaveResult(Outcome.Error, xamlError);
+                    return appPart.Restart ? Restart(xamlError) : new SaveResult(Outcome.Error, xamlError);
                 }
                 compiled = compiled with { Generated = compiled.Generated.Concat(appPart.Generated).ToDictionary(), Markup = [.. compiled.Markup, .. appPart.Markup] };
             }
@@ -160,9 +164,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         var result = await engine.ApplyAsync(new CSharpChange(code, compiled.Generated), cancellationToken).ConfigureAwait(false);
         if (result.Outcome == CSharpOutcome.Restart)
         {
-            // .NET checks only the files that changed: one that wasn't saved may no longer build (an x:Bind or an attribute
-            // using a renamed member), so every restart is built first.
-            return await RestartAsync(InGeneratedCodeRestart(result.Detail!), cancellationToken).ConfigureAwait(false);
+            return Restart(InGeneratedCodeRestart(result.Detail!));
         }
         if (result.Outcome == CSharpOutcome.Error)
         {
@@ -182,7 +184,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             if (Compilers.Any(c => c.StateReplaced() is not null))
             {
                 // Building a new project also rebuilt one the app references, with new XAML hot reload state.
-                return await RestartAsync($"{names}: building the new reference also rebuilt a project the app references; it takes effect when the app restarts", cancellationToken).ConfigureAwait(false);
+                return Restart($"{names}: building the new reference also rebuilt a project the app references; it takes effect when the app restarts");
             }
             // New packages or projects: markup can use their types from the next save on.
             xaml.UseReferences(graph.References());
@@ -207,7 +209,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
         if (response.Restart is { } restart)
         {
-            return await RestartAsync(restart, cancellationToken).ConfigureAwait(false);
+            return Restart(restart);
         }
         if (response.Error is { } loadError)
         {
@@ -254,7 +256,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             }
             if (Is(file, ".cs") && !File.Exists(file))
             {
-                // The running app keeps the deleted code; only a rebuild (checked first) can drop it.
+                // The running app keeps the deleted code; only a rebuild can drop it.
                 return $"{name} was deleted; it takes effect when the app is rebuilt";
             }
             if (Is(file, ".xaml"))
@@ -285,18 +287,11 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         return null;
     }
 
-    /// <summary>A restart, once the rebuild works: the app is stopped only when its rebuild would start it again.</summary>
-    internal async Task<SaveResult> RestartAsync(string reason, CancellationToken cancellationToken)
-    {
-        // The compiler services keep their state in obj, where the build writes too.
-        foreach (var compiler in Compilers)
-        {
-            compiler.Stop();
-        }
-        return await graph.CheckBuildAsync(cancellationToken).ConfigureAwait(false) is { } error
-            ? new SaveResult(Outcome.Error, error)
-            : new SaveResult(Outcome.Restart, reason);
-    }
+    /// <summary>
+    /// A save the running app can't take: said right away, and the app keeps running. Only the developer restarts it
+    /// (R or Ctrl+R in winapp's terminal), which rebuilds it from the files as saved.
+    /// </summary>
+    internal static SaveResult Restart(string reason) => new(Outcome.Restart, reason);
 
     /// <summary>
     /// Why a save to a class library's file restarts the app: all but a change to XAML the library's build compiled,

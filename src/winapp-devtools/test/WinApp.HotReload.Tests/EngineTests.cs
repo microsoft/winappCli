@@ -177,7 +177,7 @@ public sealed class EngineTests
             var reason = HotReloadApi.Register(sdk.FullName, "9.0.308");
 
             Assert.AreEqual("C# hot reload isn't supported on .NET SDK 9.0.308 yet (it has no dotnet-watch hot reload service; " +
-                ".NET SDK 10.0.100 or later has one), so C# saves restart the app", reason);
+                ".NET SDK 10.0.100 or later has one), so C# saves need a restart", reason);
         }
         finally
         {

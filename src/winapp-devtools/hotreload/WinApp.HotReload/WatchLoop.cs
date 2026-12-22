@@ -9,16 +9,15 @@ using System.Threading.Channels;
 namespace WinApp.HotReload;
 
 /// <summary>
-/// Watches the app's files and turns saves into one outcome line each: <c>[watch] applied|unchanged|not applied|waiting|error|restart</c>.
-/// A save is handled once the files settle (no change for 100 ms, each changed file stable for 100 ms). A restart is
-/// started only after 2 more seconds of quiet: an editor's rename or an agent writing files one by one passes through
-/// states that don't compile, and only the final one counts. An error or a waiting save changes nothing in the app, so
-/// it's printed after 300 ms of quiet; the next save handles its files again. A file still being written doesn't
-/// parse or compile either, so that wait also covers a slow writer.
+/// Watches the app's files and turns saves into one outcome line each: <c>[watch] applied|unchanged|not applied|waiting|error|restart needed</c>.
+/// A save is handled once the files settle (no change for 100 ms, each changed file stable for 100 ms). A save that
+/// fails, waits or needs a restart is printed after 300 ms more of quiet: an editor's rename or an agent writing files
+/// one by one passes through states that don't compile, and only the final one counts. None of them changes the app:
+/// the next save handles a failed save's files again (a rude edit's too), and a save that needs a restart is remembered
+/// (later saves still apply, and say so) until the developer restarts the app with R or Ctrl+R in winapp's terminal.
 /// </summary>
 internal sealed class WatchLoop : IDisposable
 {
-    public const int RestartExitCode = 3;
     private static readonly string[] Extensions = [".cs", ".xaml", ".csproj", ".resw", ".appxmanifest"];
     private static readonly string[] BuildFiles = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
     private static readonly string[] Excluded = ["bin", "obj", ".git", ".vs", "node_modules"];
@@ -26,7 +25,7 @@ internal sealed class WatchLoop : IDisposable
     internal static TimeSpan Stable = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(25);
     internal static TimeSpan QuietBeforeFailure = TimeSpan.FromMilliseconds(300);
-    internal static TimeSpan QuietBeforeRestart = TimeSpan.FromSeconds(2);
+    public const string PressToRestart = "press R or Ctrl+R to rebuild and restart";
 
     private readonly List<string> _roots;
     private readonly List<FileSystemWatcher> _watchers = [];
@@ -88,15 +87,15 @@ internal sealed class WatchLoop : IDisposable
         }
     }
 
-    /// <summary>Handles saves until the app exits (returns 0) or a save needs a restart (returns <see cref="RestartExitCode"/>).</summary>
+    /// <summary>Handles saves until the app exits (returns 0). It never restarts the app: a save that needs it says so.</summary>
     public async Task<int> RunAsync(Save save, CancellationToken cancellationToken)
     {
         // The files of a save that failed are handled again with the next save, so a fix doesn't drop the rest of it.
         var retry = new List<string>();
-        // A failed save never sticks: the same error twice in a row gets one build check; if the app builds, the error
-        // came from hot reload's own state, and a restart clears it.
+        // The files of saves that need a restart: later saves still apply, and say these wait for it.
+        var restartNeeded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // The same compile error twice in a row may come from hot reload's own state, which a rebuild clears.
         string? lastError = null;
-        var checkedErrors = new HashSet<string>(StringComparer.Ordinal);
         try
         {
             while (true)
@@ -109,44 +108,55 @@ internal sealed class WatchLoop : IDisposable
                 batch.AddRange(retry.Where(f => !batch.Contains(f, StringComparer.OrdinalIgnoreCase)));
                 var clock = Stopwatch.StartNew();
                 SaveResult result;
-                SaveResult? restart = null;
                 while (true)
                 {
                     result = await HandleAsync(save, batch, cancellationToken).ConfigureAwait(false);
-                    // The build check of the restart this batch already needs rewrote the XAML state in obj: a XAML file saved
-                    // while it ran restarts with the rest (checked again, with every file of the batch).
-                    if (restart is not null && result is { Outcome: Outcome.NotApplied, Detail: { } detail } && detail.EndsWith(XamlCompiler.StateReplacedByBuild, StringComparison.Ordinal))
-                    {
-                        result = await save.RestartAsync(restart.Detail!, cancellationToken).ConfigureAwait(false);
-                    }
-                    restart = result.Outcome == Outcome.Restart ? result : restart;
                     if (result.Outcome is not (Outcome.Error or Outcome.Waiting or Outcome.Restart) ||
-                        !await MoreChangesAsync(batch, result.Outcome == Outcome.Restart ? QuietBeforeRestart : QuietBeforeFailure, cancellationToken).ConfigureAwait(false))
+                        !await MoreChangesAsync(batch, QuietBeforeFailure, cancellationToken).ConfigureAwait(false))
                     {
                         break;
                     }
                 }
-                // Only a compile error (C# or the XAML compiler's) can come from hot reload's own state; a markup error the running app found
-                // (a missing StaticResource) builds fine and would restart into an app that fails to load it.
-                if (result.Outcome == Outcome.Error && result.Detail == lastError && System.Text.RegularExpressions.Regex.IsMatch(result.Detail, @": (CS|WMC)\d+:") &&
-                    checkedErrors.Add(result.Detail) &&
-                    await save.RestartAsync($"the same error came back on the next save, but the app builds; rebuilding so it matches your files ({result.Detail})",
-                        cancellationToken).ConfigureAwait(false) is { Outcome: Outcome.Restart } rebuilt)
+                var notes = new List<string>(result.Notes ?? []);
+                // Only a compile error (C# or the XAML compiler's) can come from hot reload's own state; a markup error the
+                // running app found (a missing StaticResource) is about the files.
+                if (result.Outcome == Outcome.Error && result.Detail == lastError && System.Text.RegularExpressions.Regex.IsMatch(result.Detail, @": (CS|WMC)\d+:"))
                 {
-                    result = rebuilt;
+                    notes.Add($"the same error came back; if your code builds, the error may come from hot reload's state: {PressToRestart}");
                 }
                 lastError = result.Outcome == Outcome.Error ? result.Detail : null;
-                var word = result.Outcome == Outcome.NotApplied ? "not applied" : result.Outcome.ToString().ToLowerInvariant();
-                Console.WriteLine($"[watch] {word} {result.Detail} ({clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s)");
-                foreach (var note in result.Notes ?? [])
+                if (result.Outcome == Outcome.Restart)
+                {
+                    restartNeeded.UnionWith(batch);
+                    if (batch.Count > 1)
+                    {
+                        notes.Add($"nothing from this save is in the app yet ({string.Join(", ", batch.Select(Path.GetFileName))})");
+                    }
+                }
+                else if (result.Outcome is Outcome.Applied or Outcome.Unchanged)
+                {
+                    restartNeeded.ExceptWith(batch);
+                    if (result.Outcome == Outcome.Applied)
+                    {
+                        // C# hot reload applies every C# file as saved, so one that waited (beside a rude edit since undone) went in too.
+                        restartNeeded.RemoveWhere(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && File.Exists(f));
+                    }
+                }
+                if (result.Outcome != Outcome.Restart && restartNeeded.Count > 0)
+                {
+                    notes.Add($"still waiting for a restart: {string.Join(", ", restartNeeded.Select(Path.GetFileName).Order(StringComparer.OrdinalIgnoreCase))} ({PressToRestart})");
+                }
+                var seconds = clock.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
+                Console.WriteLine(result.Outcome == Outcome.Restart
+                    ? $"[watch] restart needed {result.Detail}; the app keeps running ({PressToRestart}) ({seconds} s)"
+                    : $"[watch] {(result.Outcome == Outcome.NotApplied ? "not applied" : result.Outcome.ToString().ToLowerInvariant())} {result.Detail} ({seconds} s)");
+                foreach (var note in notes)
                 {
                     Console.WriteLine($"  note: {note}");
                 }
-                if (result.Outcome == Outcome.Restart)
-                {
-                    return RestartExitCode;
-                }
-                retry = result.Outcome is Outcome.Error or Outcome.Waiting ? batch : [];
+                // A rude edit or a markup change the app can't take yet is handled again with the next save: that save may
+                // fix it (the C# that follows a renamed x:Name), and then both apply together.
+                retry = result.Outcome is Outcome.Error or Outcome.Waiting || result is { Outcome: Outcome.Restart, UntilRestart: false } ? batch : [];
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -154,7 +164,6 @@ internal sealed class WatchLoop : IDisposable
             return 0;
         }
     }
-
     private static async Task<SaveResult> HandleAsync(Save save, List<string> batch, CancellationToken cancellationToken)
     {
         try
@@ -173,8 +182,8 @@ internal sealed class WatchLoop : IDisposable
 
     /// <summary>
     /// Waits <paramref name="wait"/> for more saves; true (with them added to the batch) when a file's content changed.
-    /// A file only touched (a check build can rewrite files unchanged) isn't a save: handling the batch again would
-    /// start another check build, forever, and print nothing.
+    /// A file only touched (a build can rewrite files unchanged) isn't a save: handling the batch again would repeat it,
+    /// and print nothing.
     /// </summary>
     private async Task<bool> MoreChangesAsync(List<string> batch, TimeSpan wait, CancellationToken cancellationToken)
     {

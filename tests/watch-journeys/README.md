@@ -41,10 +41,11 @@ Every step says what should happen in v1 (the design's target) and what happens 
 | `live+note` | The same, and winapp printed a `note:` saying what started over |
 | `unchanged` | The save changed nothing that runs |
 | `waiting` / `error` | The files don't agree yet / a build error; the app is untouched |
-| `restart` | The app relaunched, winapp said why, and the checks pass in the new app |
+| `restart-needed` | winapp said right away why the save needs a restart, and the same app keeps running |
+| `restart` | The app relaunched after Ctrl+R, winapp said why, and the checks pass in the new app |
 | `untested` | Not decided yet; the step only records what happens |
 
-`today` is the outcome the run observes now: `applied`, `unchanged`, `waiting`, `error`, `restart` (with a reason),
+`today` is the outcome the run observes now: `applied`, `unchanged`, `waiting`, `error`, `restart-needed`, `restart` (with a reason),
 `restart-no-reason`, `stuck` (a restart whose rebuild failed, so no app), `crash`, `ignored` (nothing printed) or `timeout` (the save was picked up but no outcome followed, as when the app hangs). A `|` lists
 outcomes that vary between runs. `today` is the outcome on a WinUI with XAML hot reload support (`-WinUI`); where stock
 WinUI differs (a XAML save can't apply there), `stock` records that one, and a run without `-WinUI` scores against it.
@@ -85,8 +86,12 @@ an error must be about the files as saved.
   a state in between doesn't count then: the step's outcome is where the last file leaves the app.
 - `"op": "key", "key": "ctrl+r"` presses Ctrl+R instead of saving a file. Its `edits`, if any, are saved the moment the
   rebuild prints `Built`, before the app is back.
-- `duringCheck` (a list of edits) saves those files the moment winapp prints `checking that the app still builds`, as
-  a developer saving again while a restart waits for its build check.
+- winapp never restarts the app by itself. When a save prints `restart needed`, the runner checks that the app is still
+  the one from before the save (otherwise the step is `stuck`). If the step expects `restart` today, the runner then
+  presses Ctrl+R, as the developer agreeing, and the step's outcome is `restart`; otherwise the app keeps running and the
+  outcome is `restart-needed`. `pressRestart` (`true` or `false`) overrides that choice.
+- `saveBeforeRestart` (a list of edits) saves those files after `restart needed` and before the runner presses Ctrl+R,
+  as a developer saving again before agreeing to the restart.
 - `"op": "ctrl-c"` presses Ctrl+C in winapp's console, then runs `winapp run --watch` again. It's `restart` when winapp
   and the app both closed, winapp's `%TEMP%\winapp-hotreload` folder is gone, and the new session started; otherwise `stuck`, saying what was left running or why the
   next run failed. The following steps run in the new session.

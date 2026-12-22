@@ -9,8 +9,8 @@ namespace WinApp.HotReload;
 
 /// <summary>
 /// The hot reload helper 'winapp run --watch' starts next to each app it launches (engine B). It watches the app's
-/// files, prints one '[watch] ...' line per save, and exits with <see cref="WatchLoop.RestartExitCode"/> when the app
-/// must be rebuilt and restarted, or 0 when the app is gone.
+/// files and prints one '[watch] ...' line per save until the app is gone (0). A save the app can't take says so; it
+/// never restarts the app: the developer does, with R or Ctrl+R in winapp's terminal.
 /// </summary>
 internal static class Program
 {
@@ -52,7 +52,7 @@ internal static class Program
             }
             else if (graph.IsOptimized)
             {
-                engine = new RestartingEngine("this is an optimized build (for example -c Release), which .NET can't update while it runs, so saves restart the app; use the Debug configuration for live edits");
+                engine = new RestartingEngine("this is an optimized build (for example -c Release), which .NET can't update while it runs, so saves need a restart; use the Debug configuration for live edits");
             }
             else
             {

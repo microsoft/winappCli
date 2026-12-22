@@ -55,4 +55,16 @@ public class HotReloadCaptureTests
             root.Delete(recursive: true);
         }
     }
+
+    [TestMethod]
+    [DataRow(ConsoleKey.R, false, false, "R", DisplayName = "r: rebuild and restart")]
+    [DataRow(ConsoleKey.R, true, false, "R", DisplayName = "Shift+R: rebuild and restart")]
+    [DataRow(ConsoleKey.R, false, true, "Ctrl+R", DisplayName = "Ctrl+R: rebuild and restart")]
+    [DataRow(ConsoleKey.S, false, false, null, DisplayName = "Another key does nothing")]
+    public void RestartKey_RAndCtrlRRestartTheApp(ConsoleKey key, bool shift, bool control, string? expected)
+    {
+        var name = Commands.RunCommand.Handler.RestartKeyName(new ConsoleKeyInfo(key == ConsoleKey.R ? 'r' : 's', key, shift, alt: false, control));
+
+        Assert.AreEqual(expected, name);
+    }
 }

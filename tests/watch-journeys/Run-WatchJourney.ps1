@@ -177,12 +177,10 @@ function Invoke-Journey([string]$Name) {
     foreach ($edit in @($journey.setup | Where-Object { $_ })) { Invoke-JourneyEdit -Root $src -Step $edit }
     $log = Join-Path $dir 'watch.log'
     $arguments = @('run', "`"$projectDir`"", '--watch') + $(if ($journey.packaged) { @('--unique-identity') } else { @() }) + @($journey.runArguments | Where-Object { $_ })
-    # A journey that presses keys ("op": "key") gives winapp its input through a pipe: Ctrl+R is the 0x12 character.
-    $keys = $null; $stdin = ''
-    if (@($journey.steps | Where-Object op -eq 'key').Count) {
-        $keys = [System.IO.Pipes.NamedPipeServerStream]::new("winapp-journey-$PID", [System.IO.Pipes.PipeDirection]::Out)
-        $stdin = " < \\.\pipe\winapp-journey-$PID"
-    }
+    # winapp gets its input through a pipe, as from a developer's keyboard: Ctrl+R (the 0x12 character) rebuilds and
+    # restarts the app, after a save that needs it or for a "key" step.
+    $keys = [System.IO.Pipes.NamedPipeServerStream]::new("winapp-journey-$PID", [System.IO.Pipes.PipeDirection]::Out)
+    $stdin = " < \\.\pipe\winapp-journey-$PID"
     # The SDK this journey's builds use: winapp runs 'dotnet' from PATH in the project folder.
     $journeySdk = Get-DotnetSdk $projectDir
     Write-Host "[$Name] SDK $($journeySdk.Version) ($($journeySdk.Dotnet))"
@@ -289,6 +287,8 @@ function Invoke-Journey([string]$Name) {
                 $null = Read-NewLines
             }
             $saveStart = Get-Date
+            $pidBefore = $appPid
+            $keyPressed = $false
             $ctrlC = $null
             if ($step.op -eq 'key') {
                 if ($step.key -ne 'ctrl+r') { throw "Unknown key '$($step.key)'." }
@@ -307,7 +307,11 @@ function Invoke-Journey([string]$Name) {
                 Start-Sleep -Seconds 5
                 $left = Get-AppPid
                 $log = Join-Path $dir "watch-$($step.id).log"; $script:offset = 0
-                $process = Start-Process cmd.exe -ArgumentList '/d', '/c', "`"`"$Winapp`" $($arguments -join ' ') > `"$log`" 2>&1`"" -WorkingDirectory $projectDir -PassThru -WindowStyle Hidden
+                # The new session gets its own keyboard pipe.
+                $keys.Dispose()
+                $keys = [System.IO.Pipes.NamedPipeServerStream]::new("winapp-journey-$PID-$($step.id)", [System.IO.Pipes.PipeDirection]::Out)
+                $process = Start-Process cmd.exe -ArgumentList '/d', '/c', "`"`"$Winapp`" $($arguments -join ' ') > `"$log`" 2>&1 < \\.\pipe\winapp-journey-$PID-$($step.id)`"" -WorkingDirectory $projectDir -PassThru -WindowStyle Hidden
+                if (-not $keys.WaitForConnectionAsync().Wait(30000)) { throw 'winapp never opened its input pipe.' }
                 $next = [System.Collections.Generic.List[string]]::new()
                 $deadline = (Get-Date).AddMinutes(10)
                 while ((Get-Date) -lt $deadline -and -not $process.HasExited -and -not ($next -match 'DevTools attached to the app \(PID')) { Start-Sleep -Milliseconds 500; foreach ($line in Read-NewLines) { $next.Add($line) } }
@@ -331,11 +335,22 @@ function Invoke-Journey([string]$Name) {
                 if ($step.designTimeBuild -eq 'afterBuild' -and -not $designTime -and ($lines -match '^✅ Built ')) { $designTime = Invoke-DesignTimeBuild -Background }
                 # A key step's edits are saved once its rebuild has built: after the XAML compiler read the files, before the app is back.
                 if ($step.op -eq 'key' -and $step.edits -and -not $edited -and ($lines -match '^✅ Built ')) { Invoke-JourneyEdit -Root $src -Step $step; $edited = $true }
-                # A step's "duringCheck" edits are saved while a restart's build check runs, as a developer saving again would.
-                if ($step.duringCheck -and -not $edited -and ($lines -match '^\[watch\] checking')) { Invoke-JourneyEdit -Root $src -Step @{ edits = $step.duringCheck }; $edited = $true }
                 $result = Get-WatchOutcome -Lines $lines -Exited $process.HasExited -Last:([bool]($step.edits -and $step.delayMs))
                 # An outcome counts once the output has been quiet for a moment: one save can arrive in several batches.
                 $settled = ((Get-Date) - $lastLine).TotalSeconds -ge 1.5
+                if ($result.Outcome -eq 'restart-needed' -and $settled -and -not $keyPressed) {
+                    # winapp never restarts the app by itself: it must still be the one from before the save.
+                    if ((Get-AppPid) -ne $pidBefore) {
+                        $result = [pscustomobject]@{ Outcome = 'stuck'; Reason = "the app restarted before R or Ctrl+R was pressed ($($result.Reason))"; Note = $false; Ready = $false }
+                        break
+                    }
+                    # A developer saves again before pressing R ("saveBeforeRestart"): the restart takes both.
+                    if ($step.saveBeforeRestart -and -not $edited) { Invoke-JourneyEdit -Root $src -Step @{ edits = $step.saveBeforeRestart }; $edited = $true; $lastLine = Get-Date; continue }
+                    if (-not (Test-PressRestart $step -Stock:(-not $WinUI))) { break }
+                    # The developer agrees: Ctrl+R rebuilds and restarts the app.
+                    $keys.WriteByte(0x12); $keys.Flush(); $keyPressed = $true; $lastLine = Get-Date
+                    continue
+                }
                 if ($result -and $settled -and ($result.Outcome -notin 'restart', 'restart-no-reason', 'stuck' -or $result.Ready)) { break }
                 # A restart is decided once the app is back, or when no app came back in the time a build takes. A
                 # failed rebuild can still recover when a later file in the same save fixes it.
