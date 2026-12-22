@@ -158,6 +158,7 @@ internal partial class RunCommand
             {
                 try
                 {
+                    HotReloadCapture.ForgetStaleXamlTypeInfo(csproj);
                     var outcome = await projectRunService.BuildAndResolveAsync(csproj, buildOptions, cancellationToken);
                     if (outcome.Resolution is { } resolution)
                     {

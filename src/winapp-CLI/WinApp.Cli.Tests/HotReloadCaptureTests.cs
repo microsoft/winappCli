@@ -89,6 +89,34 @@ public class HotReloadCaptureTests
     }
 
     [TestMethod]
+    public void ARebuildAfterAProjectChangeWritesXamlTypeInfoAgain()
+    {
+        // Tracker #33: WinUI's incremental build kept XamlTypeInfo.g.cs after a package was added, so the rebuilt app
+        // had no metadata provider for it and crashed when it first loaded the package's control.
+        var root = Directory.CreateTempSubdirectory("winapp-typeinfo-");
+        try
+        {
+            var project = new FileInfo(Path.Combine(root.FullName, "App.csproj"));
+            File.WriteAllText(project.FullName, "<Project />");
+            var typeInfo = Path.Combine(root.FullName, "obj", "Debug", "win-x64", "XamlTypeInfo.g.cs");
+            Directory.CreateDirectory(Path.GetDirectoryName(typeInfo)!);
+            File.WriteAllText(typeInfo, "// generated");
+            File.SetLastWriteTimeUtc(project.FullName, File.GetLastWriteTimeUtc(typeInfo).AddMinutes(-1));
+
+            HotReloadCapture.ForgetStaleXamlTypeInfo(project);
+            Assert.IsTrue(File.Exists(typeInfo), "a rebuild without a project change keeps it");
+
+            File.SetLastWriteTimeUtc(project.FullName, File.GetLastWriteTimeUtc(typeInfo).AddMinutes(1));
+            HotReloadCapture.ForgetStaleXamlTypeInfo(project);
+            Assert.IsFalse(File.Exists(typeInfo), "the project changed after it was written");
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task WaitingForASave_CountsSavesInAReferencedLibrary()
     {
         // T1-004: with the app not running (it crashed, or its rebuild failed), a fix saved in a class library the app

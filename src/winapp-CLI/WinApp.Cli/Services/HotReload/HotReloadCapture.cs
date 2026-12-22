@@ -108,6 +108,40 @@ internal sealed class HotReloadCapture : IDisposable
             .Prepend(Project.DirectoryName!).Distinct(StringComparer.OrdinalIgnoreCase).Where(System.IO.Directory.Exists),
     ];
 
+    private static readonly string[] SharedBuildFiles = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
+
+    /// <summary>
+    /// WinUI's incremental build keeps XamlTypeInfo.g.cs after a package or project reference is added (tracker #33),
+    /// so the rebuilt app would miss the new library's XAML types and crash when it first loads one. A XamlTypeInfo.g.cs
+    /// older than the project's build files is deleted before the rebuild, which writes it again.
+    /// </summary>
+    internal static void ForgetStaleXamlTypeInfo(FileInfo project)
+    {
+        var obj = Path.Combine(project.DirectoryName!, "obj");
+        if (!System.IO.Directory.Exists(obj))
+        {
+            return;
+        }
+        var buildFiles = new List<string> { project.FullName };
+        for (var folder = project.Directory; folder is not null; folder = folder.Parent)
+        {
+            buildFiles.AddRange(SharedBuildFiles.Select(name => Path.Combine(folder.FullName, name)));
+        }
+        var changed = buildFiles.Where(File.Exists).Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max();
+        foreach (var typeInfo in System.IO.Directory.EnumerateFiles(obj, "XamlTypeInfo.g.cs", SearchOption.AllDirectories)
+            .Where(file => File.GetLastWriteTimeUtc(file) < changed))
+        {
+            try
+            {
+                File.Delete(typeInfo);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The rebuild keeps it; the app then misses only the new library's XAML types.
+            }
+        }
+    }
+
     /// <summary>
     /// The build properties that import the targets for the app project, and turn on the XAML compiler's hot reload
     /// code (a WinUI without it ignores the property; with it, the code each save compiles fits the running app).
