@@ -99,6 +99,12 @@ bool DevToolsAuthored_CSharpBodyNamesSecret(const std::wstring& path, unsigned i
 std::vector<std::wstring> DevToolsAuthored_CSharpPasswordVariables(const std::wstring& path, unsigned int line,
     unsigned int column, bool (*isSecret)(const std::wstring&));
 
+// Where a component's render body starts now in a file .NET Hot Reload applied since the build
+// (DevToolsCSharpSource::RenderBody). False when Hot Reload hasn't applied the file as it is on disk, or the source
+// doesn't say where the body is.
+bool DevToolsAuthored_HotReloadedRenderBody(const std::wstring& path, const std::wstring& type, unsigned int callLine,
+    unsigned int callColumn, unsigned int* line, unsigned int* column);
+
 // The lowercase hex SHA256 or SHA1 (as a portable PDB records it) of a file on this machine; empty when the file
 // cannot be read or the algorithm is neither.
 std::wstring DevToolsAuthored_FileHash(const std::wstring& path, const std::wstring& algorithm);

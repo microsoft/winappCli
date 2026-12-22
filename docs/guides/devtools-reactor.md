@@ -170,12 +170,13 @@ contexts it reads. When Reactor recorded no hook names (for example after
 `winapp devtools attach`), DevTools reads them from the render method's C#, as long as
 its hook calls run in a fixed order: not in a branch, a loop, a lambda or a custom
 hook. Those names are marked as read from the file (`"nameSource": "csharp-source-text"`
-with `--json`) and can be out of date if you edited it after the build. When the file
-changed since the build, `set-state` refuses such a name and asks for the hook's index.
+with `--json`) and can be out of date if you edited it after the build. When Hot Reload
+hasn't applied an edit to the file, `set-state` refuses such a name and asks for the hook's index.
 Otherwise hooks show their index only. Pass a component
 (`"<Counter>"`) or any element inside it. `defined` is where the component's render
-method is, read from the app's PDB; when that file changed after the build, the
-output says lines may have moved. Passwords show as `<redacted>` and cannot be set;
+method is, and follows edits that Hot Reload applies. When Hot Reload hasn't applied an
+edit to that file, or DevTools can't tell where the edit moved the method, the output says
+lines may have moved. Passwords show as `<redacted>` and cannot be set;
 see [DevTools](devtools.md#find-and-inspect-an-element). When a component has a
 password hook but DevTools can't tell which hook it is (for example after a hook such as
 `UseIsDarkTheme()`), every text hook of that component shows as `<redacted>`.

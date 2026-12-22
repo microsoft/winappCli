@@ -608,6 +608,14 @@ std::vector<std::wstring> DevToolsAuthored_CSharpPasswordVariables(const std::ws
     if (!isSecret || path.empty() || !ReadLines(path, &lines, &hash)) return {};
     return DevToolsCSharpSource::PasswordVariables(lines, line, column, isSecret);
 }
+bool DevToolsAuthored_HotReloadedRenderBody(const std::wstring& path, const std::wstring& type, unsigned int callLine,
+    unsigned int callColumn, unsigned int* line, unsigned int* column)
+{
+    std::vector<std::wstring> lines;
+    std::wstring hash;
+    return DevToolsReactorNames::HotReloadApplied(LastWriteUnix(path), g_hotReloadedUnix.load()) &&
+        ReadLines(path, &lines, &hash) && DevToolsCSharpSource::RenderBody(lines, type, callLine, callColumn, line, column);
+}
 std::wstring DevToolsAuthored_FileHash(const std::wstring& path, const std::wstring& algorithm)
 {
     const BCRYPT_ALG_HANDLE alg = algorithm == L"SHA256" ? BCRYPT_SHA256_ALG_HANDLE

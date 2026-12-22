@@ -194,6 +194,7 @@ void Test_SiteState()
     Check(ChangedSinceRunning(1010, 1000, 0), "written after the build");
     Check(!ChangedSinceRunning(1010, 1000, 1011), "a Hot Reload applied after the write keeps the file current");
     Check(ChangedSinceRunning(1020, 1000, 1011), "written after the last Hot Reload");
+    Check(ChangedSinceRunning(1012, 1000, 1011), "even one second after: that edit was not in it");
     Check(!ChangedSinceRunning(0, 1000, 0) && !ChangedSinceRunning(1010, 0, 0), "unknown times are trusted");
 }
 

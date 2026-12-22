@@ -1648,6 +1648,35 @@ static bool TapReactorDefinitionSource(const DevToolsJson& answer, std::wstring*
     return true;
 }
 
+// The build's PDB keeps where a definition was, and its file's checksum, after .NET Hot Reload applies an edit. Once an
+// edited file is applied, says where the render body is now and that the definition is current. An edit that wasn't
+// applied, or a body the source doesn't place for certain, stays `stale`: its line may have moved.
+static void TapReactorFollowHotReload(DevToolsJson& answer)
+{
+    const auto entry = answer.obj.find(L"definition");
+    std::wstring path;
+    unsigned int line = 0, column = 0, callLine = 0, callColumn = 0;
+    if (entry == answer.obj.end() || !entry->second.GetBool(L"stale", false) ||
+        !TapReactorDefinitionSource(answer, &path, &line, &column)) return;
+    DevToolsJson& definition = entry->second;
+    std::wstring type;
+    if (const DevToolsJson* component = answer.Find(L"component"); component && component->GetString(L"kind") == L"class") {
+        const std::wstring method = definition.GetString(L"method");   // Counter.Render
+        type = method.substr(0, method.find(L'.'));
+        if (type.empty()) return;
+    } else if (const DevToolsJson* declared = answer.Find(L"declared"); declared && declared->IsObject()) {
+        // Unlike the PDB, the call site Reactor recorded follows Hot Reload.
+        if (_wcsicmp(declared->GetString(L"fileOnDisk", declared->GetString(L"file")).c_str(), path.c_str()) != 0) return;
+        callLine = static_cast<unsigned int>(declared->GetInt(L"line", 0));
+        callColumn = static_cast<unsigned int>(declared->GetInt(L"column", 0));
+    }
+    if (!DevToolsAuthored_HotReloadedRenderBody(path, type, callLine, callColumn, &line, &column)) return;
+    DevToolsJson number; number.type = DevToolsJsonType::Number;
+    number.num = line; number.str = std::to_wstring(line); definition.obj[L"line"] = number;
+    number.num = column; number.str = std::to_wstring(column); definition.obj[L"column"] = number;
+    definition.obj[L"stale"].b = false;
+}
+
 // The variables the component's render body passes where a password goes (DevToolsCSharpSource::PasswordVariables).
 static std::vector<std::wstring> TapReactorPasswordVariables(const DevToolsJson& answer)
 {
@@ -1858,6 +1887,7 @@ static std::wstring CmdReactorComponent(unsigned long long wire)
         return json;
     TapReactorLocateMember(parsed, L"declared");
     TapReactorLocateMember(parsed, L"definition");
+    TapReactorFollowHotReload(parsed);
     const bool exact = parsed.GetBool(L"exact", false);
     if (!TapReactorNameHooks(wire, parsed) && !(described && exact) && !TapReactorCacheCurrent()) {
         // A component that mounted since the last description: describe it (its own subtree when the element is its
@@ -2134,7 +2164,11 @@ static void TapReactorPumpLine(const std::string& raw)
     if (replay) return;
     if (kind == L"hotReload") {
         // An edit can move call sites without changing the tree: describe again, so sources, markers and the
-        // inspector follow the new code.
+        // inspector follow the new code. Probe again too: the reused answer says when an earlier edit was applied.
+        {
+            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+            g_reactorStatusAt = 0;
+        }
         AcquireSRWLockExclusive(&g_reactorAuthoredLock);
         g_reactorCacheWhole = false;
         ReleaseSRWLockExclusive(&g_reactorAuthoredLock);

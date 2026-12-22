@@ -26,7 +26,10 @@ internal sealed record ReactorHookInfo(int Index, string Kind, string? Type, str
 /// <summary>A context a component reads, with the value it read at its last render.</summary>
 internal sealed record ReactorContextInfo(int Hook, string Name, string? Type, string Value, bool Redacted, bool IsDefault);
 
-/// <summary>Where C# declares or defines a component; <c>Stale</c> when the file changed since the build.</summary>
+/// <summary>
+/// Where C# declares or defines a component; <c>Stale</c> when the file changed since the build and the line may have
+/// moved. An edit Hot Reload applied is not stale once the engine has found the new line.
+/// </summary>
 internal sealed record ReactorCodeLocation(string File, int Line, int Column, string? Method, bool? Stale)
 {
     public string Short => ReactorNode.Short(File, Line);
