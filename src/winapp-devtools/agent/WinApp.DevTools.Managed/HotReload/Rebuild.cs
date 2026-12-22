@@ -389,6 +389,21 @@ internal static class Rebuild
         }
     }
 
+    /// <summary>
+    /// An update to a page's x:Bind code stops that code in the pages that exist (T1-002 step 124). A ViewModel that
+    /// outlives a page (a singleton, a timer) would call it, and it would run this save's code, which sets elements the
+    /// old page never connected. Called with the update, on the UI thread; the save then opens those pages again.
+    /// </summary>
+    internal static void StopBindings(IEnumerable<Type> updated)
+    {
+        var owners = updated.Where(t => t.DeclaringType is not null && t.Name.EndsWith("_Bindings", StringComparison.Ordinal)).Select(Outermost).ToHashSet();
+        var pages = LiveWindows().SelectMany(w => Descendants(w.Content)).OfType<Page>().Concat(s_parameters.Select(p => p.Key));
+        foreach (var page in pages.Where(p => owners.Contains(p.GetType())).Distinct())
+        {
+            var bindings = page.GetType().GetField("Bindings", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(page);
+            bindings?.GetType().GetMethod("StopTracking", Type.EmptyTypes)?.Invoke(bindings, null);
+        }
+    }
     /// <summary>App.xaml again into the application, or a merged dictionary again where it's merged; built before anything is replaced.</summary>
     private static void LoadResources(XamlService service, MarkupPayload payload, List<Action> undo)
     {

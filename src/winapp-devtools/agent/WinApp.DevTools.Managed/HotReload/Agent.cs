@@ -94,7 +94,13 @@ internal static class Agent
         // An update for an assembly the app hasn't loaded is held until it loads (DeltaApplier). Its classes then set up
         // their new fields themselves when they first load, so their hidden initializers aren't called.
         var held = request.Deltas.Any(d => !AppDomain.CurrentDomain.GetAssemblies().Any(a => !a.IsDynamic && a.ManifestModule.ModuleVersionId == d.ModuleId));
-        var types = DeltaApplier.Apply(request.Deltas);
+        // On the UI thread, with the old pages' x:Bind code stopped in the same step: nothing in the app runs between them.
+        var types = await OnUiThreadAsync(Rebuild.Dispatcher, () =>
+        {
+            var applied = DeltaApplier.Apply(request.Deltas);
+            Rebuild.StopBindings(applied);
+            return Task.FromResult(applied);
+        }).ConfigureAwait(false);
         foreach (var name in request.Initializers)
         {
             var dot = name.LastIndexOf('.');
