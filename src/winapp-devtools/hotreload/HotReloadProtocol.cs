@@ -23,6 +23,10 @@ internal sealed class HotReloadRequest
     /// </summary>
     public List<string> Initializers { get; set; } = [];
     public List<MarkupPayload> Markup { get; set; } = [];
+    /// <summary>PROTOTYPE: how a save to a window's own markup or constructor applies (content, swap or hybrid); null: it restarts.</summary>
+    public string? Window { get; set; }
+    /// <summary>PROTOTYPE: the classes whose constructor this save changed.</summary>
+    public List<string> Constructors { get; set; } = [];
 }
 
 /// <summary>One XAML file as the XAML compiler compiled it.</summary>

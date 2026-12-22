@@ -64,6 +64,12 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
         }
     }
 
+    /// <summary>PROTOTYPE: WINAPP_WINDOW_RELOAD picks how a window's own XAML applies (content, swap or hybrid); unset, it restarts.</summary>
+    internal static readonly string? WindowMode = Environment.GetEnvironmentVariable("WINAPP_WINDOW_RELOAD") is { Length: > 0 } mode ? mode : null;
+
+    /// <summary>PROTOTYPE: the classes whose constructor the save being reloaded changed.</summary>
+    public List<string> ChangedConstructors { get; } = [];
+
     public async Task<SaveResult> RunAsync(IReadOnlyList<string> files, CancellationToken cancellationToken)
     {
         var result = await RunSaveAsync(files, cancellationToken).ConfigureAwait(false);
@@ -192,6 +198,8 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
             return new SaveResult(result.Outcome == CSharpOutcome.Applied ? Outcome.Applied : Outcome.Unchanged, names, notes);
         }
 
+        ChangedConstructors.Clear();
+        ChangedConstructors.AddRange(notes.Select(n => System.Text.RegularExpressions.Regex.Match(n, @"^(\w+)('s constructor changed|\.\w+ .* in objects created before this save$)")).Where(m => m.Success).Select(m => m.Groups[1].Value));
         // The app rebuilds the owners of what changed (and only then is this markup the app's).
         foreach (var payload in compiled.Markup.Where(m => m.Kind is "application" or "dictionary"))
         {
@@ -263,7 +271,7 @@ internal sealed class Save(ICSharpEngine engine, ProjectGraph graph, XamlCompile
                 {
                     return $"{name}: a deleted XAML file takes effect when the app is rebuilt";
                 }
-                if (xaml is not null && documents.TryGetValue(file, out var document) && document.Root?.Name.LocalName == "Window")
+                if (xaml is not null && documents.TryGetValue(file, out var document) && document.Root?.Name.LocalName == "Window" && WindowMode is null)
                 {
                     return $"{name}: a window's own XAML takes effect when the app restarts (put its content in a Page to keep edits live)";
                 }

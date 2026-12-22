@@ -1,0 +1,279 @@
+{
+  "id": "window-playground-packaged",
+  "title": "PROTOTYPE: the Playground's MainWindow (NavigationView, Frame, constructor code): edits to its own XAML and constructor (packaged)",
+  "app": "playground",
+  "project": "Playground",
+  "process": "Playground",
+  "before": [
+    {
+      "assert": "invoke",
+      "target": "Fruits"
+    },
+    {
+      "assert": "exists",
+      "target": "FruitList"
+    },
+    {
+      "assert": "screenshot",
+      "target": "wp0-before"
+    }
+  ],
+  "steps": [
+    {
+      "id": "wp1-nav-item-text",
+      "row": 1,
+      "title": "A NavigationViewItem's text: the Fruits page stays open",
+      "file": "Playground/MainWindow.xaml",
+      "op": "replace",
+      "find": "Content=\"Not home - this is not working-another test\"",
+      "text": "Content=\"Home v2\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Home v2"
+        },
+        {
+          "assert": "exists",
+          "target": "FruitList"
+        },
+        {
+          "assert": "windows",
+          "value": "1"
+        },
+        {
+          "assert": "screenshot",
+          "target": "wp1"
+        }
+      ]
+    },
+    {
+      "id": "wp2-nav-item-added",
+      "row": 2,
+      "title": "A new NavigationViewItem",
+      "file": "Playground/MainWindow.xaml",
+      "op": "insert-after",
+      "find": "<NavigationViewItem Content=\"Gauge\" Tag=\"Gauge\" Icon=\"Setting\" />",
+      "text": "            <NavigationViewItem Content=\"About\" Tag=\"About\" Icon=\"Help\" />",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "About"
+        },
+        {
+          "assert": "exists",
+          "target": "FruitList"
+        },
+        {
+          "assert": "windows",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "wp3-layout",
+      "row": 3,
+      "title": "Layout: the menu moves to the top; then the user opens Home and types a name",
+      "file": "Playground/MainWindow.xaml",
+      "op": "replace",
+      "find": "PaneDisplayMode=\"Left\"",
+      "text": "PaneDisplayMode=\"Top\"",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "property-equals",
+          "target": "Nav",
+          "value": "PaneDisplayMode=Top"
+        },
+        {
+          "assert": "exists",
+          "target": "FruitList"
+        },
+        {
+          "assert": "windows",
+          "value": "1"
+        },
+        {
+          "assert": "screenshot",
+          "target": "wp3"
+        },
+        {
+          "assert": "invoke",
+          "target": "Home v2"
+        },
+        {
+          "assert": "exists",
+          "target": "NameBox"
+        },
+        {
+          "assert": "set-value",
+          "target": "NameBox",
+          "value": "Ada"
+        }
+      ]
+    },
+    {
+      "id": "wp4-titlebar",
+      "row": 4,
+      "title": "A modern TitleBar for the first time: the XAML and the constructor's ExtendsContentIntoTitleBar and SetTitleBar, in one save",
+      "edits": [
+        {
+          "file": "Playground/MainWindow.xaml",
+          "op": "insert-after",
+          "find": "    </Window.SystemBackdrop>",
+          "text": "    <Grid>\n        <Grid.RowDefinitions>\n            <RowDefinition Height=\"Auto\" />\n            <RowDefinition Height=\"*\" />\n        </Grid.RowDefinitions>\n        <TitleBar x:Name=\"AppTitleBar\" Title=\"Playground v2\" />"
+        },
+        {
+          "file": "Playground/MainWindow.xaml",
+          "op": "replace",
+          "find": "        x:Name=\"Nav\"",
+          "text": "        x:Name=\"Nav\"\n        Grid.Row=\"1\""
+        },
+        {
+          "file": "Playground/MainWindow.xaml",
+          "op": "insert-before",
+          "find": "</Window>",
+          "text": "    </Grid>"
+        },
+        {
+          "file": "Playground/MainWindow.xaml.cs",
+          "op": "insert-after",
+          "find": "        InitializeComponent();",
+          "text": "        ExtendsContentIntoTitleBar = true;\n        SetTitleBar(AppTitleBar);"
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "property-equals",
+          "target": "AppTitleBar",
+          "value": "Title=Playground v2"
+        },
+        {
+          "assert": "text-equals",
+          "target": "NameBox",
+          "value": "Ada"
+        },
+        {
+          "assert": "windows",
+          "value": "1"
+        },
+        {
+          "assert": "screenshot",
+          "target": "wp4-titlebar"
+        }
+      ]
+    },
+    {
+      "id": "wp5-constructor",
+      "row": 5,
+      "title": "Only the constructor: it sets the NavigationView header",
+      "file": "Playground/MainWindow.xaml.cs",
+      "op": "insert-after",
+      "find": "        AppWindow.SetIcon(\"Assets/AppIcon.ico\");",
+      "text": "        Nav.Header = \"ctor-v2\";",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        { "assert": "exists", "target": "ctor-v2" }, { "assert": "windows", "value": "1" },
+        {
+          "assert": "text-equals",
+          "target": "NameBox",
+          "value": "Ada"
+        }
+      ]
+    },
+    {
+      "id": "wp6-broken",
+      "row": 6,
+      "title": "Broken window markup: an error, and the window as it was",
+      "file": "Playground/MainWindow.xaml",
+      "op": "replace",
+      "find": "Content=\"Home v2\"",
+      "text": "Content=\"Home v3\" Margin=\"1,2,3,4,5\"",
+      "expect": {
+        "v1": "error",
+        "reason": "1,2,3,4,5",
+        "today": "error",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Home v2"
+        },
+        {
+          "assert": "text-equals",
+          "target": "NameBox",
+          "value": "Ada"
+        },
+        {
+          "assert": "windows",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "id": "wp7-fixed",
+      "row": 7,
+      "title": "The fix: live",
+      "file": "Playground/MainWindow.xaml",
+      "op": "replace",
+      "find": " Margin=\"1,2,3,4,5\"",
+      "text": "",
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "Home v3"
+        },
+        {
+          "assert": "text-equals",
+          "target": "NameBox",
+          "value": "Ada"
+        },
+        {
+          "assert": "windows",
+          "value": "1"
+        },
+        {
+          "assert": "screenshot",
+          "target": "wp7"
+        }
+      ]
+    }
+  ],
+  "packaged": true,
+  "setup": [
+    {
+      "file": "Playground/Playground.csproj",
+      "op": "replace",
+      "text": "<PlaygroundPackaged>true</PlaygroundPackaged>",
+      "find": "<PlaygroundPackaged>false</PlaygroundPackaged>"
+    }
+  ]
+}

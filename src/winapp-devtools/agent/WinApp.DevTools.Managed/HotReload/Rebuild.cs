@@ -22,7 +22,7 @@ namespace WinApp.DevTools.Managed.HotReload;
 /// one, so markup that fails to load leaves the screen as it was (experiment E8). What the user typed, selected and
 /// scrolled is put back (<see cref="UiState"/>); the page's and its UserControls' fields start over, and the note says which.
 /// </summary>
-internal static class Rebuild
+internal static partial class Rebuild
 {
     private static readonly HashSet<Type> s_landed = [];
     /// <summary>When each component type last changed, and when each live page or UserControl was built (save counts).</summary>
@@ -90,7 +90,7 @@ internal static class Rebuild
     }
 
     /// <summary>On the UI thread: hands WinUI the save's markup, then rebuilds the owners of what changed.</summary>
-    public static async Task<HotReloadResponse> RunAsync(XamlService service, List<MarkupPayload> markup)
+    public static async Task<HotReloadResponse> RunAsync(XamlService service, List<MarkupPayload> markup, string? windowMode = null, List<string>? constructors = null)
     {
         List<Type> landed;
         lock (s_landed)
@@ -112,9 +112,16 @@ internal static class Rebuild
                 changed.Add(type);
             }
         }
+        // PROTOTYPE: windows are rebuilt on their own (WindowReload.cs), not as part of a page.
+        var (windows, windowRestart) = WindowsToRebuild(windowMode, constructors ?? [], markup);
+        changed.RemoveWhere(t => typeof(Window).IsAssignableFrom(t));
+        if (windowRestart is not null)
+        {
+            return new HotReloadResponse { Ok = true, Restart = windowRestart };
+        }
         var resources = markup.Any(m => m.Kind != "component");
         var (pages, restart, found) = Owners(changed, resources);
-        if (!resources && markup.Any(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !typeof(Page).IsAssignableFrom(type) && !found.Contains(type)))
+        if (!resources && markup.Any(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !typeof(Page).IsAssignableFrom(type) && !typeof(Window).IsAssignableFrom(type) && !found.Contains(type)))
         {
             // A changed UserControl that isn't on screen may still be in a page that made it (a closed flyout, another
             // tab): every page on screen is built again, as for a resource change.
@@ -151,12 +158,24 @@ internal static class Rebuild
         var states = pages.Select(p => UiState.Take(p.Page)).ToList();
         // How to put back the resources this save replaced, if a page then fails to load.
         var undo = new List<Action>();
+        var recover = new List<Func<Task>>();
         try
         {
             foreach (var payload in markup.Where(m => m.Kind is "application" or "dictionary"))
             {
                 loading = payload;
                 LoadResources(payload, undo);
+            }
+            foreach (var (window, swap, onTop) in windows)
+            {
+                loading = markup.FirstOrDefault(m => m.ClassName == window.GetType().FullName);
+                notes.Add(await RebuildWindowAsync(window, swap, onTop, recover));
+            }
+            if (windows.Count > 0)
+            {
+                // The pages of a rebuilt window are new already.
+                var kept = Enumerable.Range(0, pages.Count).Where(i => pages[i].Page.IsLoaded).ToList();
+                (pages, states) = ([.. kept.Select(i => pages[i])], [.. kept.Select(i => states[i])]);
             }
             for (var i = 0; i < pages.Count; i++)
             {
@@ -175,6 +194,17 @@ internal static class Rebuild
             service.RemoveUnused();
             undo.Reverse();
             undo.ForEach(action => action());
+            foreach (var again in recover)
+            {
+                try
+                {
+                    await again();
+                }
+                catch (Exception failed) when (failed is not OutOfMemoryException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Hot reload: a window couldn't be built again: {0}", failed.Message);
+                }
+            }
             // A page that failed after it replaced the old one (markup that fails as the page lays out, in a template):
             // built again from that markup, with what the user had.
             for (var i = 0; i < pages.Count; i++)
@@ -207,7 +237,7 @@ internal static class Rebuild
         // A changed page or UserControl that nothing on screen shows: built with the change when the app opens it. Looked
         // for after the rebuild, so a control this save adds to a page counts as shown.
         var onScreen = LiveWindows().SelectMany(w => Descendants(w.Content)).Select(d => d.GetType()).ToHashSet();
-        notes.AddRange(markup.Where(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !onScreen.Contains(type) &&
+        notes.AddRange(markup.Where(m => m.Kind == "component" && FindType(m.ClassName) is { } type && !onScreen.Contains(type) && !typeof(Window).IsAssignableFrom(type) &&
                 !pages.Any(p => p.Page.GetType() == type || p.Shows == type.Name))
             .Select(m => $"{m.ClassName![(m.ClassName!.LastIndexOf('.') + 1)..]} isn't on screen; it has the change when the app shows it"));
         if (resources)

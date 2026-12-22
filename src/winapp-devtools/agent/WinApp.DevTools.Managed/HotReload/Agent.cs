@@ -78,7 +78,7 @@ internal static class Agent
                     ProcessId = Environment.ProcessId,
                 },
                 "apply" => await ApplyAsync(request).ConfigureAwait(false),
-                "reload" => await ReloadAsync(request.Markup).ConfigureAwait(false),
+                "reload" => await ReloadAsync(request).ConfigureAwait(false),
                 _ => new HotReloadResponse { Error = $"unknown operation '{request.Op}'" },
             };
         }
@@ -111,7 +111,7 @@ internal static class Agent
     }
 
     /// <summary>Hands WinUI the compiled markup, then rebuilds what the save changed, on the app's UI thread.</summary>
-    private static async Task<HotReloadResponse> ReloadAsync(List<MarkupPayload> markup)
+    private static async Task<HotReloadResponse> ReloadAsync(HotReloadRequest request)
     {
         var service = XamlService.Acquire();
         if (service is null)
@@ -119,7 +119,7 @@ internal static class Agent
             return new HotReloadResponse { Ok = true, Restart = "this app's WinUI can't load XAML while it runs" };
         }
         var dispatcher = Rebuild.Dispatcher ?? throw new InvalidOperationException("the app has no WinUI window yet");
-        return await OnUiThreadAsync(dispatcher, () => Rebuild.RunAsync(service, markup)).ConfigureAwait(false);
+        return await OnUiThreadAsync(dispatcher, () => Rebuild.RunAsync(service, request.Markup, request.Window, request.Constructors)).ConfigureAwait(false);
     }
 
     /// <summary>Runs <paramref name="action"/> on <paramref name="dispatcher"/>'s thread (here, when there's none).</summary>

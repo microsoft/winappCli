@@ -1,0 +1,306 @@
+{
+  "id": "window-noframe",
+  "title": "PROTOTYPE: a window with all its UI in MainWindow.xaml (no Frame): x:Bind, Click, an App field, a TitleBar",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/MainWindow.xaml",
+      "text": "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<Window\n    x:Class=\"TodoBench.MainWindow\"\n    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\n    Title=\"TodoBench\">\n    <StackPanel x:Name=\"Root\" Padding=\"20\" Spacing=\"8\">\n        <TextBlock x:Name=\"Heading\" Text=\"{x:Bind Greeting}\" />\n        <TextBox x:Name=\"NameBox\" PlaceholderText=\"name\" Width=\"240\" HorizontalAlignment=\"Left\" />\n        <Button x:Name=\"HelloButton\" Content=\"Hello\" Click=\"OnHello\" />\n        <Button x:Name=\"ViaAppButton\" Content=\"Via app\" Click=\"OnViaApp\" />\n        <TextBlock x:Name=\"StatusText\" Text=\"ready\" />\n    </StackPanel>\n</Window>",
+      "op": "create-file"
+    },
+    {
+      "file": "App/MainWindow.xaml.cs",
+      "text": "using Microsoft.UI.Xaml;\n\nnamespace TodoBench;\n\npublic sealed partial class MainWindow : Window\n{\n    public string Greeting { get; } = \"greeting-v1\";\n\n    public MainWindow()\n    {\n        InitializeComponent();\n        AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));\n    }\n\n    public void Say(string text) => StatusText.Text = text;\n\n    private void OnHello(object sender, RoutedEventArgs e) => StatusText.Text = $\"hello-{NameBox.Text}\";\n\n    // The window the app keeps (App.Main), as a dialog or file picker would use it.\n    private void OnViaApp(object sender, RoutedEventArgs e) => ((MainWindow)App.Main!).Say(\"via-app\");\n}",
+      "op": "create-file"
+    },
+    {
+      "file": "App/App.xaml.cs",
+      "text": "using Microsoft.UI.Xaml;\n\nnamespace TodoBench;\n\npublic partial class App : Application\n{\n    private Window? _window;\n\n    public static Window? Main { get; private set; }\n\n    public App()\n    {\n        InitializeComponent();\n    }\n\n    protected override void OnLaunched(LaunchActivatedEventArgs args)\n    {\n        _window = new MainWindow();\n        Main = _window;\n        _window.Activate();\n    }\n}",
+      "op": "create-file"
+    }
+  ],
+  "before": [
+    {
+      "assert": "set-value",
+      "value": "Ada",
+      "target": "NameBox"
+    },
+    {
+      "assert": "screenshot",
+      "target": "wn0-before"
+    }
+  ],
+  "steps": [
+    {
+      "id": "wn1-markup",
+      "row": 1,
+      "title": "Window markup: a bigger heading and a new TextBlock; x:Bind, Click and the typed name still work",
+      "edits": [
+        {
+          "file": "App/MainWindow.xaml",
+          "text": "<TextBlock x:Name=\"Heading\" Text=\"{x:Bind Greeting}\" FontSize=\"28\" />\n        <TextBlock x:Name=\"Added\" Text=\"added-v1\" />",
+          "op": "replace",
+          "find": "<TextBlock x:Name=\"Heading\" Text=\"{x:Bind Greeting}\" />"
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "added-v1"
+        },
+        {
+          "assert": "text-equals",
+          "value": "greeting-v1",
+          "target": "Heading"
+        },
+        {
+          "assert": "text-equals",
+          "value": "Ada",
+          "target": "NameBox"
+        },
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "value": "hello-Ada",
+          "target": "StatusText"
+        },
+        {
+          "assert": "invoke",
+          "target": "ViaAppButton"
+        },
+        {
+          "assert": "text-equals",
+          "value": "via-app",
+          "target": "StatusText"
+        },
+        {
+          "value": "1",
+          "assert": "windows"
+        },
+        {
+          "assert": "screenshot",
+          "target": "wn1"
+        }
+      ]
+    },
+    {
+      "id": "wn2-bind-new-property",
+      "row": 2,
+      "title": "x:Bind to a property the same save adds, with an initializer",
+      "edits": [
+        {
+          "file": "App/MainWindow.xaml",
+          "text": "Text=\"{x:Bind Greeting2}\"",
+          "op": "replace",
+          "find": "Text=\"{x:Bind Greeting}\""
+        },
+        {
+          "file": "App/MainWindow.xaml.cs",
+          "text": "    public string Greeting2 { get; } = \"greeting-v2\";",
+          "op": "insert-after",
+          "find": "    public string Greeting { get; } = \"greeting-v1\";"
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "value": "greeting-v2",
+          "target": "Heading"
+        },
+        {
+          "assert": "text-equals",
+          "value": "Ada",
+          "target": "NameBox"
+        },
+        {
+          "value": "1",
+          "assert": "windows"
+        }
+      ]
+    },
+    {
+      "id": "wn3-broken",
+      "row": 3,
+      "title": "Broken window markup: an error, and the window as it was",
+      "edits": [
+        {
+          "file": "App/MainWindow.xaml",
+          "text": "Text=\"added-v2\" Margin=\"1,2,3,4,5\"",
+          "op": "replace",
+          "find": "Text=\"added-v1\""
+        }
+      ],
+      "expect": {
+        "v1": "error",
+        "reason": "1,2,3,4,5",
+        "today": "error",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "added-v1"
+        },
+        {
+          "assert": "text-equals",
+          "value": "Ada",
+          "target": "NameBox"
+        },
+        {
+          "value": "1",
+          "assert": "windows"
+        }
+      ]
+    },
+    {
+      "id": "wn4-fixed",
+      "row": 4,
+      "title": "The fix: live",
+      "edits": [
+        {
+          "file": "App/MainWindow.xaml",
+          "text": " Margin=\"4\"",
+          "op": "replace",
+          "find": " Margin=\"1,2,3,4,5\""
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "exists",
+          "target": "added-v2"
+        },
+        {
+          "assert": "text-equals",
+          "value": "Ada",
+          "target": "NameBox"
+        },
+        {
+          "assert": "invoke",
+          "target": "HelloButton"
+        },
+        {
+          "assert": "text-equals",
+          "value": "hello-Ada",
+          "target": "StatusText"
+        },
+        {
+          "value": "1",
+          "assert": "windows"
+        }
+      ]
+    },
+    {
+      "id": "wn5-titlebar",
+      "row": 5,
+      "title": "A modern TitleBar for the first time: the XAML and the constructor in one save",
+      "edits": [
+        {
+          "file": "App/MainWindow.xaml",
+          "text": "<Grid>\n        <Grid.RowDefinitions>\n            <RowDefinition Height=\"Auto\" />\n            <RowDefinition Height=\"*\" />\n        </Grid.RowDefinitions>\n        <TitleBar x:Name=\"AppTitleBar\" Title=\"TodoBench v2\" />\n    <StackPanel x:Name=\"Root\" Grid.Row=\"1\" Padding=\"20\" Spacing=\"8\">",
+          "op": "replace",
+          "find": "<StackPanel x:Name=\"Root\" Padding=\"20\" Spacing=\"8\">"
+        },
+        {
+          "file": "App/MainWindow.xaml",
+          "text": "    </StackPanel>\n    </Grid>",
+          "op": "replace",
+          "find": "    </StackPanel>"
+        },
+        {
+          "file": "App/MainWindow.xaml.cs",
+          "text": "        ExtendsContentIntoTitleBar = true;\n        SetTitleBar(AppTitleBar);",
+          "op": "insert-after",
+          "find": "        InitializeComponent();"
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        { "assert": "property-equals", "target": "AppTitleBar", "value": "Title=TodoBench v2" },
+        {
+          "assert": "text-equals",
+          "value": "Ada",
+          "target": "NameBox"
+        },
+        {
+          "assert": "invoke",
+          "target": "ViaAppButton"
+        },
+        {
+          "assert": "text-equals",
+          "value": "via-app",
+          "target": "StatusText"
+        },
+        {
+          "value": "1",
+          "assert": "windows"
+        },
+        {
+          "assert": "screenshot",
+          "target": "wn5-titlebar"
+        }
+      ]
+    },
+    {
+      "id": "wn6-constructor",
+      "row": 6,
+      "title": "Only the constructor: it sets the status text",
+      "edits": [
+        {
+          "file": "App/MainWindow.xaml.cs",
+          "text": "        AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));\n        StatusText.Text = \"ctor-v2\";",
+          "op": "replace",
+          "find": "        AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));"
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "applied"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "value": "ctor-v2",
+          "target": "StatusText"
+        },
+        {
+          "assert": "text-equals",
+          "value": "Ada",
+          "target": "NameBox"
+        },
+        {
+          "value": "1",
+          "assert": "windows"
+        },
+        {
+          "assert": "screenshot",
+          "target": "wn6"
+        }
+      ]
+    }
+  ]
+}

@@ -109,6 +109,36 @@ function Test-UiCheck($Check, [int]$ProcessId) {
             $files = @(Get-ChildItem $folder -Recurse -File -Filter "$target.u*.xbf" | Where-Object Name -Match "^$([regex]::Escape($target))\.u\d+\.xbf$")
             return [pscustomobject]@{ Ok = $files.Count -eq [int]$value; Output = "$($files.Count) update file(s): $(($files | ForEach-Object Name) -join ', ')" }
         }
+        # PROTOTYPE: the app's window as a PNG next to the journey's log (its size is in the output).
+        'screenshot' {
+            $output = Remove-Ansi (& $Winapp ui screenshot @app -o (Join-Path $dir "$target.png") --json 2>&1 | Out-String)
+            return [pscustomobject]@{ Ok = $LASTEXITCODE -eq 0; Output = $output.Trim() }
+        }
+        # PROTOTYPE: the app's top-level windows: how many there are, and (with target) that one's title contains it.
+        'windows' {
+            $windows = @(& $Winapp ui list-windows @app --json 2>$null | ConvertFrom-Json | Where-Object { $_.ownerHwnd -eq 0 })
+            $text = ($windows | ForEach-Object { "$($_.hwnd) '$($_.title)' $($_.width)x$($_.height)" }) -join '; '
+            return [pscustomobject]@{ Ok = $windows.Count -eq [int]$value -and (-not $target -or @($windows | Where-Object title -eq $target).Count); Output = "$($windows.Count) window(s): $text" }
+        }        # PROTOTYPE: records the screen where the app's window is, for <value> seconds, in the background (the next save's look).
+        'record' {
+            # The whole screen (the desktop window): the app's window may be replaced while it records.
+            $hwnd = (@(& $Winapp ui list-windows -a explorer --json 2>$null | ConvertFrom-Json | Where-Object className -eq 'Progman') | Select-Object -First 1).hwnd
+            Start-Process $Winapp -ArgumentList 'ui', 'record', '-w', "$hwnd", '--capture-screen', '--duration-sec', $value, '--fps', '30', '--frames', '-o', "`"$(Join-Path $dir "$target.mp4")`"" -WindowStyle Hidden
+            Start-Sleep -Seconds 2
+            return [pscustomobject]@{ Ok = $true; Output = "recording window $hwnd" }
+        }
+        # PROTOTYPE: another app takes the focus, as the developer's editor would have it while they save.
+        'launch' {
+            Start-Process $target
+            Start-Sleep -Seconds 4
+            $output = Remove-Ansi (& $Winapp ui focus -a $target 2>&1 | Out-String)
+            return [pscustomobject]@{ Ok = $LASTEXITCODE -eq 0; Output = $output.Trim() }
+        }
+        # PROTOTYPE: the app named <target> has the focus.
+        'foreground' {
+            $windows = @(& $Winapp ui list-windows -a $target --json 2>$null | ConvertFrom-Json)
+            return [pscustomobject]@{ Ok = @($windows | Where-Object isForeground).Count -gt 0; Output = ($windows | ForEach-Object { "$($_.title) foreground=$($_.isForeground)" }) -join '; ' }
+        }
         default { throw "Unknown check '$($Check.assert)'." }
     }
 }
@@ -423,7 +453,7 @@ foreach ($result in $results) {
     $md.Add(''); $md.Add("## $($result.Journey.id): $($result.Journey.title)"); $md.Add('')
     $md.Add('| Row | Step | v1 | Today | Observed | Status | Reason or failed checks |'); $md.Add('|---|---|---|---|---|---|---|')
     foreach ($row in $result.Rows) {
-        $why = (@($row.Reason) + @($row.Checks | Where-Object { -not $_.Ok } | ForEach-Object { "check failed: $($_.Check)" }) + @($row.Note) | Where-Object { $_ }) -join '; '
+        $why = (@($row.Reason) + @($row.Checks | Where-Object { -not $_.Ok } | ForEach-Object { "check failed: $($_.Check) -> $(([string]$_.Output -replace '\s+', ' ').Substring(0, [Math]::Min(160, ([string]$_.Output -replace '\s+', ' ').Length)))" }) + @($row.Note) | Where-Object { $_ }) -join '; '
         $md.Add("| $($row.Row) | $($row.Step) | $($row.V1) | $($row.Today) | $($row.Observed) | $($row.Status) | $($why -replace '\|', '/') |")
     }
 }

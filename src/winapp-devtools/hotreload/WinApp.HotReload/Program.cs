@@ -70,8 +70,10 @@ internal static class Program
             {
                 Console.WriteLine($"[watch] note: XAML saves aren't applied: {xamlUnavailable}");
             }
+            Save? saving = null;
             using var save = xaml is null ? new Save(engine, graph, xamlUnavailable: xamlUnavailable)
-                : new Save(engine, graph, xaml, (markup, ct) => agent.SendAsync(new HotReloadRequest { Op = "reload", Markup = markup }, ct));
+                : new Save(engine, graph, xaml, (markup, ct) => agent.SendAsync(new HotReloadRequest { Op = "reload", Markup = markup, Window = Save.WindowMode, Constructors = saving!.ChangedConstructors }, ct));
+            saving = save;
             save.Start();
             return await loop.RunAsync(save, stop.Token).ConfigureAwait(false);
         }

@@ -1,0 +1,55 @@
+{
+  "id": "window-closed-exit",
+  "title": "PROTOTYPE: the app exits when its window closes (App subscribes to Closed)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "setup": [
+    {
+      "file": "App/MainWindow.xaml",
+      "text": "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<Window\n    x:Class=\"TodoBench.MainWindow\"\n    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\n    Title=\"TodoBench\">\n    <StackPanel x:Name=\"Root\" Padding=\"20\" Spacing=\"8\">\n        <TextBlock x:Name=\"Heading\" Text=\"{x:Bind Greeting}\" />\n        <TextBox x:Name=\"NameBox\" PlaceholderText=\"name\" Width=\"240\" HorizontalAlignment=\"Left\" />\n        <Button x:Name=\"HelloButton\" Content=\"Hello\" Click=\"OnHello\" />\n        <Button x:Name=\"ViaAppButton\" Content=\"Via app\" Click=\"OnViaApp\" />\n        <TextBlock x:Name=\"StatusText\" Text=\"ready\" />\n    </StackPanel>\n</Window>",
+      "op": "create-file"
+    },
+    {
+      "file": "App/MainWindow.xaml.cs",
+      "text": "using Microsoft.UI.Xaml;\n\nnamespace TodoBench;\n\npublic sealed partial class MainWindow : Window\n{\n    public string Greeting { get; } = \"greeting-v1\";\n\n    public MainWindow()\n    {\n        InitializeComponent();\n        AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));\n    }\n\n    public void Say(string text) => StatusText.Text = text;\n\n    private void OnHello(object sender, RoutedEventArgs e) => StatusText.Text = $\"hello-{NameBox.Text}\";\n\n    // The window the app keeps (App.Main), as a dialog or file picker would use it.\n    private void OnViaApp(object sender, RoutedEventArgs e) => ((MainWindow)App.Main!).Say(\"via-app\");\n}",
+      "op": "create-file"
+    },
+    {
+      "file": "App/App.xaml.cs",
+      "text": "using Microsoft.UI.Xaml;\n\nnamespace TodoBench;\n\npublic partial class App : Application\n{\n    private Window? _window;\n\n    public static Window? Main { get; private set; }\n\n    public App()\n    {\n        InitializeComponent();\n    }\n\n    protected override void OnLaunched(LaunchActivatedEventArgs args)\n    {\n        _window = new MainWindow();\n        Main = _window;\n        _window.Closed += (_, _) => Current.Exit();\n        _window.Activate();\n    }\n}",
+      "op": "create-file"
+    }
+  ],
+  "steps": [
+    {
+      "id": "wc1-markup",
+      "row": 1,
+      "title": "Window markup, with App exiting on Closed",
+      "edits": [
+        {
+          "file": "App/MainWindow.xaml",
+          "text": "Text=\"ready-v2\"",
+          "op": "replace",
+          "find": "Text=\"ready\""
+        }
+      ],
+      "expect": {
+        "v1": "live+note",
+        "today": "applied",
+        "stock": "restart"
+      },
+      "checks": [
+        {
+          "assert": "text-equals",
+          "value": "ready-v2",
+          "target": "StatusText"
+        },
+        {
+          "value": "1",
+          "assert": "windows"
+        }
+      ]
+    }
+  ]
+}
