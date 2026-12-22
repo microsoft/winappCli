@@ -468,7 +468,7 @@ public class DevToolsSelectorUiAutomationTests
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             bridge.FindSingleElementAsync(target, new UiSelector { Query = "border-3fad591266" }, CancellationToken.None));
 
-        Assert.Contains("no longer rendered", failure.Message);
+        Assert.Contains("may have moved or been removed", failure.Message);
         Assert.Contains("key=", failure.Message);
         Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure),
             "an unresolved generated slug must not let ui wait-for --gone claim the row vanished");

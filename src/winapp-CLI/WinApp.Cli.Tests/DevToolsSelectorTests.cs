@@ -842,7 +842,7 @@ public class DevToolsSelectorTests
         var resolved = DevToolsSelector.Resolve(tap, "border-3fad591266");
 
         Assert.IsFalse(resolved.Ok);
-        Assert.Contains("no longer rendered", resolved.Error!);
+        Assert.Contains("may have moved or been removed", resolved.Error!);
         Assert.Contains("winapp devtools search", resolved.Error!);
         Assert.AreEqual(0, resolved.Candidates.Length, "unrelated elements of the same type are not offered");
         Assert.IsTrue(resolved.Absent,

@@ -319,8 +319,8 @@ internal static class DevToolsSelector
                 ReactorDescription.Parse(described.ResultJson) is { IsReactor: true })
             {
                 return Resolution.Fail(
-                    $"'{selector}' is stale: the element it named is no longer rendered, for example because the app " +
-                    "navigated, switched tabs or a condition removed it, or a different component is rendered in its place. " +
+                    $"'{selector}' is stale: the element it named may have moved or been removed, for example because the app " +
+                    "navigated, switched tabs, reordered its rows or a condition removed it, or a different component is rendered in its place. " +
                     "Run `winapp devtools search` with the component's name (for example `winapp devtools search \"<Counter>\"`) " +
                     "or `winapp devtools inspect` to get its current selector.") with { Absent = scannedWhole || !result.Truncated };
             }
