@@ -39,7 +39,7 @@ internal sealed partial class UiAutomationService
         foreach (var (element, boundary, sourceHwnd) in matches)
         {
             ct.ThrowIfCancellationRequested();
-            if (excludeDevToolsChrome)
+            if (excludeDevToolsChrome && !HasAutomationId(element, selector.Query))
             {
                 if (!chromeByWindow.TryGetValue(sourceHwnd, out var chrome))
                 {

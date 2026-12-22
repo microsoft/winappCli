@@ -2628,17 +2628,10 @@ internal partial class MsixService
     {
         taskContext.AddDebugMessage($"{UiSymbols.Clipboard} Registering sparse package with external location...");
 
-        try
-        {
-            await packageRegistrationService.RegisterSparseAsync(
-                manifestPath.FullName, externalLocation.FullName, cancellationToken);
+        await packageRegistrationService.RegisterSparseAsync(
+            manifestPath.FullName, externalLocation.FullName, cancellationToken);
 
-            taskContext.AddDebugMessage($"{UiSymbols.Check} Sparse package registered successfully");
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException($"Failed to register sparse package: {ex.Message}", ex);
-        }
+        taskContext.AddDebugMessage($"{UiSymbols.Check} Sparse package registered successfully");
     }
 
     /// <summary>
@@ -2796,16 +2789,9 @@ internal partial class MsixService
     {
         taskContext.AddDebugMessage($"{UiSymbols.Clipboard} Registering loose layout package...");
 
-        try
-        {
-            await packageRegistrationService.RegisterLooseLayoutAsync(
-                manifestPath.FullName, cancellationToken);
+        await packageRegistrationService.RegisterLooseLayoutAsync(
+            manifestPath.FullName, cancellationToken);
 
-            taskContext.AddDebugMessage($"{UiSymbols.Check} Package registered successfully");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            throw new InvalidOperationException($"Failed to register package: {ex.Message}", ex);
-        }
+        taskContext.AddDebugMessage($"{UiSymbols.Check} Package registered successfully");
     }
 }

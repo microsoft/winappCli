@@ -145,11 +145,11 @@ internal class StatusService(IAnsiConsole ansiConsole, ILogger<StatusService> lo
                     {
                         completedMessageText = "Operation failed without an error message.";
                     }
-                    logger.LogError("{CompletedMessage}", completedMessageText);
-                    if (!logger.IsEnabled(LogLevel.Debug))
+                    if (infoEnabled && !logger.IsEnabled(LogLevel.Debug))
                     {
-                        logger.LogInformation("Run with --verbose for more details.");
+                        completedMessageText += Environment.NewLine + "Run with --verbose for more details.";
                     }
+                    logger.LogError("{CompletedMessage}", completedMessageText);
                 }
             }
             else

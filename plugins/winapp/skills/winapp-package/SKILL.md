@@ -87,6 +87,10 @@ winapp package ./bin/Release --generate-cert
 
 # Also install the cert to trust it on this machine (requires admin)
 winapp package ./bin/Release --generate-cert --install-cert
+
+# Running it again replaces the .pfx. Keep the existing one instead, or fail if it exists:
+winapp package ./bin/Release --generate-cert --if-exists skip
+winapp package ./bin/Release --generate-cert --if-exists error
 ```
 
 ### Unsigned output (Store submission or external signing)
@@ -209,6 +213,7 @@ Use the `microsoft/setup-winapp` action to install winapp on GitHub-hosted runne
 
 **Tips for CI/CD pipelines:**
 - Use `--quiet` (or `-q`) to suppress progress output
+- Use `--version 1.2.3.4` to set the package version for that run instead of editing `Package.appxmanifest`. It needs four numbers, so a git tag `v1.4.0` becomes `--version 1.4.0.0`
 - Use `--if-exists skip` with `winapp cert generate` to avoid regenerating existing certificates
 - Store your PFX certificate as a repository secret and decode it in CI
 - Use `--use-defaults` (or `--no-prompt`) with `winapp init` to avoid interactive prompts

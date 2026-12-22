@@ -174,6 +174,115 @@ static void RestoreAppRootBackground()
     }
 }
 
+// The system draws the caption buttons (Minimize, Maximize, Close) in the theme the window's title bar asks for, which
+// follows the system theme unless the app set one, so the switch sets it too and follows the page while switched. A
+// Light or Dark the app chose itself, often to suit its own title bar background, stays. The app's own value is put back
+// on the switch back. Windows App SDK versions before 1.7 have no PreferredTheme; their caption buttons keep the system
+// theme.
+static DevToolsW::AppWindowTitleBar g_themeCaption{ nullptr };
+static DevToolsW::TitleBarTheme g_themeCaptionOriginal = DevToolsW::TitleBarTheme::UseDefaultAppMode;
+static DevToolsW::TitleBarTheme g_themeCaptionApplied = DevToolsW::TitleBarTheme::UseDefaultAppMode;
+static DevToolsX::FrameworkElement::ActualThemeChanged_revoker g_themeCaptionFollow;
+static unsigned long long g_themeCaptionWindow = 0;
+
+static unsigned long long WindowIdOf(DevToolsX::FrameworkElement const& element)
+{
+    const auto root = element.XamlRoot();
+    return root ? root.ContentIslandEnvironment().AppWindowId().Value : 0;
+}
+
+static DevToolsW::TitleBarTheme CaptionThemeFor(int theme)
+{
+    return theme == static_cast<int>(DevToolsX::ElementTheme::Dark)
+        ? DevToolsW::TitleBarTheme::Dark : DevToolsW::TitleBarTheme::Light;
+}
+
+// Matches the caption buttons to the page DevTools sits on, unless the app has set a caption theme of its own since.
+static void SyncCaptionTheme(DevToolsX::FrameworkElement const& element)
+{
+    try {
+        if (!g_themeCaption || g_themeCaption.PreferredTheme() != g_themeCaptionApplied) return;
+        g_themeCaptionApplied = CaptionThemeFor(static_cast<int>(element.ActualTheme()));
+        g_themeCaption.PreferredTheme(g_themeCaptionApplied);
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"overlay.theme caption follow failed hr=0x%08X", e.code().value);
+    }
+}
+
+// If the app changes the page's theme itself while switched, the buttons follow it. Called again when DevTools moves
+// to the next page in the same window, since the old page no longer reports changes. A page in another window has
+// its own caption buttons, so it is not followed.
+static void FollowCaptionTheme(DevToolsX::FrameworkElement const& element)
+{
+    try {
+        if (!g_themeCaption || WindowIdOf(element) != g_themeCaptionWindow) return;
+        g_themeCaptionFollow = element.ActualThemeChanged(winrt::auto_revoke,
+            [](DevToolsX::FrameworkElement const& sender, winrt::Windows::Foundation::IInspectable const&) {
+            SyncCaptionTheme(sender);
+        });
+        SyncCaptionTheme(element);
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"overlay.theme caption follow failed hr=0x%08X", e.code().value);
+    }
+}
+
+static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int theme)
+{
+    g_themeCaption = nullptr;
+    g_themeCaptionFollow = {};
+    try {
+        const auto id = winrt::Microsoft::UI::WindowId{ WindowIdOf(element) };
+        const auto window = id.Value ? DevToolsW::AppWindow::GetFromWindowId(id) : nullptr;
+        if (!window) {
+            DevToolsOverlayLog(L"overlay.theme caption left as is: no AppWindow");
+            return;
+        }
+        const auto caption = window.TitleBar();
+        g_themeCaptionOriginal = caption.PreferredTheme();
+        if (g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Light ||
+            g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Dark) {
+            DevToolsOverlayLog(L"overlay.theme caption left as is: the app chose its theme (%d)", (int)g_themeCaptionOriginal);
+            return;
+        }
+        g_themeCaptionApplied = CaptionThemeFor(theme);
+        caption.PreferredTheme(g_themeCaptionApplied);
+        g_themeCaption = caption;
+        g_themeCaptionWindow = id.Value;
+        FollowCaptionTheme(element);
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"overlay.theme caption left as is hr=0x%08X", e.code().value);
+    }
+}
+
+// The theme the system draws caption buttons in when the title bar asks for none: the apps theme in Settings.
+static DevToolsW::TitleBarTheme SystemCaptionTheme()
+{
+    DWORD light = 1, size = sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+    return light ? DevToolsW::TitleBarTheme::Light : DevToolsW::TitleBarTheme::Dark;
+}
+
+static void RestoreCaptionTheme()
+{
+    g_themeCaptionFollow = {};
+    const auto caption = std::exchange(g_themeCaption, nullptr);
+    if (!caption) return;
+    try {
+        // A caption theme the app set after the switch is the app's own and stays.
+        if (caption.PreferredTheme() != g_themeCaptionApplied) {
+            DevToolsOverlayLog(L"overlay.theme caption changed by the app; left as is");
+            return;
+        }
+        // Going back to a theme that follows the system does not repaint the buttons, so they would keep the switched
+        // colors. Asking for the system's theme first repaints them in the colors the system theme gives.
+        caption.PreferredTheme(SystemCaptionTheme());
+        caption.PreferredTheme(g_themeCaptionOriginal);
+    } catch (const winrt::hresult_error& e) {
+        DevToolsOverlayLog(L"overlay.theme caption restore failed hr=0x%08X", e.code().value);
+    }
+}
+
 // The elements the switch themes: the window's content, so a Frame's next page and a Page's own {ThemeResource}
 // Background follow it, and every element between the content and the overlay's host panel that sets its own
 // RequestedTheme, since each of those overrides the content's for what is inside it. Just the host panel when the
@@ -204,6 +313,7 @@ static bool RestoreAppRequestedTheme(DevToolsX::FrameworkElement const& currentC
     const auto overrides = std::exchange(g_themeOverrides, {});
     try {
         RestoreAppRootBackground();
+        RestoreCaptionTheme();
         DevToolsX::FrameworkElement switched{ nullptr };
         for (const auto& item : overrides) {
             const auto element = item.element.get();
@@ -265,6 +375,7 @@ static void OnThemeToggleClick(void*, void*)
         DevToolsOverlayLog(L"overlay.theme actual=%d target=%d elements=%u actualAfter=%d/%s", actualBefore, target,
             (unsigned)targets.size(), actualAfter, actualAfter == target ? L"match" : L"mismatch");
         PaintAppRootBackground(g_appPanel, targets.front(), target);
+        SwitchCaptionTheme(panel, target);
         DevToolsSetToolbarRequestedTheme(target);
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"overlay.theme switch failed hr=0x%08X", e.code().value);
@@ -323,10 +434,9 @@ static void SnapTargetPos(int c, double* x, double* y)
 
 static bool g_dragging = false;
 static const wchar_t* g_toolbarMenu = nullptr;
-static bool g_keepToolbarMenuOpen = false;
 static bool CloseToolbarMenu(bool focusAnchor = false);
 
-static void ShowARow(bool open)
+static void ShowARow(bool open, bool animate = true)
 {
     if (!open || !g_toolbarVisible) CloseToolbarMenu();
     g_aRowOpen = open;
@@ -334,7 +444,7 @@ static void ShowARow(bool open)
     MoveOverlayElement(g_railL, ChipX(), ChipY());
     SetOverlayElementVisible(g_aRow, g_toolbarVisible && open);
     SetOverlayElementVisible(g_railL, g_toolbarVisible && !open);
-    if (open && g_toolbarVisible) BeginNamedStoryboard(g_protoRoot, L"DevToolsBarReveal");
+    if (animate && open && g_toolbarVisible) BeginNamedStoryboard(g_protoRoot, L"DevToolsBarReveal");
     DevToolsOverlayLog(L"overlay.toolbar bar %s corner=%d", open ? L"open" : L"closed", g_corner);
     HostYieldToWindowedPopups();
 }
@@ -368,9 +478,15 @@ static void OnToolbarGotFocus(void*, void*) { ++g_toolbarFocusWithin; }
 // Focus leaving the toolbar for good (not just moving between its buttons) lets it collapse once the pointer is
 // not over it either; otherwise a click in the app after using the toolbar leaves it open.
 static bool g_barHover = false;
+// A command run through UI Automation hands keyboard focus back to the app; the bar stays open for the next one.
+// The mark only covers that hand-back, so a later focus leave or menu close still collapses the bar.
+static ULONGLONG g_barKeptAt = 0;
 static void CALLBACK ToolbarFocusLeftProc(HWND, UINT, UINT_PTR id, DWORD)
 {
     KillTimer(nullptr, id);
+    const bool kept = g_barKeptAt && GetTickCount64() - g_barKeptAt < 500;
+    g_barKeptAt = 0;
+    if (kept) return;
     if (g_toolbarFocusWithin == 0 && !g_barHover && !g_pinned && !g_dragging && !g_toolbarMenu && g_aRowOpen) ShowARow(false);
 }
 static void OnToolbarLostFocus(void*, void*)
@@ -382,7 +498,7 @@ static bool FocusToolbarFirstAction()
 {
     ShowARow(true);
     winrt::com_ptr<IInspectable> pick;
-    pick.attach(DevToolsSelFindName(g_protoRoot, L"DevToolsProtoPick"));
+    pick.attach(DevToolsSelFindName(g_protoRoot, L"DevToolsToolbarPick"));
     winrt::com_ptr<IInspectable> ui;
     HRESULT hr = pick ? pick->QueryInterface(DevToolsIid<DevToolsX::IUIElement>(), ui.put_void()) : E_POINTER;
     bool focused = false;
@@ -569,6 +685,7 @@ static void ReturnFocusAfterCommand()
         ToolbarFocusedElement(&inToolbar);
         const auto target = g_commandReturnFocus.get();
         const bool returned = inToolbar && target && target.Focus(DevToolsX::FocusState::Programmatic);
+        g_barKeptAt = returned ? GetTickCount64() : 0;
         DevToolsOverlayLog(L"overlay.toolbar command returned focus=%d", (int)returned);
     } catch (const winrt::hresult_error& e) {
         DevToolsOverlayLog(L"overlay.toolbar command focus return failed hr=0x%08X", e.code().value);
@@ -589,7 +706,7 @@ static bool g_syncingCommentToggle = false;
 static void ProtoSetPinned(bool on)
 {
     g_pinned = on;
-    ProtoSetToggle(L"DevToolsProtoPin", L"", L"", on);
+    ProtoSetToggle(L"DevToolsMenuKeepToolbarOpen", L"", L"", on);
 }
 
 // Pinning also opens the bar now; unpinning leaves it open until the next PointerExited (the pointer is on the
@@ -714,7 +831,7 @@ static void SetToolbarMenuTheme(int requestedTheme)
     const winrt::Windows::UI::Color border = dark
         ? winrt::Windows::UI::Color{ 0x33, 0x00, 0x00, 0x00 } : winrt::Windows::UI::Color{ 0x0F, 0x00, 0x00, 0x00 };
     try {
-        for (const wchar_t* name : { L"DevToolsCommentsMenu", L"DevToolsMoreMenu" }) {
+        for (const wchar_t* name : { L"DevToolsCommentsMenu", L"DevToolsMenu" }) {
             if (auto menu = ToolbarPart(name).try_as<DevToolsXC::MenuFlyout>()) {
                 DevToolsX::Style style{ winrt::xaml_typename<DevToolsXC::MenuFlyoutPresenter>() };
                 style.Setters().Append(DevToolsX::Setter{ DevToolsX::FrameworkElement::RequestedThemeProperty(),
@@ -774,8 +891,6 @@ static void SeedToolbarMenuObject(winrt::Windows::Foundation::IInspectable const
     else DevToolsOverlayLog(L"overlay.toolbar menu exclusion failed hr=0x%08X", hr);
 }
 
-static std::string DefaultMode();
-static void SetStartModeUi(const std::string& mode);
 static DevToolsXCP::FlyoutPlacementMode ToolbarMenuPlacement()
 {
     return CornerIsTop(g_corner) ? DevToolsXCP::FlyoutPlacementMode::Bottom : DevToolsXCP::FlyoutPlacementMode::Top;
@@ -790,12 +905,11 @@ static void PrepareToolbarMenu(const wchar_t* name, const wchar_t* anchor)
     // Read High Contrast live: the palette caches it at startup, and a contrast theme can be turned on mid-run.
     SetToolbarMenuTheme(DevToolsHighContrastOn() ? DevToolsTheme::kDefault : static_cast<int>(anchorElement.ActualTheme()));
     if (wcscmp(name, L"DevToolsCommentsMenu") == 0) {
-        ToolbarPart(L"DevToolsShowAllComments").as<DevToolsXC::MenuFlyoutItem>()
+        ToolbarPart(L"DevToolsCommentsMenuOpenList").as<DevToolsXC::MenuFlyoutItem>()
             .Text(L"Open comments list (" + std::to_wstring(CommentCount()) + L")");
-        ProtoSetToggle(L"DevToolsToggleMarkers", L"", L"", CommentsShown());
+        ProtoSetToggle(L"DevToolsCommentsMenuShowMarkers", L"", L"", CommentsShown());
     } else {
-        ProtoSetToggle(L"DevToolsProtoPin", L"", L"", g_pinned);
-        SetStartModeUi(DefaultMode());
+        ProtoSetToggle(L"DevToolsMenuKeepToolbarOpen", L"", L"", g_pinned);
     }
     g_toolbarMenu = name;
     g_toolbarMenuAnchor = anchor;
@@ -835,11 +949,6 @@ static void WireToolbarMenu(const wchar_t* name, const wchar_t* anchor)
                 DevToolsOverlayLog(L"overlay.toolbar menu opened failed hr=0x%08X", e.code().value);
             }
         });
-        menu.Closing([](auto&&, DevToolsXCP::FlyoutBaseClosingEventArgs const& e) {
-            if (!g_keepToolbarMenuOpen) return;
-            g_keepToolbarMenuOpen = false;
-            e.Cancel(true);
-        });
         menu.Closed([name](auto&&, auto&&) {
             if (g_toolbarMenu && wcscmp(g_toolbarMenu, name) == 0)
                 g_toolbarMenu = g_toolbarMenuAnchor = nullptr;
@@ -856,6 +965,8 @@ static void WireToolbarMenu(const wchar_t* name, const wchar_t* anchor)
 static void SetCommentsShown(bool on);
 static void ShowAllComments();
 static void OnShowAllCommentsClick(void*, void*) { CloseToolbarMenu(); ShowAllComments(); }
+static void ShowSettings();
+static void OnSettingsClick(void*, void*) { CloseToolbarMenu(); ShowSettings(); }
 // Hidden markers stay hidden on the next launch; showing them again clears that.
 static void OnToggleMarkersClick(void*, void*)
 {
@@ -863,31 +974,6 @@ static void OnToggleMarkersClick(void*, void*)
     const bool now = !CommentsShown();
     DevToolsSettingsSetBool(L"CommentMarkersHidden", !now);
     SetCommentsShown(now);
-}
-
-// The mode winapp run starts a WinUI project in when --devtools isn't given: on, headless or off. One per-user
-// setting, shared with `winapp config` (run.devtools); unset means on.
-static std::string DefaultMode()
-{
-    const std::wstring mode = DevToolsSettingsGetText(L"DefaultMode");
-    return mode == L"headless" ? "headless" : mode == L"off" ? "off" : "on";
-}
-
-// "Launch preferences" is a view of that setting: Start DevTools off is off; with it on, Show toolbar picks on or
-// headless. Show toolbar is hidden while DevTools is off and keeps its last state for when it's turned back on.
-static void SetStartModeUi(const std::string& mode)
-{
-    ProtoSetToggle(L"DevToolsStartEnabled", L"", L"", mode != "off");
-    if (mode != "off") ProtoSetToggle(L"DevToolsStartShown", L"", L"", mode == "on");
-    ProtoSetPartVisible(L"DevToolsStartShown", mode != "off");
-}
-
-static bool StartShownChecked()
-{
-    try {
-        if (auto item = ToolbarPart(L"DevToolsStartShown").try_as<DevToolsXC::ToggleMenuFlyoutItem>()) return item.IsChecked();
-    } catch (const winrt::hresult_error&) {}
-    return true;
 }
 
 // Hidden for this run: DevTools stays attached, and Ctrl+Shift+F12 or Overlay.show brings the toolbar back. A mode
@@ -901,26 +987,6 @@ static void OnHideToolbarClick(void*, void*)
     DevToolsOverlayLog(L"overlay.toolbar hidden from its menu");
 }
 
-// The launch preference toggles update in place: WinUI closes a menu after any item's Click, so the menu's
-// Closing handler cancels that one close.
-static void SetDefaultMode(const char* mode)
-{
-    g_keepToolbarMenuOpen = true;
-    SetTimer(nullptr, 0, 0, [](HWND, UINT, UINT_PTR id, DWORD) { KillTimer(nullptr, id); g_keepToolbarMenuOpen = false; });
-    DevToolsSettingsSetText(L"DefaultMode", mode);
-    SetStartModeUi(mode);
-    DevToolsOverlayLog(L"overlay.toolbar default mode -> %S (persisted)", mode);
-}
-// Each toggle flips the saved mode; the menu's own check state is only used to remember Show toolbar while off.
-static void OnStartEnabledClick(void*, void*)
-{
-    SetDefaultMode(DefaultMode() != "off" ? "off" : StartShownChecked() ? "on" : "headless");
-}
-static void OnStartShownClick(void*, void*)
-{
-    const std::string mode = DefaultMode();
-    if (mode != "off") SetDefaultMode(mode == "on" ? "headless" : "on");
-}
 static std::wstring ChipSurfaceLabel()
 {
     const std::vector<DevToolsSurface>& all = DevToolsOverlay_AllSurfaces();
@@ -946,10 +1012,6 @@ static void UpdateChipLabel()
     const std::wstring surface = ChipSurfaceLabel();
     ProtoSetPartText(L"DevToolsChipLabel", ChipLabel(picking, commentMode, surface));
     ProtoSetPartAutomationName(L"DevToolsChip", ChipAutomationName(picking, commentMode));
-    ProtoSetPartVisible(L"DevToolsChipDotOn", picking);
-    ProtoSetPartVisible(L"DevToolsGlowHaloOn", picking);
-    ProtoSetPartVisible(L"DevToolsChipDot", !picking);
-    ProtoSetPartVisible(L"DevToolsGlowHalo", !picking);
     DevToolsOverlayLog(L"overlay.pill label picking=%d commentMode=%d surface='%s'", (int)picking, (int)commentMode,
                        surface.c_str());
 }
@@ -1173,7 +1235,7 @@ static void RepositionToolbar()
     g_protoW = (double)wDip; g_protoH = (double)hDip;
     g_titleBarInsetDip = MeasureTitleBarInsetDip();
     ConstrainToolbarWidth();
-    ShowARow(g_aRowOpen);
+    ShowARow(g_aRowOpen, /*animate*/ false);
     if (g_pinned)       ProtoSetPinned(true);
     if (g_dragging)     ShowSnapTargets(true);
 }
@@ -1261,9 +1323,8 @@ static void WirePrototype(IInspectable* canvas)
             reinterpret_cast<IUnknown*>(fe)->Release();
         }
     }
-    for (const wchar_t* name : { L"DevToolsCommentsMenu", L"DevToolsShowAllComments", L"DevToolsToggleMarkers",
-            L"DevToolsMoreMenu", L"DevToolsHideToolbar", L"DevToolsProtoPin", L"DevToolsStartEnabled",
-            L"DevToolsStartShown" }) {
+    for (const wchar_t* name : { L"DevToolsCommentsMenu", L"DevToolsCommentsMenuOpenList", L"DevToolsCommentsMenuShowMarkers",
+            L"DevToolsMenu", L"DevToolsMenuHideToolbar", L"DevToolsMenuKeepToolbarOpen", L"DevToolsMenuSettings" }) {
         auto part = ToolbarPart(name);
         if (part) g_toolbarMenuParts.emplace_back(name, part);
         else DevToolsOverlayLog(L"overlay.toolbar missing menu part %s", name);
@@ -1326,7 +1387,7 @@ static void WirePrototype(IInspectable* canvas)
                 split.IsCheckedChanged([cb](DevToolsXC::ToggleSplitButton const& sender, auto&&) {
                     if (g_syncingCommentToggle) return;
                     cb(winrt::get_abi(sender), nullptr);
-                    ProtoSetToggle(L"DevToolsProtoComments", L"", L"", g_pickCatcher && CommentModeOn());
+                    ProtoSetToggle(L"DevToolsToolbarComments", L"", L"", g_pickCatcher && CommentModeOn());
                 });
             } else if (auto item = part.try_as<DevToolsXC::MenuFlyoutItem>()) {
                 item.Click([cb](auto const& sender, auto const& args) { cb(winrt::get_abi(sender), winrt::get_abi(args)); });
@@ -1402,20 +1463,19 @@ static void WirePrototype(IInspectable* canvas)
             }
             handle->Release();
         }
-        wireNamedClick(L"DevToolsProtoPick", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);
-        wireNamedClick(L"DevToolsProtoComments", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);
-        wireNamedClick(L"DevToolsShowAllComments", g_protoSink[16], &OnShowAllCommentsClick);
-        wireNamedClick(L"DevToolsToggleMarkers", g_protoSink[17], &OnToggleMarkersClick);
-        WireToolbarMenu(L"DevToolsCommentsMenu", L"DevToolsProtoComments");
-        wireNamedClick(L"DevToolsHideToolbar", g_protoSink[19], &OnHideToolbarClick);
-        wireNamedClick(L"DevToolsStartEnabled", g_protoSink[20], &OnStartEnabledClick);
-        wireNamedClick(L"DevToolsStartShown", g_protoSink[21], &OnStartShownClick);
-        WireToolbarMenu(L"DevToolsMoreMenu", L"DevToolsProtoMore");
-        wireNamedClick(L"DevToolsProtoInspect", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);
-        wireNamedClick(L"DevToolsProtoLayout", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);
-        wireNamedClick(L"DevToolsProtoTheme", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);
-        wireNamedClick(L"DevToolsProtoPin", g_protoSink[7], &OnPinClick);
-        wireNamedClick(L"DevToolsProtoHighlight", g_protoSink[10], &ThenReturnFocus<&OnHighlightUpdatesClick>);
+        wireNamedClick(L"DevToolsToolbarPick", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);
+        wireNamedClick(L"DevToolsToolbarComments", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);
+        wireNamedClick(L"DevToolsCommentsMenuOpenList", g_protoSink[16], &OnShowAllCommentsClick);
+        wireNamedClick(L"DevToolsCommentsMenuShowMarkers", g_protoSink[17], &OnToggleMarkersClick);
+        WireToolbarMenu(L"DevToolsCommentsMenu", L"DevToolsToolbarComments");
+        wireNamedClick(L"DevToolsMenuHideToolbar", g_protoSink[19], &OnHideToolbarClick);
+        wireNamedClick(L"DevToolsMenuSettings", g_protoSink[20], &OnSettingsClick);
+        WireToolbarMenu(L"DevToolsMenu", L"DevToolsToolbarMore");
+        wireNamedClick(L"DevToolsToolbarOpenWindow", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);
+        wireNamedClick(L"DevToolsToolbarLayout", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);
+        wireNamedClick(L"DevToolsToolbarTheme", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);
+        wireNamedClick(L"DevToolsMenuKeepToolbarOpen", g_protoSink[7], &OnPinClick);
+        wireNamedClick(L"DevToolsToolbarHighlightUpdates", g_protoSink[10], &ThenReturnFocus<&OnHighlightUpdatesClick>);
         items->Release();
     }
     try {

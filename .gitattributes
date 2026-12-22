@@ -1,10 +1,15 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Auto detect text files and use LF line endings. Claude's plugin directory
+# rejects any rule matching a plugin file that doesn't set eol=lf.
+* text=auto eol=lf
+
+# The C# CLI uses CRLF, matching src/winapp-CLI/.editorconfig
+src/winapp-CLI/** text=auto eol=crlf
 
 # Cross-platform artifacts and generated files use LF
 docs/cli-schema.json text eol=lf
 /plugin.json text eol=lf
 plugins/winapp/** text eol=lf
+plugins/winapp/**/*.png binary
 .github/plugin/marketplace.json text eol=lf
 .claude-plugin/marketplace.json text eol=lf
 docs/npm-usage.md text eol=lf

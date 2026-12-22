@@ -23,6 +23,7 @@ struct DevToolsTrustInit {
     DevToolsAccess posture = DevToolsAccess::Read;   // fail-closed default
     std::wstring cliExe;                    // empty when the injector supplied none
     bool cliSibling = false;
+    bool cliBeside = false;                 // winapp.exe is next to this engine; sent instead of a long cliExe
     const wchar_t* guestInitializationError = nullptr;
     bool guestComments = false;
     std::wstring guestCommentStart, guestCommentBinding, guestCommentEpoch;

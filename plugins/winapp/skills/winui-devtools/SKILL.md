@@ -31,7 +31,11 @@ turn on **Comments** in the toolbar, click an element, type, press Enter (Shift+
 new line), or click the next element to save and move on. **Select element** opens the
 DevTools window on the element the user clicks, then turns picking off so the next
 click reaches the app. Ctrl+Shift+F12 moves keyboard
-focus to the toolbar (showing it if the user hid it), and Esc returns it. Use a second terminal for commands, or add `--detach`
+focus to the toolbar (showing it if the user hid it), and Esc returns it. To press a toolbar button
+yourself, use `winapp ui invoke` with its AutomationId, not screen coordinates: `winapp ui inspect
+DevToolsOverlay -a <pid> -i` lists them, and the
+[DevTools guide](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/devtools.md#drive-the-toolbar-with-winapp-ui)
+names each one. Use a second terminal for commands, or add `--detach`
 to return to the terminal with the app still running and its PID printed.
 Use an exact PID with `-a` when multiple apps are attached.
 Never stop another app automatically to make a rebuild succeed.
@@ -42,7 +46,7 @@ edit needs a restart the app is relaunched (a packaged app is registered again f
 and DevTools attaches to the new process (it prints the new PID).
 Re-read handles after a restart. `dotnet watch` ignores `.xaml` edits until a C# file
 changes or the user presses Ctrl+R. App arguments go after `--` (for example Reactor's
-`-- --preview <Component>`).
+`-- --devtools run <Component>`).
 
 `--json` is optional output formatting for structured consumers, not the default
 agent workflow. It does not hide the overlay. Use `--devtools headless` for an
@@ -247,10 +251,15 @@ If the result has `replacedBinding`, say so: the local value replaced a `{Bindin
 or overrode an `x:Bind`, and restarting the app restores it. This does not edit source. `call` is for advertised protocol methods without a
 curated command; it rejects internal methods and requires `--attach` to inject.
 
-For resource-backed brush edits, pass a fixed color to `set-property`, not
-`{ThemeResource key}` or `{StaticResource key}`. To change the reference, edit XAML
-and rebuild, or use the inspector's resource editor for a live edit; see the
-[resource editing instructions](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/devtools.md#find-and-inspect-an-element).
+To assign a resource live, pass `'{ThemeResource key}'` or `'{StaticResource key}'`
+as the value, or the bare key with `--resource theme|static`. A missing key fails
+with `resource-not-found` and writes nothing. `--type` forces a literal write. The
+change is in memory only; edit XAML and rebuild to keep it.
+`unsafe-resource-write` means DevTools cannot safely restore the previous reference
+after a rejected assignment; nothing was changed. Do not retry with `--force`
+automatically. With the user's approval, `--force` allows the resource write, but
+a rejected write may lose the previous binding or theme updates; restart the app
+to restore its original references.
 
 Before a binding edit or restore, follow the guide's
 [binding safety and confirmation workflow](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/devtools-advanced.md#capture-and-restore-a-binding).

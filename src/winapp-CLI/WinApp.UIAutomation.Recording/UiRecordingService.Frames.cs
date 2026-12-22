@@ -19,6 +19,8 @@ internal sealed partial class UiRecordingService
         public required RecordOptions Options { get; init; }
         public required int EncoderWidth { get; init; }
         public required int EncoderHeight { get; init; }
+        public RecordTrimPlan? WindowCrop { get; init; }
+        public int Background { get; init; }
         public CaptureCoordinates? Coordinates { get; init; }
     }
 
@@ -31,6 +33,8 @@ internal sealed partial class UiRecordingService
             VideoPath = setup.Options.OutputPath,
             Width = setup.EncoderWidth,
             Height = setup.EncoderHeight,
+            WindowCrop = setup.WindowCrop,
+            Background = setup.Background,
             Coordinates = setup.Coordinates,
             Requested = new RecordFrameRequestManifest
             {
@@ -99,14 +103,21 @@ internal sealed partial class UiRecordingService
             => Math.Max(2, value % 2 == 0 ? value : value - 1);
     }
 
-    /// <summary>Crops and scales BGRA pixels, centering content when padding is required.</summary>
+    /// <summary>
+    /// Crops and scales BGRA pixels, centering content when padding is required. A non-black
+    /// <c>background</c> (0xRRGGBB) shows through transparent pixels, such as the empty border around a
+    /// window and the soft shadows of its menus; black keeps the original pixels as they are.
+    /// </summary>
     internal static byte[] ProcessFrame(
         byte[] source, int sourceWidth, int sourceHeight,
         int cropX, int cropY, int cropW, int cropH,
         int encoderWidth, int encoderHeight,
-        int displayWidth, int displayHeight)
+        int displayWidth, int displayHeight,
+        int? background = null)
     {
-        if (!RequiresFrameTransform(
+        // Over black, a transparent pixel looks the same as its own color, so only other colors need blending.
+        var blend = background is { } color && (color & 0xFFFFFF) != 0;
+        if (!blend && !RequiresFrameTransform(
                 sourceWidth,
                 sourceHeight,
                 cropX,
@@ -130,7 +141,7 @@ internal sealed partial class UiRecordingService
             sourceWidth,
             sourceHeight);
 
-        var srcInfo = new SKImageInfo(sourceWidth, sourceHeight, SKColorType.Bgra8888, SKAlphaType.Opaque);
+        var srcInfo = new SKImageInfo(sourceWidth, sourceHeight, SKColorType.Bgra8888, blend ? SKAlphaType.Premul : SKAlphaType.Opaque);
         using var srcBitmap = new SKBitmap(srcInfo);
         Marshal.Copy(source, 0, srcBitmap.GetPixels(), Math.Min(source.Length, srcInfo.BytesSize));
 
@@ -138,7 +149,7 @@ internal sealed partial class UiRecordingService
         using var dstBitmap = new SKBitmap(dstInfo);
         using (var canvas = new SKCanvas(dstBitmap))
         {
-            canvas.Clear(SKColors.Black);
+            canvas.Clear(blend ? new SKColor((uint)(0xFF000000 | (uint)background!.Value)) : SKColors.Black);
             var (offsetX, offsetY, fitW, fitH) = CaptureGeometry.ComputeFittedContentRect(
                 cropW, cropH, encoderWidth, encoderHeight, displayWidth, displayHeight);
             var srcRect = SKRect.Create(cropX, cropY, cropW, cropH);

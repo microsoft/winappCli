@@ -43,8 +43,12 @@ using DevToolsWindowWriteFn     = std::function<DevToolsWriteOutcome(InstanceHan
 // ClearProperty). Returns false on a stale handle or if the property index cannot be resolved.
 using DevToolsWindowClearFn     = std::function<bool(InstanceHandle wire, const std::wstring& prop)>;
 
-// ResolveResource assigns a named resource value; it cannot recover or rebind the original resource identity.
-using DevToolsWindowResolveFn   = std::function<bool(InstanceHandle wire, const std::wstring& prop,
+// Preflight refusals never write. An unconfirmed write may be the app's replacement value.
+inline constexpr HRESULT kResourceNotInScope = HRESULT_FROM_WIN32(ERROR_RESOURCE_NAME_NOT_FOUND);
+inline constexpr HRESULT kResourceWriteUnsafe = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+inline constexpr HRESULT kResourceLookupFailed = HRESULT_FROM_WIN32(ERROR_READ_FAULT);
+inline constexpr HRESULT kResourceWriteUnconfirmed = HRESULT_FROM_WIN32(ERROR_WRITE_FAULT);
+using DevToolsWindowResolveFn   = std::function<HRESULT(InstanceHandle wire, const std::wstring& prop,
                                                 const std::wstring& resourceName, bool asTheme)>;
 
 using DevToolsWindowBindFn      = std::function<bool(InstanceHandle wire, const std::wstring& op,
@@ -168,6 +172,7 @@ void DevToolsWindow_SetElementResolver(DevToolsWindowElementFn element, DevTools
 void DevToolsWindow_RefreshComments();
 // Switches an open inspector to its Comments pane. UI thread only.
 void DevToolsWindow_ShowComments();
+void DevToolsWindow_ShowSettings();
 // Brings an inspector that is on screen to the front without taking focus. False when it is closed or hidden.
 bool DevToolsWindow_RevealWithoutFocus();
 

@@ -14,6 +14,7 @@ using WinApp.Cli.ExecutionTargets.Orchestration;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
+using WinApp.Cli.Telemetry.Events;
 
 namespace WinApp.Cli.Commands;
 
@@ -106,6 +107,7 @@ internal partial class UnregisterCommand : Command, IShortDescription, ITargetAw
         IAppLauncherService appLauncherService,
         IProjectRunService projectRunService,
         ICurrentDirectoryProvider currentDirectoryProvider,
+        IProjectContextDetector projectContextDetector,
         ExecutionTargetOrchestrator orchestrator,
         GuestApplicationRunner guestApplicationRunner,
         IAnsiConsole ansiConsole,
@@ -221,6 +223,18 @@ internal partial class UnregisterCommand : Command, IShortDescription, ITargetAw
             {
                 return FailWith($"'{manifest.FullName}' does not exist.", isJson);
             }
+
+            ProjectContextEvent.Log("unregister", () => input switch
+            {
+                null => projectContextDetector.DetectDirectory(
+                    manifest?.Directory ?? currentDirectoryProvider.GetCurrentDirectoryInfo(),
+                    ProjectTargetKind.Manifest),
+                _ when isSingleFile => RunCommand.Handler.SingleFileProjectContext with { ExecutionMode = ProjectExecutionMode.None },
+                _ when Directory.Exists(input.FullName) => projectContextDetector.DetectDirectory(
+                    new DirectoryInfo(input.FullName),
+                    ProjectTargetKind.BuildOutput),
+                _ => projectContextDetector.DetectProject(input),
+            });
 
             string packageName;
             MsixIdentityResult? targetIdentity = null;

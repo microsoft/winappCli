@@ -4,7 +4,18 @@ Apply `_shared-contract.md`. Set `Domain: necessity-and-simplicity`.
 
 `spec-review` owns feature necessity and scope before implementation. Reopen that
 question here only when the implementation reveals unexpected cost,
-overengineering, or review-driven creep. *Can merge* does not mean *should merge*.
+overengineering, review-driven creep, or surface the issue's problem doesn't
+need. *Can merge* does not mean *should merge*.
+
+## Judge against the problem, not the request
+
+Measure necessity against the user-visible problem in the linked issue, not the
+task or kickoff wording; being requested doesn't make surface necessary. Flag
+anything beyond what the problem needs (a flag or option, a `--json` field, a
+network lookup, a new helper or service) even when it was requested. Use
+severity `medium`, start the title with `Needs discussion:`, and name the
+smaller version. Example: an error-message fix that also adds a feed lookup and
+three JSON fields → "Needs discussion: is the clearer message alone enough?"
 
 ## When you apply
 

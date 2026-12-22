@@ -24,6 +24,9 @@ internal partial class CertificateService(
     /// </summary>
     public const string DefaultCertPassword = "password";
 
+    // HRESULT for ERROR_INVALID_PASSWORD, which the PFX loader sets when the password is wrong.
+    private const int ErrorInvalidPassword = unchecked((int)0x80070056);
+
     /// <summary>
     /// Security disclosure that must accompany any certificate protected by <see cref="DefaultCertPassword"/>.
     /// Plain text with no <see cref="UiSymbols"/> prefix so it is equally usable in console output
@@ -151,7 +154,7 @@ internal partial class CertificateService(
                 if (File.Exists(output.Target))
                 {
                     output.Backup = StagingPathFor(output.Target);
-                    File.Replace(output.Staged, output.Target, output.Backup);
+                    File.Replace(output.Staged, output.Target, output.Backup, ignoreMetadataErrors: true);
                 }
                 else
                 {
@@ -187,7 +190,13 @@ internal partial class CertificateService(
         catch (Exception error)
         {
             RollBackFailedGeneration(cngKey, storedThumbprint, outputs, taskContext);
-            throw new InvalidOperationException($"Failed to generate development certificate: {error.Message}", error);
+            // Trimmed/AOT builds can surface the raw resource key (e.g. UnauthorizedAccess_IODenied_NoPathName).
+            var reason = error is UnauthorizedAccessException && !error.Message.Contains(' ')
+                ? $"Access to '{outputPath.FullName}' was denied. Check that the file or folder is writable and not in use."
+                : error is IOException && !error.Message.Contains(' ')
+                    ? $"'{outputPath.FullName}' could not be written. Check that the file or folder is writable and not in use by another program."
+                    : error.Message;
+            throw new InvalidOperationException($"Failed to generate development certificate: {reason}", reason == error.Message ? error : null);
         }
         finally
         {
@@ -686,6 +695,16 @@ internal partial class CertificateService(
 
             // Return the full subject DN (e.g., "CN=Publisher, L=City, S=State, C=Country")
             return subject;
+        }
+        // `package` prints the innermost exception, so these plain messages are thrown without the original
+        // as inner exception.
+        catch (CryptographicException ex) when (ex.HResult == ErrorInvalidPassword)
+        {
+            throw new InvalidOperationException($"The password for {certificatePath.Name} is wrong. Check --cert-password, or PackageCertificatePassword if the certificate comes from your project file.");
+        }
+        catch (Exception ex) when (ex.GetBaseException() is IOException inner && CliErrorText.IsFileInUse(inner))
+        {
+            throw new InvalidOperationException($"{certificatePath.Name} is in use by another process. Close it and retry.");
         }
         catch (Exception ex) when (!(ex is FileNotFoundException || ex is InvalidOperationException))
         {

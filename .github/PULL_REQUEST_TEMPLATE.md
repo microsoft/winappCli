@@ -30,7 +30,8 @@ paste the text output instead. Skip this section only when nothing a user runs o
 
 - [ ] Tests added or updated
 - [ ] Tested locally on Windows
-- [ ] Docs, samples, and `plugins/winapp/skills/` updated if user-facing behavior changed
+- [ ] No new flags, options, or `--json` fields beyond what the issue asks for
+- [ ] Docs or skills changed only where a reader's action changed or existing text became false (no docs change is a valid outcome)
 
 <details><summary>Notes for reviewers</summary>
 

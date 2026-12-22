@@ -28,6 +28,15 @@ internal sealed class RecordFrameBundleConfiguration
     public required string VideoPath { get; init; }
     public required int Width { get; init; }
     public required int Height { get; init; }
+
+    /// <summary>
+    /// With automatic padding, how a window-only image (<see cref="RecordFrameSample.WindowOnly"/>) sits in a
+    /// <see cref="Width"/>×<see cref="Height"/> frame.
+    /// </summary>
+    public RecordTrimPlan? WindowCrop { get; init; }
+
+    /// <summary>0xRRGGBB around a window-only image when it is put back into a padded frame.</summary>
+    public int Background { get; init; }
     public required RecordFrameRequestManifest Requested { get; init; }
     public required ILogger Logger { get; init; }
     public CaptureCoordinates? Coordinates { get; init; }
@@ -51,6 +60,9 @@ internal sealed class RecordFrameCompletion
     public required int VideoFrameCount { get; init; }
     public long? VideoFileSize { get; init; }
     public string? PublicationDirectory { get; init; }
+
+    /// <summary>When set, the images and the pointer positions in the index are cut down to match the trimmed video.</summary>
+    public RecordTrimPlan? Trim { get; init; }
 }
 
 internal sealed class RecordFrameBundleWriter : IRecordFrameSink
@@ -79,6 +91,8 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
     private readonly long _maximumBundleBytes;
     private readonly long _dataByteLimit;
     private readonly CancellationTokenSource _lifetimeCts = new();
+    // Images saved at window size; written by the worker, read after it finishes.
+    private readonly HashSet<string> _windowOnlyFiles = new(StringComparer.OrdinalIgnoreCase);
     private int _sampleCount;
     private int _imageCount;
     private long _imageBytes;
@@ -155,7 +169,8 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
         RecordFrameSample sample,
         CancellationToken cancellationToken)
     {
-        var expectedBytes = checked(_configuration.Width * _configuration.Height * 4);
+        var (width, height) = ImageSize(sample.WindowOnly);
+        var expectedBytes = checked(width * height * 4);
         if (bgra.Length != expectedBytes)
         {
             throw new ArgumentException(
@@ -203,6 +218,12 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
         _channel.Writer.TryComplete();
         await _worker.ConfigureAwait(false);
         await DisposeIndexWriterAsync().ConfigureAwait(false);
+        if (completion.Trim is { } trim)
+        {
+            await TrimBundleAsync(trim).ConfigureAwait(false);
+        }
+        var imageWidth = completion.Trim?.OutputWidth ?? _configuration.Width;
+        var imageHeight = completion.Trim?.OutputHeight ?? _configuration.Height;
 
         var indexBytes = new FileInfo(_indexPath).Length;
         var timingElapsedMs = IsTruncated
@@ -242,8 +263,8 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
             },
             Frames = new RecordFrameImagesManifest
             {
-                Width = _configuration.Width,
-                Height = _configuration.Height,
+                Width = imageWidth,
+                Height = imageHeight,
                 Truncated = IsTruncated,
                 ByteLimit = _maximumBundleBytes,
             },
@@ -369,6 +390,7 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
     private async Task ProcessFramesAsync()
     {
         byte[]? previousPixels = null;
+        var previousWindowOnly = false;
         var currentImageIndex = -1;
         var currentFile = "";
 
@@ -381,7 +403,9 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
                     continue;
                 }
 
-                var changed = previousPixels is null || !queued.Pixels.AsSpan().SequenceEqual(previousPixels);
+                var windowOnly = queued.Sample.WindowOnly;
+                var changed = previousPixels is null || windowOnly != previousWindowOnly ||
+                    !queued.Pixels.AsSpan().SequenceEqual(previousPixels);
                 byte[]? jpeg = null;
                 var nextImageIndex = currentImageIndex;
                 var nextFile = currentFile;
@@ -390,7 +414,8 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
                     nextImageIndex++;
                     var fileName = $"frame-{nextImageIndex:D6}-t{queued.Sample.ElapsedMs:D12}.jpg";
                     nextFile = $"frames/{fileName}";
-                    jpeg = s_encodeJpeg(queued.Pixels, _configuration.Width, _configuration.Height);
+                    var (width, height) = ImageSize(windowOnly);
+                    jpeg = s_encodeJpeg(queued.Pixels, width, height);
                 }
 
                 var entry = new RecordFrameIndexEntry
@@ -435,6 +460,11 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
                     Interlocked.Add(ref _imageBytes, jpeg.Length);
                     Interlocked.Increment(ref _imageCount);
                     previousPixels = queued.Pixels;
+                    previousWindowOnly = windowOnly;
+                    if (windowOnly)
+                    {
+                        _windowOnlyFiles.Add(Path.GetFileName(nextFile));
+                    }
                 }
 
                 await _indexWriter.WriteLineAsync(
@@ -453,6 +483,130 @@ internal sealed class RecordFrameBundleWriter : IRecordFrameSink
             throw;
         }
     }
+
+    /// <summary>
+    /// Cuts every image down to the trimmed video's area and moves the pointer and click positions in the
+    /// index to match, so the bundle keeps describing exactly what the MP4 shows. Window-only images are put
+    /// back into a padded frame first, unless the trim is to the window alone, which they already show.
+    /// Those images grow, so if the bundle no longer fits its byte limit, it keeps the images that fit, in
+    /// order, and is marked truncated, as when the limit is reached while recording.
+    /// </summary>
+    private async Task TrimBundleAsync(RecordTrimPlan trim)
+    {
+        var entries = new List<(RecordFrameIndexEntry Entry, string Line, int Bytes)>();
+        foreach (var line in await File.ReadAllLinesAsync(_indexPath, _lifetimeCts.Token).ConfigureAwait(false))
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+            var entry = JsonSerializer.Deserialize(line, RecordFrameIndexJsonContext.Default.RecordFrameIndexEntry)
+                ?? throw new IOException("The frame index has an empty entry.");
+            var cursor = entry.Cursor;
+            if (cursor is not null)
+            {
+                var (x, y, inside) = trim.MapPoint(cursor.X, cursor.Y);
+                cursor = new RecordFrameCursor { X = x, Y = y, Visible = cursor.Visible, InFrame = cursor.InFrame && inside };
+            }
+            var clicks = entry.Clicks?.Select(click =>
+            {
+                var (x, y, _) = trim.MapPoint(click.X, click.Y);
+                return new RecordFrameClick { Button = click.Button, Kind = click.Kind, ElapsedMs = click.ElapsedMs, X = x, Y = y };
+            }).ToArray();
+            var mapped = new RecordFrameIndexEntry
+            {
+                SampleIndex = entry.SampleIndex,
+                ElapsedMs = entry.ElapsedMs,
+                MediaTimeMs = entry.MediaTimeMs,
+                ImageIndex = entry.ImageIndex,
+                File = entry.File,
+                Changed = entry.Changed,
+                Cursor = cursor,
+                Clicks = clicks,
+            };
+            var mappedLine = JsonSerializer.Serialize(mapped, RecordFrameIndexJsonContext.Default.RecordFrameIndexEntry);
+            entries.Add((mapped, mappedLine, Encoding.UTF8.GetByteCount(mappedLine) + 1));
+        }
+
+        // Image file names start with their zero-padded image index, so name order is recording order.
+        var images = Directory.GetFiles(_framesDirectory, "*.jpg").Order(StringComparer.Ordinal).ToArray();
+        long imageBytes = 0;
+        long indexBytes = 0;
+        var indexedEntries = 0;
+        var keptImages = 0;
+        for (; keptImages < images.Length; keptImages++)
+        {
+            var path = images[keptImages];
+            var jpeg = TrimImage(path, trim);
+            var size = jpeg?.Length ?? new FileInfo(path).Length;
+            // Entries are in recording order, so the ones shown by this image directly follow those already counted.
+            var nextIndexBytes = indexBytes;
+            var nextIndexedEntries = indexedEntries;
+            while (nextIndexedEntries < entries.Count && entries[nextIndexedEntries].Entry.ImageIndex <= keptImages)
+            {
+                nextIndexBytes += entries[nextIndexedEntries++].Bytes;
+            }
+            if (imageBytes + size + nextIndexBytes > _dataByteLimit)
+            {
+                break;
+            }
+            if (jpeg is not null)
+            {
+                await File.WriteAllBytesAsync(path, jpeg, _lifetimeCts.Token).ConfigureAwait(false);
+            }
+            imageBytes += size;
+            (indexBytes, indexedEntries) = (nextIndexBytes, nextIndexedEntries);
+        }
+        if (keptImages < images.Length)
+        {
+            foreach (var path in images.Skip(keptImages))
+            {
+                File.Delete(path);
+            }
+            entries.RemoveRange(indexedEntries, entries.Count - indexedEntries);
+            Interlocked.Exchange(ref _truncated, 1);
+            Interlocked.Exchange(ref _imageCount, keptImages);
+            Interlocked.Exchange(ref _sampleCount, entries.Count);
+            Interlocked.Exchange(ref _lastIndexedElapsedMs, entries.Count > 0 ? entries[^1].Entry.ElapsedMs : 0);
+        }
+        Interlocked.Exchange(ref _imageBytes, imageBytes);
+        await File.WriteAllTextAsync(_indexPath, string.Concat(entries.Select(e => e.Line + "\n")),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), _lifetimeCts.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>The image re-saved for <paramref name="trim"/>, or <see langword="null"/> when it already matches.</summary>
+    private byte[]? TrimImage(string path, RecordTrimPlan trim)
+    {
+        var windowOnly = _windowOnlyFiles.Contains(Path.GetFileName(path));
+        if (windowOnly && ReferenceEquals(trim, _configuration.WindowCrop))
+        {
+            return null;
+        }
+        var (width, height) = ImageSize(windowOnly);
+        byte[] pixels;
+        // Decode from a .NET stream: Skia's own file API doesn't handle long paths.
+        using (var file = File.OpenRead(path))
+        using (var decoded = SKBitmap.Decode(file) ?? throw new IOException($"Could not read frame image {path}."))
+        using (var bgra = decoded.Copy(SKColorType.Bgra8888) ?? throw new IOException($"Could not convert frame image {path}."))
+        {
+            if (bgra.Width != width || bgra.Height != height)
+            {
+                throw new IOException($"Frame image {path} is {bgra.Width}x{bgra.Height}, not {width}x{height}.");
+            }
+            pixels = bgra.Bytes;
+        }
+        if (windowOnly)
+        {
+            pixels = _configuration.WindowCrop!.ToSource(pixels, _configuration.Background);
+        }
+        return s_encodeJpeg(trim.Apply(pixels), trim.OutputWidth, trim.OutputHeight);
+    }
+
+    private (int Width, int Height) ImageSize(bool windowOnly)
+        => windowOnly
+            ? (_configuration.WindowCrop?.OutputWidth ?? throw new ArgumentException("This bundle has no window-only images."),
+                _configuration.WindowCrop.OutputHeight)
+            : (_configuration.Width, _configuration.Height);
 
     private static byte[] EncodeJpeg(byte[] bgra, int width, int height)
     {

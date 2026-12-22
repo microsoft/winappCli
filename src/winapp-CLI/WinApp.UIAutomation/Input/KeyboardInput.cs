@@ -512,8 +512,8 @@ public static class KeyboardInput
     /// Appends real per-character key events for SendInput. Maps the character to a virtual key (plus Shift)
     /// via the active keyboard layout so the target sees a genuine WM_KEYDOWN (KeyDown event with the correct
     /// virtual key) and the OS composes the matching WM_CHAR (TextChanged) — i.e. per-keystroke fidelity.
-    /// Characters not reachable on the current layout, or requiring Ctrl/AltGr, fall back to a Unicode packet
-    /// so the exact character still lands.
+    /// Characters not reachable on the current layout, or requiring any modifier besides Shift (Ctrl/AltGr or a
+    /// layout-specific one), fall back to a Unicode packet so the exact character still lands.
     /// </summary>
     private static void AppendCharEvents(List<INPUT> inputs, char ch, Func<char, short> vkKeyScan)
     {
@@ -522,9 +522,9 @@ public static class KeyboardInput
         int hi = (scan >> 8) & 0xFF;
 
         bool mappable = scan != -1 && lo != 0xFF;
-        bool needsCtrlOrAlt = (hi & 0x02) != 0 || (hi & 0x04) != 0; // Ctrl / Alt (AltGr) — layout-specific
+        bool needsMoreThanShift = (hi & ~0x01) != 0; // Ctrl / Alt (AltGr) or a layout-specific modifier
 
-        if (!mappable || needsCtrlOrAlt)
+        if (!mappable || needsMoreThanShift)
         {
             inputs.Add(UnicodeEvent(ch, keyUp: false));
             inputs.Add(UnicodeEvent(ch, keyUp: true));

@@ -259,6 +259,8 @@ struct EditRecord
     // The value read back after DevTools' last write. A different value later means the app changed it, and
     // putting the original back would undo the app's change rather than the user's.
     std::wstring     baseline;
+    std::wstring     baselineResourceKind;
+    std::wstring     baselineResourceKey;
     bool             needsBaseline = true;
     // The element's ActualTheme when `baseline` was read, or -1 if unknown. A theme switch changes theme-following
     // values without the app touching them, so a different theme takes a new baseline instead of dropping Restore.
@@ -274,7 +276,15 @@ static std::vector<EditRecord> g_editRecords;
 // Properties whose record was dropped because the app changed the value after the user's edit, and the value the
 // app set, which is what a later edit's Restore must put back. `setHere` is false when the app's value isn't set on
 // the element (the app cleared it back to a style or default), so Restore clears the property instead.
-struct AppChange { InstanceHandle wire = 0; std::wstring prop; std::wstring value; bool setHere = true; };
+struct AppChange
+{
+    InstanceHandle wire = 0;
+    std::wstring prop;
+    std::wstring value;
+    bool setHere = true;
+    std::wstring resourceKind;
+    std::wstring resourceKey;
+};
 static std::vector<AppChange> g_appChanged;
 // Resolve a named child of the REALIZED row for `prop`, AddRef'd, or null when that row is not currently on
 // screen. Defined with the repeater below. Looked up live rather than cached because a virtualized row's
@@ -383,6 +393,12 @@ static bool OriginalFromAppChange(InstanceHandle w, const std::wstring& p, EditR
     out = EditRecord{};
     out.wire = w; out.prop = p; out.original = app->value;
     out.kind = app->setHere ? DevToolsOriginal::Value : DevToolsOriginal::Unset;
+    if (app->setHere && !app->resourceKind.empty()) {
+        out.kind = DevToolsOriginal::Resource;
+        out.key = app->resourceKey;
+        out.theme = app->resourceKind == L"themeResource";
+        out.original = std::wstring(out.theme ? L"{ThemeResource " : L"{StaticResource ") + out.key + L"}";
+    }
     return true;
 }
 
@@ -493,18 +509,18 @@ static void PendingKindErase(const std::wstring& p)
 // the Collapsed confirm Button that replaces it in the same grid cell, `label` the Button's inner TextBlock so
 // the prompt can name the value being written. All AddRef'd; released on every pane rebuild.
 
-// The Size & spacing section's disclosure, remembered across panes and runs.
-static int g_layoutSectionOpen = -1;
-static bool LayoutSectionOpen()
-{
-    if (g_layoutSectionOpen < 0) g_layoutSectionOpen = DevToolsSettingsGetBool(L"InspectorSizeSpacingOpen", false) ? 1 : 0;
-    return g_layoutSectionOpen == 1;
-}
+// Keep the details tab across element selections, but start a new inspector on Properties.
+static bool g_detailLayoutSelected = false;
+static DevToolsXC::SelectorBar g_detailViewSelector{nullptr};
+static DevToolsX::UIElement g_detailPropertiesUi{nullptr}, g_detailLayoutUi{nullptr};
 static IInspectable* g_layoutBody = nullptr;
 static bool g_axmlExpanded = false;
 static void ReleaseLayoutSectionRefs()
 {
     if (g_layoutBody) { g_layoutBody->Release(); g_layoutBody = nullptr; }
+    g_detailViewSelector = nullptr;
+    g_detailPropertiesUi = nullptr;
+    g_detailLayoutUi = nullptr;
 }
 
 static std::vector<void*> g_treeRows;      // Node captions as IUIElement (AddRef'd).

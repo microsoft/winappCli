@@ -69,14 +69,14 @@ internal class FakePackageRegistrationService : IPackageRegistrationService
 
     /// <summary>
     /// When set to a non-null exception, <see cref="RegisterLooseLayoutAsync"/> throws it.
-    /// Used to exercise the exception-wrapping path in
+    /// Used to exercise failure propagation in
     /// <c>MsixService.RegisterLooseLayoutPackageAsync</c>.
     /// </summary>
     public Exception? RegisterLooseLayoutThrows { get; set; }
 
     /// <summary>
     /// When set to a non-null exception, <see cref="RegisterSparseAsync"/> throws it.
-    /// Used to exercise the exception-wrapping path in
+    /// Used to exercise failure propagation in
     /// <c>MsixService.RegisterSparsePackageAsync</c>.
     /// </summary>
     public Exception? RegisterSparseThrows { get; set; }

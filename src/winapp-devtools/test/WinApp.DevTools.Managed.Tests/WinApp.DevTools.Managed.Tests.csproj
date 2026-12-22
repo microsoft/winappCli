@@ -7,6 +7,8 @@
     <WindowsPackageType>None</WindowsPackageType>
     <EnableMsixTooling>false</EnableMsixTooling>
     <CsWinRTAotOptimizerEnabled>false</CsWinRTAotOptimizerEnabled>
+    <!-- No run collects coverage, and the extension pulls a vulnerable System.Text.Json into net8 (GHSA-jhxf-6qff-p2jg). -->
+    <EnableMicrosoftTestingExtensionsCodeCoverage>false</EnableMicrosoftTestingExtensionsCodeCoverage>
   </PropertyGroup>
   <PropertyGroup Condition="'$(WinAppHeadlessTests)' == 'true'">
     <!-- XAML statics still need the runtime, but headless CI must not prompt to install it. -->

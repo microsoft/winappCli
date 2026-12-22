@@ -141,6 +141,7 @@ internal sealed class GuestDesktopRecordCommand : Command, IShortDescription
         Options.Add(SharedUiOptions.MaxEdgeOption);
         Options.Add(UiRecordCommand.FramesOption);
         Options.Add(UiRecordCommand.OverwriteOption);
+        Options.Add(UiRecordCommand.AudioOption);
         Options.Add(WinAppRootCommand.JsonOption);
     }
 
@@ -166,5 +167,7 @@ internal sealed class GuestDesktopRecordCommand : Command, IShortDescription
         protected override bool CaptureScreen(ParseResult parseResult) => false;
 
         protected override (bool Cursor, bool ClickHighlight) PointerOverlay(ParseResult parseResult) => (false, true);
+
+        protected override (string? Padding, string? Background) Framing(ParseResult parseResult) => (null, null);
     }
 }

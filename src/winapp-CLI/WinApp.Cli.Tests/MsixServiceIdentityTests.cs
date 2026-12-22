@@ -1892,15 +1892,19 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task RegisterSparsePackageAsync_RegistrationFails_ThrowsInvalidOperation()
+    public async Task RegisterSparsePackageAsync_RegistrationFails_PropagatesWithoutDuplicatingPrefix()
     {
-        _fakeRegistration.RegisterSparseThrows = new InvalidOperationException("boom");
+        var registrationError = PackageRegistrationService.BuildRegistrationException(
+            "Failed to register sparse package",
+            "Missing framework dependency",
+            unchecked((int)0x80073CF3));
+        _fakeRegistration.RegisterSparseThrows = registrationError;
         var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "appxmanifest.xml"));
         await File.WriteAllTextAsync(manifest.FullName, "manifest", TestContext.CancellationToken);
 
         var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             _msixService.RegisterSparsePackageAsync(manifest, _tempDirectory, TestTaskContext, cancellationToken: TestContext.CancellationToken));
-        Assert.Contains("Failed to register sparse package", ex.Message);
+        Assert.AreEqual("Failed to register sparse package: Missing framework dependency (0x80073CF3)", ex.Message);
     }
 
     [TestMethod]
@@ -1916,15 +1920,19 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task RegisterLooseLayoutPackageAsync_RegistrationFails_ThrowsInvalidOperation()
+    public async Task RegisterLooseLayoutPackageAsync_RegistrationFails_PropagatesWithoutDuplicatingPrefix()
     {
-        _fakeRegistration.RegisterLooseLayoutThrows = new InvalidOperationException("boom");
+        var registrationError = PackageRegistrationService.BuildRegistrationException(
+            "Failed to register package",
+            "Missing framework dependency",
+            unchecked((int)0x80073CF3));
+        _fakeRegistration.RegisterLooseLayoutThrows = registrationError;
         var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "appxmanifest.xml"));
         await File.WriteAllTextAsync(manifest.FullName, "manifest", TestContext.CancellationToken);
 
         var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             _msixService.RegisterLooseLayoutPackageAsync(manifest, TestTaskContext, cancellationToken: TestContext.CancellationToken));
-        Assert.Contains("Failed to register package", ex.Message);
+        Assert.AreEqual("Failed to register package: Missing framework dependency (0x80073CF3)", ex.Message);
     }
 
     // ---- AddSparseIdentityAsync guards --------------------------------------------
@@ -2539,7 +2547,8 @@ public class MsixServiceIdentityTests : BaseCommandTests
             _msixService.AddLooseLayoutIdentityAsync(sourceManifest, srcDir, output, TestTaskContext,
                 selfContained: true, cancellationToken: TestContext.CancellationToken));
 
-        Assert.Contains("Missing framework dependency", error.InnerException?.Message ?? "");
+        // Only a recovery message wraps the registration error.
+        Assert.Contains("Missing framework dependency", (registered ? error.InnerException : error)?.Message ?? "");
         Assert.Contains("Missing framework dependency", error.Message,
             "The user-facing error should retain the cause and the recovery information.");
         Assert.IsEmpty(_fakeRegistration.UnregisterCalls);

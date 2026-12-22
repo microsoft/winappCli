@@ -32,18 +32,20 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
 
     IReadOnlyList<(string Heading, Option[] Options)> ICompactHelpCommand.OptionGroups =>
     [
-        ("Signing", [CertOption, CertPasswordOption, GenerateCertOption, InstallCertOption, PublisherOption, NoSignOption]),
-        ("Package contents", [OutputOption, ManifestOption, NameOption, ExecutableOption, SelfContainedOption, SkipPriOption]),
+        ("Signing", [CertOption, CertPasswordOption, GenerateCertOption, IfExistsOption, InstallCertOption, PublisherOption, NoSignOption]),
+        ("Package contents", [OutputOption, ManifestOption, NameOption, VersionOption, ExecutableOption, SelfContainedOption, SkipPriOption]),
         ("Build (.csproj or .vcxproj input only)", [ConfigurationOption, ArchOption, FrameworkOption, PropertyOption, NoBuildOption, NoRestoreOption]),
     ];
 
     public static Argument<DirectoryInfo[]> InputFolderArgument { get; }
     public static Option<FileInfo> OutputOption { get; }
     public static Option<string?> NameOption { get; }
+    public static Option<string?> VersionOption { get; }
     public static Option<bool> SkipPriOption { get; }
     public static Option<FileInfo> CertOption { get; }
     public static Option<string> CertPasswordOption { get; }
     public static Option<bool> GenerateCertOption { get; }
+    public static Option<IfExists> IfExistsOption { get; }
     public static Option<bool> NoSignOption { get; }
     public static Option<bool> InstallCertOption { get; }
     public static Option<string?> PublisherOption { get; }
@@ -76,6 +78,19 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
         {
             Description = "Package name (default: from manifest)"
         };
+        VersionOption = new Option<string?>("--version")
+        {
+            HelpName = "Major.Minor.Build.Revision",
+            Description = "Package version for this run (e.g. 1.2.3.4). Overrides Identity Version from the manifest without changing the manifest file.",
+        };
+        VersionOption.Validators.Add(result =>
+        {
+            var value = result.GetValueOrDefault<string?>();
+            if (value is not null && !MsixVersion.TryParse(value, out _))
+            {
+                result.AddError($"--version '{value}' is not a valid package version. Use four numbers from 0 to 65535 separated by dots, without leading zeros (for example 1.2.3.4).");
+            }
+        });
         SkipPriOption = new Option<bool>("--skip-pri")
         {
             Description = "Skip PRI file generation"
@@ -95,6 +110,11 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
         GenerateCertOption = new Option<bool>("--generate-cert")
         {
             Description = "Generate a new development certificate"
+        };
+        IfExistsOption = new Option<IfExists>("--if-exists")
+        {
+            Description = "Behavior when --generate-cert finds its certificate file already exists: 'overwrite' (replace it, default), 'skip' (sign with the existing certificate), or 'error' (fail)",
+            DefaultValueFactory = (argumentResult) => IfExists.Overwrite,
         };
         NoSignOption = new Option<bool>("--no-sign")
         {
@@ -174,10 +194,12 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
         Arguments.Add(InputFolderArgument);
         Options.Add(OutputOption);
         Options.Add(NameOption);
+        Options.Add(VersionOption);
         Options.Add(SkipPriOption);
         Options.Add(CertOption);
         Options.Add(CertPasswordOption);
         Options.Add(GenerateCertOption);
+        Options.Add(IfExistsOption);
         Options.Add(NoSignOption);
         Options.Add(InstallCertOption);
         Options.Add(PublisherOption);
@@ -208,6 +230,10 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
         private static bool LooksLikeManifestPath(string name)
             => name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
                 || name.EndsWith(".appxmanifest", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>The validated <c>--version</c> value, or null when the manifest's own version applies.</summary>
+        internal static MsixVersion? GetPackageVersion(ParseResult parseResult)
+            => parseResult.GetValue(VersionOption) is { } value ? MsixVersion.Parse(value) : null;
 
         /// <summary>
         /// Validates the <c>--output</c> extension against the packaging mode. Returns an actionable
@@ -284,12 +310,22 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
             var certPath = parseResult.GetValue(CertOption);
             var certPassword = parseResult.GetRequiredValue(CertPasswordOption);
             var generateCert = parseResult.GetValue(GenerateCertOption);
+            var certIfExists = parseResult.GetValue(IfExistsOption);
             var noSign = parseResult.GetValue(NoSignOption);
             var installCert = parseResult.GetValue(InstallCertOption);
             var publisher = parseResult.GetValue(PublisherOption);
             var manifestPath = parseResult.GetValue(ManifestOption);
             var selfContained = parseResult.GetValue(SelfContainedOption);
             var executable = parseResult.GetValue(ExecutableOption);
+            var version = GetPackageVersion(parseResult);
+
+            if (!generateCert && parseResult.GetResult(IfExistsOption) is { Implicit: false })
+            {
+                return await statusService.ExecuteWithStatusAsync("Validating input...", (taskContext, _) =>
+                {
+                    return Task.FromResult((1, $"{UiSymbols.Error} --if-exists only applies together with --generate-cert."));
+                }, cancellationToken);
+            }
 
             // Project mode: a single explicit .csproj or .vcxproj input (not an existing directory that
             // merely happens to be named like one) builds the project and packages its output. Runs before
@@ -298,11 +334,24 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
             if (inputFolders.Length == 1 && !Directory.Exists(inputFolders[0].FullName))
             {
                 var projectFile = new FileInfo(inputFolders[0].FullName);
-                if (projectFile.Name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                var isDotnetProject = projectFile.Name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase);
+                var isCppProject = !isDotnetProject && ProjectRunService.IsCppProject(projectFile);
+                // Report context before validation and the build so a failed package still records what
+                // kind of project was packaged. A missing project file has nothing to classify.
+                if ((isDotnetProject || isCppProject) && projectFile.Exists)
+                {
+                    ProjectContextEvent.Log("package", () =>
+                        projectContextDetector.DetectProject(projectFile) with
+                        {
+                            Packaging = ProjectContextPackaging.Packaged,
+                        });
+                }
+
+                if (isDotnetProject)
                 {
                     return await RunProjectModeAsync(parseResult, projectFile, cancellationToken);
                 }
-                if (ProjectRunService.IsCppProject(projectFile))
+                if (isCppProject)
                 {
                     return await RunCppProjectModeAsync(parseResult, projectFile, cancellationToken);
                 }
@@ -412,7 +461,7 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
                         try
                         {
                             var autoSign = !noSign && (certPath != null || generateCert);
-                            var result = await msixService.CreateSparseIdentityPackageAsync(candidateManifest, output, taskContext, autoSign, certPath, certPassword, generateCert, installCert, publisher, ct);
+                            var result = await msixService.CreateSparseIdentityPackageAsync(candidateManifest, output, taskContext, autoSign, certPath, certPassword, generateCert, installCert, publisher, certIfExists, version, ct);
 
                             taskContext.AddStatusMessage($"{UiSymbols.Package} Identity package: {result.MsixPath}");
                             if (result.Signed)
@@ -519,7 +568,7 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
                     {
                         var autoSign = !noSign && (certPath != null || generateCert);
 
-                        var result = await msixService.CreateMsixPackageAsync(inputFolder, output, taskContext, name, skipPri, autoSign, certPath, certPassword, generateCert, installCert, publisher, manifestPath, selfContained, executable, cancellationToken: cancellationToken);
+                        var result = await msixService.CreateMsixPackageAsync(inputFolder, output, taskContext, name, skipPri, autoSign, certPath, certPassword, generateCert, installCert, publisher, manifestPath, selfContained, executable, certIfExists: certIfExists, version: version, cancellationToken: cancellationToken);
 
                         taskContext.AddStatusMessage($"{UiSymbols.Package} Package: {result.MsixPath}");
                         if (result.Signed)
@@ -545,7 +594,7 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
                     {
                         var autoSign = !noSign && (certPath != null || generateCert);
 
-                        var result = await msixService.CreateMsixBundleAsync(inputFolders, output, taskContext, name, skipPri, autoSign, certPath, certPassword, generateCert, installCert, publisher, manifestPath, selfContained, executable, cancellationToken);
+                        var result = await msixService.CreateMsixBundleAsync(inputFolders, output, taskContext, name, skipPri, autoSign, certPath, certPassword, generateCert, installCert, publisher, manifestPath, selfContained, executable, certIfExists, version, cancellationToken);
 
                         taskContext.AddStatusMessage($"{UiSymbols.Package} Bundle: {result.BundlePath}");
                         if (result.Signed)

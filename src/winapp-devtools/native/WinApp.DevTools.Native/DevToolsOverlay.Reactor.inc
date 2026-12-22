@@ -62,7 +62,7 @@ static void ClearRenderFlashes()
 static void OnHighlightUpdatesClick(void*, void*)
 {
     g_highlightUpdates = !g_highlightUpdates;
-    ProtoSetToggle(L"DevToolsProtoHighlight", L"DevToolsHighlightOn", L"DevToolsHighlightOff", g_highlightUpdates);
+    ProtoSetToggle(L"DevToolsToolbarHighlightUpdates", L"DevToolsHighlightOn", L"DevToolsHighlightOff", g_highlightUpdates);
     if (!g_highlightUpdates) ClearRenderFlashes();
     DevToolsOverlayLog(L"overlay.reactor highlight updates %s", g_highlightUpdates ? L"on" : L"off");
     if (g_highlightUpdatesSet) g_highlightUpdatesSet(g_highlightUpdates);
@@ -80,7 +80,7 @@ void DevToolsOverlay_SetHighlightUpdatesAvailable(bool available)
 {
     if (available == g_highlightUpdatesAvailable) return;
     g_highlightUpdatesAvailable = available;
-    ProtoSetPartVisible(L"DevToolsProtoHighlight", available);
+    ProtoSetPartVisible(L"DevToolsToolbarHighlightUpdates", available);
     if (!available && g_highlightUpdates) OnHighlightUpdatesClick(nullptr, nullptr);
     RepositionToolbar();
 }
@@ -98,7 +98,7 @@ static void ReapplyReactorToolbarState()
     DevToolsOverlay_SetHighlightUpdatesAvailable(true);
     if (on) {
         g_highlightUpdates = true;
-        ProtoSetToggle(L"DevToolsProtoHighlight", L"DevToolsHighlightOn", L"DevToolsHighlightOff", true);
+        ProtoSetToggle(L"DevToolsToolbarHighlightUpdates", L"DevToolsHighlightOn", L"DevToolsHighlightOff", true);
     }
 }
 

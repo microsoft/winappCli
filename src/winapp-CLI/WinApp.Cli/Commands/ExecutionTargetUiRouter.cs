@@ -106,6 +106,10 @@ internal sealed class ExecutionTargetUiRouter(
             var routed = UiArgvRouter.Rewrite(
                 arguments, GuestPaths.Resolve(target.Capabilities, operationScope),
                 Path.GetFullPath, requirements.CommandName, preflight.Artifact?.HostDestination);
+            if (requirements.CommandName == "record" && !requirements.GuestDesktopCapture)
+            {
+                UiArgvRouter.DefaultRecordPadding(routed.Arguments);
+            }
             if (requirements.GuestDesktopCapture)
             {
                 // The hidden capture command owns its result schema. Send scope as data, not --on,

@@ -3,6 +3,7 @@ import { join, basename } from "path";
 import type { RunEntry } from "../types.js";
 import { expandAgentName } from "./format.js";
 import { scenariosDir } from "./config.js";
+import { formatAppTarget } from "./quality-checks.js";
 
 interface ReqResult {
   text: string;
@@ -70,6 +71,8 @@ interface TrialData {
   timedOut: boolean;
   failReason: string;
   buildErrors: string;
+  /** Short .NET target from results.json `app`, for example "net8.0 self-contained". */
+  dotnetTarget: string;
   retro: RetroData | null;
 }
 
@@ -315,6 +318,7 @@ function loadTrialData(trialDir: string): TrialData | null {
     timedOut: m.timeout === true,
     failReason: results.fail_reason || "",
     buildErrors: results.build_errors || "",
+    dotnetTarget: formatAppTarget(results.app),
     retro,
   };
 
@@ -1109,6 +1113,7 @@ export function generateHtmlReport(entries: RunEntry[], runDir: string): string 
         <td class="comp-trial">${escapeHtml(t.trialName)}</td>
         <td>${escapeHtml(t.condition)}</td>
         <td>${statusBadge}</td>
+        <td>${escapeHtml(t.dotnetTarget)}</td>
         <td style="color:${scoreColor(t.score)};font-weight:600">${t.score}</td>
         <td>${r ? r.build_fix_cycles : "—"}</td>
         <td>${r ? r.confidence_score + "/10" : "—"}</td>
@@ -1164,7 +1169,7 @@ ${contextHtml}
 <div class="table-wrap">
   <table class="subscores">
     <thead><tr>
-      <th>Screenshot</th><th>Trial</th><th>Condition</th><th>Status</th>
+      <th>Screenshot</th><th>Trial</th><th>Condition</th><th>Status</th><th>.NET target</th>
       <th>Score</th><th>Build Cycles</th><th>Confidence</th>
       <th>Time</th><th>Input Tokens</th><th>Output Tokens</th><th>Code Changes</th>
       <th>Issues</th><th>Known Bugs</th>

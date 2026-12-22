@@ -189,8 +189,13 @@ static void Test_OnlyBindingOpsAreSendable()
     Check(DevToolsBindingRelay_IsAllowedOp(L"capture"),  "capture is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"restore"),  "restore is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"restoreconfirmed"), "explicit owner-wide restore is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"restoreoriginal") && DevToolsBindingRelay_IsAllowedOp(L"restoreoriginalconfirmed"),
+          "the protocol's restore of a saved original is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"clear"),    "clear is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"writesource"), "writesource is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"writesourceprotocol"), "the protocol's source write is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"captureoriginal"), "captureoriginal (an edit holding the binding it replaces) is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"releaseoriginal"), "releaseoriginal (an edit that did not happen lets go of it) is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"reactor"), "the Reactor element description is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"reactorelement"), "one Reactor element's record and props are allowed");
     Check(DevToolsBindingRelay_MaxReplyBytes(L"reactorelement") == 64u * 1024, "one element's answer keeps the 64 KiB bound");

@@ -6,6 +6,7 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Services;
+using WinApp.Cli.Telemetry.Events;
 
 namespace WinApp.Cli.Commands;
 
@@ -49,7 +50,7 @@ internal class CreateDebugIdentityCommand : Command, IShortDescription
         Options.Add(KeepIdentityOption);
     }
 
-    public class Handler(IMsixService msixService, ICurrentDirectoryProvider currentDirectoryProvider, IStatusService statusService, ILogger<CreateDebugIdentityCommand> logger) : AsynchronousCommandLineAction
+    public class Handler(IMsixService msixService, ICurrentDirectoryProvider currentDirectoryProvider, IStatusService statusService, IProjectContextDetector projectContextDetector, ILogger<CreateDebugIdentityCommand> logger) : AsynchronousCommandLineAction
     {
         public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
@@ -63,6 +64,16 @@ internal class CreateDebugIdentityCommand : Command, IShortDescription
                 logger.LogError("EntryPoint/Executable not found: {EntryPointPath}", entryPointPath);
                 return 1;
             }
+
+            ProjectContextEvent.Log("create-debug-identity", () =>
+                projectContextDetector.DetectDirectories(
+                    new[] { manifest.Directory, entryPointPath?.Directory }
+                        .OfType<DirectoryInfo>()
+                        .Where(directory => directory.Exists),
+                    ProjectTargetKind.Manifest) with
+                {
+                    Packaging = ProjectContextPackaging.Sparse,
+                });
 
             return await statusService.ExecuteWithStatusAsync("Creating MSIX Debug identity...", async (taskContext, cancellationToken) =>
             {

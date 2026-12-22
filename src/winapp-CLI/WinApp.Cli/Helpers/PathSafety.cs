@@ -156,7 +156,13 @@ internal static class PathSafety
         RedirectsToNetwork(path, static info => info.LinkTarget);
 
     internal static bool RedirectsToNetwork(
-        string path, Func<FileSystemInfo, string?> readLinkTarget)
+        string path, Func<FileSystemInfo, string?> readLinkTarget) =>
+        RedirectsToNetwork(path, readLinkTarget, static root => new DriveInfo(root).DriveType);
+
+    internal static bool RedirectsToNetwork(
+        string path,
+        Func<FileSystemInfo, string?> readLinkTarget,
+        Func<string, DriveType> getDriveType)
     {
         const int MaxLinkHops = 64;
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -242,6 +248,10 @@ internal static class PathSafety
                         string.Join(Path.DirectorySeparatorChar, suffix)));
                     string? resolvedRoot = resolved is null ? null : Path.GetPathRoot(resolved);
                     if (string.IsNullOrEmpty(resolvedRoot))
+                    {
+                        return true;
+                    }
+                    if (IsNetworkDriveRoot(resolvedRoot, getDriveType))
                     {
                         return true;
                     }
@@ -527,7 +537,10 @@ internal static class PathSafety
     /// syntactically, this queries the drive type — a cheap, non-authenticating call — so a <c>Z:\</c>
     /// drive mapped to an SMB share is caught before any file probe that would authenticate to it.
     /// </summary>
-    public static bool IsNetworkDriveRoot(string path)
+    public static bool IsNetworkDriveRoot(string path) =>
+        IsNetworkDriveRoot(path, static root => new DriveInfo(root).DriveType);
+
+    internal static bool IsNetworkDriveRoot(string path, Func<string, DriveType> getDriveType)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -544,16 +557,26 @@ internal static class PathSafety
             return true; // Unresolvable path: bias to unsafe.
         }
 
+        if (string.IsNullOrEmpty(root))
+        {
+            return false;
+        }
+
+        if (root.StartsWith(@"\\?\", StringComparison.Ordinal) || root.StartsWith(@"\\.\", StringComparison.Ordinal))
+        {
+            root = root[4..];
+        }
+
         // Only a drive-letter root (e.g. "Z:\") can be a DriveType.Network mapping; UNC roots are handled by
         // IsNetworkPath, and volume-GUID / relative roots are not drive mappings.
-        if (string.IsNullOrEmpty(root) || root.Length < 2 || !char.IsAsciiLetter(root[0]) || root[1] != ':')
+        if (root.Length < 2 || !char.IsAsciiLetter(root[0]) || root[1] != ':')
         {
             return false;
         }
 
         try
         {
-            return new DriveInfo(root).DriveType == DriveType.Network;
+            return getDriveType(root) == DriveType.Network;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

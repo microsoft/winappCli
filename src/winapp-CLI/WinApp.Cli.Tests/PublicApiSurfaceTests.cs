@@ -25,6 +25,7 @@ public class PublicApiSurfaceTests
         "AppNotFoundException",
         "CaptureGeometry",
         "CaptureCoordinates",
+        "ClickModifiers",
         "CoordinateParser",
         "ForegroundCheck",
         "ForegroundCheckSnapshot",
@@ -79,6 +80,9 @@ public class PublicApiSurfaceTests
     [
         "IUiRecordingService",
         "Mp4EncoderInitializationException",
+        "RecordAudioMode",
+        "RecordAudioResult",
+        "RecordAudioUnavailableException",
         "RecordCaptureResult",
         "RecordFrameArtifactResult",
         "RecordFrameBundleManifest",

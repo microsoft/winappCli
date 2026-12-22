@@ -361,7 +361,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
         /// classification instead. Packaging is left <c>Unknown</c> because it comes from the app's
         /// evaluated <c>WindowsPackageType</c>, which has not been read at this point in the run.
         /// </remarks>
-        private static readonly ProjectContext SingleFileProjectContext = new(
+        internal static readonly ProjectContext SingleFileProjectContext = new(
             ProjectFamily.Dotnet,
             ProjectAppFramework.Unknown,
             ProjectTargetKind.SourceProject,

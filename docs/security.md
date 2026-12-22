@@ -163,11 +163,11 @@ Practically, this means the machine will:
 winapp init --use-defaults
 ```
 
-If you would rather manage the setting yourself, enable it once through **Settings > System > For developers > Developer Mode** and the CLI will detect it and move on.
+If you would rather manage the setting yourself, enable it once through **Developer Mode** in **Settings > System > Advanced > For developers** (Windows 11 25H2 and later), or run `start ms-settings:developers` to open that page on any version, and the CLI will detect it and move on.
 
 ### Turning it off
 
-Use **Settings > System > For developers** and switch **Developer Mode** off. This is the recommended path, because Settings also cleans up the associated OS state. To confirm the registry value afterwards:
+Use the same **For developers** page in Settings (or run `start ms-settings:developers`) and switch **Developer Mode** off. This is the recommended path, because Settings also cleans up the associated OS state. To confirm the registry value afterwards:
 
 ```powershell
 Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' `

@@ -43,8 +43,8 @@ static void SetPickButtonOn(bool armed)
     const bool on = armed && !CommentModeOn();
     if (g_pickModeSink) g_pickModeSink(on);
     DevToolsOverlayLog(L"overlay.pickmode button state=%s comments=%d", on ? L"ON" : L"OFF", (int)(armed && CommentModeOn()));
-    ProtoSetToggle(L"DevToolsProtoComments", L"", L"", armed && CommentModeOn());
-    ProtoSetToggle(L"DevToolsProtoPick", L"DevToolsPickOn", L"DevToolsPickOff", on);
+    ProtoSetToggle(L"DevToolsToolbarComments", L"", L"", armed && CommentModeOn());
+    ProtoSetToggle(L"DevToolsToolbarPick", L"DevToolsPickOn", L"DevToolsPickOff", on);
     UpdateChipLabel();
 }
 
@@ -53,7 +53,7 @@ static void SetCommentsShown(bool on)
 {
     g_commentsShown = on;
     if (on) DrawAllPins(); else ClearAllPinsUi();
-    ProtoSetToggle(L"DevToolsToggleMarkers", L"", L"", on);
+    ProtoSetToggle(L"DevToolsCommentsMenuShowMarkers", L"", L"", on);
     UpdateCommentBadge();
     DevToolsOverlayLog(L"overlay.comments %s (pins=%zu)", on ? L"show" : L"hide", g_pins.size());
 }

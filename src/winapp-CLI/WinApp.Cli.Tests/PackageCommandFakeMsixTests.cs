@@ -3,6 +3,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using WinApp.Cli.Commands;
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Services;
 
 namespace WinApp.Cli.Tests;
@@ -100,6 +101,48 @@ public class PackageCommandFakeMsixTests : BaseCommandTests
         Assert.AreEqual(1, exitCode, "--no-sign combined with --generate-cert must be rejected");
         Assert.AreEqual(0, _fakeMsixService.CreateBundleCalls.Count, "no bundling must run when the signing options conflict");
         Assert.Contains("--no-sign cannot be combined with --cert or --generate-cert", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task PackageCommand_IfExistsWithoutGenerateCert_Rejected()
+    {
+        var packageCommand = GetRequiredService<PackageCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(packageCommand, new[] { _tempDirectory.FullName, "--if-exists", "skip" });
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("--if-exists only applies together with --generate-cert", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    [DataRow("1.2.3", DisplayName = "three parts")]
+    [DataRow("0.7.0-rc1", DisplayName = "SemVer prerelease")]
+    [DataRow("1.2.3.70000", DisplayName = "part above 65535")]
+    [DataRow("01.2.3.4", DisplayName = "leading zero")]
+    public async Task PackageCommand_InvalidVersion_RejectedBeforePackaging(string version)
+    {
+        var packageCommand = GetRequiredService<PackageCommand>();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(packageCommand, new[] { _tempDirectory.FullName, "--version", version });
+
+        Assert.AreNotEqual(0, exitCode, $"--version {version} must be rejected");
+        Assert.AreEqual(0, _fakeMsixService.CreatePackageCalls.Count, "no packaging must run for an invalid --version");
+        Assert.Contains($"--version '{version}' is not a valid package version", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task PackageCommand_Version_PassedToFolderAndBundlePackaging()
+    {
+        var folderA = _tempDirectory.CreateSubdirectory("arch-a");
+        var folderB = _tempDirectory.CreateSubdirectory("arch-b");
+        var packageCommand = GetRequiredService<PackageCommand>();
+
+        Assert.AreEqual(0, await ParseAndInvokeWithCaptureAsync(packageCommand, new[] { folderA.FullName, "--version", "2.3.4.5" }));
+        Assert.AreEqual(0, await ParseAndInvokeWithCaptureAsync(packageCommand, new[] { folderA.FullName, folderB.FullName, "--version", "2.3.4.5" }));
+
+        Assert.AreEqual(1, _fakeMsixService.CreatePackageCalls.Count);
+        Assert.AreEqual(1, _fakeMsixService.CreateBundleCalls.Count);
+        Assert.IsTrue(_fakeMsixService.VersionCalls.All(v => v == MsixVersion.Parse("2.3.4.5")));
     }
 
     [TestMethod]

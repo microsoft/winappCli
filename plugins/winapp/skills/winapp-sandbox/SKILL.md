@@ -117,6 +117,9 @@ winapp target record sandbox --duration-sec 20 --frames -o .\sandbox.mp4
   do not close windows or reconnect automatically to make a snapshot succeed.
 - `target screenshot`/`target record` capture the native guest desktop, not the host client window.
   `ui screenshot`/`ui record --on sandbox` capture an app window.
+- Add `--audio` to `target record` or `ui record --on sandbox` to hear Narrator and other guest
+  sound in the MP4. Start Narrator on the guest desktop (Ctrl+Win+Enter); Narrator started by
+  `target exec` ends when that command ends.
 - Outputs, including default filenames when `-o` is omitted, are delivered to the host.
   `--frames` returns a frame directory alongside the MP4 after recording finishes.
 - Use the PNG's native coordinates plus its reported screen origin for guest input.
@@ -170,10 +173,13 @@ an application's own exit can both be `70`. Human setup progress goes to stderr 
 suppressed with `--quiet`/`--json`.
 
 - Prerequisite errors: follow the setup guidance above; keep elevation and restart under user control.
-- Input unavailable: restore the existing client or use the error's reconnect command.
+- Input unavailable: restore the existing client, or retry the command; winapp reopens a
+  missing Sandbox window on the user's desktop.
 - "Only one running instance of Windows Sandbox is allowed" from the Start menu: a Sandbox
   is already running. Point the user to **Windows Sandbox** in the taskbar; if it has no
-  window, `wsb list` then `wsb connect --id <id>`. Never stop it without consent.
+  window, run a command that shows the app or sends input, such as `winapp run . --on sandbox`;
+  winapp reopens it on the user's desktop. Read-only commands such as `ui list-windows` don't.
+  Never stop the Sandbox without consent.
 - Incompatible CLI: follow the error; upgrade the installed CLI through its install method,
   **not `winapp update`**. Obtain consent before stopping a Sandbox (`wsb stop --id <id>`)
   for a version change; it works however the Sandbox was started.

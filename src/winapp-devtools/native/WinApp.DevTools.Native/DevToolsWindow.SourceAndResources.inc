@@ -107,7 +107,7 @@ static std::wstring HandOffSource(const std::wstring& uri, unsigned int line, co
     const std::wstring message = sourceRootMissing ? std::wstring(kSourceRootMissing)
         : DevToolsShellOpen::Describe(r, display, line, path, offScreenPrefix, extension);
     if (feedback) feedback(message);
-    else SetStatusText(message);
+    else SetStatusText(r.outcome == DevToolsShellOpen::Outcome::Handed ? L"" : message);
     DevToolsOverlayLog(L"route1.opensource outcome=%d handler='%s' path='%s'",
                   (int)r.outcome, r.handler.c_str(), path.c_str());
     return (r.outcome == DevToolsShellOpen::Outcome::NoPath) ? std::wstring() : path;
@@ -218,27 +218,7 @@ struct EnumSelectSink : DevToolsSinkBase
 };
 
 // Theme brush order matches the ComboBox item order; SelectedIndex maps directly to a resource name.
-static const std::vector<std::wstring>& BrushResourceNames()
-{
-    static const std::vector<std::wstring> names = {
-        L"TextFillColorPrimaryBrush",
-        L"TextFillColorSecondaryBrush",
-        L"TextFillColorTertiaryBrush",
-        L"TextFillColorDisabledBrush",
-        L"AccentTextFillColorPrimaryBrush",
-        L"TextOnAccentFillColorPrimaryBrush",
-        L"AccentFillColorDefaultBrush",
-        L"AccentFillColorSecondaryBrush",
-        L"ControlFillColorDefaultBrush",
-        L"CardBackgroundFillColorDefaultBrush",
-        L"LayerFillColorDefaultBrush",
-        L"SolidBackgroundFillColorBaseBrush",
-        L"SystemFillColorSuccessBrush",
-        L"SystemFillColorCautionBrush",
-        L"SystemFillColorCriticalBrush",
-    };
-    return names;
-}
+static const std::vector<std::wstring>& BrushResourceNames() { return DevToolsResourceKeys_BrushNames(); }
 
 // WinUI type-ramp font sizes offered as one-click presets on a FontSize row (in addition to the free-text box,
 // so arbitrary sizes are never lost). These are literal Double values applied via the normal write path -- NOT
@@ -288,7 +268,7 @@ struct ResourceSelectSink : DevToolsSinkBase
         const std::vector<std::wstring>& names = BrushResourceNames();
         if (idx < 0 || idx >= (int)names.size()) return S_OK;
         const std::wstring& name = names[(size_t)idx];
-        if (g_ctx.resolveFn(selWire, prop, name, /*asTheme*/ true)) SetStatusText(L"Set " + prop + L" -> " + name);
+        if (SUCCEEDED(g_ctx.resolveFn(selWire, prop, name, /*asTheme*/ true))) SetStatusText(L"Set " + prop + L" -> " + name);
         else SetStatusText(L"Couldn't resolve " + name);
         return S_OK;
     }

@@ -323,7 +323,7 @@ static void PopulateExpansionInto(void* fe, const DevToolsCardRow& r, const std:
                         + L" stops updating this value. Restore binding can put it back; if it can't, restart the app.");
             } else if (KindIsResource(current) && !KindIsResource(shown)) {
                 head = L"This cannot be undone.";
-                body = L"This value stops following " + (r.authoredKey.empty() ? std::wstring(L"the resource") : r.authoredKey)
+                body = L"This value stops following " + (ResourceKeyOf(r).empty() ? std::wstring(L"the resource") : ResourceKeyOf(r))
                      + L". Nothing in DevTools can re-attach it; restart the app.";
             } else if (shown == DevToolsKind::Binding) {
                 head = L"Restore original will not be offered afterwards.";
@@ -1073,10 +1073,14 @@ static void PopulateExpansionWitnesses(void* fe, const DevToolsCardRow& r, const
         anyWitness = anyWitness || !line.empty();
         w->Release();
     }
-    // Session assignments are not runtime evidence of a surviving resource link.
+    // A recorded assignment names the key DevTools used, not a key recovered from the runtime.
     if (IInspectable* w = FindInRow(fe, L"PWitSession")) {
         std::wstring text, note;
-        if (const SessionAssign* sa = SessionAssignFind(path)) {
+        if (!r.liveResourceKind.empty()) {
+            text = std::wstring(r.liveResourceKind == L"themeResource" ? L"{ThemeResource " : L"{StaticResource ") +
+                   r.liveResourceKey + L"}";
+            note = L"Assigned in DevTools. The original source has not changed.";
+        } else if (const SessionAssign* sa = SessionAssignFind(path); sa && r.source != kDevToolsReadLiveEditSource) {
             text = sa->detail;
             note = KindIsResource(sa->kind)
                 ? L"assigned by ResolveResource - an ASSIGN, not a rebind. The element no longer reports this "

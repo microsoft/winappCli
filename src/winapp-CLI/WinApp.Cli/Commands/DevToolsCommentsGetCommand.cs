@@ -128,7 +128,7 @@ internal class DevToolsCommentsGetCommand : Command, IShortDescription, IHelpExa
             }
             catch (Exception ex)
             {
-                return Task.FromResult(DevToolsCommentsAddCommand.Fail(ansiConsole, json, ex.Message));
+                return Task.FromResult(DevToolsCommentsAddCommand.Fail(ansiConsole, json, Helpers.CliErrorText.Of(ex)));
             }
         }
     }

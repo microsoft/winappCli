@@ -6,6 +6,7 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Services;
+using WinApp.Cli.Telemetry.Events;
 
 namespace WinApp.Cli.Commands;
 
@@ -45,7 +46,7 @@ internal class ManifestUpdateAssetsCommand : Command, IShortDescription
         Options.Add(LightImageOption);
     }
 
-    public class Handler(IManifestService manifestService, ICurrentDirectoryProvider currentDirectoryProvider, IStatusService statusService, ILogger<ManifestUpdateAssetsCommand> logger) : AsynchronousCommandLineAction
+    public class Handler(IManifestService manifestService, ICurrentDirectoryProvider currentDirectoryProvider, IStatusService statusService, IProjectContextDetector projectContextDetector, ILogger<ManifestUpdateAssetsCommand> logger) : AsynchronousCommandLineAction
     {
         public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
@@ -67,6 +68,9 @@ internal class ManifestUpdateAssetsCommand : Command, IShortDescription
 
                 logger.LogDebug("Found manifest at: {ManifestPath}", manifestPath.FullName);
             }
+
+            ProjectContextEvent.Log("manifest update-assets", () =>
+                projectContextDetector.DetectDirectory(manifestPath.Directory!, ProjectTargetKind.Manifest));
 
             return await statusService.ExecuteWithStatusAsync("Updating manifest assets", async (taskContext, cancellationToken) =>
             {

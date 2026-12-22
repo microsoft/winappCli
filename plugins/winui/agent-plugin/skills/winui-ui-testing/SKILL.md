@@ -13,7 +13,7 @@ Windows Sandbox keeps synthetic input off the user's desktop; target selection i
 - Project builds/publishes execute on the **host**; deployment, app launch, and `ui --on sandbox` execute in the **guest**. Run the batch script below on the host, not inside `target exec` (which would double-route).
 - Real input and capture require an unlocked host and a connected, nonminimized Sandbox client. Tree inspection may work while input cannot; a readable tree is not an input-readiness check.
 - `winapp target snapshot sandbox --json` is a read-only readiness query: it neither starts nor reconnects a guest. Use it to diagnose readiness rather than probing the user's desktop.
-- The persistent guest is shared, not isolation between mutually untrusted workflows. Coordinate with other users; there is no supported `--unique-identity` option. Use separate machines for mutually untrusted work.
+- The persistent guest is shared. Coordinate with other users and use separate machines for mutually untrusted work. To run copies of the same packaged app from different worktrees side by side in the guest, launch each with `winapp run . --on sandbox --unique-identity --detach --json`, then pass its guest PID to the batch as shown in Step 3.
 - Guest `--debug-output` supports **packaged** apps only.
 
 ### Approach and command discovery
@@ -92,7 +92,7 @@ function Save-Screenshot {
 }
 
 try {
-    $ArtifactDirectory = [IO.Path]::GetFullPath($ArtifactDirectory)
+    $ArtifactDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ArtifactDirectory)
     New-Item -ItemType Directory -Force -Path $ArtifactDirectory | Out-Null
     if ($AppPid -lt 0) { throw 'AppPid must be positive, or zero to launch.' }
     if ($AppPid -gt 0) {

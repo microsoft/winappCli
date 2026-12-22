@@ -61,6 +61,7 @@ public class UiInjectionReportingTests
 
         Assert.AreEqual(LogLevel.Error, logger.Messages.Single().Level);
         Assert.Contains("refusing to scroll --wheel", logger.Messages.Single().Message);
+        Assert.Contains("Run 'winapp ui focus -w 10' to bring it forward", logger.Messages.Single().Message);
     }
 
     [TestMethod]

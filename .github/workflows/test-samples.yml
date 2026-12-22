@@ -49,7 +49,7 @@ jobs:
     - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: '10.0.x'
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '22'
     - name: Build npm package
@@ -148,7 +148,7 @@ jobs:
       if: >-
         steps.check.outputs.skip != 'true' &&
         contains(fromJson('["electron", "node-winui", "tauri-app", "cpp-app", "cpp-winui-app", "dotnet-app", "dotnet-file-app", "wpf-app", "sparse-app", "rust-app", "flutter-app", "packaging-cli", "maui-app", "winui-app", "winui-solution", "winui-unpackaged-app"]'), matrix.sample)
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '22'
 
@@ -156,9 +156,26 @@ jobs:
       if: >-
         steps.check.outputs.skip != 'true' &&
         matrix.sample == 'flutter-app'
-      uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-      with:
-        channel: stable
+      shell: pwsh
+      # Pinned to one release's commit, like actions are pinned to a full SHA (org rule), so builds
+      # are repeatable. To update, change both values to a stable tag and the commit it points to.
+      env:
+        FLUTTER_VERSION: '3.50.2'
+        FLUTTER_COMMIT: 7ba05ddf9b7af365a5d690bd7c42718d74a17a75
+      run: |
+        $flutterRoot = Join-Path $env:RUNNER_TEMP 'flutter'
+        git init --quiet $flutterRoot
+        git -C $flutterRoot -c core.longpaths=true fetch --quiet --depth 1 https://github.com/flutter/flutter.git $env:FLUTTER_COMMIT
+        if ($LASTEXITCODE -ne 0) { throw "Fetching Flutter $env:FLUTTER_VERSION ($env:FLUTTER_COMMIT) failed" }
+        git -C $flutterRoot -c core.longpaths=true checkout --quiet FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "Checking out Flutter $env:FLUTTER_VERSION failed" }
+        # The Flutter tool reads its version from a git tag, which a commit fetch doesn't bring.
+        git -C $flutterRoot tag $env:FLUTTER_VERSION
+        $flutterBin = Join-Path $flutterRoot 'bin'
+        & (Join-Path $flutterBin 'flutter.bat') --version
+        if ($LASTEXITCODE -ne 0) { throw "flutter --version failed" }
+        Add-Content -Path $env:GITHUB_PATH -Value $flutterBin
+        Add-Content -Path $env:GITHUB_ENV -Value "FLUTTER_ROOT=$flutterRoot"
 
     - name: Setup Rust
       if: >-

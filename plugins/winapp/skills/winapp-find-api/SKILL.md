@@ -1,6 +1,6 @@
 ---
 name: winapp-find-api
-description: Look up real Windows, WinRT, and Windows App SDK APIs (types, members, enums) from a project's references or the installed SDKs with winapp find-api instead of guessing. Use before coding against an unverified API, or to fix unknown-member, CS0117, CS1061, or WMC0011 errors. Not for registry code.
+description: Fix CS1061, CS0117, CS0246 and WMC0011 errors by checking Windows, WinRT and Windows App SDK types, members and enums with winapp find-api. Load for missing or unknown APIs before editing code, and verify API names against the project's references or installed SDKs. Not for registry code.
 ---
 
 **If you can't run `winapp` yourself** (no shell, or the command is denied), give the user the exact `winapp` command(s) for their project instead of only describing the steps.
@@ -277,7 +277,7 @@ winapp find-api check-property InfoBar Severity Backgruond --json
 - **"No project was found here and no Windows SDK metadata is available on this machine."** Neither a project nor an installed Windows SDK / Windows App SDK was found. Run from a project directory, or install the SDK.
 - **"Project '<name>' is not indexed."** The name passed to `--project` doesn't match a cached project. Run `winapp find-api refresh` in that project's directory, or use `--project-dir <path>` instead. `refresh --project <name>` fails the same way rather than quietly indexing the current directory instead.
 - **"'<Type>' is ambiguous."** Two indexed types share that short name and neither is the `Microsoft.*`/`Windows.*` twin of the other. Re-run with the fully-qualified name from the listed candidates.
-- **"Installed Windows App Runtime X does not match the referenced Windows App SDK Y."** The machine has a newer Windows App Runtime than the release your project references, so its metadata is left out of the project's API surface. That is deliberate: including it would confirm types your project cannot compile against. To use those APIs, reference the matching Windows App SDK version.
+- **"Using API data from the project's NuGet packages; installed Windows App Runtime X was skipped because the project uses Windows App SDK Y."** Information, not an error. No installed Windows App Runtime matches the release your project references, so the project's own NuGet packages answer instead. A runtime from another release is left out on purpose: it would confirm types your project cannot compile against. To use APIs from release X, reference that Windows App SDK version.
 - **A type/member you expect is missing.** The owning package may not be restored, or the index is stale. Re-restore the project (auto-refreshes) or run `winapp find-api refresh` to force a rebuild. After installing a *new Windows SDK*, rebuild the SDK scope with `winapp find-api refresh --project sdk`.
 - **"winapp can't write the API index to '<dir>'."** The global winapp folder isn't writable (for example, in an agent sandbox that only allows writes to the project), so the index can't be built or refreshed. Retrying `restore` or `refresh` won't help. Set `WINAPP_CLI_CACHE_DIRECTORY` to a folder winapp can write to, such as one inside the project, then retry.
 - **First query is slow.** That's the one-time index build for the project's packages; subsequent queries are fast against the warm cache.
