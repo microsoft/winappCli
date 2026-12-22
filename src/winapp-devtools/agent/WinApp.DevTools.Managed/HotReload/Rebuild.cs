@@ -156,7 +156,7 @@ internal static class Rebuild
             foreach (var payload in markup.Where(m => m.Kind is "application" or "dictionary"))
             {
                 loading = payload;
-                LoadResources(payload, undo);
+                LoadResources(service, payload, undo);
             }
             for (var i = 0; i < pages.Count; i++)
             {
@@ -390,7 +390,7 @@ internal static class Rebuild
     }
 
     /// <summary>App.xaml again into the application, or a merged dictionary again where it's merged; built before anything is replaced.</summary>
-    private static void LoadResources(MarkupPayload payload, List<Action> undo)
+    private static void LoadResources(XamlService service, MarkupPayload payload, List<Action> undo)
     {
         var app = Application.Current;
         var uri = new Uri(XamlService.Resolve(payload.Uri));
@@ -401,6 +401,11 @@ internal static class Rebuild
             app.Resources = new ResourceDictionary();
             undo.Add(() => app.Resources = old);
             Application.LoadComponent(app, uri, Microsoft.UI.Xaml.Controls.Primitives.ComponentResourceLocation.Application);
+            // Its merged dictionaries load from their built files: one changed this session loads its latest markup.
+            foreach (var updated in service.Updated.Where(u => u != payload.Uri))
+            {
+                Replace(app.Resources, updated, new Uri(XamlService.Resolve(updated)), []);
+            }
             // Resources the app's code added (in OnLaunched, say) stay; keys the markup dropped go.
             foreach (var (key, value) in old.Where(p => !app.Resources.ContainsKey(p.Key) && !(p.Key is string k && payload.DroppedKeys.Contains(k))).ToList())
             {
@@ -408,24 +413,26 @@ internal static class Rebuild
             }
             return;
         }
-        void Replace(ResourceDictionary dictionary)
+        Replace(app.Resources, payload.Uri, uri, undo);
+    }
+
+    /// <summary>Loads <paramref name="uri"/> where <paramref name="dictionary"/> (or one it merges) merges the dictionary <paramref name="original"/>.</summary>
+    private static void Replace(ResourceDictionary dictionary, string original, Uri uri, List<Action> undo)
+    {
+        var merged = dictionary.MergedDictionaries;
+        for (var i = 0; i < merged.Count; i++)
         {
-            var merged = dictionary.MergedDictionaries;
-            for (var i = 0; i < merged.Count; i++)
+            if (merged[i].Source is { } source && string.Equals(UpdateFiles.Original(AppPath(source)), AppPath(new Uri(original)), StringComparison.OrdinalIgnoreCase))
             {
-                if (merged[i].Source is { } source && string.Equals(UpdateFiles.Original(AppPath(source)), AppPath(new Uri(payload.Uri)), StringComparison.OrdinalIgnoreCase))
-                {
-                    var (index, previous) = (i, merged[i]);
-                    undo.Add(() => merged[index] = previous);
-                    merged[i] = new ResourceDictionary { Source = uri };
-                }
-                else
-                {
-                    Replace(merged[i]);
-                }
+                var (index, previous) = (i, merged[i]);
+                undo.Add(() => merged[index] = previous);
+                merged[i] = new ResourceDictionary { Source = uri };
+            }
+            else
+            {
+                Replace(merged[i], original, uri, undo);
             }
         }
-        Replace(app.Resources);
 
         // The file's path in the app: a packaged app reads a relative Source back as ms-resource:///Files/<path>, the
         // same file as ms-appx:///<path>.

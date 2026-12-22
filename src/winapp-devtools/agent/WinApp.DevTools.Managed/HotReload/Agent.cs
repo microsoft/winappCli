@@ -213,6 +213,9 @@ internal sealed class XamlService
         }
         return s_service;
     }
+    /// <summary>The URIs whose markup changed this session (each loads from its update file now).</summary>
+    public IEnumerable<string> Updated => _current.Keys;
+
     /// <summary>The URI the app loads <paramref name="uri"/>'s markup from now.</summary>
     public static string Resolve(string uri) => AppContext.GetData(UriKey + uri) as string ?? uri;
 
@@ -229,6 +232,14 @@ internal sealed class XamlService
         // from an .msix has a read-only folder: the write fails and the save restarts the app.
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllBytes(file, payload.Xbf);
+        // A dictionary the app's build didn't have (a file created since): App.xaml merges it by its own URI, which has no
+        // file, so its first markup goes there too. Later saves reach it through the update file, as for a built one.
+        var own = Path.Combine(Root, Path.ChangeExtension(relative, ".xbf"));
+        var wroteOwn = payload.Kind == "dictionary" && !File.Exists(own);
+        if (wroteOwn)
+        {
+            File.WriteAllBytes(own, payload.Xbf);
+        }
         var key = UriKey + payload.Uri;
         var previous = AppContext.GetData(key);
         AppContext.SetData(key, $"ms-appx:///{name.Replace('\\', '/')}.xaml");
@@ -241,6 +252,10 @@ internal sealed class XamlService
         return () =>
         {
             AppContext.SetData(key, previous);
+            if (wroteOwn)
+            {
+                _unused.Add(own);
+            }
             if (replaced is null)
             {
                 _current.Remove(payload.Uri);

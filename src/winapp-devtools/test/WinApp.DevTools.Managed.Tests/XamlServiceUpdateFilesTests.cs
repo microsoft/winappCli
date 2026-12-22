@@ -73,4 +73,51 @@ public sealed class XamlServiceUpdateFilesTests
         Assert.AreSequenceEqual(new[] { "Page.u1.xbf" }, Files());
         Assert.AreEqual("ms-appx:///Views/Page.u1.xaml", XamlService.Resolve(Page.Uri));
     }
+
+    [TestMethod]
+    public void ANewDictionaryIsAlsoWrittenWhereAppXamlMergesIt()
+    {
+        // T1-001 (campaign 2): Styles\Theme.xaml created during the session has no built .xbf, so App.xaml's
+        // <ResourceDictionary Source="ms-appx:///Styles/Theme.xaml" /> found nothing ("Cannot locate resource").
+        var service = new XamlService(IntPtr.Zero) { Root = _root };
+        var theme = new MarkupPayload { Uri = "ms-appx:///Styles/Theme.xaml", Kind = "dictionary", Xbf = [1] };
+        service.Write(theme);
+        service.RemoveUnused();
+        var own = Path.Combine(_root, "Styles", "Theme.xbf");
+        Assert.AreSequenceEqual(new byte[] { 1 }, File.ReadAllBytes(own));
+
+        // Later saves don't write it again (the app may hold it open): they load from their update files.
+        service.Write(new MarkupPayload { Uri = theme.Uri, Kind = "dictionary", Xbf = [2] });
+        service.RemoveUnused();
+        Assert.AreSequenceEqual(new byte[] { 1 }, File.ReadAllBytes(own));
+        Assert.AreEqual("ms-appx:///Styles/Theme.u2.xaml", XamlService.Resolve(theme.Uri));
+        AppContext.SetData("Microsoft.UI.Xaml.Markup.ComponentUri:" + theme.Uri, null);
+    }
+
+    [TestMethod]
+    public void ANewDictionaryTheAppRejectedIsRemoved()
+    {
+        var service = new XamlService(IntPtr.Zero) { Root = _root };
+        var theme = new MarkupPayload { Uri = "ms-appx:///Styles/Theme.xaml", Kind = "dictionary", Xbf = [1] };
+
+        service.Write(theme)();
+        service.RemoveUnused();
+
+        Assert.IsFalse(File.Exists(Path.Combine(_root, "Styles", "Theme.xbf")));
+        AppContext.SetData("Microsoft.UI.Xaml.Markup.ComponentUri:" + theme.Uri, null);
+    }
+
+    [TestMethod]
+    public void ADictionaryTheBuildHadKeepsItsBuiltFile()
+    {
+        var built = Path.Combine(Directory.CreateDirectory(Path.Combine(_root, "Styles")).FullName, "Cards.xbf");
+        File.WriteAllBytes(built, [9]);
+        var service = new XamlService(IntPtr.Zero) { Root = _root };
+        var cards = new MarkupPayload { Uri = "ms-appx:///Styles/Cards.xaml", Kind = "dictionary", Xbf = [1] };
+
+        service.Write(cards);
+
+        Assert.AreSequenceEqual(new byte[] { 9 }, File.ReadAllBytes(built));
+        AppContext.SetData("Microsoft.UI.Xaml.Markup.ComponentUri:" + cards.Uri, null);
+    }
 }

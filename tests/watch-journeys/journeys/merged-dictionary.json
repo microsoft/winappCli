@@ -36,6 +36,28 @@
       "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
       "checks": [ { "assert": "property-equals", "target": "CardBoxText", "value": "Foreground=#FFFF1493" } ],
       "note": "T1-002: before the fix this was a false error, Cannot find a Resource with the Name/Key TitleAccent"
+    },
+    {
+      "id": "md-new-dictionary-file", "row": 24, "title": "Create a new dictionary file (not merged yet): nothing on screen changes",
+      "file": "App/Styles/Theme.xaml", "op": "create-file", "text": "<ResourceDictionary\n    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\n    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">\n    <SolidColorBrush x:Key=\"ThemeBrush\" Color=\"#FF0050A0\" />\n</ResourceDictionary>",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "Header", "value": "Contacts" } ]
+    },
+    {
+      "id": "md-merge-new-dictionary", "row": 24, "title": "Merge it from App.xaml by its ms-appx URI and use its brush on the page: it applies",
+      "edits": [
+        { "file": "App/App.xaml", "op": "insert-after", "find": "                <ResourceDictionary Source=\"Styles/Cards.xaml\" />", "text": "                <ResourceDictionary Source=\"ms-appx:///Styles/Theme.xaml\" />" },
+        { "file": "App/ContactsPage.xaml", "op": "replace", "find": "<TextBlock x:Name=\"Header\" Text=\"Contacts\" FontSize=\"24\" />", "text": "<TextBlock x:Name=\"Header\" Text=\"Contacts\" FontSize=\"24\" Foreground=\"{StaticResource ThemeBrush}\" />" }
+      ],
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "property-equals", "target": "Header", "value": "Foreground=#FF0050A0" } ],
+      "note": "T1-001 (campaign 2): the new file had no built .xbf at its own URI, so App.xaml's merge failed with Cannot locate resource from 'ms-appx:///Styles/Theme.xaml'"
+    },
+    {
+      "id": "md-edit-new-dictionary", "row": 24, "title": "Then change the new dictionary's brush: the page shows it",
+      "file": "App/Styles/Theme.xaml", "op": "replace", "find": "Color=\"#FF0050A0\"", "text": "Color=\"#FFA05000\"",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "property-equals", "target": "Header", "value": "Foreground=#FFA05000" } ]
     }
   ]
 }
