@@ -198,6 +198,55 @@ public class ConfigServiceTests
     }
 
     [TestMethod]
+    [DataRow("")]
+    [DataRow("# only a comment\n")]
+    [DataRow("packages:\n")]
+    [DataRow("packages: []  # none yet\n")]
+    [DataRow("packages:\n  - name: Microsoft.WindowsAppSDK   # bumped\n    version: '2.1.3'\n  - version: 1\n    name: Foo\n")]
+    [DataRow("workspace:\n  name: ProjectFoo\n  anything: [goes, here]\npackages:\n  -\n    name: Foo\n    version: 1\n")]
+    [DataRow("packages:\n  name: Foo\n  version: 1\n")]
+    [DataRow("---\npackages:\n  - name: Foo\n    version: 1\n...\n")]
+    [DataRow("--- # doc\npackages:\n  - name: Foo\n    version: 1\n")]
+    [DataRow("packages: [ ]\n")]
+    [DataRow("packages: null\n")]
+    [DataRow("packages: ~\n")]
+    [DataRow("packages:\n  - # first\n    name: Foo\n    version: 1\n")]
+    [DataRow("packages:\n  - name: Foo\n    version: 1\ntags:\n- demo\n\"quoted key\": 1\n$schema: x\n")]
+    [DataRow("packages: []\nother:\n  - x\n")]
+    [DataRow("$schema: https://example.com/packages.json\npackages:\n")]
+    [DataRow("---  # pins\npackages:\n  - name: Foo\n    version: 1\n")]
+    [DataRow("---\t# pins\npackages:\n  - name: Foo\n    version: 1\n")]
+    public void FindFormatError_ReadableFile_ReturnsNull(string yaml)
+    {
+        Assert.IsNull(ConfigService.FindFormatError(yaml));
+    }
+
+    [TestMethod]
+    [DataRow("packages: {{{ this is not: [valid yaml\n\t- nope\n", "line 1: 'packages:' must be followed by a list of entries on the next lines")]
+    [DataRow("packages:\n\t- name: Foo\n", "line 2: tabs can't be used for indentation")]
+    [DataRow("packages\n  - name: Foo\n", "line 1: expected 'packages:'")]
+    [DataRow("packages:\n  - {name: Foo, version: 1}\n", "line 2: expected 'name:' or 'version:'")]
+    [DataRow("packages:\n  - name: Foo\n  - name: Bar\n    version: 1\n", "line 2: the package entry needs both 'name' and 'version'")]
+    [DataRow("packages:\n  - name: Foo\n    version:\n", "line 3: 'version' needs a value")]
+    [DataRow("packages:\n- name: Foo\n  version: 1\n", "line 2: package entries must be indented under 'packages:'")]
+    [DataRow("packages:\n  -  name: Foo\n     version: 1\n", "line 2: expected 'name:' or 'version:'")]
+    [DataRow("--- packages:\n  - name: Foo\n    version: 1\n", "line 1: expected a 'key:' line")]
+    [DataRow("  packages:\n    - name: Foo\n      version: 1\n", "line 1: expected a 'key:' line at the start of the line")]
+    [DataRow("packages:\n  - name: Foo\n    version: 1\n  -name: Bar\n    version: 2\n", "line 4: expected 'name:' or 'version:'")]
+    [DataRow("packages:\n  - name: Foo\n    version: \" \"\n", "line 3: 'version' needs a value")]
+    [DataRow("\"packages\":\n  - name: Foo\n    version: 1\n", "line 1: expected 'packages:'")]
+    [DataRow("{\"packages\": [{\"name\": \"Foo\", \"version\": \"1\"}]}\n", "line 1: expected 'packages:'")]
+    [DataRow("{workspace: x, packages: [{name: Foo, version: 1}]}\n", "line 1: expected 'packages:'")]
+    [DataRow("packages: []\n  - name: Foo\n    version: 1\n", "line 2: 'packages:' on line 1 has an empty-list value, so the entries below it are ignored. Remove the value after 'packages:'")]
+    [DataRow("packages: null\n  - name: Foo\n    version: 1\n", "line 2: 'packages:' on line 1 has an empty-list value, so the entries below it are ignored. Remove the value after 'packages:'")]
+    [DataRow("packages:\n  - name: Foo\n    version:\n    version: 2.7.2\n", "line 3: 'version' needs a value")]
+    [DataRow("packages:\n  - name: Foo\n    version: 1\n    version: 2\n  - name: Bar\n", "line 4: the package entry already has a 'version'")]
+    public void FindFormatError_UnreadableFile_NamesTheLine(string yaml, string expected)
+    {
+        Assert.AreEqual(expected, ConfigService.FindFormatError(yaml));
+    }
+
+    [TestMethod]
     public void Load_WhenConfigFileMissing_ReturnsEmptyConfig()
     {
         using var temp = new TempDir();
