@@ -50,6 +50,13 @@ public sealed class ReactorComponentsTests
         [FakeInterceptsLocation(1, "not base64")]
         [FakeInterceptsLocation(1, "AAAA")]
         public static void Unreadable() { }
+
+        [FakeInterceptsLocation(1, "RqOchPUSJeSMfh4xP7M0t7YAAABUd2ljZS5jcw==")]
+#line 1 "Home/Twice.cs"
+        public static void Twice() { }
+#line 1 "Settings/Twice.cs"
+        public static void AlsoTwice() { }
+#line default
     }
 
     [TestMethod]
@@ -57,9 +64,15 @@ public sealed class ReactorComponentsTests
     {
         var module = typeof(ReactorSourceMapInterceptors).Module;
         ReactorPdb.ClearCompiledHashes();
-        Assert.AreEqual("46A39C84F51225E48C7E1E313FB334B7", ReactorPdb.CompiledHashes(module, "badge.cs").Single());
+        var hashes = ReactorPdb.CompiledHashes(module, "badge.cs");
+        Assert.AreEqual("46A39C84F51225E48C7E1E313FB334B7", hashes.Single());
+        Assert.IsEmpty(ReactorPdb.CompiledHashes(module, "Twice.cs"), "the hash may be the other Twice.cs's");
         Assert.IsEmpty(ReactorPdb.CompiledHashes(module, "Other.cs"), "an unknown version is not guessed at");
         Assert.IsEmpty(ReactorPdb.CompiledHashes(typeof(string).Module, "Badge.cs"), "nor is a module without interceptors");
+
+        Assert.AreSame(hashes, ReactorPdb.CompiledHashes(module, "Badge.cs"), "they are read once");
+        ReactorEvents.ClearCache(null);
+        Assert.AreNotSame(hashes, ReactorPdb.CompiledHashes(module, "Badge.cs"), "until Hot Reload applies an edit");
     }
 
     [TestMethod]

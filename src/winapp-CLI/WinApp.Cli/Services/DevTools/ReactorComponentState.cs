@@ -27,8 +27,8 @@ internal sealed record ReactorHookInfo(int Index, string Kind, string? Type, str
 internal sealed record ReactorContextInfo(int Hook, string Name, string? Type, string Value, bool Redacted, bool IsDefault);
 
 /// <summary>
-/// Where C# declares or defines a component; <c>Stale</c> when the file changed since the build and the line may have
-/// moved. An edit Hot Reload applied is not stale once the engine has found the new line.
+/// Where C# declares or defines a component; <c>Stale</c> when the file isn't the source the app runs, or an edit Hot
+/// Reload applied left no way to tell where the line is now.
 /// </summary>
 internal sealed record ReactorCodeLocation(string File, int Line, int Column, string? Method, bool? Stale)
 {

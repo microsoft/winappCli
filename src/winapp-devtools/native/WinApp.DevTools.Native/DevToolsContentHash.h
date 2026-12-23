@@ -12,7 +12,7 @@
 // The C# compiler's hash of a source file's text, as uppercase hex: XXH3-128 (seed 0) of its UTF-16 characters without the
 // byte order mark. It writes this hash into each [InterceptsLocation] attribute
 // (https://github.com/dotnet/roslyn/blob/main/docs/features/interceptors.md), so it says which source a module runs.
-// Empty for 120 characters or fewer, which XXH3 hashes differently and no component's file is as short as.
+// Empty for 64 characters or fewer, which XXH3 hashes differently and a component doesn't fit in.
 inline std::wstring DevToolsContentHash(const std::wstring& text)
 {
     static constexpr unsigned char kSecret[192] = {
@@ -36,8 +36,38 @@ inline std::wstring DevToolsContentHash(const std::wstring& text)
 
     const auto* input = reinterpret_cast<const unsigned char*>(text.data());
     const size_t length = text.size() * sizeof(wchar_t);
-    if (length <= 240) return {};
+    if (length <= 128) return {};
     auto read = [](const unsigned char* at) { uint64_t value; std::memcpy(&value, at, sizeof(value)); return value; };
+    auto fold = [](uint64_t a, uint64_t b) {
+#if defined(_M_ARM64)
+        return (a * b) ^ __umulh(a, b);
+#else
+        uint64_t high = 0;
+        const uint64_t low = _umul128(a, b, &high);
+        return low ^ high;
+#endif
+    };
+    auto avalanche = [](uint64_t h) { h = (h ^ (h >> 37)) * 0x165667919E3779F9u; return h ^ (h >> 32); };
+    auto hex = [](uint64_t high, uint64_t low) {
+        std::wstring text;
+        for (const uint64_t half : { high, low })
+            for (int shift = 60; shift >= 0; shift -= 4) text += L"0123456789ABCDEF"[(half >> shift) & 15];
+        return text;
+    };
+
+    if (length <= 240) {
+        uint64_t low = length * kPrime64_1, high = 0;
+        auto mix = [&](const unsigned char* a, const unsigned char* b, const unsigned char* secret) {
+            low = (low + fold(read(a) ^ read(secret), read(a + 8) ^ read(secret + 8))) ^ (read(b) + read(b + 8));
+            high = (high + fold(read(b) ^ read(secret + 16), read(b + 8) ^ read(secret + 24))) ^ (read(a) + read(a + 8));
+        };
+        for (size_t end = 32; end <= length; end += 32) {
+            mix(input + end - 32, input + end - 16, kSecret + (end < 160 ? end - 32 : end - 157));
+            if (end == 128) { low = avalanche(low); high = avalanche(high); }
+        }
+        mix(input + length - 16, input + length - 32, kSecret + 103);
+        return hex(0 - avalanche(low * kPrime64_1 + high * kPrime64_4 + length * kPrime64_2), avalanche(low + high));
+    }
 
     uint64_t acc[8] = { kPrime32_3, kPrime64_1, kPrime64_2, kPrime64_3, kPrime64_4, kPrime32_2, kPrime64_5, kPrime32_1 };
     auto accumulate = [&](const unsigned char* stripe, const unsigned char* secret) {
@@ -58,23 +88,9 @@ inline std::wstring DevToolsContentHash(const std::wstring& text)
     accumulate(input + length - kStripe, kSecret + sizeof(kSecret) - kStripe - 7);
 
     auto merge = [&](const unsigned char* secret, uint64_t result) {
-        for (size_t i = 0; i < 4; ++i) {
-            const uint64_t a = acc[2 * i] ^ read(secret + 16 * i), b = acc[2 * i + 1] ^ read(secret + 16 * i + 8);
-#if defined(_M_ARM64)
-            result += (a * b) ^ __umulh(a, b);
-#else
-            uint64_t high = 0;
-            const uint64_t low = _umul128(a, b, &high);
-            result += low ^ high;
-#endif
-        }
-        result = (result ^ (result >> 37)) * 0x165667919E3779F9u;
-        return result ^ (result >> 32);
+        for (size_t i = 0; i < 4; ++i)
+            result += fold(acc[2 * i] ^ read(secret + 16 * i), acc[2 * i + 1] ^ read(secret + 16 * i + 8));
+        return avalanche(result);
     };
-    const uint64_t halves[] = { merge(kSecret + sizeof(kSecret) - kStripe - 11, ~(length * kPrime64_2)),
-                                merge(kSecret + 11, length * kPrime64_1) };
-    std::wstring hex;
-    for (const uint64_t half : halves)
-        for (int shift = 60; shift >= 0; shift -= 4) hex += L"0123456789ABCDEF"[(half >> shift) & 15];
-    return hex;
+    return hex(merge(kSecret + sizeof(kSecret) - kStripe - 11, ~(length * kPrime64_2)), merge(kSecret + 11, length * kPrime64_1));
 }

@@ -258,7 +258,7 @@ internal static class ReactorComponentOps
             }
             // For the engine, which finds the file on this machine and takes these out again.
             w.WriteStartArray("compiled");
-            foreach (var hash in ReactorPdb.CompiledHashes(render.Module, definition.File[(definition.File.LastIndexOfAny(['\\', '/']) + 1)..]))
+            foreach (var hash in ReactorPdb.CompiledHashes(render.Module, ReactorPdb.FileName(definition.File)))
             {
                 w.WriteStringValue(hash);
             }

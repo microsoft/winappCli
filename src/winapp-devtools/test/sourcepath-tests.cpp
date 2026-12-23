@@ -320,13 +320,17 @@ int RunSourcePathTests()
 
     std::printf("== The compiler's content hash ==\n");
     {
-        // Expected values from the reference xxHash library (xxh3_128 over UTF-16LE), around its block boundaries.
+        // Expected values from the reference xxHash library (xxh3_128 over UTF-16LE), around its length boundaries.
         auto hash = [](size_t length) {
             std::wstring text;
             for (size_t i = 0; i < length; ++i) text += static_cast<wchar_t>(L'a' + i % 26);
             return DevToolsContentHash(text);
         };
-        Check(hash(120).empty() && hash(121) == L"75435819A6BABB11660267D5DFF8C162" && hash(300) == L"CE544A29DA108AE4071C0C5613B15D5B" &&
+        Check(hash(64).empty() && hash(65) == L"348394B190C57E002B312E69D45B3129" && hash(80) == L"E46BA9E86880FB72A572DD7D163C0E46" &&
+              hash(81) == L"3589271ABF1E56EA1A7EE74444A5C489" && hash(96) == L"FBBFF9FEA4F6E72F42E8D0409BB344DD" &&
+              hash(119) == L"4D3789923EE9AEAD437F9C7E3638CA5B" && hash(120) == L"2AC27886BA1A32BD0AAAEFE565C941A8",
+              "matches xxHash for a short file");
+        Check(hash(121) == L"75435819A6BABB11660267D5DFF8C162" && hash(300) == L"CE544A29DA108AE4071C0C5613B15D5B" &&
               hash(512) == L"2C2BFC61AE84888BCA8D144039BA245F" && hash(513) == L"679638114EB9A4A711027199BB93A643" &&
               hash(2000) == L"4D25844531D4B08326B9E4E799587249", "matches xxHash for one, exactly one and several blocks");
     }

@@ -30,12 +30,7 @@ internal static class ReactorPdb
         }
         try
         {
-            var path = method.Module.Assembly.Location;
-            if (string.IsNullOrEmpty(path) || Readers.GetOrAdd(path, Open) is not { } provider)
-            {
-                return null;
-            }
-            return Locate(provider.GetMetadataReader(), method.MetadataToken);
+            return Reader(method.Module) is { } reader ? Locate(reader, method.MetadataToken) : null;
         }
         catch (Exception ex) when (ex is BadImageFormatException or IOException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or NotSupportedException)
@@ -43,6 +38,9 @@ internal static class ReactorPdb
             return null;
         }
     }
+
+    private static MetadataReader? Reader(Module module) =>
+        module.Assembly.Location is { Length: > 0 } path ? Readers.GetOrAdd(path, Open)?.GetMetadataReader() : null;
 
     internal static ReactorSourceSpan? Locate(MetadataReader reader, int methodToken)
     {
@@ -69,7 +67,8 @@ internal static class ReactorPdb
     /// <summary>
     /// The compiler's content hashes of the files named <paramref name="fileName"/> that <paramref name="module"/> runs
     /// now, Hot Reload edits included. They come from the <c>[InterceptsLocation]</c> attributes of the interceptors
-    /// Reactor generates for each call site, which every applied edit rewrites. Empty when there are none.
+    /// Reactor generates for each call site, which every applied edit rewrites. Empty when there are none, or when the
+    /// module was built from several files of that name: the attribute doesn't say which one it is about.
     /// </summary>
     internal static IEnumerable<string> CompiledHashes(Module module, string fileName) =>
         // Read into the cache this call started with: an edit applied meanwhile replaced it.
@@ -83,12 +82,19 @@ internal static class ReactorPdb
         Type?[] types;
         try { types = module.GetTypes(); }
         catch (ReflectionTypeLoadException ex) { types = ex.Types; }
+        var shared = Reader(module) is { } pdb
+            ? pdb.Documents.Select(document => FileName(pdb.GetString(pdb.GetDocument(document).Name)))
+                .GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Where(same => same.Skip(1).Any()).Select(same => same.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : [];
         return types.Where(type => type?.Name.Contains("ReactorSourceMap", StringComparison.Ordinal) == true)
             .SelectMany(type => type!.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             .SelectMany(method => method.GetCustomAttributesData())
-            .Select(CompiledHash).OfType<(string File, string Hash)>().Distinct()
+            .Select(CompiledHash).OfType<(string File, string Hash)>().Where(entry => !shared.Contains(entry.File)).Distinct()
             .ToLookup(entry => entry.File, entry => entry.Hash, StringComparer.OrdinalIgnoreCase);
     }
+
+    internal static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
 
     // Version 1 of the attribute's data: a 16-byte content hash, a 4-byte position, then the file's name in UTF-8.
     private static (string File, string Hash)? CompiledHash(CustomAttributeData attribute)
