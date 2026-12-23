@@ -15,7 +15,8 @@
 // Empty for 64 characters or fewer, which XXH3 hashes differently: such a file is judged by the build's checksum.
 inline std::wstring DevToolsContentHash(const std::wstring& text)
 {
-    static constexpr unsigned char kSecret[192] = {
+    constexpr size_t kSecretSize = 192;
+    static constexpr unsigned char kSecret[kSecretSize] = {
         0xb8, 0xfe, 0x6c, 0x39, 0x23, 0xa4, 0x4b, 0xbe, 0x7c, 0x01, 0x81, 0x2c, 0xf7, 0x21, 0xad, 0x1c,
         0xde, 0xd4, 0x6d, 0xe9, 0x83, 0x90, 0x97, 0xdb, 0x72, 0x40, 0xa4, 0xa4, 0xb7, 0xb3, 0x67, 0x1f,
         0xcb, 0x79, 0xe6, 0x4e, 0xcc, 0xc0, 0xe5, 0x78, 0x82, 0x5a, 0xd0, 0x7d, 0xcc, 0xff, 0x72, 0x21,
@@ -32,7 +33,7 @@ inline std::wstring DevToolsContentHash(const std::wstring& text)
     constexpr uint64_t kPrime32_1 = 0x9E3779B1u, kPrime32_2 = 0x85EBCA77u, kPrime32_3 = 0xC2B2AE3Du;
     constexpr uint64_t kPrime64_1 = 0x9E3779B185EBCA87u, kPrime64_2 = 0xC2B2AE3D27D4EB4Fu, kPrime64_3 = 0x165667B19E3779F9u,
                        kPrime64_4 = 0x85EBCA77C2B2AE63u, kPrime64_5 = 0x27D4EB2F165667C5u;
-    constexpr size_t kStripe = 64, kStripesPerBlock = (sizeof(kSecret) - kStripe) / 8, kBlock = kStripe * kStripesPerBlock;
+    constexpr size_t kStripe = 64, kStripesPerBlock = (kSecretSize - kStripe) / 8, kBlock = kStripe * kStripesPerBlock;
 
     const auto* input = reinterpret_cast<const unsigned char*>(text.data());
     const size_t length = text.size() * sizeof(wchar_t);
@@ -83,14 +84,14 @@ inline std::wstring DevToolsContentHash(const std::wstring& text)
         for (size_t i = 0; i < stripes; ++i) accumulate(input + block * kBlock + i * kStripe, kSecret + i * 8);
         if (block == blocks) break;
         for (size_t i = 0; i < 8; ++i)
-            acc[i] = (acc[i] ^ (acc[i] >> 47) ^ read(kSecret + sizeof(kSecret) - kStripe + i * 8)) * kPrime32_1;
+            acc[i] = (acc[i] ^ (acc[i] >> 47) ^ read(kSecret + kSecretSize - kStripe + i * 8)) * kPrime32_1;
     }
-    accumulate(input + length - kStripe, kSecret + sizeof(kSecret) - kStripe - 7);
+    accumulate(input + length - kStripe, kSecret + kSecretSize - kStripe - 7);
 
     auto merge = [&](const unsigned char* secret, uint64_t result) {
         for (size_t i = 0; i < 4; ++i)
             result += fold(acc[2 * i] ^ read(secret + 16 * i), acc[2 * i + 1] ^ read(secret + 16 * i + 8));
         return avalanche(result);
     };
-    return hex(merge(kSecret + sizeof(kSecret) - kStripe - 11, ~(length * kPrime64_2)), merge(kSecret + 11, length * kPrime64_1));
+    return hex(merge(kSecret + kSecretSize - kStripe - 11, ~(length * kPrime64_2)), merge(kSecret + 11, length * kPrime64_1));
 }
