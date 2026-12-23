@@ -29,6 +29,8 @@ struct DevToolsWindowNode
     // (`<Counter>` for a component, the element kind when it differs) and its C# call site (`App.cs:35`).
     std::wstring   reactorLabel;
     std::wstring   reactorSource;
+    // The path of keys, C# names and components that leads to this Reactor element, wherever Reactor renders it.
+    std::wstring   reactorId;
 };
 
 using DevToolsWindowRowsFn      = std::function<void(InstanceHandle wire, std::wstring& outType,
@@ -161,6 +163,15 @@ void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::fu
 
 // Re-run "Just my code" over the rows after the authored set changed. UI thread only; a no-op when closed.
 void DevToolsWindow_Reclassify();
+// The latest description changed nothing, so the names the rows show are current. UI thread only.
+void DevToolsWindow_NamesCurrent();
+// The user or a client chose this control, whether or not the window is open. `namesCurrent`: whether the rows show the
+// latest names. When they do not, they may show the control under another element's name, so the selection stays on the
+// control instead of following that name. UI thread only.
+void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent);
+// The window moved its selection from one wire to another because the selected Reactor element is in another control now.
+// UI thread only.
+void DevToolsWindow_SetSelectionMoved(std::function<void(InstanceHandle from, InstanceHandle to)> movedFn);
 
 // The live element behind a wire handle (null when it is gone; the caller releases it), so the pane can follow its
 // property changes, and a read of just the named properties' values. UI thread only.

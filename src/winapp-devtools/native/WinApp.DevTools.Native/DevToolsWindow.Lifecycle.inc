@@ -43,9 +43,26 @@ void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::fu
     g_codeAuthoredRefreshFn = std::move(refreshFn);
 }
 
+void DevToolsWindow_SetSelectionMoved(std::function<void(InstanceHandle, InstanceHandle)> movedFn)
+{
+    g_selectionMovedFn = std::move(movedFn);
+}
+
+void DevToolsWindow_NamesCurrent()
+{
+    if (!g_treeReclassifyPending) g_pickedWire = 0;
+}
+
+void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent)
+{
+    // A hidden window keeps its old rows until it is shown again.
+    g_pickedWire = namesCurrent && !g_route1WindowHidden ? 0 : wire;
+}
+
 void DevToolsWindow_Reclassify()
 {
-    if (!DevToolsWindow_IsOpen()) return;
+    // A hidden window keeps the request for when it is shown again.
+    if (!g_route1WindowInsp || !Route1WindowAlive()) return;
     g_treeReclassifyPending = true;
     ArmTreeRefresh();
 }
@@ -111,7 +128,12 @@ if (g_route1WindowHidden) {
                     ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
                 }
                 g_route1WindowHidden = false;
-                RefreshTreeFromApp();
+                const InstanceHandle selected = g_selectedWire;
+                const bool renamed = std::exchange(g_treeReclassifyPending, false);
+                RefreshTreeFromApp(renamed);
+                // An earlier pick moves along with the selection; a new one is the control itself.
+                if (preselectWire == selected && !g_pickedWire) preselectWire = g_selectedWire;
+                if (renamed) g_pickedWire = 0;
                 // Put the app-side selection chrome back on the retained selection. The close cleared it
                 // (ResetAppVisibleModes) because leaving an adorner on the app with no window to turn it off
                 // is worse; but the inspector still shows that element selected and its properties, so

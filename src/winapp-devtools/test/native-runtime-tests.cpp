@@ -3043,6 +3043,61 @@ int wmain(int argc, wchar_t** argv)
         check(rows[1].reactorLabel == L"<Counter>" && rows[2].reactorLabel.empty() && rows[2].reactorSource.empty(),
               "a component row reads <Counter>; a control no Reactor element produced is unchanged");
         {
+            // A Hot Reload that swaps two buttons keeps both controls and swaps only what they show.
+            const auto described = [](ReactorAnnotation first, ReactorAnnotation second) {
+                const auto before = TapReactorSnapshotByWire();
+                const auto version = g_reactorAuthoredVersion.load();
+                first.wire = 1501; second.wire = 1502;
+                AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+                g_reactorAnnotations = { { 21, first }, { 22, second } };
+                TapReactorIndexAnnotations_locked(before);
+                ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+                return g_reactorAuthoredVersion.load() != version;
+            };
+            ReactorAnnotation add, reset;
+            add.element = reset.element = L"Button";
+            add.name = L"addButton"; add.line = 26;
+            reset.name = L"resetButton"; reset.line = 27;
+            described(add, reset);
+            check(!described(add, reset), "describing the same elements again leaves the inspector alone");
+            check(described(reset, add), "a reorder that reuses its controls relabels the inspector");
+            add.line = 40;
+            check(described(reset, add), "so does an edit that only moves a call site");
+        }
+        {
+            // Two containers of the same shape, each with a deleteButton, swapped over the same controls.
+            const auto label = [](const wchar_t* first, const wchar_t* second, unsigned int line, const wchar_t* key = L"") {
+                ReactorAnnotation top, box, inner;
+                top.element = box.element = L"Stack"; inner.element = L"Button";
+                inner.name = L"deleteButton"; inner.line = line; inner.key = key;
+                std::vector<DevToolsWindowNode> nodes(5);
+                AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+                g_reactorAnnotations.clear();
+                const auto put = [&](size_t i, InstanceHandle parent, ReactorAnnotation a) {
+                    a.wire = 1601 + i; a.parent = parent;
+                    nodes[i].handle = a.wire;
+                    g_reactorAnnotations[31 + i] = a;
+                };
+                put(0, 0, top);
+                box.name = first;  put(1, 31, box); put(2, 32, inner);
+                box.name = second; put(3, 31, box); put(4, 34, inner);
+                ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+                TapReactorLabelNodes(nodes);
+                return nodes;
+            };
+            const auto before = label(L"apples", L"pears", 40), after = label(L"pears", L"apples", 41);
+            check(before[2].reactorId == after[4].reactorId && before[2].reactorId != after[2].reactorId,
+                  "an element's identity follows its container to another control, wherever its call site moved");
+            check(before[0].reactorId == after[0].reactorId, "the root keeps its identity");
+            check(label(L"apples", L"pears", 40, L"k")[2].reactorId.find(L"deleteButton") == std::wstring::npos,
+                  "a key takes precedence over the C# name");
+            const auto unnamed = label(L"", L"", 40), firstNamed = label(L"apples", L"", 40);
+            check(unnamed[1].reactorId != unnamed[3].reactorId && firstNamed[3].reactorId == unnamed[3].reactorId,
+                  "unnamed siblings are told apart by their place, which naming another sibling does not change");
+            const auto same = label(L"row", L"row", 40);
+            check(same[1].reactorId == same[3].reactorId, "siblings with one name stay ambiguous, so neither is followed");
+        }
+        {
             // A ReactorHostControl selected by its XAML x:Name sits above the island root it renders, so get-state
             // through it still names the root component's hooks.
             ReactorAnnotation island;

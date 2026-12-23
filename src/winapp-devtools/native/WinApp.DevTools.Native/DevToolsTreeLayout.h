@@ -5,6 +5,8 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace DevToolsTreeLayout {
@@ -102,6 +104,23 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
                             const std::vector<char>& oldCollapsed,
                             const std::vector<unsigned long long>& newKeys,
                             std::vector<char>& newCollapsed);
+
+// One step of a Reactor element's identity, the path from its root. A key, C# name or component names a step; siblings
+// that share it stay ambiguous. A step nothing names is a kind of element at a place among its siblings, which does not
+// say which one it is.
+std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component, unsigned int place);
+// Whether the named steps of two identities differ: the control shows another element, not the same one at another place.
+bool ShowsAnotherElement(std::wstring_view was, std::wstring_view now);
+
+// A row of one tree snapshot: its wire and its element's identity (empty when Reactor did not create it).
+using IdentifiedRow = std::pair<unsigned long long, std::wstring_view>;
+
+// The row that shows the selected element after a refresh. Reactor can render an element into another control (a reorder
+// of elements without keys reuses each control where it is), so when the selected control shows another element, the
+// selected one is found again by its identity. The selection moves only when that identity named one row before and names
+// one now; otherwise it stays on its control.
+unsigned long long FollowSelection(const std::vector<IdentifiedRow>& before, const std::vector<IdentifiedRow>& after,
+                                   unsigned long long selected);
 
 // Keep the two nearest ancestors ("… › Grid › Parent"); callers show the full chain in a tooltip.
 std::wstring ElideBreadcrumb(const std::wstring& full, size_t& outSegments);

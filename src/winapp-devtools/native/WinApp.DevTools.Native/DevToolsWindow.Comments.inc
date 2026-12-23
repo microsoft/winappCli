@@ -835,7 +835,7 @@ static void ShowSelectionComment()
             ui.text.Text(existing.text);
         }
         if (auto it = g_selWire ? g_commentDrafts.find(g_selWire) : g_commentDrafts.end(); it != g_commentDrafts.end()) {
-            ui.text.Text(it->second);
+            ui.text.Text(it->second.text);
             ui.status.Text(L"Your unsaved comment is back. Press Enter to save it, or Esc to discard it.");
             PresentCommentBox(true);
             g_commentDrafts.erase(it);

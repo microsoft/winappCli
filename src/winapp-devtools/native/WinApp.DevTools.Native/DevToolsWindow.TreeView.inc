@@ -293,7 +293,7 @@ static void SelectNodeByWire(InstanceHandle wire, SelectCause cause = SelectCaus
 }
 
 // Focus/comment selection does not clear filters, so it must reveal the selected row itself.
-static void RevealSelectedRowAfterViewChange()
+static void RevealSelectedRowAfterViewChange(bool scroll = true)
 {
     if (!g_selectedWire) return;
     auto it = g_nodeIdxByWire.find(g_selectedWire);
@@ -303,7 +303,7 @@ static void RevealSelectedRowAfterViewChange()
     RecomputeTreeVisibility();
     if (!g_treeFilterQuery.empty()) ApplyTreeFilter(g_treeFilterQuery);
     ForceRowVisible(si);
-    BringRowIntoView(si);
+    if (scroll) BringRowIntoView(si);
     SyncTreeSelection();
     DevToolsOverlayLog(L"route1.view-change re-revealed selected row %zu (jmx=%d)", si, (int)g_jmxActive);
 }

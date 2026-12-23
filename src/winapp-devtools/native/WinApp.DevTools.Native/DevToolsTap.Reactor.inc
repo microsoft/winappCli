@@ -136,8 +136,11 @@ struct ReactorAnnotation
 static SRWLOCK g_reactorAuthoredLock = SRWLOCK_INIT;
 static std::map<InstanceHandle, ReactorAnnotation> g_reactorAnnotations;
 static std::map<unsigned long long, InstanceHandle> g_reactorByWire;
-// Bumped whenever the set changes, so the inspector reclassifies only when there is something new.
+// Bumped whenever the set, or what the inspector shows for one of them, changes, so the inspector relabels its rows only
+// when there is something new.
 static std::atomic<unsigned long long> g_reactorAuthoredVersion{0};
+// The version the inspector's rows were last labeled from.
+static std::atomic<unsigned long long> g_reactorShownVersion{0};
 // Bumped on every description stored, so per-element answers derived from the cache (marker anchors) are recomputed.
 static std::atomic<unsigned long long> g_reactorAnnotationGen{0};
 // The census epoch (bumped on every tree mutation) the cache was last described at, and whether that description
@@ -273,6 +276,13 @@ static std::wstring TapReactorSurfaceJson(const ReactorAnnotation& host)
     return out + L"}";
 }
 
+// Whether two descriptions of one control read the same in the inspector.
+static bool TapReactorShowsSame(const ReactorAnnotation& a, const ReactorAnnotation& b)
+{
+    return TapReactorLabel(a) == TapReactorLabel(b) && a.parent == b.parent && a.key == b.key && a.name == b.name &&
+           a.owner == b.owner && a.file == b.file && a.line == b.line;
+}
+
 // A copy of the cache keyed by wire, for one request that looks up many elements.
 static std::map<unsigned long long, ReactorAnnotation> TapReactorSnapshotByWire();
 
@@ -280,12 +290,19 @@ static std::map<unsigned long long, ReactorAnnotation> TapReactorSnapshotByWire(
 // differs from its WinUI type reads the kind, and each carries its call site.
 static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
 {
-    const auto reactor = TapReactorSnapshotByWire();
+    AcquireSRWLockShared(&g_reactorAuthoredLock);
+    g_reactorShownVersion.store(g_reactorAuthoredVersion.load(std::memory_order_acquire), std::memory_order_release);
+    const auto reactor = g_reactorAnnotations;
+    ReleaseSRWLockShared(&g_reactorAuthoredLock);
     if (reactor.empty()) return;
+    std::map<unsigned long long, InstanceHandle> byWire;
+    for (const auto& [ih, a] : reactor) byWire[a.wire] = ih;
+    std::map<InstanceHandle, std::wstring> ids;
+    std::map<InstanceHandle, unsigned int> places; // siblings seen so far, by parent
     for (auto& node : nodes) {
-        const auto annotation = reactor.find((unsigned long long)node.handle);
-        if (annotation == reactor.end()) continue;
-        const ReactorAnnotation& a = annotation->second;
+        const auto known = byWire.find((unsigned long long)node.handle);
+        if (known == byWire.end()) continue;
+        const ReactorAnnotation& a = reactor.at(known->second);
         const std::wstring label = TapReactorLabel(a);
         const size_t dot = node.type.find_last_of(L'.');
         const std::wstring shortType = dot == std::wstring::npos ? node.type : node.type.substr(dot + 1);
@@ -294,6 +311,13 @@ static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
         if (!a.key.empty()) node.reactorSource = L"key=" + a.key + (node.reactorSource.empty() ? L"" : L"  " + node.reactorSource);
         // The C# variable reads like an x:Name in the row, its filter (`#name`) and the breadcrumb.
         if (node.name.empty() && !a.name.empty()) node.name = a.name;
+        // The element's identity: a path of keys, C# names and components from its root (nodes are in document order, so a
+        // parent's is known). The call site is not part of it: an edit above a call moves its line, and a sibling can end
+        // up on the old one.
+        const auto parent = ids.find(a.parent);
+        const std::wstring name = !a.key.empty() ? L"key=" + a.key : !a.name.empty() ? L"#" + a.name : std::wstring();
+        node.reactorId = ids[known->second] = (parent != ids.end() ? parent->second : std::to_wstring(known->second)) +
+            DevToolsTreeLayout::IdentityStep(label, name, !a.component.empty(), a.parent ? places[a.parent]++ : 0);
     }
 }
 
@@ -304,6 +328,21 @@ static std::map<unsigned long long, ReactorAnnotation> TapReactorSnapshotByWire(
     for (const auto& entry : g_reactorAnnotations) out.emplace(entry.second.wire, entry.second);
     ReleaseSRWLockShared(&g_reactorAuthoredLock);
     return out;
+}
+
+// Indexes the annotations just stored by wire, and bumps the version when the inspector would show something new:
+// `before` is the cache as it was. A reorder that reuses its controls changes only what each control shows. Caller holds
+// the annotation lock exclusively.
+static void TapReactorIndexAnnotations_locked(const std::map<unsigned long long, ReactorAnnotation>& before)
+{
+    g_reactorByWire.clear();
+    for (const auto& entry : g_reactorAnnotations) g_reactorByWire[entry.second.wire] = entry.first;
+    bool changed = g_reactorByWire.size() != before.size();
+    for (auto a = g_reactorByWire.begin(); !changed && a != g_reactorByWire.end(); ++a) {
+        const auto was = before.find(a->first);
+        changed = was == before.end() || !TapReactorShowsSame(was->second, g_reactorAnnotations[a->second]);
+    }
+    if (changed) g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
 }
 
 // What a search matches a Reactor element on: `<Counter>`, the element kind, `#name`, `key=<k>` and `App.cs:35`.
@@ -983,6 +1022,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         out += L",\"incompleteReason\":\"" + DevToolsJsonEscape(why) + L"\"";
     }
 
+    const auto before = TapReactorSnapshotByWire();
     AcquireSRWLockExclusive(&g_reactorAuthoredLock);
     if (whole && *complete) {
         g_reactorAnnotations.swap(annotations);
@@ -1032,14 +1072,9 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         if (annotation.owner.empty() && annotation.host) annotation.owner = annotation.rootName;
         if (!annotation.declaredOwner.empty()) annotation.owner = annotation.declaredOwner;
     }
-    std::map<unsigned long long, InstanceHandle> wires;
-    for (const auto& entry : g_reactorAnnotations) wires[entry.second.wire] = entry.first;
-    bool changed = wires.size() != g_reactorByWire.size();
-    for (auto a = wires.begin(), b = g_reactorByWire.begin(); !changed && a != wires.end(); ++a, ++b) changed = a->first != b->first;
-    g_reactorByWire.swap(wires);
+    TapReactorIndexAnnotations_locked(before);
     if (whole && *complete) { g_reactorCacheEpoch = epoch; g_reactorCacheWhole = true; }
     else if (g_reactorCacheEpoch != epoch || !*complete) g_reactorCacheWhole = false;
-    if (changed) g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
     g_reactorAnnotationGen.fetch_add(1, std::memory_order_acq_rel);
     ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
 
@@ -1078,6 +1113,13 @@ static bool TapReactorCacheCurrent()
     const bool current = g_reactorCacheWhole && g_reactorCacheEpoch == g_treeEpoch.load(std::memory_order_acquire);
     ReleaseSRWLockShared(&g_reactorAuthoredLock);
     return current;
+}
+
+// Whether the inspector's rows show the names of the current tree: a command can refresh the cache before the rows.
+static bool TapReactorRowsCurrent()
+{
+    return TapReactorCacheCurrent() && g_reactorShownVersion.load(std::memory_order_acquire) ==
+        g_reactorAuthoredVersion.load(std::memory_order_acquire);
 }
 
 // Refresh the annotation cache before a read that needs it, so "just my code", sources and searches include Reactor
@@ -1139,12 +1181,17 @@ static void TapReactorRefreshInspectorAsync()
             }
             if (wait) Sleep(static_cast<DWORD>(wait));
             const ULONGLONG started = GetTickCount64();
-            const auto before = g_reactorAuthoredVersion.load(std::memory_order_acquire);
+            const auto described = g_reactorAnnotationGen.load(std::memory_order_acquire);
             TapReactorRefreshAuthored();
             // A Reactor app streams its trace events for the overlay's error badge and highlight updates.
             TapReactorPumpEnsure(nullptr);
-            if (g_reactorAuthoredVersion.load(std::memory_order_acquire) != before)
+            // A command can have described the change first, so compare with what the window was last told.
+            static unsigned long long told = 0; // this worker only: one runs at a time
+            const auto version = g_reactorAuthoredVersion.load(std::memory_order_acquire);
+            if (version != std::exchange(told, version))
                 RunOnUiThread([]() { DevToolsWindow_Reclassify(); return S_OK; });
+            else if (g_reactorAnnotationGen.load(std::memory_order_acquire) != described || TapReactorCacheCurrent())
+                RunOnUiThread([]() { DevToolsWindow_NamesCurrent(); return S_OK; });
             const ULONGLONG ended = GetTickCount64();
             std::lock_guard<std::mutex> lock(g_reactorRefreshLock);
             g_reactorRefreshNextAt = ended + (std::max)(kReactorRefreshGapMs, 2 * (ended - started));
@@ -2134,10 +2181,10 @@ static void TapReactorPumpLine(const std::string& raw)
     if (replay) return;
     if (kind == L"hotReload") {
         // An edit can move call sites without changing the tree: describe again, so sources, markers and the
-        // inspector follow the new code.
-        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
-        g_reactorCacheWhole = false;
-        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        // inspector follow the new code. A new epoch also outdates a description already under way.
+        g_treeEpoch.fetch_add(1, std::memory_order_acq_rel);
+        // Rows also show values (a button's caption), so they are read again even when every element reads the same.
+        g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
         TapReactorRefreshInspectorAsync();
         TapReactorPostReread();
     } else if (kind == L"state") {
