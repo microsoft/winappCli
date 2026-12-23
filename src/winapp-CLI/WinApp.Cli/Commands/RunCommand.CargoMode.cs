@@ -94,6 +94,10 @@ internal partial class RunCommand
                     {
                         staged = await cargoProjectService.StageAsync(project, executable, "run", manifest, taskContext, ct);
                     }
+                    else
+                    {
+                        CargoProjectService.CopyAssets(project, executable.Directory!);
+                    }
                     return (0, $"{project.PackageName} is ready");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

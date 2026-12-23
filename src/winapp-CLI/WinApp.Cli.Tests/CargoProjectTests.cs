@@ -113,6 +113,35 @@ public class CargoProjectTests : BaseCommandTests
     public void IsRuntimeFile_LeavesBuildFilesOut(string name, bool expected) =>
         Assert.AreEqual(expected, CargoProjectService.IsRuntimeFile(name, "app.exe"));
 
+    private CargoProject ProjectWithAssets()
+    {
+        var root = _tempDirectory.CreateSubdirectory("app");
+        File.WriteAllText(Path.Join(root.CreateSubdirectory("assets").FullName, "data.txt"), "new");
+        return new CargoProject(new FileInfo(Path.Join(root.FullName, "Cargo.toml")), "app", "1.0.0", "app", root.CreateSubdirectory("target"), UsesReactor: true, UsesReactorSetup: false);
+    }
+
+    [TestMethod]
+    public void CopyAssets_ReplacesFilesFromAnEarlierRun()
+    {
+        var output = _tempDirectory.CreateSubdirectory("out");
+        var copied = Path.Join(output.CreateSubdirectory("Assets").FullName, "data.txt");
+        File.WriteAllText(copied, "old");
+
+        CargoProjectService.CopyAssets(ProjectWithAssets(), output);
+        Assert.AreEqual("new", File.ReadAllText(copied));
+    }
+
+    [TestMethod]
+    [DataRow("", true)]
+    [DataRow(@"\target\debug\app.pdb", false)]
+    public void HoldsSourcePath_IgnoresTheTargetFolder(string suffix, bool expected)
+    {
+        var project = ProjectWithAssets();
+        var executable = new FileInfo(Path.Join(_tempDirectory.FullName, "app.exe"));
+        File.WriteAllText(executable.FullName, "MZ" + project.Manifest.DirectoryName + suffix + "\0");
+        Assert.AreEqual(expected, CargoProjectService.HoldsSourcePath(project, executable));
+    }
+
     [TestMethod]
     public async Task ResolveInput_CargoFolder_IsCargoModeUnlessItHoldsADotNetProject()
     {

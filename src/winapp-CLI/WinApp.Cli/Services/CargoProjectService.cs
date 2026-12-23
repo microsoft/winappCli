@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.ComponentModel;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using WinApp.Cli.ConsoleTasks;
@@ -21,7 +22,7 @@ internal sealed record CargoProject(
     bool UsesReactorSetup);
 
 /// <summary>A folder holding only the files a Cargo app needs at run time, plus a completed manifest.</summary>
-internal sealed record StagedCargoApp(DirectoryInfo Folder, FileInfo Manifest, string Executable, bool GeneratedManifest);
+internal sealed record StagedCargoApp(DirectoryInfo Folder, FileInfo Manifest, string Executable, bool GeneratedManifest, IReadOnlyList<string> Included);
 
 /// <summary>
 /// Builds Rust apps with cargo for <c>winapp run</c> and <c>winapp package</c>. Everything it writes goes under the
@@ -38,6 +39,8 @@ internal partial class CargoProjectService(
     private const string RuntimeVersion = "2.6.4";
     private const string RuntimeFrameworkName = "Microsoft.WindowsAppRuntime.2";
     private const string RuntimePublisher = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
+
+    private const string AssetsFolder = "Assets";
 
     private static readonly string[] BuildOnlyFolders = ["deps", "build", "incremental", ".fingerprint", "examples"];
     private static readonly string[] BuildOnlyExtensions = [".d", ".rlib", ".rmeta", ".pdb", ".lib", ".exp"];
@@ -164,14 +167,22 @@ internal partial class CargoProjectService(
             }
         }
 
+        // A copy of the project's own folder may be beside the exe from an unpackaged run, or be another workspace app's.
+        var assets = FindAssets(project);
+        var folders = output.EnumerateDirectories().Where(d => !BuildOnlyFolders.Contains(d.Name, StringComparer.OrdinalIgnoreCase) &&
+            (assets is null || !d.Name.Equals(AssetsFolder, StringComparison.OrdinalIgnoreCase))).ToList();
         foreach (var file in output.EnumerateFiles().Where(f => IsRuntimeFile(f.Name, executable.Name)))
         {
             file.CopyTo(Path.Join(folder.FullName, file.Name));
         }
-        foreach (var directory in output.EnumerateDirectories().Where(d => !BuildOnlyFolders.Contains(d.Name, StringComparer.OrdinalIgnoreCase)))
+        foreach (var directory in folders)
         {
             CopyFolder(directory, Path.Join(folder.FullName, directory.Name));
         }
+        var extraFiles = folder.EnumerateFiles().Select(f => f.Name).Where(n => n != executable.Name).ToList();
+        List<string> included = [executable.Name,
+            .. extraFiles.Count > 5 ? [$"{extraFiles.Count} other files from {output.FullName}"] : extraFiles,
+            .. (assets is null ? folders : [.. folders, assets]).Select(d => $"{d.Name}\\ ({d.EnumerateFiles("*", SearchOption.AllDirectories).Count()} files)")];
 
         FileInfo staged;
         if (manifest is null)
@@ -186,6 +197,7 @@ internal partial class CargoProjectService(
             staged = manifest.CopyTo(Path.Join(folder.FullName, manifest.Name), overwrite: true);
             CopyManifestImages(manifest, folder);
         }
+        CopyAssets(project, folder);
 
         var document = AppxManifestDocument.Load(staged.FullName);
         document.GetFirstApplicationElement()?.SetAttributeValue("Executable", executable.Name);
@@ -194,7 +206,44 @@ internal partial class CargoProjectService(
             document.SetPackageDependency(RuntimeFrameworkName, RuntimeVersion + ".0", RuntimePublisher);
         }
         document.Save(staged.FullName);
-        return new StagedCargoApp(folder, staged, executable.Name, manifest is null);
+        return new StagedCargoApp(folder, staged, executable.Name, manifest is null, included);
+    }
+
+    /// <summary>
+    /// Copies the project's <c>Assets</c> folder beside the exe. Cargo has no notion of content files, so an app that
+    /// loads its own images or data can keep them there and find them next to its exe wherever it runs.
+    /// </summary>
+    public static void CopyAssets(CargoProject project, DirectoryInfo folder)
+    {
+        if (FindAssets(project) is { } assets)
+        {
+            CopyFolder(assets, Path.Join(folder.FullName, AssetsFolder));
+        }
+    }
+
+    public static DirectoryInfo? FindAssets(CargoProject project)
+    {
+        var folder = new DirectoryInfo(Path.Join(project.Manifest.DirectoryName, AssetsFolder));
+        return folder.Exists ? folder : null;
+    }
+
+    /// <summary>
+    /// Whether the exe holds the path of its own source folder, as <c>env!("CARGO_MANIFEST_DIR")</c> leaves it. Files loaded
+    /// from there are missing on any other PC. The path of the .pdb, in the target folder, doesn't count.
+    /// </summary>
+    internal static bool HoldsSourcePath(CargoProject project, FileInfo executable)
+    {
+        var source = Encoding.UTF8.GetBytes(project.Manifest.DirectoryName!);
+        var target = Encoding.UTF8.GetBytes(project.TargetDirectory.FullName);
+        var rest = File.ReadAllBytes(executable.FullName).AsSpan();
+        for (int found; (found = rest.IndexOf(source)) >= 0; rest = rest[(found + source.Length)..])
+        {
+            if (!rest[found..].StartsWith(target))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>The architecture cargo built for, which must match <paramref name="requested"/> when that is set.</summary>
@@ -331,7 +380,7 @@ internal partial class CargoProjectService(
         Directory.CreateDirectory(destination);
         foreach (var file in source.EnumerateFiles())
         {
-            file.CopyTo(Path.Join(destination, file.Name));
+            file.CopyTo(Path.Join(destination, file.Name), overwrite: true);
         }
         foreach (var directory in source.EnumerateDirectories())
         {

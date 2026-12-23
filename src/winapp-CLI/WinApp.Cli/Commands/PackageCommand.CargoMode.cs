@@ -87,6 +87,16 @@ internal partial class PackageCommand
                     {
                         taskContext.AddStatusMessage($"{UiSymbols.Info} No package manifest in the project, so one was generated: {staged.Manifest.FullName}");
                     }
+                    taskContext.AddStatusMessage($"{UiSymbols.Info} Included: {string.Join(", ", staged.Included)}");
+                    if (CargoProjectService.HoldsSourcePath(project, executable))
+                    {
+                        taskContext.AddStatusMessage($"{UiSymbols.Warning} The app has its source folder's path built in, usually from env!(\"CARGO_MANIFEST_DIR\"). Files it loads from there are missing on other PCs. " +
+                            "Put them in an Assets folder beside Cargo.toml and find them with std::env::current_exe() instead.");
+                    }
+                    else if (CargoProjectService.FindAssets(project) is null)
+                    {
+                        taskContext.AddStatusMessage($"{UiSymbols.Info} To include images or data files, put them in an Assets folder beside Cargo.toml. They are copied beside the exe.");
+                    }
 
                     // The staged manifest already names the runtime the app needs, or the app carries its own.
                     var result = await msixService.CreateMsixPackageAsync(
