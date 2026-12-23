@@ -327,6 +327,14 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
                 }, cancellationToken);
             }
 
+            if (certPath != null && generateCert)
+            {
+                return await statusService.ExecuteWithStatusAsync("Validating input...", (taskContext, _) =>
+                {
+                    return Task.FromResult((1, $"{UiSymbols.Error} --cert and --generate-cert can't be used together. Use --cert to sign with an existing certificate, or --generate-cert to create one."));
+                }, cancellationToken);
+            }
+
             // Project mode: a single explicit .csproj or .vcxproj input (not an existing directory that
             // merely happens to be named like one) builds the project and packages its output. Runs before
             // the sparse/missing-directory checks below so a non-existent project is reported as a
