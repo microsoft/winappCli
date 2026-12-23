@@ -40,23 +40,42 @@ internal partial class RunCommand
         Description = "With --profile: maximum raw ETL size, 1-1024 MiB.",
         DefaultValueFactory = _ => 512,
     };
+    public static Option<string> ProfileStacksOption { get; } = new Option<string>("--profile-stacks")
+    {
+        Description = "With --profile-mode attach: opt-in .NET execution samples, none (default) or managed. Counts are not exact function CPU time.",
+        DefaultValueFactory = _ => PerfStackModes.None,
+    }.AcceptOnlyFromAmong(PerfStackModes.None, PerfStackModes.Managed);
+
+    internal static void LogProfileWarnings(RunProfileResult? result, ILogger logger, HashSet<string> reported)
+    {
+        foreach (var warning in result?.Warnings ?? [])
+        {
+            if (reported.Add(warning))
+            {
+                logger.LogWarning("{Warning}", warning);
+            }
+        }
+    }
 
     public partial class Handler
     {
         private PerfRunCapture? profileRun;
+        private readonly HashSet<string> profileWarnings = new(StringComparer.Ordinal);
 
         public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
             profileRun = null;
+            profileWarnings.Clear();
             var directory = parseResult.GetValue(ProfileOption);
             var json = parseResult.GetValue(WinAppRootCommand.JsonOption);
             if (directory is null)
             {
                 if (parseResult.GetResult(ProfileDurationOption) is { Implicit: false } ||
                     parseResult.GetResult(ProfileSizeOption) is { Implicit: false } ||
-                    parseResult.GetResult(ProfileModeOption) is { Implicit: false })
+                    parseResult.GetResult(ProfileModeOption) is { Implicit: false } ||
+                    parseResult.GetResult(ProfileStacksOption) is { Implicit: false })
                 {
-                    return Fail("--profile-duration-sec, --profile-max-size-mib and --profile-mode require --profile.", json);
+                    return Fail("--profile-duration-sec, --profile-max-size-mib, --profile-mode and --profile-stacks require --profile.", json);
                 }
                 return await InvokeCoreAsync(parseResult, cancellationToken);
             }
@@ -76,10 +95,11 @@ internal partial class RunCommand
             }
             try
             {
+                PerfStackWorker.ValidateRequest(parseResult.GetValue(ProfileStacksOption)!, parseResult.GetValue(ProfileModeOption)!);
                 profileRun = new(perfCaptureService, directory, duration, size, parseResult.GetValue(ProfileModeOption)!,
-                    parseResult.GetValue(DebugOutputOption));
+                    parseResult.GetValue(DebugOutputOption), parseResult.GetValue(ProfileStacksOption)!);
             }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or FileNotFoundException)
             {
                 return Fail("Invalid profile directory: " + ex.Message, json);
             }
@@ -99,6 +119,7 @@ internal partial class RunCommand
                 {
                     await profileRun.StopAsync();
                 }
+                LogProfileWarnings(profileRun.Result, logger, profileWarnings);
             }
             if (profileRun.Error is { } error)
             {
@@ -143,6 +164,7 @@ internal partial class RunCommand
                 return;
             }
             await profileRun.BindAsync(pid, launchedAfter, token);
+            LogProfileWarnings(profileRun.Result, logger, profileWarnings);
             if (profileRun.Error is null)
             {
                 if (profileRun.Elevated)
@@ -172,7 +194,7 @@ internal sealed record RunProfileResult(string? CaptureId, string Directory, str
     string[]? Warnings = null);
 
 internal sealed class PerfRunCapture(PerfCaptureService service, string directory, int duration, int size, string mode,
-    bool debugger)
+    bool debugger, string stacks = PerfStackModes.None)
 {
     private PerfControlRegistration? registration;
     private PerfCaptureDocument? capture;
@@ -194,7 +216,7 @@ internal sealed class PerfRunCapture(PerfCaptureService service, string director
             throw new InvalidOperationException(
                 "Cannot identify the app for elevated performance recording. Use --profile-mode attach to record after launch.");
         }
-        registration = await service.PrepareAsync(Directory, duration, size, mode, token);
+        registration = await service.PrepareAsync(Directory, duration, size, mode, token, stacks);
         if (Elevated)
         {
             capture = await PerfCaptureService.ArmAsync(registration, scope, token);
@@ -238,7 +260,7 @@ internal sealed class PerfRunCapture(PerfCaptureService service, string director
         }
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(80));
             capture = await service.ControlAsync(registration.Id, "stop", null, timeout.Token);
             if (capture.State != "completed")
             {

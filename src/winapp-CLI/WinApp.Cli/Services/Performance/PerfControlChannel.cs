@@ -68,7 +68,7 @@ internal static class PerfControlChannel
         PerfControlRequest request, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(request.Operation == "bind" ? 30 : 8));
+        timeout.CancelAfter(TimeSpan.FromSeconds(request.Operation == "stop" ? 75 : request.Operation == "bind" ? 30 : 8));
         using var pipe = await ConnectAsync(registration.Id, PipeDirection.InOut, timeout.Token);
         await WriteAsync(pipe, request, PerfJsonContext.Default.PerfControlRequest, timeout.Token);
         var response = await ReadAsync(pipe, PerfJsonContext.Default.PerfControlResponse, 262144, timeout.Token);

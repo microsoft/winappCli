@@ -29,17 +29,23 @@ internal sealed class PerfCommand : Command, IShortDescription
         var output = new Option<string>("--output") { Description = "Empty capture directory to create.", Required = true };
         var duration = new Option<int>("--duration-sec") { Description = "Capture duration: 1-300 seconds.", DefaultValueFactory = _ => 30 };
         var size = new Option<int>("--max-size-mib") { Description = "Maximum raw ETL size: 1-1024 MiB.", DefaultValueFactory = _ => 512 };
+        var stacks = new Option<string>("--stacks")
+        {
+            Description = "Opt-in .NET execution samples: none (default) or managed. Counts are not exact function CPU time.",
+            DefaultValueFactory = _ => PerfStackModes.None,
+        }.AcceptOnlyFromAmong(PerfStackModes.None, PerfStackModes.Managed);
         start.Options.Add(app);
         start.Options.Add(output);
         start.Options.Add(duration);
         start.Options.Add(size);
+        start.Options.Add(stacks);
         Configure(start);
         start.SetAction(async (parse, token) => await ExecuteAsync(parse, async () =>
         {
             var resolved = await targetResolver.ResolveProcessAsync(parse.GetRequiredValue(app), token);
             using var target = Process.GetProcessById(resolved.ProcessId);
             var identity = PerfProcessIdentity.Read(target);
-            var registration = await service.PrepareAsync(parse.GetRequiredValue(output), parse.GetValue(duration), parse.GetValue(size), PerfProfileModes.Attach, token);
+            var registration = await service.PrepareAsync(parse.GetRequiredValue(output), parse.GetValue(duration), parse.GetValue(size), PerfProfileModes.Attach, token, parse.GetValue(stacks)!);
             var capture = await PerfCaptureService.BindAsync(registration, identity, "attached; startup not recorded", false, token);
             PrintCapture(capture, parse.GetValue(WinAppRootCommand.JsonOption), console, "start");
             return 0;
@@ -79,7 +85,7 @@ internal sealed class PerfCommand : Command, IShortDescription
 
         var analyze = new Command("analyze", "Query a finalized winapp capture directory. ETL stays authoritative; derived NDJSON is cached locally. Partial evidence is returned with nonzero exit status.");
         var directory = new Argument<string>("directory") { Description = "Capture directory containing capture.json and its ETL files." };
-        var view = new Option<string>("--view") { Description = "summary, parsing, elements, element, frames, hotspots, events, calls, call, gc, resources, or components (Microsoft.UI.Reactor apps).", DefaultValueFactory = _ => "summary" };
+        var view = new Option<string>("--view") { Description = "summary, parsing, elements, element, frames, hotspots, events, calls, call, gc, resources, components, or managed-cpu.", DefaultValueFactory = _ => "summary" };
         var limit = new Option<int>("--limit") { Description = "Rows per page, 1-100.", DefaultValueFactory = _ => 10 };
         var offset = new Option<int>("--offset") { Description = "Zero-based row offset.", DefaultValueFactory = _ => 0 };
         var maxBytes = new Option<int>("--max-bytes") { Description = "Whole JSON response byte budget, 4096-1048576.", DefaultValueFactory = _ => 16384 };
@@ -90,10 +96,10 @@ internal sealed class PerfCommand : Command, IShortDescription
         var elementId = new Option<string?>("--id") { Description = "Trace-local ID for --view element or --view call; optional interval ID for --view gc." };
         var type = new Option<string?>("--type") { Description = "Observed type substring for elements/element views." };
         var elementFilter = new Option<string?>("--element") { Description = "Trace-local element ID for the events view." };
-        var thread = new Option<uint?>("--thread") { Description = "Restrict to an ETW thread ID." };
+        var thread = new Option<uint?>("--thread") { Description = "Restrict to an OS thread ID." };
         var provider = new Option<string?>("--provider") { Description = "Provider GUID for the events view." };
         var eventFilter = new Option<string?>("--event") { Description = "Exact event name or evidence ID for the events view." };
-        var sort = new Option<string>("--sort") { Description = "Ranking: self, inclusive, or count for summary/elements/components; duration for gc.", DefaultValueFactory = _ => "self" };
+        var sort = new Option<string>("--sort") { Description = "self/inclusive/count for rankings; duration for gc. Stack views: Self counts sampled leaves; Inclusive counts each function once per sample; count ranks recorded call paths. Counts are samples, not calls. Inclusive rows overlap.", DefaultValueFactory = _ => "self" };
         var depth = new Option<int?>("--depth") { Description = "Expansion depth, 0-4. Defaults: call 2, element 0. Call trees show instrumented operations, not CPU stacks." };
         var family = new Option<string?>("--family") { Description = "Exact operation family for --view calls, for example layout, frames, composition, input, or initialization." };
         var minFrameMs = new Option<double?>("--min-frame-ms") { Description = "Minimum complete Frame or Reactor render-pass duration for --view hotspots. Default: 16.67 ms." };
@@ -114,14 +120,17 @@ internal sealed class PerfCommand : Command, IShortDescription
             PerfQuery.Validate(options);
             if (parse.GetResult(sort) is { Implicit: false } &&
                 !(options.View is "summary" or "elements" or "element" or "components" && options.Sort is "self" or "inclusive" or "count") &&
+                !(PerfStackQuery.IsStackView(options.View) && options.Sort is "self" or "inclusive" or "count") &&
                 !(options.View == "gc" && options.Sort == "duration"))
             {
-                throw new ArgumentException("--sort accepts self/inclusive/count for summary, element, and component rankings, or duration for GC. Calls, frames, and hotspots are longest-first; events and unsorted GC intervals are chronological.");
+                throw new ArgumentException("--sort accepts self/inclusive/count for summary, element, component, and stack rankings, or duration for GC. Calls, frames, and hotspots are longest-first; events and unsorted GC intervals are chronological.");
             }
-            var result = options.View == "resources"
+            var json = parse.GetValue(WinAppRootCommand.JsonOption);
+            var result = PerfStackQuery.IsStackView(options.View)
+                ? PerfStackQuery.Execute(PerfCaptureDocument.Load(parse.GetRequiredValue(directory)), options)
+                : options.View == "resources"
                 ? PerfQuery.ExecuteResources(PerfCaptureDocument.Load(parse.GetRequiredValue(directory)), options)
                 : PerfQuery.Execute(PerfAnalysisStore.Open(parse.GetRequiredValue(directory), token), options);
-            var json = parse.GetValue(WinAppRootCommand.JsonOption);
             if (json)
             {
                 Console.Out.WriteLine(JsonSerializer.Serialize(result, PerfJsonContext.Default.PerfQueryResult));
@@ -257,7 +266,24 @@ internal sealed class PerfCommand : Command, IShortDescription
                     }
                     WriteSection(console, "Components");
                 }
-                var columnHeaders = result.View == "resources"
+                if (result.StackSamples is { } stackSummary)
+                {
+                    console.WriteLine($"{stackSummary.Source}: {stackSummary.RankedSamples} ranked samples of " +
+                        $"{stackSummary.SelectedObservations} selected observations; " +
+                        $"{stackSummary.ExternalSamplesExcluded} external observations excluded.");
+                    console.WriteLine($"Threads: {options.Thread?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "all recorded threads"}; " +
+                        $"sorted by: {options.Sort}; coverage: {(result.Coverage.Complete ? "complete" : "incomplete")}.");
+                    console.WriteLine("Sample %: all ranked managed samples in this range/thread, not CPU usage.");
+                    if (options.Sort != "count" && result.Rows.Any(row => row.StackSelfSamples is null || row.StackInclusiveSamples is null))
+                    {
+                        console.WriteLine("n/a: sample counts unavailable after the distinct-row limit; narrow the range or select a thread.");
+                    }
+                }
+                var columnHeaders = PerfStackQuery.IsStackView(result.View)
+                    ? options.Sort == "count"
+                        ? $"{"Samples",9} {"Managed %",10}  Call path"
+                        : $"{"Self",9} {"Self %",8} {"Inclusive",10} {"Incl. %",8}  Function"
+                    : result.View == "resources"
                     ? $"{"Time ms",10} {"User CPU ms",12} {"Kernel CPU ms",14} {"Private MiB",12} {"Working MiB",12} {"Threads",8} {"Handles",8}"
                     : result.View == "parsing"
                     ? $"{"Resource",-42} {"Observed ms",11} {"Count",7}"
@@ -267,6 +293,16 @@ internal sealed class PerfCommand : Command, IShortDescription
                 console.MarkupLineInterpolated($"[grey]{columnHeaders}[/]");
                 foreach (var row in result.Rows)
                 {
+                    if (PerfStackQuery.IsStackView(result.View))
+                    {
+                        var total = result.StackSamples!.RankedSamples;
+                        console.WriteLine(options.Sort == "count"
+                            ? $"{row.Count,9} {SamplePercent(row.Count, total),10}  {StackLabel(row.Name!)}"
+                            : $"{row.StackSelfSamples?.ToString() ?? "n/a",9} {SamplePercent(row.StackSelfSamples, total),8} " +
+                                $"{row.StackInclusiveSamples?.ToString() ?? "n/a",10} {SamplePercent(row.StackInclusiveSamples, total),8}  " +
+                                ResourceLabel(StackLabel(row.Name!), Math.Max(24, console.Profile.Width - 41)));
+                        continue;
+                    }
                     if (row.ResourceSample is { } sample)
                     {
                         console.WriteLine($"{row.TimeMs,10:F2} {sample.UserCpuMs,12:F2} {sample.KernelCpuMs,14:F2} {sample.Values.PrivateBytes / 1048576.0,12:F2} {sample.Values.WorkingSetBytes / 1048576.0,12:F2} {sample.Values.ThreadCount,8} {sample.Values.HandleCount,8}");
@@ -380,7 +416,7 @@ internal sealed class PerfCommand : Command, IShortDescription
                         console.WriteLine($"  More children: query --view call --id {row.Id} --depth 2.");
                     }
                 }
-                if (result.View is not ("summary" or "resources"))
+                if (result.View is not ("summary" or "resources" or "managed-cpu"))
                 {
                     console.WriteLine($"GC coverage: {result.GcCoverage?.Availability}; selected-range complete={result.GcCoverage?.Complete}. {result.GcCoverage?.Error}");
                 }
@@ -547,6 +583,37 @@ internal sealed class PerfCommand : Command, IShortDescription
     private static string Timing(double? value) => value?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown";
 
     private static string Percent(double fraction) => (fraction * 100).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string SamplePercent(int? count, long total) =>
+        count is { } value && total > 0 ? Percent((double)value / total) : "n/a";
+
+    internal static string StackLabel(string name) =>
+        string.Join(" -> ", name.Split(" -> ", StringSplitOptions.None).Select(frame =>
+        {
+            var parameters = frame.IndexOf('(');
+            var signature = parameters >= 0 ? frame[..parameters] : frame;
+            var typeStart = 0;
+            var memberStart = 0;
+            var nesting = 0;
+            for (var index = 0; index < signature.Length; index++)
+            {
+                var character = signature[index];
+                if (character is '[' or '<')
+                {
+                    nesting++;
+                }
+                else if (character is ']' or '>')
+                {
+                    nesting--;
+                }
+                else if (character == '.' && nesting == 0 && (index == 0 || signature[index - 1] != '.'))
+                {
+                    typeStart = memberStart;
+                    memberStart = index + 1;
+                }
+            }
+            return signature[typeStart..] + (parameters >= 0 ? "(...)" : "");
+        }));
 
     private static string? ReactorPassRequest(string? requesterId, string? requesterName, int? requestCount) =>
         requesterId is null ? null :
