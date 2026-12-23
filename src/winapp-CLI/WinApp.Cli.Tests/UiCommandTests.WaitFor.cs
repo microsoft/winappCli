@@ -62,6 +62,21 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    public async Task WaitFor_Gone_StaleDevToolsSlug_DoesNotReportDisappearance()
+    {
+        var stale = new InvalidOperationException("The Reactor element moved; its generated slug is stale.");
+        stale.Data[Services.DevTools.DevToolsSelectorUiAutomation.DevToolsKey] = true;
+        _fakeUia.FindSingleThrow = stale;
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["border-3fad591266", "-a", "TestApp", "--gone", "--json", "--timeout", "1000"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.IsFalse(TestAnsiConsole.Output.Contains("\"found\": false", StringComparison.Ordinal), TestAnsiConsole.Output);
+    }
+
+    [TestMethod]
     public async Task WaitFor_Gone_IncompleteDevToolsSearch_KeepsLookingUntilTheTimeout()
     {
         var incomplete = new InvalidOperationException("Not every window answered.");
