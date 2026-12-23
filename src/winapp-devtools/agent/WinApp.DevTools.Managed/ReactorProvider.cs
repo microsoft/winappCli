@@ -734,6 +734,35 @@ internal sealed partial class ReactorApi
         }
         return hosts;
     }
+
+    /// <summary>
+    /// Whether every host on this UI thread has finished rendering. Unlike <see cref="HostFor"/>, it covers content
+    /// outside a host's visual tree (flyouts) and hosts that have not rendered yet (a window that was just opened).
+    /// </summary>
+    internal bool HostsIdle() => HostsIdle(HostRegistry());
+
+    internal static bool HostsIdle(IEnumerable<object> registry)
+    {
+        foreach (var item in registry)
+        {
+            try
+            {
+                var host = Member(item, "Host") ?? Member(item, "HostControl");
+                var queue = (Member(item, "HostControl") ?? Member(item, "RootControl")) is UIElement element ? element.DispatcherQueue
+                    : (Member(item, "Window") as Window)?.DispatcherQueue;
+                if (IsIdle(host) is false && queue?.HasThreadAccess is not false)
+                {
+                    return false;
+                }
+            }
+            catch (Exception ex) when (ex is TargetInvocationException or InvalidCastException or MemberAccessException or System.Runtime.InteropServices.COMException)
+            {
+                // Skip a host that closed.
+            }
+        }
+        return true;
+    }
+
     private static object? Read(object? target, PropertyInfo? property)
     {
         try { return property?.GetValue(target); }

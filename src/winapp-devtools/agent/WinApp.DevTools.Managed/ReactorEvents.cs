@@ -52,6 +52,9 @@ internal static class ReactorEvents
         }
     }
 
+    /// <summary>Stops Reactor's per-render events after another listener asked for them, unless the inspector wants them.</summary>
+    internal static void ReleaseRenderDetail() => _listener?.ReleaseRenderDetail();
+
     /// <summary>When .NET Hot Reload last applied an edit to this app, in Unix seconds; 0 when it never has.</summary>
     internal static long HotReloadedAt => Interlocked.Read(ref _hotReloadedAt);
 
@@ -478,6 +481,24 @@ internal static class ReactorEvents
             {
                 EnableEvents(s, EventLevel.Verbose, (EventKeywords)(BaseKeywords | (withRenders ? RenderDetail : 0)));
             }
+        }
+
+        // An EventSource keeps a keyword on after the listener that asked for it is gone, until no listener is left:
+        // turn this one off and on again. Repeats when Configure changed what the inspector wants meanwhile.
+        internal void ReleaseRenderDetail()
+        {
+            if (renders || source is not { } s)
+            {
+                return;
+            }
+            DisableEvents(s);
+            bool wanted;
+            do
+            {
+                wanted = renders;
+                EnableEvents(s, EventLevel.Verbose, (EventKeywords)(BaseKeywords | (wanted ? RenderDetail : 0)));
+            }
+            while (wanted != renders);
         }
 
         protected override void OnEventSourceCreated(EventSource eventSource)

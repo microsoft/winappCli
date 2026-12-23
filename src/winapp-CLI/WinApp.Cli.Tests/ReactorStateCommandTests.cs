@@ -487,6 +487,56 @@ public class ReactorStateCommandTests
         }
     }
 
+    [TestMethod]
+    public async Task LiveActions_ListWhatRendered()
+    {
+        const string Renders = """
+            "rendered":true,"renders":[{"component":"Counter","reason":"state","count":1},{"component":"Row","reason":"escalated","count":3}]
+            """;
+        (DevToolsLiveCommand Command, string Method, string[] Args, string Answer)[] actions =
+        [
+            (new DevToolsSetStateCommand(), "Reactor.setState", ["42", "0", "42"], """{"state":"ok","component":"Counter","index":0,"kind":"state","type":"int","before":"3","after":"42","changed":true,"""),
+            (new DevToolsInvokeHandlerCommand(), "Reactor.invokeHandler", ["42", "Click"], """{"state":"ok","event":"OnClick","method":"lambda in Counter.Render","""),
+            (new DevToolsRerenderCommand(), "Reactor.rerender", ["42"], """{"state":"ok","component":"Counter","""),
+        ];
+        foreach (var (command, method, args, answer) in actions)
+        {
+            using (var agent = new FakeDevToolsProtocolAgent().Answer(method, answer + Renders + "}"))
+            {
+                var (exit, output) = await Run(command, agent, args);
+                Assert.AreEqual(0, exit, output);
+                Assert.Contains("Re-rendered: <Counter> state, <Row> escalated ×3", output, method);
+                Assert.DoesNotContain("may be missing", output, method);
+            }
+            using (var agent = new FakeDevToolsProtocolAgent().Answer(method, answer + Renders + "}"))
+            {
+                var (_, output) = await Run(command, agent, [.. args, "--json"]);
+                var renders = JsonDocument.Parse(output).RootElement.GetProperty("renders");
+                Assert.AreEqual(2, renders.GetArrayLength(), method);
+                Assert.AreEqual(3, renders[1].GetProperty("count").GetInt32(), method);
+            }
+            using (var agent = new FakeDevToolsProtocolAgent().Answer(method, answer + "\"rendered\":true}"))
+            {
+                var (_, output) = await Run(command, agent, args);
+                Assert.DoesNotContain("Re-rendered", output, method + ": an app that does not report renders");
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow(0, "", "Re-rendered: nothing")]
+    [DataRow(0, ",\"rendersIncomplete\":true", "Re-rendered: nothing (some renders may be missing)")]
+    [DataRow(12, "", "<C10> mount, <C11> mount")]
+    public async Task InvokeHandler_ListsEveryRender_OrSaysNothingRendered(int count, string incomplete, string expected)
+    {
+        var renders = string.Join(",", Enumerable.Range(0, count).Select(i => $$"""{"component":"C{{i}}","reason":"mount","count":1}"""));
+        using var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.invokeHandler",
+            $$"""{"state":"ok","event":"OnClick","method":"m","rendered":true,"renders":[{{renders}}]{{incomplete}}}""");
+        var (exit, output) = await Run(new DevToolsInvokeHandlerCommand(), agent, ["42", "Click"]);
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains(expected, output);
+    }
+
     private const string WindowTree = """
         [{"handle":"329","name":"","type":"Microsoft.UI.Xaml.Hosting.DesktopWindowXamlSource","childCount":2,"children":[
           {"handle":"401","name":"","type":"Microsoft.UI.Xaml.PopupRoot","childCount":0,"children":[]},

@@ -83,6 +83,7 @@ internal class DevToolsInvokeHandlerCommand : DevToolsLiveCommand, IHelpExamples
                     Markup.Escape(ReactorDescription.ReadString(root, "method") ?? "handler") +
                     (root.TryGetProperty("rendered", out var rendered) && rendered.ValueKind == JsonValueKind.False
                         ? " [grey](still rendering when this returned)[/]" : ""),
+                .. ReactorWrites.RenderedLines(root),
             ], cancellationToken));
         }
     }

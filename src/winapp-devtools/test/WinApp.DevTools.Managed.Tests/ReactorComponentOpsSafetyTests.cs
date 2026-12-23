@@ -122,6 +122,21 @@ public sealed class ReactorComponentOpsSafetyTests
         Assert.IsFalse(result);
     }
 
+    [TestMethod]
+    public void WhenIdle_ChecksHeldBackByABusyThread_StillAnswerWhenTheBudgetIsUp_Once()
+    {
+        Action? heldBack = null, budgetUp = null;
+        var answers = new List<bool>();
+        ReactorComponentOps.WhenIdle(work => { heldBack = work; return true; }, () => false, 1000, _ => Assert.Fail("no fault"),
+            answers.Add, (delayMs, work) => { Assert.AreEqual(1000, delayMs); budgetUp = work; });
+
+        Assert.IsEmpty(answers, "still waiting");
+        budgetUp!();
+        heldBack!();
+        budgetUp();
+        Assert.AreSequenceEqual(new[] { false }, answers);
+    }
+
     // Reactor's element records as DevTools reads them: an Element base, ComponentElement (ComponentType, Props),
     // FuncElement and MemoElement (RenderFunc), and Reconciler.GetElementTag.
     internal static Assembly FakeElements()
