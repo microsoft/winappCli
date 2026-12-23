@@ -139,6 +139,8 @@ static std::map<unsigned long long, InstanceHandle> g_reactorByWire;
 // Bumped whenever the set, or what the inspector shows for one of them, changes, so the inspector relabels its rows only
 // when there is something new.
 static std::atomic<unsigned long long> g_reactorAuthoredVersion{0};
+// The version the inspector's rows were last labeled from.
+static std::atomic<unsigned long long> g_reactorShownVersion{0};
 // Bumped on every description stored, so per-element answers derived from the cache (marker anchors) are recomputed.
 static std::atomic<unsigned long long> g_reactorAnnotationGen{0};
 // The census epoch (bumped on every tree mutation) the cache was last described at, and whether that description
@@ -289,6 +291,7 @@ static std::map<unsigned long long, ReactorAnnotation> TapReactorSnapshotByWire(
 static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
 {
     AcquireSRWLockShared(&g_reactorAuthoredLock);
+    g_reactorShownVersion.store(g_reactorAuthoredVersion.load(std::memory_order_acquire), std::memory_order_release);
     const auto reactor = g_reactorAnnotations;
     ReleaseSRWLockShared(&g_reactorAuthoredLock);
     if (reactor.empty()) return;
@@ -1110,6 +1113,13 @@ static bool TapReactorCacheCurrent()
     const bool current = g_reactorCacheWhole && g_reactorCacheEpoch == g_treeEpoch.load(std::memory_order_acquire);
     ReleaseSRWLockShared(&g_reactorAuthoredLock);
     return current;
+}
+
+// Whether the inspector's rows show the names of the current tree: a command can refresh the cache before the rows.
+static bool TapReactorRowsCurrent()
+{
+    return TapReactorCacheCurrent() && g_reactorShownVersion.load(std::memory_order_acquire) ==
+        g_reactorAuthoredVersion.load(std::memory_order_acquire);
 }
 
 // Refresh the annotation cache before a read that needs it, so "just my code", sources and searches include Reactor

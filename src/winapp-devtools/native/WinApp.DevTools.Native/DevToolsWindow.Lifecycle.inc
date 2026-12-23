@@ -55,7 +55,8 @@ void DevToolsWindow_NamesCurrent()
 
 void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent)
 {
-    g_pickedWire = namesCurrent && !g_route1WindowHidden && !g_treeReclassifyPending ? 0 : wire;
+    // A hidden window keeps its old rows until it is shown again.
+    g_pickedWire = namesCurrent && !g_route1WindowHidden ? 0 : wire;
 }
 
 void DevToolsWindow_Reclassify()

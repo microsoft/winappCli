@@ -165,9 +165,9 @@ void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::fu
 void DevToolsWindow_Reclassify();
 // The latest description changed nothing, so the names the rows show are current. UI thread only.
 void DevToolsWindow_NamesCurrent();
-// The user or a client chose this control, whether or not the window is open. `namesCurrent`: whether the latest
-// description still holds. When it does not, the rows may show the control under another element's name, so the selection
-// stays on the control instead of following that name. UI thread only.
+// The user or a client chose this control, whether or not the window is open. `namesCurrent`: whether the rows show the
+// latest names. When they do not, they may show the control under another element's name, so the selection stays on the
+// control instead of following that name. UI thread only.
 void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent);
 // The window moved its selection from one wire to another because the selected Reactor element is in another control now.
 // UI thread only.

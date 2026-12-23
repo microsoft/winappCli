@@ -576,6 +576,16 @@ static bool WindowPathWalkBridge(InstanceHandle wire, const std::wstring& prop, 
 
 static DevToolsCardRow ToCardRow(const DevToolsReadProp& p);
 
+// Tells every client which control is selected now.
+static void BroadcastSelection(unsigned long long wire, const std::wstring& origin)
+{
+    const unsigned long long gen = g_lastPickGen.fetch_add(1, std::memory_order_release) + 1;
+    const std::wstring params = L"{\"generation\":" + std::to_wstring(gen) +
+                                L",\"handle\":\"" + std::to_wstring(wire) + L"\"}";
+    DevToolsEvents_Broadcast(DevToolsDomain_Selection, DevToolsRpcEvent(L"Selection.picked", params, origin),
+                        DevToolsCoalesce_KeepNewest, L"picked");
+}
+
 // Called on the app UI thread by OnInspectClick, so it snapshots the census and builds the window synchronously (no
 // RunOnUiThread hop). Returns true on success so OnInspectClick can fall back to the external host on failure.
 static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
@@ -598,7 +608,7 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
     // The last pick names the same element, so reopening the window or picking its old control still works.
     DevToolsWindow_SetSelectionMoved([](InstanceHandle from, InstanceHandle to) {
         unsigned long long picked = from;
-        g_lastPickHandle.compare_exchange_strong(picked, to, std::memory_order_relaxed);
+        if (g_lastPickHandle.compare_exchange_strong(picked, to, std::memory_order_relaxed)) BroadcastSelection(to, L"null");
     });
     // The property pane's Reactor section asks through the same commands as Reactor.* (wire handles here).
     DevToolsWindow_SetReactorAsk([](InstanceHandle wire, const std::wstring& op, const std::wstring& arg, const std::wstring& value,
@@ -646,7 +656,7 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
         if (wire) {
             preselect = wire;
             g_lastPickHandle.store(wire, std::memory_order_relaxed);
-            DevToolsWindow_NotePick(wire, TapReactorCacheCurrent());
+            DevToolsWindow_NotePick(wire, TapReactorRowsCurrent());
         }
     }
     const bool canMutate = DevToolsTrust_MutationEnabled();
@@ -856,7 +866,7 @@ static bool PublishOverlayPick(InstanceHandle h, bool releaseCommit) {
     unsigned long long wire;
     { AcquireSRWLockShared(&g_censusLock); wire = PackWire_nolock(h); ReleaseSRWLockShared(&g_censusLock); }
     g_lastPickHandle.store(wire, std::memory_order_relaxed);
-    DevToolsWindow_NotePick(wire, TapReactorCacheCurrent());
+    DevToolsWindow_NotePick(wire, TapReactorRowsCurrent());
     unsigned long long gen = g_lastPickGen.fetch_add(1, std::memory_order_release) + 1;
 
     // PublishOverlayPick runs on the UI thread, as does the in-proc window, so the call is direct. wire==0 (no live
@@ -1008,20 +1018,16 @@ static bool OnOverlayReleasedPick(InstanceHandle h)
 // applying it again and bouncing another select at the target.
 static bool PublishProtocolSelection(unsigned long long wire, const std::wstring& origin)
 {
-    DevToolsWindow_NotePick(wire, TapReactorCacheCurrent());
+    DevToolsWindow_NotePick(wire, TapReactorRowsCurrent());
     if (g_lastPickHandle.load(std::memory_order_relaxed) == wire) {
         // Selecting the element already shown is a request to look again.
         if (!ExternalInspectorOwner_ui()) DevToolsWindow_RereadSelection(wire);
         return false;
     }
     g_lastPickHandle.store(wire, std::memory_order_relaxed);
-    const unsigned long long gen = g_lastPickGen.fetch_add(1, std::memory_order_release) + 1;
     if (!ExternalInspectorOwner_ui() && DevToolsWindow_IsOpen())
         DevToolsWindow_OnPicked(wire, /*releaseCommit*/ false);
-    const std::wstring params = L"{\"generation\":" + std::to_wstring(gen) +
-                                L",\"handle\":\"" + std::to_wstring(wire) + L"\"}";
-    DevToolsEvents_Broadcast(DevToolsDomain_Selection, DevToolsRpcEvent(L"Selection.picked", params, origin),
-                        DevToolsCoalesce_KeepNewest, L"picked");
+    BroadcastSelection(wire, origin);
     return true;
 }
 
