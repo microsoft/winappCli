@@ -221,7 +221,8 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
         IProjectContextDetector projectContextDetector,
         ICurrentDirectoryProvider currentDirectoryProvider,
         IAnsiConsole ansiConsole,
-        ILogger<PackageCommand> logger) : AsynchronousCommandLineAction
+        ILogger<PackageCommand> logger,
+        CargoProjectService? cargoProjectService = null) : AsynchronousCommandLineAction
     {
         /// <summary>
         /// Heuristic for whether a non-existent input path was intended as a manifest file
@@ -325,6 +326,18 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
                 {
                     return Task.FromResult((1, $"{UiSymbols.Error} --if-exists only applies together with --generate-cert."));
                 }, cancellationToken);
+            }
+
+            // A Cargo.toml, or a folder holding one, is a Rust project to build. cargo's output folders never contain one.
+            if (inputFolders.Length == 1)
+            {
+                var cargoManifest = Directory.Exists(inputFolders[0].FullName)
+                    ? CargoProjectService.FindCargoManifest(new DirectoryInfo(inputFolders[0].FullName))
+                    : new FileInfo(inputFolders[0].FullName) is { Exists: true } file && CargoProjectService.IsCargoManifest(file) ? file : null;
+                if (cargoManifest is not null)
+                {
+                    return await RunCargoProjectModeAsync(parseResult, cargoManifest, cancellationToken);
+                }
             }
 
             // Project mode: a single explicit .csproj or .vcxproj input (not an existing directory that

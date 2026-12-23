@@ -1,0 +1,315 @@
+// Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
+// Licensed under the MIT License.
+
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using WinApp.Cli.ConsoleTasks;
+using WinApp.Cli.Helpers;
+using WinApp.Cli.Models;
+
+namespace WinApp.Cli.Services;
+
+/// <summary>The one app a Cargo.toml builds, as reported by <c>cargo metadata</c>.</summary>
+internal sealed record CargoProject(
+    FileInfo Manifest,
+    string PackageName,
+    string Version,
+    string BinName,
+    DirectoryInfo TargetDirectory,
+    bool UsesReactor,
+    bool UsesReactorSetup);
+
+/// <summary>A folder holding only the files a Cargo app needs at run time, plus a completed manifest.</summary>
+internal sealed record StagedCargoApp(DirectoryInfo Folder, FileInfo Manifest, string Executable, bool GeneratedManifest);
+
+/// <summary>
+/// Builds Rust apps with cargo for <c>winapp run</c> and <c>winapp package</c>. Everything it writes goes under the
+/// project's cargo target folder, so the project itself is never edited.
+/// </summary>
+internal partial class CargoProjectService(
+    IProcessRunner processRunner,
+    INugetService nugetService,
+    IMsixService msixService,
+    IWindowsAppRuntimeService windowsAppRuntimeService,
+    IManifestTemplateService manifestTemplateService)
+{
+    // The runtime windows-reactor 0.101 is built for. Any later 2.x runtime also satisfies it.
+    private const string RuntimeVersion = "2.6.4";
+    private const string RuntimeFrameworkName = "Microsoft.WindowsAppRuntime.2";
+    private const string RuntimePublisher = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
+
+    private static readonly string[] BuildOnlyFolders = ["deps", "build", "incremental", ".fingerprint", "examples"];
+    private static readonly string[] BuildOnlyExtensions = [".d", ".rlib", ".rmeta", ".pdb", ".lib", ".exp"];
+
+    public static bool IsCargoManifest(FileInfo file) => string.Equals(file.Name, "Cargo.toml", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The folder's Cargo.toml, or null when it has none.</summary>
+    public static FileInfo? FindCargoManifest(DirectoryInfo directory)
+    {
+        var file = new FileInfo(Path.Join(directory.FullName, "Cargo.toml"));
+        return file.Exists ? file : null;
+    }
+
+    /// <summary>A quick look at Cargo.toml, for decisions made before cargo runs.</summary>
+    public static bool MentionsReactor(FileInfo cargoManifest)
+    {
+        try
+        {
+            return ReactorDependency().IsMatch(File.ReadAllText(cargoManifest.FullName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    public async Task<CargoProject> ReadAsync(FileInfo cargoManifest, CancellationToken cancellationToken)
+    {
+        var result = await RunCargoAsync(cargoManifest,
+            ["metadata", "--no-deps", "--format-version", "1", "--manifest-path", cargoManifest.FullName], null, null, cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new ProjectRunException($"cargo could not read '{cargoManifest.FullName}': {result.StandardError.Trim()}");
+        }
+        return ParseMetadata(result.StandardOutput, cargoManifest);
+    }
+
+    /// <summary>Builds the app and returns its exe, or null after cargo has printed why it failed.</summary>
+    public async Task<FileInfo?> BuildAsync(CargoProject project, bool release, bool noBuild, bool quiet, CancellationToken cancellationToken)
+    {
+        if (noBuild)
+        {
+            var existing = new FileInfo(Path.Join(project.TargetDirectory.FullName, release ? "release" : "debug", project.BinName + ".exe"));
+            return existing.Exists
+                ? existing
+                : throw new ProjectRunException($"'{existing.FullName}' does not exist. Remove --no-build so cargo builds it first.");
+        }
+
+        List<string> arguments = ["build", "--message-format=json-render-diagnostics", "--manifest-path", project.Manifest.FullName, "--bin", project.BinName];
+        if (release)
+        {
+            arguments.Add("--release");
+        }
+        if (quiet)
+        {
+            arguments.Add("--quiet");
+        }
+
+        string? executable = null;
+        // cargo's own progress and errors go to stderr, as when it is run directly, so --json output stays clean.
+        var result = await RunCargoAsync(project.Manifest, arguments,
+            line => executable = ReadExecutable(line, project.BinName) ?? executable,
+            Console.Error.WriteLine, cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            return null;
+        }
+        return executable is not null
+            ? new FileInfo(executable)
+            : throw new ProjectRunException($"cargo built '{project.PackageName}' but did not report an .exe for '{project.BinName}'.");
+    }
+
+    /// <summary>Whether the build carries its own Windows App Runtime (<c>windows-reactor-setup</c>).</summary>
+    public static bool IsSelfContained(CargoProject project, FileInfo executable) =>
+        project.UsesReactorSetup && File.Exists(Path.Join(executable.DirectoryName, "Microsoft.WindowsAppRuntime.dll"));
+
+    /// <summary>Installs the shared Windows App Runtime a Reactor app needs, unless a new enough one is already there.</summary>
+    public async Task EnsureRuntimeAsync(string architecture, TaskContext taskContext, CancellationToken cancellationToken)
+    {
+        if (windowsAppRuntimeService.IsWindowsAppRuntimeRegistered(architecture, [(RuntimeFrameworkName, RuntimeVersion + ".0")]))
+        {
+            return;
+        }
+        const string package = "Microsoft.WindowsAppSDK.Runtime";
+        await nugetService.InstallPackageAsync(package, RuntimeVersion, taskContext, cancellationToken);
+        if (!await msixService.EnsureWindowsAppRuntimeInstalledAsync(null, architecture, null, noRestore: true, taskContext,
+            windowsAppSdkPackageDirectory: nugetService.GetNuGetPackageDir(package, RuntimeVersion), cancellationToken: cancellationToken))
+        {
+            throw new InvalidOperationException($"Windows App Runtime {RuntimeVersion} could not be installed.");
+        }
+    }
+
+    /// <summary>
+    /// Copies what the app needs out of cargo's output folder, which also holds build intermediates, and completes a copy
+    /// of the manifest. With no <paramref name="manifest"/> one is generated beside the copied files.
+    /// </summary>
+    public async Task<StagedCargoApp> StageAsync(CargoProject project, FileInfo executable, string purpose, FileInfo? manifest, TaskContext taskContext, CancellationToken cancellationToken)
+    {
+        var output = executable.Directory!;
+        var folder = new DirectoryInfo(Path.Join(project.TargetDirectory.FullName, "winapp", purpose, output.Name, project.BinName));
+        folder.Create();
+        // AppX is the layout 'winapp run' registers here; a copy of the app may still be running from it.
+        foreach (var stale in folder.EnumerateFileSystemInfos().Where(e => e.Name != "AppX"))
+        {
+            if (stale is DirectoryInfo staleFolder)
+            {
+                staleFolder.Delete(recursive: true);
+            }
+            else
+            {
+                stale.Delete();
+            }
+        }
+
+        foreach (var file in output.EnumerateFiles().Where(f => IsRuntimeFile(f.Name, executable.Name)))
+        {
+            file.CopyTo(Path.Join(folder.FullName, file.Name));
+        }
+        foreach (var directory in output.EnumerateDirectories().Where(d => !BuildOnlyFolders.Contains(d.Name, StringComparer.OrdinalIgnoreCase)))
+        {
+            CopyFolder(directory, Path.Join(folder.FullName, directory.Name));
+        }
+
+        FileInfo staged;
+        if (manifest is null)
+        {
+            staged = new FileInfo(Path.Join(folder.FullName, "Package.appxmanifest"));
+            await manifestTemplateService.GenerateCompleteManifestAsync(folder, PackageIdentityName(project.PackageName),
+                SystemDefaultsHelper.GetDefaultPublisherCN(), PackageVersion(project.Version), ManifestTemplates.Packaged,
+                project.PackageName, taskContext, staged.Name, executable.Name, project.PackageName, cancellationToken: cancellationToken);
+        }
+        else
+        {
+            staged = manifest.CopyTo(Path.Join(folder.FullName, manifest.Name), overwrite: true);
+            CopyManifestImages(manifest, folder);
+        }
+
+        var document = AppxManifestDocument.Load(staged.FullName);
+        document.GetFirstApplicationElement()?.SetAttributeValue("Executable", executable.Name);
+        if (project.UsesReactor && !IsSelfContained(project, executable) && !document.HasPackageDependency("Microsoft.WindowsAppRuntime."))
+        {
+            document.SetPackageDependency(RuntimeFrameworkName, RuntimeVersion + ".0", RuntimePublisher);
+        }
+        document.Save(staged.FullName);
+        return new StagedCargoApp(folder, staged, executable.Name, manifest is null);
+    }
+
+    /// <summary>The architecture cargo built for, which must match <paramref name="requested"/> when that is set.</summary>
+    public static string ReadArchitecture(FileInfo executable, string? requested)
+    {
+        var built = PeHelper.DetectPeArchitecture(executable.FullName)
+            ?? throw new ProjectRunException($"Could not read the architecture of '{executable.FullName}'.");
+        return requested is null || string.Equals(requested, built, StringComparison.OrdinalIgnoreCase)
+            ? built
+            : throw new ProjectRunException($"cargo built for {built}, not {requested}. Building Rust projects for another architecture is not supported yet.");
+    }
+
+    public static bool TryReadConfiguration(string configuration, out bool release)
+    {
+        release = string.Equals(configuration, "Release", StringComparison.OrdinalIgnoreCase);
+        return release || string.Equals(configuration, "Debug", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static CargoProject ParseMetadata(string json, FileInfo cargoManifest)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var packages = root.GetProperty("packages").EnumerateArray().ToList();
+        var package = packages.FirstOrDefault(p =>
+            string.Equals(Path.GetFullPath(p.GetProperty("manifest_path").GetString()!), cargoManifest.FullName, StringComparison.OrdinalIgnoreCase));
+        if (package.ValueKind == JsonValueKind.Undefined)
+        {
+            const int maxListed = 5;
+            var listed = string.Join(", ", packages.Take(maxListed).Select(p => Path.GetDirectoryName(p.GetProperty("manifest_path").GetString()!)));
+            var more = packages.Count > maxListed ? $", and {packages.Count - maxListed} more" : "";
+            throw new ProjectRunException($"'{cargoManifest.FullName}' is a workspace, not an app. Run the command on one of its packages: {listed}{more}.");
+        }
+
+        var name = package.GetProperty("name").GetString()!;
+        var bins = package.GetProperty("targets").EnumerateArray().Where(IsBin).Select(t => t.GetProperty("name").GetString()!).ToList();
+        var defaultRun = package.TryGetProperty("default_run", out var value) ? value.GetString() : null;
+        var bin = bins.Count switch
+        {
+            0 => throw new ProjectRunException($"'{name}' is a library, so there is no app to run or package. Add src\\main.rs, or use another package."),
+            1 => bins[0],
+            _ => defaultRun ?? throw new ProjectRunException($"'{name}' builds several programs ({string.Join(", ", bins)}). Set default-run in its Cargo.toml to choose one."),
+        };
+
+        var dependencies = package.GetProperty("dependencies").EnumerateArray().Select(d => d.GetProperty("name").GetString()).ToList();
+        return new CargoProject(cargoManifest, name, package.GetProperty("version").GetString() ?? "1.0.0", bin,
+            new DirectoryInfo(root.GetProperty("target_directory").GetString()!),
+            UsesReactor: dependencies.Contains("windows-reactor"), UsesReactorSetup: dependencies.Contains("windows-reactor-setup"));
+    }
+
+    /// <summary>The exe path in one line of cargo's JSON build output, when that line is about <paramref name="binName"/>.</summary>
+    internal static string? ReadExecutable(string line, string binName)
+    {
+        if (!line.StartsWith('{'))
+        {
+            return null;
+        }
+        using var document = JsonDocument.Parse(line);
+        var message = document.RootElement;
+        return message.TryGetProperty("reason", out var reason) && reason.GetString() == "compiler-artifact" &&
+            message.TryGetProperty("target", out var target) && IsBin(target) && target.GetProperty("name").GetString() == binName &&
+            message.TryGetProperty("executable", out var executable)
+                ? executable.GetString()
+                : null;
+    }
+
+    internal static bool IsRuntimeFile(string name, string executableName) =>
+        name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? string.Equals(name, executableName, StringComparison.OrdinalIgnoreCase) || MsixService.IsRuntimeToolExecutable(name)
+            : !name.StartsWith('.') && !BuildOnlyExtensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsBin(JsonElement target) => target.GetProperty("kind").EnumerateArray().Any(k => k.GetString() == "bin");
+
+    /// <summary>Cargo names may hold underscores, and may be too short, for a package identity.</summary>
+    internal static string PackageIdentityName(string cargoName) => $"Rust.{cargoName.Replace('_', '-')}";
+
+    internal static string PackageVersion(string cargoVersion) =>
+        Version.TryParse(cargoVersion.Split('-', '+')[0], out var version) ? $"{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}.0" : "1.0.0.0";
+
+    // The images a manifest names stay relative to it, so bring their folders along with the copy.
+    private static void CopyManifestImages(FileInfo manifest, DirectoryInfo folder)
+    {
+        var document = AppxManifestDocument.Load(manifest.FullName).Document;
+        var images = document.Descendants().SelectMany(e => e.Attributes().Select(a => a.Value).Append(e.HasElements ? "" : e.Value.Trim()))
+            .Where(v => Path.GetExtension(v).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".ico" && !Path.IsPathRooted(v))
+            .Select(v => Path.GetDirectoryName(v) ?? "").Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var relative in images)
+        {
+            var source = new DirectoryInfo(Path.Join(manifest.DirectoryName, relative));
+            if (!source.Exists)
+            {
+                continue;
+            }
+            var destination = Directory.CreateDirectory(Path.Join(folder.FullName, relative));
+            foreach (var image in source.EnumerateFiles().Where(f => f.Extension.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".ico"))
+            {
+                image.CopyTo(Path.Join(destination.FullName, image.Name), overwrite: true);
+            }
+        }
+    }
+
+    private static void CopyFolder(DirectoryInfo source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in source.EnumerateFiles())
+        {
+            file.CopyTo(Path.Join(destination, file.Name));
+        }
+        foreach (var directory in source.EnumerateDirectories())
+        {
+            CopyFolder(directory, Path.Join(destination, directory.Name));
+        }
+    }
+
+    private async Task<ProcessRunResult> RunCargoAsync(FileInfo cargoManifest, IReadOnlyList<string> arguments, Action<string>? onOutput, Action<string>? onError, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // cargo reads .cargo\config.toml and rust-toolchain.toml from its working directory, not from --manifest-path.
+            return await processRunner.RunAsync(new ProcessRunRequest("cargo", arguments) { WorkingDirectory = cargoManifest.DirectoryName },
+                onOutput, onError, cancellationToken);
+        }
+        catch (Win32Exception)
+        {
+            throw new ProjectRunException("cargo was not found. Install Rust from https://rustup.rs, open a new terminal, and try again.");
+        }
+    }
+
+    [GeneratedRegex(@"(?m)^[^#\r\n]*\bwindows-reactor(?!-)\b")]
+    private static partial Regex ReactorDependency();
+}

@@ -17,7 +17,7 @@ using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace WinApp.Cli.Commands;
 
-internal class NewCommand : Command, IShortDescription
+internal partial class NewCommand : Command, IShortDescription
 {
     public string ShortDescription => "Create a new WinUI app";
 
@@ -89,7 +89,7 @@ internal class NewCommand : Command, IShortDescription
         {
             // Dynamic: the accepted values come from the installed pack, not a fixed enum, so the CLI
             // picks up new templates automatically. Validated against the live list at run time.
-            Description = "Template short name. XAML templates: winui, winui-navview, winui-tabview, winui-mvvm, winui-lib, winui-unittest. Experimental Reactor (C#-only, MVU) templates: reactor, reactor-mvu, reactor-navview, reactor-tabview. Run 'winapp new --list' to see all.",
+            Description = "Template short name. XAML templates: winui, winui-navview, winui-tabview, winui-mvvm, winui-lib, winui-unittest. Experimental Reactor (C#-only, MVU) templates: reactor, reactor-mvu, reactor-navview, reactor-tabview. Experimental Rust template, which needs Rust instead of the .NET SDK: rust-reactor. Run 'winapp new --list' to see all.",
             HelpName = "short-name"
         };
         NameOption = new Option<string?>("--name", "-n")
@@ -309,7 +309,7 @@ internal class NewCommand : Command, IShortDescription
         return count;
     }
 
-    public class Handler(
+    public partial class Handler(
         IDotNetService dotNetService,
         ICurrentDirectoryProvider currentDirectoryProvider,
         IAnsiConsole ansiConsole,
@@ -464,6 +464,11 @@ internal class NewCommand : Command, IShortDescription
 
             var currentDir = currentDirectoryProvider.GetCurrentDirectoryInfo();
 
+            if (!list && templateArg is not null && RustReactorTemplate.MatchesShortName(templateArg))
+            {
+                return CreateRustReactorApp(name, output, currentDir, force, isJson, quiet, tel);
+            }
+
             // Resolve the directory whose global.json chain governs both the template-pack SDK and the
             // scaffolded project's target framework. Project output defaults to ./<name> (whose nearest
             // existing ancestor is the current directory); an explicit --output may live under a
@@ -481,6 +486,10 @@ internal class NewCommand : Command, IShortDescription
             if (sdkVersion is null)
             {
                 var detail = sdkError ?? "The .NET SDK is required to create a WinUI app. Install it from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
+                if (!isJson)
+                {
+                    logger.LogInformation("{Info} For a Rust app, which doesn't need the .NET SDK, run 'winapp new -t rust-reactor'.", UiSymbols.Info);
+                }
                 if (list && isJson)
                 {
                     PrintListJson(null, null, detail);
@@ -550,6 +559,7 @@ internal class NewCommand : Command, IShortDescription
             // --list: print the catalog and exit without scaffolding.
             if (list)
             {
+                templates = [.. templates, RustReactorTemplate];
                 // With several copies installed, the templates come from more than one pack version.
                 var listVersion = installedCopies.Count > 1 ? null : packVersion;
                 if (isJson)
@@ -600,7 +610,12 @@ internal class NewCommand : Command, IShortDescription
             }
             else
             {
-                entry = await PromptTemplateAsync(templates, cancellationToken);
+                entry = await PromptTemplateAsync([.. templates, RustReactorTemplate], cancellationToken);
+                if (entry == RustReactorTemplate)
+                {
+                    name ??= output is null ? await PromptNameAsync("ReactorApp", cancellationToken) : null;
+                    return CreateRustReactorApp(name, output, currentDir, force, isJson, quiet, tel);
+                }
             }
 
             tel.Template = entry.ShortName;

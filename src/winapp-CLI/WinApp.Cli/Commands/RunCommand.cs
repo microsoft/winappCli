@@ -336,7 +336,8 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
         ILogger<RunCommand> logger,
         GuestDevToolsHost? guestDevToolsHost = null,
         IPriService? priService = null,
-        PerfCaptureService? perfCaptureService = null) : AsynchronousCommandLineAction
+        PerfCaptureService? perfCaptureService = null,
+        CargoProjectService? cargoProjectService = null) : AsynchronousCommandLineAction
     {
         private bool _uniqueIdentityRequested;
         private DevelopmentIdentity? _runIdentity;
@@ -677,6 +678,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
             dotnetRun = string.Equals(parseResult.GetValue(WinAppRootCommand.CallerOption), "nuget-package", StringComparison.Ordinal);
             var winUIProject = inputResolution.Mode == WinAppRunMode.Project
                 ? projectContextDetector.DetectProject(inputResolution.Csproj!).Framework == ProjectAppFramework.WinUI
+                : inputResolution.Mode == WinAppRunMode.Cargo ? CargoProjectService.MentionsReactor(inputResolution.Csproj!)
                 : dotnetRun && inputResolution.Mode == WinAppRunMode.Folder &&
                     string.Equals(parseResult.GetValue(WinAppRootCommand.ProjectFrameworkOption), "winui", StringComparison.OrdinalIgnoreCase);
             // A WPF or Windows Forms label doesn't rule out WinUI content hosted in the app, so only the files decide.
@@ -739,6 +741,13 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
                     return Fail("--aot requires a .csproj or solution; .cs file-based apps are not supported.", isJson);
                 }
                 return await RunSingleFileModeAsync(parseResult, inputResolution.SingleFile!, layoutOutput, appArgs, isJson, executionTarget, cancellationToken);
+            }
+
+            if (inputResolution.Mode == WinAppRunMode.Cargo)
+            {
+                return aot
+                    ? Fail("--aot requires a .csproj or solution. Rust projects always build native code.", isJson)
+                    : await RunCargoModeAsync(parseResult, inputResolution.Csproj!, layoutOutput, appArgs, isJson, executionTarget, cancellationToken);
             }
 
             if (inputResolution.Mode == WinAppRunMode.Project)

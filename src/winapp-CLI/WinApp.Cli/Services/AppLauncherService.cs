@@ -71,14 +71,11 @@ internal class AppLauncherService(ILogger<AppLauncherService> logger) : IAppLaun
 
         if (stdioMode == LaunchStdioMode.Suppress)
         {
-            // Detach/JSON launches must NOT let the child inherit winapp's standard handles. Redirecting to
-            // owned pipes gives the child fresh std streams (drained below so a chatty app can't block), but
-            // Process.Start still calls CreateProcess with bInheritHandles=TRUE, so the child would ALSO
-            // inherit copies of winapp's own std handles. When winapp's stdout is an npm-captured pipe those
-            // copies keep it open, so `run({detach:true})` blocks until the app exits. Clearing inheritance
-            // on our std handles across Start (see below) prevents that.
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
+            // Detach/JSON launches must NOT let the child inherit winapp's standard handles: when winapp's stdout is
+            // an npm-captured pipe, a copy in the child keeps it open, so `run({detach:true})` blocks until the app
+            // exits. Give the child NUL instead of pipes we own, because those break when winapp exits and an app
+            // that then prints can crash (Rust's println! panics). Redirecting stdin makes .NET pass our current
+            // standard output and error handles, which are NUL across Start (see below).
             psi.RedirectStandardInput = true;
             psi.CreateNoWindow = true;
         }
@@ -111,12 +108,11 @@ internal class AppLauncherService(ILogger<AppLauncherService> logger) : IAppLaun
         // Return the owned Process wrapped in ILaunchedProcess. The caller keeps the handle to wait
         // and read the exit code — re-attaching by PID later would race PID reuse and lose the exit
         // code once the process exits.
-        // The child's redirect pipes are created inside Process.Start and stay inheritable, so it still
-        // gets its own std streams; only the extra copies of winapp's real std handles are suppressed.
         var cleared = stdioMode == LaunchStdioMode.Suppress ? ClearStdHandleInheritance() : null;
         Process process;
         try
         {
+            using var discard = stdioMode == LaunchStdioMode.Suppress ? new DiscardedOutput() : null;
             process = Process.Start(psi)
                 ?? throw new InvalidOperationException($"Failed to start process '{exePath}'.");
         }
@@ -130,12 +126,6 @@ internal class AppLauncherService(ILogger<AppLauncherService> logger) : IAppLaun
 
         if (stdioMode == LaunchStdioMode.Suppress)
         {
-            // Discard the child's output so a chatty app can't block on a full pipe. Begin* is only
-            // valid because the streams are redirected above.
-            process.OutputDataReceived += static (_, _) => { };
-            process.ErrorDataReceived += static (_, _) => { };
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
             process.StandardInput.Close();
         }
 
@@ -177,6 +167,31 @@ internal class AppLauncherService(ILogger<AppLauncherService> logger) : IAppLaun
         }
 
         return cleared;
+    }
+
+    /// <summary>
+    /// Points winapp's own standard output and error at NUL until disposed, for a child that takes them from us.
+    /// Process-global, like <see cref="ClearStdHandleInheritance"/>.
+    /// </summary>
+    private sealed class DiscardedOutput : IDisposable
+    {
+        private readonly SafeFileHandle nul = File.OpenHandle("NUL", FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        private readonly HANDLE output = PInvoke.GetStdHandle(STD_HANDLE.STD_OUTPUT_HANDLE);
+        private readonly HANDLE error = PInvoke.GetStdHandle(STD_HANDLE.STD_ERROR_HANDLE);
+
+        public DiscardedOutput()
+        {
+            PInvoke.SetHandleInformation(nul, (uint)HANDLE_FLAGS.HANDLE_FLAG_INHERIT, HANDLE_FLAGS.HANDLE_FLAG_INHERIT);
+            PInvoke.SetStdHandle(STD_HANDLE.STD_OUTPUT_HANDLE, (HANDLE)nul.DangerousGetHandle());
+            PInvoke.SetStdHandle(STD_HANDLE.STD_ERROR_HANDLE, (HANDLE)nul.DangerousGetHandle());
+        }
+
+        public void Dispose()
+        {
+            PInvoke.SetStdHandle(STD_HANDLE.STD_OUTPUT_HANDLE, output);
+            PInvoke.SetStdHandle(STD_HANDLE.STD_ERROR_HANDLE, error);
+            nul.Dispose();
+        }
     }
 
     private static void RestoreStdHandleInheritance(List<HANDLE> cleared)

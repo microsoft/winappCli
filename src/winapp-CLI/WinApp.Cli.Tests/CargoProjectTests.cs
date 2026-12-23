@@ -1,0 +1,122 @@
+// Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
+// Licensed under the MIT License.
+
+using System.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
+using WinApp.Cli.Commands;
+using WinApp.Cli.Models;
+using WinApp.Cli.Services;
+
+namespace WinApp.Cli.Tests;
+
+[TestClass]
+public class CargoProjectTests : BaseCommandTests
+{
+    private readonly FakeDotNetService _dotnet = new()
+    {
+        RunDotnetArgumentListHandler = _ => throw new Win32Exception("dotnet not found"),
+    };
+
+    protected override IServiceCollection ConfigureServices(IServiceCollection services) =>
+        services.AddSingleton<IDotNetService>(_dotnet);
+
+    private static readonly FileInfo Manifest = new(@"C:\app\Cargo.toml");
+
+    private static string Metadata(string targets, string extra = "", string manifest = @"C:\\app\\Cargo.toml") => $$"""
+        {"packages":[{"name":"my_app","version":"1.2.3-beta.1","manifest_path":"{{manifest}}"{{extra}},
+          "dependencies":[{"name":"windows-reactor"},{"name":"windows-reactor-setup"}],"targets":[{{targets}}]}],
+         "target_directory":"D:\\shared"}
+        """;
+
+    private const string OneBin = """{"kind":["bin"],"name":"my-app"},{"kind":["test"],"name":"smoke"}""";
+    private const string TwoBins = """{"kind":["bin"],"name":"one"},{"kind":["bin"],"name":"two"}""";
+
+    [TestMethod]
+    public void ParseMetadata_OneBin_ReadsNameTargetFolderAndReactor()
+    {
+        var project = CargoProjectService.ParseMetadata(Metadata(OneBin), Manifest);
+
+        Assert.AreEqual("my-app", project.BinName);
+        Assert.AreEqual(@"D:\shared", project.TargetDirectory.FullName);
+        Assert.IsTrue(project.UsesReactor && project.UsesReactorSetup);
+        Assert.AreEqual("1.2.3.0", CargoProjectService.PackageVersion(project.Version));
+        Assert.AreEqual("Rust.my-app", CargoProjectService.PackageIdentityName(project.PackageName));
+    }
+
+    [TestMethod]
+    public void ParseMetadata_SeveralBins_UsesDefaultRunOrExplains()
+    {
+        Assert.AreEqual("two", CargoProjectService.ParseMetadata(Metadata(TwoBins, ""","default_run":"two" """), Manifest).BinName);
+
+        var error = Assert.ThrowsExactly<ProjectRunException>(() => CargoProjectService.ParseMetadata(Metadata(TwoBins), Manifest));
+        Assert.Contains("one, two", error.Message);
+    }
+
+    [TestMethod]
+    public void ParseMetadata_LibraryOrWorkspace_Explains()
+    {
+        var library = Assert.ThrowsExactly<ProjectRunException>(() => CargoProjectService.ParseMetadata(Metadata("""{"kind":["lib"],"name":"x"}"""), Manifest));
+        Assert.Contains("library", library.Message);
+
+        var workspace = Assert.ThrowsExactly<ProjectRunException>(() => CargoProjectService.ParseMetadata(Metadata(OneBin, manifest: @"C:\\app\\member\\Cargo.toml"), Manifest));
+        Assert.Contains(@"C:\app\member", workspace.Message);
+    }
+
+    [TestMethod]
+    public void ReadExecutable_OnlyTheAppsOwnArtifactLine()
+    {
+        const string build = """{"reason":"compiler-artifact","target":{"kind":["custom-build"],"name":"my-app"},"executable":"C:\\t\\build.exe"}""";
+        const string bin = """{"reason":"compiler-artifact","target":{"kind":["bin"],"name":"my-app"},"executable":"C:\\t\\my-app.exe"}""";
+
+        Assert.AreEqual(@"C:\t\my-app.exe", CargoProjectService.ReadExecutable(bin, "my-app"));
+        Assert.IsNull(CargoProjectService.ReadExecutable(build, "my-app"));
+        Assert.IsNull(CargoProjectService.ReadExecutable(bin, "other"));
+        Assert.IsNull(CargoProjectService.ReadExecutable("""{"reason":"build-finished","success":true}""", "my-app"));
+        Assert.IsNull(CargoProjectService.ReadExecutable("printed by a build script", "my-app"));
+    }
+
+    [TestMethod]
+    [DataRow("app.exe", true)]
+    [DataRow("other-sample.exe", false)]
+    [DataRow("Microsoft.WindowsAppRuntime.dll", true)]
+    [DataRow("RestartAgent.exe", true)]
+    [DataRow("resources.pri", true)]
+    [DataRow("app.pdb", false)]
+    [DataRow("app.d", false)]
+    [DataRow(".cargo-lock", false)]
+    public void IsRuntimeFile_LeavesBuildFilesOut(string name, bool expected) =>
+        Assert.AreEqual(expected, CargoProjectService.IsRuntimeFile(name, "app.exe"));
+
+    [TestMethod]
+    public async Task ResolveInput_CargoFolder_IsCargoModeUnlessItHoldsADotNetProject()
+    {
+        var folder = _tempDirectory.CreateSubdirectory("mixed");
+        File.WriteAllText(Path.Join(folder.FullName, "Cargo.toml"), "[package]");
+        var service = GetRequiredService<IProjectRunService>();
+
+        var cargo = await service.ResolveInputAsync(folder, TestContext.CancellationToken);
+        Assert.AreEqual(WinAppRunMode.Cargo, cargo.Mode);
+        Assert.AreEqual("Cargo.toml", cargo.Csproj!.Name);
+
+        File.WriteAllText(Path.Join(folder.FullName, "App.csproj"), """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""");
+        Assert.AreEqual(WinAppRunMode.Project, (await service.ResolveInputAsync(folder, TestContext.CancellationToken)).Mode);
+    }
+
+    [TestMethod]
+    public async Task New_RustReactor_WorksWithoutDotNetAndKeepsExistingFiles()
+    {
+        var output = Path.Join(_tempDirectory.FullName, "my-counter");
+        string[] args = ["-t", "rust-reactor", "-o", output];
+
+        Assert.AreEqual(NewCommand.ExitSuccess, await ParseAndInvokeWithCaptureAsync(GetRequiredService<NewCommand>(), args));
+        Assert.Contains("name = \"my-counter\"", File.ReadAllText(Path.Join(output, "Cargo.toml")));
+        Assert.IsTrue(CargoProjectService.MentionsReactor(new FileInfo(Path.Join(output, "Cargo.toml"))));
+
+        var main = Path.Join(output, "src", "main.rs");
+        File.WriteAllText(main, "// mine");
+        Assert.AreEqual(NewCommand.ExitInvalidArgs, await ParseAndInvokeWithCaptureAsync(GetRequiredService<NewCommand>(), args));
+        Assert.AreEqual("// mine", File.ReadAllText(main));
+
+        Assert.AreEqual(NewCommand.ExitInvalidArgs, await ParseAndInvokeWithCaptureAsync(GetRequiredService<NewCommand>(), ["-t", "rust-reactor", "-n", "has space"]));
+    }
+}
