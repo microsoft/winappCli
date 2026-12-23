@@ -1,0 +1,307 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 159,
+  "track": "app-builds",
+  "scenario": "photo-organizer",
+  "scenarioVersion": "sha256:0553765a2e575f597b78cc70a8a125ce9f57e249aaaef14b2dc26c3574f3deae",
+  "set": "tuning",
+  "targetSkill": "winapp-find-ui",
+  "setup": "cli-only",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T15:58:08Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 15,
+    "total": 19
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 1"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "10 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 8 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "9 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "The useful empty state is confirmed by ui-tree.json and screenshots/01-00-initial-state.png. However, LibraryPage.xaml has no loading indicator, and LibraryStore.cs silently skips folder-access and image-decoding failures at lines 58 and 93. Crop-save errors have an inline message, but library-loading and persistence errors are not surfaced."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Initial failures were an empty-library selector miss and ambiguous tag text. ui-tree.json contains SortComboBox, FilterComboBox, and navigation items; loaded-tree.json and screenshots/19-loaded-library.png confirm tightly staggered, unequal-height photos. filtered-tree.json contains exactly one photo and screenshots/34-filtered-one-photo.png shows the selected tag filter. color-visible-tree.json and screenshots/36-color-spectrum-visible.png confirm swatches, spectrum, and selected #E74856. PhotoView.cs wraps the unchanged source collection and implements all three sorts; MainWindow.xaml.cs uses Frame navigation."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The collection and selected-photo editor are present in selected-tree.json and screenshots/21-selected-photo-two-panes.png, but the splitter does not resize them. The exact-center drag from (778,396) to (698,396) left PhotoScrollViewer at width 466 and EditorPanel at x787 in resized-tree.json. PaneSplitter also reports zero bounds. See test 'Triage exact-center splitter drag' and screenshots/35-splitter-check.png."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Earlier failures occurred before the fixture folder loaded. ui-tree.json identifies TagInputTextBox; tag-chips-tree.json records the created token and RemoveTagButton. Subsequent tests passed comma commit, X removal, Enter commit, and Backspace removal, corroborated by screenshots/23-comma-chip-created.png through 26-backspace-chip-removed.png."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Rectangle saving correctly changed the fixture from 900x480 to 720x384. Circle saving created a transparent PNG, but it is a 576x307 ellipse rather than a circle. circle-crop-dimensions.txt and screenshots/31-circle-crop-saved.png confirm the output dimensions; CropView.cs uses independent horizontal and vertical radii without constraining the crop to equal dimensions."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The settings failures were automation/picker issues rather than missing controls. settings-tree.json identifies all four required rows and the three import sub-controls; screenshots/03-settings-collapsed.png and 04-settings-expanded.png confirm their presentation. Default-shape selection subsequently passed, and screenshots/18-selected-folder-settings.png records the chosen fixture folder. SettingsPage.xaml and App.xaml confirm icons, descriptions, controls, and the expandable group."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "init",
+      "count": 1
+    },
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "run",
+      "count": 6
+    },
+    {
+      "command": "ui screenshot",
+      "count": 7
+    },
+    {
+      "command": "ui invoke",
+      "count": 7
+    },
+    {
+      "command": "ui set-value",
+      "count": 2
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 2806437,
+      "output": 53752,
+      "cacheRead": 2719047
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 552064,
+    "nanoAiu": 102785970000,
+    "judgeNanoAiu": 56398240000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 20,
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "CanadaEast",
+    "vmSize": "Standard_D4ds_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

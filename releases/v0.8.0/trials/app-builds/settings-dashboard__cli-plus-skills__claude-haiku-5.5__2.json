@@ -1,0 +1,355 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 256,
+  "track": "app-builds",
+  "scenario": "settings-dashboard",
+  "scenarioVersion": "sha256:6c5b5a12a5ca6bc3d8c8d242ee921c872c6fb1466d2393c0e93205f592b3fde0",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T15:11:09Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 18,
+    "total": 26
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "9 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "CS: 1, WUI: 9"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "9 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "9 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/triage-filtered.png shows an empty list with only 'Showing 0 of 17 adapters', without recovery guidance. NetworkPage.xaml and NetworkPage.xaml.cs provide no loading indicator or user-facing enumeration error state; NetworkInfoService.cs performs synchronous enumeration without error handling. Appearance navigation also terminates the process rather than presenting an understandable error."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Four left-pane destinations exist, but Appearance is unusable. screenshots/04-fail-req1-Appearance-navigation.png and tree-appearance-before.json still show Dashboard; a targeted real click terminated PID 1152, documented in triage-crash-evidence.json."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge"
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "DarkThemeToggleSwitch could not be reached. ui-tree.json's appearance-before state and screenshots/06-fail-req3-Theme-toggle-changes-immediately.png still show Dashboard. Clicking Appearance subsequently terminated the app; see triage-crash-evidence.json."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Although ThemeService.cs defines six accent options, the Appearance page never becomes usable. screenshots/08-fail-req4-Accent-options-and-selection.png shows Dashboard instead, and triage-crash-evidence.json records the navigation crash."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The font-size slider and live preview are inaccessible because Appearance navigation fails. screenshots/10-fail-req5-Font-slider-live-preview.png shows Dashboard, not the requested controls; triage-crash-evidence.json confirms process termination on a real click."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The three spacing options exist in AppearancePage.xaml but cannot be used. screenshots/12-fail-req6-Three-spacing-modes-selectable.png and the corresponding ui-tree.json state remain on Dashboard; subsequent Appearance navigation crashes."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Overridden from script pass: the tree contains adapter data, but the default window does not display all four columns legibly. screenshots/14-network-adapters.png shows no adapter names or readable IP values. ui-tree.json's network state gives the Name header and Ethernet 3 text zero-sized offscreen bounds, while IP 10.1.0.107 has only 9 pixels of width."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overridden from script fail: the original selector targeted the AutoSuggestBox container rather than its editable TextBox child. ui-tree.json's tree-triage-filtered state contains that child and 'Showing 0 of 17 adapters'; screenshots/triage-filtered.png shows the entered query and zero results. screenshots/triage-restored.png confirms clearing restores 17 adapters."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overridden from script fail: 'Ethernet' was ambiguous. Invoking the exact Expander selector succeeded. ui-tree.json's tree-triage-expanded state contains the expanded adapter and Subnet mask, Default gateway, and DNS servers fields; screenshots/triage-expanded.png shows their populated values."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge"
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overridden from script fail: the value assertion targeted the composite NumberBox instead of its InputBox child. ui-tree.json records InputBox value 1 and LastUpdatedText advancing from 15:20:20 to 15:20:24; screenshots/02-fail-req11-Refresh-interval-range-and-timer.png shows the subsequently entered value 60. DashboardPage.xaml sets Minimum=1 and Maximum=60, and its code restarts the refresh timer when changed."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge"
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "config",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 2
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui inspect",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 4
+  },
+  "usage": {
+    "tokens": {
+      "input": 1329035,
+      "output": 55924,
+      "cacheRead": 1214731
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 431777,
+    "nanoAiu": 5439596000,
+    "judgeNanoAiu": 37773160000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 33,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "westus",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

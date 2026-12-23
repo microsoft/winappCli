@@ -1,0 +1,357 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 920,
+  "track": "app-builds",
+  "scenario": "markdown-editor",
+  "scenarioVersion": "sha256:c3cf8e03409f214795bd4d0e3b439ac2db3d014e17f90e0a4382b03268762552",
+  "set": "held-out",
+  "targetSkill": "winapp-manifest",
+  "setup": "barebones",
+  "model": "gpt-6.1-sol",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T17:48:28Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 19,
+    "total": 26
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Package.appxmanifest found"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No system backdrop set"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "20 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "49 hard-coded hex color(s) in page XAML"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "18/38 unnamed or type-name labels: Button, Button, Button, Button, Button, Button, Button, Button"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "36 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "Folio-Setup-1.0.0-x64.exe: installed, opened from Start as 'Welcome to Folio — Folio'"
+    },
+    {
+      "id": "g5",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "Opened contract-rfang4.md in the installed app (default handler): 'checklist-fa4849' in 'Review checklist-fa4849 before Friday.'"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "judge",
+      "detail": "The sidebar shows 'Your headings appear here' when there are no headings. A fresh blank tab opens with an empty editor and preview, and the status bar shows 'A fresh place for your thoughts'. The app shows a Welcome document at launch. The source uses ContentDialog for error messages, but I did not trigger an error."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge"
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "After typing, the tab and sidebar showed 'Untitled 2  •' in the UI tree and screenshots/31-typed.png. The first script test failed only because it searched before text had been entered."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The script's open-dialog test failed because a leftover Save As dialog was still open. MainWindow.xaml.cs:456-459 builds a FileOpenPicker filtered to .md, .markdown and .txt, and a 'Open a file' button is visible. I did not exercise it at runtime."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+S on an untitled tab opened a 'Save As' dialog (#32770) in list-windows."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+Shift+S opened a Save As dialog. I did not test it on an already-saved file; SaveAs_Click is wired in the File menu."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+W on a dirty tab showed a dialog reading 'Your latest changes will be lost if you don't save them.' with 'Don't save' (SecondaryButton) and 'Cancel' (btn-closebutton-9b04). The Save button was not found by name; MainWindow.xaml.cs:546-547 treats the primary button as Save."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "screenshots/31-typed.png shows the preview updating live in a split view with bold, italic, a list and inline code rendered. The Welcome document also shows headings, a table, a code block and links."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+F opened a 'Find in document' bar with previous/next buttons (screenshots/13-find.png). I did not test match highlighting at runtime."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "EditorModeButton, SplitModeButton and PreviewModeButton all invoked successfully, and the screenshots show different layouts."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The status bar shows 'Ln 1, Col 77', '12 words', UTF-8 and Markdown (screenshots/31-typed.png). There is no character count, and MainWindow.xaml.cs only sets WordStatus (line 277)."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ShellIntegration.cs uses ICustomDestinationList and SHAddToRecentDocs, and MainWindow.xaml.cs:509 calls AddRecent. I did not check the jump list on the taskbar."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "UndoButton became enabled after typing (wait-for IsEnabled=True succeeded) and screenshots/31-typed.png shows undo active. The script's invoke test failed because the button does not support invoke. Ctrl+Z/Ctrl+Y are listed in the Edit menu, and I did not press them."
+    },
+    {
+      "id": "requirement-13",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+, opened a Settings dialog with an 'Editor font size' spinner (value 14) and a 'Preview theme' combo (Paper/Sepia/Midnight) in screenshots/33-settings.png. Midnight is dark; Paper and Sepia are light."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.19041.0",
+    "selfContained": true,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "claude-sonnet-5.5",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 8
+  },
+  "usage": {
+    "tokens": {
+      "input": 6679999,
+      "output": 64415,
+      "cacheRead": 6576280
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 1694746,
+    "nanoAiu": 156093750000,
+    "judgeNanoAiu": 28745990000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 151,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "westcentralus",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

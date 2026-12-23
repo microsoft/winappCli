@@ -1,0 +1,467 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 940,
+  "track": "app-builds",
+  "scenario": "text-editor",
+  "scenarioVersion": "sha256:e6f8855597ef5c40846494a4a87861a658d5dbdf6ed74ac6c300fa4c8332760e",
+  "set": "held-out",
+  "targetSkill": "winui-packaging",
+  "setup": "cli-plus-skills",
+  "model": "gpt-6.1-sol",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T18:56:19Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 23,
+    "total": 25
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "16 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "2/15 unnamed or type-name labels: Button#OpenFile, Button#SaveFile"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 9 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "15 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "Folio-1.0.0-x64.msix: installed, opened from Start as 'Untitled 1 - Folio'"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "judge",
+      "detail": "Empty tabs show the 'Your next idea starts here' hint. File errors and external-change conflicts are handled through an InfoBar and a ContentDialog. The save-file operation is fast, so no loading indicator is needed."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge"
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The 'type marks dirty' test failed only because of a bad assertion in my script. The UI tree shows TabItem \"Untitled 2, unsaved changes\", and 05-find-replace.png shows a dot in the tab header."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+O opened a file dialog and the file loaded as a tab (13-after-open.png). The tab may have been an existing one reactivated rather than a new tab."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+S on an untitled tab opened a Save As dialog. The file was written to disk and the content matched."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+Shift+S on a tab that already had a saved path showed the Save As dialog (12-saveas-dialog.png)."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "11-close-dialog.png shows 'Save changes to ...?' with Save, Don't save and Cancel. Cancel kept the tab open."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Not run at runtime. MainWindow.xaml.cs calls UpdateJumpListAsync after opening a file, using the WinRT JumpList. The app is packaged, so it has the identity that API needs."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Not run at runtime. Source: JumpListItem.CreateWithArguments plus launch-activation handling in OpenActivationAsync and an instance.Activated handler in App.xaml.cs that open the file."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+H showed the replace panel. Searching 'hello' showed '1 of 2' with the match selected. Replace all turned the text into 'bye world bye'. Highlighting is the editor selection of the current match; I did not see every match highlighted at once."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+N, Ctrl+F, Ctrl+H, Ctrl+S, Ctrl+Shift+S and Ctrl+W all produced the expected result in the tests and screenshots."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The status bar shows 'Ln 1, Col 1' and '17 characters' (PositionStatus and LengthStatus in the UI tree)."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Ctrl+Z restored 'hello' and Ctrl+Y returned to 'bye'. I only tested this in one tab, so the per-tab part rests on each tab having its own TextBox."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    },
+    {
+      "name": "winui-design",
+      "count": 1
+    },
+    {
+      "name": "winui-packaging",
+      "count": 1
+    },
+    {
+      "name": "winui-ui-testing",
+      "count": 1
+    },
+    {
+      "name": "winapp-manifest",
+      "count": 1
+    },
+    {
+      "name": "winapp-find-api",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "find-ui",
+      "count": 3
+    },
+    {
+      "command": "find-api",
+      "count": 1
+    },
+    {
+      "command": "cert generate",
+      "count": 2
+    },
+    {
+      "command": "find-api members",
+      "count": 21
+    },
+    {
+      "command": "target snapshot",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 8
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "package",
+      "count": 5
+    },
+    {
+      "command": "find-api check-property",
+      "count": 1
+    },
+    {
+      "command": "find-api enums",
+      "count": 3
+    },
+    {
+      "command": "ui send-keys",
+      "count": 26
+    },
+    {
+      "command": "ui screenshot",
+      "count": 4
+    },
+    {
+      "command": "manifest update-assets",
+      "count": 1
+    },
+    {
+      "command": "ui inspect",
+      "count": 14
+    },
+    {
+      "command": "ui wait-for",
+      "count": 10
+    },
+    {
+      "command": "ui set-value",
+      "count": 5
+    },
+    {
+      "command": "ui yield",
+      "count": 16
+    },
+    {
+      "command": "ui invoke",
+      "count": 26
+    },
+    {
+      "command": "ui get-value",
+      "count": 23
+    },
+    {
+      "command": "ui list-windows",
+      "count": 8
+    },
+    {
+      "command": "ui get-property",
+      "count": 1
+    },
+    {
+      "command": "ui focus",
+      "count": 2
+    },
+    {
+      "command": "tool",
+      "count": 1
+    },
+    {
+      "command": "ui search",
+      "count": 1
+    },
+    {
+      "command": "ui click",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "claude-sonnet-5.5",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 7
+  },
+  "usage": {
+    "tokens": {
+      "input": 8779674,
+      "output": 49192,
+      "cacheRead": 8623791
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 1586540,
+    "nanoAiu": 174388360000,
+    "judgeNanoAiu": 22380220000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 171,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "westus2",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

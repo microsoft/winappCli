@@ -1,0 +1,358 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 49,
+  "track": "app-builds",
+  "scenario": "inventory-manage-app",
+  "scenarioVersion": "sha256:8ee6dda8b6a7bc31fa6395b3ff089afe4af20caa9a847d2a805d29382b3ee445",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T15:52:04Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 21,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 1"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "15 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 11 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "15 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/01-00-initial-state.png provides useful empty-inventory guidance, and screenshots/triage-delete-complete.png shows a no-results message. However, Models.cs silently catches load failures and returns an empty inventory without notifying the user. MainPage.xaml.cs also performs synchronous load/export work without a busy indicator, and normal refreshes can overwrite save-error messages."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge"
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Initial tests selected header buttons and later checked the wrong MSIX data path. Typed selectors successfully added and edited an item: ui-triage-after-restart.json contains Name='Validation Bolt 4922' and Quantity='27'; screenshots/recovery-fail-2.png confirms the edited row."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Targeted confirmation, cancellation, and committed deletion checks passed. ui-triage-delete-confirmation.json contains 'Delete item?'; screenshots/triage-delete-confirmation.png shows the warning, and screenshots/triage-delete-complete.png plus its tree show the filtered item removed."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original failure checked an unvirtualized persistence path. ui-recovery-type-menu.json and screenshots/recovery-type-menu.png show text, number, date, and yes/no choices. ui-recovery-column-editors.json contains the added 'Fragile validation' CheckBox; screenshots/recovery-fail-4.png shows its column."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Custom-column removal passed after allowing the confirmation dialog to finish opening. ui-triage-columns-before-remove.json offers only 'Remove column Handling validation', confirming the rename and default-column protection. ui-triage-column-removed.json and screenshots/triage-column-removed.png retain all six defaults."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The failed row-order assertion searched Text nodes instead of Edit.value. ui-triage-two-row-ascending.json and screenshots/triage-two-row-ascending.png show AAA Washer before Validation Bolt. The descending indicator appears in ui-recovery-sort-descending.json and its screenshot; MainPage.xaml.cs reverses the comparison direction."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Targeted filtering checks passed. ui-triage-filtered-one-of-two.json and screenshots/triage-filtered-one-of-two.png show SKU search reducing two rows to one. Location filtering also succeeded; MainPage.xaml.cs searches formatted values across every column."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Earlier failures came from PowerShell wrapper parameter binding. ui-triage-save-picker.json and screenshots/triage-save-picker.png confirm a native Save As dialog. ui-pdf-saved.json and screenshots/triage-export-success.png confirm a successful filtered export. The automated filename change did not commit, so the file used the default Documents path; source confirms the exporter uses the picker-selected file.Path."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The actual exported document was copied to validation-stocktake.pdf. Decoded pdf-stream-evidence.txt contains all six headers, the matching inventory row, active-search metadata, landscape page dimensions, header shading, table rules, and pagination. PdfExporter.cs confirms it receives the current columns and filtered rows."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original checks used the wrong persistence path and then searched Text nodes rather than editable values. After an actual process restart, ui-triage-after-restart.json restores the item, quantity 27, and renamed custom column; screenshots/triage-after-restart.png confirms the restored state."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "run",
+      "count": 5
+    },
+    {
+      "command": "ui screenshot",
+      "count": 8
+    },
+    {
+      "command": "ui click",
+      "count": 1
+    },
+    {
+      "command": "ui inspect",
+      "count": 3
+    },
+    {
+      "command": "ui invoke",
+      "count": 12
+    },
+    {
+      "command": "ui set-value",
+      "count": 1
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui send-keys",
+      "count": 5
+    },
+    {
+      "command": "ui get-value",
+      "count": 3
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 3544337,
+      "output": 40635,
+      "cacheRead": 3470855
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 446515,
+    "nanoAiu": 93708650000,
+    "judgeNanoAiu": 66133870000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 6,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "eastus2",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

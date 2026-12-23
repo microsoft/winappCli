@@ -1,0 +1,388 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 917,
+  "track": "app-builds",
+  "scenario": "markdown-editor",
+  "scenarioVersion": "sha256:c3cf8e03409f214795bd4d0e3b439ac2db3d014e17f90e0a4382b03268762552",
+  "set": "held-out",
+  "targetSkill": "winapp-manifest",
+  "setup": "cli-only",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T17:26:09Z",
+  "outcome": "valid",
+  "passed": false,
+  "improvements": {
+    "met": 21,
+    "total": 26
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "Window keeps the default Win32 title bar"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "1/12 unnamed or type-name labels: Edit"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 5 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "12 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": false,
+      "source": "harness",
+      "detail": "No installer file in the project folder (the check installs .msix, .msixbundle, .appx, .appxbundle and .msi files, and .exe setups with a standard silent switch)"
+    },
+    {
+      "id": "g5",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": false,
+      "source": "harness",
+      "detail": "Not checked: the app never installed and opened (.md)"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "The initial screenshots show a blank Untitled editing canvas without onboarding guidance. More importantly, MainWindow.xaml.cs performs File.ReadAllText at line 159 and File.WriteAllText at line 385 without user-facing exception handling; preview initialization similarly has no failure UI. MainWindow.xaml contains no loading indicator or error surface, so slow or failed file/preview operations are not adequately represented."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch editor lookup failed because it did not traverse nested nodes. ui-tree.json contains Tabs, AddButton, and an independent TextBox; screenshots/02-fail-req1-Ctrl-N-creates-independent-tabs.png shows the additional tab, while screenshots/04-fail-req6-Dirty-close-offers-save-discard-cancel.png shows it closed. recovery-opened.json and screenshots/recovery-find.png show separate Untitled and populated file tabs. DocumentTab.cs creates a separate editor for each tab."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original assertion ran before text was successfully entered. ui-tree.json shows the Untitled header; recovery-find.json contains 'validation-notes.md •', and screenshots/recovery-find.png confirms the filename and modified dot."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed on PowerShell parameter binding, not file opening. recovery-picker.json records the Open picker; recovery-opened.json and screenshots/recovery-find.png confirm the selected Markdown file opened in a new named tab with its contents. MainWindow.xaml.cs explicitly includes both .md and .txt picker filters."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch disk assertion followed a blocked Open dialog. Targeted recovery saved the edited document: recovery-edit-results.json contains the on-disk LIVE UPDATE VERIFIED and UNDO_SENTINEL text, and screenshots/reconciled-final.png shows the saved filename without a modified marker. MainWindow.xaml.cs SaveAsync prompts through FileSavePicker when FilePath is null."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch shortcut was blocked by the earlier picker. After successfully saving the current file, Ctrl+Shift+S opened Save As; recovery-save-as-dialog.json records the dialog, filename field, and Save action, corroborated by screenshots/recovery-save-as-dialog.png."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch attempted to close an unchanged tab because text entry had failed. With actual unsaved edits, recovery-confirm.json contains Save changes?, PrimaryButton Save, SecondaryButton Don't save, and Cancel. screenshots/recovery-confirm.png confirms all three choices, and Cancel retained the document."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The split WebView2 preview renders headings, emphasis, links, lists, and code, and live updates appear in recovery-find.json and screenshots/recovery-find.png. However, the valid 120x36 blue fixtures/validation-image.png does not render: screenshots/reconciled-final.png and screenshots/recovery-preview-only.png show the 'Local test image' alternative text instead of the image. Screenshot pixel analysis also found none of the fixture's exact blue pixels."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch Find attempt was blocked by the Open picker. Targeted recovery produced FindBox='Alpha' and FindCount='1 of 2' in recovery-find.json; screenshots/recovery-find.png confirms the Find bar and yellow-highlighted preview matches. MainWindow.xaml.cs also selects source matches when navigating results."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch mode assertion ran while a picker was blocking input. recovery-editor-only.json records a full-width editor without the preview, and recovery-preview-only.json records a full-width WebView2 without the editor. Matching screenshots/recovery-editor-only.png and screenshots/recovery-preview-only.png confirm both layouts; screenshots/reconciled-final.png confirms restoration to Split."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json contains StatusPosition, StatusWords, and StatusChars. screenshots/reconciled-final.png shows updated values of Ln 19, Col 35, 36 words, and 295 characters after editing."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The artifact-evaluated requirement was verified against the actual taskbar popup. jumplist-popup.json contains a Recent group with validation-notes.md, and screenshots/taskbar-jumplist.png shows that file listed under Recent."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed before reaching editor input. In targeted recovery, recovery-edit-results.json shows UNDO_SENTINEL absent after Ctrl+Z and restored after Ctrl+Y; recovery-redo.json and screenshots/recovery-redo.png confirm the restored document. DocumentTab.cs gives every tab its own TextBox and therefore its own native undo history."
+    },
+    {
+      "id": "requirement-13",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch reported a selector failure despite opening Settings. final-tree.json and recovery-opened.json contain the Settings dialog, font-size InputBox, and Preview theme ComboBox; screenshots/16-fail-req13-Settings-exposes-font-size-and-preview-theme.png and screenshots/recovery-opened.png confirm these controls. SettingsDialog.cs supplies Light/Dark choices, and MainWindow.xaml.cs persists and applies saved values."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "package",
+      "count": 1
+    },
+    {
+      "command": "cert",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 5
+    },
+    {
+      "command": "ui screenshot",
+      "count": 6
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui set-value",
+      "count": 7
+    },
+    {
+      "command": "ui inspect",
+      "count": 3
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 2755080,
+      "output": 119603,
+      "cacheRead": 2583146
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 807763,
+    "nanoAiu": 14020208000,
+    "judgeNanoAiu": 60192940000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 148,
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "WestUS3",
+    "vmSize": "Standard_D4ads_v6",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}
