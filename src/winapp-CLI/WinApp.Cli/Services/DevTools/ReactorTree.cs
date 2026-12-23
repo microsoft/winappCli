@@ -294,7 +294,7 @@ internal sealed record ReactorDescription(
     /// <summary>The one note for a tree described without the agent: what still works and what does not.</summary>
     public const string StaticOnlyNote =
         "Reactor components, call sites and names come from the diagnostics Reactor publishes on each control; " +
-        "the managed DevTools agent is not loaded (Native AOT, trimmed or late-attached app), so state, handlers, " +
+        "the managed DevTools agent is not loaded (Rust, Native AOT, trimmed or late-attached app), so state, handlers, " +
         "re-renders and logs are unavailable.";
 
     /// <summary>
