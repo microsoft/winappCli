@@ -278,7 +278,9 @@ other apps are unaffected. The output looks like this:
 Longest passes (expand with --view call --id <id>):
   c8 472.016 ms; not requested by a component, 1 request
   c4688 235.465 ms; requested by App (component 1), 1 request
-Passes requested by: App 186 (3773.696 ms); not requested by a component: 1
+Passes requested by:
+  App: 186 passes (3773.696 ms), 1.5 renders per pass (0.6 wasted)
+  not requested by a component: 1 pass
 Reconcile edits: inserted 188, removed 178, moved 182, replaced 9
 Updates that changed nothing: 120 of 280; memo hit rate 41.2% (68 skipped, 97 rendered past the memo); setState calls in renders and effects: 214
   Wasted renders: SlowPanel, 88 of 92 updates changed nothing
@@ -321,10 +323,17 @@ SlowPanel                                   2791.181   2791.181        97
   render was the innermost one. The `elements` view also shows the owning component.
 - Rows that a virtualized list realizes during layout run outside any render
   pass; the pass summary reports them separately.
-- **Requested by** names the component whose state change scheduled a pass, and
-  how many requests the pass batched. "Not requested by a component" covers the
-  first mount and host-level re-renders. **Reconcile edits** count the children
-  inserted, removed, moved, and replaced; `hotspots` shows them per pass.
+- **Requested by** shows what a component's state changes cost: the passes it
+  scheduled and, on average, how many components rendered in each and how many of
+  those renders changed nothing. For example, `Board: 100 passes (812.300 ms),
+  2 renders per pass (1 wasted)` means that each time `Board` set state, one other
+  component rendered too, and one of the two renders was wasted. A pass that
+  batches requests from several components counts toward the first one; the longest
+  passes show their request counts. "Not requested by a component" covers the
+  first mount and host-level re-renders. In JSON, `reactorPasses.requesters` has
+  the totals: `passes`, `renders`, and `wastedRenders`.
+- **Reconcile edits** count the children inserted, removed, moved, and replaced;
+  `hotspots` shows them per pass.
 - **Created at** is the line of C# that created the component. Reactor records it
   only when the app was built with source mapping (the default for Debug builds)
   and source mapping is on at run time, for example with `REACTOR_SOURCEMAP=1`.
@@ -339,6 +348,12 @@ Reactor passes run between frames, so a slow pass can leave every frame fast.
 `hotspots` lists long passes next to long frames, and `--view calls --family reactor`
 lists every pass, component render, and reconcile. Both mark a render that
 changed nothing and show its setState calls.
+
+Don't compare render counts between recordings made with Reactor 0.1.0-preview.18 or
+earlier and later versions. In the earlier versions, a state change also rendered
+every ancestor of the component, up to the root. Later versions render an ancestor
+only when it has a reason of its own, or when the component is in content such as a
+flyout, so the counts drop even if your app didn't change. Compare pass times instead.
 
 The spans require a Reactor version that writes the `Microsoft-UI-Reactor-Perf`
 events. Requesters, reconcile edits, call sites, render-function names, and the

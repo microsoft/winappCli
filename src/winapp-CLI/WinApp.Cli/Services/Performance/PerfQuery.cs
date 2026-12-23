@@ -25,8 +25,11 @@ internal sealed record PerfReactorPassSummary(int Count, double TotalMs, double?
     PerfReactorWastedWork? WastedWork = null);
 /// <summary>Requester fields are null when the Reactor version did not record them (schema revision 1).</summary>
 internal sealed record PerfReactorPass(string Id, double DurationMs, string? RequesterId, string? RequesterName, int? RequestCount);
-/// <summary>A component whose re-render request scheduled passes in the range.</summary>
-internal sealed record PerfReactorRequester(string Name, int Passes, double TotalMs);
+/// <summary>
+/// Passes a component asked for first, and the component renders inside them. <c>WastedRenders</c> is null when the
+/// Reactor version did not record what renders changed.
+/// </summary>
+internal sealed record PerfReactorRequester(string Name, int Passes, double TotalMs, int Renders, int? WastedRenders);
 /// <summary>
 /// Reactor schema revision 3 totals for the range: updates (non-mount renders) that changed no control, memo
 /// hits and misses, and state-setter calls made by renders and effects. Null for older Reactor versions.
@@ -945,7 +948,7 @@ internal static class PerfQuery
         var byId = calls.ToDictionary(c => c.Id, StringComparer.Ordinal);
         var reactor = calls.Where(c => c.Family == ReactorEventDecoder.Family &&
             (options.Thread is null || c.Thread == options.Thread));
-        bool HasAncestor(PerfCall call, Func<PerfCall, bool> predicate)
+        PerfCall? FindAncestor(PerfCall call, Func<PerfCall, bool> predicate)
         {
             var seen = 0;
             for (var parent = call.ParentCallId; parent is not null && byId.TryGetValue(parent, out var ancestor);
@@ -957,11 +960,12 @@ internal static class PerfQuery
                 }
                 if (ancestor.Family == ReactorEventDecoder.Family && predicate(ancestor))
                 {
-                    return true;
+                    return ancestor;
                 }
             }
-            return false;
+            return null;
         }
+        bool HasAncestor(PerfCall call, Func<PerfCall, bool> predicate) => FindAncestor(call, predicate) is not null;
         bool Inside(PerfCall call) => call.DurationMs is not null && call.StartMs >= range.FromMs && call.EndMs <= range.ToMs;
 
         var aggregates = new Dictionary<string, ComponentAggregate>(StringComparer.Ordinal);
@@ -985,6 +989,7 @@ internal static class PerfQuery
             }
         }
         var passCalls = new List<PerfCall>();
+        var passRenders = new Dictionary<string, (int Renders, int? Wasted)>(StringComparer.Ordinal);
         var outsideCount = 0;
         var outsideMs = 0d;
         Dictionary<string, int>? edits = null;
@@ -1062,17 +1067,26 @@ internal static class PerfQuery
             // `changes` is inclusive of nested components, so a wasted render is one whose whole subtree changed
             // nothing. A parent whose own output is unchanged but whose children changed did useful work passing
             // them new props, so it is not counted. `ownStateSets` is already exclusive to this component.
+            int? wasted = null;
             if (ReactorEventDecoder.Count(call.Attributes, "changes") is { } changes)
             {
                 aggregate.Revision3 = true;
+                wasted = 0;
                 if (call.Attributes!.GetValueOrDefault("reason") != "mount")
                 {
                     aggregate.Updates++;
                     if (changes == 0)
                     {
                         aggregate.Wasted++;
+                        wasted = 1;
                     }
                 }
+            }
+            // The nearest pass, so a nested host's pass keeps its own renders.
+            if (FindAncestor(call, a => a.Name == ReactorEventDecoder.RenderPass) is { } renderPass)
+            {
+                var tally = passRenders.GetValueOrDefault(renderPass.Id);
+                passRenders[renderPass.Id] = (tally.Renders + 1, wasted is null ? tally.Wasted : (tally.Wasted ?? 0) + wasted);
             }
             aggregate.AddStateSets(ReactorEventDecoder.Count(call.Attributes, "ownStateSets"));
             if (call.BeginEvent is { } begin && renderEvents.TryGetValue(begin, out var start))
@@ -1126,7 +1140,7 @@ internal static class PerfQuery
             aggregate.Revision3 = true;
             aggregate.MemoSkips++;
         }
-        passes = PassSummary(passCalls, outsideCount, outsideMs, edits) with { WastedWork = WastedWork(aggregates.Values) };
+        passes = PassSummary(passCalls, passRenders, outsideCount, outsideMs, edits) with { WastedWork = WastedWork(aggregates.Values) };
         var rows = aggregates.Values.Select(a =>
         {
             a.Durations.Sort();
@@ -1187,8 +1201,8 @@ internal static class PerfQuery
             recorded.Sum(a => a.StateSets), insights);
     }
 
-    private static PerfReactorPassSummary PassSummary(List<PerfCall> passCalls, int outsideCount, double outsideMs,
-        Dictionary<string, int>? edits)
+    private static PerfReactorPassSummary PassSummary(List<PerfCall> passCalls,
+        Dictionary<string, (int Renders, int? Wasted)> passRenders, int outsideCount, double outsideMs, Dictionary<string, int>? edits)
     {
         var durations = passCalls.Select(p => p.DurationMs!.Value).Order().ToList();
         string? Field(PerfCall pass, string key) => pass.Attributes?.GetValueOrDefault(key);
@@ -1198,7 +1212,12 @@ internal static class PerfQuery
         var recorded = passCalls.Where(p => Field(p, "requesterId") is not null).ToList();
         var requesters = recorded.Count == 0 ? null : recorded.Where(p => Field(p, "requesterId") != "0")
             .GroupBy(p => Field(p, "requesterName") is { Length: > 0 } name ? name : "(unnamed)", StringComparer.Ordinal)
-            .Select(g => new PerfReactorRequester(g.Key, g.Count(), g.Sum(p => p.DurationMs!.Value)))
+            .Select(g =>
+            {
+                var renders = g.Select(p => passRenders.GetValueOrDefault(p.Id)).ToList();
+                return new PerfReactorRequester(g.Key, g.Count(), g.Sum(p => p.DurationMs!.Value), renders.Sum(r => r.Renders),
+                    renders.Any(r => r.Wasted is not null) ? renders.Sum(r => r.Wasted ?? 0) : null);
+            })
             .OrderByDescending(r => r.TotalMs).ThenBy(r => r.Name, StringComparer.Ordinal).Take(5).ToList();
         return new(durations.Count, durations.Sum(),
             durations.Count > 0 ? durations.Average() : null,
