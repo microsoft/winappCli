@@ -12,7 +12,7 @@
 // The C# compiler's hash of a source file's text, as uppercase hex: XXH3-128 (seed 0) of its UTF-16 characters without the
 // byte order mark. It writes this hash into each [InterceptsLocation] attribute
 // (https://github.com/dotnet/roslyn/blob/main/docs/features/interceptors.md), so it says which source a module runs.
-// Empty for 64 characters or fewer, which XXH3 hashes differently and a component doesn't fit in.
+// Empty for 64 characters or fewer, which XXH3 hashes differently: such a file is judged by the build's checksum.
 inline std::wstring DevToolsContentHash(const std::wstring& text)
 {
     static constexpr unsigned char kSecret[192] = {
