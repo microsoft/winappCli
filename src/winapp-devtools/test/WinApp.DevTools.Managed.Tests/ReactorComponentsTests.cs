@@ -59,6 +59,12 @@ public sealed class ReactorComponentsTests
 #line default
     }
 
+    private static class ReactorWrapperSourceMapInterceptors
+    {
+        [FakeInterceptsLocation(1, "RqOchPUSJeSMfh4xP7M0t7YAAABXcmFwcGVkLmNz")]
+        public static void Wrapped() { }
+    }
+
     [TestMethod]
     public void CompiledHashes_ComeFromTheInterceptorsOfTheFile()
     {
@@ -66,6 +72,7 @@ public sealed class ReactorComponentsTests
         ReactorPdb.ClearCompiledHashes();
         var hashes = ReactorPdb.CompiledHashes(module, "badge.cs");
         Assert.AreEqual("46A39C84F51225E48C7E1E313FB334B7", hashes.Single());
+        Assert.HasCount(1, ReactorPdb.CompiledHashes(module, "Wrapped.cs"), "a file may call only generated wrappers");
         Assert.IsEmpty(ReactorPdb.CompiledHashes(module, "Twice.cs"), "the hash may be the other Twice.cs's");
         Assert.IsEmpty(ReactorPdb.CompiledHashes(module, "Other.cs"), "an unknown version is not guessed at");
         Assert.IsEmpty(ReactorPdb.CompiledHashes(typeof(string).Module, "Badge.cs"), "nor is a module without interceptors");

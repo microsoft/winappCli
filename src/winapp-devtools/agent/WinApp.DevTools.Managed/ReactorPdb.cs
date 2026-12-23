@@ -87,7 +87,10 @@ internal static class ReactorPdb
                 .GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Where(same => same.Skip(1).Any()).Select(same => same.Key)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase)
             : [];
-        return types.Where(type => type?.Name.Contains("ReactorSourceMap", StringComparison.Ordinal) == true)
+        // ReactorSourceMapInterceptors, ReactorSourceMapRootMountInterceptors and, for generated wrappers,
+        // ReactorWrapperSourceMapInterceptors; the compiler puts the file's name before each.
+        return types.Where(type => type?.Name is { } name && name.Contains("Reactor", StringComparison.Ordinal) &&
+                name.EndsWith("Interceptors", StringComparison.Ordinal))
             .SelectMany(type => type!.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             .SelectMany(method => method.GetCustomAttributesData())
             .Select(CompiledHash).OfType<(string File, string Hash)>().Where(entry => !shared.Contains(entry.File)).Distinct()
