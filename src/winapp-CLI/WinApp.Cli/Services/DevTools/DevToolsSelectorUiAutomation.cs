@@ -50,34 +50,46 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         return await inner.InspectAncestorsAsync(target, id!, ct);
     }
 
-    public async Task<UiElement[]> SearchAsync(UiTarget uiTarget, UiSelector selector, int maxResults, CancellationToken ct) =>
-        await inner.SearchAsync(uiTarget, await TranslateAsync(uiTarget, selector, ct), maxResults, ct);
+    public async Task<UiElement[]> SearchAsync(UiTarget uiTarget, UiSelector selector, int maxResults, CancellationToken ct)
+    {
+        var (translated, cutShort) = await TranslateAsync(uiTarget, selector, ct);
+        var found = await inner.SearchAsync(uiTarget, translated, maxResults, ct);
+        return found.Length == 0 && cutShort is not null ? throw cutShort : found;
+    }
 
     // A selector DevTools can't place in the app keeps its `winapp ui` meaning, so `ui wait-for` keeps polling for an
     // element that isn't there yet. Any DevTools failure (an ambiguous selector, an app that couldn't fully answer, an
     // element UI Automation can't find) throws tagged, so `--gone` never reports it gone.
-    public async Task<UiElement?> FindSingleElementAsync(UiTarget uiTarget, UiSelector selector, CancellationToken ct) =>
-        await inner.FindSingleElementAsync(uiTarget, await TranslateForLookupAsync(uiTarget, selector, ct), ct);
+    public Task<UiElement?> FindSingleElementAsync(UiTarget uiTarget, UiSelector selector, CancellationToken ct) =>
+        FindTranslatedAsync(uiTarget, selector, translated => inner.FindSingleElementAsync(uiTarget, translated, ct), ct);
 
-    public async Task<UiElement?> FindSingleElementAsync(UiTarget uiTarget, UiSelector selector, bool requireUnique, CancellationToken ct) =>
-        await inner.FindSingleElementAsync(uiTarget, await TranslateForLookupAsync(uiTarget, selector, ct), requireUnique, ct);
+    public Task<UiElement?> FindSingleElementAsync(UiTarget uiTarget, UiSelector selector, bool requireUnique, CancellationToken ct) =>
+        FindTranslatedAsync(uiTarget, selector, translated => inner.FindSingleElementAsync(uiTarget, translated, requireUnique, ct), ct);
 
-    private async Task<UiSelector> TranslateForLookupAsync(UiTarget target, UiSelector selector, CancellationToken ct)
+    private async Task<UiElement?> FindTranslatedAsync(UiTarget target, UiSelector selector, Func<UiSelector, Task<UiElement?>> find, CancellationToken ct)
     {
+        UiSelector translated;
         try
         {
-            return await TranslateAsync(target, selector, ct);
+            (translated, var cutShort) = await TranslateAsync(target, selector, ct);
+            if (cutShort is not null)
+            {
+                return await find(translated) ?? throw cutShort;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !IsDevToolsFailure(ex))
         {
-            // DevTools found the element but could not hand it to UI Automation: not a sign it is gone.
+            // DevTools found the element but could not hand it to UI Automation, or could not search the whole app and
+            // the text search failed too (several matches, say): not a sign it is gone.
             ex.Data[DevToolsKey] = true;
             throw;
         }
+        return await find(translated);
     }
 
     internal const string IncompleteKey = "winapp.devtools.incomplete";
     internal const string DevToolsKey = "winapp.devtools.selector";
+    private const string CutShortKey = "winapp.devtools.cut-short";
 
     /// <summary>Whether DevTools could not see every window, so it cannot say whether or which element matches.</summary>
     internal static bool IsIncomplete(Exception ex) => ex.Data.Contains(IncompleteKey);
@@ -110,17 +122,36 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     public nint ResolveElementTopLevelWindow(UiTarget target, UiElement element) => inner.ResolveElementTopLevelWindow(target, element);
     public PointerRect GetVisibleWindowBounds(nint hwnd, PointerRect fallback) => inner.GetVisibleWindowBounds(hwnd, fallback);
 
-    private async Task<UiSelector> TranslateAsync(UiTarget target, UiSelector selector, CancellationToken ct)
+    /// <summary>
+    /// The selector UI Automation should search for. <c>CutShort</c> is set when the app is too large for DevTools to
+    /// search for a C# name, so the text keeps its <c>winapp ui</c> meaning: a UI Automation match is an answer, but no
+    /// match must throw <c>CutShort</c> rather than say the element isn't there.
+    /// </summary>
+    private async Task<(UiSelector Selector, Exception? CutShort)> TranslateAsync(UiTarget target, UiSelector selector, CancellationToken ct)
     {
-        var root = selector.Root is { } r ? await TranslateAsync(target, r, ct) : null;
-        if (selector.Query is { } query && await TranslateTextAsync(target, query, ct) is { } resolved)
+        UiSelector? root = null;
+        Exception? cutShort = null;
+        if (selector.Root is { } r)
+        {
+            (root, cutShort) = await TranslateAsync(target, r, ct);
+        }
+        Resolved? translated = null;
+        try
+        {
+            translated = selector.Query is { } query ? await TranslateTextAsync(target, query, ct) : null;
+        }
+        catch (InvalidOperationException ex) when (ex.Data.Contains(CutShortKey))
+        {
+            cutShort = ex;
+        }
+        if (translated is { } resolved)
         {
             // UI Automation shows a unique AutomationId as the selector (`inc`); it is searched, not read as a slug.
-            return resolved.AutomationId
+            return (resolved.AutomationId
                 ? selector with { Query = resolved.Slug, Slug = null, Root = root }
-                : selector with { Query = null, Slug = resolved.Slug, Root = root };
+                : selector with { Query = null, Slug = resolved.Slug, Root = root }, cutShort);
         }
-        return root == selector.Root ? selector : selector with { Root = root };
+        return (root == selector.Root ? selector : selector with { Root = root }, cutShort);
     }
 
     /// <summary>
@@ -129,7 +160,28 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     /// </summary>
     private async Task<(UiTarget Target, string? ElementId)> TranslateIdAsync(UiTarget target, string? elementId, CancellationToken ct)
     {
-        if (elementId is null || await TranslateTextAsync(target, elementId, ct) is not { } resolved)
+        Resolved? translated = null;
+        try
+        {
+            translated = elementId is null ? null : await TranslateTextAsync(target, elementId, ct);
+        }
+        catch (InvalidOperationException ex) when (ex.Data.Contains(CutShortKey))
+        {
+            // Inspect and screenshot look for text in the target window only, and use the whole window when it isn't
+            // there, so check that window first.
+            var window = new UiTarget
+            {
+                ProcessId = target.ProcessId,
+                ProcessName = target.ProcessName,
+                WindowHandle = target.WindowHandle,
+                IsExplicitWindow = true,
+            };
+            if ((await inner.SearchAsync(window, new UiSelector { Query = elementId }, 1, ct)).Length == 0)
+            {
+                throw;
+            }
+        }
+        if (translated is not { } resolved)
         {
             return (target, elementId);
         }
@@ -291,6 +343,8 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     /// <c>#name</c> (<paramref name="hashed"/>) that several elements have is ambiguous instead. When the app uses
     /// Reactor, a search that failed or that the node limit cut short is refused rather than read as "no such
     /// element": a C# name is never a UI Automation name, so searching it as text would report a visible element gone.
+    /// The node limit cuts every search of a large app short, so that refusal is marked (<see cref="CutShortKey"/>) for
+    /// the caller to use only when a text search finds nothing either.
     /// </summary>
     private static string? ResolveCSharpName(VisualTreeTap tap, string name, bool reactorPresent, bool hashed, CancellationToken ct)
     {
@@ -304,8 +358,13 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             }
             var incomplete = new InvalidOperationException(error is not null
                 ? $"DevTools could not search this app for an element named '{name}': {error.Message.TrimEnd('.')}. Run the command again."
-                : $"DevTools could not search this app for an element named '{name}'. Run the command again.");
+                : $"No element matched, and this app has too many elements for DevTools to check all of them for the C# name '{name}'. " +
+                    $"Pass a selector from `winapp ui inspect` instead of '{name}'.");
             incomplete.Data[IncompleteKey] = true;
+            if (error is null)
+            {
+                incomplete.Data[CutShortKey] = true;
+            }
             throw incomplete;
         }
         if (named.Length > 1 && hashed)
