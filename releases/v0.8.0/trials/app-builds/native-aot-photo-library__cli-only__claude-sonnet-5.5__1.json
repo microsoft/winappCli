@@ -1,0 +1,348 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 691,
+  "track": "app-builds",
+  "scenario": "native-aot-photo-library",
+  "scenarioVersion": "sha256:1f5e262938d7d8eed5baf6b568cb8f6cc274c4bbe4999609b7d22a5d585ed4e6",
+  "set": "tuning",
+  "targetSkill": "winui-dev-workflow",
+  "setup": "cli-only",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 1,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T18:11:39Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 19,
+    "total": 22
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "2 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "8 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 7"
+    },
+    {
+      "id": "g3",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "Published with Native AOT, window shown, no IL2/IL3 warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "29 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "15 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/01-00-initial-state.png provides useful empty-state guidance, and MainPage.xaml.cs:79-80 activates a scanning ProgressRing. However, LibraryService.cs:66-69 silently discards persistence I/O and permission errors. MainPage.xaml.cs:101 catches only scan cancellation, leaving other scanning failures without an understandable error state."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Both FolderPicker imports passed. ui-tree-populated.json and screenshots/03-added-beta.png confirm four images across two folders and their subfolders. Source enumerates referenced paths without importing photos; all original file hashes remained unchanged."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The initial failure followed an unsuccessful selection, preventing tagging and restart. After correcting the selector, screenshots/21-restarted.png and ui-tree-triage-restarted.json confirm both folders and restored tags in restarted PID 8372. persisted-after-restart.json contains tags for all four images. Models.cs uses source-generated JSON serialization."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json identifies FolderTree, PhotoGrid and CanvasScroll in left, center and right columns. screenshots/24-final-preview.png confirms the populated three-pane layout."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Initial tests targeted an ambiguous, partially offscreen filename. ui-tree.json contains the preview and zoom controls; precise item selection subsequently worked. screenshots/16-triage-selection.png shows the image preview, while screenshots/17-zoom-pan.png and its matching tree confirm 125% zoom after a pan drag. Preview selection also succeeded after restart."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Initial failures cascaded from unsuccessful photo selection. ui-tree.json contains PhotoGrid, TagBox and both tag buttons. screenshots/18-multi-tag.png shows 'Tagged 4 photo(s)' and tag summaries. triage-results.json records successful addition, removal and restoration, with persisted tags confirmed for all four paths."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The initial PNG selector ambiguously matched dropdown items and filenames. ui-tree.json contains TypeFilter and GroupCombo. Selecting the precise dropdown item resolved this: screenshots/23-png-month-grouping.png and ui-tree-triage-metadata.json show two PNG files grouped into January and February, with '2 of 4 photos'."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Initial crop failures followed the unsuccessful photo selection. ui-tree.json contains CropPresetCombo and SuggestCropButton. screenshots/19-crop.png shows Square 1:1, the crop region and successful suggestion message. Persisted crop coordinates survive restart; ImagingService.cs derives suggestions from local image contrast and edges. Original hashes remain unchanged."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failure was PowerShell parameter ambiguity, not an app failure. ui-tree.json identifies the AI controls, and screenshots/11-fail-req8-Explicit-local-AI-capability-state.png explicitly explains AI unavailability. The controls remain disabled with a selected image in ui-tree-triage-19-crop.json. ImagingService.cs probes Windows AI readiness and uses local ImageObjectExtractor/ImageObjectRemover APIs without cloud fallback."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "find-api",
+      "count": 2
+    },
+    {
+      "command": "find-api members",
+      "count": 3
+    },
+    {
+      "command": "find-api enums",
+      "count": 1
+    },
+    {
+      "command": "ui screenshot",
+      "count": 2
+    },
+    {
+      "command": "ui inspect",
+      "count": 2
+    },
+    {
+      "command": "ui invoke",
+      "count": 3
+    },
+    {
+      "command": "ui set-value",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 3587489,
+      "output": 87766,
+      "cacheRead": 3461994
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 682160,
+    "nanoAiu": 153755790000,
+    "judgeNanoAiu": 56843170000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 87,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

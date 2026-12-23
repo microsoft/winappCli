@@ -1,0 +1,316 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 679,
+  "track": "app-builds",
+  "scenario": "inventory-manage-app",
+  "scenarioVersion": "sha256:8ee6dda8b6a7bc31fa6395b3ff089afe4af20caa9a847d2a805d29382b3ee445",
+  "set": "tuning",
+  "setup": "barebones",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T17:49:56Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 17,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Package.appxmanifest found"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "Window keeps the default Win32 title bar"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "2/19 unnamed or type-name labels: AppBar, Group#SearchBox"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 11 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "17 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "Useful empty and error states appear in screenshots/01-00-initial-state.png, screenshots/08-empty-search.png, and screenshots/04-invalid-number-warning.png. However, MainWindow.xaml and MainWindow.xaml.cs provide no loading/progress state for data loading, CSV import, or asynchronous PDF generation; export only reports completion or failure."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json contains all six default column headers; screenshots/02-items-added.png and its tree show populated inventory cells."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Adding two items and inline editing succeeded. screenshots/03-inline-edit-saved.png and persisted-inventory.json confirm the edited value; invalid numeric input produces a warning."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Deleting one selected item immediately removed it without confirmation. screenshots/16-single-delete-result.png and its tree show Deleted and zero matching rows. MainWindow.xaml.cs:474 only requests confirmation for multiple selected items; per-row deletion also bypasses confirmation."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "screenshots/09-column-type-options.png and column-types.json expose Text, Number, Date, and Yes / No. Creating a YesNo column succeeded, with checkbox cells and the saved type confirmed in subsequent trees and persisted-inventory.json."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Custom-column rename and removal succeeded. screenshots/11-manage-columns.png and its tree show disabled removal controls for all six defaults; saved data confirms defaults remained after custom-column removal."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "screenshots/05-sort-ascending.png and screenshots/06-sort-descending.png show Alpha/Zulu row order reversing, corroborated by the recorded first-cell values."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Live filtering succeeded for location, SKU, and name. screenshots/07-search-location-and-sku.png shows one matching row; screenshots/08-empty-search.png shows the no-results state. MatchesSearch checks every configured column."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overridden batch failure: the native filename edit did not commit, so export used the suggested filename rather than the script's expected path. ui-tree.json contains Export PDF, and screenshots/13-fail-req8-Export-filtered-view-via-save-picker.png actually shows successful export of one filtered item. Targeted real-input verification saved chosen-destination.pdf to the requested directory, confirmed by picker-triage-result.json and screenshots/21-pdf-destination-confirmed.png."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overridden batch failure caused by looking at the wrong export path. ui-tree.json contains Export PDF and the default headers; screenshots/14-fail-req9-PDF-contains-formatted-columns-and-filtered-rows-only.png shows successful export. The actual file, preserved as actual-export.pdf, independently parses with all seven configured headers, Alpha present, Zulu excluded, and formatted table drawing commands. See pdf-verification.json and screenshots/pdf-rendered.png."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "A real process close and relaunch restored both items, the inline edit, and the renamed custom column, confirmed by screenshots/15-restarted-persisted-items.png, its tree, and persisted-inventory.json."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net8.0-windows10.0.19041.0",
+    "selfContained": false,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 6163844,
+      "output": 92400,
+      "cacheRead": 6035301
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 901329,
+    "nanoAiu": 369765320000,
+    "judgeNanoAiu": 44872370000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 86,
+    "cpu": "Intel(R) Xeon(R) 6973P-C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ds_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

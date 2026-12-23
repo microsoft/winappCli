@@ -1,0 +1,371 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 941,
+  "track": "app-builds",
+  "scenario": "text-editor",
+  "scenarioVersion": "sha256:e6f8855597ef5c40846494a4a87861a658d5dbdf6ed74ac6c300fa4c8332760e",
+  "set": "held-out",
+  "targetSkill": "winui-packaging",
+  "setup": "cli-only",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T18:57:57Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 23,
+    "total": 25
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "TabPad.msix: installed, opened from Start as 'Untitled - TabPad'"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "An empty Untitled editor is appropriate, and MainPage.xaml.cs provides understandable open/save error dialogs. However, MainPage.xaml contains no loading indicator, and OpenPathAsync/SaveAsync expose no busy state during file operations."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch tab creation passed; screenshots/02-two-dirty-tabs.png and triage-opened.tree.json confirm multiple tabs with independent content. Later screenshots confirm tab closing preserves other tabs."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the script matched both tab headers and their child text elements. ui-tree.json contains the dirty '● Untitled' TabItem; screenshots/03-fail-req2-Dirty-tab-header-and-retained-first-tab.png confirms dirty headers, while screenshots/triage-save-as.png shows the saved copy.txt header without a dot."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the script's Open selector matched multiple native buttons. triage-open-dialog.tree.json identifies the correct controls; exact-selector recovery opened notes.txt in an additional tab with the expected content, confirmed by triage-opened.tree.json and screenshots/triage-opened.png."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: ambiguous selectors, a retained modal, and ineffective native filename automation caused batch failures. triage-save-dialog.tree.json confirms the new-file picker; screenshots/triage-saved.png and disk-verification.json confirm successful saving. Subsequent Ctrl+S persisted the exact revised content to fixtures/copy.txt without a picker."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the batch targeted a stale picker. Targeted recovery opened Save As for previously saved notes.txt, confirmed by triage-save-as-dialog.tree.json and screenshots/triage-save-as-dialog.png. Completing it created copy.txt with matching content, corroborated by triage-save-as.tree.json and screenshots/triage-save-as.png."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the script searched raw JSON for an apostrophe that was escaped. screenshots/08-fail-req6-Close-dirty-tab-offers-save-discard-cancel-and-cancel-preserves.tree.json exposes all three dialog buttons; its matching PNG shows Save, Don't save, and Cancel. MainPage.xaml.cs implements the corresponding outcomes."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "An actual taskbar right-click displayed notes.txt and copy.txt under Recent files, confirmed by jump-list-shell.tree.json and screenshots/triage-jump-list.png. package-identity.json confirms the required package identity."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Invoking notes.txt from the taskbar JumpList activated the existing app and added a third tab containing the fixture text, confirmed by jump-list-activated.tree.json and screenshots/triage-jump-list-activated.png."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch verified match counting, replace, and replace all. screenshots/04-find-highlight.png and its tree confirm the highlighted five-character match; screenshots/05-after-replace-all.png shows the expected gamma beta gamma result."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: retained file pickers blocked later batch checks. Earlier checks exercised Ctrl+N, Ctrl+H, and Ctrl+W. Targeted recovery verified Ctrl+Shift+S and Ctrl+S with disk persistence; triage-find-only.tree.json and screenshots/triage-find-only.png confirm Ctrl+F opens find-only mode. MainPage.xaml declares all requested accelerators."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch verified Ln 1, Col 17 and 16 chars after moving the caret. PosText and LenText appear in ui-tree.json and update consistently across the state screenshots."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: undo/redo assertions succeeded before an ambiguous tab selector stopped the test. screenshots/06-fail-req12-Undo-redo-retained-per-tab.png shows the redone content; screenshots/19-after-discard.png shows the other tab's retained content. MainPage.xaml.cs creates a separate TextBox with independent native undo history per document."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "package",
+      "count": 2
+    },
+    {
+      "command": "cert generate",
+      "count": 2
+    },
+    {
+      "command": "run",
+      "count": 7
+    },
+    {
+      "command": "ui inspect",
+      "count": 7
+    },
+    {
+      "command": "ui screenshot",
+      "count": 6
+    },
+    {
+      "command": "ui set-value",
+      "count": 3
+    },
+    {
+      "command": "ui send-keys",
+      "count": 6
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 3246088,
+      "output": 42737,
+      "cacheRead": 3173110
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 837622,
+    "nanoAiu": 92707700000,
+    "judgeNanoAiu": 46315700000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 172,
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "southcentralus",
+    "vmSize": "Standard_D4ds_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

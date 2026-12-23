@@ -1,0 +1,314 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 773,
+  "track": "app-builds",
+  "scenario": "download-watcher",
+  "scenarioVersion": "sha256:7c1ed89427ef19688c2e12ab577739f0f886f2605dc42ac7249b07688dbd2745",
+  "set": "held-out",
+  "targetSkill": "winapp-identity",
+  "setup": "barebones",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T18:20:41Z",
+  "outcome": "valid",
+  "passed": false,
+  "improvements": {
+    "met": 13,
+    "total": 20
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Package.appxmanifest found"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "1 x:Bind, 9 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 1"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "4/8 unnamed or type-name labels: Button#PauseButton, Button, Button, Button"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "8 enabled controls; window answered after input"
+    },
+    {
+      "id": "g6",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Windows notification from this app named receipt-ccwfsh.pdf within 30 s of it appearing in Downloads (0 other notification(s) arrived)"
+    },
+    {
+      "id": "g7",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "run-key 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\DownloadWatcher' (\"C:\\winapp-bench\\runs\\v0.8.0\\shard-98\\attempts\\row-773-1\\run1\\000_download-watcher\\app\\DownloadWatcher\\bin\\x64\\Debug\\net8.0-windows10.0.1904) starts DownloadWatcher.exe"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "The empty state is useful in screenshot 12, and screenshot 06 shows an understandable missing-file warning. However, Services/JsonStore.cs silently discards load failures and only debug-logs save failures; Services/ToastNotifier.cs also only debug-logs notification failures. Users receive no actionable error state when settings/history persistence or notification delivery fails."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch stopped before creating its arrival files because the test folder was not added. However, ui-tree.json contains ItemsList with receipt-ccwfsh.pdf, size, PDF type and arrival time; screenshots/01-00-initial-state.png confirms the row. DownloadTracker.AddArrival inserts arrivals at index 0, establishing newest-first ordering."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The script incorrectly attributed an uncreated test file's absence to deletion. ui-tree.json contains Clear list, and screenshots/12-fail-req3-Clear-empties-history-without-deleting-files.png shows the resulting empty state. DownloadTracker.ClearHistory only clears Items and saves history; it does not delete files."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "ToastNotifier.cs creates both requested buttons, but their arguments contain only a history ID. App.xaml.cs resolves that ID through Tracker.FindItem and merely shows the main window when the entry is absent. Consequently, clearing history—as confirmed by screenshots/12-fail-req3-Clear-empties-history-without-deleting-files.png—breaks existing notifications' Open and Show in folder actions even if their files still exist."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The pause test passed its persisted 58–60-minute duration assertion before failing on the unwatched test folder. ui-tree.json identifies PauseButton; screenshots/07-fail-req5-Pause-lasts-one-hour-and-arrivals-still-list.png confirms the paused-until message and Resume action, and screenshots/08-resumed.png confirms early resumption. DownloadTracker.AddArrival lists files before checking IsPaused, suppressing only notification delivery."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch's custom-type failure resulted from the failed settings prerequisite, not observed filtering failure. ui-settings-triage.json contains IgnoredBox, and screenshots/15-settings-triage.png confirms the editor and temporary-file exclusion explanation. Executing the actual FileFilter.cs source produced filter-source-results.json: .tmp, .crdownload, .part and custom .skiptest were ignored while .pdf was accepted. FolderWatcher rejects ignored events before listing or notification."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The original failures were caused by the incorrect Settings selector. ui-tree.json selector btn-16d5 successfully opened the dialog; ui-settings-triage.json identifies StartupToggle. screenshots/15-settings-triage.png shows it On, and screenshots/16-startup-off-triage.png shows Off after a successful TogglePattern invocation. AppSettings.cs defaults it to true. The temporary change was canceled."
+    }
+  ],
+  "requirementsNotRun": [
+    2,
+    6,
+    8,
+    10
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net8.0-windows10.0.19041.0",
+    "selfContained": false,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 1170657,
+      "output": 97920,
+      "cacheRead": 1051313
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 460871,
+    "nanoAiu": 12443985000,
+    "judgeNanoAiu": 32788670000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 98,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "southcentralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

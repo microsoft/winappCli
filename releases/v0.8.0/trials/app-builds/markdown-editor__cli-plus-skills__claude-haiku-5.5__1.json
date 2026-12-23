@@ -1,0 +1,403 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 896,
+  "track": "app-builds",
+  "scenario": "markdown-editor",
+  "scenarioVersion": "sha256:c3cf8e03409f214795bd4d0e3b439ac2db3d014e17f90e0a4382b03268762552",
+  "set": "held-out",
+  "targetSkill": "winapp-manifest",
+  "setup": "cli-plus-skills",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 1,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T15:53:37Z",
+  "outcome": "valid",
+  "passed": false,
+  "improvements": {
+    "met": 15,
+    "total": 25
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "Window keeps the default Win32 title bar"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "1/12 unnamed or type-name labels: Edit"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 6 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "12 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "MarkdownEditor_1.0.0.0_x64.msix: installed, opened from Start as 'Untitled-1 - Markdown Editor'"
+    },
+    {
+      "id": "g5",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": false,
+      "source": "harness",
+      "detail": "Opening invoice-9kk8za.md failed: {\"error\":{\"code\":\"internal_error\",\"message\":\"Window HWND 1245556 not found or not accessible.\",\"details\":\"AppNotFoundException\"}}"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/01-00-initial-state.png shows blank editing and preview areas without guidance. MainWindow.InitializePreviewAsync provides neither a loading indicator nor a user-facing initialization/navigation failure state. IOException dialogs exist for file operations, but loading and preview-error feedback are missing."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Ctrl+N created an independent Untitled-2 tab, but Ctrl+W did not close it. screenshots/03-fail-req1-Ctrl-N-creates-independent-tab-and-Ctrl-W-closes-clean-tab.png and its tree show both tabs remaining with the empty second tab active."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "ui-tree.json identifies Untitled-1; screenshots/04-modified-tab-header.png and its tree confirm the modified header becomes 'Untitled-1 *'."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The Ctrl+O test never loaded either fixture. screenshots/17-99-final-state.png shows an All files browser-style Open dialog, rather than the app's .md/.txt-filtered picker implemented in MainWindow.OpenFilesAsync. Shortcut routing fails when the preview receives input."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Ctrl+S on the new tab produced no Save As dialog, and no saved-note.md was created. The failed test in test-results.json and screenshots/06-fail-req4-Ctrl-S-prompts-for-new-file-then-saves-changes-to-same-disk-file.png confirm the unchanged editor state."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Ctrl+Shift+S produced no Save As dialog. test-results.json records the missing dialog, and screenshots/07-fail-req5-Ctrl-Shift-S-always-prompts-for-saved-file-and-saves-copy.png confirms it did not appear."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the batch attempted to close the clean active tab rather than the dirty tab. ui-tree.json exposes DocumentTabs and CloseButton; targeted File > Close Tab produced the Save changes? dialog with Save, Don't save, and Cancel, captured in screenshots/triage-confirmation.png and its tree. MainWindow.ConfirmSaveAsync implements all three branches."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the batch assertion depended on a fixture that had not opened. ui-tree.json identifies Preview as WebView2. screenshots/triage-rendered-and-find.png and its tree show the heading, formatted text, link, lists, code, and Blue sample image after direct editor input; triage-live-change.png confirms live updates. MarkdownRenderer.cs uses Markdig."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Ctrl+F opened WebView2's Find on page instead of the editor FindBox, as shown in the req8 failure tree and screenshot. Menu-invoked editor Find does work: screenshots/triage-rendered-and-find.png shows 2 matches, and targeted UIA inspection confirmed 'item' was selected. The required shortcut remains incorrectly routed."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the batch used unsupported InvokePattern on radio menu items. ui-tree.json contains View; screenshots/triage-mode-editor-only.png, triage-uia-preview-only.png, and triage-uia-split.png confirm all three layouts using the supported TogglePattern. Their trees confirm editor/preview visibility and pane widths."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "For 'One two' followed by a newline and 'Three', the status displayed Ln 1, Col 14 instead of Ln 2, Col 6. screenshots/12-fail-req10-Status-bar-shows-current-line-column-word-and-character-counts.png and its tree confirm this. MainWindow.UpdateStatus counts only LF, while the native TextBox supplies CR. Word and character counts were correct."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the batch stopped at its failed Ctrl+W prerequisite before testing the original tab's history. ui-tree.json identifies the native TextBox and DocumentTabs. Targeted tab selection with explicit editor focus verified independent Ctrl+Z/Ctrl+Y histories; triage-undo-redo.json records both buffers' expected undo/redo values, and screenshots/triage-undo-redo.png shows AlphaONE restored after redo."
+    },
+    {
+      "id": "requirement-13",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override: the batch searched after toggling the View flyout closed. ui-tree.json contains View; screenshots/triage-settings-controls.png and its tree show Settings with editor font size, preview theme, Save, and Cancel. SettingsDialog.cs provides Light/Dark choices, and MainWindow.ShowSettingsAsync applies and persists both settings."
+    }
+  ],
+  "requirementsNotRun": [
+    11
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 2
+    },
+    {
+      "command": "find-ui",
+      "count": 2
+    },
+    {
+      "command": "find-api",
+      "count": 2
+    },
+    {
+      "command": "run",
+      "count": 10
+    },
+    {
+      "command": "ui screenshot",
+      "count": 6
+    },
+    {
+      "command": "ui inspect",
+      "count": 11
+    },
+    {
+      "command": "ui type",
+      "count": 1
+    },
+    {
+      "command": "ui set-text",
+      "count": 1
+    },
+    {
+      "command": "ui set-value",
+      "count": 7
+    },
+    {
+      "command": "ui search",
+      "count": 2
+    },
+    {
+      "command": "package",
+      "count": 2
+    },
+    {
+      "command": "cert generate",
+      "count": 1
+    },
+    {
+      "command": "cert info",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 4788336,
+      "output": 174367,
+      "cacheRead": 4601079
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 1087434,
+    "nanoAiu": 15659711500,
+    "judgeNanoAiu": 64387230000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 127,
+    "cpu": "AMD EPYC 7763 64-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "eastus",
+    "vmSize": "Standard_D4ads_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

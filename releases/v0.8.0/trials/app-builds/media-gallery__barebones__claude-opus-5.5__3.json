@@ -1,0 +1,316 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 94,
+  "track": "app-builds",
+  "scenario": "media-gallery",
+  "scenarioVersion": "sha256:348f103fce34eae5031435033b259967c82fb9bf1d6b6a171b1f4895a75171da",
+  "set": "tuning",
+  "setup": "barebones",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T16:31:01Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 15,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Package.appxmanifest found"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "3 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "2 hard-coded hex color(s) in page XAML"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "5 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "2/15 unnamed or type-name labels: AppBar#Commands, Button#EmptyImportButton"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "Useful empty states are confirmed by ui-tree.json and screenshots\\01-00-initial-state.png; loading indicators are wired in source. Error coverage is incomplete: GalleryService.cs lines 141 and 193-195 suppress folder/decode failures, while lines 150-161 count images before decoding and can report unsuccessful image loads as successful imports. Load/save failures are silently swallowed at lines 104 and 229."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch failures came from validator argument/selector errors. ui-tree.json contains TopNavMenuItemsHost, Gallery/Favorites/Settings tabs, and the required CommandBar buttons. Its triage-import-corrected state and screenshots\\triage-import-corrected.png confirm successful import. MediaGrid.xaml.cs implements StorageItems drop import; the physical Explorer gesture was not exercised."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides the fixture-dependent batch failure: ui-tree.json triage-import-corrected contains ImageGrid with two equally sized 272-by-272 image items, corroborated by screenshots\\triage-import-corrected.png. Source confirms GridView with ItemsWrapGrid."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides the fixture-dependent batch failure: ui-tree.json triage-preview-corrected contains PreviewName='validator-1.bmp' and a 781-by-547 PreviewImage. screenshots\\triage-preview-corrected.png confirms the large preview overlay."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Sharing selected images opens Windows Share, but ui-tree.json triage-native-share contains ErrorTitle='Try that again' and ErrorDetail='We couldn’t show you all the ways you could share.' screenshots\\triage-native-share.png confirms the error. ShareHelper.cs implements the required COM interop, but usable sharing was not achieved; the underlying native error was not isolated."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides the fixture-dependent batch failure: ui-tree.json triage-favorites-corrected contains '1 image' and only the marked validator-1.bmp, while Gallery contained both images. screenshots\\triage-favorites-corrected.png confirms the filtered grid; both pages reuse MediaGrid."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides the fixture/selector-dependent batch failures: ui-tree.json triage-menu-corrected and screenshots\\triage-menu-corrected.png show all four required actions. Subsequent triage-copy-corrected, triage-context-favorite, triage-context-open, and triage-deleted tree/screenshot pairs confirm their resulting states. triage-delete-result.json confirms deletion preserved the source file."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Settings tests passed. ui-tree.json records ThemeToggle changing Dark to Light, SizeCombo changing Medium to Large, and IntervalBox changing 3 to 5. Settings screenshots 20-08, 21-09, and 22-10 corroborate these changes; all three thumbnail options and persisted values were checked."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides the import-notification batch failure: ui-tree.json triage-import-corrected contains Notification with 'Imported 2 images', corroborated by screenshots\\triage-import-corrected.png. The loading-source test passed: LoadingRing is activated and displayed through IsLoading during import/load. The transient ring was not captured."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Overrides the fixture-dependent batch failure: ui-tree.json triage-preview-corrected contains the Image details TeachingTip with filename, '1000 × 700 px', '2.67 MB', and a populated date. screenshots\\triage-preview-corrected.png confirms the displayed metadata."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.19041.0",
+    "selfContained": false,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 5648337,
+      "output": 72327,
+      "cacheRead": 5540620
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 844775,
+    "nanoAiu": 309310500000,
+    "judgeNanoAiu": 59205870000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 11,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

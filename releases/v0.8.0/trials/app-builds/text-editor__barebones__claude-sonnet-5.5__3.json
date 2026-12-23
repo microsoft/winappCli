@@ -1,0 +1,341 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 908,
+  "track": "app-builds",
+  "scenario": "text-editor",
+  "scenarioVersion": "sha256:e6f8855597ef5c40846494a4a87861a658d5dbdf6ed74ac6c300fa4c8332760e",
+  "set": "held-out",
+  "targetSkill": "winui-packaging",
+  "setup": "barebones",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 3,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T16:55:30Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 17,
+    "total": 25
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "No Package.appxmanifest found"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "WindowsPackageType is None"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "Window keeps the default Win32 title bar"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "6 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 2"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "1/11 unnamed or type-name labels: Edit#Editor"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 4 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "11 enabled controls; window answered after input"
+    },
+    {
+      "id": "g4",
+      "kind": "required",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness",
+      "detail": "TabPad-Setup-1.0.0.exe: installed, opened from Start as 'Untitled 1 - TabPad'"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "An empty document has an Untitled tab and status information. Missing files produce an understandable dialog, confirmed by ui-tree-triage-jump-activated.json and screenshots/triage-jump-activated.png. However, MainWindow.xaml.cs OpenFilesAsync and FileService.LoadAsync provide no loading state, and the XAML contains no progress indicator or busy UI for potentially lengthy file reads."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The independent-tabs batch test passed; ui-tree-two-tabs.json and screenshots/02-two-independent-tabs.png confirm separate tabs and preserved text. The close-test failure was caused by an undismissed confirmation dialog. Targeted triage successfully closed the saved tab and reopened it through the JumpList, documented in ui-tree-triage-jump-valid.json and screenshots/triage-jump-valid.png."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Untitled dirty headers passed the batch test. The named-file test was blocked by a picker, not missing functionality: ui-tree-triage-replaced.json contains TabItem 'notes.txt  ●', and screenshots/triage-replaced.png shows the filename and dirty indicator. Saving removes the indicator."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed because the validator's literal -w argument triggered PowerShell parameter ambiguity. Targeted invocation using captured picker selectors opened notes.txt alongside existing tabs. ui-tree-triage-dialogs.json identifies the notes.txt tab and Editor content; screenshots/triage-dialogs.png confirms the loaded two-line text."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch save checks were obstructed by the unresolved close prompt. Save-dialog evidence appears in ui-tree-final.json and screenshots/09-fail-req3-File-Open-picker-opens-text-in-new-tab.png. Triage completed the new-file save; triage-saved-content.txt contains its text. Ctrl+S subsequently saved the edited notes.txt, verified by triage-final-disk-content.txt and the clean tab in screenshots/triage-save-as-existing.png."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch never reached a usable Save As state because another dialog remained open. Targeted Ctrl+Shift+S on the already saved notes.txt opened Save As, shown in screenshots/triage-save-as-existing.png and its metadata identifying dialog HWND 721438. ui-tree-triage-save-as-existing.json confirms the existing named document; MainWindow.xaml.cs SaveAsAsync unconditionally creates the save picker."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch's title selector incorrectly reported the confirmation missing. ui-tree-final.json contains the 'Save changes?' dialog with PrimaryButton 'Save', SecondaryButton 'Don't save', and Cancel. screenshots/04-fail-req6-Dirty-close-offers-Save-Dont-Save-Cancel-and-Cancel-preserves-text.png visibly contains all three choices. Targeted Cancel dismissed it without removing the tab."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed before reaching Explorer because of validator argument binding. ui-tree-triage-jumplist.json contains the Recent group and notes.txt item; screenshots/triage-jumplist-menu.png confirms notes.txt in the real taskbar JumpList. JumpListService.cs uses Win32 APIs, so package identity is not required."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch invocation failed inside the validator. Targeted triage closed the saved Untitled 2.txt tab, then selected that valid file from the JumpList. ui-tree-triage-jump-valid.json shows it reopened with 'confirmation save', and screenshots/triage-jump-valid.png confirms the new selected tab. Selecting a stale t1.txt entry separately produced an understandable missing-file dialog."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Ordinary find highlighting and two-match replacement work: screenshots/triage-highlights.png shows highlighted matches, and ui-tree-triage-replaced.json records 'Replaced 2' and changed text. However, app\\Services\\SearchService.cs lines 7 and 15 limit results to 20,000 matches. app\\MainWindow.xaml.cs lines 552–570 implement Replace All using only that capped list, leaving subsequent matches unchanged while reporting completion. Replace All therefore does not replace all occurrences in larger documents."
+    },
+    {
+      "id": "requirement-10",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Batch shortcut failures cascaded from blocking dialogs. Reconciled evidence covers Ctrl+N in screenshots/02-two-independent-tabs.png, Ctrl+W in the close-prompt screenshot, Ctrl+H in screenshots/triage-find.png, and Ctrl+F in screenshots/triage-find-only.png. Corresponding UI trees distinguish Find from Replace. Ctrl+S persisted the expected disk content, and Ctrl+Shift+S opened the dialog in screenshots/triage-save-as-existing.png."
+    },
+    {
+      "id": "requirement-11",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch assertion ran while file pickers blocked editing. After recovery, ui-tree-triage-find.json reports PositionText 'Ln 2, Col 12' and LengthText '28 chars', correct for the loaded fixture. screenshots/triage-find.png confirms both values in the bottom status bar."
+    },
+    {
+      "id": "requirement-12",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch undo test was blocked by leftover dialogs. After switching among tabs, targeted Ctrl+Z restored notes.txt to 'alpha beta alpha', and Ctrl+Y restored 'gamma beta gamma'. These states are recorded in ui-tree-triage-undo.json, ui-tree-triage-redo.json, and their matching screenshots. EditorView.xaml.cs gives every tab its own TextBox and native undo/redo history."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net8.0-windows10.0.19041.0",
+    "selfContained": true,
+    "packaged": false
+  },
+  "scoringVersion": 5,
+  "skills": [],
+  "winappCommands": [],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 2
+  },
+  "usage": {
+    "tokens": {
+      "input": 3998534,
+      "output": 61179,
+      "cacheRead": 3908337
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 842803,
+    "nanoAiu": 122806120000,
+    "judgeNanoAiu": 49655040000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 139,
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "centralus",
+    "vmSize": "Standard_D4ds_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

@@ -1,0 +1,375 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 134,
+  "track": "app-builds",
+  "scenario": "file-explorer-shell",
+  "scenarioVersion": "sha256:94ba892c5f2c2b39873ff4091ea4355d9afda00e41958dcbc95c4a4d51d63fb5",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-opus-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T15:45:54Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 19,
+    "total": 21
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "44 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "5 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 6 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "5 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "Empty-folder and no-match messages, a scanning ProgressRing, and an error InfoBar are implemented. However, FileOperations.cs line 83 runs potentially lengthy transfers without an associated busy/progress state, and FolderNode.cs lines 41–55 converts tree-expansion errors into empty results without an error message."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed: MainPage.xaml.cs implements independent tab views, creation, and closing; ExplorerTabViewModel implements ascending/descending sorting. screenshot.png confirms all four detail columns. Runtime interaction was blocked by the UIA capture failure recorded in ui-tree.json."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed: ExplorerView.xaml binds Back, Forward, and Up to commands implemented with separate history stacks and parent-folder navigation in ExplorerTabViewModel.cs. Runtime navigation was not verified."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "screenshot.png shows the folder sidebar; ExplorerView.xaml wires TreeView navigation and expansion, and FolderNode.cs provides lazy-loaded children and two-way expansion state."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed: ExplorerView.xaml wires DoubleTapped; FileList_DoubleTapped dispatches folders to NavigateAsync and files to ShellService.OpenFile, which uses Process.Start with UseShellExecute=true. Actual default-handler presentation was not exercised."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Source confirms incorrect folder-context Paste behavior: app\\Views\\ExplorerView.xaml.cs line 399 connects the item-menu Paste to PasteAsync, but line 516 always passes ViewModel.CurrentPath. Pasting onto a selected folder therefore targets its parent/current directory instead of that folder. Other menu actions are implemented, but runtime mutation tests did not execute."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Source-backed: SearchBox_TextChanged updates FilterText on user input, and ExplorerTabViewModel.ApplyView performs case-insensitive name filtering and updates the result count. screenshot.png confirms the search surface."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "screenshot.png shows '17 items'. ExplorerView.xaml binds ItemCountText and SelectionCountText; ExplorerTabViewModel.UpdateSelection generates singular/plural selection counts and selected-file sizes. Selection updates were assessed from source."
+    }
+  ],
+  "requirementsNotRun": [
+    4,
+    8
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    },
+    {
+      "name": "winapp-ui-automation",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "find-api",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 17
+    },
+    {
+      "command": "ui screenshot",
+      "count": 14
+    },
+    {
+      "command": "ui set-value",
+      "count": 12
+    },
+    {
+      "command": "ui get-value",
+      "count": 16
+    },
+    {
+      "command": "ui invoke",
+      "count": 8
+    },
+    {
+      "command": "ui yield",
+      "count": 3
+    },
+    {
+      "command": "ui focus",
+      "count": 9
+    },
+    {
+      "command": "ui send-keys",
+      "count": 48
+    },
+    {
+      "command": "ui click",
+      "count": 31
+    },
+    {
+      "command": "ui inspect",
+      "count": 2
+    },
+    {
+      "command": "ui search",
+      "count": 13
+    },
+    {
+      "command": "ui list-windows",
+      "count": 3
+    },
+    {
+      "command": "ui",
+      "count": 1
+    },
+    {
+      "command": "ui get-focused",
+      "count": 7
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 6
+  },
+  "usage": {
+    "tokens": {
+      "input": 10597346,
+      "output": 115254,
+      "cacheRead": 10387205
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 15,
+    "wallClockMs": 1527864,
+    "nanoAiu": 543297000000,
+    "judgeNanoAiu": 37074300000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 17,
+    "cpu": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "northcentralus",
+    "vmSize": "Standard_D4ads_v7",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

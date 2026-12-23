@@ -1,0 +1,335 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 580,
+  "track": "app-builds",
+  "scenario": "file-explorer-shell",
+  "scenarioVersion": "sha256:94ba892c5f2c2b39873ff4091ea4355d9afda00e41958dcbc95c4a4d51d63fb5",
+  "set": "tuning",
+  "setup": "cli-plus-skills",
+  "model": "claude-sonnet-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T17:00:29Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 18,
+    "total": 23
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "outcome-when-asked",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "6 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "WUI: 7"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "harness",
+      "detail": "18/46 unnamed or type-name labels: ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem', ListItem 'FileExplorer.FileItem'"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "44 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "MainPage.xaml provides 'This folder is empty,' but has no loading indicator, while LoadFolder synchronously enumerates folders on the UI thread. Paste, Rename and Delete errors are assigned to MessageText and then immediately erased by LoadFolder at line 125. ui-tree-triage.json confirms malformed-path errors are reported, but operation failures remain silent."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The sorting test passed; ui-tree-sort-HdrName-first.json and -second.json confirm reversed row order, and all four headers change direction. The tab-test failure resulted from invalid validator key syntax. ui-tree.json contains Tabs, AddButton and CloseButton; screenshots/27-triage-fixture.png shows tabs for different folders. MainPage.xaml.cs lines 46-73 confirm independent tab state and closing; closing was source-verified."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed during prerequisite address entry. ui-tree.json contains BackButton, ForwardButton and UpButton. Targeted Up then Back restored the fixture and its 4 items in ui-tree-history-triage.json and screenshots/32-triage-history-restored.png. ForwardButton became enabled; MainPage.xaml.cs lines 96-120 confirm Forward history handling."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch's Documents selector was ambiguous. ui-tree.json contains FolderTree and TreeItem Documents. screenshots/08-fail-req3-Folder-tree-expands-collapses-and-navigates.png confirms navigation into Documents; ui-tree-expanded-triage.json and screenshots/31-triage-tree-expanded.png show its expanded Visual Studio 18 child. Native TreeView supplies collapse behavior."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The validator initially typed literal {ENTER} instead of sending enter. ui-tree.json contains Breadcrumb and Edit path. After correcting that input, ui-tree-fixture-triage.json and screenshots/27-triage-fixture.png show the typed fixture path and its 4 items. ui-tree-triage.json also confirms an understandable error for the earlier malformed path."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch was blocked by prerequisite navigation. ui-tree.json contains FileList. A targeted double-click launched Alpha.txt in the default Notepad handler, confirmed by default-handler-triage.json, ui-tree-default-handler.json and screenshots/30-triage-default-handler.png. MainPage.xaml.cs lines 337-339 and 371-376 confirm that folder double-clicks navigate while files use UseShellExecute; the folder branch was source-verified."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "MainPage.xaml defines all seven menu commands, but source inspection establishes functional defects. MainPage.xaml.cs line 416 reads only the private clipboard, so Paste ignores files copied from other applications. Lines 458-462 recursively copy directories without rejecting self/descendant destinations, allowing the newly created destination to be copied recursively. Operation errors are immediately cleared by LoadFolder at lines 442, 496 and 529. The batch menu tests themselves were blocked by earlier navigation errors."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed before exercising filtering. ui-tree.json contains FilterBox. Corrected-state evidence in ui-tree-filter-selection-triage.json and screenshots/28-triage-filter-selection.png shows filter Alpha, only Alpha.txt, and 1 item instead of the original 4 items."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Windows Share opened, but ui-tree-windows-share.json and screenshots/29-triage-windows-share.png show only 'Try that again' and 'We couldn’t show you all the ways you could share,' rather than usable destinations. App versus machine cause remains unresolved. JumpList persistence is confirmed separately by jumplist-evidence.json, whose recently updated customDestinations file contains Recent folders and validation-fixture. The batch's package-name lookup was incorrect."
+    },
+    {
+      "id": "requirement-9",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "The batch failed on prerequisite navigation. ui-tree.json contains CountText and SelectionText. screenshots/27-triage-fixture.png shows 4 items; ui-tree-filter-selection-triage.json and screenshots/28-triage-filter-selection.png show 1 item and 1 selected after filtering and selection."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": true,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "run",
+      "count": 9
+    },
+    {
+      "command": "ui screenshot",
+      "count": 2
+    },
+    {
+      "command": "ui inspect",
+      "count": 1
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 5
+  },
+  "usage": {
+    "tokens": {
+      "input": 2133975,
+      "output": 44892,
+      "cacheRead": 2058940
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 524751,
+    "nanoAiu": 84236750000,
+    "judgeNanoAiu": 46381680000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 74,
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "westus2",
+    "vmSize": "Standard_D4ds_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

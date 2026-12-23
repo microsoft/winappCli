@@ -1,0 +1,353 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 452,
+  "track": "app-builds",
+  "scenario": "native-aot-photo-library",
+  "scenarioVersion": "sha256:1f5e262938d7d8eed5baf6b568cb8f6cc274c4bbe4999609b7d22a5d585ed4e6",
+  "set": "tuning",
+  "targetSkill": "winui-dev-workflow",
+  "setup": "cli-plus-skills",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 2,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T17:04:00Z",
+  "outcome": "valid",
+  "passed": true,
+  "improvements": {
+    "met": 14,
+    "total": 22
+  },
+  "checks": [
+    {
+      "id": "builds",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "launches",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "g0",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "p6",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v1",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v2",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "v3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "0 hard-coded FontSize attribute(s) in page XAML"
+    },
+    {
+      "id": "v5",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": false,
+      "source": "harness",
+      "detail": "4 hard-coded hex color(s) in page XAML"
+    },
+    {
+      "id": "v9",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness"
+    },
+    {
+      "id": "q3",
+      "kind": "improvement",
+      "category": "technique",
+      "passed": true,
+      "source": "harness",
+      "detail": "26 x:Bind, 0 {Binding}"
+    },
+    {
+      "id": "q4",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "No C#/XAML/trim/analyzer warnings"
+    },
+    {
+      "id": "g3",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "Published with Native AOT, window shown, no IL2/IL3 warnings"
+    },
+    {
+      "id": "q0",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "23 interactive elements named"
+    },
+    {
+      "id": "q1",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": true,
+      "source": "harness",
+      "detail": "Tab reached 12 distinct control(s); needed 3"
+    },
+    {
+      "id": "l2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "20 enabled controls; window answered after input"
+    },
+    {
+      "id": "q5",
+      "kind": "improvement",
+      "category": "user-facing",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/01-00-initial-state.png has an unexplained blank thumbnail area. visual-metrics.json confirms nearly black empty-canvas text against #1E1E1E. MainPage.xaml has no progress indicator; scanning only changes status text. LibraryService.Load silently discards malformed JSON, and Scan silently skips missing roots. Some image/AI errors have messages, but state handling is incomplete."
+    },
+    {
+      "id": "requirement-1",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Override of filename-based script failures: ui-tree.json contains Add folder; ui-after-import-B.json and screenshots/04-after-import-B.png show both imported roots and '4 photo(s) in 2 folder(s).' Each root contains a top-level and nested image. picker-A-tree.json confirms a real FolderPicker. state-after-import-real.json stores original paths, and LibraryService.Scan recursively references files without copying them."
+    },
+    {
+      "id": "requirement-2",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "Folder persistence works: ui-after-restart.json and screenshots/18-after-package-restart.png retain both roots and four discovered photos. However, the empty PhotoGrid prevents creating user tags, leaving the complete tag-persistence workflow unusable; state-after-import-real.json has an empty Tags object. AppState.cs uses source-generated JSON. The script's incorrect state path and direct-executable restart errors are test defects, not serialization failures."
+    },
+    {
+      "id": "requirement-3",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "The script's FolderTree selector was incorrect; ui-tree.json exposes ListControl instead. However, ui-after-import-B.json shows PhotoGrid without item children despite four discovered photos. screenshots/04-after-import-B.png shows a blank center browser, corroborated by visual-metrics.json. Left and right panes exist, but imported thumbnails are absent."
+    },
+    {
+      "id": "requirement-4",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/07-fail-req4-Selecting-thumbnail-opens-image-canvas.png shows no thumbnails and 'No photo selected.' ui-after-import-B.json confirms an empty PhotoGrid and disabled Suggest crop; ui-after-restart.json confirms the problem persists. No image can be selected for preview, zoom, or pan. The zoom test's invalid --amount argument was excluded from this judgment."
+    },
+    {
+      "id": "requirement-5",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/09-fail-req5-Multi-selection-and-add-user-tags.png and screenshots/10-fail-req5-Remove-tags-from-selected-photos.png remain at 'No photos selected.' ui-after-import-B.json contains no selectable photo items, and state-after-import-real.json contains no tags. Selection and tagging handlers exist in source but are unusable through the app."
+    },
+    {
+      "id": "requirement-6",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "screenshots/11-type-filter.png shows PNG selected, but no matching thumbnails appear; ui-type-filter.json confirms PhotoGrid remains empty. Multiple metadata controls and filtering logic exist, but browser results are nonfunctional. The Month test's ambiguous selector was not counted as an independent application failure."
+    },
+    {
+      "id": "requirement-7",
+      "kind": "improvement",
+      "category": "works",
+      "passed": false,
+      "source": "judge",
+      "detail": "ui-tree.json contains crop controls, and CropSuggester.cs implements content-based CPU analysis. Nevertheless, screenshots/14-fail-req7-Crop-presets-save-non-destructive-recipe.png and screenshots/15-fail-req7-Suggested-content-crop-and-original-preservation.png show no selected image or crop overlay. Suggest crop remains disabled, and state-after-import-real.json contains no recipes. The empty browser blocks both crop workflows."
+    },
+    {
+      "id": "requirement-8",
+      "kind": "improvement",
+      "category": "works",
+      "passed": true,
+      "source": "judge",
+      "detail": "Both capability tests passed. ui-tree.json and screenshots/16-ai-capabilities.png show disabled AI actions with 'Unavailable: the app lacks the systemAIModels capability.' AiImagingService.cs performs explicit readiness checks and implements Windows ImageObjectExtractor and ImageObjectRemover operations without a cloud fallback."
+    }
+  ],
+  "launchLevel": 2,
+  "app": {
+    "targetFramework": "net10.0-windows10.0.26100.0",
+    "selfContained": false,
+    "packaged": true
+  },
+  "scoringVersion": 5,
+  "skills": [
+    {
+      "name": "winui-dev-workflow",
+      "count": 1
+    },
+    {
+      "name": "winui-packaging",
+      "count": 1
+    },
+    {
+      "name": "winui-design",
+      "count": 1
+    }
+  ],
+  "winappCommands": [
+    {
+      "command": "new",
+      "count": 3
+    },
+    {
+      "command": "find-api",
+      "count": 2
+    },
+    {
+      "command": "find-api members",
+      "count": 5
+    },
+    {
+      "command": "find-api enums",
+      "count": 1
+    },
+    {
+      "command": "find-ui",
+      "count": 1
+    },
+    {
+      "command": "run",
+      "count": 3
+    }
+  ],
+  "judge": {
+    "model": "gpt-6.1-sol",
+    "promptHash": "sha256:fc5eb15678d2c591deb0e046e901f8f681bfbffb496c00702baa12c3d493edca",
+    "designScore": 2
+  },
+  "usage": {
+    "tokens": {
+      "input": 3022289,
+      "output": 179882,
+      "cacheRead": 2754715
+    },
+    "subAgentTokens": null,
+    "premiumRequests": 1,
+    "wallClockMs": 1336950,
+    "nanoAiu": 15093200000,
+    "judgeNanoAiu": 46280040000
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 57,
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": "northcentralus",
+    "vmSize": "Standard_D4ds_v5",
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

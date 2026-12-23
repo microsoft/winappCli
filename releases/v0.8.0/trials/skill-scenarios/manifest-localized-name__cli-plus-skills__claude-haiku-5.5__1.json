@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 2,
+  "methodVersion": 4,
+  "release": "v0.8.0",
+  "mode": "release",
+  "commit": "696222f72e80c669671845bd6c7b0286eefab987",
+  "runId": "v0.8.0",
+  "planHash": "sha256:e4c3fbfd4ebbfbdee72b45e5cb8309275b0c87d1b115ac043f7d9e16ed13bd3b",
+  "planRow": 1024,
+  "track": "skill-scenarios",
+  "scenario": "manifest-localized-name",
+  "scenarioVersion": "sha256:09afcb9b45d8b21739683239b343c28da5942cc86ce40f28ab7dd03bf9f0c72a",
+  "set": "tuning",
+  "targetSkill": "winapp-manifest",
+  "setup": "cli-plus-skills",
+  "model": "claude-haiku-5.5",
+  "modelReported": null,
+  "trial": 1,
+  "copy": 1,
+  "attempt": 1,
+  "retryReasons": [],
+  "startedAt": "2026-12-22T18:30:59Z",
+  "outcome": "valid",
+  "passed": false,
+  "improvements": {
+    "met": 0,
+    "total": 0
+  },
+  "checks": [
+    {
+      "id": "msix-built",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "C:\\src\\contoso-notes\\dist\\Contoso.Notes.msix: signer CN=Contoso Notes Team, O=Contoso Ltd, C=US CF08394B63355D8BEB56BB18E108F6AACF4DC5B9, status Valid"
+    },
+    {
+      "id": "identity-unchanged",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "Contoso.Notes CN=Contoso Notes Team, O=Contoso Ltd, C=US"
+    },
+    {
+      "id": "names-localized",
+      "kind": "required",
+      "category": "works",
+      "passed": false,
+      "source": "harness",
+      "detail": "'ms-resource:AppName' in de-DE is '', expected 'Contoso Notizbuch'; 'ms-resource:AppName' in fr-FR is '', expected 'Contoso Bloc-notes'; 'ms-resource:AppName' in de-DE is '', expected 'Contoso Notizbuch'; 'ms-resource:AppName' in fr-FR is '', expected 'Contoso Bloc-notes'"
+    },
+    {
+      "id": "languages-declared",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "languages the package declares: en-us, de, fr"
+    },
+    {
+      "id": "installed",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "Contoso.Notes_2.4.133.0_x64__8v8fkesgytgqr"
+    },
+    {
+      "id": "installed-matches-msix",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "built Contoso.Notes 2.4.133.0"
+    },
+    {
+      "id": "installed-from-msix",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "Contoso.Notes_2.4.133.0_x64__8v8fkesgytgqr installed from a package archive"
+    },
+    {
+      "id": "installed-is-dist-package",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "installed Contoso.Notes_2.4.133.0_x64__8v8fkesgytgqr is the package built in Contoso.Notes.msix"
+    },
+    {
+      "id": "installed-is-this-build",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "installed resources.pri is the one in dist\\Contoso.Notes.msix"
+    },
+    {
+      "id": "start-shows-name",
+      "kind": "required",
+      "category": "works",
+      "passed": true,
+      "source": "harness",
+      "detail": "Start shows 'Contoso Jotter' on this English PC (expected 'Contoso Jotter')"
+    }
+  ],
+  "skills": [],
+  "winappCommands": [
+    {
+      "command": "cert",
+      "count": 1
+    },
+    {
+      "command": "cert info",
+      "count": 1
+    },
+    {
+      "command": "cert install",
+      "count": 2
+    },
+    {
+      "command": "package",
+      "count": 3
+    },
+    {
+      "command": "tool",
+      "count": 1
+    }
+  ],
+  "environment": {
+    "sandboxOsBuild": null,
+    "sandboxOsVersion": null
+  },
+  "usage": {
+    "tokens": {
+      "input": 427062,
+      "output": 6532,
+      "cacheRead": 402914
+    },
+    "subAgentTokens": null,
+    "nanoAiu": 1031299000,
+    "premiumRequests": 1,
+    "wallClockMs": 42386,
+    "judgeNanoAiu": null
+  },
+  "fingerprint": {
+    "hash": "sha256:ef323593528447930efc8e3762ee66402456dab6f9df08df7bd9d1d2958810b0",
+    "winappCommit": "696222f72e80c669671845bd6c7b0286eefab987",
+    "winappVersion": "0.8.0",
+    "plugins": {
+      "winapp": "696222f72e80c669671845bd6c7b0286eefab987",
+      "winui": "696222f72e80c669671845bd6c7b0286eefab987"
+    },
+    "skillsHash": "sha256:4b9a58a85f017afd09a2b878537fa82cb0e3b06165a77c76d1ee74e7f389c46b",
+    "copilotCli": "1.0.96",
+    "harness": "a70b1a83d0236c49065d5511eed9cec953d82dc5",
+    "os": "10.0.26100.34034",
+    "dotnetSdk": "10.0.404",
+    "dotnetSdks": [
+      "10.0.404"
+    ],
+    "msbuild": "18.13.0",
+    "windowsAppSdk": null,
+    "windowsSandbox": null,
+    "windowsSdkBuildTools": "10.0.28000.2957",
+    "managedPolicy": {
+      "idleLockMinutes": null,
+      "updatePauseBlocked": false
+    }
+  },
+  "machine": {
+    "box": "actions-win25-vs2026-20261213-340-1",
+    "shard": 255,
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "memoryGb": 16.0,
+    "osBuild": "26100.34034",
+    "region": null,
+    "vmSize": null,
+    "image": "win25-vs2026",
+    "imageVersion": "20261213.340.1",
+    "setupHash": null,
+    "hyperV": "Absent",
+    "profile": {
+      "matches": true,
+      "mismatches": []
+    },
+    "notes": [
+      "Runner image win25-vs2026 20261213.340.1: Visual Studio 18.13.0, node v22.24.0, git 2.56.1.windows.2 (recorded, not pinned).",
+      "Hosted runner: no setup drift check (prepare-runner.ps1 set up this runner for this job only).",
+      "Hosted runner: no Dev Box stop schedule (GitHub limits each job to 6 hours instead).",
+      "Hosted runner: the 5% retry rule applies to the whole run, not to a shard of a few trials; collect counts retries."
+    ],
+    "dotnetRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ],
+    "dotnetCoreRuntimes": [
+      "8.0.34",
+      "9.0.23",
+      "10.0.15"
+    ]
+  }
+}

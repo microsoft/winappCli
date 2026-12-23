@@ -1,0 +1,8 @@
+shard 5 (actions-win25-vs2026-20261213-340-1): 2026-12-22T15:17:06.8362048Z  Row 33 attempt 1: harness error (worker-exited); retrying.
+shard 50 (actions-win25-vs2026-20261213-340-1): 2026-12-22T16:14:14.3625951Z  Row 396 attempt 1: harness error (worker-exited); retrying.
+shard 63 (actions-win25-vs2026-20261213-340-1): 2026-12-22T17:00:31.0459663Z  Paused before row 496: The screen isn't drawing: No window has the foreground (a secure desktop, such as a permission prompt, may be showing). Close the Remote Desktop window (don't sign out), or open the box; the run continues by itself.
+shard 63 (actions-win25-vs2026-20261213-340-1): 2026-12-22T17:05:31.2942505Z  Resumed after 5 min paused.
+shard 81 (actions-win25-vs2026-20261213-340-1): 2026-12-22T17:04:47.3421309Z  Row 637 attempt 1: harness error (worker-exited); retrying.
+shard 104 (actions-win25-vs2026-20261213-340-1): 2026-12-22T17:50:24.3247685Z  Row 811 attempt 1: harness error (worker-exited); retrying.
+shard 109 (actions-win25-vs2026-20261213-340-1): 2026-12-22T17:55:59.6679230Z  Row 855 attempt 1: harness error (worker-exited); retrying.
+shard 114 (actions-win25-vs2026-20261213-340-1): 2026-12-22T15:18:21.1409617Z  Row 883 attempt 1: harness error (worker-exited); retrying.
