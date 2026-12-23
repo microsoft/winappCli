@@ -79,6 +79,50 @@ public class CargoProjectTests : BaseCommandTests
     }
 
     [TestMethod]
+    [DataRow("\"other\"", "other", DisplayName = "default-members leaves the root app out")]
+    [DataRow("\"root\",\"other\"", "root", DisplayName = "the root app is one of the defaults")]
+    public void SelectWorkspaceApp_RootIsAlsoAnApp_FollowsDefaultMembers(string defaults, string expected)
+    {
+        var json = Workspace(defaults, ("root", "bin", "windows-reactor"), ("other", "bin", "windows-reactor"));
+
+        Assert.AreEqual($@"C:\app\{expected}\Cargo.toml",
+            CargoProjectService.SelectWorkspaceApp(json, new FileInfo(@"C:\app\root\Cargo.toml"), "run", @"C:\app").FullName);
+    }
+
+    [TestMethod]
+    [DataRow("2.0.1.0", "2.6.4.0", DisplayName = "older than the app needs")]
+    [DataRow("2.9.0.0", "2.9.0.0", DisplayName = "already newer")]
+    public async Task Stage_ProjectManifest_RaisesAnOldRuntimeVersion(string declared, string expected)
+    {
+        var project = ProjectWithAssets();
+        var executable = new FileInfo(Path.Join(project.TargetDirectory.CreateSubdirectory("release").FullName, "app.exe"));
+        File.WriteAllText(executable.FullName, "x");
+        var manifest = new FileInfo(Path.Join(project.Manifest.DirectoryName, "Package.appxmanifest"));
+        File.WriteAllText(manifest.FullName, $"""
+            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Dependencies>
+            <PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="{declared}" Publisher="CN=x" /></Dependencies>
+            <Applications><Application Id="App" Executable="app.exe" /></Applications></Package>
+            """);
+
+        var staged = await GetRequiredService<CargoProjectService>().StageAsync(project, executable, "package", manifest, TestTaskContext, TestContext.CancellationToken);
+
+        Assert.Contains($"MinVersion=\"{expected}\"", File.ReadAllText(staged.Manifest.FullName));
+        Assert.Contains(declared, File.ReadAllText(manifest.FullName));
+    }
+
+    [TestMethod]
+    public void EnsureMinimumWindowsVersion_OnlyRaises()
+    {
+        var document = AppxManifestDocument.Parse("""
+            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Dependencies>
+            <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.18362.0" MaxVersionTested="10.0.26200.0" /></Dependencies></Package>
+            """);
+        Assert.IsTrue(document.EnsureMinimumWindowsVersion("10.0.22000.0"));
+        Assert.IsFalse(document.EnsureMinimumWindowsVersion("10.0.19041.0"));
+        Assert.Contains("MinVersion=\"10.0.22000.0\" MaxVersionTested=\"10.0.26200.0\"", document.Document.ToString());
+    }
+
+    [TestMethod]
     public void SelectWorkspaceApp_SeveralApps_ListsACommandForEach()
     {
         var json = Workspace("\"one\",\"my two\"", ("one", "bin", "windows-reactor"), ("my two", "bin", "windows-reactor"));

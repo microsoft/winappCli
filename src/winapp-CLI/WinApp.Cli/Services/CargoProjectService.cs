@@ -282,9 +282,18 @@ internal partial class CargoProjectService(
 
         var document = AppxManifestDocument.Load(staged.FullName);
         document.GetFirstApplicationElement()?.SetAttributeValue("Executable", executable.Name);
-        if (project.UsesReactor && !IsSelfContained(project, executable) && !document.HasPackageDependency("Microsoft.WindowsAppRuntime."))
+        if (project.UsesReactor && !IsSelfContained(project, executable) &&
+            (document.HasPackageDependency(RuntimeFrameworkName) || !document.HasPackageDependency("Microsoft.WindowsAppRuntime.")))
         {
-            document.SetPackageDependency(RuntimeFrameworkName, RuntimeVersion + ".0", RuntimePublisher);
+            document.EnsurePackageDependency(RuntimeFrameworkName, RuntimeVersion + ".0", RuntimePublisher);
+        }
+        // windows-reactor links to this Windows 11 DLL, so Windows 10 would install the package and then fail to start the app.
+        if (ReadImports(executable.FullName).Contains("api-ms-win-appmodel-runtime-l1-1-5.dll", StringComparer.OrdinalIgnoreCase))
+        {
+            if (document.EnsureMinimumWindowsVersion("10.0.22000.0") && manifest is not null)
+            {
+                taskContext.AddStatusMessage($"{UiSymbols.Note} {manifest.Name} allows Windows 10, but the app needs Windows 11, so the copy used here asks for Windows 11 (10.0.22000.0).");
+            }
         }
         document.Save(staged.FullName);
         return new StagedCargoApp(folder, staged, executable.Name, manifest is null, included, leftOut);
@@ -341,7 +350,7 @@ internal partial class CargoProjectService(
     {
         List<string> copied = [], missing = [];
         var needed = new Queue<string>(folder.EnumerateFiles()
-            .Where(f => f.Extension.ToLowerInvariant() is ".exe" or ".dll").SelectMany(f => ReadVcImports(f.FullName)));
+            .Where(f => f.Extension.ToLowerInvariant() is ".exe" or ".dll").SelectMany(f => ReadImports(f.FullName)).Where(IsVcRuntime));
         string? source = null;
         while (needed.TryDequeue(out var name))
         {
@@ -358,27 +367,27 @@ internal partial class CargoProjectService(
             }
             File.Copy(Path.Join(source, name), destination);
             copied.Add(name);
-            foreach (var next in ReadVcImports(destination))
+            foreach (var next in ReadImports(destination).Where(IsVcRuntime))
             {
                 needed.Enqueue(next);
             }
         }
         return (copied, missing);
 
-        static IEnumerable<string> ReadVcImports(string file)
-        {
-            try
-            {
-                return PeHelper.ReadImports(file).Where(IsVcRuntime);
-            }
-            catch (BadImageFormatException)
-            {
-                return [];
-            }
-        }
-
         static bool IsVcRuntime(string name) => name.StartsWith("vcruntime140", StringComparison.OrdinalIgnoreCase) ||
             name.StartsWith("msvcp140", StringComparison.OrdinalIgnoreCase) || name.StartsWith("concrt140", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static List<string> ReadImports(string file)
+    {
+        try
+        {
+            return PeHelper.ReadImports(file);
+        }
+        catch (BadImageFormatException)
+        {
+            return [];
+        }
     }
 
     // Rust's MSVC toolchain already needs Visual Studio or its Build Tools, which carry the DLLs meant for shipping with an app.
@@ -417,17 +426,16 @@ internal partial class CargoProjectService(
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         var apps = root.GetProperty("packages").EnumerateArray().Where(p => p.GetProperty("targets").EnumerateArray().Any(IsBin)).ToList();
-        if (apps.Any(p => IsManifestOf(p, cargoManifest)))
-        {
-            return cargoManifest;
-        }
-
-        // cargo reports every member as a default when the workspace doesn't set default-members.
+        // Without default-members, cargo reports the root package as the default, or every member when the root has no package.
         if (root.TryGetProperty("workspace_default_members", out var members))
         {
             var defaults = members.EnumerateArray().Select(m => m.GetString()).ToHashSet();
             var defaultApps = apps.Where(p => defaults.Contains(p.GetProperty("id").GetString())).ToList();
             apps = defaultApps.Count > 0 ? defaultApps : apps;
+        }
+        if (apps.Any(p => IsManifestOf(p, cargoManifest)))
+        {
+            return cargoManifest;
         }
         if (apps.Count > 1 && apps.Where(UsesReactor).ToList() is { Count: > 0 } reactorApps)
         {
