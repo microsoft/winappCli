@@ -339,6 +339,19 @@ static void UpdatePropEmptyState(size_t shown)
 }
 
 static void* g_propFilterTextBox = nullptr;
+static bool g_suppressPropFilterTextChanged = false;
+
+static void ClearPropFilter()
+{
+    g_propFilterQuery.clear();
+    g_propFilterRaw.clear();
+    if (!g_propFilterTextBox) return;
+    g_suppressPropFilterTextChanged = true;
+    HSTRING hs = MakeStr(L"");
+    DevToolsPutTextBoxText(g_propFilterTextBox, hs);
+    WindowsDeleteString(hs);
+    g_suppressPropFilterTextChanged = false;
+}
 
 static void ReleasePropFilterState()
 {
