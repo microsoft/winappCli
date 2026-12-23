@@ -21,6 +21,24 @@ public class PerfRustSamplerTests
         Assert.AreEqual(expected, PerfRustSampler.AppFunction(symbol, file, f => f.StartsWith(@"C:\", StringComparison.Ordinal)));
 
     [TestMethod]
+    [DataRow("/rustc/ab12/library Microsoft.UI.Xaml.Window", true)]
+    [DataRow("/rustc/ab12/library", false, DisplayName = "Rust without WinUI, like Node.js")]
+    [DataRow("Microsoft.UI.Xaml.Window", false, DisplayName = "WinUI without Rust")]
+    public void IsRustWinUI_NeedsBoth(string content, bool expected)
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, new string('x', 1024 * 1024 - 4) + content);
+            Assert.AreEqual(expected, PerfRustSampler.IsRustWinUI(file));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [TestMethod]
     public void Rank_AddsUpTimeInsideTheRange_SlowestFirst()
     {
         var data = new PerfRustSamples(null, [new("app::fast", "main.rs", 3), new("app::slow", "main.rs", 9)],

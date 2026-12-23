@@ -141,7 +141,7 @@ internal sealed class PerfQueryResult
     [
         "Durations and self time are elapsed time, not CPU time. Inclusive totals overlap.",
         "Frames are UI-side phases, not presented frames or FPS. Composition scopes measure app-side API elapsed time; device commits are notifications, not display completion. Temporal proximity is not causation.",
-        "Missing layout during compositor scrolling is inconclusive. CPU stacks, kernel waits and GPU are not recorded.",
+        "Missing layout during compositor scrolling is inconclusive. Kernel waits and GPU are not recorded. CPU stacks are not recorded either, except in a Rust app, where the UI thread is sampled about every 10 ms to name its slow functions.",
         "Process counters cover the bound process, not children; CPU deltas span observed samples only. One-second sampling can miss spikes and final counters after exit. Memory is not allocation attribution.",
         "Element IDs and addresses are trace-local; parents/source are observed metadata, not a complete visual tree or UIA mapping.",
         "Mean/max/p95 use complete calls wholly inside the range; boundary overlaps are reported separately.",

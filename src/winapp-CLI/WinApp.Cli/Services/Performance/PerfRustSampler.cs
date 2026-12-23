@@ -95,7 +95,7 @@ internal sealed unsafe partial class PerfRustSampler : IDisposable
         try
         {
             var executable = process.MainModule?.FileName;
-            return executable is not null && IsRust(executable)
+            return executable is not null && IsRustWinUI(executable)
                 ? new(process, executable, Path.Join(captureDirectory, FileName))
                 : null;
         }
@@ -105,22 +105,28 @@ internal sealed unsafe partial class PerfRustSampler : IDisposable
         }
     }
 
-    /// <summary>The Rust standard library's panic messages carry its build path, which starts with <c>/rustc/</c>.</summary>
-    internal static bool IsRust(string executable)
+    /// <summary>
+    /// The Rust standard library's panic messages carry its build path, which starts with <c>/rustc/</c>, and a Rust app
+    /// names the WinUI types it creates. Other programs with some Rust inside (Node.js, for example) are left alone.
+    /// </summary>
+    internal static bool IsRustWinUI(string executable)
     {
         using var stream = new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var marker = "/rustc/"u8;
+        var rust = false;
+        var winui = false;
         var buffer = new byte[1024 * 1024];
         var kept = 0;
         int read;
         while ((read = stream.Read(buffer, kept, buffer.Length - kept)) > 0)
         {
             var length = kept + read;
-            if (buffer.AsSpan(0, length).IndexOf(marker) >= 0)
+            rust |= buffer.AsSpan(0, length).IndexOf("/rustc/"u8) >= 0;
+            winui |= buffer.AsSpan(0, length).IndexOf("Microsoft.UI.Xaml"u8) >= 0;
+            if (rust && winui)
             {
                 return true;
             }
-            kept = Math.Min(marker.Length - 1, length);
+            kept = Math.Min("Microsoft.UI.Xaml".Length - 1, length);
             buffer.AsSpan(length - kept, kept).CopyTo(buffer);
         }
         return false;
@@ -166,11 +172,13 @@ internal sealed unsafe partial class PerfRustSampler : IDisposable
             return $"This is an {architecture} app and winapp is {own.ToLowerInvariant()}. Use the {architecture} winapp to see its Rust functions.";
         }
 
-        // windows-reactor runs its UI on the thread that called main, the first one in the process.
+        // Until there is a window to ask, assume the UI runs on the thread that called main, as windows-reactor's does by default.
         using var uiThread = process.Threads.Cast<ProcessThread>().MinBy(t => t.StartTime)
             ?? throw new InvalidOperationException("The app has no threads.");
         var processHandle = process.Handle;
         var threadHandle = OpenThread(ThreadSuspendResume | ThreadGetContext | ThreadQueryInformation, false, (uint)uiThread.Id);
+        var threadId = (uint)uiThread.Id;
+        var foundWindow = false;
         if (threadHandle == 0)
         {
             throw new System.ComponentModel.Win32Exception();
@@ -239,6 +247,16 @@ internal sealed unsafe partial class PerfRustSampler : IDisposable
                 {
                     lastRefresh = now;
                     SymRefreshModuleList(processHandle);
+                    if (!foundWindow && WindowThreadId() is var windowThread and not 0)
+                    {
+                        foundWindow = true;
+                        if (windowThread != threadId &&
+                            OpenThread(ThreadSuspendResume | ThreadGetContext | ThreadQueryInformation, false, windowThread) is var windowThreadHandle and not 0)
+                        {
+                            CloseHandle(threadHandle);
+                            (threadHandle, threadId) = (windowThreadHandle, windowThread);
+                        }
+                    }
                 }
             }
             return sawAppSource || resolved.Count == 0
@@ -250,6 +268,19 @@ internal sealed unsafe partial class PerfRustSampler : IDisposable
             NativeMemory.AlignedFree(context);
             SymCleanup(processHandle);
             CloseHandle(threadHandle);
+        }
+    }
+
+    private uint WindowThreadId()
+    {
+        try
+        {
+            using var current = Process.GetProcessById(process.Id);
+            return current.MainWindowHandle is var window and not 0 ? GetWindowThreadProcessId(window, 0) : 0;
+        }
+        catch (ArgumentException)
+        {
+            return 0;
         }
     }
 
@@ -387,6 +418,8 @@ internal sealed unsafe partial class PerfRustSampler : IDisposable
     private static partial nint OpenThread(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint threadId);
     [LibraryImport("kernel32.dll")]
     private static partial uint SuspendThread(nint thread);
+    [LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint window, nint processId);
     [LibraryImport("kernel32.dll")]
     private static partial uint ResumeThread(nint thread);
     [LibraryImport("kernel32.dll")]
