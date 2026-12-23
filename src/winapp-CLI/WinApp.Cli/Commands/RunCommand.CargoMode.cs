@@ -67,6 +67,7 @@ internal partial class RunCommand
                 if (!quiet)
                 {
                     ansiConsole.MarkupLineInterpolated($"{UiSymbols.Search} {project.PackageName}  ·  {configuration}  ·  Rust  ·  {(manifest is null ? "unpackaged" : "packaged")}");
+                    ansiConsole.MarkupLineInterpolated($"{UiSymbols.Warning}  {CargoProjectService.ExperimentalNotice}");
                 }
                 executable = await cargoProjectService.BuildAsync(project, release, parseResult.GetValue(NoBuildOption), quiet, cancellationToken,
                     forProfiling: parseResult.GetValue(ProfileOption) is not null);

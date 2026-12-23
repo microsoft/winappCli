@@ -178,4 +178,18 @@ public class CargoProjectTests : BaseCommandTests
 
         Assert.AreEqual(NewCommand.ExitInvalidArgs, await ParseAndInvokeWithCaptureAsync(GetRequiredService<NewCommand>(), ["-t", "rust-reactor", "-n", "has space"]));
     }
+
+    [TestMethod]
+    public async Task New_RustReactor_SaysItIsExperimentalOnceAndNotInJson()
+    {
+        var command = GetRequiredService<NewCommand>();
+
+        Assert.AreEqual(NewCommand.ExitSuccess, await ParseAndInvokeWithCaptureAsync(command, ["-t", "rust-reactor", "-o", Path.Join(_tempDirectory.FullName, "text")]));
+        Assert.Contains(CargoProjectService.ExperimentalNotice, TestAnsiConsole.Output);
+        Assert.DoesNotContain("experimental template", TestAnsiConsole.Output);
+
+        var textLength = TestAnsiConsole.Output.Length;
+        Assert.AreEqual(NewCommand.ExitSuccess, await ParseAndInvokeWithCaptureAsync(command, ["-t", "rust-reactor", "-o", Path.Join(_tempDirectory.FullName, "json"), "--json"]));
+        Assert.DoesNotContain(CargoProjectService.ExperimentalNotice, TestAnsiConsole.Output[textLength..] + ConsoleStdErr);
+    }
 }

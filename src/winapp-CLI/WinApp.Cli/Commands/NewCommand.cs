@@ -1423,7 +1423,11 @@ internal partial class NewCommand : Command, IShortDescription
             var relative = Path.GetRelativePath(currentDir.FullName, outputDir.FullName);
             ansiConsole.MarkupLineInterpolated($"{UiSymbols.Check} Created WinUI {ProjectKind(entry)} [green]{name}[/] at [blue]{outputDir.FullName}[/].");
 
-            if (entry.IsExperimental)
+            if (entry == RustReactorTemplate)
+            {
+                ansiConsole.MarkupLineInterpolated($"{UiSymbols.Warning}  {CargoProjectService.ExperimentalNotice}");
+            }
+            else if (entry.IsExperimental)
             {
                 ansiConsole.MarkupLineInterpolated($"{UiSymbols.Warning}  [yellow]{entry.ShortName}[/] is an experimental template. It depends on prerelease packages whose APIs can change or be removed in a future release.");
             }

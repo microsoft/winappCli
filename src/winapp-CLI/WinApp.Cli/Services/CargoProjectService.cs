@@ -36,6 +36,8 @@ internal partial class CargoProjectService(
     IWindowsAppRuntimeService windowsAppRuntimeService,
     IManifestTemplateService manifestTemplateService)
 {
+    internal const string ExperimentalNotice = "Rust support is experimental and may change.";
+
     // The runtime windows-reactor 0.101 is built for. Any later 2.x runtime also satisfies it.
     private const string RuntimeVersion = "2.6.4";
     private const string RuntimeFrameworkName = "Microsoft.WindowsAppRuntime.2";
