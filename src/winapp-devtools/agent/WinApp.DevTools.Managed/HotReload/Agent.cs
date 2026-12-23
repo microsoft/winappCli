@@ -96,7 +96,8 @@ internal static class Agent
         // An update for an assembly the app hasn't loaded is held until it loads (DeltaApplier). Its classes then set up
         // their new fields themselves when they first load, so their hidden initializers aren't called.
         var held = request.Deltas.Any(d => !AppDomain.CurrentDomain.GetAssemblies().Any(a => !a.IsDynamic && a.ManifestModule.ModuleVersionId == d.ModuleId));
-        // On the UI thread, with the old pages' x:Bind code stopped in the same step: nothing in the app runs between them.
+        // On the UI thread, with the new statics set up and the old pages' x:Bind code stopped in the same step: nothing in
+        // the app runs between them (a queued callback that sets a new toolkit property would read its cached args as null).
         // A UI thread that doesn't take it in time gets none of it, and the save says so (it's tried again with the next).
         var started = 0;
         var apply = OnUiThreadAsync(Rebuild.Dispatcher, () =>
@@ -106,6 +107,17 @@ internal static class Agent
                 return Task.FromResult<IReadOnlyList<Type>?>(null);
             }
             var applied = DeltaApplier.Apply(request.Deltas, handlers: false);
+            foreach (var name in request.Initializers)
+            {
+                var dot = name.LastIndexOf('.');
+                var type = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).Select(a => a.GetType(name[..dot])).FirstOrDefault(t => t is not null);
+                if (type is null && held)
+                {
+                    continue;
+                }
+                (type?.GetMethod(name[(dot + 1)..], BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                    ?? throw new InvalidOperationException($"the update has no {name}")).Invoke(null, null);
+            }
             try
             {
                 Rebuild.StopBindings(applied);
@@ -123,18 +135,6 @@ internal static class Agent
         }
         var types = (await apply.ConfigureAwait(false))!;
         DeltaApplier.RunHandlers(types);
-        foreach (var name in request.Initializers)
-        {
-            var dot = name.LastIndexOf('.');
-            var type = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic).Select(a => a.GetType(name[..dot])).FirstOrDefault(t => t is not null);
-            if (type is null && held)
-            {
-                continue;
-            }
-            var method = type?.GetMethod(name[(dot + 1)..], BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                ?? throw new InvalidOperationException($"the update has no {name}");
-            await OnUiThreadAsync(Rebuild.Dispatcher, () => Task.FromResult(method.Invoke(null, null))).ConfigureAwait(false);
-        }
         return new HotReloadResponse { Ok = true, UpdatedTypes = [.. types.Select(t => t.FullName ?? t.Name)] };
     }
 

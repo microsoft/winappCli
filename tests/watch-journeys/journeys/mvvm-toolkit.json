@@ -134,6 +134,29 @@
           "value": "summary-v2"
         }
       ]
+    },
+    {
+      "id": "mt-spin-start",
+      "row": 30,
+      "title": "A Spin button that keeps a callback queued on the UI thread for 15 s, each calling the ViewModel's Tick",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "    private string summary = \"summary-v1\";", "text": "    private string summary = \"summary-v1\";\n\n    public void Tick() { }" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "    public GoalVm Goals { get; } = new();", "text": "    public GoalVm Goals { get; } = new();\n\n    private void OnSpin(object sender, RoutedEventArgs e)\n    {\n        var end = Environment.TickCount64 + 15000;\n        void Next()\n        {\n            Goals.Tick();\n            if (Environment.TickCount64 < end) { DispatcherQueue.TryEnqueue(Next); }\n        }\n        Next();\n    }" },
+        { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <TextBlock x:Name=\"SummaryText\" Text=\"{x:Bind Goals.Summary, Mode=OneWay}\" />", "text": "            <Button x:Name=\"SpinButton\" Content=\"Spin\" Click=\"OnSpin\" />" }
+      ],
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "SpinButton" } ]
+    },
+    {
+      "id": "mt-add-observable-while-queued",
+      "row": 30,
+      "title": "While it spins, Tick sets a new [ObservableProperty]: the queued callback runs it right after the update, and the app keeps running",
+      "file": "App/Models.cs", "op": "replace",
+      "find": "    public void Tick() { }",
+      "text": "    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]\n    private int spins;\n\n    public void Tick() => Spins++;",
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "text-equals", "target": "SummaryText", "value": "summary-v1" }, { "assert": "exists", "target": "SpinButton" } ],
+      "note": "T1-010 (campaign 2, ProcessPulse step 128): the update and the toolkit's cached PropertyChangingEventArgs for the new property were set up in two UI-thread steps; a callback the app had queued ran between them, and the setter threw ArgumentNullException (0xC000027B)"
     }
   ]
 }
