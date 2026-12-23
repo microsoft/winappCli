@@ -68,7 +68,8 @@ internal partial class RunCommand
                 {
                     ansiConsole.MarkupLineInterpolated($"{UiSymbols.Search} {project.PackageName}  ·  {configuration}  ·  Rust  ·  {(manifest is null ? "unpackaged" : "packaged")}");
                 }
-                executable = await cargoProjectService.BuildAsync(project, release, parseResult.GetValue(NoBuildOption), quiet, cancellationToken);
+                executable = await cargoProjectService.BuildAsync(project, release, parseResult.GetValue(NoBuildOption), quiet, cancellationToken,
+                    forProfiling: parseResult.GetValue(ProfileOption) is not null);
                 if (executable is null)
                 {
                     return Fail($"cargo could not build '{project.PackageName}'.", isJson);

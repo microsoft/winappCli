@@ -44,6 +44,7 @@ internal partial class CargoProjectService(
     private const string AssetsFolder = "Assets";
 
     private static readonly string[] BuildOnlyFolders = ["deps", "build", "incremental", ".fingerprint", "examples"];
+    private const string ReleaseDebugVariable = "CARGO_PROFILE_RELEASE_DEBUG";
     private static readonly string[] BuildOnlyExtensions = [".d", ".rlib", ".rmeta", ".pdb", ".lib", ".exp"];
 
     public static bool IsCargoManifest(FileInfo file) => string.Equals(file.Name, "Cargo.toml", StringComparison.OrdinalIgnoreCase);
@@ -92,7 +93,7 @@ internal partial class CargoProjectService(
     }
 
     /// <summary>Builds the app and returns its exe, or null after cargo has printed why it failed.</summary>
-    public async Task<FileInfo?> BuildAsync(CargoProject project, bool release, bool noBuild, bool quiet, CancellationToken cancellationToken)
+    public async Task<FileInfo?> BuildAsync(CargoProject project, bool release, bool noBuild, bool quiet, CancellationToken cancellationToken, bool forProfiling = false)
     {
         if (noBuild)
         {
@@ -112,11 +113,16 @@ internal partial class CargoProjectService(
             arguments.Add("--quiet");
         }
 
+        // cargo leaves function names out of release builds, so a recording couldn't say which function was slow.
+        Dictionary<string, string>? environment = release && forProfiling && Environment.GetEnvironmentVariable(ReleaseDebugVariable) is null
+            ? new() { [ReleaseDebugVariable] = "line-tables-only" }
+            : null;
+
         string? executable = null;
         // cargo's own progress and errors go to stderr, as when it is run directly, so --json output stays clean.
         var result = await RunCargoAsync(project.Manifest, arguments,
             line => executable = ReadExecutable(line, project.BinName) ?? executable,
-            Console.Error.WriteLine, cancellationToken);
+            Console.Error.WriteLine, cancellationToken, environment);
         if (result.ExitCode != 0)
         {
             return null;
@@ -175,6 +181,12 @@ internal partial class CargoProjectService(
         foreach (var file in output.EnumerateFiles().Where(f => IsRuntimeFile(f.Name, executable.Name)))
         {
             file.CopyTo(Path.Join(folder.FullName, file.Name));
+        }
+        // A recording of the running app needs the .pdb for function names, and the exe only knows its file name.
+        var symbols = new FileInfo(Path.Join(output.FullName, project.BinName.Replace('-', '_') + ".pdb"));
+        if (purpose == "run" && symbols.Exists)
+        {
+            symbols.CopyTo(Path.Join(folder.FullName, symbols.Name));
         }
         foreach (var directory in folders)
         {
@@ -439,12 +451,12 @@ internal partial class CargoProjectService(
         }
     }
 
-    private async Task<ProcessRunResult> RunCargoAsync(FileInfo cargoManifest, IReadOnlyList<string> arguments, Action<string>? onOutput, Action<string>? onError, CancellationToken cancellationToken)
+    private async Task<ProcessRunResult> RunCargoAsync(FileInfo cargoManifest, IReadOnlyList<string> arguments, Action<string>? onOutput, Action<string>? onError, CancellationToken cancellationToken, Dictionary<string, string>? environment = null)
     {
         try
         {
             // cargo reads .cargo\config.toml and rust-toolchain.toml from its working directory, not from --manifest-path.
-            return await processRunner.RunAsync(new ProcessRunRequest("cargo", arguments) { WorkingDirectory = cargoManifest.DirectoryName },
+            return await processRunner.RunAsync(new ProcessRunRequest("cargo", arguments, Environment: environment) { WorkingDirectory = cargoManifest.DirectoryName },
                 onOutput, onError, cancellationToken);
         }
         catch (Win32Exception)

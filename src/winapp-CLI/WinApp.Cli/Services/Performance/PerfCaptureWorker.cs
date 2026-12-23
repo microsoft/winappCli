@@ -23,6 +23,7 @@ internal sealed class PerfCaptureWorker : IDisposable
     private readonly IPrivateEtwApi? etwApi;
     private PrivateEtwSession? session;
     private Process? target;
+    private PerfRustSampler? rustSampler;
     private readonly PerfWindowMonitor windowMonitor;
     private long deadline;
     private long lastProbe;
@@ -235,6 +236,7 @@ internal sealed class PerfCaptureWorker : IDisposable
                     AllowAppContainerTrace(ProcessTrust.AppContainerSid(target), capture.Directory);
                     BeginRecording(new(ProcessId: target.Id), target);
                 }
+                rustSampler = PerfRustSampler.TryStart(target, capture.Directory);
                 capture.ProcessResources = new();
                 ProbeResources(force: true);
                 capture.Save();
@@ -508,6 +510,7 @@ internal sealed class PerfCaptureWorker : IDisposable
 
     private void Finish(string reason)
     {
+        rustSampler?.Dispose();
         if (target?.HasExited == false)
         {
             ProbeResources(force: true);
@@ -558,6 +561,7 @@ internal sealed class PerfCaptureWorker : IDisposable
 
     public void Dispose()
     {
+        rustSampler?.Dispose();
         target?.Dispose();
         session?.Dispose();
     }

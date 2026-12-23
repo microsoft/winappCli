@@ -135,6 +135,7 @@ internal sealed class PerfQueryResult
     public int? ParsingResourcesTotal { get; init; }
     public int? ParsingResourcesOmitted { get; set; }
     public PerfWindowExperience? WindowExperience { get; init; }
+    public PerfRustSummary? RustFunctions { get; init; }
     public Dictionary<uint, double> LayoutBusyMsByThread { get; init; } = [];
     public string[] Limitations { get; set; } =
     [
@@ -446,7 +447,8 @@ internal static class PerfQuery
             }
         }
         var reasons = manifest.CaptureReasons.ToList();
-        if (options.View == "summary" && primaryUiThread is null)
+        var rustFunctions = options.View == "summary" ? PerfRustSummary.Create(analysis.Capture, range) : null;
+        if (options.View == "summary" && primaryUiThread is null && rustFunctions is not { Functions.Count: > 0 })
         {
             reasons.Add("No usable requested performance evidence was recorded in the selected range. Exercise the UI while recording and retry.");
         }
@@ -497,6 +499,7 @@ internal static class PerfQuery
             ParsingResourcesTotal = options.View == "summary" ? activity!.Resources.Count : null,
             ParsingResourcesOmitted = options.View == "summary" ? Math.Max(0, activity!.Resources.Count - 10) : null,
             WindowExperience = windowExperience,
+            RustFunctions = rustFunctions,
             LayoutBusyMsByThread = busy.ToDictionary(p => p.Key, p => PerfAnalyzer.Union(p.Value)),
             Coverage = new(reasons.Count == 0, Clip(analysis.Capture.StartupCoverage, 160)!,
                 decodeErrors, analysis.Capture.EventsLost, analysis.Capture.BuffersLost,
