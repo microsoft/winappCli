@@ -155,36 +155,57 @@ internal static class ReactorComponentOps
     /// Calls <paramref name="then"/> on the UI thread once the host is idle, or with false when it stays busy. Every
     /// check after the first runs in a later dispatcher turn, outside any caller's catch, so a fault in
     /// <paramref name="isIdle"/> or <paramref name="then"/> completes the request as unavailable through
-    /// <paramref name="done"/> instead of reaching the app's dispatcher.
+    /// <paramref name="done"/> instead of reaching the app's dispatcher. An app that keeps its UI thread full of
+    /// normal-priority work can hold the checks back for as long as it likes; <paramref name="after"/>, which runs work
+    /// on that thread after a delay, keeps the budget then.
     /// </summary>
-    internal static void WhenIdle(Func<Action, bool> enqueueLow, Func<bool?> isIdle, int budgetMs, Action<string> done, Action<bool> then)
+    internal static void WhenIdle(Func<Action, bool> enqueueLow, Func<bool?> isIdle, int budgetMs, Action<string> done, Action<bool> then,
+        Action<int, Action>? after = null)
     {
         var until = Environment.TickCount64 + budgetMs;
-        void Check()
+        var answered = false;
+        void Answer(bool idle)
         {
-            try
-            {
-                if (isIdle() is not false)
-                {
-                    then(true);
-                    return;
-                }
-                if (Environment.TickCount64 > until || !enqueueLow(Check))
-                {
-                    then(false);
-                }
-            }
-            catch (Exception ex)
-            {
-                done(Fault(ex));
-            }
+            answered = true;
+            then(idle);
         }
+        void Run(Action step)
+        {
+            if (answered)
+            {
+                return;
+            }
+            try { step(); }
+            catch (Exception ex) { done(Fault(ex)); }
+        }
+        void Check() => Run(() =>
+        {
+            if (isIdle() is not false)
+            {
+                Answer(true);
+            }
+            else if (Environment.TickCount64 > until || !enqueueLow(Check))
+            {
+                Answer(false);
+            }
+        });
         Check();
+        if (!answered)
+        {
+            after?.Invoke(budgetMs, () => Run(() => Answer(false)));
+        }
     }
 
     /// <summary>Queues work behind the app's own at low priority on the element's UI thread.</summary>
     private static Func<Action, bool> Low(UIElement element) =>
         work => element.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => work());
+
+    /// <summary>Queues work with the app's own at normal priority on the element's UI thread, after a delay.</summary>
+    private static Action<int, Action> After(UIElement element)
+    {
+        var queue = element.DispatcherQueue;
+        return (delayMs, work) => Task.Delay(delayMs).ContinueWith(_ => queue.TryEnqueue(() => work()), TaskScheduler.Default);
+    }
 
     /// <summary>A request that failed inside the app, as an unavailable answer; the failure goes to the agent's trace.</summary>
     internal static string Fault(Exception ex)
@@ -421,7 +442,7 @@ internal static class ReactorComponentOps
             then(w => recording?.Write(w, settled: false));
             return;
         }
-        WhenIdle(Low(element), () => api.HostsIdle(), SettleBudgetMs, done, settled => then(w => recording.Write(w, settled)));
+        WhenIdle(Low(element), () => api.HostsIdle(), SettleBudgetMs, done, settled => then(w => recording.Write(w, settled)), After(element));
     }
 
     private static void Rerender(UIElement element, ReactorApi api, Action<string> done)
