@@ -11,7 +11,8 @@
       "find": "public sealed partial class Contact\n",
       "text": "public sealed class TickerVm : INotifyPropertyChanged\n{\n    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;\n    private int _ticks;\n\n    public static TickerVm Shared { get; } = new();\n\n    public event PropertyChangedEventHandler? PropertyChanged;\n\n    public string Text => _ticks > 0 ? \"ticking\" : \"waiting\";\n\n    private TickerVm()\n    {\n        _timer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();\n        _timer.Interval = TimeSpan.FromMilliseconds(200);\n        _timer.Tick += (_, _) => { _ticks++; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text))); };\n        _timer.Start();\n    }\n}\n\npublic sealed partial class Contact\n"
     },
-    { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "    public ContactsVm Vm { get; } = new();", "text": "    public ContactsVm Vm { get; } = new();\n    public TickerVm Ticker => TickerVm.Shared;" },
+    { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "    public ContactsVm Vm { get; } = new();", "text": "    public ContactsVm Vm { get; } = new();\n    public TickerVm Ticker => TickerVm.Shared;\n\n    private void OnBlock(object sender, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => System.Threading.Thread.Sleep(18000));" },
+    { "file": "App/ContactsPage.xaml", "op": "insert-after", "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "            <Button x:Name=\"BlockButton\" Content=\"Block\" Click=\"OnBlock\" />" },
     { "file": "App/ContactsPage.xaml", "op": "replace", "find": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />", "text": "            <TextBlock x:Name=\"StatusText\" Text=\"ready\" />\n            <TextBlock x:Name=\"TickText\" Text=\"{x:Bind Ticker.Text, Mode=OneWay}\" />" }
   ],
   "before": [ { "assert": "text-equals", "target": "TickText", "value": "ticking" } ],
@@ -32,12 +33,10 @@
       "checks": [ { "assert": "text-equals", "target": "StatusText", "value": "ready-2" }, { "assert": "exists", "target": "TickButton" } ]
     },
     {
-      "id": "bs-block-ui-thread", "title": "A C# save makes the ViewModel's next tick hold the UI thread for 15 s (once)",
-      "edits": [
-        { "file": "App/Models.cs", "op": "replace", "find": "    private int _ticks;", "text": "    private int _ticks;\n    private bool _slept;" },
-        { "file": "App/Models.cs", "op": "replace", "find": "        _timer.Tick += (_, _) => { _ticks++; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text))); };", "text": "        _timer.Tick += (_, _) => { _ticks++; if (!_slept) { _slept = true; System.Threading.Thread.Sleep(15000); } PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text))); };" }
-      ],
-      "expect": { "v1": "live", "today": "applied" }
+      "id": "bs-block-ui-thread", "title": "A XAML save, then the app holds its UI thread for 18 s (a click on Block)",
+      "file": "App/ContactsPage.xaml", "op": "replace", "find": "Text=\"ready-2\"", "text": "Text=\"ready-3\"",
+      "expect": { "v1": "live", "today": "applied", "stock": "not-applied" },
+      "checks": [ { "assert": "text-equals", "target": "StatusText", "value": "ready-3" }, { "assert": "invoke", "target": "BlockButton" } ]
     },
     {
       "id": "bs-save-while-busy", "title": "A C# save while the UI thread is held: it says the UI thread is busy and nothing was applied, within about 10 s",
