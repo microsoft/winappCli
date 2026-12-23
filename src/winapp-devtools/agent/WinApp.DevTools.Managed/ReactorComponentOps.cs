@@ -256,6 +256,13 @@ internal static class ReactorComponentOps
                 w.WriteString("checksumAlgorithm", definition.ChecksumAlgorithm);
                 w.WriteString("checksum", definition.Checksum);
             }
+            // For the engine, which finds the file on this machine and takes these out again.
+            w.WriteStartArray("compiled");
+            foreach (var hash in ReactorPdb.CompiledHashes(render.Module, ReactorPdb.FileName(definition.File)))
+            {
+                w.WriteStringValue(hash);
+            }
+            w.WriteEndArray();
             w.WriteEndObject();
         }
 

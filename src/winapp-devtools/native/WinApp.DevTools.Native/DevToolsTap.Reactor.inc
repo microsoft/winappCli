@@ -1536,6 +1536,14 @@ static InstanceHandle TapReactorResolveAnchor(const std::wstring& anchor)
     return resolved;
 }
 
+// Whether the file at `path` differs from the checksum the PDB recorded for `at` (1 or 0); -1 when either is unknown.
+static int TapReactorChangedSinceBuild(const DevToolsJson& at, const std::wstring& path)
+{
+    const std::wstring expected = at.GetString(L"checksum");
+    const std::wstring actual = expected.empty() ? expected : DevToolsAuthored_FileHash(path, at.GetString(L"checksumAlgorithm"));
+    return actual.empty() ? -1 : _wcsicmp(actual.c_str(), expected.c_str()) != 0;
+}
+
 // Adds where `member.file` is on this machine (`fileOnDisk`) and, when the PDB recorded the file's checksum, whether
 // the file on disk is still the one the app was built from (`stale`).
 static void TapReactorLocateMember(DevToolsJson& owner, const wchar_t* member)
@@ -1548,12 +1556,9 @@ static void TapReactorLocateMember(DevToolsJson& owner, const wchar_t* member)
     if (file.empty() || !TapReactorMapFile(file, &path)) return;
     DevToolsJson text; text.type = DevToolsJsonType::String; text.str = path;
     if (path != file) at.obj[L"fileOnDisk"] = text;
-    const std::wstring algorithm = at.GetString(L"checksumAlgorithm");
-    const std::wstring expected = at.GetString(L"checksum");
-    if (algorithm.empty() || expected.empty()) return;
-    const std::wstring actual = DevToolsAuthored_FileHash(path, algorithm);
-    if (actual.empty()) return;
-    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = _wcsicmp(actual.c_str(), expected.c_str()) != 0;
+    const int changed = TapReactorChangedSinceBuild(at, path);
+    if (changed < 0) return;
+    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = changed > 0;
     at.obj[L"stale"] = stale;
 }
 
@@ -1646,6 +1651,45 @@ static bool TapReactorDefinitionSource(const DevToolsJson& answer, std::wstring*
     *line = static_cast<unsigned int>(definition->GetInt(L"line", 0));
     *column = static_cast<unsigned int>(definition->GetInt(L"column", 0));
     return true;
+}
+
+// The build's PDB keeps where a definition was, and its file's checksum, after .NET Hot Reload applies an edit. The
+// agent's `compiled` hashes say what the component's assembly runs now, so they decide `stale`: when the edited file is
+// that source, says where the render body is now. An edit that wasn't applied (undoing an applied one included), or a
+// body the source doesn't place for certain, is stale: its line may have moved.
+static void TapReactorFollowHotReload(DevToolsJson& answer)
+{
+    const auto entry = answer.obj.find(L"definition");
+    if (entry == answer.obj.end()) return;
+    std::vector<std::wstring> compiled;
+    if (const DevToolsJson* hashes = entry->second.Find(L"compiled"))
+        for (const auto& hash : hashes->arr) compiled.push_back(hash.str);
+    entry->second.obj.erase(L"compiled");   // between the agent and here only
+    std::wstring path;
+    std::vector<std::wstring> lines;
+    unsigned int line = 0, column = 0, callLine = 0, callColumn = 0;
+    if (!TapReactorDefinitionSource(answer, &path, &line, &column)) return;
+    DevToolsJson& definition = entry->second;
+    const int runs = DevToolsAuthored_RunsSource(path, compiled, &lines);
+    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = true;
+    if (runs == 0) definition.obj[L"stale"] = stale;
+    if (runs != 1 || !definition.GetBool(L"stale", false)) return;
+    std::wstring type;
+    if (const DevToolsJson* component = answer.Find(L"component"); component && component->GetString(L"kind") == L"class") {
+        const std::wstring method = definition.GetString(L"method");   // Counter.Render
+        type = method.substr(0, method.find(L'.'));
+        if (type.empty()) return;
+    } else if (const DevToolsJson* declared = answer.Find(L"declared"); declared && declared->IsObject()) {
+        // Unlike the PDB, the call site Reactor recorded follows Hot Reload.
+        if (_wcsicmp(declared->GetString(L"fileOnDisk", declared->GetString(L"file")).c_str(), path.c_str()) != 0) return;
+        callLine = static_cast<unsigned int>(declared->GetInt(L"line", 0));
+        callColumn = static_cast<unsigned int>(declared->GetInt(L"column", 0));
+    }
+    if (!DevToolsCSharpSource::RenderBody(lines, type, callLine, callColumn, &line, &column)) return;
+    DevToolsJson number; number.type = DevToolsJsonType::Number;
+    number.num = line; number.str = std::to_wstring(line); definition.obj[L"line"] = number;
+    number.num = column; number.str = std::to_wstring(column); definition.obj[L"column"] = number;
+    definition.obj[L"stale"].b = false;
 }
 
 // The variables the component's render body passes where a password goes (DevToolsCSharpSource::PasswordVariables).
@@ -1858,6 +1902,7 @@ static std::wstring CmdReactorComponent(unsigned long long wire)
         return json;
     TapReactorLocateMember(parsed, L"declared");
     TapReactorLocateMember(parsed, L"definition");
+    TapReactorFollowHotReload(parsed);
     const bool exact = parsed.GetBool(L"exact", false);
     if (!TapReactorNameHooks(wire, parsed) && !(described && exact) && !TapReactorCacheCurrent()) {
         // A component that mounted since the last description: describe it (its own subtree when the element is its
@@ -1940,6 +1985,18 @@ static std::wstring CmdReactorElement(unsigned long long wire)
     DevToolsJson parsed;
     if (json.rfind(L"ERR ", 0) == 0 || !DevToolsJsonParse(json, parsed) || !parsed.IsObject() || parsed.GetString(L"state") != L"ok")
         return json;
+
+    // Handler lines come from the build's PDB, and nothing says where a handler is after an edit moved it.
+    if (auto handlers = parsed.obj.find(L"handlers"); handlers != parsed.obj.end()) {
+        for (auto& handler : handlers->second.arr) {
+            std::wstring path;
+            if (TapReactorMapFile(handler.GetString(L"file"), &path) && TapReactorChangedSinceBuild(handler, path) > 0)
+                handler.obj.erase(L"line");
+            handler.obj.erase(L"checksumAlgorithm");   // between the agent and here only
+            handler.obj.erase(L"checksum");
+        }
+        json = DevToolsJsonSerialize(parsed);
+    }
 
     // The agent's answer is complete; append what only the cache knows: the rendering component and where the file
     // is on this machine.

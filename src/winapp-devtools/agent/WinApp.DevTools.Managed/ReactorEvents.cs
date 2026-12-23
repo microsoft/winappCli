@@ -65,7 +65,11 @@ internal static class ReactorEvents
             [("source", "metadataUpdate"), ("types", types?.Length ?? 0)]));
     }
 
-    internal static void ClearCache(Type[]? types) => DevToolsSecrets.ClearCache();
+    internal static void ClearCache(Type[]? types)
+    {
+        DevToolsSecrets.ClearCache();
+        ReactorPdb.ClearCompiledHashes();
+    }
 
     /// <summary>What DevTools reports for one Reactor event, or null for an event it does not report.</summary>
     internal static ReactorEventRecord? Translate(string name, EventLevel level, IReadOnlyList<string>? names, IReadOnlyList<object?>? payload)

@@ -423,7 +423,7 @@ internal class DevToolsGetPropertyCommand : DevToolsLiveCommand, IHelpExamples
                     if (handler.File is not null)
                     {
                         writer.WriteString("file", handler.File);
-                        writer.WriteNumber("line", handler.Line);
+                        if (handler.Line > 0) { writer.WriteNumber("line", handler.Line); }
                     }
                     writer.WriteEndObject();
                 }

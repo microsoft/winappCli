@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 #include "DevToolsSourcePath.h"
+#include "DevToolsContentHash.h"
 #include "DevToolsCSharpSource.h"
 
 #include <windows.h>
@@ -269,6 +270,10 @@ int RunSourcePathTests()
         Check(!HookNames(body(L"        var a = Props.On ? UseState(1).Value : 0;"), 4, 5, {L"state"}, &names),
               "a hook in a conditional expression names nothing");
 
+        const auto parent = body(L"        var (sort, setSort) = UseState(0);\n        return Memo(ctx => Child(ctx));");
+        Check(!HookNames(parent, 6, (unsigned int)parent[5].find(L"Child") + 1, {L"state"}, &names) && names.empty(),
+              "a component whose body is an expression is not given the hook names of the one around it");
+
         auto secret = [](const std::wstring& name) {
             return name.size() >= 8 && _wcsicmp(name.c_str() + name.size() - 8, L"password") == 0;
         };
@@ -311,6 +316,63 @@ int RunSourcePathTests()
         };
         Check(has(L"a") && has(L"b") && has(L"c") && has(L"d") && has(L"e") && !has(L"shown"),
               "a hook whose setter a PasswordBox calls holds the password, as in an uncontrolled PasswordBox");
+    }
+
+    std::printf("== The compiler's content hash ==\n");
+    {
+        // Expected values from the reference xxHash library (xxh3_128 over UTF-16LE), around its length boundaries.
+        auto hash = [](size_t length) {
+            std::wstring text;
+            for (size_t i = 0; i < length; ++i) text += static_cast<wchar_t>(L'a' + i % 26);
+            return DevToolsContentHash(text);
+        };
+        Check(hash(64).empty() && hash(65) == L"348394B190C57E002B312E69D45B3129" && hash(80) == L"E46BA9E86880FB72A572DD7D163C0E46" &&
+              hash(81) == L"3589271ABF1E56EA1A7EE74444A5C489" && hash(96) == L"FBBFF9FEA4F6E72F42E8D0409BB344DD" &&
+              hash(119) == L"4D3789923EE9AEAD437F9C7E3638CA5B" && hash(120) == L"2AC27886BA1A32BD0AAAEFE565C941A8",
+              "matches xxHash for a short file");
+        Check(hash(121) == L"75435819A6BABB11660267D5DFF8C162" && hash(300) == L"CE544A29DA108AE4071C0C5613B15D5B" &&
+              hash(512) == L"2C2BFC61AE84888BCA8D144039BA245F" && hash(513) == L"679638114EB9A4A711027199BB93A643" &&
+              hash(2000) == L"4D25844531D4B08326B9E4E799587249", "matches xxHash for one, exactly one and several blocks");
+    }
+
+    std::printf("== Where a render body is after an edit moved it ==\n");
+    {
+        using DevToolsCSharpSource::RenderBody;
+        using DevToolsCSharpSource::SplitLines;
+        const auto lines = SplitLines(
+            L"// class Counter { Element Render() { } }\n"                                                // 1
+            L"class Counter<T>(string title = \"{\") : Component\n"                                       // 2
+            L"{\n"                                                                                       // 3
+            L"    class Nested { public Element Render() { return null; } }\n"                           // 4
+            L"    Element Again() => Render();\n"                                                        // 5
+            L"    Element Render(int count) { return null; }\n"                                          // 6
+            L"    public override Element Render()\n"                                                    // 7
+            L"    {\n"                                                                                   // 8
+            L"        return VStack(Memo((ctx) => ctx.Row(x => x), title), Ui.RenderEachTime(ctx =>\n"   // 9
+            L"        {\n"                                                                               // 10
+            L"            return Memo(Row);\n"                                                           // 11
+            L"        }));\n"                                                                            // 12
+            L"    }\n"                                                                                   // 13
+            L"}\n"                                                                                       // 14
+            L"class Badge : Component { public override Element Render() => TextBlock(\"hi\"); }\n"      // 15
+            L"class Twice : Component { public override Element Render() { } }\n"                        // 16
+            L"class Twice : Component { public override Element Render() { } }\n"                        // 17
+            L"var a = Stepper(() => Save());\n"                                                        // 18
+            L"var b = Memo(useA ? ctx => A(ctx) : ctx => B(ctx));\n");                                  // 19
+        auto found = [&](const wchar_t* type, unsigned int callLine, unsigned int callColumn, unsigned int line, unsigned int column) {
+            return RenderBody(lines, type, callLine, callColumn, &line, &column)
+                ? std::to_wstring(line) + L":" + std::to_wstring(column) : std::wstring(L"none");
+        };
+        auto column = [&](unsigned int line, const wchar_t* text) { return (unsigned int)lines[line - 1].find(text) + 1; };
+        Check(found(L"Counter", 0, 0, 2, 5) == L"8:5", "a class's body is its own Render(), not a call, an overload or a nested class's");
+        Check(found(L"Badge", 0, 0, 2, 5) == L"15:" + std::to_wstring(column(15, L"TextBlock")), "an expression body starts at the expression");
+        Check(found(L"Twice", 0, 0, 16, 5) == L"none" && found(L"Gone", 0, 0, 8, 5) == L"none", "two candidates or none are not guessed at");
+        Check(found(L"", 9, column(9, L"Ui.RenderEachTime"), 2, 5) == L"10:9", "a function's body is the lambda passed to its call");
+        Check(found(L"", 9, column(9, L"Memo"), 2, 5) == L"9:" + std::to_wstring(column(9, L"ctx.Row")), "a parenthesized parameter is read past");
+        Check(found(L"", 11, column(11, L"Memo"), 8, 5) == L"none", "a call given a method group has no lambda to find");
+        Check(found(L"", 18, column(18, L"Stepper"), 10, 9) == L"none", "a callback given to a helper is not the component's body");
+        Check(found(L"", 19, column(19, L"Memo"), 10, 9) == L"none", "one of two lambdas is not picked");
+        Check(found(L"", 0, 0, 10, 9) == L"none" && found(L"", 99, 1, 10, 9) == L"none", "without its call, a function's body is not guessed");
     }
 
     std::printf("== C# literals the scanner must not misread ==\n");

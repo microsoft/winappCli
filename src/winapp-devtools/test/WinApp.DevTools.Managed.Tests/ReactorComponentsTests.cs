@@ -33,6 +33,55 @@ public sealed class ReactorComponentsTests
         Assert.Contains("public Action Lambda()", line);
     }
 
+    // What Reactor's source generator emits for each call site. The data is a real one, for a Badge.cs.
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+    private sealed class FakeInterceptsLocationAttribute(int version, string data) : Attribute
+    {
+        public int Version => version;
+        public string Data => data;
+    }
+
+    private static class ReactorSourceMapInterceptors
+    {
+        [FakeInterceptsLocation(1, "RqOchPUSJeSMfh4xP7M0t7YAAABCYWRnZS5jcw==")]
+        public static void Badge() { }
+
+        [FakeInterceptsLocation(2, "RqOchPUSJeSMfh4xP7M0t7YAAABPdGhlci5jcw==")]
+        [FakeInterceptsLocation(1, "not base64")]
+        [FakeInterceptsLocation(1, "AAAA")]
+        public static void Unreadable() { }
+
+        [FakeInterceptsLocation(1, "RqOchPUSJeSMfh4xP7M0t7YAAABUd2ljZS5jcw==")]
+#line 1 "Home/Twice.cs"
+        public static void Twice() { }
+#line 1 "Settings/Twice.cs"
+        public static void AlsoTwice() { }
+#line default
+    }
+
+    private static class ReactorWrapperSourceMapInterceptors
+    {
+        [FakeInterceptsLocation(1, "RqOchPUSJeSMfh4xP7M0t7YAAABXcmFwcGVkLmNz")]
+        public static void Wrapped() { }
+    }
+
+    [TestMethod]
+    public void CompiledHashes_ComeFromTheInterceptorsOfTheFile()
+    {
+        var module = typeof(ReactorSourceMapInterceptors).Module;
+        ReactorPdb.ClearCompiledHashes();
+        var hashes = ReactorPdb.CompiledHashes(module, "badge.cs");
+        Assert.AreEqual("46A39C84F51225E48C7E1E313FB334B7", hashes.Single());
+        Assert.HasCount(1, ReactorPdb.CompiledHashes(module, "Wrapped.cs"), "a file may call only generated wrappers");
+        Assert.IsEmpty(ReactorPdb.CompiledHashes(module, "Twice.cs"), "the hash may be the other Twice.cs's");
+        Assert.IsEmpty(ReactorPdb.CompiledHashes(module, "Other.cs"), "an unknown version is not guessed at");
+        Assert.IsEmpty(ReactorPdb.CompiledHashes(typeof(string).Module, "Badge.cs"), "nor is a module without interceptors");
+
+        Assert.AreSame(hashes, ReactorPdb.CompiledHashes(module, "Badge.cs"), "they are read once");
+        ReactorEvents.ClearCache(null);
+        Assert.AreNotSame(hashes, ReactorPdb.CompiledHashes(module, "Badge.cs"), "until Hot Reload applies an edit");
+    }
+
     [TestMethod]
     public void TryParse_ConvertsToTheHookTypeOrExplainsWhyNot()
     {

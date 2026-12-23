@@ -99,6 +99,11 @@ bool DevToolsAuthored_CSharpBodyNamesSecret(const std::wstring& path, unsigned i
 std::vector<std::wstring> DevToolsAuthored_CSharpPasswordVariables(const std::wstring& path, unsigned int line,
     unsigned int column, bool (*isSecret)(const std::wstring&));
 
+// Whether a file's text is source the app runs (1) or not (0): what one of the `compiled` hashes (DevToolsContentHash) was
+// made from. -1 when there are none or the file can't be hashed. `lines` receives the text that was compared.
+int DevToolsAuthored_RunsSource(const std::wstring& path, const std::vector<std::wstring>& compiled,
+    std::vector<std::wstring>* lines);
+
 // The lowercase hex SHA256 or SHA1 (as a portable PDB records it) of a file on this machine; empty when the file
 // cannot be read or the algorithm is neither.
 std::wstring DevToolsAuthored_FileHash(const std::wstring& path, const std::wstring& algorithm);

@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "DevToolsAuthored.h"
+#include "DevToolsContentHash.h"
 #include "DevToolsCSharpSource.h"
 #include "DevToolsReactorNames.h"
 #include "DevToolsSourcePath.h"
@@ -186,7 +187,7 @@ unsigned long long LastWriteUnix(const std::wstring& path)
     return (li.QuadPart - 116444736000000000ULL) / 10000000ULL;
 }
 
-bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::wstring* hash)
+bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::wstring* hash, std::wstring* contentHash = nullptr)
 {
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -215,8 +216,12 @@ bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::ws
         if (need <= 0) return false;
         text.resize((size_t)need);
         MultiByteToWideChar(CP_UTF8, 0, buf.data() + off, (int)(buf.size() - off), text.data(), need);
+        // The compiler reads a file that isn't UTF-8 in the system's code page, so its hash can't be compared.
+        if (contentHash && !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, buf.data() + off, (int)(buf.size() - off), nullptr, 0))
+            contentHash = nullptr;
     }
 
+    if (contentHash) *contentHash = DevToolsContentHash(text);
     out->clear();
     std::wstring cur;
     for (wchar_t c : text) {
@@ -607,6 +612,13 @@ std::vector<std::wstring> DevToolsAuthored_CSharpPasswordVariables(const std::ws
     std::wstring hash;
     if (!isSecret || path.empty() || !ReadLines(path, &lines, &hash)) return {};
     return DevToolsCSharpSource::PasswordVariables(lines, line, column, isSecret);
+}
+int DevToolsAuthored_RunsSource(const std::wstring& path, const std::vector<std::wstring>& compiled,
+    std::vector<std::wstring>* lines)
+{
+    std::wstring hash, contentHash;
+    if (compiled.empty() || !ReadLines(path, lines, &hash, &contentHash) || contentHash.empty()) return -1;
+    return std::find(compiled.begin(), compiled.end(), contentHash) != compiled.end();
 }
 std::wstring DevToolsAuthored_FileHash(const std::wstring& path, const std::wstring& algorithm)
 {
