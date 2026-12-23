@@ -69,7 +69,7 @@ inline const wchar_t* DevToolsPriorKindToken(const DevToolsEditPrior& prior)
 // A binding is present even when its current value is null or an object the reader cannot show as text.
 inline bool DevToolsRowIsBound(const DevToolsReadProp& row)
 {
-    return row.valueState == L"binding" || row.source == L"Binding" || !row.binding.empty();
+    return row.isBinding || row.valueState == L"binding" || row.source == L"Binding" || !row.binding.empty();
 }
 
 // Text keeps only a brush's colour; any other setting it carries (Opacity) would be lost by writing it back.
