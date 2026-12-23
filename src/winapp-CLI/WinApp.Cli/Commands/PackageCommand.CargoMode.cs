@@ -86,10 +86,14 @@ internal partial class PackageCommand
                     var staged = await cargoProjectService.StageAsync(project, executable, "package", manifest, taskContext, ct);
                     if (staged.GeneratedManifest)
                     {
-                        taskContext.AddStatusMessage($"{UiSymbols.Info} No package manifest in the project, so one was generated: {staged.Manifest.FullName}");
+                        taskContext.AddStatusMessage($"{UiSymbols.Info} No package manifest in the project, so one was generated for this package. Changes to it are lost next time; run 'winapp manifest generate' in the project for one you can edit.");
                     }
-                    var (vcRuntime, missingVcRuntime) = await cargoProjectService.AddVcRuntimeAsync(executable, staged.Folder, architecture, ct);
+                    var (vcRuntime, missingVcRuntime) = await cargoProjectService.AddVcRuntimeAsync(staged.Folder, architecture, ct);
                     taskContext.AddStatusMessage($"{UiSymbols.Info} Included: {string.Join(", ", staged.Included.Concat(vcRuntime))}");
+                    if (staged.LeftOut.Count > 0)
+                    {
+                        taskContext.AddStatusMessage($"{UiSymbols.Note} Left out: {string.Join(", ", staged.LeftOut)}. Other apps build into the same folder, so these may be theirs. If this app needs them, put them in an Assets folder beside its Cargo.toml.");
+                    }
                     if (missingVcRuntime.Count > 0)
                     {
                         taskContext.AddStatusMessage($"{UiSymbols.Warning} {string.Join(", ", missingVcRuntime)} was not found in Visual Studio, so the app won't start on a PC without the Visual C++ Redistributable. " +

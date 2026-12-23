@@ -132,6 +132,69 @@ public class CargoProjectTests : BaseCommandTests
     }
 
     [TestMethod]
+    [DataRow(false, DisplayName = "the project's own target folder")]
+    [DataRow(true, DisplayName = "a target folder other apps build into")]
+    public async Task Stage_SharedTargetFolder_LeavesOutWhatOtherAppsMayHavePutThere(bool shared)
+    {
+        var project = ProjectWithAssets();
+        if (shared)
+        {
+            project = project with { TargetDirectory = _tempDirectory.CreateSubdirectory("shared") };
+        }
+        var output = project.TargetDirectory.CreateSubdirectory("release");
+        output.CreateSubdirectory("Assets").Create();
+        foreach (var file in new[] { "app.exe", "other.exe", "helper.dll", "settings.json", @"Assets\other.png", @"data\level.txt", @"de-DE\Microsoft.ui.xaml.dll.mui", @"deps\x.dll" })
+        {
+            var path = new FileInfo(Path.Join(output.FullName, file));
+            path.Directory!.Create();
+            File.WriteAllText(path.FullName, "x");
+        }
+
+        var staged = await GetRequiredService<CargoProjectService>().StageAsync(
+            project, new FileInfo(Path.Join(output.FullName, "app.exe")), "package", null, TestTaskContext, TestContext.CancellationToken);
+
+        bool Has(string file) => File.Exists(Path.Join(staged.Folder.FullName, file));
+        Assert.IsTrue(Has("app.exe") && Has("helper.dll") && Has(@"Assets\data.txt") && Has(@"de-DE\Microsoft.ui.xaml.dll.mui"));
+        Assert.IsFalse(Has("other.exe") || Has(@"Assets\other.png") || Has(@"deps\x.dll"));
+        Assert.AreEqual(!shared, Has("settings.json"));
+        Assert.AreEqual(!shared, Has(@"data\level.txt"));
+        Assert.AreEqual(shared ? @"settings.json, data\" : "", string.Join(", ", staged.LeftOut));
+    }
+
+    [TestMethod]
+    public void ParseCrates_FindsReactorBehindAnotherCrate()
+    {
+        const string tree = "outer-app v0.1.0 (C:\\app\\outer-app)\ninner-ui v0.1.0 (C:\\app\\inner-ui)\r\nwindows-reactor v0.101.0\nwindows-core v0.101.0 (*)\n";
+        Assert.Contains("windows-reactor", CargoProjectService.ParseCrates(tree));
+        Assert.DoesNotContain("windows-reactor-setup", CargoProjectService.ParseCrates(tree));
+    }
+
+    [TestMethod]
+    public void FindCargoManifest_FolderThatIsAlreadyAnAppLayout_IsNotAProject()
+    {
+        File.WriteAllText(Path.Join(_tempDirectory.FullName, "Cargo.toml"), "[package]");
+        File.WriteAllText(Path.Join(_tempDirectory.FullName, "Package.appxmanifest"), """
+            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Applications><Application Id="App" Executable="app.exe" /></Applications></Package>
+            """);
+        Assert.IsNotNull(CargoProjectService.FindCargoManifest(_tempDirectory));
+
+        File.WriteAllText(Path.Join(_tempDirectory.FullName, "app.exe"), "x");
+        Assert.IsNull(CargoProjectService.FindCargoManifest(_tempDirectory));
+    }
+
+    [TestMethod]
+    public async Task ResolveAppManifest_TauriApp_PointsToTauriInstead()
+    {
+        var manifest = new FileInfo(Path.Join(_tempDirectory.FullName, "Cargo.toml"));
+        File.WriteAllText(manifest.FullName, "[package]");
+        File.WriteAllText(Path.Join(_tempDirectory.FullName, "tauri.conf.json"), "{}");
+
+        var error = await Assert.ThrowsExactlyAsync<ProjectRunException>(() =>
+            GetRequiredService<CargoProjectService>().ResolveAppManifestAsync(manifest, "package", TestContext.CancellationToken));
+        Assert.Contains("npm run tauri -- build", error.Message);
+    }
+
+    [TestMethod]
     [DataRow("", true)]
     [DataRow(@"\target\debug\app.pdb", false)]
     public void HoldsSourcePath_IgnoresTheTargetFolder(string suffix, bool expected)
@@ -169,7 +232,7 @@ public class CargoProjectTests : BaseCommandTests
 
         Assert.AreEqual(NewCommand.ExitSuccess, await ParseAndInvokeWithCaptureAsync(GetRequiredService<NewCommand>(), args));
         Assert.Contains("name = \"my-counter\"", File.ReadAllText(Path.Join(output, "Cargo.toml")));
-        Assert.IsTrue(CargoProjectService.MentionsReactor(new FileInfo(Path.Join(output, "Cargo.toml"))));
+        Assert.IsTrue(await GetRequiredService<CargoProjectService>().UsesReactorAsync(new FileInfo(Path.Join(output, "Cargo.toml")), TestContext.CancellationToken));
 
         var main = Path.Join(output, "src", "main.rs");
         File.WriteAllText(main, "// mine");

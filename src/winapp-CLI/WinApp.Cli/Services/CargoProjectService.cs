@@ -23,7 +23,8 @@ internal sealed record CargoProject(
     bool UsesReactorSetup);
 
 /// <summary>A folder holding only the files a Cargo app needs at run time, plus a completed manifest.</summary>
-internal sealed record StagedCargoApp(DirectoryInfo Folder, FileInfo Manifest, string Executable, bool GeneratedManifest, IReadOnlyList<string> Included);
+internal sealed record StagedCargoApp(DirectoryInfo Folder, FileInfo Manifest, string Executable, bool GeneratedManifest, IReadOnlyList<string> Included,
+    IReadOnlyList<string> LeftOut);
 
 /// <summary>
 /// Builds Rust apps with cargo for <c>winapp run</c> and <c>winapp package</c>. Everything it writes goes under the
@@ -45,21 +46,57 @@ internal partial class CargoProjectService(
 
     private const string AssetsFolder = "Assets";
 
+    private static readonly string[] TauriConfigurations = ["tauri.conf.json", "tauri.conf.json5", "Tauri.toml"];
+
     private static readonly string[] BuildOnlyFolders = ["deps", "build", "incremental", ".fingerprint", "examples"];
     private const string ReleaseDebugVariable = "CARGO_PROFILE_RELEASE_DEBUG";
     private static readonly string[] BuildOnlyExtensions = [".d", ".rlib", ".rmeta", ".pdb", ".lib", ".exp"];
 
     public static bool IsCargoManifest(FileInfo file) => string.Equals(file.Name, "Cargo.toml", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The folder's Cargo.toml, or null when it has none.</summary>
+    /// <summary>
+    /// The folder's Cargo.toml, or null when it has none or already holds a package manifest and the exe it names: that is
+    /// a finished app layout, whatever else is beside it.
+    /// </summary>
     public static FileInfo? FindCargoManifest(DirectoryInfo directory)
     {
         var file = new FileInfo(Path.Join(directory.FullName, "Cargo.toml"));
-        return file.Exists ? file : null;
+        return file.Exists && !HoldsBuiltApp(directory) ? file : null;
     }
 
-    /// <summary>A quick look at Cargo.toml, for decisions made before cargo runs.</summary>
-    public static bool MentionsReactor(FileInfo cargoManifest)
+    private static bool HoldsBuiltApp(DirectoryInfo directory)
+    {
+        if (ManifestHelper.FindManifest(directory.FullName) is not { Exists: true } manifest)
+        {
+            return false;
+        }
+        try
+        {
+            var executable = AppxManifestDocument.Load(manifest.FullName).GetFirstApplicationElement()?.Attribute("Executable")?.Value;
+            return !string.IsNullOrEmpty(executable) && File.Exists(Path.Join(directory.FullName, executable));
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether the app uses windows-reactor, directly or through another crate such as the workspace's own UI library.</summary>
+    public async Task<bool> UsesReactorAsync(FileInfo cargoManifest, CancellationToken cancellationToken) =>
+        MentionsReactor(cargoManifest) || (await ReadCratesAsync(cargoManifest, cancellationToken)).Contains("windows-reactor");
+
+    // Empty when cargo can't resolve the dependencies: the build that follows fails for the same reason and says why.
+    private async Task<HashSet<string>> ReadCratesAsync(FileInfo cargoManifest, CancellationToken cancellationToken)
+    {
+        var result = await RunCargoAsync(cargoManifest,
+            ["tree", "--prefix", "none", "--format", "{p}", "--edges", "normal,build", "--manifest-path", cargoManifest.FullName], null, null, cancellationToken);
+        return result.ExitCode == 0 ? ParseCrates(result.StandardOutput) : [];
+    }
+
+    internal static HashSet<string> ParseCrates(string tree) =>
+        [.. tree.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split(' ')[0])];
+
+    private static bool MentionsReactor(FileInfo cargoManifest)
     {
         try
         {
@@ -75,13 +112,32 @@ internal partial class CargoProjectService(
     /// The Cargo.toml of the app to build: <paramref name="cargoManifest"/> itself, or for a workspace root the member
     /// cargo picks by default, or the only member that is a Reactor app.
     /// </summary>
-    public async Task<FileInfo> ResolveAppManifestAsync(FileInfo cargoManifest, string command, CancellationToken cancellationToken) =>
-        WorkspaceTable().IsMatch(await File.ReadAllTextAsync(cargoManifest.FullName, cancellationToken))
+    public async Task<FileInfo> ResolveAppManifestAsync(FileInfo cargoManifest, string command, CancellationToken cancellationToken)
+    {
+        var app = WorkspaceTable().IsMatch(await File.ReadAllTextAsync(cargoManifest.FullName, cancellationToken))
             ? SelectWorkspaceApp(await ReadMetadataAsync(cargoManifest, cancellationToken), cargoManifest, command, Environment.CurrentDirectory)
             : cargoManifest;
+        // Built by cargo alone, a Tauri app looks for its web page on the development server and opens to an error.
+        return TauriConfigurations.Any(name => File.Exists(Path.Join(app.DirectoryName, name)))
+            ? throw new ProjectRunException($"'{app.DirectoryName}' is a Tauri app, which cargo can't build on its own. " +
+                $"Build it with Tauri (for example 'npm run tauri -- build'), copy the .exe from target\\release to its own folder, then use 'winapp {command} <that folder>'.")
+            : app;
+    }
 
-    public async Task<CargoProject> ReadAsync(FileInfo cargoManifest, CancellationToken cancellationToken) =>
-        ParseMetadata(await ReadMetadataAsync(cargoManifest, cancellationToken), cargoManifest);
+    public async Task<CargoProject> ReadAsync(FileInfo cargoManifest, CancellationToken cancellationToken)
+    {
+        var project = ParseMetadata(await ReadMetadataAsync(cargoManifest, cancellationToken), cargoManifest);
+        if (project.UsesReactor)
+        {
+            return project;
+        }
+        var crates = await ReadCratesAsync(cargoManifest, cancellationToken);
+        return project with
+        {
+            UsesReactor = crates.Contains("windows-reactor"),
+            UsesReactorSetup = project.UsesReactorSetup || crates.Contains("windows-reactor-setup"),
+        };
+    }
 
     private async Task<string> ReadMetadataAsync(FileInfo cargoManifest, CancellationToken cancellationToken)
     {
@@ -176,11 +232,21 @@ internal partial class CargoProjectService(
             }
         }
 
-        // A copy of the project's own folder may be beside the exe from an unpackaged run, or be another workspace app's.
+        // Assets come from the project: a copy beside the exe is from an earlier unpackaged run.
         var assets = FindAssets(project);
         var folders = output.EnumerateDirectories().Where(d => !BuildOnlyFolders.Contains(d.Name, StringComparer.OrdinalIgnoreCase) &&
             (assets is null || !d.Name.Equals(AssetsFolder, StringComparison.OrdinalIgnoreCase))).ToList();
-        foreach (var file in output.EnumerateFiles().Where(f => IsRuntimeFile(f.Name, executable.Name)))
+        var files = output.EnumerateFiles().Where(f => IsRuntimeFile(f.Name, executable.Name)).ToList();
+        List<string> leftOut = [];
+        // A workspace's apps, or every project with CARGO_TARGET_DIR set, build into one folder. Nothing says which of them made
+        // a file there, so take only what can be a library or the Windows App Runtime.
+        if (!IsSamePath(project.TargetDirectory.FullName, Path.Join(project.Manifest.DirectoryName, "target")))
+        {
+            leftOut = [.. files.Where(f => !IsLibraryFile(f.Name)).Select(f => f.Name), .. folders.Where(d => !IsLibraryFolder(d)).Select(d => $"{d.Name}\\")];
+            files.RemoveAll(f => !IsLibraryFile(f.Name));
+            folders.RemoveAll(d => !IsLibraryFolder(d));
+        }
+        foreach (var file in files)
         {
             file.CopyTo(Path.Join(folder.FullName, file.Name));
         }
@@ -197,7 +263,7 @@ internal partial class CargoProjectService(
         var extraFiles = folder.EnumerateFiles().Select(f => f.Name).Where(n => n != executable.Name).ToList();
         List<string> included = [executable.Name,
             .. extraFiles.Count > 5 ? [$"{extraFiles.Count} other files from {output.FullName}"] : extraFiles,
-            .. (assets is null ? folders : [.. folders, assets]).Select(d => $"{d.Name}\\ ({d.EnumerateFiles("*", SearchOption.AllDirectories).Count()} files)")];
+            .. (assets is null ? folders : [.. folders, assets]).Select(Describe)];
 
         FileInfo staged;
         if (manifest is null)
@@ -221,7 +287,13 @@ internal partial class CargoProjectService(
             document.SetPackageDependency(RuntimeFrameworkName, RuntimeVersion + ".0", RuntimePublisher);
         }
         document.Save(staged.FullName);
-        return new StagedCargoApp(folder, staged, executable.Name, manifest is null, included);
+        return new StagedCargoApp(folder, staged, executable.Name, manifest is null, included, leftOut);
+
+        static string Describe(DirectoryInfo directory)
+        {
+            var files = directory.EnumerateFiles("*", SearchOption.AllDirectories).ToList();
+            return $"{directory.Name}\\ ({files.Count} {(files.Count == 1 ? "file" : "files")}, {files.Sum(f => f.Length) / 1048576.0:0.#} MB)";
+        }
     }
 
     /// <summary>
@@ -262,13 +334,14 @@ internal partial class CargoProjectService(
     }
 
     /// <summary>
-    /// Copies the Visual C++ runtime DLLs the exe needs beside it, since a PC without developer tools may not have them.
+    /// Copies the Visual C++ runtime DLLs the app's exe and DLLs need beside them, since a PC without developer tools may not have them.
     /// Returns the names it copied, and the ones Visual Studio doesn't have for <paramref name="architecture"/>.
     /// </summary>
-    public async Task<(List<string> Copied, List<string> Missing)> AddVcRuntimeAsync(FileInfo executable, DirectoryInfo folder, string architecture, CancellationToken cancellationToken)
+    public async Task<(List<string> Copied, List<string> Missing)> AddVcRuntimeAsync(DirectoryInfo folder, string architecture, CancellationToken cancellationToken)
     {
         List<string> copied = [], missing = [];
-        var needed = new Queue<string>(PeHelper.ReadImports(executable.FullName).Where(IsVcRuntime));
+        var needed = new Queue<string>(folder.EnumerateFiles()
+            .Where(f => f.Extension.ToLowerInvariant() is ".exe" or ".dll").SelectMany(f => ReadVcImports(f.FullName)));
         string? source = null;
         while (needed.TryDequeue(out var name))
         {
@@ -285,12 +358,24 @@ internal partial class CargoProjectService(
             }
             File.Copy(Path.Join(source, name), destination);
             copied.Add(name);
-            foreach (var next in PeHelper.ReadImports(destination).Where(IsVcRuntime))
+            foreach (var next in ReadVcImports(destination))
             {
                 needed.Enqueue(next);
             }
         }
         return (copied, missing);
+
+        static IEnumerable<string> ReadVcImports(string file)
+        {
+            try
+            {
+                return PeHelper.ReadImports(file).Where(IsVcRuntime);
+            }
+            catch (BadImageFormatException)
+            {
+                return [];
+            }
+        }
 
         static bool IsVcRuntime(string name) => name.StartsWith("vcruntime140", StringComparison.OrdinalIgnoreCase) ||
             name.StartsWith("msvcp140", StringComparison.OrdinalIgnoreCase) || name.StartsWith("concrt140", StringComparison.OrdinalIgnoreCase);
@@ -409,6 +494,15 @@ internal partial class CargoProjectService(
         name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             ? string.Equals(name, executableName, StringComparison.OrdinalIgnoreCase) || MsixService.IsRuntimeToolExecutable(name)
             : !name.StartsWith('.') && !BuildOnlyExtensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsLibraryFile(string name) => Path.GetExtension(name).ToLowerInvariant() is ".exe" or ".dll" or ".pri" or ".winmd";
+
+    // A self-contained Windows App Runtime has a folder of .mui files for each language, and Microsoft.UI.Xaml.
+    private static bool IsLibraryFolder(DirectoryInfo folder) => folder.Name.Equals("Microsoft.UI.Xaml", StringComparison.OrdinalIgnoreCase) ||
+        folder.EnumerateFiles().Any(f => f.Extension.Equals(".mui", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsSamePath(string left, string right) =>
+        string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
 
     private static bool IsBin(JsonElement target) => target.GetProperty("kind").EnumerateArray().Any(k => k.GetString() == "bin");
 

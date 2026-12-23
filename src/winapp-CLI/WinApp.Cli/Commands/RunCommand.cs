@@ -685,7 +685,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
             dotnetRun = string.Equals(parseResult.GetValue(WinAppRootCommand.CallerOption), "nuget-package", StringComparison.Ordinal);
             var winUIProject = inputResolution.Mode == WinAppRunMode.Project
                 ? projectContextDetector.DetectProject(inputResolution.Csproj!).Framework == ProjectAppFramework.WinUI
-                : inputResolution.Mode == WinAppRunMode.Cargo ? CargoProjectService.MentionsReactor(inputResolution.Csproj!)
+                : inputResolution.Mode == WinAppRunMode.Cargo ? await cargoProjectService!.UsesReactorAsync(inputResolution.Csproj!, cancellationToken)
                 : dotnetRun && inputResolution.Mode == WinAppRunMode.Folder &&
                     string.Equals(parseResult.GetValue(WinAppRootCommand.ProjectFrameworkOption), "winui", StringComparison.OrdinalIgnoreCase);
             // A WPF or Windows Forms label doesn't rule out WinUI content hosted in the app, so only the files decide.

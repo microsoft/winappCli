@@ -302,6 +302,9 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
             };
         }
 
+        private static bool HoldsDotNetOrCppProject(DirectoryInfo folder) =>
+            folder.EnumerateFiles().Any(f => f.Extension.ToLowerInvariant() is ".csproj" or ".vcxproj" or ".sln" or ".slnx");
+
         public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
             var inputFolders = parseResult.GetRequiredValue(InputFolderArgument);
@@ -328,11 +331,12 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
                 }, cancellationToken);
             }
 
-            // A Cargo.toml, or a folder holding one, is a Rust project to build. cargo's output folders never contain one.
+            // A Cargo.toml, or a folder holding one, is a Rust project to build. As in 'winapp run', a .NET or C++ project in the
+            // same folder comes first. --executable names a file in a folder that is already built.
             if (inputFolders.Length == 1)
             {
                 var cargoManifest = Directory.Exists(inputFolders[0].FullName)
-                    ? CargoProjectService.FindCargoManifest(new DirectoryInfo(inputFolders[0].FullName))
+                    ? string.IsNullOrEmpty(executable) && !HoldsDotNetOrCppProject(inputFolders[0]) ? CargoProjectService.FindCargoManifest(inputFolders[0]) : null
                     : new FileInfo(inputFolders[0].FullName) is { Exists: true } file && CargoProjectService.IsCargoManifest(file) ? file : null;
                 if (cargoManifest is not null)
                 {
