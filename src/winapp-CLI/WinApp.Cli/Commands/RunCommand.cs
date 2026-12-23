@@ -90,7 +90,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
     {
         InputArgument = new Argument<FileSystemInfo>("input")
         {
-            Description = "Path to the app to run: a build-output folder, a .cs .NET file-based app, a .csproj or C++ .vcxproj project, a .sln/.slnx solution, or a directory containing one of those at its top level (default: current directory).",
+            Description = "Path to the app to run: a build-output folder, a .cs .NET file-based app, a .csproj or C++ .vcxproj project, a .sln/.slnx solution, a Rust Cargo.toml (experimental), or a directory containing one of those at its top level (default: current directory).",
             Arity = ArgumentArity.ZeroOrOne
         };
 
@@ -276,7 +276,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
         return true;
     }
 
-    public RunCommand() : base("run", "Builds and launches a Windows app (packaged or unpackaged) from a .csproj, .vcxproj, or .sln (via dotnet build or MSBuild), a .cs file-based app, or a build output folder (default: current directory). Packaged apps launch with package identity. With --aot, runs the project's Native AOT publish instead of a build. A packaged .cs app gets a manifest from its #:property directives; folder input is registered as a debug-signed layout.")
+    public RunCommand() : base("run", "Builds and launches a Windows app (packaged or unpackaged) from a .csproj, .vcxproj, or .sln (via dotnet build or MSBuild), a Rust Cargo.toml (experimental), a .cs file-based app, or a build output folder (default: current directory). Packaged apps launch with package identity. With --aot, runs the project's Native AOT publish instead of a build. A packaged .cs app gets a manifest from its #:property directives; folder input is registered as a debug-signed layout.")
     {
         Arguments.Add(InputArgument);
         Arguments.Add(PassthroughArgument);
@@ -659,6 +659,10 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
                 }
                 if (inputResolution.Mode == WinAppRunMode.Cargo)
                 {
+                    if (projectSelector is not null)
+                    {
+                        return Fail("--project does not apply to Rust projects. Pass the app's folder instead, for example 'winapp run .\\my-app'.", isJson);
+                    }
                     inputResolution = inputResolution with
                     {
                         Csproj = await cargoProjectService!.ResolveAppManifestAsync(inputResolution.Csproj!, "run", cancellationToken),

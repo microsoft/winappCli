@@ -56,6 +56,15 @@ internal partial class RunCommand
             var useSymbols = parseResult.GetValue(SymbolsOption);
             var manifest = parseResult.GetValue(ManifestOption)
                 ?? (FindManifest(cargoManifest.DirectoryName!) is { Exists: true } found ? found : null);
+            var packagedOnly = manifest is null
+                ? CollectUnpackagedIncompatibleOptions(noLaunch, withAlias, withoutAlias, unregisterOnExit, clean, manifest,
+                    parseResult.GetValue(OutputAppXDirectoryOption), executable: null, _uniqueIdentityRequested)
+                : [];
+            if (packagedOnly.Count > 0)
+            {
+                return Fail($"{string.Join(", ", packagedOnly)} only works for an app with a package manifest, and '{cargoManifest.DirectoryName}' has none. " +
+                    "Add one with 'winapp manifest generate' in that folder, or leave the option out.", isJson);
+            }
 
             CargoProject project;
             FileInfo? executable;
@@ -68,6 +77,10 @@ internal partial class RunCommand
                 {
                     ansiConsole.MarkupLineInterpolated($"{UiSymbols.Search} {project.PackageName}  ·  {configuration}  ·  Rust  ·  {(manifest is null ? "unpackaged" : "packaged")}");
                     ansiConsole.MarkupLineInterpolated($"{UiSymbols.Warning}  {CargoProjectService.ExperimentalNotice}");
+                }
+                if (manifest is null && !parseResult.GetValue(NoBuildOption))
+                {
+                    CloseRunningCopies(project, release, quiet);
                 }
                 executable = await cargoProjectService.BuildAsync(project, release, parseResult.GetValue(NoBuildOption), quiet, cancellationToken,
                     forProfiling: parseResult.GetValue(ProfileOption) is not null);
@@ -134,6 +147,24 @@ internal partial class RunCommand
                 debugOutput, unregisterOnExit, detach, clean, useSymbols, staged.Executable, isJson, runtimeArch: architecture,
                 projectFile: null, framework: null, noRestore: false, selfContained: true, aliasDecision, executionTarget,
                 cancellationToken, devTools: devToolsRun.Enabled, showOverlay: devToolsRun.ShowToolbar);
+        }
+
+        // An unpackaged app runs from cargo's output folder, and cargo can't replace the .exe of a running app.
+        private void CloseRunningCopies(CargoProject project, bool release, bool quiet)
+        {
+            var executable = Path.Join(project.TargetDirectory.FullName, release ? "release" : "debug", project.BinName + ".exe");
+            var running = ProcessesRunningFrom(executable);
+            foreach (var processId in running)
+            {
+                if (!CloseRunningProcess(processId))
+                {
+                    throw new ProjectRunException($"'{project.BinName}' is already running (PID {processId}) and could not be closed, so cargo can't rebuild it. Close it and run again.");
+                }
+            }
+            if (running.Count > 0 && !quiet)
+            {
+                ansiConsole.MarkupLineInterpolated($"{UiSymbols.Note} Closed the running instance (PID {string.Join(", ", running)}) to rebuild it.");
+            }
         }
     }
 }

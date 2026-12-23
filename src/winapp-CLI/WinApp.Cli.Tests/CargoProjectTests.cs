@@ -243,6 +243,28 @@ public class CargoProjectTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task New_List_WithoutDotNet_StillListsTheRustTemplate()
+    {
+        Assert.AreEqual(NewCommand.ExitSuccess, await ParseAndInvokeWithCaptureAsync(GetRequiredService<NewCommand>(), ["--list", "--json"]));
+        var list = System.Text.Json.JsonDocument.Parse(TestAnsiConsole.Output).RootElement;
+        Assert.IsTrue(list.GetProperty("Listed").GetBoolean());
+        Assert.AreEqual("rust-reactor", list.GetProperty("Templates").EnumerateArray().Single().GetProperty("ShortName").GetString());
+        Assert.Contains(".NET SDK", list.GetProperty("Error").GetString()!);
+    }
+
+    [TestMethod]
+    [DataRow("--project", "app", "Pass the app's folder")]
+    [DataRow("--no-launch", null, "winapp manifest generate")]
+    public async Task Run_OptionThatCannotApply_FailsBeforeBuilding(string option, string? value, string expected)
+    {
+        File.WriteAllText(Path.Join(_tempDirectory.FullName, "Cargo.toml"), "[package]\nname = \"x\"\n[dependencies]\nwindows-reactor = \"0.101\"\n");
+        string[] args = [_tempDirectory.FullName, option, .. value is null ? Array.Empty<string>() : [value], "--json"];
+
+        Assert.AreNotEqual(0, await ParseAndInvokeWithCaptureAsync(GetRequiredService<RunCommand>(), args));
+        Assert.Contains(expected, System.Text.Json.JsonDocument.Parse(TestAnsiConsole.Output).RootElement.GetProperty("Error").GetString()!);
+    }
+
+    [TestMethod]
     public async Task New_RustReactor_SaysItIsExperimentalOnceAndNotInJson()
     {
         var command = GetRequiredService<NewCommand>();

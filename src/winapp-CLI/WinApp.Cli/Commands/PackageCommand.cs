@@ -34,7 +34,7 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
     [
         ("Signing", [CertOption, CertPasswordOption, GenerateCertOption, IfExistsOption, InstallCertOption, PublisherOption, NoSignOption]),
         ("Package contents", [OutputOption, ManifestOption, NameOption, VersionOption, ExecutableOption, SelfContainedOption, SkipPriOption]),
-        ("Build (.csproj or .vcxproj input only)", [ConfigurationOption, ArchOption, FrameworkOption, PropertyOption, NoBuildOption, NoRestoreOption]),
+        ("Build (project input only)", [ConfigurationOption, ArchOption, FrameworkOption, PropertyOption, NoBuildOption, NoRestoreOption]),
     ];
 
     public static Argument<DirectoryInfo[]> InputFolderArgument { get; }
@@ -65,7 +65,7 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
     {
         InputFolderArgument = new Argument<DirectoryInfo[]>("input-folder")
         {
-            Description = "A single .csproj or C++ .vcxproj to build and package (project mode), one or more input folders with package layout, or a single sparse appxmanifest.xml file (an identity-only package with AllowExternalContent). Pass multiple folders to create an MSIX bundle (e.g., winapp pack ./publish/x64 ./publish/arm64).",
+            Description = "A single .csproj, C++ .vcxproj or Rust Cargo.toml (experimental; or its folder) to build and package (project mode), one or more input folders with package layout, or a single sparse appxmanifest.xml file (an identity-only package with AllowExternalContent). Pass multiple folders to create an MSIX bundle (e.g., winapp pack ./publish/x64 ./publish/arm64).",
             Arity = ArgumentArity.OneOrMore
         };
         OutputOption = new Option<FileInfo>("--output")
@@ -148,14 +148,14 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
         ConfigurationOption = new Option<string>("--configuration")
         {
             HelpName = "name",
-            Description = "Project mode: build configuration (e.g., Debug, Release). Requires a .csproj or .vcxproj input; rejected for folder/bundle/manifest inputs. Default: Release.",
+            Description = "Project mode: build configuration (e.g., Debug, Release). Requires a project input; rejected for folder/bundle/manifest inputs. Default: Release.",
             DefaultValueFactory = _ => "Release",
         };
         ConfigurationOption.Aliases.Add("-c");
 
         ArchOption = new Option<string[]>("--arch")
         {
-            Description = "Project mode: target architecture (x64, arm64, or x86). Repeatable — pass two or more to publish each and produce one architecture .msixbundle (.csproj only). Requires a .csproj or .vcxproj input; rejected for folder/bundle/manifest inputs. Default: the current process architecture.",
+            Description = "Project mode: target architecture (x64, arm64, or x86). Repeatable — pass two or more to publish each and produce one architecture .msixbundle (.csproj only). Requires a project input; rejected for folder/bundle/manifest inputs. Default: the current process architecture.",
             Arity = ArgumentArity.ZeroOrMore,
             AllowMultipleArgumentsPerToken = false,
         };
@@ -169,7 +169,7 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
 
         NoBuildOption = new Option<bool>("--no-build")
         {
-            Description = "Project mode: skip building and package the existing build output (still evaluates output properties). Requires a .csproj or .vcxproj input; rejected for folder/bundle/manifest inputs."
+            Description = "Project mode: skip building and package the existing build output (still evaluates output properties). Requires a project input; rejected for folder/bundle/manifest inputs."
         };
 
         NoRestoreOption = new Option<bool>("--no-restore")
@@ -188,7 +188,7 @@ internal partial class PackageCommand : Command, IShortDescription, ICompactHelp
     }
 
     public PackageCommand()
-        : base("package", "Create an MSIX installer from a built app folder or directly from a .csproj or C++ .vcxproj. Pass a package-layout folder (run after building your app; a manifest must be in the current directory, passed as --manifest, or in the input folder), or pass a project file to build and package it in one step (e.g. winapp package ./MyApp.csproj -c Release). Use --cert devcert.pfx to sign for testing.")
+        : base("package", "Create an MSIX installer from a built app folder or directly from a .csproj, C++ .vcxproj or Rust Cargo.toml (experimental). Pass a package-layout folder (run after building your app; a manifest must be in the current directory, passed as --manifest, or in the input folder), or pass a project file to build and package it in one step (e.g. winapp package ./MyApp.csproj -c Release). Use --cert devcert.pfx to sign for testing.")
     {
         Aliases.Add("pack");
         Arguments.Add(InputFolderArgument);

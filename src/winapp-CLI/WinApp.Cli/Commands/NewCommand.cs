@@ -118,7 +118,7 @@ internal partial class NewCommand : Command, IShortDescription
         };
     }
 
-    public NewCommand() : base("new", "Create a new WinUI app from an official Windows App SDK template. Templates cover both markup-based XAML apps (blank, NavigationView, TabView, MVVM) and the experimental Reactor apps (C#-only, MVU) — pick one interactively, then a name (the output directory defaults to ./<name>). Automatically uses defaults in non-interactive environments (use --use-defaults to skip prompts explicitly). Requires the .NET SDK; installs the WinUI template pack on demand (grabbing the latest, or offering to update a stale one) and delegates scaffolding to 'dotnet new'. Use --list to see the available templates. Scaffolds against the installed SDK's target framework and prints a template-specific next step when done (e.g. 'dotnet run' for app templates).")
+    public NewCommand() : base("new", "Create a new WinUI app from an official Windows App SDK template. Templates cover both markup-based XAML apps (blank, NavigationView, TabView, MVVM) and the experimental Reactor apps (C#-only, MVU) — pick one interactively, then a name (the output directory defaults to ./<name>). Automatically uses defaults in non-interactive environments (use --use-defaults to skip prompts explicitly). The experimental 'rust-reactor' template creates a Rust app and needs Rust instead of the .NET SDK. Every other template requires the .NET SDK; installs the WinUI template pack on demand (grabbing the latest, or offering to update a stale one) and delegates scaffolding to 'dotnet new'. Use --list to see the available templates. Scaffolds against the installed SDK's target framework and prints a template-specific next step when done (e.g. 'dotnet run' for app templates).")
     {
         Options.Add(TemplateOption);
         Options.Add(NameOption);
@@ -486,15 +486,25 @@ internal partial class NewCommand : Command, IShortDescription
             if (sdkVersion is null)
             {
                 var detail = sdkError ?? "The .NET SDK is required to create a WinUI app. Install it from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
+                // The Rust template is built in, so the list isn't empty. JSON callers get the reason the others are missing.
+                if (list)
+                {
+                    if (isJson)
+                    {
+                        PrintListJson(null, [RustReactorTemplate], detail);
+                    }
+                    else if (!quiet)
+                    {
+                        WriteTemplateList([RustReactorTemplate], null);
+                        logger.LogInformation("{Info} The other WinUI templates need the .NET SDK.", UiSymbols.Info);
+                    }
+                    return ExitSuccess;
+                }
                 if (!isJson)
                 {
                     logger.LogInformation("{Info} For a Rust app, which doesn't need the .NET SDK, run 'winapp new -t rust-reactor'.", UiSymbols.Info);
                 }
-                if (list && isJson)
-                {
-                    PrintListJson(null, null, detail);
-                }
-                else if (isJson)
+                if (isJson)
                 {
                     PrintJson(false, templateArg, name ?? string.Empty, (output ?? currentDir).FullName, detail);
                 }
@@ -585,7 +595,7 @@ internal partial class NewCommand : Command, IShortDescription
                 entry = templates.FirstOrDefault(t => t.MatchesShortName(templateArg));
                 if (entry is null)
                 {
-                    var valid = string.Join(", ", templates.Select(t => t.ShortName));
+                    var valid = string.Join(", ", templates.Append(RustReactorTemplate).Select(t => t.ShortName));
                     var templateError = $"Invalid template '{templateArg}'. Valid templates: {valid}. Run 'winapp new --list' to see details.";
                     if (isJson)
                     {
@@ -1779,7 +1789,7 @@ internal partial class NewCommand : Command, IShortDescription
         {
             var result = new NewListResult
             {
-                Listed = error is null,
+                Listed = templates is not null,
                 TemplateVersion = templateVersion,
                 LatestTemplateVersion = latestTemplateVersion,
                 UpdateAvailable = updateAvailable,
