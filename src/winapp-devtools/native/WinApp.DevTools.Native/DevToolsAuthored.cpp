@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "DevToolsAuthored.h"
+#include "DevToolsContentHash.h"
 #include "DevToolsCSharpSource.h"
 #include "DevToolsReactorNames.h"
 #include "DevToolsSourcePath.h"
@@ -28,7 +29,7 @@ namespace {
 
 std::wstring g_sourceRoot;
 unsigned long long g_buildTimeUnix = 0;
-std::atomic<unsigned long long> g_hotReloadedMs{0};
+std::atomic<unsigned long long> g_hotReloadedUnix{0};
 std::wstring g_coordinateError;
 std::map<std::wstring, std::wstring> g_coordinateExclusions;
 std::set<std::wstring> g_excludedSourcePaths;
@@ -175,7 +176,7 @@ std::wstring UriToDiskPath(const std::wstring& uri)
     return DevToolsSourcePath_ResolveExisting(g_sourceRoot, kPrefix + rel, &path) ? path : FindXamlUnderRoot(g_sourceRoot, rel);
 }
 
-unsigned long long LastWriteUnixMs(const std::wstring& path)
+unsigned long long LastWriteUnix(const std::wstring& path)
 {
     WIN32_FILE_ATTRIBUTE_DATA fad{};
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fad)) return 0;
@@ -183,10 +184,10 @@ unsigned long long LastWriteUnixMs(const std::wstring& path)
     li.LowPart = fad.ftLastWriteTime.dwLowDateTime;
     li.HighPart = fad.ftLastWriteTime.dwHighDateTime;
     if (li.QuadPart < 116444736000000000ULL) return 0;
-    return (li.QuadPart - 116444736000000000ULL) / 10000ULL;
+    return (li.QuadPart - 116444736000000000ULL) / 10000000ULL;
 }
 
-bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::wstring* hash)
+bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::wstring* hash, std::wstring* contentHash = nullptr)
 {
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -215,8 +216,12 @@ bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::ws
         if (need <= 0) return false;
         text.resize((size_t)need);
         MultiByteToWideChar(CP_UTF8, 0, buf.data() + off, (int)(buf.size() - off), text.data(), need);
+        // The compiler reads a file that isn't UTF-8 in the system's code page, so its hash can't be compared.
+        if (contentHash && !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, buf.data() + off, (int)(buf.size() - off), nullptr, 0))
+            contentHash = nullptr;
     }
 
+    if (contentHash) *contentHash = DevToolsContentHash(text);
     out->clear();
     std::wstring cur;
     for (wchar_t c : text) {
@@ -238,7 +243,7 @@ const CachedFile& GetFile(const std::wstring& path)
     CachedFile f;
     f.ok = ReadLines(path, &f.lines, &f.hash);
     if (f.ok && g_buildTimeUnix) {
-        unsigned long long w = LastWriteUnixMs(path) / 1000;
+        unsigned long long w = LastWriteUnix(path);
         f.stale = (w != 0 && w > g_buildTimeUnix + 2);   // 2s slack for filesystem timestamp granularity
     }
     AcquireSRWLockExclusive(&g_lock);
@@ -517,17 +522,9 @@ void DevToolsAuthored_Init(const std::wstring& sourceRoot, unsigned long long bu
     ReleaseSRWLockExclusive(&g_indexLock);
 }
 
-void DevToolsAuthored_SetHotReloaded(unsigned long long unixMs)
+void DevToolsAuthored_SetHotReloaded(unsigned long long unixTime)
 {
-    g_hotReloadedMs.store(unixMs);
-}
-
-bool DevToolsAuthored_WrittenSinceBuild(const std::wstring& path)
-{
-    AcquireSRWLockShared(&g_lock);
-    const unsigned long long built = g_buildTimeUnix;
-    ReleaseSRWLockShared(&g_lock);
-    return built && LastWriteUnixMs(path) / 1000 > built;
+    g_hotReloadedUnix.store(unixTime);
 }
 
 bool DevToolsAuthored_HasSourceRoot()
@@ -558,9 +555,9 @@ bool DevToolsAuthored_ReadCSharp(const std::wstring& path, unsigned int line, un
         AcquireSRWLockShared(&g_lock);
         const unsigned long long built = g_buildTimeUnix;
         ReleaseSRWLockShared(&g_lock);
-        const unsigned long long written = built ? LastWriteUnixMs(path) : 0;
+        const unsigned long long written = built ? LastWriteUnix(path) : 0;
         *site = DevToolsReactorNames::SiteState(lines, line, column, kind,
-            DevToolsReactorNames::ChangedSinceRunning(written, built, g_hotReloadedMs.load()));
+            DevToolsReactorNames::ChangedSinceRunning(written, built, g_hotReloadedUnix.load()));
     }
     *out = DevToolsCSharpSource::Statement(lines, line, column);
     DevToolsCSharpSource::Redact(*out);
@@ -616,13 +613,12 @@ std::vector<std::wstring> DevToolsAuthored_CSharpPasswordVariables(const std::ws
     if (!isSecret || path.empty() || !ReadLines(path, &lines, &hash)) return {};
     return DevToolsCSharpSource::PasswordVariables(lines, line, column, isSecret);
 }
-bool DevToolsAuthored_HotReloadedRenderBody(const std::wstring& path, const std::wstring& type, unsigned int callLine,
-    unsigned int callColumn, unsigned int* line, unsigned int* column)
+int DevToolsAuthored_RunsSource(const std::wstring& path, const std::vector<std::wstring>& compiled,
+    std::vector<std::wstring>* lines)
 {
-    std::vector<std::wstring> lines;
-    std::wstring hash;
-    return DevToolsReactorNames::HotReloadApplied(LastWriteUnixMs(path), g_hotReloadedMs.load()) &&
-        ReadLines(path, &lines, &hash) && DevToolsCSharpSource::RenderBody(lines, type, callLine, callColumn, line, column);
+    std::wstring hash, contentHash;
+    if (compiled.empty() || !ReadLines(path, lines, &hash, &contentHash) || contentHash.empty()) return -1;
+    return std::find(compiled.begin(), compiled.end(), contentHash) != compiled.end();
 }
 std::wstring DevToolsAuthored_FileHash(const std::wstring& path, const std::wstring& algorithm)
 {

@@ -190,12 +190,11 @@ void Test_SiteState()
     Check(std::wstring(SiteState(built, 500, 0, L"Button", true)) == L"stale", "an edited file that lost the line");
 
     using DevToolsReactorNames::ChangedSinceRunning;
-    Check(!ChangedSinceRunning(1000000, 1000, 0) && !ChangedSinceRunning(1002999, 1000, 0), "written with the build");
-    Check(ChangedSinceRunning(1010000, 1000, 0), "written after the build");
-    Check(!ChangedSinceRunning(1010000, 1000, 1010100), "a Hot Reload applied after the write keeps the file current");
-    Check(ChangedSinceRunning(1020000, 1000, 1010100), "written after the last Hot Reload");
-    Check(ChangedSinceRunning(1010800, 1000, 1010100), "even later in the same second: that edit was not in it");
-    Check(!ChangedSinceRunning(0, 1000, 0) && !ChangedSinceRunning(1010000, 0, 0), "unknown times are trusted");
+    Check(!ChangedSinceRunning(1000, 1000, 0) && !ChangedSinceRunning(1002, 1000, 0), "written with the build");
+    Check(ChangedSinceRunning(1010, 1000, 0), "written after the build");
+    Check(!ChangedSinceRunning(1010, 1000, 1011), "a Hot Reload applied after the write keeps the file current");
+    Check(ChangedSinceRunning(1020, 1000, 1011), "written after the last Hot Reload");
+    Check(!ChangedSinceRunning(0, 1000, 0) && !ChangedSinceRunning(1010, 0, 0), "unknown times are trusted");
 }
 
 // With the managed agent loaded, the published value still describes the menu and command-bar items the agent cannot

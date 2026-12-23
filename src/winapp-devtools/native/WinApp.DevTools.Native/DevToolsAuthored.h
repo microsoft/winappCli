@@ -22,13 +22,9 @@ const wchar_t* DevToolsAuthored_StateToken(DevToolsAuthoredState s);
 
 void DevToolsAuthored_Init(const std::wstring& sourceRoot, unsigned long long buildTimeUnix);
 
-// When .NET Hot Reload last applied an edit to the app (Unix milliseconds): a C# file written before then matches the
+// When .NET Hot Reload last applied an edit to the app (Unix seconds): a C# file written before then matches the
 // running code even though it is newer than the build.
-void DevToolsAuthored_SetHotReloaded(unsigned long long unixMs);
-
-// Whether a file was written after the app was built, whether or not Hot Reload applied it since: lines the build's PDB
-// recorded for it may have moved. False when either time is unknown.
-bool DevToolsAuthored_WrittenSinceBuild(const std::wstring& path);
+void DevToolsAuthored_SetHotReloaded(unsigned long long unixTime);
 
 // True when the launch bound a source root; then IsProjectSource answers whether an element's source URI is one
 // of the developer's files under it (framework and library templates never are).
@@ -103,11 +99,10 @@ bool DevToolsAuthored_CSharpBodyNamesSecret(const std::wstring& path, unsigned i
 std::vector<std::wstring> DevToolsAuthored_CSharpPasswordVariables(const std::wstring& path, unsigned int line,
     unsigned int column, bool (*isSecret)(const std::wstring&));
 
-// Where a component's render body starts now in a file .NET Hot Reload applied since the build
-// (DevToolsCSharpSource::RenderBody). False when Hot Reload hasn't applied the file as it is on disk, or the source
-// doesn't say where the body is.
-bool DevToolsAuthored_HotReloadedRenderBody(const std::wstring& path, const std::wstring& type, unsigned int callLine,
-    unsigned int callColumn, unsigned int* line, unsigned int* column);
+// Whether a file's text is source the app runs (1) or not (0): what one of the `compiled` hashes (DevToolsContentHash) was
+// made from. -1 when there are none or the file can't be hashed. `lines` receives the text that was compared.
+int DevToolsAuthored_RunsSource(const std::wstring& path, const std::vector<std::wstring>& compiled,
+    std::vector<std::wstring>* lines);
 
 // The lowercase hex SHA256 or SHA1 (as a portable PDB records it) of a file on this machine; empty when the file
 // cannot be read or the algorithm is neither.

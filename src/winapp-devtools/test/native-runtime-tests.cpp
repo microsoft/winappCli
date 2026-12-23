@@ -20,6 +20,7 @@ static HRESULT ObserveBindingAgile(AgileReferenceOptions, REFIID, IUnknown*, IAg
 #define RoGetAgileReference ObserveBindingAgile
 #define WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
 #include "../native/WinApp.DevTools.Native/DevToolsTap.cpp"
+#include "../native/WinApp.DevTools.Native/DevToolsContentHash.h"
 #include "../native/WinApp.DevTools.Native/DevToolsSettings.h"
 #undef RoGetAgileReference
 #undef DevToolsGetTextBoxText
@@ -3115,24 +3116,6 @@ int wmain(int argc, wchar_t** argv)
             g_reactorErrors = 0;
             g_reactorWarnings = 0;
         }
-        // The inspector re-reads as soon as Hot Reload applies an edit, so a reused probe must not hide when it did.
-        {
-            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
-            g_reactorStatusAt = GetTickCount64();
-        }
-        {
-            std::lock_guard<std::mutex> lock(g_reactorRefreshLock);
-            g_reactorRefreshRunning = true;   // keeps the background describe from starting
-        }
-        TapReactorPumpLine("EVENT {\"seq\":4,\"kind\":\"hotReload\",\"level\":\"info\",\"event\":\"MetadataUpdate\"}");
-        {
-            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
-            check(g_reactorStatusAt == 0, "after a Hot Reload the next read probes the agent again");
-        }
-        {
-            std::lock_guard<std::mutex> lock(g_reactorRefreshLock);
-            g_reactorRefreshRunning = g_reactorRefreshPending = false;
-        }
         // Keyed-list bailouts (Reactor's old dev menu was the only place they showed) count once each on the badge.
         TapReactorPumpLine("EVENT {\"seq\":4,\"kind\":\"keyedList\",\"level\":\"warning\",\"event\":\"KeyedListDiagnostic\",\"log\":true,\"control\":\"ListView\",\"problem\":\"duplicateKey\",\"count\":1,\"first\":true}");
         TapReactorPumpLine("EVENT {\"seq\":5,\"kind\":\"keyedList\",\"level\":\"warning\",\"event\":\"KeyedListDiagnostic\",\"log\":true,\"control\":\"ListView\",\"problem\":\"duplicateKey\",\"count\":4}");
@@ -3444,23 +3427,20 @@ int wmain(int argc, wchar_t** argv)
         check(describes == 1 && described == 0, "a whole-tree refresh describes once while the tree keeps changing");
 
         {
-            // A component's definition comes from the build's PDB. Once Hot Reload applied an edit to its file, the answer
-            // is no longer stale and says where the body is now; an edit that wasn't applied still is.
+            // A component's definition comes from the build's PDB. Once the app runs the file as edited, the answer is no
+            // longer stale and says where the body is now; an edit that wasn't applied still is.
             wchar_t temp[MAX_PATH]{};
             GetTempPathW(MAX_PATH, temp);
             const std::wstring source = std::wstring(temp) + L"winapp-hot-reload-" + std::to_wstring(GetCurrentProcessId()) + L".cs";
-            auto write = [&](const char* text, unsigned long long unixMs) {
+            auto write = [&](const char* text) {
                 const HANDLE file = CreateFileW(source.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
                 if (file == INVALID_HANDLE_VALUE) return;
                 DWORD written = 0;
                 WriteFile(file, text, (DWORD)strlen(text), &written, nullptr);
-                ULARGE_INTEGER ticks{};
-                ticks.QuadPart = unixMs * 10000ULL + 116444736000000000ULL;
-                const FILETIME time{ ticks.LowPart, ticks.HighPart };
-                SetFileTime(file, nullptr, nullptr, &time);
                 CloseHandle(file);
             };
-            static std::wstring agentAnswer;
+            static std::wstring agentAnswer, compiled;
+            std::wstring built(64, L'0');
             g_testReactorAgent = [](unsigned long long, const wchar_t*) { return agentAnswer; };
             auto answerFor = [&](const wchar_t* component, const wchar_t* declared, int line, int column) {
                 const std::wstring file = DevToolsJsonEscape(source);
@@ -3468,38 +3448,45 @@ int wmain(int argc, wchar_t** argv)
                 if (*declared) agentAnswer += L"\"declared\":{\"file\":\"" + file + L"\"," + declared + L"},";
                 agentAnswer += L"\"definition\":{\"file\":\"" + file + L"\",\"line\":" + std::to_wstring(line) + L",\"column\":" +
                     std::to_wstring(column) + L",\"method\":\"Counter.Render\",\"checksumAlgorithm\":\"SHA256\",\"checksum\":\"" +
-                    std::wstring(64, L'0') + L"\"}}";
+                    built + L"\",\"compiled\":[" + compiled + L"]}}";
                 DevToolsJson answer;
                 DevToolsJsonParse(CmdReactorComponent(row), answer);
                 const DevToolsJson* at = answer.Find(L"definition");
+                if (at && at->Find(L"compiled")) return std::wstring(L"leaks compiled");
                 return !at ? std::wstring(L"none") : std::to_wstring(at->GetInt(L"line", 0)) + L":" +
                     std::to_wstring(at->GetInt(L"column", 0)) + (at->GetBool(L"stale", false) ? L" stale" : L"");
             };
             const wchar_t* counter = L"\"kind\":\"class\",\"name\":\"Counter\"";
             const char* edited = "// added\nclass Counter : Component\n{\n    public override Element Render()\n    {\n"
                                  "        return Memo(ctx => TextBlock(\"x\"));\n    }\n}\n";
-            write(edited, 2000100);
-            DevToolsAuthored_SetHotReloaded(0);
-            check(answerFor(counter, L"", 4, 5) == L"4:5 stale", "an edited file is stale while Hot Reload has applied nothing");
-            DevToolsAuthored_SetHotReloaded(2000200);
-            check(answerFor(counter, L"", 4, 5) == L"5:5", "once Hot Reload applied it, the definition is current and its line follows the edit");
+            auto runs = [](const char* text) { compiled = L"\"00\",\"" + DevToolsContentHash(std::wstring(text, text + strlen(text))) + L"\""; };
+            write(edited);
+            check(answerFor(counter, L"", 4, 5) == L"4:5 stale", "an edited file is stale when the app says nothing about what it runs");
+            runs("class Counter : Component { public override Element Render() => Memo(ctx => TextBlock(\"some other text, as built, long enough to hash\")); }");
+            check(answerFor(counter, L"", 4, 5) == L"4:5 stale", "and while the app runs other source, whenever the file was saved");
+            runs(edited);
+            check(answerFor(counter, L"", 4, 5) == L"5:5", "once the app runs it, the definition is current and its line follows the edit");
             check(answerFor(L"\"kind\":\"memo\",\"name\":\"Memo\"", L"\"line\":6,\"column\":16", 5, 28) == L"6:28",
                   "a function component's follows its call site");
             check(answerFor(L"\"kind\":\"function\",\"name\":\"Row\"", L"", 4, 5) == L"4:5 stale",
                   "a body the source doesn't place still says its line may have moved");
-            write(edited, 2000800);
-            check(answerFor(counter, L"", 4, 5) == L"4:5 stale", "an edit saved after the last one Hot Reload applied is stale again");
+            write((std::string(edited) + "}").c_str());
+            check(answerFor(counter, L"", 4, 5) == L"4:5 stale", "a later edit the app doesn't run is stale again");
+            built = DevToolsAuthored_FileHash(source, L"SHA256");
+            check(answerFor(counter, L"", 4, 5) == L"4:5 stale", "so is the file as built, while the app runs an edit since undone");
+            runs((std::string(edited) + "}").c_str());
+            check(answerFor(counter, L"", 4, 5) == L"4:5", "a file as built that the app runs keeps the build's line");
             // Handler lines come from the build too, and an edit leaves nothing to correct them by.
             agentAnswer = L"{\"state\":\"ok\",\"tagged\":true,\"handlers\":[{\"event\":\"OnClick\",\"file\":\"" +
-                DevToolsJsonEscape(source) + L"\",\"line\":4}]}";
-            DevToolsAuthored_Init(L"", 2000);
-            check(CmdReactorElement(row).find(L"\"line\":4") != std::wstring::npos, "a handler in a file as built shows its line");
-            DevToolsAuthored_Init(L"", 1999);
+                DevToolsJsonEscape(source) + L"\",\"line\":4,\"checksumAlgorithm\":\"SHA256\",\"checksum\":\"" +
+                DevToolsAuthored_FileHash(source, L"SHA256") + L"\"}]}";
+            const std::wstring asBuilt = CmdReactorElement(row);
+            check(asBuilt.find(L"\"line\":4") != std::wstring::npos && asBuilt.find(L"checksum") == std::wstring::npos,
+                  "a handler in a file as built shows its line, whatever the time of the app's .exe");
+            write(edited);
             const std::wstring moved = CmdReactorElement(row);
             check(moved.find(L"\"line\"") == std::wstring::npos && moved.find(L"\"event\":\"OnClick\"") != std::wstring::npos,
                   "a handler in a file edited since shows no line rather than one that may be wrong");
-            DevToolsAuthored_Init(L"", 0);
-            DevToolsAuthored_SetHotReloaded(0);
             DeleteFileW(source.c_str());
         }
 

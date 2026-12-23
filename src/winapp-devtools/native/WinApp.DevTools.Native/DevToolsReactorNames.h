@@ -178,22 +178,13 @@ inline const wchar_t* SiteState(const std::vector<std::wstring>& lines, unsigned
     return line > lines.size() ? L"pastEnd" : L"";
 }
 
-// Whether .NET Hot Reload, which last applied an edit at `hotReloaded` (0 when never), applied a file written at
-// `written` (0 when unknown). One time answers for every file: Hot Reload applies all saved edits together, or none while
-// any of them doesn't compile or needs a restart. Unix milliseconds, with no slack: an edit saved just after the last one
-// was applied is not in it.
-inline bool HotReloadApplied(unsigned long long written, unsigned long long hotReloaded)
+// Whether a file written at `written` is newer than the code the app runs: built at `built`, and changed by .NET Hot
+// Reload at `hotReloaded` (0 when never). Unix seconds; 0 for `written` or `built` when unknown. 2s of slack covers
+// file-system timestamp granularity, as for XAML.
+inline bool ChangedSinceRunning(unsigned long long written, unsigned long long built, unsigned long long hotReloaded)
 {
-    return written != 0 && written <= hotReloaded;
-}
-
-// Whether a file written at `written` is newer than the code the app runs: built at `builtSeconds`, and changed by .NET
-// Hot Reload at `hotReloaded` (0 when never). Unix milliseconds except the build; 0 for `written` or `builtSeconds` when
-// unknown. 2s of slack after the build covers file-system timestamp granularity, as for XAML.
-inline bool ChangedSinceRunning(unsigned long long written, unsigned long long builtSeconds, unsigned long long hotReloaded)
-{
-    if (written == 0 || builtSeconds == 0) return false;
-    return written / 1000 > builtSeconds + 2 && !HotReloadApplied(written, hotReloaded);
+    if (written == 0 || built == 0) return false;
+    return written > (built > hotReloaded ? built : hotReloaded) + 2;
 }
 
 // The name the call at `column` (1-based; 0 when unknown) on `line` is assigned to. `previous` is the line above, for

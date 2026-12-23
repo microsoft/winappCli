@@ -554,9 +554,10 @@ inline std::wstring MaskedText(const std::vector<std::wstring>& lines, std::vect
 }
 
 // The masked text of the render body whose `{` is at or around `line`/`column` (1-based; column 0 when unknown), and
-// that body's braces in it; false when there is none.
+// that body's braces in it; false when there is none. `expression` is set when the render body is instead the expression
+// at that place (`ctx => Child(ctx)`), and the braces are those of the code around it.
 inline bool Body(const std::vector<std::wstring>& lines, unsigned int line, unsigned int column, std::wstring* text,
-                 size_t* open, size_t* close)
+                 size_t* open, size_t* close, bool* expression = nullptr)
 {
     if (line == 0 || line > lines.size()) return false;
     std::vector<size_t> starts;
@@ -570,6 +571,10 @@ inline bool Body(const std::vector<std::wstring>& lines, unsigned int line, unsi
     if (end < 0) return false;
     *open = (size_t)start;
     *close = (size_t)end;
+    if (expression) {
+        const long long arrow = SkipSpaceBack(*text, (long long)(offset + at) - 1);
+        *expression = (size_t)start != offset + at && arrow > 0 && text->compare((size_t)arrow - 1, 2, L"=>") == 0;
+    }
     return true;
 }
 
@@ -660,7 +665,8 @@ inline bool RenderBody(const std::vector<std::wstring>& lines, const std::wstrin
 // after the app started): one per hook, empty for a hook assigned to nothing (`UseEffect(...)`). `line` and `column`
 // (1-based; 0 when unknown) are where the render body starts, as the PDB records it; `kinds` are the live hooks'
 // kinds. Only straight-line render code counts: a hook in a branch, a loop, a lambda or an argument, a custom hook, an
-// early return, or any count or kind mismatch returns false and names nothing. The CLI's ReactorHookSource is the same.
+// early return, an expression body, or any count or kind mismatch returns false and names nothing. The CLI's
+// ReactorHookSource is the same.
 inline bool HookNames(const std::vector<std::wstring>& lines, unsigned int line, unsigned int column,
                       const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names)
 {
@@ -669,7 +675,8 @@ inline bool HookNames(const std::vector<std::wstring>& lines, unsigned int line,
     if (kinds.empty()) return false;
     std::wstring text;
     size_t open = 0, close = 0;
-    if (!Body(lines, line, column, &text, &open, &close)) return false;
+    bool expression = false;
+    if (!Body(lines, line, column, &text, &open, &close, &expression) || expression) return false;
 
     std::vector<std::pair<std::wstring, std::wstring>> calls;  // kind, name
     std::vector<bool> braces;  // true for a lambda's block

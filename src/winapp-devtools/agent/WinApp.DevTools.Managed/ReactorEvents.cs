@@ -52,7 +52,7 @@ internal static class ReactorEvents
         }
     }
 
-    /// <summary>When .NET Hot Reload last applied an edit to this app, in Unix milliseconds; 0 when it never has.</summary>
+    /// <summary>When .NET Hot Reload last applied an edit to this app, in Unix seconds; 0 when it never has.</summary>
     internal static long HotReloadedAt => Interlocked.Read(ref _hotReloadedAt);
 
     private static long _hotReloadedAt;
@@ -60,12 +60,16 @@ internal static class ReactorEvents
     /// <summary>Called by .NET Hot Reload after it applied an edit: report it like Reactor's own hot-reload event.</summary>
     internal static void UpdateApplication(Type[]? types)
     {
-        Interlocked.Exchange(ref _hotReloadedAt, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        Interlocked.Exchange(ref _hotReloadedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         Publish(new ReactorEventRecord("hotReload", "info", "MetadataUpdate", true,
             [("source", "metadataUpdate"), ("types", types?.Length ?? 0)]));
     }
 
-    internal static void ClearCache(Type[]? types) => DevToolsSecrets.ClearCache();
+    internal static void ClearCache(Type[]? types)
+    {
+        DevToolsSecrets.ClearCache();
+        ReactorPdb.ClearCompiledHashes();
+    }
 
     /// <summary>What DevTools reports for one Reactor event, or null for an event it does not report.</summary>
     internal static ReactorEventRecord? Translate(string name, EventLevel level, IReadOnlyList<string>? names, IReadOnlyList<object?>? payload)

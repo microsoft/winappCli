@@ -90,13 +90,6 @@ static bool TapReactorMaybePresent()
     return !g_reactorKnownAbsent.load(std::memory_order_acquire);
 }
 
-// Makes the next TapReactorStatusNow ask the agent, for a caller that must know of a Hot Reload applied just now.
-static void TapReactorStatusForget()
-{
-    std::lock_guard<std::mutex> lock(g_reactorStatusLock);
-    g_reactorStatusAt = 0;
-}
-
 // The `reactor` object of DevTools.negotiate and VisualTree.enumerate, without its closing brace so a caller can
 // append the description.
 static std::wstring TapReactorStatusJson(const TapReactorStatus& status)
@@ -1543,6 +1536,14 @@ static InstanceHandle TapReactorResolveAnchor(const std::wstring& anchor)
     return resolved;
 }
 
+// Whether the file at `path` differs from the checksum the PDB recorded for `at` (1 or 0); -1 when either is unknown.
+static int TapReactorChangedSinceBuild(const DevToolsJson& at, const std::wstring& path)
+{
+    const std::wstring expected = at.GetString(L"checksum");
+    const std::wstring actual = expected.empty() ? expected : DevToolsAuthored_FileHash(path, at.GetString(L"checksumAlgorithm"));
+    return actual.empty() ? -1 : _wcsicmp(actual.c_str(), expected.c_str()) != 0;
+}
+
 // Adds where `member.file` is on this machine (`fileOnDisk`) and, when the PDB recorded the file's checksum, whether
 // the file on disk is still the one the app was built from (`stale`).
 static void TapReactorLocateMember(DevToolsJson& owner, const wchar_t* member)
@@ -1555,12 +1556,9 @@ static void TapReactorLocateMember(DevToolsJson& owner, const wchar_t* member)
     if (file.empty() || !TapReactorMapFile(file, &path)) return;
     DevToolsJson text; text.type = DevToolsJsonType::String; text.str = path;
     if (path != file) at.obj[L"fileOnDisk"] = text;
-    const std::wstring algorithm = at.GetString(L"checksumAlgorithm");
-    const std::wstring expected = at.GetString(L"checksum");
-    if (algorithm.empty() || expected.empty()) return;
-    const std::wstring actual = DevToolsAuthored_FileHash(path, algorithm);
-    if (actual.empty()) return;
-    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = _wcsicmp(actual.c_str(), expected.c_str()) != 0;
+    const int changed = TapReactorChangedSinceBuild(at, path);
+    if (changed < 0) return;
+    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = changed > 0;
     at.obj[L"stale"] = stale;
 }
 
@@ -1655,17 +1653,27 @@ static bool TapReactorDefinitionSource(const DevToolsJson& answer, std::wstring*
     return true;
 }
 
-// The build's PDB keeps where a definition was, and its file's checksum, after .NET Hot Reload applies an edit. Once an
-// edited file is applied, says where the render body is now and that the definition is current. An edit that wasn't
-// applied, or a body the source doesn't place for certain, stays `stale`: its line may have moved.
+// The build's PDB keeps where a definition was, and its file's checksum, after .NET Hot Reload applies an edit. The
+// agent's `compiled` hashes say what the component's assembly runs now, so they decide `stale`: when the edited file is
+// that source, says where the render body is now. An edit that wasn't applied (undoing an applied one included), or a
+// body the source doesn't place for certain, is stale: its line may have moved.
 static void TapReactorFollowHotReload(DevToolsJson& answer)
 {
     const auto entry = answer.obj.find(L"definition");
+    if (entry == answer.obj.end()) return;
+    std::vector<std::wstring> compiled;
+    if (const DevToolsJson* hashes = entry->second.Find(L"compiled"))
+        for (const auto& hash : hashes->arr) compiled.push_back(hash.str);
+    entry->second.obj.erase(L"compiled");   // between the agent and here only
     std::wstring path;
+    std::vector<std::wstring> lines;
     unsigned int line = 0, column = 0, callLine = 0, callColumn = 0;
-    if (entry == answer.obj.end() || !entry->second.GetBool(L"stale", false) ||
-        !TapReactorDefinitionSource(answer, &path, &line, &column)) return;
+    if (!TapReactorDefinitionSource(answer, &path, &line, &column)) return;
     DevToolsJson& definition = entry->second;
+    const int runs = DevToolsAuthored_RunsSource(path, compiled, &lines);
+    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = true;
+    if (runs == 0) definition.obj[L"stale"] = stale;
+    if (runs != 1 || !definition.GetBool(L"stale", false)) return;
     std::wstring type;
     if (const DevToolsJson* component = answer.Find(L"component"); component && component->GetString(L"kind") == L"class") {
         const std::wstring method = definition.GetString(L"method");   // Counter.Render
@@ -1677,10 +1685,7 @@ static void TapReactorFollowHotReload(DevToolsJson& answer)
         callLine = static_cast<unsigned int>(declared->GetInt(L"line", 0));
         callColumn = static_cast<unsigned int>(declared->GetInt(L"column", 0));
     }
-    // Without the event stream (a headless session) nothing else drops a probe from before the edit was applied.
-    TapReactorStatusForget();
-    TapReactorStatusNow();
-    if (!DevToolsAuthored_HotReloadedRenderBody(path, type, callLine, callColumn, &line, &column)) return;
+    if (!DevToolsCSharpSource::RenderBody(lines, type, callLine, callColumn, &line, &column)) return;
     DevToolsJson number; number.type = DevToolsJsonType::Number;
     number.num = line; number.str = std::to_wstring(line); definition.obj[L"line"] = number;
     number.num = column; number.str = std::to_wstring(column); definition.obj[L"column"] = number;
@@ -1983,13 +1988,14 @@ static std::wstring CmdReactorElement(unsigned long long wire)
 
     // Handler lines come from the build's PDB, and nothing says where a handler is after an edit moved it.
     if (auto handlers = parsed.obj.find(L"handlers"); handlers != parsed.obj.end()) {
-        bool dropped = false;
         for (auto& handler : handlers->second.arr) {
             std::wstring path;
-            if (handler.Find(L"line") && TapReactorMapFile(handler.GetString(L"file"), &path) &&
-                DevToolsAuthored_WrittenSinceBuild(path)) dropped = handler.obj.erase(L"line") > 0;
+            if (TapReactorMapFile(handler.GetString(L"file"), &path) && TapReactorChangedSinceBuild(handler, path) > 0)
+                handler.obj.erase(L"line");
+            handler.obj.erase(L"checksumAlgorithm");   // between the agent and here only
+            handler.obj.erase(L"checksum");
         }
-        if (dropped) json = DevToolsJsonSerialize(parsed);
+        json = DevToolsJsonSerialize(parsed);
     }
 
     // The agent's answer is complete; append what only the cache knows: the rendering component and where the file
@@ -2185,8 +2191,7 @@ static void TapReactorPumpLine(const std::string& raw)
     if (replay) return;
     if (kind == L"hotReload") {
         // An edit can move call sites without changing the tree: describe again, so sources, markers and the
-        // inspector follow the new code. Probe again too: the reused answer says when an earlier edit was applied.
-        TapReactorStatusForget();
+        // inspector follow the new code.
         AcquireSRWLockExclusive(&g_reactorAuthoredLock);
         g_reactorCacheWhole = false;
         ReleaseSRWLockExclusive(&g_reactorAuthoredLock);

@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 #include "DevToolsSourcePath.h"
+#include "DevToolsContentHash.h"
 #include "DevToolsCSharpSource.h"
 
 #include <windows.h>
@@ -269,6 +270,10 @@ int RunSourcePathTests()
         Check(!HookNames(body(L"        var a = Props.On ? UseState(1).Value : 0;"), 4, 5, {L"state"}, &names),
               "a hook in a conditional expression names nothing");
 
+        const auto parent = body(L"        var (sort, setSort) = UseState(0);\n        return Memo(ctx => Child(ctx));");
+        Check(!HookNames(parent, 6, (unsigned int)parent[5].find(L"Child") + 1, {L"state"}, &names) && names.empty(),
+              "a component whose body is an expression is not given the hook names of the one around it");
+
         auto secret = [](const std::wstring& name) {
             return name.size() >= 8 && _wcsicmp(name.c_str() + name.size() - 8, L"password") == 0;
         };
@@ -311,6 +316,19 @@ int RunSourcePathTests()
         };
         Check(has(L"a") && has(L"b") && has(L"c") && has(L"d") && has(L"e") && !has(L"shown"),
               "a hook whose setter a PasswordBox calls holds the password, as in an uncontrolled PasswordBox");
+    }
+
+    std::printf("== The compiler's content hash ==\n");
+    {
+        // Expected values from the reference xxHash library (xxh3_128 over UTF-16LE), around its block boundaries.
+        auto hash = [](size_t length) {
+            std::wstring text;
+            for (size_t i = 0; i < length; ++i) text += static_cast<wchar_t>(L'a' + i % 26);
+            return DevToolsContentHash(text);
+        };
+        Check(hash(120).empty() && hash(121) == L"75435819A6BABB11660267D5DFF8C162" && hash(300) == L"CE544A29DA108AE4071C0C5613B15D5B" &&
+              hash(512) == L"2C2BFC61AE84888BCA8D144039BA245F" && hash(513) == L"679638114EB9A4A711027199BB93A643" &&
+              hash(2000) == L"4D25844531D4B08326B9E4E799587249", "matches xxHash for one, exactly one and several blocks");
     }
 
     std::printf("== Where a render body is after an edit moved it ==\n");

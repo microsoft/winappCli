@@ -364,6 +364,9 @@ internal static class ReactorProvider
                     {
                         w.WriteString("file", location.File);
                         w.WriteNumber("line", location.Line);
+                        // For the engine, which drops the line when the file changed since the build, and these always.
+                        w.WriteString("checksumAlgorithm", location.ChecksumAlgorithm);
+                        w.WriteString("checksum", location.Checksum);
                     }
                     w.WriteEndObject();
                 }

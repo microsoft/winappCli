@@ -64,6 +64,46 @@ internal static class ReactorPdb
         return null;
     }
 
+    private static ConcurrentDictionary<Module, ILookup<string, string>> compiled = new();
+
+    /// <summary>
+    /// The compiler's content hashes of the files named <paramref name="fileName"/> that <paramref name="module"/> runs
+    /// now, Hot Reload edits included. They come from the <c>[InterceptsLocation]</c> attributes of the interceptors
+    /// Reactor generates for each call site, which every applied edit rewrites. Empty when there are none.
+    /// </summary>
+    internal static IEnumerable<string> CompiledHashes(Module module, string fileName) =>
+        // Read into the cache this call started with: an edit applied meanwhile replaced it.
+        Volatile.Read(ref compiled).GetOrAdd(module, ReadCompiledHashes)[fileName];
+
+    /// <summary>Forgets what the modules were compiled from: Hot Reload changed it.</summary>
+    internal static void ClearCompiledHashes() => Volatile.Write(ref compiled, new());
+
+    private static ILookup<string, string> ReadCompiledHashes(Module module)
+    {
+        Type?[] types;
+        try { types = module.GetTypes(); }
+        catch (ReflectionTypeLoadException ex) { types = ex.Types; }
+        return types.Where(type => type?.Name.Contains("ReactorSourceMap", StringComparison.Ordinal) == true)
+            .SelectMany(type => type!.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            .SelectMany(method => method.GetCustomAttributesData())
+            .Select(CompiledHash).OfType<(string File, string Hash)>().Distinct()
+            .ToLookup(entry => entry.File, entry => entry.Hash, StringComparer.OrdinalIgnoreCase);
+    }
+
+    // Version 1 of the attribute's data: a 16-byte content hash, a 4-byte position, then the file's name in UTF-8.
+    private static (string File, string Hash)? CompiledHash(CustomAttributeData attribute)
+    {
+        if (!attribute.AttributeType.Name.EndsWith("InterceptsLocationAttribute", StringComparison.Ordinal) ||
+            attribute.ConstructorArguments is not [{ Value: 1 }, { Value: string data }])
+        {
+            return null;
+        }
+        var bytes = new byte[data.Length];
+        return Convert.TryFromBase64String(data, bytes, out var length) && length > 20
+            ? (System.Text.Encoding.UTF8.GetString(bytes, 20, length - 20), Convert.ToHexString(bytes, 0, 16))
+            : null;
+    }
+
     private static MetadataReaderProvider? Open(string assemblyPath)
     {
         try
