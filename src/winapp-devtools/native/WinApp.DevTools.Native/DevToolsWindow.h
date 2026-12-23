@@ -139,10 +139,13 @@ using DevToolsWindowWalkFn = std::function<bool(InstanceHandle wire, const std::
 void DevToolsWindow_SetPathWalk(DevToolsWindowWalkFn walkFn);
 
 // Worker-only: ask the managed agent a Reactor question about one element (reactorcomponent, reactorelement,
-// reactorsetstate, reactorinvoke). Feeds the property pane's Reactor section.
+// reactorsetstate, reactorinvoke, reactorrenders). Feeds the property pane's Reactor section.
 using DevToolsWindowReactorAskFn = std::function<bool(InstanceHandle wire, const std::wstring& op, const std::wstring& arg,
                                                       const std::wstring& value, std::wstring* out)>;
 void DevToolsWindow_SetReactorAsk(DevToolsWindowReactorAskFn askFn);
+// UI thread: called with true when the window is shown and false when it is hidden, closed or torn down (possibly
+// more than once). The Reactor section's render counts run only while it is shown.
+void DevToolsWindow_SetShownChanged(std::function<void(bool shown)> shownFn);
 
 // UI thread: the References section markup for an element (LabeledBy, DescribedBy, FlowsTo, FlowsFrom, XYFocus* from and to it),
 // or empty when it has none. See DevToolsReferences.h.

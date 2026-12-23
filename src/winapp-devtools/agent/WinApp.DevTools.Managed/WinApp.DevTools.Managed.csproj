@@ -31,6 +31,7 @@
     <Compile Include="ReactorComponentOps.cs" />
     <Compile Include="ReactorPdb.cs" />
     <Compile Include="ReactorEvents.cs" />
+    <Compile Include="ReactorRenderCounts.cs" />
     <Compile Include="ResourceOps.cs" />
     <Compile Include="StartupHook.cs" />
     <InternalsVisibleTo Include="WinApp.DevTools.Managed.Tests" />
