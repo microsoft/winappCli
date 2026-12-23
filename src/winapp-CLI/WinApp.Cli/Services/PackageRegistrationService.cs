@@ -415,8 +415,8 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Windows may retain a registration after its files disappear. Location is then unknown;
-            // WinRT does not expose a closed set of accessor errors, but cancellation still propagates.
+            // An unreadable install path remains unknown. WinRT does not expose a closed set of
+            // accessor errors, but cancellation still propagates.
         }
 
         return new DevPackageInfo(
@@ -581,7 +581,9 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
         var result = await OffDeploymentCallbackAsync(pm.RegisterPackageAsync(
             manifestUri,
             null,
-            DeploymentOptions.DevelopmentMode | DeploymentOptions.ForceApplicationShutdown
+            DeploymentOptions.DevelopmentMode |
+            DeploymentOptions.ForceApplicationShutdown |
+            DeploymentOptions.ForceUpdateFromAnyVersion
         ).AsTask(cancellationToken));
         return new DeploymentOutcome(result.IsRegistered, result.ErrorText, result.ExtendedErrorCode?.HResult);
     }
@@ -607,9 +609,9 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
         // The snapshot decouples callers from live WinRT Package objects (so seams can inject test
         // data); the only observable difference — a corrupted-metadata *unrelated* package could
         // abort the whole enumeration — is effectively unreachable for real user packages. The
-        // matching InstalledLocation accessor stays deferred (a Func) because it is the one member
-        // that legitimately throws for a valid package whose files were removed.
-        // Documented coverage ceiling: the live accessor lambda (() => p.InstalledLocation?.Path)
+        // matching InstalledPath accessor stays deferred (a Func) so only callers that need the
+        // location read it. InstalledPath reports the recorded path even if the folder is gone.
+        // Documented coverage ceiling: the live accessor lambda (() => p.InstalledPath)
         // and the eager Id.Version / IsDevelopmentMode reads only execute over a real installed
         // Package, so they stay uncovered; the seam-injected views cover the projection logic.
         // The (userId, name, publisher) overload rejects empty/null publisher because
@@ -628,7 +630,7 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
                 v.Build,
                 v.Revision,
                 p.IsDevelopmentMode,
-                () => p.InstalledLocation?.Path,
+                () => p.InstalledPath,
                 p.Id.Architecture,
                 p.Id.Publisher));
         }

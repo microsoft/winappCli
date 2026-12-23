@@ -2154,7 +2154,7 @@ public class MsixServiceTests
         var result = fixture.Svc.TrySkipRegistration(
             "MyApp", "CN=Test", "App",
             fixture.PreviousBytes, fixture.NewManifest, fixture.OutputDir,
-            clean: true, CreateTestTaskContext(), CancellationToken.None);
+            clean: true, CreateTestTaskContext(), cancellationToken: CancellationToken.None);
 
         Assert.IsNull(result, "--clean must always force the unregister+register path");
         Assert.AreEqual(0, fixture.Fake.FindDevPackagesCalls.Count,
@@ -2169,7 +2169,7 @@ public class MsixServiceTests
         var result = fixture.Svc.TrySkipRegistration(
             "MyApp", "CN=TestPublisher", "AppId42",
             fixture.PreviousBytes, fixture.NewManifest, fixture.OutputDir,
-            clean: false, CreateTestTaskContext(), CancellationToken.None);
+            clean: false, CreateTestTaskContext(), cancellationToken: CancellationToken.None);
 
         Assert.IsNotNull(result);
         Assert.AreEqual("MyApp", result.PackageName);
@@ -2189,7 +2189,7 @@ public class MsixServiceTests
         var result = fixture.Svc.TrySkipRegistration(
             "MyApp", "CN=Test", "App",
             fixture.PreviousBytes, fixture.NewManifest, fixture.OutputDir,
-            clean: false, CreateTestTaskContext(), CancellationToken.None);
+            clean: false, CreateTestTaskContext(), cancellationToken: CancellationToken.None);
 
         Assert.IsNull(result, "Changed manifest must drop through to unregister+register");
     }
@@ -2203,7 +2203,7 @@ public class MsixServiceTests
         var result = fixture.Svc.TrySkipRegistration(
             "MyApp", "CN=Test", "App",
             fixture.PreviousBytes, fixture.NewManifest, fixture.OutputDir,
-            clean: false, CreateTestTaskContext(), CancellationToken.None);
+            clean: false, CreateTestTaskContext(), cancellationToken: CancellationToken.None);
 
         Assert.IsNull(result);
     }
