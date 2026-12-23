@@ -482,7 +482,7 @@ internal partial class NewCommand : Command, IShortDescription
             // SDK band, and the scaffold pins the project's TFM to the SDK major, so probe it up front.
             var (sdkVersion, sdkError) = await WithSpinnerAsync(
                 "Checking .NET SDK...",
-                () => CheckDotnetSdkAsync(workingDir, isJson, cancellationToken));
+                () => CheckDotnetSdkAsync(workingDir, isJson || list, cancellationToken));
             if (sdkVersion is null)
             {
                 var detail = sdkError ?? "The .NET SDK is required to create a WinUI app. Install it from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
@@ -496,7 +496,7 @@ internal partial class NewCommand : Command, IShortDescription
                     else if (!quiet)
                     {
                         WriteTemplateList([RustReactorTemplate], null);
-                        logger.LogInformation("{Info} The other WinUI templates need the .NET SDK.", UiSymbols.Info);
+                        logger.LogInformation("{Info} The other WinUI templates are not listed. {Detail}", UiSymbols.Info, detail);
                     }
                     return ExitSuccess;
                 }
@@ -1699,7 +1699,7 @@ internal partial class NewCommand : Command, IShortDescription
         /// <paramref name="probeDir"/> so <c>global.json</c> is resolved from the project's own
         /// directory chain rather than the caller's working directory.
         /// </summary>
-        private async Task<(Version? Version, string? Error)> CheckDotnetSdkAsync(DirectoryInfo probeDir, bool isJson, CancellationToken cancellationToken)
+        private async Task<(Version? Version, string? Error)> CheckDotnetSdkAsync(DirectoryInfo probeDir, bool silent, CancellationToken cancellationToken)
         {
             int exitCode;
             string stdout;
@@ -1720,7 +1720,7 @@ internal partial class NewCommand : Command, IShortDescription
             if (exitCode != 0)
             {
                 const string missing = "The .NET SDK is required to create a WinUI app. Install it from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
-                if (!isJson)
+                if (!silent)
                 {
                     logger.LogError("{Error} {Message}", UiSymbols.Error, missing);
                 }
@@ -1740,7 +1740,7 @@ internal partial class NewCommand : Command, IShortDescription
                 if (installed < MinimumSdkVersion)
                 {
                     var tooOld = $".NET SDK {installed} is installed, but {MinimumSdkVersion} or newer is required. Update from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
-                    if (!isJson)
+                    if (!silent)
                     {
                         logger.LogError("{Error} {Message}", UiSymbols.Error, tooOld);
                     }
@@ -1753,7 +1753,7 @@ internal partial class NewCommand : Command, IShortDescription
             // Unparseable output means we can't confirm a usable SDK — fail the prerequisite rather
             // than optimistically proceeding into a confusing `dotnet new` error.
             var unparseable = $"Could not determine the installed .NET SDK version (got '{stdout.Trim()}'). Ensure the .NET SDK {MinimumSdkVersion} or newer is installed from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
-            if (!isJson)
+            if (!silent)
             {
                 logger.LogError("{Error} {Message}", UiSymbols.Error, unparseable);
             }
