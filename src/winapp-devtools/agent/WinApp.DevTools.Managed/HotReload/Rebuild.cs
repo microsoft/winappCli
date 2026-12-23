@@ -390,9 +390,8 @@ internal static class Rebuild
     }
 
     /// <summary>
-    /// An update to a page's x:Bind code stops that code in the pages that exist (T1-002 step 124). A ViewModel that
-    /// outlives a page (a singleton, a timer) would call it, and it would run this save's code, which sets elements the
-    /// old page never connected. Called with the update, on the UI thread; the save then opens those pages again.
+    /// Stops existing pages' x:Bind listeners when the update changed their code (T1-009): a ViewModel that outlives a page
+    /// would run this save's code on it, against elements the old page never connected. The save then opens those pages again.
     /// </summary>
     internal static void StopBindings(IEnumerable<Type> updated)
     {
@@ -401,18 +400,7 @@ internal static class Rebuild
         {
             return;
         }
-        var pages = s_parameters.Select(p => p.Key).ToList();
-        foreach (var window in LiveWindows())
-        {
-            try
-            {
-                pages.AddRange(Descendants(window.Content).OfType<Page>());
-            }
-            catch (Exception ex) when (ex is ObjectDisposedException or COMException)
-            {
-                // A window the app already closed.
-            }
-        }
+        var pages = LiveWindows().SelectMany(w => Descendants(w.Content)).OfType<Page>().Concat(s_parameters.Select(p => p.Key));
         foreach (var page in pages.Where(p => owners.Contains(p.GetType())))
         {
             try
@@ -424,7 +412,7 @@ internal static class Rebuild
             }
             catch (Exception ex) when (ex is TargetInvocationException or ObjectDisposedException or COMException)
             {
-                // A page the app already closed: nothing of it runs anymore. The update itself has applied.
+                // A page the app already closed.
             }
         }
     }
