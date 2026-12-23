@@ -53,13 +53,39 @@ public class CargoProjectTests : BaseCommandTests
     }
 
     [TestMethod]
-    public void ParseMetadata_LibraryOrWorkspace_Explains()
+    public void ParseMetadata_Library_Explains()
     {
         var library = Assert.ThrowsExactly<ProjectRunException>(() => CargoProjectService.ParseMetadata(Metadata("""{"kind":["lib"],"name":"x"}"""), Manifest));
         Assert.Contains("library", library.Message);
+    }
 
-        var workspace = Assert.ThrowsExactly<ProjectRunException>(() => CargoProjectService.ParseMetadata(Metadata(OneBin, manifest: @"C:\\app\\member\\Cargo.toml"), Manifest));
-        Assert.Contains(@"C:\app\member", workspace.Message);
+    private static string Workspace(string defaults, params (string Name, string Kind, string Dependency)[] members)
+    {
+        var packages = members.Select(m => $$"""
+            {"id":"{{m.Name}}","name":"{{m.Name}}","manifest_path":"C:\\app\\{{m.Name}}\\Cargo.toml","dependencies":[{"name":"{{m.Dependency}}"}],"targets":[{"kind":["{{m.Kind}}"],"name":"{{m.Name}}"}]}
+            """);
+        return $$"""{"packages":[{{string.Join(",", packages)}}],"workspace_default_members":[{{defaults}}]}""";
+    }
+
+    [TestMethod]
+    [DataRow("\"tool\",\"ui\",\"shared\"", "ui", DisplayName = "the only Reactor app")]
+    [DataRow("\"tool\"", "tool", DisplayName = "the app default-members names")]
+    [DataRow("\"shared\"", "ui", DisplayName = "defaults with no app fall back to every member")]
+    public void SelectWorkspaceApp_OneChoice_UsesIt(string defaults, string expected)
+    {
+        var json = Workspace(defaults, ("tool", "bin", "serde"), ("ui", "bin", "windows-reactor"), ("shared", "lib", "windows-reactor"));
+
+        Assert.AreEqual($@"C:\app\{expected}\Cargo.toml", CargoProjectService.SelectWorkspaceApp(json, Manifest, "run", @"C:\app").FullName);
+    }
+
+    [TestMethod]
+    public void SelectWorkspaceApp_SeveralApps_ListsACommandForEach()
+    {
+        var json = Workspace("\"one\",\"my two\"", ("one", "bin", "windows-reactor"), ("my two", "bin", "windows-reactor"));
+
+        var error = Assert.ThrowsExactly<ProjectRunException>(() => CargoProjectService.SelectWorkspaceApp(json, Manifest, "package", @"C:\app"));
+        Assert.Contains("  winapp package one", error.Message);
+        Assert.Contains("  winapp package \"my two\"", error.Message);
     }
 
     [TestMethod]

@@ -57,7 +57,8 @@ internal partial class PackageCommand
             string architecture;
             try
             {
-                project = await cargoProjectService!.ReadAsync(cargoManifest, cancellationToken);
+                cargoManifest = await cargoProjectService!.ResolveAppManifestAsync(cargoManifest, "package", cancellationToken);
+                project = await cargoProjectService.ReadAsync(cargoManifest, cancellationToken);
                 var quiet = !logger.IsEnabled(LogLevel.Information);
                 if (!quiet)
                 {

@@ -657,6 +657,13 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
 
                     inputResolution = await projectRunService.ResolveInputAsync(inputFsi, cancellationToken, projectSelector, classificationInputs);
                 }
+                if (inputResolution.Mode == WinAppRunMode.Cargo)
+                {
+                    inputResolution = inputResolution with
+                    {
+                        Csproj = await cargoProjectService!.ResolveAppManifestAsync(inputResolution.Csproj!, "run", cancellationToken),
+                    };
+                }
             }
             catch (ProjectRunException ex)
             {

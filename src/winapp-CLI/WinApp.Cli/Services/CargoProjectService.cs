@@ -64,7 +64,19 @@ internal partial class CargoProjectService(
         }
     }
 
-    public async Task<CargoProject> ReadAsync(FileInfo cargoManifest, CancellationToken cancellationToken)
+    /// <summary>
+    /// The Cargo.toml of the app to build: <paramref name="cargoManifest"/> itself, or for a workspace root the member
+    /// cargo picks by default, or the only member that is a Reactor app.
+    /// </summary>
+    public async Task<FileInfo> ResolveAppManifestAsync(FileInfo cargoManifest, string command, CancellationToken cancellationToken) =>
+        WorkspaceTable().IsMatch(await File.ReadAllTextAsync(cargoManifest.FullName, cancellationToken))
+            ? SelectWorkspaceApp(await ReadMetadataAsync(cargoManifest, cancellationToken), cargoManifest, command, Environment.CurrentDirectory)
+            : cargoManifest;
+
+    public async Task<CargoProject> ReadAsync(FileInfo cargoManifest, CancellationToken cancellationToken) =>
+        ParseMetadata(await ReadMetadataAsync(cargoManifest, cancellationToken), cargoManifest);
+
+    private async Task<string> ReadMetadataAsync(FileInfo cargoManifest, CancellationToken cancellationToken)
     {
         var result = await RunCargoAsync(cargoManifest,
             ["metadata", "--no-deps", "--format-version", "1", "--manifest-path", cargoManifest.FullName], null, null, cancellationToken);
@@ -72,7 +84,7 @@ internal partial class CargoProjectService(
         {
             throw new ProjectRunException($"cargo could not read '{cargoManifest.FullName}': {result.StandardError.Trim()}");
         }
-        return ParseMetadata(result.StandardOutput, cargoManifest);
+        return result.StandardOutput;
     }
 
     /// <summary>Builds the app and returns its exe, or null after cargo has printed why it failed.</summary>
@@ -201,21 +213,52 @@ internal partial class CargoProjectService(
         return release || string.Equals(configuration, "Debug", StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static FileInfo SelectWorkspaceApp(string json, FileInfo cargoManifest, string command, string currentDirectory)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var apps = root.GetProperty("packages").EnumerateArray().Where(p => p.GetProperty("targets").EnumerateArray().Any(IsBin)).ToList();
+        if (apps.Any(p => IsManifestOf(p, cargoManifest)))
+        {
+            return cargoManifest;
+        }
+
+        // cargo reports every member as a default when the workspace doesn't set default-members.
+        if (root.TryGetProperty("workspace_default_members", out var members))
+        {
+            var defaults = members.EnumerateArray().Select(m => m.GetString()).ToHashSet();
+            var defaultApps = apps.Where(p => defaults.Contains(p.GetProperty("id").GetString())).ToList();
+            apps = defaultApps.Count > 0 ? defaultApps : apps;
+        }
+        if (apps.Count > 1 && apps.Where(UsesReactor).ToList() is { Count: > 0 } reactorApps)
+        {
+            apps = reactorApps;
+        }
+        if (apps.Count == 1)
+        {
+            return new FileInfo(apps[0].GetProperty("manifest_path").GetString()!);
+        }
+        if (apps.Count == 0)
+        {
+            throw new ProjectRunException($"No package in the workspace '{cargoManifest.FullName}' builds an app.");
+        }
+
+        var commands = apps.Select(p => Path.GetRelativePath(currentDirectory, Path.GetDirectoryName(p.GetProperty("manifest_path").GetString()!)!))
+            .Select(folder => $"  winapp {command} {(folder.Contains(' ') ? $"\"{folder}\"" : folder)}");
+        throw new ProjectRunException($"This workspace has {apps.Count} apps. Choose one:{Environment.NewLine}{string.Join(Environment.NewLine, commands)}");
+
+        static bool UsesReactor(JsonElement package) =>
+            package.GetProperty("dependencies").EnumerateArray().Any(d => d.GetProperty("name").GetString() == "windows-reactor");
+    }
+
+    private static bool IsManifestOf(JsonElement package, FileInfo cargoManifest) =>
+        string.Equals(Path.GetFullPath(package.GetProperty("manifest_path").GetString()!), cargoManifest.FullName, StringComparison.OrdinalIgnoreCase);
+
     internal static CargoProject ParseMetadata(string json, FileInfo cargoManifest)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        var packages = root.GetProperty("packages").EnumerateArray().ToList();
-        var package = packages.FirstOrDefault(p =>
-            string.Equals(Path.GetFullPath(p.GetProperty("manifest_path").GetString()!), cargoManifest.FullName, StringComparison.OrdinalIgnoreCase));
-        if (package.ValueKind == JsonValueKind.Undefined)
-        {
-            const int maxListed = 5;
-            var listed = string.Join(", ", packages.Take(maxListed).Select(p => Path.GetDirectoryName(p.GetProperty("manifest_path").GetString()!)));
-            var more = packages.Count > maxListed ? $", and {packages.Count - maxListed} more" : "";
-            throw new ProjectRunException($"'{cargoManifest.FullName}' is a workspace, not an app. Run the command on one of its packages: {listed}{more}.");
-        }
-
+        var package = root.GetProperty("packages").EnumerateArray().First(p => IsManifestOf(p, cargoManifest));
         var name = package.GetProperty("name").GetString()!;
         var bins = package.GetProperty("targets").EnumerateArray().Where(IsBin).Select(t => t.GetProperty("name").GetString()!).ToList();
         var defaultRun = package.TryGetProperty("default_run", out var value) ? value.GetString() : null;
@@ -312,4 +355,7 @@ internal partial class CargoProjectService(
 
     [GeneratedRegex(@"(?m)^[^#\r\n]*\bwindows-reactor(?!-)\b")]
     private static partial Regex ReactorDependency();
+
+    [GeneratedRegex(@"(?m)^\s*\[workspace\]")]
+    private static partial Regex WorkspaceTable();
 }
