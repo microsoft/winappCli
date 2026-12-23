@@ -230,7 +230,9 @@ Renders
 ```
 
 The reason says what made Reactor render the component: `mount`, `state`, `props`,
-`context`, `parent`, `hot reload` or `forced`. The second line lists up to seven
+`context`, `parent`, `escalated`, `hot reload` or `forced`. `escalated` means Reactor
+rendered it to reach a change below it, such as content in a flyout, not for its own
+state; its props or context may also have changed. The second line lists up to seven
 earlier renders, newest first. The count updates every second and starts over each
 time you open the inspector; nothing is counted while it is closed. To rank every
 component by render time over a recording, use
