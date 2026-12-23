@@ -99,7 +99,7 @@ public sealed class AnalyzerTest<TAnalyzer> where TAnalyzer : DiagnosticAnalyzer
             SourceText.From(s.content, Encoding.UTF8),
             path: s.path)).ToImmutableArray();
 
-        var references = GetMetadataReferences();
+        var references = AnalyzerTestSupport.MetadataReferences;
 
         var compilation = CSharpCompilation.Create(
             assemblyName: "Microsoft.WindowsAppSDK.Analyzers.Tests.Sample",
@@ -108,12 +108,12 @@ public sealed class AnalyzerTest<TAnalyzer> where TAnalyzer : DiagnosticAnalyzer
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var additionalTexts = _additionalFiles
-            .Select(f => (AdditionalText)new InMemoryAdditionalText(f.path, f.content))
+            .Select(f => (AdditionalText)new AnalyzerTestSupport.InMemoryAdditionalText(f.path, f.content))
             .ToImmutableArray();
 
         var analyzer = new TAnalyzer();
         var analyzerOptions = _forceMigration
-            ? new AnalyzerOptions(additionalTexts, new ForceMigrationOptionsProvider())
+            ? new AnalyzerOptions(additionalTexts, new AnalyzerTestSupport.ForceMigrationOptionsProvider())
             : new AnalyzerOptions(additionalTexts);
         var withAnalyzers = compilation.WithAnalyzers(
             ImmutableArray.Create<DiagnosticAnalyzer>(analyzer),
@@ -168,50 +168,6 @@ public sealed class AnalyzerTest<TAnalyzer> where TAnalyzer : DiagnosticAnalyzer
                 match!.Properties.ContainsKey(ep.key),
                 $"Expected diagnostic {ep.id} to NOT carry property {ep.key}, " +
                 $"but got [{string.Join(", ", match.Properties.Select(p => $"{p.Key}={p.Value}"))}]");
-        }
-    }
-
-    private static ImmutableArray<MetadataReference> GetMetadataReferences()
-    {
-        // Use the same trusted assemblies the test runtime uses.
-        var trustedAssemblies = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty;
-        return trustedAssemblies
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
-            .ToImmutableArray();
-    }
-
-    private sealed class InMemoryAdditionalText : AdditionalText
-    {
-        private readonly SourceText _text;
-        public InMemoryAdditionalText(string path, string content)
-        {
-            Path = path;
-            _text = SourceText.From(content, Encoding.UTF8);
-        }
-        public override string Path { get; }
-        public override SourceText? GetText(CancellationToken cancellationToken = default) => _text;
-    }
-
-    private sealed class ForceMigrationOptionsProvider : AnalyzerConfigOptionsProvider
-    {
-        public override AnalyzerConfigOptions GlobalOptions { get; } = new ForcedOptions();
-        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
-
-        private sealed class ForcedOptions : AnalyzerConfigOptions
-        {
-            public override bool TryGetValue(string key, out string value)
-            {
-                if (string.Equals(key, "build_property.WinUIMigrationFromUwp", StringComparison.Ordinal))
-                {
-                    value = "true";
-                    return true;
-                }
-                value = null!;
-                return false;
-            }
         }
     }
 }
