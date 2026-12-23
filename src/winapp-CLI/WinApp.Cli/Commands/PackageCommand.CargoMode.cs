@@ -87,7 +87,13 @@ internal partial class PackageCommand
                     {
                         taskContext.AddStatusMessage($"{UiSymbols.Info} No package manifest in the project, so one was generated: {staged.Manifest.FullName}");
                     }
-                    taskContext.AddStatusMessage($"{UiSymbols.Info} Included: {string.Join(", ", staged.Included)}");
+                    var (vcRuntime, missingVcRuntime) = await cargoProjectService.AddVcRuntimeAsync(executable, staged.Folder, architecture, ct);
+                    taskContext.AddStatusMessage($"{UiSymbols.Info} Included: {string.Join(", ", staged.Included.Concat(vcRuntime))}");
+                    if (missingVcRuntime.Count > 0)
+                    {
+                        taskContext.AddStatusMessage($"{UiSymbols.Warning} {string.Join(", ", missingVcRuntime)} was not found in Visual Studio, so the app won't start on a PC without the Visual C++ Redistributable. " +
+                            "To build it into the app instead, set RUSTFLAGS to -Ctarget-feature=+crt-static and package again.");
+                    }
                     if (CargoProjectService.HoldsSourcePath(project, executable))
                     {
                         taskContext.AddStatusMessage($"{UiSymbols.Warning} The app has its source folder's path built in, usually from env!(\"CARGO_MANIFEST_DIR\"). Files it loads from there are missing on other PCs. " +

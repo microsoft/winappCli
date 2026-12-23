@@ -70,6 +70,28 @@ internal static class PeHelper
         }
     }
 
+    /// <summary>The DLLs a PE image loads at start, from its import table.</summary>
+    internal static List<string> ReadImports(string filePath)
+    {
+        const int descriptorSize = 20, nameOffset = 12;
+        using var peReader = new PEReader(File.OpenRead(filePath));
+        List<string> names = [];
+        if (peReader.PEHeaders.PEHeader?.ImportTableDirectory is not { Size: > 0 } table)
+        {
+            return names;
+        }
+        for (var rva = table.RelativeVirtualAddress; ; rva += descriptorSize)
+        {
+            var name = peReader.GetSectionData(rva).GetReader(nameOffset, sizeof(int)).ReadInt32();
+            if (name == 0)
+            {
+                return names;
+            }
+            var text = peReader.GetSectionData(name).GetReader();
+            names.Add(text.ReadUTF8(text.IndexOf(0)));
+        }
+    }
+
     /// <summary>
     /// Maps a COFF machine value and optional COR flags to an MSIX-style architecture string.
     /// Extracted as a pure function (no file I/O) so every native/managed/mixed-mode branch can be

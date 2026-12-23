@@ -143,6 +143,10 @@ public class CargoProjectTests : BaseCommandTests
     }
 
     [TestMethod]
+    public void ReadImports_ListsTheDllsAnExeLoads() =>
+        Assert.Contains("ntdll.dll", PeHelper.ReadImports(Path.Join(Environment.SystemDirectory, "cmd.exe")));
+
+    [TestMethod]
     public async Task ResolveInput_CargoFolder_IsCargoModeUnlessItHoldsADotNetProject()
     {
         var folder = _tempDirectory.CreateSubdirectory("mixed");

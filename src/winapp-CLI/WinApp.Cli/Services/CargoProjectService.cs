@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -244,6 +245,56 @@ internal partial class CargoProjectService(
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// Copies the Visual C++ runtime DLLs the exe needs beside it, since a PC without developer tools may not have them.
+    /// Returns the names it copied, and the ones Visual Studio doesn't have for <paramref name="architecture"/>.
+    /// </summary>
+    public async Task<(List<string> Copied, List<string> Missing)> AddVcRuntimeAsync(FileInfo executable, DirectoryInfo folder, string architecture, CancellationToken cancellationToken)
+    {
+        List<string> copied = [], missing = [];
+        var needed = new Queue<string>(PeHelper.ReadImports(executable.FullName).Where(IsVcRuntime));
+        string? source = null;
+        while (needed.TryDequeue(out var name))
+        {
+            var destination = Path.Join(folder.FullName, name);
+            if (File.Exists(destination) || missing.Contains(name))
+            {
+                continue;
+            }
+            source ??= await FindVcRuntimeAsync(architecture, cancellationToken) ?? "";
+            if (source.Length == 0 || !File.Exists(Path.Join(source, name)))
+            {
+                missing.Add(name);
+                continue;
+            }
+            File.Copy(Path.Join(source, name), destination);
+            copied.Add(name);
+            foreach (var next in PeHelper.ReadImports(destination).Where(IsVcRuntime))
+            {
+                needed.Enqueue(next);
+            }
+        }
+        return (copied, missing);
+
+        static bool IsVcRuntime(string name) => name.StartsWith("vcruntime140", StringComparison.OrdinalIgnoreCase) ||
+            name.StartsWith("msvcp140", StringComparison.OrdinalIgnoreCase) || name.StartsWith("concrt140", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Rust's MSVC toolchain already needs Visual Studio or its Build Tools, which carry the DLLs meant for shipping with an app.
+    private async Task<string?> FindVcRuntimeAsync(string architecture, CancellationToken cancellationToken)
+    {
+        var vswhere = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "Installer", "vswhere.exe");
+        if (!File.Exists(vswhere))
+        {
+            return null;
+        }
+        var result = await processRunner.RunAsync(new ProcessRunRequest(vswhere,
+            ["-products", "*", "-prerelease", "-utf8", "-find", $@"VC\Redist\MSVC\**\{architecture}\Microsoft.VC*.CRT\vcruntime140.dll"]),
+            cancellationToken: cancellationToken);
+        return Path.GetDirectoryName(result.StandardOutput.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Where(File.Exists).MaxBy(f => new Version(FileVersionInfo.GetVersionInfo(f).FileVersion ?? "0.0")));
     }
 
     /// <summary>The architecture cargo built for, which must match <paramref name="requested"/> when that is set.</summary>
