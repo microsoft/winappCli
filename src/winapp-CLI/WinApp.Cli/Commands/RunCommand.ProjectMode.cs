@@ -607,7 +607,7 @@ internal partial class RunCommand
                     // stuck while winapp waits for it to exit. Mirrors packaged mode's "launched (PID)" line.
                     // Gated on Information so --quiet stays silent.
                     ansiConsole.MarkupLineInterpolated(
-                        $"{UiSymbols.Check} Launched {Path.GetFileNameWithoutExtension(csproj.Name)} (PID: {processId})");
+                        $"{UiSymbols.Check} Launched {Path.GetFileNameWithoutExtension(CargoProjectService.IsCargoManifest(csproj) ? exePath : csproj.Name)} (PID: {processId})");
                 }
 
                 // --debug-output: attach the debug event loop instead of a plain wait.

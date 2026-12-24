@@ -1049,7 +1049,7 @@ public class NewCommandHandlerTests : BaseCommandTests
             .Select(t => t.GetProperty("ShortName").GetString())
             .ToArray();
         Assert.AreSequenceEqual(
-            AllSampleShortNames,
+            [.. AllSampleShortNames, "rust-reactor"],
             shortNames,
             SequenceOrder.InAnyOrder,
             "Templates listed under either copy of the pack must all be offered.");

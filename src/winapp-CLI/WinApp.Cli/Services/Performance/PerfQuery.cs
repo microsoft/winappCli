@@ -135,12 +135,13 @@ internal sealed class PerfQueryResult
     public int? ParsingResourcesTotal { get; init; }
     public int? ParsingResourcesOmitted { get; set; }
     public PerfWindowExperience? WindowExperience { get; init; }
+    public PerfRustSummary? RustFunctions { get; init; }
     public Dictionary<uint, double> LayoutBusyMsByThread { get; init; } = [];
     public string[] Limitations { get; set; } =
     [
         "Durations and self time are elapsed time, not CPU time. Inclusive totals overlap.",
         "Frames are UI-side phases, not presented frames or FPS. Composition scopes measure app-side API elapsed time; device commits are notifications, not display completion. Temporal proximity is not causation.",
-        "Missing layout during compositor scrolling is inconclusive. CPU stacks, kernel waits and GPU are not recorded.",
+        "Missing layout during compositor scrolling is inconclusive. Kernel waits and GPU are not recorded. CPU stacks are not recorded either, except in a Rust app, where the UI thread is sampled about every 10 ms to name its slow functions.",
         "Process counters cover the bound process, not children; CPU deltas span observed samples only. One-second sampling can miss spikes and final counters after exit. Memory is not allocation attribution.",
         "Element IDs and addresses are trace-local; parents/source are observed metadata, not a complete visual tree or UIA mapping.",
         "Mean/max/p95 use complete calls wholly inside the range; boundary overlaps are reported separately.",
@@ -446,7 +447,8 @@ internal static class PerfQuery
             }
         }
         var reasons = manifest.CaptureReasons.ToList();
-        if (options.View == "summary" && primaryUiThread is null)
+        var rustFunctions = options.View == "summary" ? PerfRustSummary.Create(analysis.Capture, range) : null;
+        if (options.View == "summary" && primaryUiThread is null && rustFunctions is not { Functions.Count: > 0 })
         {
             reasons.Add("No usable requested performance evidence was recorded in the selected range. Exercise the UI while recording and retry.");
         }
@@ -497,6 +499,7 @@ internal static class PerfQuery
             ParsingResourcesTotal = options.View == "summary" ? activity!.Resources.Count : null,
             ParsingResourcesOmitted = options.View == "summary" ? Math.Max(0, activity!.Resources.Count - 10) : null,
             WindowExperience = windowExperience,
+            RustFunctions = rustFunctions,
             LayoutBusyMsByThread = busy.ToDictionary(p => p.Key, p => PerfAnalyzer.Union(p.Value)),
             Coverage = new(reasons.Count == 0, Clip(analysis.Capture.StartupCoverage, 160)!,
                 decodeErrors, analysis.Capture.EventsLost, analysis.Capture.BuffersLost,

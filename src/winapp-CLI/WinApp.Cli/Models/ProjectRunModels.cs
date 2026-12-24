@@ -23,6 +23,9 @@ internal enum WinAppRunMode
     /// directory inference — only from a <c>.cs</c> path the user typed — so folder mode is untouched.
     /// </summary>
     SingleFile,
+
+    /// <summary>Input is a Rust project: a <c>Cargo.toml</c>, or a folder holding one and no .NET or C++ project.</summary>
+    Cargo,
 }
 
 /// <summary>
@@ -44,7 +47,7 @@ internal enum ProjectPackaging
 /// folder-mode path) or it is <see cref="WinAppRunMode.Project"/> and <see cref="Csproj"/> is set.
 /// </summary>
 /// <param name="Mode">The resolved run mode.</param>
-/// <param name="Csproj">The resolved project file (<c>.csproj</c> or <c>.vcxproj</c>), when <see cref="Mode"/> is Project.</param>
+/// <param name="Csproj">The resolved project file (<c>.csproj</c> or <c>.vcxproj</c>), when <see cref="Mode"/> is Project, or the <c>Cargo.toml</c> when it is Cargo.</param>
 /// <param name="ProjectDirectory">The directory containing the project (project mode) or the input folder.</param>
 /// <param name="Solution">The solution the project was resolved from (defines <c>$(SolutionDir)</c> and siblings for the build/evaluate passes); null for a bare <c>.csproj</c>/directory input.</param>
 /// <param name="SelectionReason">Why this project was chosen for an ambiguous input (shown in the context line); null if unambiguous.</param>
