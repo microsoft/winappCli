@@ -125,10 +125,11 @@ test('comparable is a boolean or per setup', () => {
 test('development runs and releases are separate trends, and run info is kept per point', () => {
   const trends = buildTrends([
     run('Run 2', { day: '2026-11-05', extra: { pluginsCommit: 'b'.repeat(40), winappVersion: '0.7.1+abc' } }),
-    run('v0.8.0', { day: '2026-11-06', release: 'v0.8.0' }),
+    run('v0.9.0', { day: '2026-12-21', release: 'v0.9.0' }),
+    run('v0.8.0', { day: '2026-12-22', release: 'v0.8.0' }),
   ]);
   assert.deepEqual(trends.dev.apps.points.map((p) => p.name), ['Run 2']);
-  assert.deepEqual(trends.release.apps.points.map((p) => p.name), ['v0.8.0']);
+  assert.deepEqual(trends.release.apps.points.map((p) => p.name), ['v0.8.0', 'v0.9.0'], 'releases plot oldest to newest by version even when backfilled later');
   const info = trends.dev.apps.points[0].info;
   assert.deepEqual(info.pluginsCommits, ['b'.repeat(40)]);
   assert.deepEqual(info.winappVersions, ['0.7.1+abc']);

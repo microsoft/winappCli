@@ -388,6 +388,9 @@ test('entries are listed most recent run first, and each benchmark keeps its own
   const old = aggregateRelease('Run 2', [at('2026-11-05T00:00:00Z', '1')], { label: 'Run 2' });
   const recent = aggregateRelease('Run 3', [at('2026-11-10T00:00:00Z', '2'), at('2026-11-12T00:00:00Z', '3', 'tasks')], { label: 'Run 3' });
   assert.deepEqual([old, recent].sort(compareEntries).map((r) => r.id), ['Run 3', 'Run 2']);
+  const v08 = aggregateRelease('v0.8.0', [at('2026-12-22T15:00:00Z', '4')]);
+  const v09 = aggregateRelease('v0.9.0', [at('2026-12-21T22:00:00Z', '5')]);
+  assert.deepEqual([old, v08, recent, v09].sort(compareEntries).map((r) => r.id), ['v0.9.0', 'v0.8.0', 'Run 3', 'Run 2']);
   assert.deepEqual(recent.benchmarks.apps.commits, ['2'.repeat(40)]);
   assert.deepEqual(recent.benchmarks.tasks.commits, ['3'.repeat(40)]);
   assert.deepEqual(recent.benchmarks.tasks.winappVersions, ['0.7.3']);
