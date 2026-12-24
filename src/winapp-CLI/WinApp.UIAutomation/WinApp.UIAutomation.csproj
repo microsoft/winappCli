@@ -80,6 +80,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="WinApp.UIAutomation.Probe" />
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
       <_Parameter1>WinApp.UIAutomation.Tests</_Parameter1>
     </AssemblyAttribute>
