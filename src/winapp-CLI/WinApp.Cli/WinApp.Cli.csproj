@@ -112,6 +112,8 @@
     <PackageReference Include="System.CommandLine" />
     <PackageReference Include="System.Diagnostics.EventLog" />
     <PackageReference Include="System.Drawing.Common" />
+    <!-- Pin the security fix until Logging.Console depends on a patched version. -->
+    <PackageReference Include="System.Text.Json" />
     <PackageReference Include="Microsoft.Diagnostics.Runtime" />
     <PackageReference Include="Microsoft.Diagnostics.Runtime.Utilities" />
     <!-- NuGet client libraries: let winapp honor the user's nuget.config (custom/private package
