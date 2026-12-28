@@ -2,8 +2,11 @@
 // Licensed under the MIT License.
 
 using System.Security;
+using System.Security.Cryptography;
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
 using WinApp.Cli.ConsoleTasks;
@@ -2218,21 +2221,33 @@ internal partial class MsixService
             string.IsNullOrEmpty(entryPointDir)
                 ? currentDirectoryProvider.GetCurrentDirectory()
                 : entryPointDir);
+        var normalizedEntryPointDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(entryPointDirInfo.FullName));
         var targetPriPath = Path.Combine(entryPointDirInfo.FullName, "resources.pri");
         var debugPriPath = Path.Combine(debugDir.FullName, "resources.pri");
         var basePriCachePath = Path.Combine(winappDir.FullName, "debug-base-resources.pri");
+        var basePriRecordPath = Path.Combine(winappDir.FullName, "debug-base-resources.json");
 
-        // Snapshot any prebuilt resources.pri before recreating debugDir so we can tell a
-        // build-generated PRI (e.g. WinUI/MSBuild) apart from one our previous run wrote.
+        // Identify whether <entryPointDir>\resources.pri is a build output or our own previous output
+        // using the SHA-256 + directory record stored alongside the cached base PRI.
         string? existingBasePriPath = null;
         if (File.Exists(targetPriPath))
         {
-            var isPreviousWinappOutput = File.Exists(debugPriPath) && FilesAreIdentical(targetPriPath, debugPriPath);
+            var record = ReadDebugBasePriRecord(basePriRecordPath, taskContext);
+            var sameEntryPointDir = record != null
+                && string.Equals(record.EntryPointDir, normalizedEntryPointDir, StringComparison.OrdinalIgnoreCase);
+            var isPreviousWinappOutput = sameEntryPointDir
+                && string.Equals(record!.WrittenPriSha256, ComputeFileSha256(targetPriPath), StringComparison.OrdinalIgnoreCase);
+
             if (isPreviousWinappOutput)
             {
                 if (File.Exists(basePriCachePath))
                 {
                     existingBasePriPath = basePriCachePath;
+                }
+                else if (record!.HasBasePri)
+                {
+                    taskContext.AddStatusMessage(
+                        $"{UiSymbols.Warning} Cached base resources.pri is missing; rebuilding resources.pri from scratch. Rebuild your app to restore its compiled resources.");
                 }
             }
             else
@@ -2242,9 +2257,10 @@ internal partial class MsixService
                 existingBasePriPath = basePriCachePath;
             }
         }
-        else if (File.Exists(basePriCachePath))
+        else
         {
-            File.Delete(basePriCachePath);
+            DeleteIfExists(basePriCachePath);
+            DeleteIfExists(basePriRecordPath);
         }
 
         taskContext.AddDebugMessage($"{UiSymbols.Note} Creating sparse package structure in: {debugDir.FullName}");
@@ -2395,6 +2411,21 @@ internal partial class MsixService
                     File.Copy(stagedPriPath, targetPriPath, overwrite: true);
                 }
 
+                Directory.CreateDirectory(winappDir.FullName);
+                if (existingBasePriPath == null)
+                {
+                    DeleteIfExists(basePriCachePath);
+                }
+                var writtenRecord = new DebugBasePriRecord(
+                    normalizedEntryPointDir,
+                    ComputeFileSha256(targetPriPath),
+                    HasBasePri: existingBasePriPath != null);
+                await File.WriteAllTextAsync(
+                    basePriRecordPath,
+                    JsonSerializer.Serialize(writtenRecord, DebugBasePriJsonContext.Default.DebugBasePriRecord),
+                    Encoding.UTF8,
+                    cancellationToken);
+
                 taskContext.AddDebugMessage($"{UiSymbols.Check} Generated resources.pri in debug and entry point directories");
             }
             catch (OperationCanceledException)
@@ -2425,37 +2456,36 @@ internal partial class MsixService
         return (debugManifestPath, debugIdentity);
     }
 
-    private static bool FilesAreIdentical(string pathA, string pathB)
+    private static string ComputeFileSha256(string path)
     {
-        var infoA = new FileInfo(pathA);
-        var infoB = new FileInfo(pathB);
-        if (infoA.Length != infoB.Length)
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static DebugBasePriRecord? ReadDebugBasePriRecord(string recordPath, TaskContext taskContext)
+    {
+        if (!File.Exists(recordPath))
         {
-            return false;
+            return null;
         }
 
-        using var streamA = infoA.OpenRead();
-        using var streamB = infoB.OpenRead();
-        Span<byte> bufferA = stackalloc byte[8192];
-        Span<byte> bufferB = stackalloc byte[8192];
-        while (true)
+        try
         {
-            var readA = streamA.Read(bufferA);
-            var readB = streamB.Read(bufferB);
-            if (readA != readB)
-            {
-                return false;
-            }
+            var json = File.ReadAllText(recordPath, Encoding.UTF8);
+            return JsonSerializer.Deserialize(json, DebugBasePriJsonContext.Default.DebugBasePriRecord);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            taskContext.AddDebugMessage($"{UiSymbols.Warning} Could not read PRI record '{recordPath}': {ex.Message}");
+            return null;
+        }
+    }
 
-            if (readA == 0)
-            {
-                return true;
-            }
-
-            if (!bufferA[..readA].SequenceEqual(bufferB[..readB]))
-            {
-                return false;
-            }
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
         }
     }
 
@@ -2834,3 +2864,10 @@ internal partial class MsixService
         taskContext.AddDebugMessage($"{UiSymbols.Check} Package registered successfully");
     }
 }
+
+internal sealed record DebugBasePriRecord(string EntryPointDir, string WrittenPriSha256, bool HasBasePri);
+
+[JsonSerializable(typeof(DebugBasePriRecord))]
+[JsonSourceGenerationOptions(WriteIndented = true)]
+internal partial class DebugBasePriJsonContext : JsonSerializerContext;
+
