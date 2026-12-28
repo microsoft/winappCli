@@ -3169,6 +3169,125 @@ public class MsixServiceIdentityTests : BaseCommandTests
 
         Assert.IsTrue(File.Exists(debugManifestPath.FullName));
         Assert.AreEqual("TestApp", debugIdentity.PackageName);
+        Assert.IsTrue(File.Exists(Path.Combine(debugManifestPath.DirectoryName!, "resources.pri")),
+            "resources.pri should be placed alongside the debug manifest");
+    }
+
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_StagesReswAndDebugManifest_AndWritesPriToBothDirs()
+    {
+        // Manifest references ms-resource:AppName and has Strings\en-US\Resources.resw,
+        // with no image assets on disk (expandedFiles.Count == 0).
+        var srcDir = _tempDirectory.CreateSubdirectory("src");
+        var stringsDir = srcDir.CreateSubdirectory(Path.Combine("Strings", "en-US"));
+        await File.WriteAllTextAsync(
+            Path.Combine(stringsDir.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>Localized App</value></data></root>""",
+            TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(srcDir.FullName, "Package.appxmanifest"));
+        var content = BuildRawManifest().Replace("<DisplayName>TestApp</DisplayName>", "<DisplayName>ms-resource:AppName</DisplayName>");
+        await File.WriteAllTextAsync(manifest.FullName, content, TestContext.CancellationToken);
+
+        var binDir = _tempDirectory.CreateSubdirectory("bin");
+        var exePath = Path.Combine(binDir.FullName, "TestApp.exe");
+        await File.WriteAllTextAsync(exePath, "pe", TestContext.CancellationToken);
+
+        string[]? capturedResfiles = null;
+        string? capturedStagedManifest = null;
+        _fakeBuildTools.OnToolInvocation = (exe, args) =>
+        {
+            if (exe.Contains("makepri", StringComparison.OrdinalIgnoreCase) && args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
+            {
+                var match = Regex.Match(args, @"/pr\s+""(?<dir>[^""]+)""");
+                if (match.Success)
+                {
+                    var stageDir = match.Groups["dir"].Value;
+                    var resfilesPath = Path.Combine(stageDir, "pri.resfiles");
+                    if (File.Exists(resfilesPath))
+                    {
+                        capturedResfiles = File.ReadAllLines(resfilesPath);
+                    }
+                    var stagedManifestPath = Path.Combine(stageDir, "appxmanifest.xml");
+                    if (File.Exists(stagedManifestPath))
+                    {
+                        capturedStagedManifest = File.ReadAllText(stagedManifestPath);
+                    }
+                }
+            }
+        };
+
+        var (debugManifestPath, _) = await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exePath, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsNotNull(capturedResfiles, "makepri new should have been invoked");
+        Assert.Contains("Strings\\en-US\\Resources.resw", capturedResfiles);
+        Assert.IsNotNull(capturedStagedManifest, "debug appxmanifest.xml should be staged so ResourceMap matches debug identity");
+        Assert.Contains("Name=\"TestApp.debug\"", capturedStagedManifest);
+        Assert.IsTrue(File.Exists(Path.Combine(debugManifestPath.DirectoryName!, "resources.pri")),
+            "resources.pri should exist alongside the debug manifest for sparse registration");
+        Assert.IsTrue(File.Exists(Path.Combine(binDir.FullName, "resources.pri")),
+            "resources.pri should also exist in the entry-point directory for runtime resolution");
+    }
+
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_BareFileNameEntryPoint_GeneratesPriInCurrentAndDebugDirs()
+    {
+        var stringsDir = _tempDirectory.CreateSubdirectory(Path.Combine("Strings", "en-US"));
+        await File.WriteAllTextAsync(
+            Path.Combine(stringsDir.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>Localized App</value></data></root>""",
+            TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "TestApp.exe"), "pe", TestContext.CancellationToken);
+
+        // Passing a bare filename (no directory component) must still run PRI generation
+        // using the current directory as the entry-point directory.
+        var (debugManifestPath, _) = await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, "TestApp.exe", keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsTrue(File.Exists(Path.Combine(debugManifestPath.DirectoryName!, "resources.pri")),
+            "resources.pri should be generated in the debug manifest directory");
+        Assert.IsTrue(File.Exists(Path.Combine(_tempDirectory.FullName, "resources.pri")),
+            "resources.pri should be generated in the current directory for bare filename entrypoints");
+    }
+
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_ReswOnlyInEntryPointDir_StagesReswForPri()
+    {
+        var srcDir = _tempDirectory.CreateSubdirectory("src");
+        var manifest = new FileInfo(Path.Combine(srcDir.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+
+        var binDir = _tempDirectory.CreateSubdirectory("bin");
+        var stringsDir = binDir.CreateSubdirectory(Path.Combine("Strings", "fr-FR"));
+        await File.WriteAllTextAsync(
+            Path.Combine(stringsDir.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>Appli</value></data></root>""",
+            TestContext.CancellationToken);
+        var exePath = Path.Combine(binDir.FullName, "TestApp.exe");
+        await File.WriteAllTextAsync(exePath, "pe", TestContext.CancellationToken);
+
+        string[]? capturedResfiles = null;
+        _fakeBuildTools.OnToolInvocation = (exe, args) =>
+        {
+            if (exe.Contains("makepri", StringComparison.OrdinalIgnoreCase) && args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
+            {
+                var match = Regex.Match(args, @"/pr\s+""(?<dir>[^""]+)""");
+                if (match.Success)
+                {
+                    capturedResfiles = File.ReadAllLines(Path.Combine(match.Groups["dir"].Value, "pri.resfiles"));
+                }
+            }
+        };
+
+        var (debugManifestPath, _) = await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exePath, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsNotNull(capturedResfiles);
+        Assert.Contains("Strings\\fr-FR\\Resources.resw", capturedResfiles);
+        Assert.IsTrue(File.Exists(Path.Combine(debugManifestPath.DirectoryName!, "resources.pri")));
+        Assert.IsTrue(File.Exists(Path.Combine(binDir.FullName, "resources.pri")));
     }
 
     // ---- EnsureWindowsAppRuntimeInstalledAsync -----------------------------------
@@ -3539,6 +3658,8 @@ internal sealed class ScriptedMtBuildToolsService : IBuildToolsService
     /// </summary>
     public Func<string, string, bool>? ThrowWhen { get; set; }
 
+    public Action<string, string>? OnToolInvocation { get; set; }
+
     public FileInfo? GetBuildToolPath(string toolName) => _inner.GetBuildToolPath(toolName);
 
     public VerifiedTool OpenVerifiedTool(FileInfo toolPath)
@@ -3556,6 +3677,8 @@ internal sealed class ScriptedMtBuildToolsService : IBuildToolsService
         {
             throw new InvalidOperationException($"Simulated {tool.ExecutableName} failure");
         }
+
+        OnToolInvocation?.Invoke(tool.ExecutableName, arguments);
 
         if (tool.ExecutableName.Contains("mt", StringComparison.OrdinalIgnoreCase))
         {
