@@ -93,11 +93,11 @@ After running, launch your exe normally — Windows will recognize it as having 
 3. **Build** your app
 4. **Register identity** — `winapp create-debug-identity ./bin/myapp.exe`
 5. **Run** your app — identity-requiring APIs now work
-6. **Re-run step 4** whenever you change `Package.appxmanifest`, `Assets/`, or `Strings/`
+6. **Re-run step 4** whenever you change `Package.appxmanifest`, `Assets/`, or `Strings/` (rebuild first if your build generates `resources.pri`)
 
 ## Tips
 
-- You must re-run `create-debug-identity` (or `winapp run`) after any changes to `Package.appxmanifest`, `Assets/`, or `Strings/`; both read them only when they register the package
+- You must re-run `create-debug-identity` (or `winapp run`) after any changes to `Package.appxmanifest` or `Assets/`; both read them only when they register the package. For `Strings/`, re-run `create-debug-identity` (or rebuild first if your build generates `resources.pri`)
 - The debug identity persists across reboots until explicitly removed
 - To remove this sparse registration: `winapp unregister --manifest .\Package.appxmanifest`
 - If you have both a debug identity and an installed MSIX, they may conflict — use `--keep-identity` carefully

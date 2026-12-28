@@ -39,16 +39,14 @@ internal interface IPriService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Adds the given image assets (and optional <c>.resw</c> string files) to the layout's existing
-    /// <c>resources.pri</c>, keeping every resource it already indexes, and names the resource map
-    /// after <paramref name="packageName"/>.
-    /// Returns false when there is no <c>resources.pri</c> or no resource to add.
+    /// Adds the given image assets to the layout's existing <c>resources.pri</c>, keeping every
+    /// resource it already indexes, and names the resource map after <paramref name="packageName"/>.
+    /// Returns false when there is no <c>resources.pri</c> or no image asset to add.
     /// </summary>
     Task<bool> MergeAssetsIntoPriAsync(
         DirectoryInfo layout,
         string packageName,
         IEnumerable<string> assetRelativePaths,
         TaskContext taskContext,
-        IEnumerable<string>? reswRelativePaths = null,
         CancellationToken cancellationToken = default);
 }

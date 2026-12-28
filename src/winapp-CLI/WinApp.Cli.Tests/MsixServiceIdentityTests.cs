@@ -3291,10 +3291,15 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task GenerateSparsePackageStructureAsync_ExistingPrebuiltPri_PreservesAsPriInputAndReindexesForDebugIdentity()
+    public async Task GenerateSparsePackageStructureAsync_ExistingPrebuiltPri_PreservesAsPriInputAndDoesNotMergeLooseResw()
     {
         var assetsDir = _tempDirectory.CreateSubdirectory("Assets");
         await File.WriteAllBytesAsync(Path.Combine(assetsDir.FullName, "Logo.png"), [0x89, 0x50, 0x4E, 0x47], TestContext.CancellationToken);
+        var stringsDir = _tempDirectory.CreateSubdirectory(Path.Combine("Strings", "en-US"));
+        await File.WriteAllTextAsync(
+            Path.Combine(stringsDir.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>Edited Name</value></data></root>""",
+            TestContext.CancellationToken);
         var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
         await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "TestApp.exe"), "pe", TestContext.CancellationToken);
@@ -3302,6 +3307,7 @@ public class MsixServiceIdentityTests : BaseCommandTests
 
         string? capturedNewArgs = null;
         string? capturedOriginalPri = null;
+        string[]? capturedResfiles = null;
         var createConfigCalled = false;
         _fakeBuildTools.OnToolInvocation = (exe, args) =>
         {
@@ -3330,6 +3336,11 @@ public class MsixServiceIdentityTests : BaseCommandTests
                     {
                         capturedOriginalPri = File.ReadAllText(origPriPath);
                     }
+                    var resfilesPath = Path.Combine(prDir, "assets.resfiles");
+                    if (File.Exists(resfilesPath))
+                    {
+                        capturedResfiles = File.ReadAllLines(resfilesPath);
+                    }
                 }
             }
         };
@@ -3341,6 +3352,10 @@ public class MsixServiceIdentityTests : BaseCommandTests
         Assert.IsNotNull(capturedNewArgs, "makepri new should have been invoked");
         Assert.Contains("/in \"TestApp.debug\"", capturedNewArgs);
         Assert.AreEqual("prebuilt-winui-pri", capturedOriginalPri, "Existing resources.pri should be passed as original.pri");
+        Assert.IsNotNull(capturedResfiles);
+        Assert.Contains("Assets\\Logo.png", capturedResfiles);
+        Assert.IsFalse(capturedResfiles.Any(f => f.EndsWith(".resw", StringComparison.OrdinalIgnoreCase)),
+            "Loose .resw files must not be merged on top of a prebuilt PRI to avoid PRI277 conflicts");
         Assert.IsTrue(File.Exists(Path.Combine(debugManifestPath.DirectoryName!, "resources.pri")));
         Assert.IsTrue(File.Exists(Path.Combine(_tempDirectory.FullName, "resources.pri")));
     }
@@ -3469,7 +3484,7 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task GenerateSparsePackageStructureAsync_SwitchingEntryPointDir_TreatsNewDirPriAsBuildOutput()
+    public async Task GenerateSparsePackageStructureAsync_SwitchingEntryPointDirs_PreservesPerDirectoryOwnership()
     {
         var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
         await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
@@ -3484,13 +3499,7 @@ public class MsixServiceIdentityTests : BaseCommandTests
         await File.WriteAllTextAsync(exeB, "pe", TestContext.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(binB.FullName, "resources.pri"), "pri-from-binB", TestContext.CancellationToken);
 
-        // Run 1 against binA: caches pri-from-binA and records binA.
-        await _msixService.GenerateSparsePackageStructureAsync(
-            manifest, exeA, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
-
-        // Even if binB's resources.pri happened to have the same bytes as binA's written PRI,
-        // switching folders must treat binB\resources.pri as a build output.
-        string? run2OriginalPri = null;
+        string? capturedOriginalPri = null;
         _fakeBuildTools.OnToolInvocation = (exe, args) =>
         {
             if (exe.Contains("makepri", StringComparison.OrdinalIgnoreCase) && args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
@@ -3506,20 +3515,98 @@ public class MsixServiceIdentityTests : BaseCommandTests
                     var origPriPath = Path.Combine(prDir, "original.pri");
                     if (File.Exists(origPriPath))
                     {
-                        run2OriginalPri = File.ReadAllText(origPriPath);
+                        capturedOriginalPri = File.ReadAllText(origPriPath);
                     }
                 }
             }
         };
 
+        // Run 1 (A): caches pri-from-binA under binA's key.
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exeA, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+        Assert.AreEqual("pri-from-binA", capturedOriginalPri);
+
+        // Run 2 (B): treats binB\resources.pri as build output and caches under binB's separate key.
+        capturedOriginalPri = null;
         await _msixService.GenerateSparsePackageStructureAsync(
             manifest, exeB, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+        Assert.AreEqual("pri-from-binB", capturedOriginalPri, "Switching exe folders must treat the new folder's resources.pri as a build output");
 
-        Assert.AreEqual("pri-from-binB", run2OriginalPri, "Switching exe folders must treat the new folder's resources.pri as a build output");
-        var recordJson = await File.ReadAllTextAsync(
-            Path.Combine(_tempDirectory.FullName, ".winapp", "debug-base-resources.json"),
-            TestContext.CancellationToken);
-        Assert.Contains(binB.Name, recordJson, "Record should be refreshed with the new entry-point directory");
+        // Run 3 (back to A): must still recognize binA\resources.pri as winapp's output and reuse pri-from-binA.
+        capturedOriginalPri = null;
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exeA, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+        Assert.AreEqual("pri-from-binA", capturedOriginalPri, "Returning to binA must reuse binA's original cached base PRI");
+
+        var winappDir = Path.Combine(_tempDirectory.FullName, ".winapp");
+        Assert.HasCount(2, Directory.GetFiles(winappDir, "debug-base-resources.*.json"), "Each entry-point directory should have its own record file");
+        Assert.HasCount(2, Directory.GetFiles(winappDir, "debug-base-resources.*.pri"), "Each entry-point directory should have its own cached base PRI");
+    }
+
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_ExeNamedPriWithoutResourcesPri_UsesExePriDirectlyWithoutCaching()
+    {
+        var assetsDir = _tempDirectory.CreateSubdirectory("Assets");
+        await File.WriteAllBytesAsync(Path.Combine(assetsDir.FullName, "Logo.png"), [0x89, 0x50, 0x4E, 0x47], TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+
+        var binDir = _tempDirectory.CreateSubdirectory("bin");
+        var exePath = Path.Combine(binDir.FullName, "TestApp.exe");
+        var exePriPath = Path.Combine(binDir.FullName, "TestApp.pri");
+        await File.WriteAllTextAsync(exePath, "pe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(exePriPath, "exe-pri-v1", TestContext.CancellationToken);
+
+        string? capturedOriginalPri = null;
+        var createConfigCalled = false;
+        _fakeBuildTools.OnToolInvocation = (exe, args) =>
+        {
+            if (!exe.Contains("makepri", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (args.StartsWith("createconfig ", StringComparison.OrdinalIgnoreCase))
+            {
+                createConfigCalled = true;
+            }
+            else if (args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
+            {
+                var match = Regex.Match(args, @"/pr\s+""(?<dir>[^""]+)""");
+                if (match.Success)
+                {
+                    var prDir = match.Groups["dir"].Value;
+                    if (prDir.StartsWith(@"\\?\", StringComparison.Ordinal))
+                    {
+                        prDir = prDir[4..];
+                    }
+                    var origPriPath = Path.Combine(prDir, "original.pri");
+                    if (File.Exists(origPriPath))
+                    {
+                        capturedOriginalPri = File.ReadAllText(origPriPath);
+                    }
+                }
+            }
+        };
+
+        // Run 1: no resources.pri, TestApp.pri exists -> merges TestApp.pri directly without caching a copy.
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exePath, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsFalse(createConfigCalled);
+        Assert.AreEqual("exe-pri-v1", capturedOriginalPri);
+        Assert.IsEmpty(Directory.GetFiles(Path.Combine(_tempDirectory.FullName, ".winapp"), "debug-base-resources.*.pri"),
+            "<exe>.pri should be used directly rather than cached");
+
+        // Rebuild TestApp.pri (leaving winapp's resources.pri untouched) and re-run -> picks up v2 directly.
+        await File.WriteAllTextAsync(exePriPath, "exe-pri-v2", TestContext.CancellationToken);
+        capturedOriginalPri = null;
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exePath, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsFalse(createConfigCalled);
+        Assert.AreEqual("exe-pri-v2", capturedOriginalPri, "Re-run must pick up rebuilt <exe>.pri directly");
+        Assert.IsEmpty(Directory.GetFiles(Path.Combine(_tempDirectory.FullName, ".winapp"), "debug-base-resources.*.pri"));
     }
 
     [TestMethod]
@@ -3535,12 +3622,14 @@ public class MsixServiceIdentityTests : BaseCommandTests
         await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "TestApp.exe"), "pe", TestContext.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "resources.pri"), "prebuilt-winui-pri", TestContext.CancellationToken);
 
-        // Run 1: caches prebuilt-winui-pri and writes debug-base-resources.json (HasBasePri = true).
+        // Run 1: caches prebuilt-winui-pri and writes per-directory record (HasBasePri = true).
         await _msixService.GenerateSparsePackageStructureAsync(
             manifest, "TestApp.exe", keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
 
         // Delete the cached base PRI while leaving the record and <exeDir>\resources.pri intact.
-        File.Delete(Path.Combine(_tempDirectory.FullName, ".winapp", "debug-base-resources.pri"));
+        var cachedPriFiles = Directory.GetFiles(Path.Combine(_tempDirectory.FullName, ".winapp"), "debug-base-resources.*.pri");
+        Assert.HasCount(1, cachedPriFiles);
+        File.Delete(cachedPriFiles[0]);
 
         var run2CreateConfigCalled = false;
         var run2SawOriginalPri = false;

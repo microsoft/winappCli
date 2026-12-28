@@ -2222,14 +2222,21 @@ internal partial class MsixService
                 ? currentDirectoryProvider.GetCurrentDirectory()
                 : entryPointDir);
         var normalizedEntryPointDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(entryPointDirInfo.FullName));
+        var dirKey = ComputeDirectoryKey(normalizedEntryPointDir);
         var targetPriPath = Path.Combine(entryPointDirInfo.FullName, "resources.pri");
         var debugPriPath = Path.Combine(debugDir.FullName, "resources.pri");
-        var basePriCachePath = Path.Combine(winappDir.FullName, "debug-base-resources.pri");
-        var basePriRecordPath = Path.Combine(winappDir.FullName, "debug-base-resources.json");
+        var basePriCachePath = Path.Combine(winappDir.FullName, $"debug-base-resources.{dirKey}.pri");
+        var basePriRecordPath = Path.Combine(winappDir.FullName, $"debug-base-resources.{dirKey}.json");
+        var exePriPath = Path.Combine(
+            entryPointDirInfo.FullName,
+            Path.GetFileNameWithoutExtension(entryPointPath) + ".pri");
+        var hasExePri = !string.Equals(exePriPath, targetPriPath, StringComparison.OrdinalIgnoreCase)
+            && File.Exists(exePriPath);
 
         // Identify whether <entryPointDir>\resources.pri is a build output or our own previous output
-        // using the SHA-256 + directory record stored alongside the cached base PRI.
+        // using the per-directory SHA-256 record stored alongside the cached base PRI.
         string? existingBasePriPath = null;
+        var usingCachedBasePri = false;
         if (File.Exists(targetPriPath))
         {
             var record = ReadDebugBasePriRecord(basePriRecordPath, taskContext);
@@ -2243,6 +2250,11 @@ internal partial class MsixService
                 if (File.Exists(basePriCachePath))
                 {
                     existingBasePriPath = basePriCachePath;
+                    usingCachedBasePri = true;
+                }
+                else if (hasExePri)
+                {
+                    existingBasePriPath = exePriPath;
                 }
                 else if (record!.HasBasePri)
                 {
@@ -2255,12 +2267,17 @@ internal partial class MsixService
                 Directory.CreateDirectory(winappDir.FullName);
                 File.Copy(targetPriPath, basePriCachePath, overwrite: true);
                 existingBasePriPath = basePriCachePath;
+                usingCachedBasePri = true;
             }
         }
         else
         {
             DeleteIfExists(basePriCachePath);
             DeleteIfExists(basePriRecordPath);
+            if (hasExePri)
+            {
+                existingBasePriPath = exePriPath;
+            }
         }
 
         taskContext.AddDebugMessage($"{UiSymbols.Note} Creating sparse package structure in: {debugDir.FullName}");
@@ -2366,7 +2383,6 @@ internal partial class MsixService
                 {
                     MrtAssetHelper.CopyAllAssets(expandedFiles, priStagingDirInfo, taskContext);
                 }
-                CopyReswFiles(reswFiles, priStagingDirInfo);
 
                 var stagedPriPath = Path.Combine(priStagingDirInfo.FullName, "resources.pri");
                 if (existingBasePriPath != null)
@@ -2377,8 +2393,7 @@ internal partial class MsixService
                         debugIdentity.PackageName,
                         priResourceCandidates,
                         taskContext,
-                        reswRelativePaths: reswFiles.Select(file => file.RelativePath),
-                        cancellationToken: cancellationToken);
+                        cancellationToken);
                     if (!merged)
                     {
                         await priService.ReindexIdentityAsync(
@@ -2390,6 +2405,7 @@ internal partial class MsixService
                 }
                 else
                 {
+                    CopyReswFiles(reswFiles, priStagingDirInfo);
                     File.Copy(debugManifestPath.FullName, Path.Combine(priStagingDirInfo.FullName, "appxmanifest.xml"), overwrite: true);
                     await priService.CreatePriConfigAsync(
                         priStagingDirInfo,
@@ -2412,14 +2428,14 @@ internal partial class MsixService
                 }
 
                 Directory.CreateDirectory(winappDir.FullName);
-                if (existingBasePriPath == null)
+                if (!usingCachedBasePri)
                 {
                     DeleteIfExists(basePriCachePath);
                 }
                 var writtenRecord = new DebugBasePriRecord(
                     normalizedEntryPointDir,
                     ComputeFileSha256(targetPriPath),
-                    HasBasePri: existingBasePriPath != null);
+                    HasBasePri: usingCachedBasePri);
                 await File.WriteAllTextAsync(
                     basePriRecordPath,
                     JsonSerializer.Serialize(writtenRecord, DebugBasePriJsonContext.Default.DebugBasePriRecord),
@@ -2454,6 +2470,12 @@ internal partial class MsixService
         }
 
         return (debugManifestPath, debugIdentity);
+    }
+
+    private static string ComputeDirectoryKey(string normalizedDir)
+    {
+        var bytes = Encoding.UTF8.GetBytes(normalizedDir.ToUpperInvariant());
+        return Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant();
     }
 
     private static string ComputeFileSha256(string path)
