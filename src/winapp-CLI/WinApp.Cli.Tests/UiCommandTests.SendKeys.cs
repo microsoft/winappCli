@@ -19,11 +19,11 @@ public partial class UiCommandTests
     public async Task SendKeys_Json_EmitsEnvelope()
     {
         var command = GetRequiredService<UiSendKeysCommand>();
-        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["ctrl+a", "-a", "TestApp", "--json"]);
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["alt+g", "-a", "TestApp", "--json"]);
         Assert.AreEqual(0, exitCode);
 
         var result = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(TestAnsiConsole.Output);
-        Assert.AreEqual("ctrl+a", result.GetProperty("keys").GetString());
+        Assert.AreEqual("alt+g", result.GetProperty("keys").GetString());
         Assert.AreEqual("post-message", result.GetProperty("via").GetString());
         Assert.AreEqual(1, result.GetProperty("actionCount").GetInt32());
     }
@@ -799,12 +799,12 @@ public partial class UiCommandTests
     [TestMethod]
     public async Task SendKeys_AllowSystemKeys_WithPostMessage_IsNoOpAndWarns()
     {
-        // post-message is already window-scoped and never blocks system combos, so --allow-system-keys
+        // post-message is already window-scoped, so --allow-system-keys
         // has no effect with it. The command must succeed (exit 0) and still deliver the keystrokes;
         // a warning is logged but the exit code stays 0.
         var command = GetRequiredService<UiSendKeysCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["ctrl+a", "-a", "TestApp", "--via", "post-message", "--allow-system-keys"]);
+            ["alt+f4", "-a", "TestApp", "--via", "post-message", "--allow-system-keys"]);
 
         Assert.AreEqual(0, exitCode);
         Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count, "keys should still be sent via post-message");
@@ -818,7 +818,7 @@ public partial class UiCommandTests
         // --json consumers see the no-op warning even though the global logger is suppressed in JSON mode.
         var command = GetRequiredService<UiSendKeysCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["ctrl+a", "-a", "TestApp", "--via", "post-message", "--allow-system-keys", "--json"]);
+            ["alt+f4", "-a", "TestApp", "--via", "post-message", "--allow-system-keys", "--json"]);
 
         Assert.AreEqual(0, exitCode);
         Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count);
@@ -854,7 +854,7 @@ public partial class UiCommandTests
     {
         var command = GetRequiredService<UiSendKeysCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["ctrl+a", "-a", "TestApp", "--json"]);
+            ["enter", "-a", "TestApp", "--json"]);
 
         Assert.AreEqual(0, exitCode);
         var result = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(TestAnsiConsole.Output);
@@ -940,20 +940,6 @@ public partial class UiCommandTests
         Assert.Contains("SAS", ConsoleStdErr.ToString());
     }
 
-    // #656 — post-message is window-scoped, so ctrl+alt+del is not hard-blocked there (it just posts)
-    [TestMethod]
-    public async Task SendKeys_CtrlAltDel_ViaPostMessage_StillSends()
-    {
-        // The never-bypassable guard only applies to OS-wide send-input; post-message posts straight to the
-        // target HWND's queue (a posted ctrl+alt+del is harmless), so it is unaffected and still sends.
-        var command = GetRequiredService<UiSendKeysCommand>();
-        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["ctrl+alt+del", "-a", "TestApp", "--via", "post-message", "--json"]);
-
-        Assert.AreEqual(0, exitCode);
-        Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count);
-    }
-
     // #656 — a single send-input invocation containing BOTH hard-blocked combos must compose both
     // names AND both distinct reasons. Guard-level ordering is covered in SystemKeyGuardTests; this
     // asserts the command-level message actually stitches each combo to its own reason (SAS vs. lock),
@@ -1031,6 +1017,34 @@ public partial class UiCommandTests
         Assert.AreEqual(1, exitCode);
         Assert.AreEqual(0, _fakeKeyboard.SendCalls.Count);
         Assert.Contains("--via send-input", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    [DataRow("ctrl+a", false)]
+    [DataRow("shift+tab", false)]
+    [DataRow("{ctrl+a}", false)]
+    [DataRow("down ctrl+a delete", false)] // later in the sequence: the keys before it must not be sent either
+    [DataRow("win+a", true)] // send-input refuses these unless --allow-system-keys is passed too
+    [DataRow("ctrl+esc", true)]
+    public async Task SendKeys_CtrlShiftOrWinCombo_ViaPostMessage_IsRefused(string keys, bool needsAllowSystemKeys)
+    {
+        var command = GetRequiredService<UiSendKeysCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, [keys, "-a", "TestApp", "--json"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.AreEqual(0, _fakeKeyboard.SendCalls.Count);
+        Assert.Contains("need --via send-input", ConsoleStdErr.ToString());
+        Assert.AreEqual(needsAllowSystemKeys, ConsoleStdErr.ToString().Contains("--allow-system-keys"));
+    }
+
+    [TestMethod]
+    public async Task SendKeys_ComboAsLiteralText_ViaPostMessage_StillSends()
+    {
+        var command = GetRequiredService<UiSendKeysCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["text=ctrl+a", "-a", "TestApp"]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count);
     }
 
     [TestMethod]
