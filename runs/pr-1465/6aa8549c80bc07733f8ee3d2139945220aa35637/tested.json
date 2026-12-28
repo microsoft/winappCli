@@ -1,0 +1,9 @@
+[
+  { "check": "Publisher mismatch on devcert.pfx: main suggests plain `cert generate --manifest` (fails with 'already exists'); PR hint includes --output <devcert.pfx> --if-exists overwrite", "exe": "pass", "msix": "pass", "evidence": "media/r1-before.mp4, media/r1-before-msix.mp4, media/r1-before-term.png, media/r2-after-flow.png, media/r2-after.mp4, media/r2-after-msix.mp4; main prints the old hint (media/r2-before-flow.png)" },
+  { "check": "Running the printed hint replaces devcert.pfx and the next pack signs the package", "exe": "pass", "msix": "pass", "evidence": "Run 1: media/r1-after.mp4, media/r1-after-msix.mp4, media/r1-after-term.png. Run 2: AFTER 'Overwriting existing certificate file' then 'MSIX package creation completed'; BEFORE 'Certificate file already exists' then the same mismatch error again" },
+  { "check": "cert generate on an existing devcert.pfx names --if-exists overwrite in its error", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after-term.png; media/r2-after-term.png vs media/r2-before-term.png" },
+  { "check": "PR: `--json` already-exists error unchanged", "exe": "pass", "msix": "n/a", "evidence": "{\"error\": \"Certificate file already exists: ...devcert.pfx\"}" },
+  { "check": "Certificate with another name (mycert.pfx, other.pfx) gets no overwrite suggestion", "exe": "pass", "msix": "n/a", "evidence": "PR build prints 'winapp cert generate --manifest \"...\"' only, no --output/--if-exists (both runs)" },
+  { "check": "PR: cert passed as relative path from another folder -> suggestion uses full path", "exe": "pass", "msix": "n/a", "evidence": "--cert ..\\devcert.pfx -> --output \"C:\\rv\\side\\after\\work\\demo\\devcert.pfx\"" },
+  { "check": "devcert.pfx with a custom --cert-password: following the hint keeps pack working", "exe": "fail", "msix": "n/a", "evidence": "Both runs: next pack with the same --cert-password fails with Cryptography_Pfx_BadPassword (media/r2-finding-1.png; finding F1)" }
+]

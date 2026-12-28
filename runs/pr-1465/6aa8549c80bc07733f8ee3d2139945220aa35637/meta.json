@@ -1,0 +1,143 @@
+{
+  "verdict": "⚠️ 1 blocking finding",
+  "blocking": 1,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "With a custom certificate password, the suggested command breaks the next pack",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/6aa8549c80bc07733f8ee3d2139945220aa35637/src/winapp-CLI/WinApp.Cli/Services/CertificateService.cs#L730",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Samples CI jobs fail because the branch is behind main",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/6aa8549c80bc07733f8ee3d2139945220aa35637/.github/workflows/test-samples.yml#L159",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_claude": "claude-opus-5.5",
+    "cross_round_gemini": "gemini-4-neon",
+    "cross_round_gpt": "skipped (no other-family finding left for GPT to check: it had raised the password finding itself)"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "necessity": "skipped (small fix, no new command/option/abstraction, first review)",
+  "subagents_launched": 7,
+  "dropped_findings": [
+    "GPT (high): suggested --if-exists overwrite could erase a shared devcert.pfx signing key — disputed by Claude (severity wrong, low) and Gemini (dispute); needs several unusual conditions and an explicit user action; dropped."
+  ],
+  "live_test": "done",
+  "reason": "Portable exe and MSIX of main and PR builds exercised with the same fixture; custom-password finding reproduced on the PR portable exe.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 35.7,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "pack mismatch -> run main's printed hint (cert generate --manifest) -> 'Certificate file already exists' -> pack fails again"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 35.6,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "pack mismatch -> run the PR's printed hint (adds --output devcert.pfx --if-exists overwrite) -> file overwritten -> pack signs the package"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 35.1,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same steps as before.mp4 through the MSIX winapp alias (main 0.10.0.8)"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 35.6,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same steps as after.mp4 through the MSIX winapp alias (PR 0.8.1.96)"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r2-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 8,
+    "live_test": 14,
+    "writing": 5
+  },
+  "problems_hit": [
+    "First render of whatchanged.png failed: OCR read 'already' as 'al ready'; regex changed to 'ready exists' and re-rendered ok",
+    "Could not view C:\\rv\\ev\\term-run.ps1 directly; read it through exec instead"
+  ],
+  "assumptions": [
+    "F1 treated as blocking: three model families agreed on it and it was reproduced live; the reviewers' severity ranged from low to high (consensus medium), so maintainers may reasonably downgrade it.",
+    "CI samples failure attributed to the branch being behind main: main's test-samples.yml no longer uses subosito/flutter-action, which pulls in unpinned actions/cache@v5.",
+    "The PR branch's version (0.8.1-based) is older than main's (0.10.0); only the diff's behavior was compared.",
+    "The terminal flows used each build's own printed hint as the second command (the PR changes that command), so the BEFORE and AFTER second commands differ by design."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 2,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": [
+      "Run 1 rated the custom-password finding minor and run 2 rated it blocking; both reproduced it live, so the blocking rule makes it 🟠 Blocking."
+    ]
+  }
+}
