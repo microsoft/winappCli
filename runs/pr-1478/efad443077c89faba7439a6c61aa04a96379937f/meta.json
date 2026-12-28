@@ -1,0 +1,149 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 5,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Composition fix can break mixed code",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/UwpNamespaceCodeFixProvider.cs#L43",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Namespace fix can point at a namespace WinUI 3 doesn't have",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/UwpNamespaceCodeFixProvider.cs#L252",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "Optional: the using insertion is hand-written",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/CodeFixHelpers.cs#L187",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "The Dispatcher fix can write a short DispatcherQueuePriority name that only compiles in Debug",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/CodeFixHelpers.cs#L142",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 4.0
+    },
+    {
+      "id": "F5",
+      "title": "Removing a redundant UWP using also deletes a comment on the same line",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/UwpNamespaceCodeFixProvider.cs#L202",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 5.0
+    }
+  ],
+  "dropped_findings": [
+    "Namespace fix removes imports still needed by UWP controls (gpt, high): disputed by claude and gemini; Windows.UI.Xaml types aren't projected in WinUI 3 projects, so the fix makes nothing worse.",
+    "Dispatcher fix reimplements Roslyn's import adder (claude alternative-solution + necessity, medium/low): gpt and gemini rated the recommendation harmful (the simplifier would shorten the name under a #if DEBUG using); the code works, so it was cut at the gut check."
+  ],
+  "models_used": {
+    "claude_specialists": {
+      "correctness-and-tests": "claude-opus-5.5",
+      "alternative-solution": "claude-opus-5.5",
+      "necessity-and-simplicity": "claude-opus-5.5",
+      "surfaces": "claude-opus-5.5"
+    },
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_round": {
+      "claude": "claude-opus-5.5",
+      "gpt": "gpt-6.2-sol",
+      "gemini": "gemini-4-neon"
+    }
+  },
+  "surfaces": "covered security (ESRP signing lists, package-nuget.ps1, packaging) and ship-surfaces (nupkg layout, stand-down .targets, analyzer README/RULES/CHANGELOG, NuGet tests); cli-ux not applicable (no CLI command, option or output changes)",
+  "subagents_launched": 9,
+  "live_test": "skipped",
+  "reason": "The PR changes only the Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer NuGet package. The CI artifacts available (cli-binaries, msix-packages) don't contain it, and building from source is out of scope. A smoke check (winapp --version, exe and MSIX, both builds) passed.",
+  "video_recorded": false,
+  "msix_tested": true,
+  "videos": [],
+  "recording_gaps": [
+    "before.mp4 / after.mp4 / before-msix.mp4 / after-msix.mp4: not recorded. The winapp CLI exe and MSIX are unchanged by this PR, so the same steps would look identical on both builds; the changed analyzer NuGet package isn't in the review artifacts."
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 10,
+    "live_test": 2,
+    "writing": 4
+  },
+  "problems_hit": [
+    "No analyzer .nupkg in the CI artifacts provided, so the PR's main flow (code fixes) couldn't be run live.",
+    "The PR build is 41 commits behind main (PR CLI version 0.8.1 vs main 0.10.0); it still merges cleanly."
+  ],
+  "assumptions": [
+    "Scope is the PR head against its merge base with origin/main.",
+    "With no user-visible change in the CLI builds, the four before/after clips and the annotated image were skipped instead of recording identical clips.",
+    "Severity uses the WinUI 3 target scenario, where Windows.UI.Xaml types aren't projected.",
+    "Skills were followed from origin/main (copied into .github/skills), not the PR."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 3,
+    "findings_only_r2": 2,
+    "evidence_from": 2,
+    "contradictions": [
+      "F3 (hand-written using insertion): run 1 kept it as a minor finding; run 2 raised the same point but cut it, judging the Roslyn simplifier recommendation harmful under a #if DEBUG using.",
+      "F5 (trailing comment deleted): run 2 kept it as a minor finding; run 1 raised the same point but cut it as having no build or runtime effect."
+    ]
+  }
+}

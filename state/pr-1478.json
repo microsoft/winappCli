@@ -11,16 +11,128 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8167767643"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52408425956",
+      "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-28T23:28:04.9576210Z",
+      "finishedAt": "2026-12-28T23:43:10.1137281Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8168104058",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52408425956",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8168104058"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "Composition fix can break mixed code",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/UwpNamespaceCodeFixProvider.cs#L43",
+      "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+      "runId": "gh-52408425956",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "Namespace fix can point at a namespace WinUI 3 doesn't have",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/UwpNamespaceCodeFixProvider.cs#L252",
+      "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+      "runId": "gh-52408425956",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "Optional: the using insertion is hand-written",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/CodeFixHelpers.cs#L187",
+      "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+      "runId": "gh-52408425956",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 4.0,
+      "title": "The Dispatcher fix can write a short DispatcherQueuePriority name that only compiles in Debug",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/CodeFixHelpers.cs#L142",
+      "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+      "runId": "gh-52408425956",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 5.0,
+      "title": "Removing a redundant UWP using also deletes a comment on the same line",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/efad443077c89faba7439a6c61aa04a96379937f/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/UwpNamespaceCodeFixProvider.cs#L202",
+      "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+      "runId": "gh-52408425956",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `efad443` (code review plus a live before → after test on a throwaway VM), started 23:27 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "carry": {
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp --version` still runs on main and on the PR build (the CLI is unchanged) | ✅ | ✅ |\n| Code fixes in an IDE or with `dotnet format analyzers` | – | – |",
+        "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n⏸️ Not run: this PR changes only the `Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer` NuGet package, and the CI builds available for live testing are the winapp CLI exe and MSIX, which don't include it. The 138 analyzer and code-fix tests and the NuGet package-content tests passed in CI.",
+        "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_script[\"package-nuget.ps1\"] --> b_an[\"Analyzers project<br/>builds the DLL and packs the NuGet\"]\n    b_an --> b_pkg[\"WinUIAnalyzer NuGet<br/>analyzer DLL + stand-down .targets\"]\n    b_pkg --> b_ide[\"IDE / dotnet build<br/>shows WUI0001, WUI0003, WUI1001\"]\n    b_ide --> b_dev[\"Developer fixes each one by hand\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_script[\"✏️ package-nuget.ps1<br/>packs the new Package project\"] --> a_pk[\"🆕 Package project<br/>packs both DLLs\"]\n    a_an[\"✏️ Analyzers project<br/>no longer packs\"] --> a_pk\n    a_cf[\"🆕 CodeFixes project<br/>UWP namespace + Dispatcher fixers\"] --> a_pk\n    a_pk --> a_pkg[\"✏️ WinUIAnalyzer NuGet<br/>+ CodeFixes DLL, .targets also removes it\"]\n    a_pkg --> a_ide[\"IDE / dotnet build<br/>shows WUI0001, WUI0003, WUI1001\"]\n    a_ide --> a_fix[\"🆕 Lightbulb, Fix All,<br/>dotnet format analyzers\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_pk,a_cf,a_fix new\n  class a_script,a_an,a_pkg chg\n```\n\n<details><summary><b>How it flows</b> · 🆕 the IDE or dotnet format asks the new code fixes for a fix · 🆕 usings and Dispatcher calls are rewritten automatically</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant Dev as Developer\n  participant IDE as IDE / dotnet\n  participant An as WinUI analyzer\n  Dev->>IDE: build a project ported from UWP\n  IDE->>An: analyze code\n  An-->>IDE: WUI0001 / WUI1001 (UWP using), WUI0003 (Dispatcher)\n  IDE-->>Dev: warnings, no fix offered\n  Dev->>Dev: edit every using and Dispatcher call by hand\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant Dev as Developer\n  participant IDE as IDE / dotnet format\n  participant An as WinUI analyzer\n  participant Fix as 🆕 Code fixes\n  Dev->>IDE: build a project ported from UWP\n  IDE->>An: analyze code\n  An-->>IDE: WUI0001 / WUI1001 (UWP using), WUI0003 (Dispatcher)\n  IDE->>Fix: 🆕 ask for a fix (lightbulb, Fix All, dotnet format analyzers)\n  Fix-->>IDE: 🆕 Microsoft.UI.* usings, DispatcherQueue.HasThreadAccess / TryEnqueue\n  IDE-->>Dev: 🆕 code rewritten; awaited RunAsync left for manual edit\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen you move a UWP app to WinUI 3, the WinUI analyzer package already warned about old code, such as `using Windows.UI.Xaml;` or `Dispatcher.RunAsync(...)`, but you had to fix every warning by hand. This PR adds automatic fixes to the same NuGet package. In Visual Studio you can click the lightbulb, or apply the fix everywhere at once. From the command line, `dotnet format analyzers --diagnostics WUI0001 WUI0003 WUI1001` does the same. The fixes switch old `using` lines to their `Microsoft.UI.*` names and turn `Dispatcher` calls into `DispatcherQueue` calls. They skip cases where the rewrite could change behavior, such as an awaited `RunAsync`.\n</details>",
+        "sha": "efad443077c89faba7439a6c61aa04a96379937f",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }

@@ -1,0 +1,20 @@
+[
+  {
+    "check": "winapp --version runs on main build (smoke, CLI not changed by this PR)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both runs: 0.10.0-prerelease.8, exit 0 for the portable exe and the MSIX alias"
+  },
+  {
+    "check": "winapp --version still runs on the PR build (this PR doesn't change the CLI)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both runs: 0.8.1-zateutsch-analyzer-code-fixes.114, exit 0 for the portable exe and the MSIX alias"
+  },
+  {
+    "check": "Code fixes for WUI0001 / WUI1001 / WUI0003 (lightbulb, Fix All, dotnet format analyzers) in a consumer project",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Not run (both runs): the change ships only in the Microsoft.Windows.SDK.BuildTools.WinUIAnalyzer NuGet package, which isn't among the provided CI builds (cli-binaries, msix-packages); building it from source is out of scope."
+  }
+]
