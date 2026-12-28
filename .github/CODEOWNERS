@@ -3,3 +3,6 @@
 /.github/CODEOWNERS               @nmetulev @zateutsch
 /.github/workflows/ai-review*.yml @nmetulev @zateutsch
 /.github/ai-review/               @nmetulev @zateutsch
+# The issue validator runs an AI agent on issue text and posts as github-actions[bot]: same rule.
+/.github/workflows/issue-validator.yml @nmetulev @zateutsch
+/.github/issue-validator/              @nmetulev @zateutsch
