@@ -8,12 +8,10 @@ namespace WinApp.DevTools.Managed;
 /// <summary>
 /// How often each Reactor component rendered and why, from Reactor's <c>ComponentRendered</c> events, for the
 /// inspector's Component section. Counts only while an inspector asks for them (the window is open), starts over each
-/// time counting starts, keeps at most <see cref="MaximumComponents"/> components (dropping the one that rendered
-/// longest ago) and forgets components that unmounted.
+/// time counting starts and forgets components that unmounted, so it holds one small entry per mounted component.
 /// </summary>
 internal static class ReactorRenderCounts
 {
-    internal const int MaximumComponents = 2048;
     internal const int HistoryLength = 8;
 
     internal readonly record struct Render(string Reason, long ElapsedMicroseconds);
@@ -21,7 +19,6 @@ internal static class ReactorRenderCounts
     private sealed class Entry
     {
         public long Count;
-        public long LastSequence;
         public readonly Render[] History = new Render[HistoryLength];
         public int Next;
     }
@@ -30,7 +27,6 @@ internal static class ReactorRenderCounts
     private static readonly Dictionary<long, Entry> Entries = [];
     private static bool counting;
     private static bool pruneScheduled;
-    private static long sequence;
 
     internal static bool Counting
     {
@@ -86,14 +82,9 @@ internal static class ReactorRenderCounts
             }
             if (!Entries.TryGetValue(id, out var entry))
             {
-                if (Entries.Count >= MaximumComponents)
-                {
-                    Entries.Remove(Entries.MinBy(pair => pair.Value.LastSequence).Key);
-                }
                 Entries[id] = entry = new Entry();
             }
             entry.Count++;
-            entry.LastSequence = ++sequence;
             entry.History[entry.Next] = new Render(reason, elapsedMicroseconds);
             entry.Next = (entry.Next + 1) % HistoryLength;
         }

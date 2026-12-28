@@ -321,7 +321,7 @@ public sealed class ReactorEventsTests
     }
 
     [TestMethod]
-    public void RenderCounts_KeepTheLastRenders_AndABoundedTable()
+    public void RenderCounts_KeepTheLastRenders_AndEveryMountedComponent()
     {
         ReactorRenderCounts.SetCounting(true);
         try
@@ -335,15 +335,14 @@ public sealed class ReactorEventsTests
             Assert.AreSequenceEqual(Enumerable.Range(2, ReactorRenderCounts.HistoryLength).Reverse().Select(i => "r" + i).ToArray(),
                 recent.Select(r => r.Reason).ToArray(), "the last renders, newest first");
 
-            for (long id = 2; id <= ReactorRenderCounts.MaximumComponents; id++)
+            const int components = 2100;
+            for (var id = 2; id <= components; id++)
             {
-                ReactorRenderCounts.Note(id, "mount", 1);
+                ReactorRenderCounts.Note(id, "parent", 1);
             }
-            ReactorRenderCounts.Note(1, "state", 1);
-            ReactorRenderCounts.Note(ReactorRenderCounts.MaximumComponents + 1, "mount", 1);
-            Assert.AreEqual(ReactorRenderCounts.MaximumComponents, ReactorRenderCounts.Tracked);
-            Assert.AreEqual(0, ReactorRenderCounts.Read(2).Count, "the component that rendered longest ago is dropped");
-            Assert.AreEqual(11, ReactorRenderCounts.Read(1).Count, "one that rendered recently is kept");
+            Assert.AreEqual(components, ReactorRenderCounts.Tracked);
+            Assert.AreEqual(1, ReactorRenderCounts.Read(2).Count, "a mounted component that rendered long ago keeps its count");
+            Assert.AreEqual(10, ReactorRenderCounts.Read(1).Count);
 
             ReactorRenderCounts.Prune(id => id == 1);
             Assert.AreEqual(1, ReactorRenderCounts.Tracked, "unmounted components are forgotten");
