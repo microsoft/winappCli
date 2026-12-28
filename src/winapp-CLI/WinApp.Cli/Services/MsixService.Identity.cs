@@ -2387,6 +2387,13 @@ internal partial class MsixService
                 var stagedPriPath = Path.Combine(priStagingDirInfo.FullName, "resources.pri");
                 if (existingBasePriPath != null)
                 {
+                    if (reswFiles.Count > 0)
+                    {
+                        var sourcePriPath = usingCachedBasePri ? targetPriPath : existingBasePriPath;
+                        taskContext.AddStatusMessage(
+                            $"{UiSymbols.Warning} Using existing '{sourcePriPath}'; loose Strings/ files were not re-indexed. If your build does not generate '{Path.GetFileName(sourcePriPath)}', delete it and re-run.");
+                    }
+
                     File.Copy(existingBasePriPath, stagedPriPath, overwrite: true);
                     var merged = await priService.MergeAssetsIntoPriAsync(
                         priStagingDirInfo,

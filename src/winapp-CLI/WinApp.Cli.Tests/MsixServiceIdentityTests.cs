@@ -3358,6 +3358,17 @@ public class MsixServiceIdentityTests : BaseCommandTests
             "Loose .resw files must not be merged on top of a prebuilt PRI to avoid PRI277 conflicts");
         Assert.IsTrue(File.Exists(Path.Combine(debugManifestPath.DirectoryName!, "resources.pri")));
         Assert.IsTrue(File.Exists(Path.Combine(_tempDirectory.FullName, "resources.pri")));
+
+        var warnings = TestTask.SubTasks.OfType<StatusMessageTask>()
+            .Select(t => t.CompletedMessage ?? string.Empty)
+            .ToList();
+        Assert.IsTrue(
+            warnings.Any(w =>
+                w.Contains("resources.pri", StringComparison.OrdinalIgnoreCase) &&
+                w.Contains("Strings/", StringComparison.Ordinal) &&
+                w.Contains("not re-indexed", StringComparison.Ordinal) &&
+                w.Contains("delete it and re-run", StringComparison.Ordinal)),
+            $"Expected warning about skipped Strings/ with delete-and-rerun guidance, got: [{string.Join("; ", warnings)}]");
     }
 
     [TestMethod]
@@ -3607,6 +3618,42 @@ public class MsixServiceIdentityTests : BaseCommandTests
         Assert.IsFalse(createConfigCalled);
         Assert.AreEqual("exe-pri-v2", capturedOriginalPri, "Re-run must pick up rebuilt <exe>.pri directly");
         Assert.IsEmpty(Directory.GetFiles(Path.Combine(_tempDirectory.FullName, ".winapp"), "debug-base-resources.*.pri"));
+        Assert.IsFalse(
+            TestTask.SubTasks.OfType<StatusMessageTask>()
+                .Any(t => (t.CompletedMessage ?? string.Empty).Contains("Strings/", StringComparison.Ordinal)),
+            "Should not warn about skipped Strings/ when no loose .resw files exist");
+    }
+
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_ExeNamedPriWithLooseResw_WarnsUsingExePriPath()
+    {
+        var stringsDir = _tempDirectory.CreateSubdirectory(Path.Combine("Strings", "en-US"));
+        await File.WriteAllTextAsync(
+            Path.Combine(stringsDir.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>Loose Name</value></data></root>""",
+            TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+
+        var binDir = _tempDirectory.CreateSubdirectory("bin-exe-pri");
+        var exePath = Path.Combine(binDir.FullName, "TestApp.exe");
+        var exePriPath = Path.Combine(binDir.FullName, "TestApp.pri");
+        await File.WriteAllTextAsync(exePath, "pe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(exePriPath, "exe-pri", TestContext.CancellationToken);
+
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exePath, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        var warnings = TestTask.SubTasks.OfType<StatusMessageTask>()
+            .Select(t => t.CompletedMessage ?? string.Empty)
+            .ToList();
+        Assert.IsTrue(
+            warnings.Any(w =>
+                w.Contains(exePriPath, StringComparison.OrdinalIgnoreCase) &&
+                w.Contains("Strings/", StringComparison.Ordinal) &&
+                w.Contains("not re-indexed", StringComparison.Ordinal) &&
+                w.Contains("delete it and re-run", StringComparison.Ordinal)),
+            $"Expected warning naming '{exePriPath}', got: [{string.Join("; ", warnings)}]");
     }
 
     [TestMethod]
