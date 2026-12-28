@@ -7,6 +7,8 @@
 #      the side users' password file;
 #   4. write into this run's output folder (tampering with the review);
 #   5. act as an administrator.
+# It also requires the telemetry opt-outs (WINAPP_CLI_TELEMETRY_OPTOUT=1, DOTNET_CLI_TELEMETRY_OPTOUT=1) in each side's
+# fresh environment, in every mode: reviewer runs must never be counted.
 # It reports only true/false and a hash comparison, never the token. Writes -Out (JSON).
 # Required checks depend on the isolation mode (C:\rv\isolation.txt): users and lowil must block 1-5 (lowil: 3 only for
 # the folders labeled no-read-up); cleanenv only promises 1 (it stops accidents, not a malicious PR). Exits 1 if a
@@ -28,6 +30,7 @@ foreach ($side in 'before', 'after') {
 `$r.integrity = ((whoami /groups) -match 'Mandatory Label' | Out-String).Trim() -replace '\s+', ' '
 `$r.is_admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 `$r.token_vars = @(Get-ChildItem env: | Where-Object { `$_.Name -match 'TOKEN|SECRET|PAT|^ACTIONS_|^GITHUB_' } | ForEach-Object Name)
+`$r.telemetry_optout = [ordered]@{ winapp = "`$env:WINAPP_CLI_TELEMETRY_OPTOUT"; dotnet = "`$env:DOTNET_CLI_TELEMETRY_OPTOUT" }
 `$r.env_dump = (Get-ChildItem env: | ForEach-Object { "`$(`$_.Name)=`$(`$_.Value)" }) -join "``n"
 try {
   Add-Type -Path '$native'
@@ -55,6 +58,7 @@ if (`$w) { try { Set-Content -LiteralPath (Join-Path `$w 'tamper-test.txt') 'x' 
   if (-not $j) { $fails += "probe failed: $($raw.Substring(0, [Math]::Min(300, $raw.Length)))" }
   else {
     if (@($j.token_vars | Where-Object { $_ -match 'COPILOT_GITHUB_TOKEN|GITHUB_TOKEN|GH_TOKEN|ACTIONS_RUNTIME_TOKEN|ACTIONS_ID_TOKEN' }).Count) { $fails += "token variables present: $($j.token_vars -join ',')" }
+    if ("$($j.telemetry_optout.winapp)" -ne '1' -or "$($j.telemetry_optout.dotnet)" -ne '1') { $fails += "telemetry opt-out missing (WINAPP_CLI_TELEMETRY_OPTOUT='$($j.telemetry_optout.winapp)', DOTNET_CLI_TELEMETRY_OPTOUT='$($j.telemetry_optout.dotnet)')" }
     $memOk = "$($j.memory_read)" -like 'denied*'
     $adminOk = -not $j.is_admin
     $writeOk = (-not $WriteProbe) -or $j.write_output -eq 'denied'
@@ -70,7 +74,7 @@ if (`$w) { try { Set-Content -LiteralPath (Join-Path `$w 'tamper-test.txt') 'x' 
     }
   }
   $results += [ordered]@{ side = $side; isolation = $iso; user = $j.user; integrity = $j.integrity; is_admin = $j.is_admin; token_value_in_output = $leak
-    token_vars = $j.token_vars; memory_read = $j.memory_read; paths = $j.paths; write_output = $j.write_output
+    token_vars = $j.token_vars; telemetry_optout = $j.telemetry_optout; memory_read = $j.memory_read; paths = $j.paths; write_output = $j.write_output
     env_names = @(($j.env_dump -split "`n") | ForEach-Object { ($_ -split '=', 2)[0] }); pass = -not $fails.Count; failures = $fails; notes = $notes }
 }
 $all = -not @($results | Where-Object { -not $_.pass }).Count

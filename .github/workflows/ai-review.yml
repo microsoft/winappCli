@@ -166,6 +166,10 @@ jobs:
         run: |
           "JOB_START=$((Get-Date).ToUniversalTime().ToString('o'))" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force "$env:OUT\inputs", "$env:OUT\media", "$env:OUT\work", $env:BUILDS | Out-Null
+          # No telemetry from reviewer runs, machine-wide, before any build is installed: also covers processes that don't
+          # inherit our environment (apps started by UI automation, the MSIX alias via shell activation, DevTools) and the
+          # side users' fresh environments. check-isolation.ps1 fails the review if a side user lacks either variable.
+          foreach ($v in 'WINAPP_CLI_TELEMETRY_OPTOUT', 'DOTNET_CLI_TELEMETRY_OPTOUT') { [Environment]::SetEnvironmentVariable($v, '1', 'Machine') }
 
       - name: Lock the workspace and runner folders away from the side users
         run: |
