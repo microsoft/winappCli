@@ -573,6 +573,47 @@ public class PriServiceTests
     }
 
     [TestMethod]
+    public async Task MergeAssetsIntoPriAsync_WithReswFiles_IncludesReswInResfilesAndConfig()
+    {
+        WriteLayoutFile("resources.pri", "build-pri");
+        WriteLayoutFile("Assets\\Logo.png");
+        WriteLayoutFile("Strings\\en-US\\Resources.resw", "<root/>");
+        string[]? resfiles = null;
+        string? configXml = null;
+        _buildTools.Handler = (_, args) =>
+        {
+            var input = ExtractPrPath(args);
+            resfiles = File.ReadAllLines(Path.Combine(input, "assets.resfiles"));
+            var cfMatch = Regex.Match(args, @"/cf\s+""([^""]+)""");
+            if (cfMatch.Success)
+            {
+                var cfPath = cfMatch.Groups[1].Value;
+                if (cfPath.StartsWith(@"\\?\", StringComparison.Ordinal))
+                {
+                    cfPath = cfPath[4..];
+                }
+                configXml = File.ReadAllText(cfPath);
+            }
+            File.WriteAllText(ExtractOfPath(args), "merged-pri");
+            return ("", "");
+        };
+
+        var merged = await _service.MergeAssetsIntoPriAsync(
+            _packageDir, "Contoso.App.debug",
+            ["Assets\\Logo.png"],
+            _taskContext,
+            reswRelativePaths: ["Strings\\en-US\\Resources.resw"]);
+
+        Assert.IsTrue(merged);
+        string[] expected = ["Assets\\Logo.png", "Strings\\en-US\\Resources.resw"];
+        Assert.AreSequenceEqual(expected, resfiles);
+        Assert.IsNotNull(configXml);
+        Assert.Contains("type=\"PRI\"", configXml);
+        Assert.Contains("type=\"resw\"", configXml);
+        Assert.AreEqual("merged-pri", File.ReadAllText(Path.Combine(_packageDir.FullName, "resources.pri")));
+    }
+
+    [TestMethod]
     public async Task MergeAssetsIntoPriAsync_InvalidPackageName_Throws()
     {
         WriteLayoutFile("resources.pri");

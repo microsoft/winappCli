@@ -1520,7 +1520,7 @@ internal partial class MsixService
             var packageName = ParseAppxManifestAsync(manifestContent).PackageName;
             var assets = MrtAssetHelper.GetExpandedManifestReferencedFiles(stagedManifest, taskContext)
                 .Select(file => file.RelativePath);
-            await priService.MergeAssetsIntoPriAsync(layout, packageName, assets, taskContext, cancellationToken);
+            await priService.MergeAssetsIntoPriAsync(layout, packageName, assets, taskContext, cancellationToken: cancellationToken);
         }
         // Best effort: a failed merge only costs the unplated taskbar icon, so warn and keep launching.
         // An untrusted makepri still stops the run.
@@ -2213,6 +2213,40 @@ internal partial class MsixService
         var winappDir = winappDirectoryService.GetLocalWinappDirectory();
         var debugDir = new DirectoryInfo(Path.Combine(winappDir.FullName, "debug"));
 
+        var entryPointDir = Path.GetDirectoryName(entryPointPath);
+        var entryPointDirInfo = new DirectoryInfo(
+            string.IsNullOrEmpty(entryPointDir)
+                ? currentDirectoryProvider.GetCurrentDirectory()
+                : entryPointDir);
+        var targetPriPath = Path.Combine(entryPointDirInfo.FullName, "resources.pri");
+        var debugPriPath = Path.Combine(debugDir.FullName, "resources.pri");
+        var basePriCachePath = Path.Combine(winappDir.FullName, "debug-base-resources.pri");
+
+        // Snapshot any prebuilt resources.pri before recreating debugDir so we can tell a
+        // build-generated PRI (e.g. WinUI/MSBuild) apart from one our previous run wrote.
+        string? existingBasePriPath = null;
+        if (File.Exists(targetPriPath))
+        {
+            var isPreviousWinappOutput = File.Exists(debugPriPath) && FilesAreIdentical(targetPriPath, debugPriPath);
+            if (isPreviousWinappOutput)
+            {
+                if (File.Exists(basePriCachePath))
+                {
+                    existingBasePriPath = basePriCachePath;
+                }
+            }
+            else
+            {
+                Directory.CreateDirectory(winappDir.FullName);
+                File.Copy(targetPriPath, basePriCachePath, overwrite: true);
+                existingBasePriPath = basePriCachePath;
+            }
+        }
+        else if (File.Exists(basePriCachePath))
+        {
+            File.Delete(basePriCachePath);
+        }
+
         taskContext.AddDebugMessage($"{UiSymbols.Note} Creating sparse package structure in: {debugDir.FullName}");
 
         // Step 1: Create debug directory, removing existing one if present
@@ -2278,11 +2312,6 @@ internal partial class MsixService
         taskContext.AddDebugMessage($"{UiSymbols.Files} Created debug manifest: {debugManifestPath.FullName}");
 
         // Step 6: Copy all assets and generate resources.pri
-        var entryPointDir = Path.GetDirectoryName(entryPointPath);
-        var entryPointDirInfo = new DirectoryInfo(
-            string.IsNullOrEmpty(entryPointDir)
-                ? currentDirectoryProvider.GetCurrentDirectory()
-                : entryPointDir);
         var originalManifestDir = originalManifestPath.DirectoryName;
         var expandedFiles = MrtAssetHelper.GetExpandedManifestReferencedFiles(originalManifestPath, taskContext);
         var reswFiles = CollectStringsReswFiles(originalManifestPath.Directory, entryPointDirInfo);
@@ -2300,9 +2329,10 @@ internal partial class MsixService
         // final resources.pri to the debug manifest directory (where Windows resolves
         // ms-resource: manifest references during sparse registration) and to the
         // ExternalLocation (entry point directory, for runtime asset resolution).
-        // This avoids leaving intermediate files such as priconfig.xml and pri.resfiles
-        // alongside app output.
-        if (expandedFiles.Count > 0 || reswFiles.Count > 0)
+        // When a prebuilt resources.pri already exists beside the entry point (e.g. from
+        // a WinUI/MSBuild build), preserve and re-index it rather than overwriting it
+        // with a partial PRI.
+        if (expandedFiles.Count > 0 || reswFiles.Count > 0 || existingBasePriPath != null)
         {
             string? priStagingDir = null;
 
@@ -2316,30 +2346,50 @@ internal partial class MsixService
                     "WinAppCli-Pri-" + Guid.NewGuid().ToString("N"));
 
                 var priStagingDirInfo = Directory.CreateDirectory(priStagingDir);
-                File.Copy(debugManifestPath.FullName, Path.Combine(priStagingDirInfo.FullName, "appxmanifest.xml"), overwrite: true);
                 if (expandedFiles.Count > 0)
                 {
                     MrtAssetHelper.CopyAllAssets(expandedFiles, priStagingDirInfo, taskContext);
                 }
                 CopyReswFiles(reswFiles, priStagingDirInfo);
 
-                await priService.CreatePriConfigAsync(
-                    priStagingDirInfo,
-                    taskContext,
-                    precomputedPriResourceCandidates: priResourceCandidates,
-                    cancellationToken: cancellationToken);
-                await priService.GeneratePriFileAsync(priStagingDirInfo, taskContext, cancellationToken: cancellationToken);
-
                 var stagedPriPath = Path.Combine(priStagingDirInfo.FullName, "resources.pri");
+                if (existingBasePriPath != null)
+                {
+                    File.Copy(existingBasePriPath, stagedPriPath, overwrite: true);
+                    var merged = await priService.MergeAssetsIntoPriAsync(
+                        priStagingDirInfo,
+                        debugIdentity.PackageName,
+                        priResourceCandidates,
+                        taskContext,
+                        reswRelativePaths: reswFiles.Select(file => file.RelativePath),
+                        cancellationToken: cancellationToken);
+                    if (!merged)
+                    {
+                        await priService.ReindexIdentityAsync(
+                            priStagingDirInfo,
+                            debugIdentity.PackageName,
+                            taskContext,
+                            cancellationToken);
+                    }
+                }
+                else
+                {
+                    File.Copy(debugManifestPath.FullName, Path.Combine(priStagingDirInfo.FullName, "appxmanifest.xml"), overwrite: true);
+                    await priService.CreatePriConfigAsync(
+                        priStagingDirInfo,
+                        taskContext,
+                        precomputedPriResourceCandidates: priResourceCandidates,
+                        cancellationToken: cancellationToken);
+                    await priService.GeneratePriFileAsync(priStagingDirInfo, taskContext, cancellationToken: cancellationToken);
+                }
+
                 if (!File.Exists(stagedPriPath))
                 {
                     throw new FileNotFoundException("Generated resources.pri was not found in the staging directory.", stagedPriPath);
                 }
 
-                var debugPriPath = Path.Combine(debugDir.FullName, "resources.pri");
                 File.Copy(stagedPriPath, debugPriPath, overwrite: true);
 
-                var targetPriPath = Path.Combine(entryPointDirInfo.FullName, "resources.pri");
                 if (!string.Equals(debugPriPath, targetPriPath, StringComparison.OrdinalIgnoreCase))
                 {
                     File.Copy(stagedPriPath, targetPriPath, overwrite: true);
@@ -2373,6 +2423,40 @@ internal partial class MsixService
         }
 
         return (debugManifestPath, debugIdentity);
+    }
+
+    private static bool FilesAreIdentical(string pathA, string pathB)
+    {
+        var infoA = new FileInfo(pathA);
+        var infoB = new FileInfo(pathB);
+        if (infoA.Length != infoB.Length)
+        {
+            return false;
+        }
+
+        using var streamA = infoA.OpenRead();
+        using var streamB = infoB.OpenRead();
+        Span<byte> bufferA = stackalloc byte[8192];
+        Span<byte> bufferB = stackalloc byte[8192];
+        while (true)
+        {
+            var readA = streamA.Read(bufferA);
+            var readB = streamB.Read(bufferB);
+            if (readA != readB)
+            {
+                return false;
+            }
+
+            if (readA == 0)
+            {
+                return true;
+            }
+
+            if (!bufferA[..readA].SequenceEqual(bufferB[..readB]))
+            {
+                return false;
+            }
+        }
     }
 
     private static List<(FileInfo SourceFile, string RelativePath)> CollectStringsReswFiles(

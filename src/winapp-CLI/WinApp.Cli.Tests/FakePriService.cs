@@ -67,7 +67,7 @@ internal sealed class FakePriService : IPriService
 
     public List<(string Layout, string PackageName, List<string> Assets)> MergeAssetsCalls { get; } = [];
 
-    public Task<bool> MergeAssetsIntoPriAsync(DirectoryInfo layout, string packageName, IEnumerable<string> assetRelativePaths, TaskContext taskContext, CancellationToken cancellationToken = default)
+    public Task<bool> MergeAssetsIntoPriAsync(DirectoryInfo layout, string packageName, IEnumerable<string> assetRelativePaths, TaskContext taskContext, IEnumerable<string>? reswRelativePaths = null, CancellationToken cancellationToken = default)
     {
         MergeAssetsCalls.Add((layout.FullName, packageName, [.. assetRelativePaths]));
         return Task.FromResult(true);

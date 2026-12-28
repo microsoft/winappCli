@@ -3290,6 +3290,127 @@ public class MsixServiceIdentityTests : BaseCommandTests
         Assert.IsTrue(File.Exists(Path.Combine(binDir.FullName, "resources.pri")));
     }
 
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_ExistingPrebuiltPri_PreservesAsPriInputAndReindexesForDebugIdentity()
+    {
+        var assetsDir = _tempDirectory.CreateSubdirectory("Assets");
+        await File.WriteAllBytesAsync(Path.Combine(assetsDir.FullName, "Logo.png"), [0x89, 0x50, 0x4E, 0x47], TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "TestApp.exe"), "pe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "resources.pri"), "prebuilt-winui-pri", TestContext.CancellationToken);
+
+        string? capturedNewArgs = null;
+        string? capturedOriginalPri = null;
+        var createConfigCalled = false;
+        _fakeBuildTools.OnToolInvocation = (exe, args) =>
+        {
+            if (!exe.Contains("makepri", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (args.StartsWith("createconfig ", StringComparison.OrdinalIgnoreCase))
+            {
+                createConfigCalled = true;
+            }
+            else if (args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
+            {
+                capturedNewArgs = args;
+                var match = Regex.Match(args, @"/pr\s+""(?<dir>[^""]+)""");
+                if (match.Success)
+                {
+                    var prDir = match.Groups["dir"].Value;
+                    if (prDir.StartsWith(@"\\?\", StringComparison.Ordinal))
+                    {
+                        prDir = prDir[4..];
+                    }
+                    var origPriPath = Path.Combine(prDir, "original.pri");
+                    if (File.Exists(origPriPath))
+                    {
+                        capturedOriginalPri = File.ReadAllText(origPriPath);
+                    }
+                }
+            }
+        };
+
+        var (debugManifestPath, _) = await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, "TestApp.exe", keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsFalse(createConfigCalled, "Prebuilt resources.pri should be merged via PRI indexer, not overwritten from scratch");
+        Assert.IsNotNull(capturedNewArgs, "makepri new should have been invoked");
+        Assert.Contains("/in \"TestApp.debug\"", capturedNewArgs);
+        Assert.AreEqual("prebuilt-winui-pri", capturedOriginalPri, "Existing resources.pri should be passed as original.pri");
+        Assert.IsTrue(File.Exists(Path.Combine(debugManifestPath.DirectoryName!, "resources.pri")));
+        Assert.IsTrue(File.Exists(Path.Combine(_tempDirectory.FullName, "resources.pri")));
+    }
+
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_RerunAfterEditingResw_RebuildsFromScratchWithUpdatedStrings()
+    {
+        var stringsDir = _tempDirectory.CreateSubdirectory(Path.Combine("Strings", "en-US"));
+        var reswPath = Path.Combine(stringsDir.FullName, "Resources.resw");
+        await File.WriteAllTextAsync(
+            reswPath,
+            """<root><data name="AppName" xml:space="preserve"><value>Old Name</value></data></root>""",
+            TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "TestApp.exe"), "pe", TestContext.CancellationToken);
+
+        // Run 1: generates resources.pri in both .winapp\debug and entry-point directory.
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, "TestApp.exe", keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        // Edit .resw and re-run.
+        await File.WriteAllTextAsync(
+            reswPath,
+            """<root><data name="AppName" xml:space="preserve"><value>New Name</value></data></root>""",
+            TestContext.CancellationToken);
+
+        var run2CreateConfigCalled = false;
+        string? run2StagedResw = null;
+        var run2SawOriginalPri = false;
+        _fakeBuildTools.OnToolInvocation = (exe, args) =>
+        {
+            if (!exe.Contains("makepri", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (args.StartsWith("createconfig ", StringComparison.OrdinalIgnoreCase))
+            {
+                run2CreateConfigCalled = true;
+            }
+            else if (args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
+            {
+                var match = Regex.Match(args, @"/pr\s+""(?<dir>[^""]+)""");
+                if (match.Success)
+                {
+                    var prDir = match.Groups["dir"].Value;
+                    if (prDir.StartsWith(@"\\?\", StringComparison.Ordinal))
+                    {
+                        prDir = prDir[4..];
+                    }
+                    run2SawOriginalPri = File.Exists(Path.Combine(prDir, "original.pri"));
+                    var stagedResw = Path.Combine(prDir, "Strings", "en-US", "Resources.resw");
+                    if (File.Exists(stagedResw))
+                    {
+                        run2StagedResw = File.ReadAllText(stagedResw);
+                    }
+                }
+            }
+        };
+
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, "TestApp.exe", keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsTrue(run2CreateConfigCalled, "Re-run after editing .resw should regenerate from scratch");
+        Assert.IsFalse(run2SawOriginalPri, "Run 1's own generated resources.pri should not be treated as a prebuilt PRI");
+        Assert.IsNotNull(run2StagedResw);
+        Assert.Contains("New Name", run2StagedResw);
+    }
+
     // ---- EnsureWindowsAppRuntimeInstalledAsync -----------------------------------
 
     private static DotNetPackageListJson WinAppSdkPackageList(string version = "1.6.240701") =>
