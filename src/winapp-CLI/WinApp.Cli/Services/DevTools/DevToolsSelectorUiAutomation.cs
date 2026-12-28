@@ -137,8 +137,8 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
 
     /// <summary>
     /// The selector UI Automation should search for. <c>CutShort</c> is set when the app is too large for DevTools to
-    /// search for a C# name, so the text keeps its <c>winapp ui</c> meaning: a UI Automation match is an answer, but no
-    /// match must throw <c>CutShort</c> rather than say the element isn't there.
+    /// search for a C# name, or several elements have it, so the text keeps its <c>winapp ui</c> meaning: a UI
+    /// Automation match is an answer, but no match must throw <c>CutShort</c> rather than say the element isn't there.
     /// </summary>
     private async Task<(UiSelector Selector, Exception? CutShort)> TranslateAsync(UiTarget target, UiSelector selector, CancellationToken ct)
     {
@@ -153,7 +153,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         {
             translated = selector.Query is { } query ? await TranslateTextAsync(target, query, ct) : null;
         }
-        catch (InvalidOperationException ex) when (ex.Data[CutShortKey] is string[] names)
+        catch (Exception ex) when (ex.Data[CutShortKey] is string[] names)
         {
             // Either name may be why nothing matched, so both must be ruled out before the element counts as gone.
             ex.Data[CutShortKey] = cutShort?.Data[CutShortKey] is string[] rootNames ? [.. names, .. rootNames] : names;
@@ -180,7 +180,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         {
             translated = elementId is null ? null : await TranslateTextAsync(target, elementId, ct);
         }
-        catch (InvalidOperationException ex) when (ex.Data.Contains(CutShortKey))
+        catch (Exception ex) when (ex.Data.Contains(CutShortKey))
         {
             // Inspect and screenshot look for text in the target window only, and use the whole window when it isn't
             // there, so check that window first.
@@ -353,13 +353,13 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         ?? NonEmpty(DevToolsPropertyRow.Find(props, "Text")?.Value);
 
     /// <summary>
-    /// The one rendered Reactor element whose C# variable is <paramref name="name"/>; null when none is, or several
-    /// are, so the text keeps its <c>winapp ui</c> meaning (<c>winapp ui search button</c> lists them all). A
-    /// <c>#name</c> (<paramref name="hashed"/>) that several elements have is ambiguous instead. When the app uses
-    /// Reactor, a search that failed or that the node limit cut short is refused rather than read as "no such
-    /// element": a C# name is never a UI Automation name, so searching it as text would report a visible element gone.
-    /// A large app cuts every search short, or takes too long to answer right after it changes, so those refusals carry
-    /// the name (<see cref="CutShortKey"/>) for the caller to use only when a text search finds nothing either.
+    /// The one rendered Reactor element whose C# variable is <paramref name="name"/>; null when none is, so the text
+    /// keeps its <c>winapp ui</c> meaning. A name that several elements have is ambiguous, but unless it is a
+    /// <c>#name</c> (<paramref name="hashed"/>) only when no text matches it (<c>winapp ui search button</c> lists the
+    /// buttons). When the app uses Reactor, a search that failed or that the node limit cut short is refused rather
+    /// than read as "no such element": a C# name is never a UI Automation name, so searching it as text would report a
+    /// visible element gone. A large app cuts every search short, or takes too long to answer right after it changes.
+    /// The failures to use only when a text search finds nothing either carry the name (<see cref="CutShortKey"/>).
     /// </summary>
     private static string? ResolveCSharpName(VisualTreeTap tap, string name, bool reactorPresent, bool hashed, CancellationToken ct)
     {
@@ -382,13 +382,17 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             }
             throw incomplete;
         }
-        if (named.Length > 1 && hashed)
+        if (named.Length > 1)
         {
             var ambiguous = Ambiguous($"{named.Length} rendered Reactor elements are named '{name}'. Pass one of their slugs:", named);
             ambiguous.Data[DevToolsKey] = true;
+            if (!hashed)
+            {
+                ambiguous.Data[CutShortKey] = new[] { name };
+            }
             throw ambiguous;
         }
-        if (named.Length != 1)
+        if (named.Length == 0)
         {
             return null;
         }

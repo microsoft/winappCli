@@ -579,6 +579,25 @@ public class DevToolsSelectorUiAutomationTests
     }
 
     [TestMethod]
+    [DataRow("false")]
+    [DataRow("true")]
+    public async Task CSharpName_ThatSeveralReactorElementsHave_IsAmbiguousWhenNoTextMatches_SoGoneIsNotReported(string truncated)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("DevTools.negotiate", ReactorNegotiation)
+            .Answer("VisualTree.find", """{"matches":[{"handle":"42","name":"","type":"Microsoft.UI.Xaml.Controls.Button","reactor":{"element":"Button","name":"button"}},{"handle":"43","name":"","type":"Microsoft.UI.Xaml.Controls.Button",            "reactor":{"element":"Button","name":"button"}}],"truncated":TRUNCATED}""".Replace("TRUNCATED", truncated, StringComparison.Ordinal));
+        var inner = Proxy((method, _) => method.Name == nameof(IUiAutomation.FindSingleElementAsync)
+            ? Task.FromResult<UiElement?>(null)
+            : throw new NotSupportedException(method.Name));
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+
+        var failure = await Assert.ThrowsExactlyAsync<UiAmbiguousSelectorException>(() =>
+            bridge.FindSingleElementAsync(target, new UiSelector { Query = "button" }, CancellationToken.None));
+        Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure), "so ui wait-for --gone does not report it gone");
+    }
+
+    [TestMethod]
     public async Task CSharpName_FromATruncatedSearch_IsRefused_SoNothingActsOnIt()
     {
         using var agent = new FakeDevToolsProtocolAgent()
