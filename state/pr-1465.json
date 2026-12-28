@@ -1,0 +1,26 @@
+{
+  "number": 1465,
+  "title": "fix(cert): suggest a regenerate command that works when devcert.pfx exists",
+  "author": "pcbeingused33",
+  "url": "https://github.com/microsoft/winappCli/pull/1465",
+  "headSha": "6aa8549c80bc07733f8ee3d2139945220aa35637",
+  "ciMode": "full",
+  "ciReason": "run 47855464475 completed/failure - CI ran but failed (approved run; review must mention the failure)",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8167768350"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `6aa8549` (code review plus a live before → after test on a throwaway GitHub runner), started 23:28 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
