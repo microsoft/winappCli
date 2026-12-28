@@ -4,7 +4,7 @@
   "author": "zateutsch",
   "url": "https://github.com/microsoft/winappCli/pull/1562",
   "headSha": "daa4ff08a43bb41e34efe99517e122bcdb60bdcf",
-  "ciMode": null,
+  "ciMode": "full",
   "ciReason": "run 49699869949 completed/success - CI green",
   "open": true,
   "draft": false,
@@ -21,6 +21,6 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`daa4ff0` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `daa4ff0` (code review plus a live before → after test on a throwaway GitHub runner), started 23:52 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
   "aiLabelKey": "reviewing"
 }
