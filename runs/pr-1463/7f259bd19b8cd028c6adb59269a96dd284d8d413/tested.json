@@ -1,0 +1,38 @@
+[
+  {
+    "check": "winapp unregister . in a built .NET MAUI project folder finds the app",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main: 'No manifest found in …\\MauiApp or the current directory', exit 1. PR: prints 'Unregistered com.contoso.mauidemo_1.0.0.0_x64__4r9bfdnpw0066', exit 0 (media/r1-before.mp4, media/r1-after.mp4). MSIX on the PR names the same package (media/r1-after-msix.mp4); main's MSIX gives the 'No manifest found' error (media/r1-before-msix.mp4). Run 2: main (exe and MSIX) 'No manifest found'; PR (exe and MSIX) resolves MyMauiApp.Review from bin\\...\\AppX\\AppxManifest.xml (media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4)."
+  },
+  {
+    "check": "The app is actually removed afterwards",
+    "exe": "pass",
+    "msix": "fail",
+    "evidence": "Both runs: portable exe removes the package on the PR (count 1 -> 0), main leaves it. MSIX: Windows' remove step fails with 0x80073D19 ('a user was logged off') on BOTH builds, including main's MSIX with --manifest, which this PR doesn't touch; test machine environment, not the PR (media/r1-after-msix.mp4, media/r2-after-msix.mp4)."
+  },
+  {
+    "check": "winapp unregister .\\MauiApp.csproj --json",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 PR: {\"Unregistered\":[\"com.contoso.mauidemo_1.0.0.0_x64__4r9bfdnpw0066\"]}, exit 0 (dry run). main: 'No manifest found', exit 1."
+  },
+  {
+    "check": "winapp unregister .\\MyMauiApp.csproj (main only, error reproduced)",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Run 2: main exe: same 'No manifest found' error for the .csproj input (dry run). Not run on the PR build; the PR's unit tests cover both input forms."
+  },
+  {
+    "check": "MAUI project not built yet (bin deleted)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 PR: \"No built manifest found under '…'. 'Package.appxmanifest' only holds a placeholder package name until the app is built. Build the project first, or pass --manifest.\" exit 1."
+  },
+  {
+    "check": "winapp unregister . after winapp run --unique-identity",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "Both runs, PR exe: 'The build output … holds manifests for more than one package (<name>, <name>.w<hash>). Pass --manifest instead of an input.' exit 1, app stays installed (media/r1-finding-1.png, media/r2-finding-1.png). Finding F1."
+  }
+]

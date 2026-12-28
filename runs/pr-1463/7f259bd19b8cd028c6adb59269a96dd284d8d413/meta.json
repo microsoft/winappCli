@@ -1,0 +1,209 @@
+{
+  "verdict": "changes required",
+  "blocking": 1,
+  "nonBlocking": 5,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "`winapp unregister .` still fails on a MAUI app that was run with `--unique-identity`",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L279",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "The \"not built\" test also passes on main",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli.Tests/UnregisterCommandTests.cs#L339",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "Bare `winapp unregister` (no input) in a MAUI folder still fails",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L396",
+      "raised_by": "gemini",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "A broken AppxManifest.xml under bin gives an error with no file path",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L128",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 4.0
+    },
+    {
+      "id": "F5",
+      "title": "The \"more than one package\" error doesn't list the manifest paths",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L281",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 5.0
+    },
+    {
+      "id": "F6",
+      "title": "CI: samples jobs fail on an unpinned actions/cache@v5, not caused by this PR",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/.github/workflows/test-samples.yml#L159",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 6.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "skipped (small bug fix, no new command, flag or output field)",
+    "surfaces": "claude-opus-5.5 (security, cli-ux, ship-surfaces)",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gpt": "gpt-6.2-sol",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "subagents_launched": 8,
+  "live_test": "done",
+  "reason": "Ran the same steps on main and the PR, with the portable exe and the MSIX, on a stand-in MAUI project registered by winapp run; reproduced F1 live.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 23.3,
+      "strip_check": "pass",
+      "key_moment": 11,
+      "what": "Count MAUI packages (1), winapp unregister . -> 'No manifest found', count still 1"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 22.7,
+      "strip_check": "pass",
+      "key_moment": 11,
+      "what": "Count MAUI packages (1), winapp unregister . -> 'Unregistered com.contoso.mauidemo_…', count 0"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 26.9,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same steps via the MSIX alias: 'No manifest found', count still 1"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.4,
+      "strip_check": "pass",
+      "key_moment": 5,
+      "what": "Same steps via the MSIX alias: the PR resolves com.contoso.mauidemo_1.0.0.0_x64__4r9bfdnpw0066, then Windows' remove fails with 0x80073D19 (same failure on main's MSIX with --manifest; environment), count still 1"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 25,
+    "live test": 55,
+    "writing": 15
+  },
+  "problems_hit": [
+    "The first BEFORE recording started late; fixed by waiting 4 s after record start",
+    "An if statement in the term-run commands file broke under the helper's '2>&1' suffix; replaced with plain expressions",
+    "Both side users registering the same package family conflicts (0x80073D19); removed the other side's registration before each run",
+    "With the MSIX alias, Windows' package-remove call fails with 0x80073D19 on both builds (main too, with --manifest), so MSIX removal could not be shown",
+    "First BEFORE MSIX take had no registered package (setup via the MSIX alias didn't register); re-recorded after setup with the portable exe"
+  ],
+  "assumptions": [
+    "No MAUI SDK on the runner: a stand-in MAUI project (UseMaui .csproj, Platforms\\Windows\\Package.appxmanifest with the placeholder name, built AppxManifest.xml under bin\\Debug\\net10.0-windows10.0.19041.0\\win-x64) stands in for a real build; the registered layout was produced by winapp run itself",
+    "The MSIX remove failure (0x80073D19) is environmental because main's MSIX fails identically on an unchanged path (--manifest)",
+    "The samples CI failure is infrastructure (unpinned action inside subosito/flutter-action, removed on main), not caused by the diff"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 4,
+    "findings_only_r1": 2,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": [
+      "F6 (samples CI): run 1 says main no longer uses the unpinned action so updating the branch fixes it; run 2 says the unpinned actions/cache@v5 needs a fix on main before a re-run."
+    ]
+  }
+}

@@ -11,16 +11,149 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8167796723"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52408421993",
+      "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-28T23:29:21.4080850Z",
+      "finishedAt": "2026-12-28T23:53:07.2497247Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8168328073",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52408421993",
+      "blocking": 1
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8168328073"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "`winapp unregister .` still fails on a MAUI app that was run with `--unique-identity`",
+      "severity": "blocking",
+      "rule": "reproduced-live",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L279",
+      "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+      "runId": "gh-52408421993",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "The \"not built\" test also passes on main",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli.Tests/UnregisterCommandTests.cs#L339",
+      "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+      "runId": "gh-52408421993",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "Bare `winapp unregister` (no input) in a MAUI folder still fails",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gemini",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L396",
+      "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+      "runId": "gh-52408421993",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 4.0,
+      "title": "A broken AppxManifest.xml under bin gives an error with no file path",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L128",
+      "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+      "runId": "gh-52408421993",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 5.0,
+      "title": "The \"more than one package\" error doesn't list the manifest paths",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L281",
+      "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+      "runId": "gh-52408421993",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 6.0,
+      "title": "CI: samples jobs fail on an unpinned actions/cache@v5, not caused by this PR",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/7f259bd19b8cd028c6adb59269a96dd284d8d413/.github/workflows/test-samples.yml#L159",
+      "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+      "runId": "gh-52408421993",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `7f259bd` (code review plus a live before → after test on a throwaway VM), started 23:27 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "author",
+  "carry": {
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Count MAUI packages (1), winapp unregister . - 'No manifest found', count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Count MAUI packages (1), winapp unregister . - 'Unregistered com.contoso.mauidemo_…', count 0](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps via the MSIX alias: 'No manifest found', count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps via the MSIX alias: the PR resolves com.contoso.mauidemo_1.0.0.0_x64__4r9bfdnpw0066, then Windows' remove fails with 0x80073D19 (same failure on main's MSIX with --manifest; environment), count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.mp4?raw=true)</sub>\n\n</details>\n\n<sub>With the MSIX install, the PR finds the right package, but Windows' remove step fails with 0x80073D19 on this test machine. main's MSIX fails the same way with `--manifest`, so this comes from the test environment, not the PR.</sub>",
+        "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp unregister &lt;folder or .csproj&gt;\"] --> b_find[\"Manifest lookup<br/>appxmanifest.xml / Package.appxmanifest in the folder\"]\n    b_find --> b_err[\"'No manifest found' error\"]\n    b_find --> b_pkg[\"Package lookup by name\"]\n    b_pkg --> b_win[\"Windows package manager\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp unregister &lt;folder or .csproj&gt;\"] --> a_find[\"Manifest lookup<br/>appxmanifest.xml / Package.appxmanifest in the folder\"]\n    a_find --> a_maui[\"🆕 MAUI check<br/>Platforms\\Windows\\Package.appxmanifest\"]:::new\n    a_maui --> a_bin[\"🆕 Built manifest search<br/>AppxManifest.xml files under bin\"]:::new\n    a_bin --> a_pkg[\"Package lookup by name\"]\n    a_maui --> a_err[\"🆕 'Build the project first' and<br/>'more than one package' errors\"]:::new\n    a_pkg --> a_win[\"Windows package manager\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 checks Platforms\\Windows for a MAUI manifest · 🆕 reads the package name from the built AppxManifest.xml under bin</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant C as winapp unregister\n  participant F as MAUI project folder\n  participant W as Windows package manager\n  U->>C: winapp unregister . (in a built MAUI project)\n  C->>F: look for appxmanifest.xml / Package.appxmanifest in the folder\n  F-->>C: none (MAUI keeps it in Platforms\\Windows)\n  C->>F: look in the current directory\n  F-->>C: none\n  C-->>U: \"No manifest found…\" exit 1, app stays installed\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant C as winapp unregister\n  participant F as MAUI project folder\n  participant W as Windows package manager\n  U->>C: winapp unregister . (in a built MAUI project)\n  C->>F: look for appxmanifest.xml / Package.appxmanifest in the folder\n  F-->>C: none\n  C->>F: 🆕 Platforms\\Windows\\Package.appxmanifest exists? yes\n  C->>F: 🆕 find AppxManifest.xml files under bin, read their package names\n  F-->>C: 🆕 one name: com.contoso.mauidemo (two names → \"more than one package\" error)\n  C->>W: find and remove the dev package with that name\n  C-->>U: \"Unregistered com.contoso.mauidemo_…\" exit 0\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp unregister` removes a dev copy of an app from Windows, and it needs the app's manifest to know the package name. A .NET MAUI project keeps its manifest in `Platforms\\Windows`, and that file holds only a placeholder name until the app is built. So on main, `winapp unregister .` in a MAUI project said no manifest was found. Now it notices a MAUI project and reads the real name from the manifest the build wrote under `bin`. If the project hasn't been built yet, it tells you to build first.\n</details>",
+        "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+        "kind": "full"
+      }
+    ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![In a built .NET MAUI project, winapp unregister . now removes the app instead of saying no manifest was found](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: winapp unregister . says No manifest found and the app stays installed](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: winapp unregister . prints Unregistered and the app is removed](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-term.png?raw=true)\n</details>",
+        "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp unregister .` in a built MAUI project finds the app (main: \"No manifest found\") | ✅ | ✅ |\n| The app is actually removed afterwards | ✅ | ❌ same failure on main (test machine) |\n| `winapp unregister .\\MauiApp.csproj --json` (main: \"No manifest found\") | ✅ | – |\n| Unbuilt MAUI project says \"Build the project first\" | ✅ | – |\n| `winapp unregister .` after `winapp run --unique-identity` | ❌ F1 | – |",
+        "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }
