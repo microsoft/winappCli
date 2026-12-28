@@ -421,6 +421,37 @@ public class DevToolsSelectorUiAutomationTests
     }
 
     [TestMethod]
+    [DataRow("""{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"saveButton"}],"files":[],"truncated":false,"complete":true}""", true)]
+    [DataRow("""{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"loadingRing"}],"files":[],"truncated":false,"complete":true}""", false)]
+    [DataRow("""{"state":"ok","nodes":[{"handle":"42","element":"VStack","name":"sidebar"}],"files":[],"truncated":false,"complete":true}""", false)]
+    [DataRow("""{"state":"ok","nodes":[],"files":[],"truncated":true,"complete":true}""", false)]
+    [DataRow("""{"state":"ok","nodes":[],"files":[],"truncated":false,"complete":false}""", false)]
+    [DataRow("""{"state":"unavailable","nodes":[],"files":[],"truncated":false}""", false)]
+    [DataRow(null, false)]
+    public async Task Gone_InAVeryLargeReactorApp_IsConfirmedOnlyByACompleteListWithoutTheNames(string? described, bool gone)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("DevTools.negotiate", ReactorNegotiation)
+            .Answer("VisualTree.find", """{"matches":[],"truncated":true}""", request => request.Contains("sidebar", StringComparison.Ordinal))
+            .Error("VisualTree.find", -32000, "no-response", "The DevTools request timed out.");
+        if (described is not null)
+        {
+            agent.Answer("Reactor.describe", described);
+        }
+        var inner = Proxy((method, _) => method.Name == nameof(IUiAutomation.FindSingleElementAsync)
+            ? Task.FromResult<UiElement?>(null)
+            : throw new NotSupportedException(method.Name));
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var selector = new UiSelector { Query = "loadingRing", Root = new UiSelector { Query = "sidebar" } };
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            new DevToolsSelectorUiAutomation(inner).FindSingleElementAsync(target, selector, CancellationToken.None));
+
+        Assert.DoesNotContain("Reactor.describe", agent.Received, "the full list takes seconds, so only --gone asks for it");
+        Assert.AreEqual(gone, DevToolsSelectorUiAutomation.ConfirmsGone(failure, target, CancellationToken.None));
+    }
+
+    [TestMethod]
     [DataRow("Export")]
     [DataRow(" Save ")]
     public async Task Inspect_InAVeryLargeReactorApp_IsRefusedWhenItsWindowLacksTheText(string text)

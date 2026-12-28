@@ -97,6 +97,19 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     /// <summary>Whether DevTools resolved the selector and failed for a reason of its own (ambiguous, unreadable).</summary>
     internal static bool IsDevToolsFailure(Exception ex) => ex.Data.Contains(DevToolsKey) || ex.Data.Contains(IncompleteKey);
 
+    /// <summary>
+    /// Whether the element is gone after all: no text matched, and the full list of Reactor elements has none with the
+    /// C# names the search could not check. The list takes seconds in an app that large, so only <c>--gone</c> asks.
+    /// </summary>
+    internal static bool ConfirmsGone(Exception ex, UiTarget target, CancellationToken ct) =>
+        ex.Data[CutShortKey] is string[] names &&
+        TapFor(target).RequestReactorDescribe(ct) is { Ok: true } described &&
+        ReactorDescription.Parse(described.ResultJson) is { IsReactor: true, Complete: true, Truncated: false } reactor &&
+        !reactor.ByHandle.Values.Any(node => names.Contains(node.Name, StringComparer.Ordinal));
+
+    private static VisualTreeTap TapFor(UiTarget target) =>
+        new(unchecked((uint)target.ProcessId), window: target.IsExplicitWindow && target.WindowHandle != 0 ? target.WindowHandle : null);
+
     public bool IsSameElement(UiElement selected, UiElement current, CancellationToken ct) => inner.IsSameElement(selected, current, ct);
 
     public Task<Dictionary<string, object?>> GetPropertiesAsync(UiTarget uiTarget, UiElement element, string? propertyName, CancellationToken ct) =>
@@ -140,8 +153,10 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         {
             translated = selector.Query is { } query ? await TranslateTextAsync(target, query, ct) : null;
         }
-        catch (InvalidOperationException ex) when (ex.Data.Contains(CutShortKey))
+        catch (InvalidOperationException ex) when (ex.Data[CutShortKey] is string[] names)
         {
+            // Either name may be why nothing matched, so both must be ruled out before the element counts as gone.
+            ex.Data[CutShortKey] = cutShort?.Data[CutShortKey] is string[] rootNames ? [.. names, .. rootNames] : names;
             cutShort = ex;
         }
         if (translated is { } resolved)
@@ -222,7 +237,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     /// </summary>
     private async Task<Resolved?> ResolveSlugAsync(UiTarget target, string selector, bool csharpNameOnly, CancellationToken ct, bool hashed = false)
     {
-        var tap = new VisualTreeTap(unchecked((uint)target.ProcessId), window: target.IsExplicitWindow && target.WindowHandle != 0 ? target.WindowHandle : null);
+        var tap = TapFor(target);
         if (!File.Exists(@"\\.\pipe\" + DevToolsPipeDiscovery.PipeNameFor(target.ProcessId)) || tap.Hello(cancellationToken: ct) is not { Ok: true } hello)
         {
             return null;
@@ -343,8 +358,8 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     /// <c>#name</c> (<paramref name="hashed"/>) that several elements have is ambiguous instead. When the app uses
     /// Reactor, a search that failed or that the node limit cut short is refused rather than read as "no such
     /// element": a C# name is never a UI Automation name, so searching it as text would report a visible element gone.
-    /// The node limit cuts every search of a large app short, so that refusal is marked (<see cref="CutShortKey"/>) for
-    /// the caller to use only when a text search finds nothing either.
+    /// A large app cuts every search short, or takes too long to answer right after it changes, so those refusals carry
+    /// the name (<see cref="CutShortKey"/>) for the caller to use only when a text search finds nothing either.
     /// </summary>
     private static string? ResolveCSharpName(VisualTreeTap tap, string name, bool reactorPresent, bool hashed, CancellationToken ct)
     {
@@ -359,11 +374,11 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             var incomplete = new InvalidOperationException(error is not null
                 ? $"DevTools could not search this app for an element named '{name}': {error.Message.TrimEnd('.')}. Run the command again."
                 : $"No element matched, and this app has too many elements for DevTools to check all of them for the C# name '{name}'. " +
-                    $"Pass a selector from `winapp ui inspect` instead of '{name}'.");
+                    $"Instead of '{name}', pass a selector from `winapp ui inspect` or `winapp ui search <its text> --type <its type>`.");
             incomplete.Data[IncompleteKey] = true;
-            if (error is null)
+            if (error is null || error.Token == "no-response")
             {
-                incomplete.Data[CutShortKey] = true;
+                incomplete.Data[CutShortKey] = new[] { name };
             }
             throw incomplete;
         }

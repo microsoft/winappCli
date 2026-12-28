@@ -154,10 +154,15 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                     }
                     catch (Exception ex) when (Services.DevTools.DevToolsSelectorUiAutomation.IsIncomplete(ex))
                     {
-                        // DevTools could not look at the whole app, so the element may or may not be there: look again.
-                        incomplete = ex.Message;
-                        await pollDelay.DelayAsync(100, cancellationToken);
-                        continue;
+                        // DevTools could not look at the whole app, so the element may or may not be there: look again,
+                        // unless --gone can rule it out.
+                        if (!gone || !Services.DevTools.DevToolsSelectorUiAutomation.ConfirmsGone(ex, uiTarget, cancellationToken))
+                        {
+                            incomplete = ex.Message;
+                            await pollDelay.DelayAsync(100, cancellationToken);
+                            continue;
+                        }
+                        element = null;
                     }
                     catch (Exception ex) when (!selector.HasConstraints && !UiCoordinatedAction.IsCoordinationFault(ex) &&
                         !(gone && Services.DevTools.DevToolsSelectorUiAutomation.IsDevToolsFailure(ex)))

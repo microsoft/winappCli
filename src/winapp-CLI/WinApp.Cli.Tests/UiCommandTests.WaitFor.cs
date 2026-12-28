@@ -75,6 +75,24 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    [DataRow("saveButton", 0)]
+    [DataRow("Loading", 1)]
+    public async Task WaitFor_Gone_InAVeryLargeReactorApp_ChecksTheFullListOfNames(string nameStillThere, int expected)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("DevTools.negotiate", """{"protocolVersion":"0","reactor":{"present":true,"agent":"ok"}}""")
+            .Answer("VisualTree.find", """{"matches":[],"truncated":true}""")
+            .Answer("Reactor.describe", $$"""{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"{{nameStillThere}}"}],"files":[],"truncated":false,"complete":true}""");
+        _fakeTargetResolver.TargetResult = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        _fakeUia.FindSingleThrow = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            new Services.DevTools.DevToolsSelectorUiAutomation(new FakeUiAutomationService()).FindSingleElementAsync(
+                _fakeTargetResolver.TargetResult, new UiSelector { Query = "Loading" }, CancellationToken.None));
+        var command = GetRequiredService<UiWaitForCommand>();
+
+        Assert.AreEqual(expected, await ParseAndInvokeWithCaptureAsync(command, ["Loading", "-a", "TestApp", "--gone", "--timeout", "150"]));
+    }
+
+    [TestMethod]
     [DataRow(true, "Could not tell whether 'loadingRing' is gone")]
     [DataRow(false, "Could not tell whether 'loadingRing' is there")]
     public async Task WaitFor_IncompleteDevToolsSearch_SaysWhyAtTheTimeout(bool gone, string expected)
