@@ -1,0 +1,157 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 3,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A braced combo with a typo now fails, and the error hint drops the braces",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/86114191641eeb06c3d518379a3721e874c7fa03/src/winapp-CLI/WinApp.UIAutomation/Input/KeyStringParser.cs#L343",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Docs and `--help` don't mention the `{Enter}` form",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/86114191641eeb06c3d518379a3721e874c7fa03/docs/ui-automation.md?plain=1#L961",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "CI failures are unrelated to this PR",
+      "severity": "minor",
+      "link": null,
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 3.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gpt": "gpt-6.2-sol",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux (ship-surfaces not applied: no docs, samples or packaging changed)",
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Ran send-keys with braced tokens against samples/winui-app on main and PR builds, portable exe and MSIX",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 21.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "send-keys \"hello {Enter} world\" into the sample's RichEditor; the box shows hello {Enter} world on one line"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 23.3,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "same command; the box shows hello and world on two lines (Enter pressed)"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 23.2,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "same steps with the MSIX winapp alias; braces typed as text"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 22.2,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "same steps with the MSIX winapp alias; Enter pressed, two lines"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 12,
+    "live test": 25,
+    "writing": 6
+  },
+  "problems_hit": [
+    "First annotation render failed: OCR read the PR's get-value output as 'hel loworld'; fixed the regex and re-rendered",
+    "Issue #1453 text not readable from the runner; relied on the PR body",
+    "The GPT pass raised '{ctrl+bogus} now errors' as high; the Claude and Gemini cross reviewers judged the error correct (it matches unbraced ctrl+bogus, and the suggested fallback would bring back #1453), so it was folded into minor F1 (merged numbering)"
+  ],
+  "assumptions": [
+    "Sample WinUI app ran unpackaged and self-contained via winapp run (the secondary-logon side users can't deploy Windows App Runtime packages); key parsing doesn't depend on packaging",
+    "--via send-input used because WinUI ignores post-message keystrokes; the parser is shared by both transports",
+    "No DevTools toolbar interaction and no coordinate clicks were needed",
+    "CI failures judged unrelated: no workflow file changed and the failing test covers console lifetime, not key parsing"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 3,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": [
+      "{ctrl+bogus} check: both runs saw the PR exit 1 with 'Unknown key', but run 1 marked it fail and run 2 marked it pass; merged as fail"
+    ]
+  }
+}
