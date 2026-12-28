@@ -299,7 +299,9 @@ SlowPanel                                   2791.181   2791.181        97
   child components, timed WinUI work, and, for a window's root component, the
   pass's reconcile (ranked separately as `ReactorReconcile` in the summary).
 - **Reasons** say why it rendered: `mount`, `state`, `props`, `context`,
-  `parent` (nothing let it skip the render), `hotReload`, or `forced`. Many
+  `parent` (nothing let it skip the render), `escalated` (rendered to reach a change
+  below it, such as content in a flyout, not for its own state), `hotReload`, or
+  `forced`. Many
   `parent` or `props` renders of a cheap component can point to a missing memo.
 - **Changed nothing** counts updates (renders other than the first mount) after
   which no control in the component's subtree was created, updated, removed, or
