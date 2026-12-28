@@ -1,0 +1,26 @@
+{
+  "number": 1561,
+  "title": "Fix DevTools get-property showing stale XAML binding after Binding.install",
+  "author": "zateutsch",
+  "url": "https://github.com/microsoft/winappCli/pull/1561",
+  "headSha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+  "ciMode": null,
+  "ciReason": "run 50863762479 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8167770691"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`17e631d` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
