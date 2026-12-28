@@ -1,0 +1,26 @@
+{
+  "number": 1478,
+  "title": "Add Roslyn code fixes (with Fix All) to WinUIAnalyzer",
+  "author": "zateutsch",
+  "url": "https://github.com/microsoft/winappCli/pull/1478",
+  "headSha": "efad443077c89faba7439a6c61aa04a96379937f",
+  "ciMode": "full",
+  "ciReason": "run 48899856599 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8167767643"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `efad443` (code review plus a live before → after test on a throwaway GitHub runner), started 23:28 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
