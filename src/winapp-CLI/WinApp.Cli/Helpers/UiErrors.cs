@@ -39,11 +39,13 @@ internal static class UiErrors
     }
 
     /// <remarks>
-    /// Process-global seam: the default reads the live window state. Tests replace it to model a
-    /// minimized target without a real window, so they must not run in parallel.
+    /// Process-global seam: the default reads the live state of the top-level window. Tests replace it
+    /// to model a minimized target without a real window, so they must not run in parallel.
     /// </remarks>
     internal static Func<long, bool> s_isWindowMinimized = hwnd =>
-        hwnd != 0 && Windows.Win32.PInvoke.IsIconic(new Windows.Win32.Foundation.HWND((nint)hwnd));
+        hwnd != 0 && Windows.Win32.PInvoke.IsIconic(Windows.Win32.PInvoke.GetAncestor(
+            new Windows.Win32.Foundation.HWND((nint)hwnd),
+            Windows.Win32.UI.WindowsAndMessaging.GET_ANCESTOR_FLAGS.GA_ROOT));
 
     /// <summary>
     /// Advice for a lookup that came back empty because the target window is minimized, or
