@@ -1,0 +1,26 @@
+{
+  "number": 1560,
+  "title": "Fix invalid enum option errors and lowercase help placeholders",
+  "author": "zateutsch",
+  "url": "https://github.com/microsoft/winappCli/pull/1560",
+  "headSha": "fbcd65550ffd2560ae75edfaa61dcd30758672ce",
+  "ciMode": null,
+  "ciReason": "run 50857287456 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8167769681"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`fbcd655` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
