@@ -24,7 +24,7 @@ The generated certificate is a self-signed, end-entity code-signing certificate:
 | Validity | 365 days by default (`--valid-days`) |
 | Subject | Must match the `Publisher` in your manifest |
 
-The command writes `devcert.pfx` in the current directory (or the path you pass to `--output`). This file contains **both** the certificate and its private key. Nothing is added to your Windows certificate stores until you run `winapp cert install`.
+The command writes `devcert.pfx` in the current directory (or the path you pass to `--output`). This file contains **both** the certificate and its private key. Nothing is added to your Windows certificate stores unless you install the certificate, with `winapp cert install`, `winapp cert generate --install`, or `winapp package --install-cert`.
 
 With `--export-cer`, it also writes a `.cer` file next to the `.pfx`. That file contains the public certificate only — no private key — which makes it the right thing to hand to a teammate or a test machine that needs to trust your builds.
 
@@ -107,6 +107,17 @@ Then remove it from the machine trust store. This step needs elevation:
 # Run as Administrator. Replace with the thumbprint from the previous command.
 $thumbprint = 'ABCD...'
 Remove-Item -Path "Cert:\LocalMachine\TrustedPeople\$thumbprint"
+```
+
+If you generated the certificate with winapp 0.9.0 or earlier, a copy with its private key was also added to your personal store (`Cert:\CurrentUser\My`). Find and remove it from a **normal, non-elevated prompt, signed in as the account that generated it**:
+
+```powershell
+Get-ChildItem Cert:\CurrentUser\My |
+    Where-Object { $_.Subject -like '*CN=Contoso*' } |
+    Format-List Subject, Thumbprint, NotAfter
+
+$thumbprint = 'ABCD...'
+Remove-Item -Path "Cert:\CurrentUser\My\$thumbprint" -DeleteKey
 ```
 
 Finally, delete the `.pfx` and any `.cer` copies you handed out, and unregister packages you sideloaded with it:
