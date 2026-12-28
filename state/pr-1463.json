@@ -1,0 +1,26 @@
+{
+  "number": 1463,
+  "title": "fix(unregister): find the manifest of a .NET MAUI project",
+  "author": "pcbeingused33",
+  "url": "https://github.com/microsoft/winappCli/pull/1463",
+  "headSha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+  "ciMode": "full",
+  "ciReason": "run 47853656751 completed/failure - CI ran but failed (approved run; review must mention the failure)",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8167796723"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `7f259bd` (code review plus a live before → after test on a throwaway GitHub runner), started 23:29 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
