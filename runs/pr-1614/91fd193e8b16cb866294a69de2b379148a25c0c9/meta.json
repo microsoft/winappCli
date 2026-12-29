@@ -1,0 +1,183 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "`wait-for` can report success after `-t` has passed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/91fd193e8b16cb866294a69de2b379148a25c0c9/src/winapp-CLI/WinApp.Cli/Commands/UiWaitForCommand.cs#L137",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "`winapp ui <DevTools selector> -w` shows \"No element found\" instead of the new \"too many elements\" message",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/91fd193e8b16cb866294a69de2b379148a25c0c9/src/winapp-CLI/WinApp.Cli/Services/DevTools/DevToolsSelectorUiAutomation.cs#L252",
+      "raised_by": "gemini",
+      "confirmed_by": [
+        "gpt",
+        "claude"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "skipped (no new command, flag, option, output field or abstraction)",
+    "surfaces": "claude-opus-5.5 (areas: security, cli-ux, ship-surfaces)",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gpt": "gpt-6.2-sol",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5",
+      "findings": 0
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5",
+      "findings": 1
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-opus-5.5",
+      "findings": 0
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol",
+      "findings": 1
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon",
+      "findings": 1
+    },
+    {
+      "name": "cross-claude",
+      "model": "claude-opus-5.5"
+    },
+    {
+      "name": "cross-gpt",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "name": "cross-gemini",
+      "model": "gemini-4-neon"
+    }
+  ],
+  "dropped_findings": [
+    "alternative (low): WindowMembersCurrent_ui slow path duplicates WindowElementCurrent_ui checks — disputed by gpt and gemini in the cross round"
+  ],
+  "live_test": "done",
+  "reason": "Custom 21,000-element WinUI test app; main vs PR on portable exe and MSIX, the PR's -w / DevTools selector flows",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 24.9,
+      "strip_check": "pass",
+      "key_moment": 3,
+      "what": "Against the side window of a 21,000-element app: devtools search Start -w → XAML scope error; ui invoke button-e1479e806c -w → No element found; ui search starts -w → 'side starts 0'"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 26.9,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "Same 3 commands: devtools search finds 4 matches incl. the Start button; ui invoke clicks it; ui search shows 'side starts 1' and the side window updates"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 23.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Same 3 commands via the MSIX winapp alias (0.10.0-prerelease.9): same errors as the portable exe"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 24.8,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "Same 3 commands via the MSIX winapp alias (PR 0.10.0.13): 4 matches, Invoked btn-start, 'side starts 1'"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 70,
+    "writing": 15
+  },
+  "problems_hit": [
+    "The stock samples\\winui-app has far fewer than 20,000 elements, so a 21,000-Border variant was built on each side to show the change",
+    "Once, during before-side cleanup, I stopped processes by name (Get-Process winui-app,winapp | Stop-Process), scoped to the rvbefore user. That broke the stop-by-PID rule; every later stop used PIDs",
+    "Grep of a large temp tool-output file was permission-denied; reran with trimmed output",
+    "The side window sometimes rendered white in BEFORE screenshots; the terminal output carries the evidence"
+  ],
+  "assumptions": [
+    "The app ran unpackaged and self-contained (WindowsPackageType=None, WindowsAppSDKSelfContained=true), because side users can't deploy the Windows App Runtime packages (0x80073D19). The change is in the in-app DevTools engine and does not depend on packaging",
+    "Test app: samples\\winui-app plus 21,000 Borders in the main window and a second 'Side Window' with a Start button and counter (census 21,128 elements)",
+    "The PR changes the DevTools engine shipped with and injected by the CLI, so winapp ui/devtools commands ran from each build under test (the instructions' exception), not the pinned v0.8.0 release",
+    "DevTools element handles (button-e1479e806c, border-8e893036b5) are stable across runs and builds, so identical commands were used on both sides",
+    "The wait-for --gone comparison was verified as text, not recorded, because main prints ~600 KB of candidates",
+    "The 'tested with CI run' id is the Build and Package run 52434875890 for this head",
+    "ci_approval is n/a: CI already ran and passed for this head"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 1,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": [
+      "F1 (wait-for past -t): run 1 kept it as minor; run 2 cut it as low and pre-existing. Kept as minor."
+    ]
+  }
+}

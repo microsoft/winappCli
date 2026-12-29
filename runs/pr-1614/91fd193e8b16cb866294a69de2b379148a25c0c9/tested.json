@@ -1,0 +1,50 @@
+[
+  {
+    "check": "Test app with 21,000+ elements (census 21,128): `winapp devtools search Start -w <side window>` lists the window's Start button",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main: 'Error: Could not establish the selected window/root's live XAML scope' (exit 1), both installs. PR: 'Found 4 match(es)' incl. [button-e1479e806c]. media/r1-before*.mp4, media/r1-after*.mp4, media/r1-whatchanged.png. Run 2: same result (media/r2-before-term.png, media/r2-after-term.png)"
+  },
+  {
+    "check": "`winapp ui invoke button-e1479e806c -w <side window>` (DevTools selector) clicks the button and the window's counter goes to 1",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main: 'No element found matching button-e1479e806c' (exit 1). PR: 'Invoked btn-start-… via InvokePattern', then `ui search starts -w` shows 'side starts 1' and the side window shows it on screen. Run 2: same (media/r2-after.mp4, media/r2-after-msix.mp4)"
+  },
+  {
+    "check": "-w keeps results to the chosen window: `devtools search starts -w` on main window vs side window",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "PR (MSIX): main window → 1 match [textblock-13e9bf9a1c] in 748 ms; side window → 1 match [textblock-589f618f30] in 298 ms"
+  },
+  {
+    "check": "-w invoke stays in the named window (main window's Start not pressed)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "PR: winapp ui search starts -w <main window> -> 'big starts 0' after invoking in the side window"
+  },
+  {
+    "check": "`winapp devtools inspect --root <handle> --depth 1 --all --json` on the 21,000-child panel",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "main: fails with the window-scope error. PR: lists the borders (count 20000, truncated)"
+  },
+  {
+    "check": "`winapp ui wait-for <visible border past the 20,000 limit> --gone` no longer gives a wrong answer",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "main: wrongly says the element 'is stale … at a different place' and prints ~600 KB of candidates. PR: '[ERROR] Could not tell whether … is gone after 6000ms: … this app has too many elements …' (exit 1, 6.15 s with -t 6000)"
+  },
+  {
+    "check": "Plain-name invoke/search with -w and -a still work",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "PR: ui search starts -w side/main both correct; main build also worked for plain names"
+  },
+  {
+    "check": "MSIX install's `winapp` alias runs the PR build",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "msix tool: before 0.10.0-prerelease.9 → after 0.10.0.13; the alias gave the PR behaviour above"
+  }
+]
