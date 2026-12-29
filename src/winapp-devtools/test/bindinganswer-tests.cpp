@@ -170,6 +170,17 @@ static void Test_AnEditAnswersWithTheCallsThatUndoIt()
     Check(DevToolsClassifyPrior(Row(L"Binding", L"", L"unresolved"), nullptr).kind == DevToolsPriorKind::Binding,
           "and so is one whose object value cannot be shown as text");
 
+    auto devToolsNullBound = Row(L"DevTools", L"", L"null");
+    devToolsNullBound.isBinding = true;
+    Check(DevToolsClassifyPrior(devToolsNullBound, &installed, same).kind == DevToolsPriorKind::InstalledBinding,
+          "an undescribed DevTools-installed binding resolving to null still keeps its InstalledBinding undo");
+    Check(DevToolsClassifyPrior(devToolsNullBound, nullptr).kind == DevToolsPriorKind::Binding,
+          "and without a session record it is still classified as a binding, not an unwritable literal");
+    auto devToolsUnresolvedBound = Row(L"DevTools", L"", L"unresolved");
+    devToolsUnresolvedBound.isBinding = true;
+    Check(DevToolsClassifyPrior(devToolsUnresolvedBound, &installed, same).kind == DevToolsPriorKind::InstalledBinding,
+          "an undescribed DevTools-installed binding resolving to an unresolved object also stays bound");
+
     auto xbind = DevToolsClassifyPrior(Row(L"Local", L"Heading", L"", L"xBind"), nullptr);
     Check(std::wstring(DevToolsPriorKindToken(xbind)) == L"xBind", "a compiled {x:Bind} value is recognised from the markup");
     xbind.captured = true;
