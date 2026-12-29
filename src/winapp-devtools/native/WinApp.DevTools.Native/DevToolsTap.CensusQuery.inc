@@ -427,7 +427,7 @@ static InstanceHandle FindOutermostPanel(InstanceHandle wantCensusRoot, unsigned
 
 static HRESULT CaptureWindowScope_ui(TapWindowScope& scope)
 {
-    scope.epoch = scope.checkedEpoch = g_treeEpoch.load(std::memory_order_acquire);
+    scope.checkedEpoch = g_treeEpoch.load(std::memory_order_acquire);
     if (scope.rootWire) {
         {
             CensusSharedLock lock;

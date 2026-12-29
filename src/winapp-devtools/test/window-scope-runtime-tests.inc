@@ -84,10 +84,10 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
         TapQueryRequest request;
         request.type = L"TextBlock"; request.exact = true;
         const bool unique = ExecuteQuery_ui(request).find(L"\"ok\":true") != std::wstring::npos;
+        // No tree change: a XAML root can also move here from another window.
         add(905, L"Microsoft.UI.Xaml.Controls.TextBlock", {1, smallWindow});
-        g_treeEpoch.fetch_add(1);
         check(unique && ExecuteQuery_ui(request).find(L"\"truncatedBy\":\"tree-changed\"") != std::wstring::npos,
-            "an exact match is refused when a popup opened in the window after its elements were listed");
+            "an exact match is refused when the window gained a popup or another XAML root after its elements were listed");
         FreeSlot_nolock(905); g_type.erase(905); surfaces.erase(905);
     }
     g_fixtureKeyDelay = 2100;
@@ -97,8 +97,9 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
         "a window that cannot be read in time says the app is too large and names -a");
 
     {
-        // The Reactor list is slow to build in a large app, so a window's own list is reused until the tree changes.
-        static std::atomic<int> describes{0};
+        // A re-render can turn one Button into another C# element without a tree change, so a window's Reactor
+        // elements are read again for every request: a remembered name could press the wrong button.
+        static int describes = 0;
         g_testReactorDescribeOnce = [](InstanceHandle, bool* complete) { ++describes; *complete = true; return true; };
         const auto status = [](bool reactor) {
             std::lock_guard<std::mutex> lock(g_reactorStatusLock);
@@ -107,64 +108,11 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
             if (reactor) { g_reactorStatus.agent = L"ok"; g_reactorStatus.annotations = L"agent"; }
             g_reactorStatusAt = reactor ? GetTickCount64() : 0;
         };
-        const auto refreshes = [](std::shared_ptr<const TapWindowScope> scope) {
-            TapWindowScopeGuard guard(std::move(scope));
-            describes = 0;
-            TapReactorRefreshAuthored();
-            return describes.load();
-        };
-        auto codeVersion = TapReactorCodeVersion();
-        const auto note = [&codeVersion](std::shared_ptr<const TapWindowScope> scope, bool complete = true) {
-            TapWindowScopeGuard guard(std::move(scope));
-            TapReactorNoteDescribed_nolock(g_treeEpoch.load(), codeVersion, complete, 0);
-        };
         status(true);
-        g_reactorCacheWhole = false; g_reactorCacheWindows.clear();
-        const auto before = capture(smallWindow);
-        check(refreshes(before) == 1, "a window whose Reactor elements were never described is described");
-        note(before);
-        check(refreshes(before) == 0 && refreshes(capture(largeWindow)) == 1 && refreshes(nullptr) == 1,
-            "a described window is reused for that window only");
-        g_treeEpoch.fetch_add(1);
-        check(refreshes(capture(smallWindow)) == 1, "a tree change describes the window again");
-        note(before);
-        check(refreshes(capture(smallWindow)) == 1, "a list made from elements captured before a tree change is not reused");
-        note(capture(smallWindow)); note(capture(smallWindow), false);
-        check(refreshes(capture(smallWindow)) == 1, "an incomplete list is not reused");
-
-        note(capture(smallWindow));
-        for (auto& surface : surfaces) if (surface.second.key == 2) surface.second.window = smallWindow;
-        check(refreshes(capture(smallWindow)) == 1, "a window that gained a XAML root without a tree change is described again");
-        for (auto& surface : surfaces) if (surface.second.key == 2) surface.second.window = largeWindow;
-        g_reactorRefreshRunning = true; // the reload would start its own refresh in the background
-        TapReactorPumpLine("EVENT {\"kind\":\"hotReload\"}");
-        g_reactorRefreshRunning = g_reactorRefreshPending = false;
-        note(capture(smallWindow));
-        check(refreshes(capture(smallWindow)) == 1, "a list that a hot reload overtook is not reused");
-        codeVersion = TapReactorCodeVersion();
-        note(capture(smallWindow));
-        check(refreshes(capture(smallWindow)) == 0, "a list made after the hot reload is reused");
-
-        // A request that waited for a description of the same tree uses it.
-        static HANDLE entered = nullptr, finish = nullptr;
-        entered = CreateEventW(nullptr, TRUE, FALSE, nullptr); finish = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        g_testReactorDescribeOnce = [](InstanceHandle, bool* complete) {
-            ++describes; SetEvent(entered); WaitForSingleObject(finish, 5000);
-            g_reactorCacheEpoch = g_treeEpoch.load(); g_reactorCacheWhole = true;
-            *complete = true;
-            return true;
-        };
-        describes = 0;
-        std::thread first([] { TapReactorRefreshAuthored(); });
-        WaitForSingleObject(entered, 5000);
-        std::thread second([] { TapReactorRefreshAuthored(); });
-        Sleep(200);
-        SetEvent(finish);
-        first.join(); second.join();
-        CloseHandle(entered); CloseHandle(finish);
-        check(describes == 1, "a request that waited for a description of the same tree does not repeat it");
+        g_reactorCacheWhole = false;
+        for (int request = 0; request < 2; ++request) call(L"VisualTree.find", smallWindow, L",\"query\":\"stepOne\"");
+        check(describes == 2, "each -w search reads the window's Reactor elements again");
         g_testReactorDescribeOnce = nullptr;
-        g_reactorCacheWhole = false; g_reactorCacheWindows.clear();
         status(false);
     }
 

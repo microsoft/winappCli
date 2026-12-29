@@ -217,13 +217,12 @@ static bool QueryQuickExcluded_ui(InstanceHandle raw, const std::wstring& type,
     return false;
 }
 
-// Whether a new tree opened in the -w window (a popup) after the window's elements were captured. It could hold a
-// second match, and nothing in the captured scope leads to it. An element added under a captured one is found by
-// ExecuteQuery_ui as an unknown child.
+// Whether the -w window gained a tree of its own (a popup, or a XAML root that moved here) after its elements were
+// captured. It could hold a second match, and nothing in the captured scope leads to it. An element added under a
+// captured one is found by ExecuteQuery_ui as an unknown child.
 static bool WindowGainedRoot_ui()
 {
-    if (!g_windowScope || g_windowScope->root ||
-        g_windowScope->epoch == g_treeEpoch.load(std::memory_order_acquire)) return false;
+    if (!g_windowScope || g_windowScope->root) return false;
     WindowPass_ui pass;
     unsigned long long rootKey = 0;
     for (const auto raw : TapCensusRoots())

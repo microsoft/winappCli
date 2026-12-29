@@ -417,7 +417,7 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
     {
         w.WriteString("query", query);
         w.WriteBoolean("appAuthoredOnly", appAuthoredOnly);
-    }, appAuthoredOnly ? DefaultTimeoutMs : CensusReadTimeoutMs, cancellationToken);
+    }, ReactorDescribeTimeoutMs, cancellationToken); // it describes the Reactor elements first
 
     public DevToolsProtocolResponse RequestAppAuthored(CancellationToken cancellationToken = default) => Request("VisualTree.getAppAuthored", cancellationToken: cancellationToken);
     public DevToolsProtocolResponse RequestProperties(string handle, CancellationToken cancellationToken = default) => Request("Property.get", w => w.WriteString("handle", handle), cancellationToken: cancellationToken);

@@ -170,8 +170,6 @@ struct TapWindowScope
     std::map<InstanceHandle, std::pair<unsigned long long, unsigned long long>> members;
     // One member per XamlRoot in the scope, to re-check that root's window.
     std::map<unsigned long long, InstanceHandle> roots;
-    // The tree epoch `members` was captured at: they are every element of the window only while it is current.
-    unsigned long long epoch = 0;
     // The tree epoch every member was last checked at. UI thread only.
     mutable unsigned long long checkedEpoch = 0;
 };
