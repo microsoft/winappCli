@@ -90,6 +90,7 @@ static LRESULT CALLBACK Route1MinSizeProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
         // Closed by the user: what the window drew on the app goes with it, as when it is hidden.
         ResetAppVisibleModes(hwnd);
         LiveUnwatch();
+        NoteInspectorShown(false);
     }
     if (msg == WM_GETMINMAXINFO) {
         UINT dpi = GetDpiForWindow(hwnd);
