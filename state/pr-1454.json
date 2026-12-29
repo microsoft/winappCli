@@ -3,9 +3,9 @@
   "title": "fix(ui): treat braced {Enter}/{ctrl+s} tokens in send-keys as key presses",
   "author": "pcbeingused33",
   "url": "https://github.com/microsoft/winappCli/pull/1454",
-  "headSha": "86114191641eeb06c3d518379a3721e874c7fa03",
+  "headSha": "5eb284b79d9f28310e5fc815cc6bfd3df95d0db2",
   "ciMode": "full",
-  "ciReason": "reviewed already",
+  "ciReason": "run 52586167328 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -81,8 +81,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "maintainer",
+  "statusShown": "⏳ **New push `5eb284b`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "user": [
       {
