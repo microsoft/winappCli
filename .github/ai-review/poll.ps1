@@ -46,8 +46,10 @@ if ($Kill) {
 $review = @($runs | ForEach-Object { ConvertTo-ReviewRun $_ } | Where-Object { $_ })
 $active = @($review | Where-Object { $_.status -ne 'completed' -and $_.kind -in 'full', 'delta' })
 $recent = @($review | Where-Object { (Get-Utc $_.created) -ge $since })
-$fullToday = @($recent | Where-Object { $_.kind -eq 'full' }).Count
-$recheckToday = @($recent | Where-Object { $_.kind -eq 'delta' }).Count
+# Only runs that actually started a Copilot review count toward the daily caps.
+$jobsOf = { param($id) (Invoke-Gh GET "repos/$tgt/actions/runs/$id/jobs?per_page=100" -AllowMissing).jobs }
+$fullToday = Measure-CappedRuns @($recent | Where-Object { $_.kind -eq 'full' }) ([int]$cfg.daily_cap_full) $jobsOf
+$recheckToday = Measure-CappedRuns @($recent | Where-Object { $_.kind -eq 'delta' }) ([int]$cfg.daily_cap_recheck) $jobsOf
 Write-Status "reviews running or queued: $(@($active).Count); last 24 h: $fullToday full, $recheckToday re-checks"
 
 # Target PRs: labeled ones, plus any that still carry an ai-review: label (so a removed trigger label clears it).

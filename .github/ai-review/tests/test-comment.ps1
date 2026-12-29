@@ -318,5 +318,23 @@ $keep = $hd -f 'A maintainer can approve. CI was green.'
 Check 'next: a matching line is kept' ((Repair-NextLine $keep 'approve' 'bob') -eq $keep)
 Check 'next: a missing line is added under the header' ((& $nx (Repair-NextLine "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · ✅ No blocking findings`n`nx" 'approve' 'bob')) -eq 'A maintainer can approve.')
 Check 'next: waiting/failed leave it alone' ((Repair-NextLine ($hd -f 'x') 'waiting' 'bob') -eq ($hd -f 'x'))
+# 21. Daily cap: only runs whose review job started the Copilot "Review" step count. Runs that stopped at begin
+#     (already reviewed or a duplicate), failed health, or were cancelled before the review don't use up the cap.
+$job = { param($name, $steps) @{ name = $name; steps = @($steps | ForEach-Object { @{ name = $_[0]; status = $_[1]; conclusion = $_[2] } }) } }
+$jobsBy = @{
+  1 = @((& $job 'begin' @(, @('Decide', 'completed', 'success'))), (& $job 'review 1' @(@('Checkout', 'completed', 'success'), @('Review', 'completed', 'success'))))
+  2 = @(, (& $job 'begin' @(, @('Decide', 'completed', 'success'))))
+  3 = @((& $job 'health' @(, @('Check', 'completed', 'failure'))), (& $job 'review 1' @(, @('Review', 'completed', 'skipped'))))
+  4 = @(, (& $job 'review 2' @(@('Install', 'completed', 'cancelled'), @('Review', 'queued', $null))))
+  5 = @(, (& $job 'review 1' @(, @('Review', 'completed', 'cancelled'))))
+}
+Check 'cap: a run that started the Copilot review counts' (Test-RunReviewed $jobsBy[1])
+Check 'cap: stopped at begin, failed health, cancelled in setup -> not counted' (-not ((Test-RunReviewed $jobsBy[2]) -or (Test-RunReviewed $jobsBy[3]) -or (Test-RunReviewed $jobsBy[4])))
+$global:JobCalls = 0; $get = { param($id) $global:JobCalls++; $jobsBy[[int]$id] }
+$runsC = @(1..4 | ForEach-Object { @{ id = $_; status = 'completed' } }) + @{ id = 9; status = 'in_progress' }
+Check 'cap: counts reviewed and in-flight runs only' ((Measure-CappedRuns $runsC 5 $get) -eq 2) "$(Measure-CappedRuns $runsC 5 $get)"
+$global:JobCalls = 0; [void](Measure-CappedRuns $runsC 30 $get)
+Check 'cap: below the cap, no per-run API calls' ($global:JobCalls -eq 0)
+Remove-Variable JobCalls -Scope Global
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'

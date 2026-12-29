@@ -158,6 +158,27 @@ function Get-VerdictError([string]$md, $findings) {
   $null
 }
 
+# --- Daily cap ---------------------------------------------------------------------------------------------------
+
+# Whether a finished run reviewed anything, from its /jobs listing: its "review N" job started the Copilot "Review"
+# step. Runs that stopped at begin (already reviewed, duplicate), failed health or setup, or were cancelled before the
+# review started don't count toward the daily cap.
+function Test-RunReviewed($jobs) {
+  foreach ($j in @($jobs | Where-Object { $_ -and "$($_.name)" -match '^review\b' })) {
+    foreach ($s in @($j.steps | Where-Object { $_ -and "$($_.name)" -eq 'Review' })) {
+      if ($s.status -in 'in_progress', 'completed' -and $s.conclusion -ne 'skipped') { return $true }
+    }
+  }
+  $false
+}
+
+# Runs of one kind that count toward its cap. Runs still in flight count (they are about to review). Finished runs are
+# checked with $GetJobs (run id -> jobs) only when the plain count reaches the cap, to keep API calls low.
+function Measure-CappedRuns($runs, [int]$Cap, [scriptblock]$GetJobs) {
+  $runs = @($runs | Where-Object { $_ })
+  if ($runs.Count -lt $Cap) { return $runs.Count }
+  @($runs | Where-Object { $_.status -ne 'completed' -or (Test-RunReviewed (& $GetJobs $_.id)) }).Count
+}
 # --- Push during a review ----------------------------------------------------------------------------------------
 
 function Get-PushDecision($run, [string]$headSha, [datetime]$now, [int]$CancelWindowMinutes = 5) {
