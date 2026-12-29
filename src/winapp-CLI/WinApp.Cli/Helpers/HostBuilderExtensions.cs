@@ -94,6 +94,7 @@ internal static class StoreHostBuilderExtensions
             .AddSingleton<IUpdateNotificationService, UpdateNotificationService>()
             // Azure Trusted Signing services
             .AddSingleton<IProcessRunner, ProcessRunner>()
+            .AddSingleton<CargoProjectService>()
             .AddSingleton<IAzureAuthService, AzureAuthService>()
             .AddSingleton<IAzureSigningService, AzureSigningService>()
             .AddSingleton<IAzureSignToolService, AzureSignToolService>()

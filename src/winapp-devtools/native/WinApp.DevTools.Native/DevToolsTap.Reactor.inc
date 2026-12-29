@@ -10,11 +10,14 @@
 
 // Whether this app ships Reactor even though no agent can confirm it is loaded (late attach, Native AOT, trimmed
 // builds that drop startup hooks). Reactor deploys Reactor.dll and its resource index Reactor.pri next to the app.
+// The Rust windows-reactor crate deploys no files; it sets a variable in its own process once it publishes metadata, so
+// an app on a version that doesn't publish any stays a plain native app here.
 static bool TapReactorDeployed()
 {
     static std::atomic<int> cached{-1};
     const int known = cached.load(std::memory_order_acquire);
-    if (known >= 0) return known == 1;
+    if (known == 1 || GetEnvironmentVariableW(L"REACTOR_SOURCE_PUBLISHED", nullptr, 0)) return true;
+    if (known == 0) return false;
     std::wstring path(32768, L'\0');
     const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     bool deployed = false;

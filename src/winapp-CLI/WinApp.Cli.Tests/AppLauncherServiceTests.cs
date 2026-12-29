@@ -312,6 +312,7 @@ public class AppLauncherServiceTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public async Task LaunchExecutable_OwnedHandleReportsUnpackagedIdentityAndImage()
     {
         var identity = Guid.NewGuid().ToString("N");
@@ -387,6 +388,7 @@ public class AppLauncherServiceTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public async Task LaunchExecutable_EarlyExitNeverInventsImageIdentity()
     {
         var executable = TestPaths.SystemExecutable("cmd.exe");

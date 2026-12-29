@@ -87,6 +87,7 @@ CONTEXT_FLAGS
 GetStdHandle
 GetHandleInformation
 SetHandleInformation
+SetStdHandle
 STD_HANDLE
 HANDLE_FLAGS
 StartTrace

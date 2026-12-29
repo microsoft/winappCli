@@ -90,7 +90,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
     {
         InputArgument = new Argument<FileSystemInfo>("input")
         {
-            Description = "Path to the app to run: a build-output folder, a .cs .NET file-based app, a .csproj or C++ .vcxproj project, a .sln/.slnx solution, or a directory containing one of those at its top level (default: current directory).",
+            Description = "Path to the app to run: a build-output folder, a .cs .NET file-based app, a .csproj or C++ .vcxproj project, a .sln/.slnx solution, a Rust Cargo.toml (experimental), or a directory containing one of those at its top level (default: current directory).",
             Arity = ArgumentArity.ZeroOrOne
         };
 
@@ -276,7 +276,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
         return true;
     }
 
-    public RunCommand() : base("run", "Builds and launches a Windows app (packaged or unpackaged) from a .csproj, .vcxproj, or .sln (via dotnet build or MSBuild), a .cs file-based app, or a build output folder (default: current directory). Packaged apps launch with package identity. With --aot, runs the project's Native AOT publish instead of a build. A packaged .cs app gets a manifest from its #:property directives; folder input is registered as a debug-signed layout.")
+    public RunCommand() : base("run", "Builds and launches a Windows app (packaged or unpackaged) from a .csproj, .vcxproj, or .sln (via dotnet build or MSBuild), a Rust Cargo.toml (experimental), a .cs file-based app, or a build output folder (default: current directory). Packaged apps launch with package identity. With --aot, runs the project's Native AOT publish instead of a build. A packaged .cs app gets a manifest from its #:property directives; folder input is registered as a debug-signed layout.")
     {
         Arguments.Add(InputArgument);
         Arguments.Add(PassthroughArgument);
@@ -336,7 +336,8 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
         ILogger<RunCommand> logger,
         GuestDevToolsHost? guestDevToolsHost = null,
         IPriService? priService = null,
-        PerfCaptureService? perfCaptureService = null) : AsynchronousCommandLineAction
+        PerfCaptureService? perfCaptureService = null,
+        CargoProjectService? cargoProjectService = null) : AsynchronousCommandLineAction
     {
         private bool _uniqueIdentityRequested;
         private DevelopmentIdentity? _runIdentity;
@@ -656,6 +657,17 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
 
                     inputResolution = await projectRunService.ResolveInputAsync(inputFsi, cancellationToken, projectSelector, classificationInputs);
                 }
+                if (inputResolution.Mode == WinAppRunMode.Cargo)
+                {
+                    if (projectSelector is not null)
+                    {
+                        return Fail("--project does not apply to Rust projects. Pass the app's folder instead, for example 'winapp run .\\my-app'.", isJson);
+                    }
+                    inputResolution = inputResolution with
+                    {
+                        Csproj = await cargoProjectService!.ResolveAppManifestAsync(inputResolution.Csproj!, "run", cancellationToken),
+                    };
+                }
             }
             catch (ProjectRunException ex)
             {
@@ -677,6 +689,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
             dotnetRun = string.Equals(parseResult.GetValue(WinAppRootCommand.CallerOption), "nuget-package", StringComparison.Ordinal);
             var winUIProject = inputResolution.Mode == WinAppRunMode.Project
                 ? projectContextDetector.DetectProject(inputResolution.Csproj!).Framework == ProjectAppFramework.WinUI
+                : inputResolution.Mode == WinAppRunMode.Cargo ? await cargoProjectService!.UsesReactorAsync(inputResolution.Csproj!, cancellationToken)
                 : dotnetRun && inputResolution.Mode == WinAppRunMode.Folder &&
                     string.Equals(parseResult.GetValue(WinAppRootCommand.ProjectFrameworkOption), "winui", StringComparison.OrdinalIgnoreCase);
             // A WPF or Windows Forms label doesn't rule out WinUI content hosted in the app, so only the files decide.
@@ -739,6 +752,13 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
                     return Fail("--aot requires a .csproj or solution; .cs file-based apps are not supported.", isJson);
                 }
                 return await RunSingleFileModeAsync(parseResult, inputResolution.SingleFile!, layoutOutput, appArgs, isJson, executionTarget, cancellationToken);
+            }
+
+            if (inputResolution.Mode == WinAppRunMode.Cargo)
+            {
+                return aot
+                    ? Fail("--aot requires a .csproj or solution. Rust projects always build native code.", isJson)
+                    : await RunCargoModeAsync(parseResult, inputResolution.Csproj!, layoutOutput, appArgs, isJson, executionTarget, cancellationToken);
             }
 
             if (inputResolution.Mode == WinAppRunMode.Project)

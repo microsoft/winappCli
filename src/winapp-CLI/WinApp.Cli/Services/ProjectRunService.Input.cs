@@ -42,10 +42,15 @@ internal sealed partial class ProjectRunService
                 return await ResolveSolutionAsync(file, projectSelector, classificationInputs, cancellationToken);
             }
 
+            if (CargoProjectService.IsCargoManifest(file))
+            {
+                return new RunInputResolution(WinAppRunMode.Cargo, file, file.Directory!);
+            }
+
             if (!string.Equals(file.Extension, ".csproj", StringComparison.OrdinalIgnoreCase) && !IsCppProject(file))
             {
                 throw new ProjectRunException(
-                    $"'{file.FullName}' is not a runnable input. Pass a .cs file-based app, a .csproj or C++ .vcxproj project, a .sln/.slnx solution, a directory containing one, or a build-output folder.");
+                    $"'{file.FullName}' is not a runnable input. Pass a .cs file-based app, a .csproj or C++ .vcxproj project, a Cargo.toml, a .sln/.slnx solution, a directory containing one, or a build-output folder.");
             }
 
             var projectDir = file.Directory ?? new DirectoryInfo(Directory.GetCurrentDirectory());
@@ -220,7 +225,9 @@ internal sealed partial class ProjectRunService
         var vcxprojs = SafeEnumerateFiles(dir, "*.vcxproj");
         if (vcxprojs.Count == 0)
         {
-            return new RunInputResolution(WinAppRunMode.Folder, null, dir);
+            return CargoProjectService.FindCargoManifest(dir) is { } cargoManifest
+                ? new RunInputResolution(WinAppRunMode.Cargo, cargoManifest, dir)
+                : new RunInputResolution(WinAppRunMode.Folder, null, dir);
         }
 
         if (!string.IsNullOrWhiteSpace(projectSelector))

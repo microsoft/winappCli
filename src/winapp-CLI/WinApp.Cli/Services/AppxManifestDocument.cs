@@ -852,6 +852,22 @@ internal class AppxManifestDocument
         }
     }
 
+    /// <summary>Raises every <c>TargetDeviceFamily/@MinVersion</c>, and the tested version with it, that is below <paramref name="minimum"/>. Returns whether any was.</summary>
+    public bool EnsureMinimumWindowsVersion(string minimum)
+    {
+        var raised = false;
+        foreach (var family in _document.Root?.Element(DefaultNs + "Dependencies")?.Elements(DefaultNs + "TargetDeviceFamily") ?? [])
+        {
+            if (!Version.TryParse(family.Attribute("MinVersion")?.Value, out var current) || current < Version.Parse(minimum))
+            {
+                family.SetAttributeValue("MinVersion", minimum);
+                raised = true;
+            }
+        }
+        EnsureMinimumMaxVersionTested(minimum);
+        return raised;
+    }
+
     #endregion
 
     #region Build Metadata
@@ -986,6 +1002,17 @@ internal class AppxManifestDocument
 
         return dependencies.Elements(DefaultNs + "PackageDependency")
             .Any(e => e.Attribute("Name")?.Value?.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    /// <summary>Adds a PackageDependency element, or raises an existing one that accepts an older version.</summary>
+    public void EnsurePackageDependency(string name, string minVersion, string publisher)
+    {
+        var existing = GetDependenciesElement()?.Elements(DefaultNs + "PackageDependency")
+            .FirstOrDefault(e => string.Equals(e.Attribute("Name")?.Value, name, StringComparison.Ordinal));
+        if (!Version.TryParse(existing?.Attribute("MinVersion")?.Value, out var current) || current < Version.Parse(minVersion))
+        {
+            SetPackageDependency(name, minVersion, publisher);
+        }
     }
 
     /// <summary>

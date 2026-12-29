@@ -38,6 +38,7 @@ internal sealed class ProcessRunner : IProcessRunner
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = request.CreateNoWindow,
+            WorkingDirectory = request.WorkingDirectory ?? string.Empty,
         };
 
         // Use ArgumentList rather than a concatenated string so already-validated values can never

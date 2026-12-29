@@ -17,7 +17,7 @@ using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace WinApp.Cli.Commands;
 
-internal class NewCommand : Command, IShortDescription
+internal partial class NewCommand : Command, IShortDescription
 {
     public string ShortDescription => "Create a new WinUI app";
 
@@ -89,7 +89,7 @@ internal class NewCommand : Command, IShortDescription
         {
             // Dynamic: the accepted values come from the installed pack, not a fixed enum, so the CLI
             // picks up new templates automatically. Validated against the live list at run time.
-            Description = "Template short name. XAML templates: winui, winui-navview, winui-tabview, winui-mvvm, winui-lib, winui-unittest. Experimental Reactor (C#-only, MVU) templates: reactor, reactor-mvu, reactor-navview, reactor-tabview. Run 'winapp new --list' to see all.",
+            Description = "Template short name. XAML templates: winui, winui-navview, winui-tabview, winui-mvvm, winui-lib, winui-unittest. Experimental Reactor (C#-only, MVU) templates: reactor, reactor-mvu, reactor-navview, reactor-tabview. Experimental Rust template, which needs Rust instead of the .NET SDK: rust-reactor. Run 'winapp new --list' to see all.",
             HelpName = "short-name"
         };
         NameOption = new Option<string?>("--name", "-n")
@@ -118,7 +118,7 @@ internal class NewCommand : Command, IShortDescription
         };
     }
 
-    public NewCommand() : base("new", "Create a new WinUI app from an official Windows App SDK template. Templates cover both markup-based XAML apps (blank, NavigationView, TabView, MVVM) and the experimental Reactor apps (C#-only, MVU) — pick one interactively, then a name (the output directory defaults to ./<name>). Automatically uses defaults in non-interactive environments (use --use-defaults to skip prompts explicitly). Requires the .NET SDK; installs the WinUI template pack on demand (grabbing the latest, or offering to update a stale one) and delegates scaffolding to 'dotnet new'. Use --list to see the available templates. Scaffolds against the installed SDK's target framework and prints a template-specific next step when done (e.g. 'dotnet run' for app templates).")
+    public NewCommand() : base("new", "Create a new WinUI app from an official Windows App SDK template. Templates cover both markup-based XAML apps (blank, NavigationView, TabView, MVVM) and the experimental Reactor apps (C#-only, MVU) — pick one interactively, then a name (the output directory defaults to ./<name>). Automatically uses defaults in non-interactive environments (use --use-defaults to skip prompts explicitly). The experimental 'rust-reactor' template creates a Rust app and needs Rust instead of the .NET SDK. Every other template requires the .NET SDK; installs the WinUI template pack on demand (grabbing the latest, or offering to update a stale one) and delegates scaffolding to 'dotnet new'. Use --list to see the available templates. Scaffolds against the installed SDK's target framework and prints a template-specific next step when done (e.g. 'dotnet run' for app templates).")
     {
         Options.Add(TemplateOption);
         Options.Add(NameOption);
@@ -309,7 +309,7 @@ internal class NewCommand : Command, IShortDescription
         return count;
     }
 
-    public class Handler(
+    public partial class Handler(
         IDotNetService dotNetService,
         ICurrentDirectoryProvider currentDirectoryProvider,
         IAnsiConsole ansiConsole,
@@ -464,6 +464,11 @@ internal class NewCommand : Command, IShortDescription
 
             var currentDir = currentDirectoryProvider.GetCurrentDirectoryInfo();
 
+            if (!list && templateArg is not null && RustReactorTemplate.MatchesShortName(templateArg))
+            {
+                return CreateRustReactorApp(name, output, currentDir, force, isJson, quiet, tel);
+            }
+
             // Resolve the directory whose global.json chain governs both the template-pack SDK and the
             // scaffolded project's target framework. Project output defaults to ./<name> (whose nearest
             // existing ancestor is the current directory); an explicit --output may live under a
@@ -477,15 +482,29 @@ internal class NewCommand : Command, IShortDescription
             // SDK band, and the scaffold pins the project's TFM to the SDK major, so probe it up front.
             var (sdkVersion, sdkError) = await WithSpinnerAsync(
                 "Checking .NET SDK...",
-                () => CheckDotnetSdkAsync(workingDir, isJson, cancellationToken));
+                () => CheckDotnetSdkAsync(workingDir, isJson || list, cancellationToken));
             if (sdkVersion is null)
             {
                 var detail = sdkError ?? "The .NET SDK is required to create a WinUI app. Install it from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
-                if (list && isJson)
+                // The Rust template is built in, so the list isn't empty. JSON callers get the reason the others are missing.
+                if (list)
                 {
-                    PrintListJson(null, null, detail);
+                    if (isJson)
+                    {
+                        PrintListJson(null, [RustReactorTemplate], detail);
+                    }
+                    else if (!quiet)
+                    {
+                        WriteTemplateList([RustReactorTemplate], null);
+                        logger.LogInformation("{Info} The other WinUI templates are not listed. {Detail}", UiSymbols.Info, detail);
+                    }
+                    return ExitSuccess;
                 }
-                else if (isJson)
+                if (!isJson)
+                {
+                    logger.LogInformation("{Info} For a Rust app, which doesn't need the .NET SDK, run 'winapp new -t rust-reactor'.", UiSymbols.Info);
+                }
+                if (isJson)
                 {
                     PrintJson(false, templateArg, name ?? string.Empty, (output ?? currentDir).FullName, detail);
                 }
@@ -550,6 +569,7 @@ internal class NewCommand : Command, IShortDescription
             // --list: print the catalog and exit without scaffolding.
             if (list)
             {
+                templates = [.. templates, RustReactorTemplate];
                 // With several copies installed, the templates come from more than one pack version.
                 var listVersion = installedCopies.Count > 1 ? null : packVersion;
                 if (isJson)
@@ -575,7 +595,7 @@ internal class NewCommand : Command, IShortDescription
                 entry = templates.FirstOrDefault(t => t.MatchesShortName(templateArg));
                 if (entry is null)
                 {
-                    var valid = string.Join(", ", templates.Select(t => t.ShortName));
+                    var valid = string.Join(", ", templates.Append(RustReactorTemplate).Select(t => t.ShortName));
                     var templateError = $"Invalid template '{templateArg}'. Valid templates: {valid}. Run 'winapp new --list' to see details.";
                     if (isJson)
                     {
@@ -600,7 +620,12 @@ internal class NewCommand : Command, IShortDescription
             }
             else
             {
-                entry = await PromptTemplateAsync(templates, cancellationToken);
+                entry = await PromptTemplateAsync([.. templates, RustReactorTemplate], cancellationToken);
+                if (entry == RustReactorTemplate)
+                {
+                    name ??= output is null ? await PromptNameAsync("ReactorApp", cancellationToken) : null;
+                    return CreateRustReactorApp(name, output, currentDir, force, isJson, quiet, tel);
+                }
             }
 
             tel.Template = entry.ShortName;
@@ -1408,7 +1433,11 @@ internal class NewCommand : Command, IShortDescription
             var relative = Path.GetRelativePath(currentDir.FullName, outputDir.FullName);
             ansiConsole.MarkupLineInterpolated($"{UiSymbols.Check} Created WinUI {ProjectKind(entry)} [green]{name}[/] at [blue]{outputDir.FullName}[/].");
 
-            if (entry.IsExperimental)
+            if (entry == RustReactorTemplate)
+            {
+                ansiConsole.MarkupLineInterpolated($"{UiSymbols.Warning}  {CargoProjectService.ExperimentalNotice}");
+            }
+            else if (entry.IsExperimental)
             {
                 ansiConsole.MarkupLineInterpolated($"{UiSymbols.Warning}  [yellow]{entry.ShortName}[/] is an experimental template. It depends on prerelease packages whose APIs can change or be removed in a future release.");
             }
@@ -1670,7 +1699,7 @@ internal class NewCommand : Command, IShortDescription
         /// <paramref name="probeDir"/> so <c>global.json</c> is resolved from the project's own
         /// directory chain rather than the caller's working directory.
         /// </summary>
-        private async Task<(Version? Version, string? Error)> CheckDotnetSdkAsync(DirectoryInfo probeDir, bool isJson, CancellationToken cancellationToken)
+        private async Task<(Version? Version, string? Error)> CheckDotnetSdkAsync(DirectoryInfo probeDir, bool silent, CancellationToken cancellationToken)
         {
             int exitCode;
             string stdout;
@@ -1691,7 +1720,7 @@ internal class NewCommand : Command, IShortDescription
             if (exitCode != 0)
             {
                 const string missing = "The .NET SDK is required to create a WinUI app. Install it from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
-                if (!isJson)
+                if (!silent)
                 {
                     logger.LogError("{Error} {Message}", UiSymbols.Error, missing);
                 }
@@ -1711,7 +1740,7 @@ internal class NewCommand : Command, IShortDescription
                 if (installed < MinimumSdkVersion)
                 {
                     var tooOld = $".NET SDK {installed} is installed, but {MinimumSdkVersion} or newer is required. Update from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
-                    if (!isJson)
+                    if (!silent)
                     {
                         logger.LogError("{Error} {Message}", UiSymbols.Error, tooOld);
                     }
@@ -1724,7 +1753,7 @@ internal class NewCommand : Command, IShortDescription
             // Unparseable output means we can't confirm a usable SDK — fail the prerequisite rather
             // than optimistically proceeding into a confusing `dotnet new` error.
             var unparseable = $"Could not determine the installed .NET SDK version (got '{stdout.Trim()}'). Ensure the .NET SDK {MinimumSdkVersion} or newer is installed from https://dotnet.microsoft.com/download, then re-run 'winapp new'.";
-            if (!isJson)
+            if (!silent)
             {
                 logger.LogError("{Error} {Message}", UiSymbols.Error, unparseable);
             }
@@ -1760,7 +1789,7 @@ internal class NewCommand : Command, IShortDescription
         {
             var result = new NewListResult
             {
-                Listed = error is null,
+                Listed = templates is not null,
                 TemplateVersion = templateVersion,
                 LatestTemplateVersion = latestTemplateVersion,
                 UpdateAvailable = updateAvailable,

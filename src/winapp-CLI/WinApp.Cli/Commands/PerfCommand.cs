@@ -190,6 +190,26 @@ internal sealed class PerfCommand : Command, IShortDescription
                         }
                     }
                 }
+                if (result.RustFunctions is { } rust)
+                {
+                    WriteSection(console, "Rust functions on the UI thread");
+                    if (rust.Problem is not null)
+                    {
+                        console.WriteLine(rust.Problem);
+                    }
+                    else if (rust.Functions.Count == 0)
+                    {
+                        console.WriteLine("None of the app's own functions kept the UI thread busy long enough to be sampled.");
+                    }
+                    else
+                    {
+                        console.MarkupLine("[dim]Time the UI was held up in each function, sampled about every 10 ms; includes the libraries it calls[/]");
+                        foreach (var function in rust.Functions)
+                        {
+                            console.WriteLine(FormattableString.Invariant($"{function.Ms,9:F0} ms  {function.Name}  {function.Source}"));
+                        }
+                    }
+                }
                 if (result.Activity is { } activity)
                 {
                     WriteSection(console, "Observed UI-thread activity");

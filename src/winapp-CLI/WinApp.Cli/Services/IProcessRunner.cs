@@ -23,6 +23,9 @@ internal sealed record ProcessRunRequest(
     /// <see cref="Helpers.OutlivingProcess"/>.
     /// </remarks>
     public bool OutlivesCaller { get; init; }
+
+    /// <summary>The folder to run in, or null for winapp's own.</summary>
+    public string? WorkingDirectory { get; init; }
 }
 
 /// <summary>Captured result of a completed child process.</summary>
