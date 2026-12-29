@@ -1,0 +1,166 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 4,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A requester whose passes contain no renders of their own gets no wastedRenders instead of 0",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f90e20b5f9a0eb91a554074a49e1a693e176bffc/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfQuery.cs#L1219",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "The agent skill doesn't say a batched pass counts only toward its first requester",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f90e20b5f9a0eb91a554074a49e1a693e176bffc/plugins/winapp/skills/winapp-performance/SKILL.md#L48",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "The guide's example says \"each time\" for what is an average",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f90e20b5f9a0eb91a554074a49e1a693e176bffc/docs/guides/winui-performance.md#L329",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "\"1 renders per pass\" in the new output",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f90e20b5f9a0eb91a554074a49e1a693e176bffc/src/winapp-CLI/WinApp.Cli/Commands/PerfCommand.cs#L236",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 4.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-sonnet-5.5 (areas: cli-ux, ship-surfaces; security not applicable: no process launch, paths, network, signing or install changes)",
+    "gpt-family-pass": "gpt-6.2-sol",
+    "gemini-family-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gpt": "gpt-6.2-sol",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Ran perf start/stop/analyze with each side's portable exe against a small process that writes Reactor ETW events (100 Board passes with 2 renders each, 1 wasted; 3 Toolbar passes; 1 mount pass), then ran the same analyze commands with each side's MSIX alias.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 11.9,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "winapp perf analyze .\\board-trace --view components (single 'Passes requested by' line), then the --json requesters as a table (name, passes, totalMs)"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 44.4,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "Same commands: one line per requester with renders per pass and wasted renders, then the --json requesters table with renders and wastedRenders"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 49.5,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "Same commands through the main MSIX winapp alias (0.10.0-prerelease.9)"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 44.4,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "Same commands through the PR MSIX winapp alias (0.10.0-alzollin-microsoft-perf-state-change-cos.4)"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 45,
+    "writing": 15
+  },
+  "problems_hit": [
+    "The exec tool hung when winapp's console output contained box-drawing characters; worked around by replacing non-ASCII characters before returning output.",
+    "perf status reports the test captures as 'failed' (stop reason 'requested') and analyze exits 1 with 'Results may be incomplete' warnings, because the target isn't a WinUI app; same on main and the PR, and the Reactor analysis is still complete.",
+    "Two Windows 'System Properties' / 'Performance Options' dialogs (temporary paging file) appeared on the shared desktop and hid the terminal; dismissed them and re-recorded.",
+    "The screenshot tool sometimes missed the terminal window and one recording came out 1.6 s long; re-recorded, and took the after still from an identical earlier dry run."
+  ],
+  "assumptions": [
+    "A small synthetic process writing the same Reactor TraceLogging events (same provider and field layout as the repo's ReactorTraceLoggingWriter) stands in for a real Reactor app.",
+    "Each side recorded its own trace, so times differ between main and the PR while counts match.",
+    "The MSIX runs reuse the trace each side recorded with its portable exe; only perf analyze ran through the MSIX alias.",
+    "The 'failed' capture state and analyze exit code 1 are caused by the non-WinUI test target, not by this PR."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 1,
+    "findings_only_r2": 3,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}

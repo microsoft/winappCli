@@ -1,0 +1,50 @@
+[
+  {
+    "check": "main shows the old single 'Passes requested by: Board 100 (...), Toolbar 3 (...); not requested by a component: 1' line (baseline)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r2-before.mp4, media/r2-before-msix.mp4, media/r2-before-term.png"
+  },
+  {
+    "check": "PR text output lists one line per requester with renders per pass and wasted renders (Board: 100 passes, 2 renders per pass (1 wasted); Toolbar: 3 passes, 1 renders per pass (0 wasted))",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r2-after.mp4, media/r2-after-msix.mp4, media/r2-after-term.png"
+  },
+  {
+    "check": "PR prints 'not requested by a component: 1 pass' on its own line",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r2-after.mp4, media/r2-after-msix.mp4"
+  },
+  {
+    "check": "--json reactorPasses.requesters gains renders/wastedRenders with the expected values (Board 200/100, Toolbar 3/0); main has only name/passes/totalMs",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 2: second command in every clip; media/r2-whatchanged.png mark 2. Run 1 (exe only): main {name:Board, passes:41, totalMs:740.01}; PR adds renders:82, wastedRenders:41"
+  },
+  {
+    "check": "Pass counts and requester names are the same on main and the PR for the same scenario (104 passes; Board 100, Toolbar 3, unrequested 1)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r2-whatchanged.png"
+  },
+  {
+    "check": "Same recording, `perf analyze --view components`: 'Passes requested by' line",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main 'Passes requested by: Board 41 (740.009 ms)'. PR: 'Board: 41 passes (740.009 ms), 2 renders per pass (1 wasted)'. media/r1-before-term.png, media/r1-after-term.png, r1 clips"
+  },
+  {
+    "check": "Counts match the recorded work (each pass: Board renders, Card renders and changes nothing)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: 41 passes x (Board + Card) = 82 renders; Card's 41 renders all changed nothing, matching 'Wasted renders: Card, 41 of 41'"
+  },
+  {
+    "check": "Recording a Reactor-style process with `winapp perf start --app <pid>` as a standard user",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: PR build recorded 344 Reactor events from a PowerShell process emitting Microsoft-UI-Reactor-Perf TraceLogging events; same recording then analyzed by both builds"
+  }
+]

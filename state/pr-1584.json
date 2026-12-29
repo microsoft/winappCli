@@ -6,21 +6,126 @@
   "headSha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
   "ciMode": "full",
   "ciReason": "run 51198298158 completed/success - CI green",
-  "open": true,
+  "open": false,
   "draft": false,
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8195371429"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52584058867",
+      "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T18:18:27.9499241Z",
+      "finishedAt": "2026-12-29T19:01:28.6848215Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8196549111",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52584058867",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8196549111"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "A requester whose passes contain no renders of their own gets no wastedRenders instead of 0",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/f90e20b5f9a0eb91a554074a49e1a693e176bffc/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfQuery.cs#L1219",
+      "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+      "runId": "gh-52584058867",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "The agent skill doesn't say a batched pass counts only toward its first requester",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/f90e20b5f9a0eb91a554074a49e1a693e176bffc/plugins/winapp/skills/winapp-performance/SKILL.md#L48",
+      "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+      "runId": "gh-52584058867",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "The guide's example says \"each time\" for what is an average",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/f90e20b5f9a0eb91a554074a49e1a693e176bffc/docs/guides/winui-performance.md#L329",
+      "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+      "runId": "gh-52584058867",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 4.0,
+      "title": "\"1 renders per pass\" in the new output",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/f90e20b5f9a0eb91a554074a49e1a693e176bffc/src/winapp-CLI/WinApp.Cli/Commands/PerfCommand.cs#L236",
+      "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+      "runId": "gh-52584058867",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `f90e20b` (code review plus a live before → after test on a throwaway VM), started 18:18 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "",
+  "carry": {
+    "videos": [
+      {
+        "kind": "full",
+        "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp perf analyze .\\board-trace --view components (single 'Passes requested by' line), then the --json requesters as a table (name, passes, totalMs)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 12 s)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same commands: one line per requester with renders per pass and wasted renders, then the --json requesters table with renders and wastedRenders](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 44 s)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same commands through the main MSIX winapp alias (0.10.0-prerelease.9)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 50 s)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same commands through the PR MSIX winapp alias (0.10.0-alzollin-microsoft-perf-state-change-cos.4)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 44 s)](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "code": [
+      {
+        "kind": "full",
+        "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"perf analyze --view components\"] --> b_q[\"PerfQuery<br/>components view\"]\n    b_q --> b_req[\"Requester summary<br/>name, passes, totalMs\"]\n    b_req --> b_txt[\"Text output<br/>one 'Passes requested by' line\"]\n    b_req --> b_json[\"--json reactorPasses.requesters\"]\n    b_docs[\"Performance guide + agent skill\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"perf analyze --view components\"] --> a_q[\"✏️ PerfQuery<br/>counts renders inside each pass\"]:::chg\n    a_q --> a_req[\"✏️ Requester summary<br/>🆕 renders, wastedRenders\"]:::chg\n    a_req --> a_txt[\"✏️ Text output<br/>one line per requester\"]:::chg\n    a_req --> a_json[\"✏️ --json requesters<br/>🆕 renders, wastedRenders\"]:::chg\n    a_docs[\"✏️ Performance guide + agent skill<br/>how to read the new line\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 PerfQuery counts renders and wasted renders inside each pass · ✏️ each requester gets its own output line · ✏️ --json requesters gain renders and wastedRenders</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor Dev as Developer\n  participant CLI as winapp perf analyze\n  participant Q as PerfQuery\n  Dev->>CLI: --view components\n  CLI->>Q: read Reactor events from the trace\n  Q->>Q: group render passes by requesting component\n  Q-->>CLI: requesters (name, passes, totalMs)\n  CLI-->>Dev: Passes requested by: Board 100 (… ms), Toolbar 3 (… ms), not requested by a component: 1\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor Dev as Developer\n  participant CLI as winapp perf analyze\n  participant Q as PerfQuery\n  Dev->>CLI: --view components\n  CLI->>Q: read Reactor events from the trace\n  Q->>Q: group render passes by requesting component\n  Q->>Q: 🆕 count renders and wasted renders inside each pass\n  Q-->>CLI: ✏️ requesters (name, passes, totalMs, 🆕 renders, wastedRenders)\n  CLI-->>Dev: ✏️ Board: 100 passes (… ms), 2 renders per pass (1 wasted)\n  CLI-->>Dev: ✏️ not requested by a component: 1 pass\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nReactor (the UI framework that re-renders components when their state changes) records each \"render pass\" and the component whose state change asked for it. Before, `winapp perf analyze --view components` only told you how many passes each component asked for, so you couldn't see how much work each pass did. Now each component gets its own line with the average number of components rendered per pass and how many of those renders changed nothing (\"wasted\"). For example, `Board: 100 passes, 2 renders per pass (1 wasted)` means half the work after each Board update was unnecessary. The same two numbers are in `--json` as `renders` and `wastedRenders`.\n</details>"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+        "md": "#### What changed, for the user\n![winapp perf analyze --view components now shows renders per pass and wasted renders for each requester, and --json gains renders and wastedRenders](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: one \"Passes requested by\" line, and --json requesters with only name, passes and totalMs](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: one line per requester with renders per pass, and --json requesters with renders and wastedRenders](https://github.com/microsoft/winappCli/blob/77d8511291eaa8bafdf69fb2367edb5299e8ca01/pr-1584/f90e20b-52584058867/r2-after-term.png?raw=true)\n</details>"
+      }
+    ],
+    "tested": [
+      {
+        "kind": "full",
+        "sha": "f90e20b5f9a0eb91a554074a49e1a693e176bffc",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `main` prints the old single \"Passes requested by\" line | ✅ | ✅ |\n| PR prints one line per requester with renders per pass and wasted renders | ✅ | ✅ |\n| PR prints \"not requested by a component: 1 pass\" on its own line | ✅ | ✅ |\n| `--json` requesters gain `renders` / `wastedRenders` with the right values (Board 200/100, Toolbar 3/0) | ✅ | ✅ |\n| Pass counts and requester names are unchanged from `main` | ✅ | ✅ |\n| Same recording analyzed by both builds: \"Board 41 (740.009 ms)\" becomes \"Board: 41 passes (740.009 ms), 2 renders per pass (1 wasted)\" | ✅ | ✅ |\n| Numbers match the recorded work (41 passes × Board + Card; Card's 41 renders changed nothing) | ✅ | ✅ |\n| `winapp perf start --app <pid>` records Reactor events as a standard user | ✅ | – |\n\n<sub>The recordings came from small processes that write the same Reactor trace events as the repo's tests, not from a real Reactor app.</sub>"
+      }
+    ]
+  },
+  "statusNote": null
 }
