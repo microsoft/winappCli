@@ -1,0 +1,50 @@
+[
+  {
+    "check": "winapp perf start -a notepad: BEFORE (main) prints 'Capture ID:' / 'Stop:' and a one-paragraph filtering warning",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r2-before.mp4, media/r2-before-msix.mp4, media/r2-before-term.png; also media/r1-before-term.png"
+  },
+  {
+    "check": "winapp perf start -a notepad --output capture: prints the 'started in the background' line, the stop command and 'Recording to:'",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after.mp4, media/r1-after-msix.mp4, media/r1-after-term.png. Run 2: media/r2-after.mp4, media/r2-after-msix.mp4, media/r2-after-term.png"
+  },
+  {
+    "check": "Unfiltered ETW providers listed one per line under a 'Note:' (perf start, status, stop)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both runs: providers listed one per line on start, status and stop; in a real console window the two-space indent before each name is missing (redirected output keeps it)"
+  },
+  {
+    "check": "capture.json warning stays one line and still names --profile-max-size-mib",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "capture.json 'warnings' read back after perf stop: unchanged single-line text"
+  },
+  {
+    "check": "winapp perf start --json keeps the single-line warning (with --profile-max-size-mib) in 'warnings'",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "exec output, portable exe"
+  },
+  {
+    "check": "MSIX installs and its winapp alias runs the right build",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "alias --version: 0.10.0-prerelease.16 (main), 0.10.0-zateutsch-fix-1514-perf-start-output.12 (PR)"
+  },
+  {
+    "check": "perf stop exit code with a non-WinUI target (Notepad)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Exits 1 with 'Capture stopped with requested...' on both main and the PR; same behavior, not changed by this PR"
+  },
+  {
+    "check": "Size-limit tip usable by winapp run --profile users (F1)",
+    "exe": "n/a",
+    "msix": "fail",
+    "evidence": "perf status Note says 'raise --max-size-mib'; 'winapp run . --profile .\\traces\\startup --max-size-mib 1024' -> \"Unrecognized argument: '--max-size-mib'\"; run --help lists only --profile-max-size-mib. Full run --profile flow not run (no packaged WinUI app on the runner)"
+  }
+]

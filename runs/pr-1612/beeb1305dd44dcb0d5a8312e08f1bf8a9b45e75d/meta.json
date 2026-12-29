@@ -1,0 +1,143 @@
+{
+  "verdict": "1 blocking finding",
+  "blocking": 1,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "The new size-limit tip names a flag that `winapp run --profile` users can't pass",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d/src/winapp-CLI/WinApp.Cli/Commands/PerfCommand.cs#L566",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Provider names in the Note lose their two-space indent in a real console window",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d/src/winapp-CLI/WinApp.Cli/Commands/PerfCommand.cs#L564",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-sonnet-5.5",
+    "necessity": "skipped (no new command, option, config key or abstraction; first review)",
+    "surfaces": "cli-ux, ship-surfaces (security not applicable: console text only)",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_gemini": "gemini-4-neon",
+    "cross_round_claude": "not launched (Claude already raised the only finding)",
+    "cross_round_gpt": "not launched (GPT independently raised the same finding)",
+    "orchestrator": "claude-opus-5.5"
+  },
+  "subagents_launched": 6,
+  "live_test": "done",
+  "reason": "Full eligibility; main and PR builds run as separate standard users, portable exe and MSIX, with Notepad as the perf target.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 39.7,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "winapp perf start -a notepad --output capture --duration-sec 30 with the main portable exe: Capture ID / Stop lines and a one-sentence warning"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 24.3,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same command with the PR portable exe: 'started in the background', stop command, Recording to, Note with one provider per line"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 19.1,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same command through the main MSIX winapp alias"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 19.7,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same command through the PR MSIX winapp alias"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 12,
+    "writing": 5
+  },
+  "problems_hit": [
+    "First render of whatchanged.png failed: OCR read 'Capture ID' as 'Capture YD'; fixed the regex and re-rendered",
+    "finding-1.png uses a single still in the 'before' slot, so the renderer's row header reads 'BEFORE · main · AFTER · this PR: ...'; the image content is the PR build",
+    "Could not read C:\\rv\\ev\\term-run.ps1 (permission); assumed its documented behavior and it worked",
+    "perf stop exits 1 ('Capture stopped with requested/duration') for a Notepad target on both main and the PR; unrelated to this PR"
+  ],
+  "assumptions": [
+    "Reviewer sub-agents read the dimension files from .github/skills themselves instead of getting the text pasted into their prompts",
+    "Notepad (non-WinUI) is a valid target to show the console output; Windows rejected filtering for all three providers, so the Note was printed",
+    "F1 is blocking under the cross-family rule (Claude and GPT raised it independently, and Gemini confirmed it); the full winapp run --profile flow was not run (no packaged WinUI app), but both halves were shown live",
+    "F2 was found by the orchestrator during the live run; attributed to the claude family"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 2,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": [
+      "F1 severity: run 1 rated it blocking (cross-family rule: raised by Claude, confirmed by GPT and Gemini); run 2 rated it minor after its cross-round agents called the severity too high. Kept blocking because run 1's cross-family confirmation meets the blocking rule; the facts agree in both runs."
+    ]
+  }
+}
