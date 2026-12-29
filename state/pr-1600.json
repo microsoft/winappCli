@@ -1,0 +1,26 @@
+{
+  "number": 1600,
+  "title": "Index high-contrast and file type icons in resources.pri",
+  "author": "Arslan-TR",
+  "url": "https://github.com/microsoft/winappCli/pull/1600",
+  "headSha": "a540c4ac96fa165f92a7ed97b7a37b803521138f",
+  "ciMode": null,
+  "ciReason": "run 52377545495 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8195383115"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `a540c4a` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
