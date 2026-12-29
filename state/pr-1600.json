@@ -21,7 +21,7 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⚠️ Not reviewed: daily limit reached\n\n`a540c4a` will be reviewed when the reviewer's daily limit resets (within 24 hours).\n\n<sub>AI review · maintainers decide</sub>",
-  "aiLabelKey": "failed",
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`a540c4a` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing",
   "cappedSha": "a540c4ac96fa165f92a7ed97b7a37b803521138f"
 }
