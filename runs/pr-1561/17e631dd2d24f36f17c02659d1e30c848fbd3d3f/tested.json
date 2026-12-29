@@ -1,0 +1,9 @@
+[
+  { "check": "Binding.install over a XAML literal, then get-property: Text row shows DevTools {Binding ...} (main: plain {Binding ...})", "exe": "pass", "msix": "pass", "evidence": "media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-whatchanged.png; run 2 agrees: media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-whatchanged.png" },
+  { "check": "get-property --json after Binding.install: valueSource DevTools, chain[0] has no stale MainWindow.xaml:47 (main: Binding + file=MainWindow.xaml line=47)", "exe": "pass", "msix": "pass", "evidence": "media/r1-before-term.png, media/r1-after-term.png, media/r1-before-msix-term.png, media/r1-after-msix-term.png; run 2: media/r2-before-term.png, media/r2-after-term.png" },
+  { "check": "HotReload.clearProperty retires DevTools provenance (Text back to [Default])", "exe": "pass", "msix": "pass", "evidence": "run 1, exec on PR MSIX build: 'Text:  [Default]' after clearProperty; run 2, exec on PR portable exe: 'Text:  [Default]' after clearProperty" },
+  { "check": "Re-install a binding, then set-property a literal over it: row shows 'Literal [DevTools]', not a binding", "exe": "n/a", "msix": "pass", "evidence": "exec on PR MSIX build: 'Text: Literal [DevTools]'" },
+  { "check": "A second Binding.install over a DevTools binding shows the new path as DevTools {Binding Other, Mode=OneWay}", "exe": "pass", "msix": "n/a", "evidence": "exec transcript on the PR portable exe" },
+  { "check": "MSIX alias runs the matching build", "exe": "n/a", "msix": "pass", "evidence": "winapp --version: main 0.10.0-prerelease.9, PR 0.8.1-zateutsch-fix-1513-stale-binding-get-pro.145" },
+  { "check": "Phantom held-original after an {x:Bind} that can't be rebound (minor finding)", "exe": "n/a", "msix": "n/a", "evidence": "not run: the sample app has no {x:Bind} or {Binding} in XAML" }
+]

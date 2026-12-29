@@ -1,0 +1,146 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 3,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Restore can drop DevTools provenance after an {x:Bind} that can't be rebound",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/17e631dd2d24f36f17c02659d1e30c848fbd3d3f/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.ElementCommands.inc#L98-L110",
+      "raised_by": "gemini",
+      "confirmed_by": [
+        "gpt",
+        "claude"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "An app's own binding can be credited to DevTools",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/17e631dd2d24f36f17c02659d1e30c848fbd3d3f/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.ElementCommands.inc#L231-L232",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "A window-scoped Binding.restore can lose the DevTools label",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/17e631dd2d24f36f17c02659d1e30c848fbd3d3f/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.ElementCommands.inc#L129",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 3.0
+    }
+  ],
+  "models_used": {
+    "claude": "claude-opus-5.5 (correctness, alternative, necessity, surfaces [security, cli-ux, ship-surfaces], cross)",
+    "gpt": "gpt-6.2-sol (independent pass, cross)",
+    "gemini": "gemini-4-neon (independent pass, cross)"
+  },
+  "subagents_launched": 9,
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "live_test": "done",
+  "reason": "Ran Binding.install then get-property against samples/winui-app on main and PR builds, portable exe and MSIX",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 33.0,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "get-property, Binding.install, get-property, then --json fields: valueSource Binding and stale MainWindow.xaml:47"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 34.1,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "same steps: valueSource DevTools, no file or line"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 34.1,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "same steps through the MSIX alias: valueSource Binding, MainWindow.xaml:47"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 34.6,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "same steps through the MSIX alias: valueSource DevTools, no file or line"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 10,
+    "live_test": 15,
+    "writing": 5
+  },
+  "problems_hit": [
+    "Format-List output rendered as type names in the terminal helper; switched to string output",
+    "First BEFORE recording started late because record start ran in parallel with exec; discarded and re-recorded in sequence",
+    "First whatchanged.json regexes did not match OCR text; fixed once from the .ocr.json files"
+  ],
+  "assumptions": [
+    "Review sub-agents read the shared contract and dimension files from the checkout instead of receiving them inline",
+    "The sample ran unpackaged and self-contained via winapp run, because Windows refuses to deploy the Windows App Runtime packages for a secondary-logon side user (0x80073D19)",
+    "The sample has no XAML {Binding}, so Binding.install was applied over the literal CounterText.Text; main still shows the stale XAML line there",
+    "The AFTER build (0.8.1-…145) branched from an older main than the BEFORE build (0.10.0-prerelease.9)",
+    "The two minor findings each need two unusual conditions and only affect a label, so they don't block even though they were cross-family confirmed"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 2,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

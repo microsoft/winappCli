@@ -11,16 +11,107 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8167770691"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52413595377",
+      "sha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T00:03:49.5095689Z",
+      "finishedAt": "2026-12-29T00:26:24.9236693Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8169121045",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52413595377",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8169121045"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "Restore can drop DevTools provenance after an {x:Bind} that can't be rebound",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gemini",
+      "link": "https://github.com/microsoft/winappCli/blob/17e631dd2d24f36f17c02659d1e30c848fbd3d3f/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.ElementCommands.inc#L98-L110",
+      "sha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+      "runId": "gh-52413595377",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "An app's own binding can be credited to DevTools",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/17e631dd2d24f36f17c02659d1e30c848fbd3d3f/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.ElementCommands.inc#L231-L232",
+      "sha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+      "runId": "gh-52413595377",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "A window-scoped Binding.restore can lose the DevTools label",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/17e631dd2d24f36f17c02659d1e30c848fbd3d3f/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.ElementCommands.inc#L129",
+      "sha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+      "runId": "gh-52413595377",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `17e631d` (code review plus a live before → after test on a throwaway GitHub runner), started 00:03 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "carry": {
+    "code": [
+      {
+        "sha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cli[\"winapp devtools<br/>Binding.install / get-property\"] --> b_tap[\"DevTools engine in the app\"]\n    b_tap --> b_inst[\"Binding install<br/>(SetBinding)\"]\n    b_tap --> b_read[\"Property reader\"]\n    b_read --> b_xaml[\"App's .xaml file<br/>(file and line)\"]\n    b_read --> b_out[\"get-property output<br/>valueSource: Binding\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cli[\"winapp devtools<br/>Binding.install / get-property\"] --> a_tap[\"DevTools engine in the app\"]\n    a_tap --> a_inst[\"✏️ Binding install<br/>records the new binding\"]:::chg\n    a_inst --> a_reg[\"🆕 Installed-binding list<br/>(plus capture / restore notes)\"]:::new\n    a_tap --> a_read[\"✏️ Property reader<br/>checks the list\"]:::chg\n    a_reg --> a_read\n    a_read --> a_xaml[\"App's .xaml file<br/>(skipped for DevTools bindings)\"]\n    a_read --> a_out[\"✏️ get-property output<br/>valueSource: DevTools\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 install records the binding it set · 🆕 get-property checks that record · ✏️ output says DevTools with no file or line</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp devtools\n  participant E as DevTools engine\n  participant X as App .xaml\n  U->>C: call Binding.install prop=Text path=Vm.NewTitle\n  C->>E: install binding\n  E-->>C: state: bound\n  U->>C: get-property CounterText Text\n  C->>E: Property.get\n  E->>X: look up file and line for the binding\n  E-->>C: valueSource Binding, MainWindow.xaml:47\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp devtools\n  participant E as DevTools engine\n  participant L as Installed-binding list\n  U->>C: call Binding.install prop=Text path=Vm.NewTitle\n  C->>E: install binding\n  E->>L: 🆕 record element, property and binding handle\n  E-->>C: state: bound\n  U->>C: get-property CounterText Text\n  C->>E: Property.get\n  E->>L: 🆕 is this binding handle one DevTools installed?\n  E-->>C: ✏️ valueSource DevTools, origin DevTools {Binding ...}, no file or line\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nDevTools can put a new data binding on a live control (`Binding.install`). Before this PR, `get-property` reported that binding as if it came from the app's XAML and pointed at a XAML file and line that never contained it, which sent people to the wrong place. Now DevTools records each binding it installs. When it reads the property back, it labels those bindings `DevTools` and leaves out the XAML location. Clearing the property, setting a literal, or capturing and restoring a binding updates that record.\n</details>",
+        "kind": "full"
+      }
+    ],
+    "user": [
+      {
+        "sha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+        "md": "#### What changed, for the user\n![After Binding.install, get-property shows DevTools as the source instead of the old XAML binding at MainWindow.xaml:47](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: valueSource Binding, file=MainWindow.xaml line=47](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: valueSource DevTools, no file or line](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-after-term.png?raw=true)\n</details>",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "sha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| After `Binding.install`, the `get-property` Text row shows `DevTools {Binding …}` (main shows a plain `{Binding …}`) | ✅ | ✅ |\n| `get-property --json` shows `valueSource: DevTools` and no stale `MainWindow.xaml:47` | ✅ | ✅ |\n| `HotReload.clearProperty` resets the row to `[Default]` | ✅ | ✅ |\n| `set-property` with a literal over an installed binding shows `Literal [DevTools]` | – | ✅ |\n| A second `Binding.install` shows the new path as DevTools | ✅ | – |\n| The `winapp` alias runs the installed build | – | ✅ |\n| Capture/restore with `{x:Bind}` (minor finding 1) | – | – |",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "17e631dd2d24f36f17c02659d1e30c848fbd3d3f",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: get-property, Binding.install, get-property, then --json fields: valueSource Binding and stale MainWindow.xaml:47](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: same steps: valueSource DevTools, no file or line](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 34 s)](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: same steps through the MSIX alias: valueSource Binding, MainWindow.xaml:47](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 34 s)](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: same steps through the MSIX alias: valueSource DevTools, no file or line](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/03c15214f197833fe1a272868a96c2fc2eb6ee9a/pr-1561/17e631d-52413595377/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }
