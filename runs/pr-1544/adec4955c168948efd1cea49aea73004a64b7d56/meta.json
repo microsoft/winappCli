@@ -1,0 +1,194 @@
+{
+  "verdict": "⚠️ 1 blocking finding",
+  "blocking": 1,
+  "nonBlocking": 4,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A winapp.yaml with merge-conflict markers still passes, and restore exits 0 with nothing restored",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/adec4955c168948efd1cea49aea73004a64b7d56/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L187-L198",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Files with no space after the colon (`version:2.7.2`, `name:Value`) restored on main but are now rejected",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/adec4955c168948efd1cea49aea73004a64b7d56/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L327",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "A list nested inside a package entry is read as a new entry and fails restore",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/adec4955c168948efd1cea49aea73004a64b7d56/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L228",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "A top-level value containing 'packages:' makes restore fail with line 1",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/adec4955c168948efd1cea49aea73004a64b7d56/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L300",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 4.0
+    },
+    {
+      "id": "F5",
+      "title": "The fixed 'Indent each package' hint is added to every error, including ones it doesn't fit",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/adec4955c168948efd1cea49aea73004a64b7d56/src/winapp-CLI/WinApp.Cli/Services/WorkspaceSetupService.cs#L107",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 5.0
+    }
+  ],
+  "models_used": {
+    "correctness": "claude-opus-5.5",
+    "alternative": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-sonnet-5.5 (cli-ux, ship-surfaces; security did not apply)",
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX of main and the PR, run as separate side users, using the PR's invalid-yaml repro and extra edge files",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 52.3,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "Show the invalid winapp.yaml, then run winapp restore: 'Nothing to restore', then the default packages are installed, exit 0, .winapp created"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 38.7,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "Same file: winapp restore prints Can't read <path>, line 1, exit 1, no .winapp"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 34.1,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "Same steps through the MSIX alias on main: the defaults are restored, exit 0"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 34.6,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "Same steps through the MSIX alias on the PR: line-1 error, exit 1"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 40,
+    "writing": 15
+  },
+  "problems_hit": [
+    "First finding-1 render was labeled 'BEFORE · main' because the PR still sat in the before slot; moved it to the after slot and re-rendered",
+    "A test file pinning only CppWinRT failed with 'No .winmd files' (exit 2), and a partial set failed with 'cppwinrt execution failed', on both builds; these were test-file problems, so the full 6-package set was used",
+    "Piping winapp output through Select-Object -First produced exit code -1 (a pipeline artifact); re-ran without the pipe"
+  ],
+  "assumptions": [
+    "The PR branch is based on an older main (0.8.1 versioning vs main 0.10.0-prerelease.9); output differences the diff doesn't touch, such as literal [underline] markup in the PR build's restore summary when output is redirected, are not attributed to this PR",
+    "F1 is kept blocking even though the Claude cross-check called it pre-existing (main also exits 0): it was reproduced live, contradicts the PR's stated behavior that an unreadable file fails with path and line, and the PR adds the new 'lists no packages' success path it now hits",
+    "The necessity suggestion (replace the check with a ~10-line test) was dropped: two other families showed it would reject valid empty configs such as 'packages: []' or files with only '$schema'",
+    "No docs change is needed: no documented command, option or example becomes false",
+    "Merge: run 1's combined minor finding (no space after colon + nested list) was split to match run 2's two separate findings; both halves count as found by both runs"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 4,
+    "findings_only_r1": 1,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
