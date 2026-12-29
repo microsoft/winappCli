@@ -572,8 +572,9 @@ static void OnAppTreeChanged()
                   (unsigned long long)g_selWire);
     const InstanceHandle gone = g_selWire;
     StashCommentDraft();
-    // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer here.
+    // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer and filter here.
     SetStatusText(L"");
+    ClearPropFilter();
     g_selWire = 0;
     g_selectedWire = 0;
     LiveUnwatch();
