@@ -36,14 +36,15 @@ than the bot's image branch, or touch any other issue.
 
 ## The issue's steps run as another Windows user
 
-Every repro step runs through `host/rv-exec.ps1` as a standard local user, started with `CreateProcessWithLogonW` and
+The runner, isolation and evidence scripts are the AI reviewer's (`.github/ai-review/review/host` and `evidence`, one shared copy). Every repro step runs through `rv-exec.ps1` as a standard local user, started with `CreateProcessWithLogonW` and
 no environment block. Windows then enforces these limits:
 - no access to the agent's process, where the token lives;
 - no access to the workspace, runner install, runner temp or tools folder (the tools are read/execute only);
 - no admin;
-- the runner account can't run the builds by accident.
+- the runner account can't run the builds by accident;
+- no write access to the Python, Node and global npm folders (the hosted tool cache and npm prefix), whose code the agent's tools run as the runner account. A step in the job proves it: each side user tries to write there, and the run stops if it can.
 
-`host/check-isolation.ps1` proves this on every run, with the token in the environment, before the agent starts. A
+`check-isolation.ps1` proves this on every run, with the token in the environment, before the agent starts. A
 probe started exactly like a repro step tries to:
 - read the token from its environment and from the agent's memory;
 - read the private folders;
@@ -58,8 +59,12 @@ If any attempt succeeds, the agent doesn't run.
 - The prompt marks the issue as untrusted data. The agent must read every script before running it, and refuse
   anything that downloads or executes remote content, is obfuscated, needs admin, or leaves its work folder. It never
   downloads what the issue links to. Refused steps are recorded.
-- Copilot runs with `--disable-builtin-mcps`, `--excluded-tools lsp` and a `gh` that always fails. It denies
-  `git push`, `gh`, `dotnet`, `npm` and `msbuild` in its own shell.
+- **The agent has no shell.** It runs with the AI reviewer's locked flag set (`agent-flags.ps1`): file tools to read,
+  writes only under its output folder, one cross-check sub-agent with the same tools, and the `rvtools` MCP server
+  (`rv-mcp.ps1`). Every rvtools tool runs one of our fixed scripts: the issue's steps only as the side users, plus
+  screenshots, evidence images and read-only `git`, all without the token in their environment. This is enforced
+  by Copilot CLI (`--available-tools`), not by the prompt. Also `--disable-builtin-mcps`, `--excluded-tools lsp`,
+  `--no-auto-update` (the pinned CLI version is the one that runs) and `--secret-env-vars` for the tokens.
 - The agent works in a checkout of `main` at the CI build's commit (maintainer-merged code), so the issue can't add
   agent configuration.
 
@@ -67,13 +72,20 @@ If any attempt succeeds, the agent doesn't run.
 
 `post` gets only the agent's files (`comment.md`, `meta.json`, images).
 
-- **The comment:** `ConvertTo-SafeComment` requires the marker and header, allows only a few HTML tags, drops images
-  that aren't the bot's own, keeps only the issue author's @mention and caps the length.
+- **The comment:** `ConvertTo-SafeComment` requires the marker and header and caps the length. On every line, code
+  or not (so it doesn't depend on agreeing with GitHub about what is code), it keeps only the issue author's
+  @mention (the author comes from the API, not from the agent's files), keeps an image only as exactly
+  `![alt](<the bot's own image URL>)`, escapes every other image form and every tag that can load a resource, and
+  removes every HTML comment except the marker. Outside fenced code, other HTML outside a small allowlist is escaped.
+- **The run cap:** the run count and the time the issue was read live in a state footer that only `post` writes,
+  after sanitizing, and that is read only from the very end of the comment. A run that fails or produces no usable
+  result still counts (`post` updates the footer of the existing comment) and fails the workflow.
 - **Images** are committed to `issue-validator-media` only if their file signature is a real image, at most 10 MB.
 - **One comment per issue:** the bot edits only `github-actions[bot]` comments carrying its marker.
 - **Labels** come only from `config.json`'s lists:
   - it removes only other `auto-triage:` labels, and `needs-author-response` only if the bot added it;
-  - `auto-triage: confirmed` is refused unless the run recorded a live reproduction on `main`.
+  - a `confirmed` verdict without a live reproduction on `main` isn't posted at all (the run fails);
+  - labels that don't exist are left out.
 
 ## winapp telemetry is off
 
@@ -97,9 +109,10 @@ then each side user, sees `1`.
    wrong `needs-author-response` could let the stale workflow close a real bug after 21 days of silence. Mitigation:
    only a maintainer's label starts a run, labels are limited to the lists above, the comment says "AI-generated,
    maintainers decide", and the bot never closes, assigns or edits the issue.
-2. **Prompt injection can make the agent itself run something** in its own shell, which holds the Copilot token. That
-   token can only make Copilot requests until the job ends (`--max-ai-credits` and a 110-minute timeout cap it). It
-   could also tamper with the evidence and the draft comment.
+2. **Prompt injection can steer what the agent does with its tools:** which side-user scripts it runs, which files it
+   writes under its output folder, what evidence it keeps. It has no shell, so it can't run a program as the token's
+   user; a Copilot CLI flaw that bypassed `--available-tools` would change that. The token only makes Copilot
+   requests until the job ends (`--max-ai-credits` and a 110-minute timeout cap it).
 3. **Hostile repro steps have network access** as a side user. They can't read the token or our files, but they can
    use the VM's network and send out what they can read (the public issue, public builds, their own files). The VM
    is discarded afterwards.

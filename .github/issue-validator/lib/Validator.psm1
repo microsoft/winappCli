@@ -55,6 +55,17 @@ function Add-BranchFiles([string]$Repo, [string]$Branch, [hashtable]$Files, [str
   throw "couldn't commit to $Branch after 6 tries"
 }
 
+# Every comment on an issue (all pages), oldest first.
+function Get-IssueComments([string]$Repo, [int]$Number) {
+  $all = [Collections.Generic.List[object]]::new()
+  for ($p = 1; $p -le 50; $p++) {
+    $page = @(Invoke-Gh GET "repos/$Repo/issues/$Number/comments?per_page=100&page=$p" | ForEach-Object { $_ })
+    foreach ($c in $page) { $all.Add($c) }
+    if ($page.Count -lt 100) { break }
+  }
+  , $all.ToArray()
+}
+
 # Only real images, by file signature, at most 10 MB.
 function Test-MediaFile([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Get-Item -LiteralPath $Path).Length -gt 10MB) { return $false }
@@ -70,79 +81,152 @@ function Test-MediaFile([string]$Path) {
   $false
 }
 
-# -Shadow (testing in another repo): nothing posted may notify anyone or add a backlink. Every @mention and
-# #N / owner/repo#N reference gets a zero-width space; github.com issue/PR URLs become code (no cross-reference).
-function ConvertTo-ShadowBody([string]$body) {
-  $z = [char]0x200B
-  $inFence = $false
-  $out = foreach ($line in ($body -split "`r?`n")) {
-    if ($line -match '^\s*(```|~~~)') { $inFence = -not $inFence; $line; continue }
-    if ($inFence) { $line; continue }
-    $l = [regex]::Replace($line, '\[([^\]]*)\]\((https://github\.com/[^)\s]+/(?:pull|issues)/\d+[^)\s]*)\)', { param($m) "$($m.Groups[1].Value) (``$($m.Groups[2].Value)``)" })
-    $l = [regex]::Replace($l, '(?<![`(])https://github\.com/[^\s)]+/(?:pull|issues)/\d+[^\s)]*', { param($m) "``$($m.Value)``" })
-    $l = [regex]::Replace($l, '\b([\w.-]+/[\w.-]+)#(\d+)\b', "`$1#$z`$2")
-    $l = [regex]::Replace($l, '(?<![\w/&#`])#(\d+)\b', "#$z`$1")
-    [regex]::Replace($l, '(?<![\w`/.@])@([A-Za-z0-9][A-Za-z0-9-]{0,38})\b', "@$z`$1")
-  }
-  $out -join "`n"
+# --- The comment's hidden state ------------------------------------------------------------------------------------
+# One footer line, appended by publish.ps1 AFTER sanitizing (which strips every other HTML comment), and read only when
+# it is the very last thing in the comment, so text the agent wrote can never stand in for it.
+$script:StatePrefix = '<!-- winapp-issue-validator:state '
+function Format-StateFooter([System.Collections.IDictionary]$State) { "$script:StatePrefix$($State | ConvertTo-Json -Compress) -->" }
+function Get-ValidatorState([string]$Body) {
+  $m = [regex]::Match("$Body", '<!-- winapp-issue-validator:state (\{[^\r\n]*?\}) -->\s*\z')
+  if (-not $m.Success) { return $null }
+  try { $m.Groups[1].Value | ConvertFrom-Json -DateKind String } catch { $null }
+}
+# Replaces the state footer of an existing comment (keeping its text), or adds one.
+function Set-StateFooter([string]$Body, [System.Collections.IDictionary]$State) {
+  $b = [regex]::Replace("$Body", '\s*<!-- winapp-issue-validator:state \{[^\r\n]*?\} -->\s*\z', '')
+  $b.TrimEnd() + "`n" + (Format-StateFooter $State) + "`n"
 }
 
-# Makes the model-written comment safe to post (the agent read untrusted issue text):
-#   structure: the marker and the "### 🤖 Issue check ·" header;
-#   HTML: only details summary sub sup b strong em code kbd br img (img: src/alt/width) survive; other tags become text;
-#   images: only from -MediaPrefix (first pass: relative media/ paths; second pass: our media branch);
-#   mentions: -Shadow defuses every @mention and reference; otherwise only the issue author's @mention is kept;
-#   length: capped below GitHub's 65,536-character limit.
-function ConvertTo-SafeComment([string]$Body, [string]$Author, [string]$MediaPrefix, [switch]$Shadow, [int]$Max = 60000) {
-  if ($Body -notlike "*$script:Marker*") { throw 'comment has no validator marker' }
-  if ($Body -notmatch '(?m)^### 🤖 Issue check · ') { throw 'comment has no "### 🤖 Issue check ·" header' }
-  $allowed = 'details', 'summary', 'sub', 'sup', 'b', 'strong', 'em', 'code', 'kbd', 'br', 'img'
-  $cleanTag = {
-    param($m)
-    $name = $m.Groups[2].Value.ToLowerInvariant(); $close = $m.Groups[1].Value
-    if ($name -notin $allowed) { return '&lt;' + $m.Value.Substring(1) }
-    if ($close) { return "</$name>" }
-    $attrs = $m.Groups[3].Value
-    switch ($name) {
-      'details' { if ($attrs -match '\bopen\b') { return '<details open>' } else { return '<details>' } }
-      'img' {
-        $src = [regex]::Match($attrs, 'src\s*=\s*"([^"]+)"').Groups[1].Value
-        if (-not $src.StartsWith($MediaPrefix)) { return '' }
-        $alt = [regex]::Match($attrs, 'alt\s*=\s*"([^"]*)"').Groups[1].Value -replace '[<>"]', ''
-        $w = [regex]::Match($attrs, 'width\s*=\s*"(\d+)"').Groups[1].Value
-        return '<img src="' + $src + '" alt="' + $alt + '"' + $(if ($w) { ' width="' + $w + '"' } else { '' }) + '>'
-      }
-      default { return "<$name>" }
+# --- The comment sanitizer -----------------------------------------------------------------------------------------
+# CommonMark fenced code: an opening fence is 3+ backticks or tildes indented at most 3 spaces; it closes on the same
+# character, at least as long, with nothing after it. Returns the per-line "inside a fence" flags, and the fence still
+# open at the end (or $null).
+function Get-FenceMap([string[]]$Lines) {
+  $open = $null; $map = [bool[]]::new($Lines.Count)
+  for ($i = 0; $i -lt $Lines.Count; $i++) {
+    $m = [regex]::Match($Lines[$i], '^ {0,3}(`{3,}|~{3,})(.*)$')
+    if ($open) {
+      $map[$i] = $true
+      if ($m.Success -and $m.Groups[1].Value[0] -eq $open[0] -and $m.Groups[1].Value.Length -ge $open.Length -and $m.Groups[2].Value.Trim() -eq '') { $open = $null }
+    } elseif ($m.Success -and -not ($m.Groups[1].Value[0] -eq '`' -and $m.Groups[2].Value.Contains('`'))) {
+      $map[$i] = $true; $open = $m.Groups[1].Value
     }
   }
-  $fix = {
-    param([string]$s)
-    $parts = [regex]::Split($s, '(<!--.*?-->)')
-    ($parts | ForEach-Object {
-        if ($_ -like '<!--*-->') { $_ } else {
-          $x = [regex]::Replace($_, '<(/?)([A-Za-z][\w-]*)((?:\s[^<>]*)?)/?>', $cleanTag)
-          [regex]::Replace($x, '!\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)', { param($m) if ($m.Groups[2].Value.StartsWith($MediaPrefix)) { $m.Value } else { "_($($m.Groups[1].Value): image removed)_" } })
-        } }) -join ''
-  }
-  $inFence = $false
-  $lines = foreach ($line in ($Body -split "`r?`n")) {
-    if ($line -match '^\s*(```|~~~)') { $inFence = -not $inFence; $line; continue }
-    if ($inFence) { $line; continue }
-    $segs = [regex]::Split($line, '(`+[^`]*`+)')
-    ($segs | ForEach-Object { if ($_ -match '^`') { $_ } else { & $fix $_ } }) -join ''
-  }
-  $b = $lines -join "`n"
-  if ($Shadow) { $b = ConvertTo-ShadowBody $b }
-  else {
-    $z = [char]0x200B; $inFence = $false
-    $b = (($b -split "`n") | ForEach-Object {
-        if ($_ -match '^\s*(```|~~~)') { $inFence = -not $inFence; $_; return }
-        if ($inFence) { $_; return }
-        [regex]::Replace($_, '(?<![\w`/.@])@([A-Za-z0-9][A-Za-z0-9-]{0,38})\b', { param($m) if ($Author -and $m.Groups[1].Value -ieq $Author) { $m.Value } else { "@$z$($m.Groups[1].Value)" } })
-      }) -join "`n"
-  }
-  if ($b.Length -gt $Max) { $b = $b.Substring(0, $Max - 200) + "`n`n<sub>⚠️ Cut to fit GitHub's comment size limit.</sub>`n" }
-  $b
+  @{ inside = $map; open = $open }
 }
 
+# Makes the model-written comment safe to post (the agent read untrusted issue text). Defenses that matter are applied
+# to EVERY line, inside code or not, so a disagreement with GitHub's Markdown parser about what is code can't be used:
+#   mentions:  every @name gets a zero-width space, except the issue author's (-Author, from the API, not the agent);
+#   images:    a Markdown image survives only as exactly ![alt](<url>) with <url> matching -MediaPattern; every other
+#              "![" (inline, reference-style, spaced) is escaped; tags that can load a resource (img, picture, source,
+#              video, audio, svg, iframe, object, embed, input, link, style, base, form, meta, track, image) are escaped;
+#   comments:  every HTML comment except the exact marker is removed (only publish.ps1 writes the state footer).
+# Outside fenced code, any other tag not in a small allowlist (details summary sub sup b strong em code kbd br) is
+# escaped too. A fence left open at the end is closed. Length is capped below GitHub's limit.
+$script:LoadTags = 'img|image|picture|source|video|audio|track|svg|iframe|frame|object|embed|input|link|style|base|form|meta'
+function ConvertTo-SafeComment([string]$Body, [string]$Author, [Parameter(Mandatory)][string]$MediaPattern, [int]$Max = 60000) {
+  $marker = '<!-- winapp-issue-validator v1 -->'
+  if (-not $Body.Contains($marker)) { throw 'comment has no validator marker' }
+  if ($Body -notmatch '(?m)^### 🤖 Issue check · ') { throw 'comment has no "### 🤖 Issue check ·" header' }
+  $z = [char]0x200B
+  $b = $Body -replace "`r`n", "`n"
+  # HTML comments (also multi-line ones), except the marker.
+  $b = [regex]::Replace($b, '<!--[\s\S]*?(-->|\z)', { param($m) if ($m.Value -eq $marker) { $m.Value } else { '' } })
+  $lines = $b -split "`n"
+  $fm = Get-FenceMap $lines
+  $allowed = 'details', 'summary', 'sub', 'sup', 'b', 'strong', 'em', 'code', 'kbd', 'br'
+  $img = "!\[([^\]\r\n]*)\]\(($MediaPattern)\)"
+  for ($i = 0; $i -lt $lines.Count; $i++) {
+    $l = $lines[$i]
+    # Images: keep exact allowed ones (placeholders), escape every other "![".
+    $keep = [Collections.Generic.List[string]]::new()
+    $l = [regex]::Replace($l, $img, { param($m) $keep.Add($m.Value); "`u{E000}$($keep.Count - 1)`u{E001}" })
+    $l = $l.Replace('![', '!\[')
+    $l = [regex]::Replace($l, "<(?=/?\s*(?:$script:LoadTags)\b)", '&lt;', 'IgnoreCase')
+    if (-not $fm.inside[$i]) {
+      $l = [regex]::Replace($l, '<(/?)([A-Za-z][\w-]*)((?:\s[^<>]*)?)/?>', {
+          param($m)
+          $name = $m.Groups[2].Value.ToLowerInvariant()
+          if ($name -notin $allowed) { return '&lt;' + $m.Value.Substring(1) }
+          if ($m.Groups[1].Value) { return "</$name>" }
+          if ($name -eq 'details' -and $m.Groups[3].Value -match '\bopen\b') { return '<details open>' }
+          "<$name>"
+        })
+    }
+    $l = [regex]::Replace($l, "`u{E000}(\d+)`u{E001}", { param($m) $keep[[int]$m.Groups[1].Value] })
+    # Mentions, everywhere.
+    $lines[$i] = [regex]::Replace($l, '(?<![\w/.@])@([A-Za-z0-9][A-Za-z0-9-]{0,38})\b', { param($m) if ($Author -and $m.Groups[1].Value -ieq $Author) { $m.Value } else { "@$z$($m.Groups[1].Value)" } })
+  }
+  $b = $lines -join "`n"
+  if ($b.Length -gt $Max) { $b = $b.Substring(0, $Max - 200); $fm = Get-FenceMap ($b -split "`n"); $b += "`n`n<sub>⚠️ Cut to fit GitHub's comment size limit.</sub>" }
+  if ($fm.open) { $b = $b.TrimEnd() + "`n" + $fm.open }
+  $b.TrimEnd() + "`n"
+}
+
+# A field of an API object (hashtable) or JSON object, or $null when it's missing (the module runs in strict mode).
+function Get-Field($o, [string]$name) { if ($null -eq $o) { return $null }; if ($o -is [Collections.IDictionary]) { return $o[$name] }; $p = $o.PSObject.Properties[$name]; if ($p) { $p.Value } else { $null } }
+
+# --- Decisions (pure functions, so they can be tested without GitHub) ----------------------------------------------
+# Whether an event starts a validation. $Issue: the issue from the API (state, labels, user, body, pull_request).
+# $Comments: its comments, oldest first. $LabeledBy: who added the trigger label (for 'labeled'). $IsWriter: scriptblock
+# login -> bool (write access). Returns @{ go; why; out } (out: runs, body_sha, kind).
+function Get-RouteDecision([string]$Reason, $Issue, $Comments, $Cfg, [string]$Actor = '', [string]$EventLabel = '',
+  [string]$LabeledBy = '', [scriptblock]$IsWriter = { $false }) {
+  $bot = 'github-actions[bot]'
+  $r = { param($go, $why, $o = @{}) @{ go = [bool]$go; why = $why; out = $o } }
+  if (Get-Field $Issue 'pull_request') { return & $r $false 'a pull request, not an issue' }
+  if ((Get-Field $Issue 'state') -ne 'open') { return & $r $false 'issue is closed' }
+  $labels = @(Get-Field $Issue 'labels' | ForEach-Object { Get-Field $_ 'name' })
+  if ($Cfg.trigger_label.name -notin $labels) { return & $r $false "no '$($Cfg.trigger_label.name)' label" }
+  # Our last result: one comment, ending in the state footer publish.ps1 wrote (read only from the very end, so text the
+  # agent put in the comment can't stand in for it). Failed attempts are counted there too.
+  $own = @($Comments | Where-Object { (Get-Field (Get-Field $_ 'user') 'login') -eq $bot -and "$(Get-Field $_ 'body')" -like '*<!-- winapp-issue-validator v*' }) | Select-Object -Last 1
+  $state = if ($own) { Get-ValidatorState "$(Get-Field $own 'body')" } else { $null }
+  $runs = if ($state -and ((Get-Field $state 'runs') -as [int])) { [math]::Max(1, [int](Get-Field $state 'runs')) } elseif ($own) { 1 } else { 0 }
+  $validatedAt = if ($state -and (Get-Field $state 'validated_at')) { "$(Get-Field $state 'validated_at')" } elseif ($own) { "$(Get-Field $own 'updated_at')" } else { '' }
+  $bodySha = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes("$(Get-Field $Issue 'body')"))).Replace('-', '').Substring(0, 16)
+  $out = @{ runs = $runs + 1; body_sha = $bodySha }
+  $cap = [int]$Cfg.max_runs_per_issue
+  switch ($Reason) {
+    'labeled' {
+      if ($EventLabel -and $EventLabel -ne $Cfg.trigger_label.name) { return & $r $false "label '$EventLabel' isn't the trigger" }
+      if (-not (& $IsWriter $LabeledBy)) { return & $r $false "'$($Cfg.trigger_label.name)' was added by '$LabeledBy', who isn't a maintainer" }
+      if ($runs -ge $cap) { return & $r $false "run cap ($cap) reached; dispatch with reason=manual" }
+      $out.kind = if ($own) { 'rerun' } else { 'full' }
+      return & $r $true "'$($Cfg.trigger_label.name)' added by @$LabeledBy" $out
+    }
+    'author-update' {
+      if ($Cfg.verdict_labels.'needs-info'.name -notin $labels) { return & $r $false 'not waiting on the author' }
+      if (-not $own) { return & $r $false 'no earlier validation' }
+      $author = "$(Get-Field (Get-Field $Issue 'user') 'login')"
+      $new = @($Comments | Where-Object { $u = Get-Field $_ 'user'; (Get-Field $u 'login') -eq $author -and (Get-Field $u 'type') -ne 'Bot' -and "$(Get-Field $_ 'created_at')" -gt $validatedAt })
+      $sha0 = Get-Field $state 'body_sha'; $edited = $sha0 -and $sha0 -ne $bodySha -and $Actor -eq $author
+      if (-not $new.Count -and -not $edited) { return & $r $false 'no new information from the author since the last validation' }
+      if ($runs -ge $cap) { return & $r $false "run cap ($cap) reached; dispatch with reason=manual" }
+      $out.kind = 'rerun'
+      return & $r $true "author update: $($new.Count) new comment(s)$(if ($edited) { ', body edited' })" $out
+    }
+    'manual' { $out.kind = if ($own) { 'rerun' } else { 'full' }; return & $r $true "dispatched by @$Actor" $out }
+  }
+  & $r $false "unknown reason '$Reason'"
+}
+
+# The label changes for a result. Only labels from config's lists, only labels that exist ($Have), at most 3 areas; the
+# type only when the issue has none; needs-author-response added with needs-info, and removed otherwise only if the bot
+# added it ($BotAddedNeedsAuthor). Returns @{ add; remove }.
+function Get-LabelChanges($Meta, $Cfg, [string[]]$Current, [string[]]$Have, [bool]$BotAddedNeedsAuthor = $false) {
+  $add = [Collections.Generic.List[string]]::new(); $remove = [Collections.Generic.List[string]]::new()
+  $ok = { param($n) $n -and $n -in $Have }
+  $v = "$(Get-Field $Meta 'verdict')"; $vname = Get-Field (Get-Field $Cfg.verdict_labels $v) 'name'
+  if (& $ok $vname) { $add.Add($vname) }
+  foreach ($p in $Cfg.verdict_labels.PSObject.Properties) { if ($p.Value.name -ne $vname -and $p.Value.name -in $Current) { $remove.Add($p.Value.name) } }
+  $type = "$(Get-Field $Meta 'type')"; if ($type -in $Cfg.type_labels -and -not @($Current | Where-Object { $_ -in $Cfg.type_labels }).Count -and (& $ok $type)) { $add.Add($type) }
+  foreach ($a in @(@(Get-Field $Meta 'areas') | Where-Object { "$_" -in $Cfg.area_labels.PSObject.Properties.Name } | Select-Object -First 3)) { if (& $ok "$a") { $add.Add("$a") } }
+  if ((Get-Field $Meta 'duplicate_of') -and (& $ok $Cfg.duplicate_label)) { $add.Add($Cfg.duplicate_label) }
+  $na = $Cfg.needs_author_label
+  if ($v -eq 'needs-info') { if (& $ok $na) { $add.Add($na) } }
+  elseif ($na -in $Current -and $BotAddedNeedsAuthor) { $remove.Add($na) }
+  @{ add = @($add | Where-Object { $_ -notin $Current } | Select-Object -Unique); remove = @($remove | Select-Object -Unique) }
+}
 Export-ModuleMember -Function *

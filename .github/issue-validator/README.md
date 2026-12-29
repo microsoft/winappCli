@@ -51,11 +51,14 @@ at most 5 runs; after that a maintainer can run it by hand (Actions → *Issue v
 | `router.ps1` | Decides whether an event starts a run, from the issue's current state |
 | `fetch.ps1` | Reads the issue, references and labels; downloads both builds (release checked against GitHub's SHA-256 digest) |
 | `prompt.md`, `build-prompt.ps1` | The agent's instructions |
-| `host/`, `evidence/` | The runner's test sides (`rv-exec` runs a step as a side user), isolation check, screenshots, terminal stills, annotated images; shared with the AI reviewer |
-| `publish.ps1`, `lib/Validator.psm1` | Sanitizes the comment, uploads images to the `issue-validator-media` branch, posts or edits the one comment, sets labels; `-DryRun` only prints what it would do |
+| `lib/Validator.psm1` | The comment sanitizer, the state footer, and the routing and label rules (tested in `scripts/tests/IssueValidator.Tests.ps1`) |
+| `publish.ps1` | Sanitizes the comment, uploads images to the `issue-validator-media` branch, posts or edits the one comment, sets labels; `-DryRun` only prints what it would do |
 | `setup-labels.ps1` | Creates or updates the six labels (Actions → *Issue validator* → `action=setup-labels`) |
-| `encrypt.ps1` | Encrypts the agent's session logs before upload (artifacts are public) |
+
 | `config.json` | Labels, area list, models, caps |
+
+The runner side users, isolation check, the agent's tool server (no shell), evidence images and log encryption are the AI
+reviewer's, used from `.github/ai-review` (one copy for both).
 
 winapp telemetry is off for every run (`WINAPP_CLI_TELEMETRY_OPTOUT=1`, set machine-wide and checked before any winapp
 runs). How the token is kept away from the issue's steps: [SECURITY.md](SECURITY.md).

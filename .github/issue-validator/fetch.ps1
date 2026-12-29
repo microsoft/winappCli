@@ -16,6 +16,9 @@ New-Item -ItemType Directory -Force "$Out/inputs", "$Out/builds" | Out-Null
 function J($o, $f) { ConvertTo-Json -InputObject $o -Depth 10 | Set-Content "$Out/inputs/$f" -Encoding utf8 }
 function Invoke-GhRead { $o = & (Get-Command gh -CommandType Application | Select-Object -First 1) @args; if ($LASTEXITCODE) { throw "gh $($args -join ' ') failed" }; $o }
 
+# The time the issue was read: the next run counts author replies after this as new (comments posted while this run
+# works aren't in it). Taken before the read, so nothing posted during the read is skipped.
+$fetchedAt = (Get-Date).ToUniversalTime().AddSeconds(-5).ToString('yyyy-MM-ddTHH:mm:ssZ')
 $i = Invoke-GhRead issue view $Issue -R $Repo --json 'number,title,body,author,labels,state,createdAt,comments,url' | ConvertFrom-Json -DateKind String
 if ($i.url -notmatch '/issues/\d+$') { throw "#$Issue is not an issue" }
 $cs = @($i.comments | Where-Object { (-not $AsOf -or "$($_.createdAt)" -le $AsOf) -and -not ($_.author.login -eq 'github-actions' -and "$($_.body)" -like '*<!-- winapp-issue-validator v*') } | ForEach-Object { [ordered]@{ author = $_.author.login; association = $_.authorAssociation; created = "$($_.createdAt)"; body = $_.body } })
@@ -33,11 +36,12 @@ $isBug = ('bug' -in @($i.labels.name)) -or $i.title -match '^\s*\[Bug\]' -or ($i
 
 # Reported version: every version the issue mentions ("winapp 0.9.0", "v0.8.0", "version 0.9.0", `--version` output),
 # in order (body first, then comments); the first that is a published release wins.
-$cands = [Collections.Generic.List[string]]::new()
+# In the order they appear (title, body, then comments), so the reporter's version wins over one a commenter mentions.
+$hits = [Collections.Generic.List[object]]::new()
 foreach ($p in '(?i)\bwinapp(?:cli)?(?:\s+version)?\s*[:=]?\s+v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)', '(?i)--version[^\n]*\n\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)', '(?i)\bversion\s*[:=]?\s*v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)', '(?<![\w.])v(\d+\.\d+\.\d+)(?![\w-]|\.\d)') {
-  foreach ($m in [regex]::Matches($text, $p)) { $cands.Add($m.Groups[1].Value) }
+  foreach ($m in [regex]::Matches($text, $p)) { $hits.Add([pscustomobject]@{ at = $m.Groups[1].Index; v = $m.Groups[1].Value }) }
 }
-$cands = @($cands | Select-Object -Unique)
+$cands = @($hits | Sort-Object at | ForEach-Object v | Select-Object -Unique)
 $ver = $cands | Select-Object -First 1
 $latest = (Invoke-GhRead api "repos/$Repo/releases/latest" | ConvertFrom-Json)
 $rel = $null
@@ -84,12 +88,13 @@ $recentArgs = @('issue', 'list', '-R', $Repo, '--state', 'all', '--limit', '400'
 J @(Invoke-GhRead @recentArgs | ConvertFrom-Json | ForEach-Object { [ordered]@{ number = $_.number; title = $_.title; state = $_.state; labels = @($_.labels.name) } }) 'recent.json'
 J @(Invoke-GhRead label list -R $Repo --limit 200 --json 'name,description' | ConvertFrom-Json) 'labels.json'
 
-$facts = [ordered]@{ repo = $Repo; issue = $Issue; is_bug = $isBug; version_reported = $ver; versions_mentioned = @($cands); as_of = $AsOf; latest_release = $latest.tag_name; rerun = [bool]$prev
+$facts = [ordered]@{ repo = $Repo; issue = $Issue; is_bug = $isBug; version_reported = $ver; versions_mentioned = @($cands); as_of = $AsOf; fetched_at = $fetchedAt; latest_release = $latest.tag_name; rerun = [bool]$prev
   release = [ordered]@{ tag = $rel.tag_name; why = $relWhy; asset = $asset.name; sha256 = $sha; is_latest = ($rel.tag_name -eq $latest.tag_name) }
   main = [ordered]@{ run_id = $run.id; sha = $run.head_sha; created = $run.created_at; url = $run.html_url }
   fetched = (Get-Date).ToUniversalTime().ToString('o') }
 J $facts 'facts.json'
 "fetch: bug=$isBug; release $($rel.tag_name) ($relWhy); main run $($run.id) $($run.head_sha.Substring(0,7)); $(@($refs).Count) reference(s)"
 "is_bug=$($isBug.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+"fetched_at=$fetchedAt" >> $env:GITHUB_OUTPUT
 "main_sha=$($run.head_sha)" >> $env:GITHUB_OUTPUT
 "release=$($rel.tag_name)" >> $env:GITHUB_OUTPUT

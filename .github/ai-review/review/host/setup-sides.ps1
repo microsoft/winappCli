@@ -6,10 +6,11 @@
 #   -Phase sides   (a step without the secret, synchronous, ~1 min): users, first logon, builds, MSIX install.
 #   -Phase sample  (background, started from the reviewer step with the token removed from its environment): builds the
 #                  sample app as each side user. A step's background processes don't outlive the step on the runner.
+# -BuildNames: the folders under -Builds for the before and after sides (the issue validator uses release, main).
 # Writes $OutFile (sides.json), the runner's equivalent of vms.json: status preparing -> ready | partial | failed and
 # sample_status none | preparing -> ready | failed. Never throws past the status file.
 param([Parameter(Mandatory)][string]$OutFile, [string]$Builds, [string]$Sample, [ValidateSet('sides', 'sample')][string]$Phase = 'sides',
-  [string]$Root = 'C:\rv', [string]$Arch = 'x64', [ValidateSet('users', 'cleanenv', 'lowil')][string]$Isolation = 'users', [switch]$Packaged)
+  [string]$Root = 'C:\rv', [string]$Arch = 'x64', [string[]]$BuildNames = @('main', 'pr'), [ValidateSet('users', 'cleanenv', 'lowil')][string]$Isolation = 'users', [switch]$Packaged)
 $ErrorActionPreference = 'Stop'
 $t0 = Get-Date
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -49,7 +50,7 @@ try {
     reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock /v AllowDevelopmentWithoutDevLicense /t REG_DWORD /d 1 /f | Out-Null
 
     $users = [ordered]@{}
-    foreach ($r in @(@{ role = 'before'; build = 'main' }, @{ role = 'after'; build = 'pr' })) {
+    foreach ($r in @(@{ role = 'before'; build = $BuildNames[0] }, @{ role = 'after'; build = $BuildNames[1] })) {
       $u = "rv$($r.role)"
       $side = [ordered]@{ role = $r.role; build = $r.build; user = $u; ready = $false; home = "$Root\side\$($r.role)"
         exe = "$Root\side\$($r.role)\build\cli-binaries\win-$Arch\winapp.exe"; exe_version = $null; msix_file = $null

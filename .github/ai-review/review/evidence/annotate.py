@@ -90,7 +90,7 @@ def main(spec_path, out):
     for i, line in enumerate(title): d.text((M, M - 6 + 38 * i), line, fill=FG, font=F(30, True))
     marks = {}
     for r, side, x, py, im, lines in panels:
-        label = ("BEFORE · main" if side == "before" else "AFTER · this PR") + (f"  ·  {r['label']}" if r.get("label") else "")
+        label = spec.get("side_labels", {}).get(side) or ("BEFORE · main" if side == "before" else "AFTER · this PR") + (f"  ·  {r['label']}" if r.get("label") else "")
         d.text((x, py - HEAD + 6), label, fill=TONE["bad"] if side == "before" else TONE["good"], font=F(22, True))
         if im is None:
             d.text((x, py + 20), "– didn't exist on main", fill=MUTED, font=F(22)); continue
