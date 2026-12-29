@@ -8,4 +8,5 @@ namespace WinApp.UIAutomation.Probe;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     GenerationMode = JsonSourceGenerationMode.Metadata)]
 [JsonSerializable(typeof(WindowScrollObservation))]
+[JsonSerializable(typeof(WindowExplorationObservation))]
 internal sealed partial class ProbeJsonContext : JsonSerializerContext;

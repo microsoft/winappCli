@@ -14,10 +14,12 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'RuntimeId')][string]$ContainerRuntimeId,
     [Parameter(Mandatory, ParameterSetName = 'Selector')][string]$ContainerSelector,
     [Parameter(Mandatory)][object[]]$Consumers,
+    [ValidateSet('vertical', 'horizontal')][string]$Axis = 'vertical',
     [scriptblock]$StateGuard,
     [ValidateRange(0, 128)][int]$MaxScrollActions = 6,
     [ValidateRange(1, 120)][int]$TimeoutSeconds = 120,
-    [ValidateRange(1, 120)][int]$CaptureTimeoutSeconds = 30
+    [ValidateRange(1, 120)][int]$CaptureTimeoutSeconds = 30,
+    [ValidateRange(0, 30)][int]$StateCompletionReserveSeconds = 0
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -83,7 +85,8 @@ Per-state IDs and findings must not be merged across states. Content and separat
 }
 function Invoke-Phase([string[]]$Arguments, [string]$Executable = $ProbePath, [switch]$Cleanup) {
     if ($app.HasExited -or $app.StartTime.ToUniversalTime().Ticks -ne $startedTicks) { Stop-Collection 'target_changed' }
-    if ($StateGuard) { $null = & $StateGuard $false }
+    $guardDeadline = if ($Cleanup) { $cleanupDeadline } else { $null }
+    if ($StateGuard) { $null = & $StateGuard $false $guardDeadline }
     Confirm-Foreground ([UiExplorationNative]::GetForegroundRoot().ToInt64())
     $remaining = if ($Cleanup) { ($cleanupDeadline - [datetime]::UtcNow).TotalMilliseconds } else { $TimeoutSeconds * 1000 - $clock.ElapsedMilliseconds }
     if ($remaining -le 0) { Stop-Collection $(if ($Cleanup) { 'restoration_deadline' } else { 'session_deadline' }) }
@@ -97,7 +100,8 @@ function Invoke-Phase([string[]]$Arguments, [string]$Executable = $ProbePath, [s
     try {
         $stdout = $child.StandardOutput.ReadToEndAsync()
         $stderr = $child.StandardError.ReadToEndAsync()
-        $isProbe = $Executable -eq $ProbePath
+        $isProbe = $Executable -eq $ProbePath -and $Arguments.Count -ge 6 -and
+            $Arguments[0] -in @('--scroll-window', '--scroll-horizontal-window', '--resolve-scroll-window')
         $mayActivate = $isProbe -and $Arguments[4] -in @('down', 'top', 'restore')
         $phaseLimit = if ($isProbe) { 10000 } else { ($CaptureTimeoutSeconds + 2) * 1000 }
         $phaseClock = [Diagnostics.Stopwatch]::StartNew()
@@ -115,7 +119,7 @@ function Invoke-Phase([string[]]$Arguments, [string]$Executable = $ProbePath, [s
         if ($isProbe) { $session.lastProbe = $result.stdout | ConvertFrom-Json }
         Confirm-Foreground ([UiExplorationNative]::GetForegroundRoot().ToInt64()) $mayActivate
         if ($app.HasExited) { Stop-Collection 'target_changed' }
-        if ($StateGuard) { $null = & $StateGuard $mayActivate }
+        if ($StateGuard) { $null = & $StateGuard $mayActivate $guardDeadline }
         return $result
     } finally {
         if (-not $child.HasExited) { $child.Kill($true); $null = $child.WaitForExit(2000) }
@@ -132,7 +136,8 @@ function Confirm-ScrollState($Expected, $Actual, [switch]$IgnorePosition) {
 function Read-OrScroll([string]$Operation, $Expected = $null, [double]$Destination = 0, [switch]$Cleanup) {
     $resolve = -not $session.containerRuntimeId
     if ($resolve -and $Operation -ne 'read') { Stop-Collection 'scroll_container_unavailable' }
-    $prefix = if ($resolve) { '--resolve-scroll-window' } else { '--scroll-window' }
+    if ($resolve -and $Axis -eq 'horizontal') { Stop-Collection 'horizontal_requires_discovered_identity' }
+    $prefix = if ($resolve) { '--resolve-scroll-window' } elseif ($Axis -eq 'horizontal') { '--scroll-horizontal-window' } else { '--scroll-window' }
     $container = if ($resolve) { $ContainerSelector } else { $session.containerRuntimeId }
     $arguments = @($prefix, [string]$identity.WindowHandle, [string]$app.Id, [string]$startedTicks, $Operation, $container)
     if ($Operation -ne 'read') {
@@ -197,15 +202,10 @@ function Invoke-StateConsumers($State, $Position) {
         $capture = [ordered]@{ name = $consumer.Name; status = 'unknown'; artifacts = @(); data = $null }
         $State.captures.Add($capture)
         Write-Session
-        $specification = & $consumer.Prepare $context
-        $result = Invoke-Phase -Executable $specification.Executable -Arguments $specification.Arguments
-        if ($result.exitCode -notin $specification.ExitCodes) { Stop-Collection 'capture_failed' }
-        if ($specification.ContainsKey('StdoutFile')) {
-            if ([IO.Path]::GetFileName($specification.StdoutFile) -ne $specification.StdoutFile) { Stop-Collection 'invalid_capture_path' }
-            $null = New-Item -ItemType Directory -Path $context.directory -Force
-            [IO.File]::WriteAllText((Join-Path $context.directory $specification.StdoutFile), $result.stdout)
+        $validated = Invoke-UiStateConsumer $consumer $context {
+            param($executable, $arguments)
+            Invoke-Phase -Executable $executable -Arguments $arguments
         }
-        $validated = & $consumer.Validate $context $result
         $capture.data = $validated.Data
         $capture.artifacts = @($validated.Artifacts)
         $capture.status = 'completed'
@@ -243,6 +243,7 @@ try {
     $session.containerRuntimeId = $position.containerRuntimeId
     $session.originalScroll = $position.after
     while ($true) {
+        if ($TimeoutSeconds - $clock.Elapsed.TotalSeconds -le $StateCompletionReserveSeconds) { Stop-Collection 'session_deadline' }
         Confirm-ScrollState $session.originalScroll $position.after -IgnorePosition
         $id = 'state-{0:D3}' -f $session.states.Count
         $state = [ordered]@{
@@ -260,6 +261,8 @@ try {
         if ($position.afterPercent -lt 0.01) { $session.sampledFromTop = $true }
         if ($session.sampledFromTop -and $position.afterPercent -ge 100) { Stop-Collection 'reached_bottom' }
         if ($session.actions.Count -ge $MaxScrollActions) { Stop-Collection 'action_limit' }
+        if ($StateCompletionReserveSeconds -gt 0 -and
+            $TimeoutSeconds - $clock.Elapsed.TotalSeconds -le $StateCompletionReserveSeconds + 3) { Stop-Collection 'session_deadline' }
         $direction = if ($session.sampledFromTop) { 'down' } else { 'top' }
         $action = [ordered]@{
             index = $session.actions.Count; direction = $direction; fromState = $id; toState = $null

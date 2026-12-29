@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
     <PublishTrimmed>true</PublishTrimmed>
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>false</IsPackable>
@@ -14,5 +15,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <ProjectReference Include="..\WinApp.UIAutomation\WinApp.UIAutomation.csproj" />
     <InternalsVisibleTo Include="WinApp.UIAutomation.Tests" />
+    <InternalsVisibleTo Include="winapp" />
+    <InternalsVisibleTo Include="WinApp.Cli.Tests" />
   </ItemGroup>
 </Project>

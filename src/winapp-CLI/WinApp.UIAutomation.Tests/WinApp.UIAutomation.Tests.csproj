@@ -14,6 +14,7 @@
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
 
     <!-- SlugGeneratorTests builds a real SAFEARRAY (via oleaut32) to exercise the COM-interop
          hashing overloads. -->

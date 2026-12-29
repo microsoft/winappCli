@@ -23,6 +23,7 @@ internal static partial class WindowScrollProbe
             var (expected, operation, expectedContainer, expectedState, destination) = ParseArguments(args);
             using var process = Process.GetProcessById(expected.ProcessId);
             var resolve = args[0] == "--resolve-scroll-window";
+            var horizontal = args[0] == "--scroll-horizontal-window";
             using var services = new ServiceCollection()
                 .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
                 .AddWinAppUiAutomation().BuildServiceProvider();
@@ -60,7 +61,7 @@ internal static partial class WindowScrollProbe
             }
             UiDiagnosticScrollState ReadState()
             {
-                var state = diagnostics.ReadDiagnosticScroll(target, container);
+                var state = diagnostics.ReadDiagnosticScroll(target, container, horizontal);
                 ValidateState(state);
                 return state;
             }
@@ -81,7 +82,7 @@ internal static partial class WindowScrollProbe
                 var requested = operation == "down" ? NextPercent(before) : operation == "top" ? 0 : destination!.Value;
                 ValidateForeground("read", foregroundRoot, system.GetRootWindow(system.GetForegroundWindow().ToInt64()), expected.WindowHandle);
                 if (ReadTarget(system, expected.WindowHandle) != expected) { throw new UiProbeException("target_changed"); }
-                diagnostics.SetDiagnosticScroll(target, container, requested);
+                diagnostics.SetDiagnosticScroll(target, container, requested, horizontal);
                 UiDiagnosticScrollState? previous = null;
                 var settled = false;
                 for (var poll = 0; poll < 20; poll++)
@@ -145,7 +146,7 @@ internal static partial class WindowScrollProbe
 
     internal static (ProbeWindowTarget Target, string Operation, string? Container, UiDiagnosticScrollState? Expected, double? Destination) ParseArguments(string[] args)
     {
-        if (args.Length < 6 || args[0] is not ("--resolve-scroll-window" or "--scroll-window")
+        if (args.Length < 6 || args[0] is not ("--resolve-scroll-window" or "--scroll-window" or "--scroll-horizontal-window")
             || !int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out var processId) || processId <= 0
             || !long.TryParse(args[3], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
             || ticks <= 0 || ticks > DateTime.MaxValue.Ticks || args[4] is not ("read" or "down" or "top" or "restore")
@@ -156,7 +157,7 @@ internal static partial class WindowScrollProbe
         }
         var identity = args.Length >= 6 ? args[5] : null;
         if (string.IsNullOrWhiteSpace(identity)
-            || (args[0] == "--scroll-window" && (identity.Length > 512 || !RuntimeIdFormat().IsMatch(identity)
+            || (args[0] != "--resolve-scroll-window" && (identity.Length > 512 || !RuntimeIdFormat().IsMatch(identity)
                 || identity[1..^1].Split(',').Any(part => !uint.TryParse(part, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _)))))
         {
             throw new UiProbeException("scroll_container_identity_required");
@@ -240,7 +241,7 @@ internal static partial class WindowScrollProbe
         }
     }
 
-    private static ProbeWindowTarget ReadTarget(ISystemUiQuery system, long windowHandle)
+    internal static ProbeWindowTarget ReadTarget(ISystemUiQuery system, long windowHandle)
     {
         var processId = system.GetProcessIdForWindow(windowHandle);
         if (processId == 0 || system.GetRootWindow(windowHandle) != windowHandle)
@@ -253,4 +254,7 @@ internal static partial class WindowScrollProbe
 
     [GeneratedRegex(@"\A\[(?:[0-9A-Fa-f]+,)*[0-9A-Fa-f]+\]\z", RegexOptions.CultureInvariant)]
     private static partial Regex RuntimeIdFormat();
+
+    internal static bool IsRuntimeId(string value) => value.Length is > 0 and <= 512 && RuntimeIdFormat().IsMatch(value)
+        && value[1..^1].Split(',').All(part => uint.TryParse(part, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _));
 }

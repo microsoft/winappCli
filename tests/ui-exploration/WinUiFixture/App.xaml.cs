@@ -41,6 +41,10 @@ public partial class App : Application
         {
             mainContent = CreateTabScrollContent(mode == "tab-scroll-fixed");
         }
+        else if (mode == "sibling-scroll")
+        {
+            mainContent = CreateSiblingScrollContent();
+        }
         else if (mode == "control-evidence")
         {
             mainContent = CreateControlEvidence();
@@ -64,7 +68,7 @@ public partial class App : Application
         }
         mainContent.Loaded += (_, _) =>
         {
-            if (mode is "evidence-defect" or "evidence-fixed" or "tab-scroll" or "tab-scroll-fixed")
+            if (mode is "evidence-defect" or "evidence-fixed" or "tab-scroll" or "tab-scroll-fixed" or "sibling-scroll")
             {
                 var scale = mainContent.XamlRoot.RasterizationScale;
                 _main.AppWindow.ResizeClient(new SizeInt32(
@@ -75,12 +79,11 @@ public partial class App : Application
                 ((OverlappedPresenter)_main.AppWindow.Presenter).Minimize();
             }
             var readyFile = arguments[readyIndex + 1];
-            File.WriteAllText(readyFile + ".tmp", JsonSerializer.Serialize(new
-            {
-                ProcessId = Environment.ProcessId,
-                WindowHandle = Win32Interop.GetWindowFromWindowId(_main.AppWindow.Id).ToInt64(),
-                OtherWindowHandle = _other is null ? 0 : Win32Interop.GetWindowFromWindowId(_other.AppWindow.Id).ToInt64(),
-            }));
+            File.WriteAllText(readyFile + ".tmp", JsonSerializer.Serialize(new FixtureWindowIdentity(
+                Environment.ProcessId,
+                Win32Interop.GetWindowFromWindowId(_main.AppWindow.Id).ToInt64(),
+                _other is null ? 0 : Win32Interop.GetWindowFromWindowId(_other.AppWindow.Id).ToInt64()),
+                FixtureJsonContext.Default.FixtureWindowIdentity));
             File.Move(readyFile + ".tmp", readyFile);
         };
         _main.AppWindow.Show(activateWindow: false);

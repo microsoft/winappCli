@@ -55,6 +55,22 @@ Describe 'Shared collector boundaries without starting apps' {
         $script:session.containerRuntimeId = '[2A,2]'
         { Read-OrScroll 'read' } | Should -Throw '*scroll_probe_invalid*'
     }
+    It 'Uses the discovered identity for horizontal movement without changing the vertical protocol' {
+        $script:identity = @{ WindowHandle = 456 }
+        $script:app = @{ Id = 123 }
+        $script:startedTicks = [datetime]::UnixEpoch.Ticks
+        $script:session = @{ containerRuntimeId = '[2A,1]'; lastProbe = $null }
+        $script:Axis = 'horizontal'
+        Mock Invoke-Phase {
+            @{ exitCode = 0; stdout = '{"status":"available","containerRuntimeId":"[2A,1]","target":{"processId":123,"windowHandle":456,"processStartedUtc":"1970-01-01T00:00:00Z"},"beforePercent":0,"afterPercent":0,"before":{},"after":{}}' }
+        }
+        try {
+            $null = Read-OrScroll 'read'
+            Should -Invoke Invoke-Phase -Times 1 -Exactly -ParameterFilter {
+                $Arguments[0] -eq '--scroll-horizontal-window' -and $Arguments[5] -eq '[2A,1]'
+            }
+        } finally { $script:Axis = 'vertical' }
+    }
 }
 
 Describe 'Saved scroll session evidence' {

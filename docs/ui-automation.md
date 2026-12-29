@@ -13,9 +13,11 @@ Uses Windows UI Automation (UIA). Works with any Windows app — WPF, WinForms, 
 Most commands drive the app through UIA patterns (no input injection). The exceptions inject real input: `ui click`/`ui hover`/`ui drag` use mouse simulation, `ui touch`/`ui pen` synthesize touch and pen/stylus input, and `ui send-keys` synthesizes keyboard input — for controls and scenarios that UIA patterns can't drive.
 
 > [!IMPORTANT]
-> **Interactive-desktop requirement (input-injecting verbs).** `click`, `hover`, `drag`, `touch`, `pen`, `scroll --wheel`/`--wheel-horizontal`, and `send-keys --via send-input` synthesize OS-level input, so they need an **unlocked, interactive desktop** with the target window in the foreground. On a **locked workstation or secure desktop** (LogonUI/UAC) they can't inject and fail fast with **`no_interactive_desktop`** (distinct from the elevation/`foreground_not_target` cases). `touch`/`pen` additionally refuse when no window resolves (**`no_target`**); a coordinate outside the target window is a **non-fatal warning** (a `warnings[]` entry under `--json`, or a warning line in text mode) and injection still proceeds — consistent with the mouse verbs. Everything else — `inspect`, `search`, `get-property`, `get-value`, `wait-for`, `set-value`, `invoke`, `scroll --direction/--to` — drives the app through UIA patterns and is **headless/locked-session friendly**. `screenshot` is the exception among the non-injecting verbs: it takes an exclusive turn and its capture can need a usable interactive desktop, because the engine restores a minimized target and falls back to foregrounding it when frame capture is unavailable or `--capture-screen` is used. Prefer the UIA-pattern verbs in CI; reserve the injection verbs for scenarios that genuinely need real input. Before injecting, the gesture verbs also **re-resolve the target element** and refuse with **`target_moved`** if it's still animating/relocating, rather than landing input on empty space.
+> **Interactive-desktop requirement (input-injecting verbs).** `click`, `hover`, `drag`, `touch`, `pen`, `scroll --wheel`/`--wheel-horizontal`, and `send-keys --via send-input` synthesize OS-level input, so they need an **unlocked, interactive desktop** with the target window in the foreground. On a **locked workstation or secure desktop** (LogonUI/UAC) they can't inject and fail fast with **`no_interactive_desktop`** (distinct from the elevation/`foreground_not_target` cases). `touch`/`pen` additionally refuse when no window resolves (**`no_target`**); a coordinate outside the target window is a **non-fatal warning** (a `warnings[]` entry under `--json`, or a warning line in text mode) and injection still proceeds — consistent with the mouse verbs. These UIA-pattern verbs — `inspect`, `search`, `get-property`, `get-value`, `wait-for`, `set-value`, `invoke`, `scroll --direction/--to` — are **headless/locked-session friendly**. `screenshot` takes an exclusive turn and its capture can need a usable interactive desktop, because the engine restores a minimized target and falls back to foregrounding it when frame capture is unavailable or `--capture-screen` is used. Prefer the listed UIA-pattern verbs in CI; reserve the injection verbs for scenarios that genuinely need real input. Before injecting, the gesture verbs also **re-resolve the target element** and refuse with **`target_moved`** if it's still animating/relocating, rather than landing input on empty space.
 
 ## Quick Start
+
+For caller-driven exploration and its foreground requirements, see [explore](#explore).
 
 Run `winapp ui --help` for the core loop: `inspect -a <app> --interactive` to see what you
 can act on, `invoke` or `set-value` to act, and `get-value` to check the result. Every
@@ -205,7 +207,7 @@ Which commands wait for a turn:
 |---|---|
 | Runs concurrently (never waits) | `status`, `list-windows`, `inspect`, `search`, `get-property`, `get-value`, `get-focused`, `wait-for` |
 | Waits for the turn but never takes the desktop | `set-value`, `scroll-into-view`, `scroll --direction`/`--to`, `record` |
-| Waits for the turn and takes the desktop exclusively | `invoke`, `click`, `drag`, `hover`, `scroll --wheel`/`--wheel-horizontal`, `touch`, `pen`, `focus`, `send-keys`, `screenshot` |
+| Waits for the turn and takes the desktop exclusively | `invoke`, `click`, `drag`, `hover`, `scroll --wheel`/`--wheel-horizontal`, `touch`, `pen`, `focus`, `send-keys`, `screenshot`, `explore` |
 
 The middle row is the one worth understanding. `set-value`, `scroll-into-view` and
 `scroll --direction`/`--to` drive UIA patterns rather than the foreground, so they stay
@@ -444,6 +446,52 @@ winapp ui invoke btn-save-c3d4 -a myapp    # invoke the parent Button
 ```
 
 ## Commands
+
+### explore
+
+```powershell
+$session = winapp ui explore start -a MyApp --output .\exploration --max-pages 5 --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Could not start exploration.' }
+
+try {
+    $step = winapp ui explore next $session.session --json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw 'Could not reach the next state.' }
+
+    if ($step.status -eq 'awaiting_completion') {
+        winapp ui inspect -w $step.hwnd --json
+        if ($LASTEXITCODE -ne 0) { throw 'Inspection failed; do not advance.' }
+        winapp ui get-focused -w $step.hwnd --json
+        if ($LASTEXITCODE -ne 0) { throw 'Focus read failed; do not advance.' }
+
+        winapp ui explore complete $session.session $step.state --json
+        if ($LASTEXITCODE -ne 0) { throw 'The state changed before completion.' }
+    }
+} finally {
+    winapp ui explore finish $session.session --json
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Read the session report; restoration was not confirmed.' }
+}
+```
+
+Exploration exposes one state at a time so other commands can check it. Replace or extend the two reads above with your own accessibility checker or other checks. Wait for every check to finish before `complete` or `finish`. Repeat `next`, your checks, and `complete` until `next` returns `status: "stopped"`, then call `finish`. A failed accessibility check does not automatically end exploration: the caller decides whether to confirm the state and continue.
+
+`start` discovers the target without moving it. `next` selects a discovered navigation entry or standard single-select Tab, or moves a vertical or horizontal scroll container. It returns as soon as a state is ready for your checks. Calling `next` again before `complete` returns the same state without moving; it still verifies the target identity and foreground. `complete` checks the state token and current navigation, Tab and scroll positions, but does not advance. Repeating a successful `complete` is harmless.
+
+The result includes `session` (the report path), `state` (the completion token), `hwnd` (the fixed window handle for other commands), `processId`, and `evidence` (the observed UI tree). The report records discovered routes, pending or consumed states, movement results, unvisited reasons, budgets and restoration. Keep the report at its original path; a later process can continue with `next` using that same path.
+
+| Start option | Meaning |
+|---|---|
+| `--output <directory>` | Required new directory; existing evidence is never overwritten |
+| `--max-pages N` | Maximum completed pages; default `0` means no page limit |
+| `--max-actions N` | Movement budget across calls, including traversal returns; default `96` |
+| `--max-states N` | State budget across calls; default `128` |
+| `--timeout N` | Session lifetime in seconds, including check time; default `600` |
+| `--resume <report>` | Start a new session using route coverage from a safely finished report; incomplete pages may be checked again |
+
+Keep the same live app in the foreground. Exploration does not launch apps, reclaim focus, take screenshots, edit inputs, invoke business buttons or select the navigation menu's footer Settings entry. You do not need to list pages or scroll container IDs. Exploration discovers entries in supported WinUI navigation menus; otherwise it explores only the current window's standard Tabs and scroll containers. It does not enumerate every Tab combination or prove business readiness.
+
+Budget stops are partial coverage, not a complete app scan. `finish` restores verified original navigation, Tabs and scroll positions; there is no Home detour between `next` calls. Each exploration step has a 30-second execution bound, each native UI phase has a 10-second bound, and final restoration has a 15-second bound. Normal desktop-turn waiting follows the existing [coordination rules](#coordinating-concurrent-ui-workflows). No process keeps moving or holds a desktop lock while you run checks.
+
+If the target, foreground or expected state changes, or an action has an unknown result, exploration stops without guessing or replaying that action. Read `stopReason` and `restoration` in the report. Do not retry an old state token against a different app process; manually inspect the intended window and start a new session. Exploration sessions currently support local execution only; `--on sandbox` is rejected before starting a Sandbox.
 
 ### status
 Connect to an app and show connection info.
@@ -1103,8 +1151,7 @@ winapp ui yield --json          # {"released": true} — or false when nothing w
 
 ## Using the engine from your own code
 
-Everything `winapp ui` does is available as a library, so you can drive the same automation from a
-test or tool without shelling out to the CLI:
+The inspection and interaction engine is available as a library, so you can drive it from a test or tool without shelling out to the CLI. [Exploration sessions](#explore) currently use the CLI interface.
 
 | Package | What it adds |
 |---|---|

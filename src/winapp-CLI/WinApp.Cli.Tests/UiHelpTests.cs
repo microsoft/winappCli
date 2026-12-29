@@ -31,7 +31,7 @@ public class UiHelpTests : BaseCommandTests
     public void EveryUiCommand_HasExamplesThatParseAgainstIt()
     {
         var root = GetRequiredService<WinAppRootCommand>();
-        foreach (var command in UiGroup.Subcommands)
+        foreach (var command in UiGroup.Subcommands.Where(command => command is not ICompactHelpGroup))
         {
             Assert.IsInstanceOfType<IHelpExamples>(command, $"'winapp ui {command.Name}' needs help examples (IHelpExamples).");
             var examples = ((IHelpExamples)command).Examples;
@@ -81,7 +81,7 @@ public class UiHelpTests : BaseCommandTests
     [TestMethod]
     public async Task EveryUiCommandHelp_CollapsesGlobalOptionsToOneLine()
     {
-        foreach (var command in UiGroup.Subcommands)
+        foreach (var command in UiGroup.Subcommands.Where(command => command is not ICompactHelpGroup))
         {
             var output = CompactHelpRenderer.Render(command).Replace("\r\n", "\n");
 
@@ -98,6 +98,24 @@ public class UiHelpTests : BaseCommandTests
         var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<WinAppRootCommand>(), ["ui", "invoke", "--help"]);
         Assert.AreEqual(0, exitCode);
         Assert.StartsWith("winapp ui invoke - ", TestAnsiConsole.Output);
+    }
+
+    [TestMethod]
+    public void ExplorationHelp_ListsStepsAndEveryStepExampleParses()
+    {
+        var root = GetRequiredService<WinAppRootCommand>();
+        var exploration = UiGroup.Subcommands.OfType<UiExploreCommand>().Single();
+        var output = CompactHelpRenderer.Render(exploration);
+        Assert.Contains("Run your checks", output);
+        foreach (var step in exploration.Subcommands)
+        {
+            Assert.Contains($"\n  {step.Name} ", output);
+            foreach (var example in ((IHelpExamples)step).Examples)
+            {
+                Assert.AreSame(step, CompactCommandHelpTests.AssertParses(root, example).CommandResult.Command);
+            }
+            Assert.IsTrue(TargetUiRequirements.For(step.Parse([])).LocalOnly);
+        }
     }
 
     [TestMethod]

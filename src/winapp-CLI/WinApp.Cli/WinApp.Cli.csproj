@@ -135,6 +135,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WinApp.UIAutomation\WinApp.UIAutomation.csproj" />
+    <ProjectReference Include="..\WinApp.UIAutomation.Probe\WinApp.UIAutomation.Probe.csproj" />
     <ProjectReference Include="..\WinApp.UIAutomation.Recording\WinApp.UIAutomation.Recording.csproj" />
   </ItemGroup>
 

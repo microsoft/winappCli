@@ -63,6 +63,14 @@ internal static class Program
 
     private static async Task<int> RunCoreAsync(string[] args, bool framedStdout, Action<IServiceCollection>? configureServices)
     {
+        if (args is [WinApp.UIAutomation.Probe.Exploration.UiExploreWorker.InternalVerb, ..])
+        {
+            var operation = args[1..];
+            return operation.Length > 0 && operation[0] is "--discover-window" or "--select-tab-window" or "--navigate-window"
+                ? await WinApp.UIAutomation.Probe.WindowExplorationProbe.RunAsync(operation)
+                : await WinApp.UIAutomation.Probe.WindowScrollProbe.RunAsync(operation);
+        }
+
         if (args.Length > 0 && args[0] == XamlDiagnosticsInjector.InternalVerb)
         {
             return XamlDiagnosticsInjector.RunWorker(args);

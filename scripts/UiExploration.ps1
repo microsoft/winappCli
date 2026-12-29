@@ -111,4 +111,47 @@ function New-UiTreeStateConsumer([string]$WinAppPath, [string]$RootSelector) {
             @{ Artifacts = @('tree.json'); Data = @{ kind = 'ui-tree'; scope = $root; windowHandle = $context.target.windowHandle } }
         }.GetNewClosure()
     }
+
+}
+
+function Invoke-UiStateConsumer($Consumer, $Context, [scriptblock]$RunProcess) {
+    $specification = & $Consumer.Prepare $Context
+    $result = & $RunProcess $specification.Executable $specification.Arguments $specification.ExitCodes
+    $errorId = if ($result.exitCode -notin $specification.ExitCodes) { 'capture_failed' }
+        elseif ($specification.ContainsKey('StdoutFile') -and
+            [IO.Path]::GetFileName($specification.StdoutFile) -ne $specification.StdoutFile) { 'invalid_capture_path' }
+    if ($errorId) {
+        $exception = [InvalidOperationException]::new($errorId)
+        $exception.Data['UiExplorationStopReason'] = $errorId
+        throw $exception
+    }
+
+    if ($specification.ContainsKey('StdoutFile')) {
+        $null = New-Item -ItemType Directory -Path $Context.directory -Force
+        [IO.File]::WriteAllText((Join-Path $Context.directory $specification.StdoutFile), $result.stdout)
+    }
+    & $Consumer.Validate $Context $result
+}
+
+function New-UiExplorationTreeStateConsumer([string]$ProbePath) {
+    $probe = (Resolve-Path -LiteralPath $ProbePath).Path
+    @{
+        Name = 'ui-tree'
+        Prepare = {
+            param($context)
+            @{ Executable = $probe; ExitCodes = @(0); StdoutFile = 'tree.json'
+                Arguments = @('--discover-window', [string]$context.target.windowHandle, [string]$context.target.processId,
+                    [string]([datetime]$context.target.processStartedUtc).ToUniversalTime().Ticks) }
+        }.GetNewClosure()
+        Validate = {
+            param($context, $result)
+            $tree = $result.stdout | ConvertFrom-Json
+            if ($tree.status -ne 'available' -or $tree.target.windowHandle -ne $context.target.windowHandle -or
+                $tree.target.processId -ne $context.target.processId -or
+                ([datetime]$tree.target.processStartedUtc).ToUniversalTime().Ticks -ne ([datetime]$context.target.processStartedUtc).ToUniversalTime().Ticks -or
+                $tree.snapshot.nodes.Count -eq 0) { throw 'empty_or_wrong_target_raw_ui_tree' }
+            @{ Artifacts = @('tree.json'); Data = @{ kind = 'ui-tree'; view = 'bounded-rawview'
+                nodeCount = $tree.snapshot.nodes.Count; omittedBranches = @($tree.snapshot.omittedBranches) } }
+        }.GetNewClosure()
+    }
 }

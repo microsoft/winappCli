@@ -22,6 +22,7 @@ internal sealed record TargetUiRequirements(bool RequiresInteractiveDesktop, boo
 
     public string? CommandName { get; init; }
     public bool GuestDesktopCapture { get; init; }
+    public bool LocalOnly { get; init; }
     public static TargetUiRequirements ReadOnly { get; } = new(false, false);
     public static TargetUiRequirements Interactive { get; } = new(true, true);
 
@@ -29,7 +30,9 @@ internal sealed record TargetUiRequirements(bool RequiresInteractiveDesktop, boo
     {
         ArgumentNullException.ThrowIfNull(parseResult);
         var name = parseResult.CommandResult.Command.Name;
-        return (ReadOnlyVerbs.Contains(name) ? ReadOnly : Interactive) with { CommandName = name };
+        var exploration = parseResult.CommandResult.Command is UiExploreStartCommand or UiExploreNextCommand
+            or UiExploreCompleteCommand or UiExploreFinishCommand;
+        return (ReadOnlyVerbs.Contains(name) ? ReadOnly : Interactive) with { CommandName = name, LocalOnly = exploration };
     }
 }
 
@@ -91,6 +94,13 @@ internal sealed class ExecutionTargetUiRouter(
     {
         try
         {
+            if (requirements.LocalOnly)
+            {
+                UiJsonError.Emit(isJson, UiJsonError.CodeInvalidArguments,
+                    "Exploration sessions currently run locally. Omit --on sandbox; no Sandbox was started.");
+                if (!isJson) { console.WriteLine("Exploration sessions currently run locally. Omit --on sandbox; no Sandbox was started."); }
+                return 1;
+            }
             // Resolve defaults once on the host and reject collisions before starting the target.
             var preflight = UiArgvRouter.Rewrite(
                 arguments, @"C:\winapp-artifact-preflight", Path.GetFullPath, requirements.CommandName);

@@ -35,7 +35,7 @@ internal class UiCommand : Command, IShortDescription, ITargetAwareCommand, ICom
     internal static readonly (string Category, Type[] CommandTypes)[] HelpCategories =
     [
         ("Discover", [typeof(UiInspectCommand), typeof(UiSearchCommand), typeof(UiListWindowsCommand), typeof(UiGetFocusedCommand), typeof(UiStatusCommand)]),
-        ("Act", [typeof(UiInvokeCommand), typeof(UiSetValueCommand), typeof(UiSendKeysCommand), typeof(UiClickCommand), typeof(UiFocusCommand), typeof(UiScrollCommand), typeof(UiScrollIntoViewCommand)]),
+        ("Act", [typeof(UiInvokeCommand), typeof(UiSetValueCommand), typeof(UiSendKeysCommand), typeof(UiClickCommand), typeof(UiFocusCommand), typeof(UiScrollCommand), typeof(UiScrollIntoViewCommand), typeof(UiExploreCommand)]),
         ("Read and wait", [typeof(UiGetValueCommand), typeof(UiGetPropertyCommand), typeof(UiWaitForCommand)]),
         ("Capture", [typeof(UiScreenshotCommand), typeof(UiRecordCommand)]),
         ("Gestures", [typeof(UiHoverCommand), typeof(UiDragCommand), typeof(UiTouchCommand), typeof(UiPenCommand)]),
@@ -75,6 +75,7 @@ internal class UiCommand : Command, IShortDescription, ITargetAwareCommand, ICom
         UiFocusCommand focusCommand,
         UiScrollIntoViewCommand scrollIntoViewCommand,
         UiScrollCommand scrollCommand,
+        UiExploreCommand exploreCommand,
         UiWaitForCommand waitForCommand,
         UiListWindowsCommand listWindowsCommand,
         UiGetFocusedCommand getFocusedCommand,
@@ -103,6 +104,7 @@ internal class UiCommand : Command, IShortDescription, ITargetAwareCommand, ICom
         Subcommands.Add(focusCommand);
         Subcommands.Add(scrollIntoViewCommand);
         Subcommands.Add(scrollCommand);
+        Subcommands.Add(exploreCommand);
         Subcommands.Add(waitForCommand);
         Subcommands.Add(listWindowsCommand);
         Subcommands.Add(getFocusedCommand);
