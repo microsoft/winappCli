@@ -1,0 +1,32 @@
+[
+  {
+    "check": "Two cert generate runs (second with --if-exists overwrite) leave 0 entries in Cert:\\CurrentUser\\My (main leaves 2)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both runs: main store count 0 -> 2, PR 0 -> 0 (exe and MSIX). Run 1: media/r1-before-store-count.png, media/r1-after-store-count.png, media/r1-before-msix-term.png, media/r1-after-msix-term.png, r1 clips. Run 2: media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-before-term.png, media/r2-after-term.png, media/r2-whatchanged.png"
+  },
+  {
+    "check": "package --generate-cert twice builds and signs both MSIX files and leaves 0 store entries",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 (exe): both builds exit 0, o1.msix and o2.msix signed by CN=RvPkg (status UnknownError = cert not trusted, same on main); store count main 0 -> 2, PR 0 -> 0. Run 2 (PR MSIX alias): both runs exit 0, o1.msix and o2.msix signed by CN=PkgTest, store count stays 0"
+  },
+  {
+    "check": "winapp sign signs an exe with the generated .pfx (signer thumbprint = .pfx thumbprint)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: PR build 'Signed file: app.exe', exit 0 (same as main). Run 2: sign exit 0; Get-AuthenticodeSignature signer CN=Contoso, thumbprint AF60EAEB... matches the .pfx (UnknownError only because the self-signed root isn't trusted)"
+  },
+  {
+    "check": "No key container left in %APPDATA%\\Microsoft\\Crypto\\Keys after generating",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2, exec on PR build: 'keys in user Crypto\\Keys: 0' after two cert generate runs"
+  },
+  {
+    "check": "cert info reads the generated .pfx and reports Has Private Key: True",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2, exec on PR build: cert info devcert.pfx -> Has Private Key: True"
+  }
+]

@@ -11,17 +11,65 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8195376313"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52637507534",
+      "sha": "0735612619e9d2828c235ef5b38c85bb8dcc65fd",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T23:32:24.7614773Z",
+      "finishedAt": "2026-12-29T23:49:43.9430334Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8203855382",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52637507534",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8203855382"
+  ],
   "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `0735612` (code review plus a live before → after test on a throwaway VM), started 23:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing",
-  "cappedSha": "0735612619e9d2828c235ef5b38c85bb8dcc65fd"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "cappedSha": "0735612619e9d2828c235ef5b38c85bb8dcc65fd",
+  "carry": {
+    "tested": [
+      {
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Two `cert generate` runs (second with `--if-exists overwrite`) leave 0 entries in `Cert:\\CurrentUser\\My` (main: 2) | ✅ | ✅ |\n| `package --generate-cert` twice builds and signs both MSIX files, 0 store entries (main: 2) | ✅ | ✅ |\n| `winapp sign` with the generated `.pfx` signs an exe (signer matches the `.pfx`) | ✅ | – |\n| No saved key file left in `%APPDATA%\\Microsoft\\Crypto\\Keys` | ✅ | – |\n| `cert info devcert.pfx` reports `Has Private Key: True` | ✅ | – |",
+        "sha": "0735612619e9d2828c235ef5b38c85bb8dcc65fd"
+      }
+    ],
+    "videos": [
+      {
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe: store count 0, cert generate, cert generate --if-exists overwrite, store count 2](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 16 s)](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe: store count 0, cert generate, cert generate --if-exists overwrite, store count 0](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias: same steps, store count 0 - 2](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 21 s)](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias: same steps, store count 0 - 0](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "0735612619e9d2828c235ef5b38c85bb8dcc65fd"
+      }
+    ],
+    "code": [
+      {
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"cert generate /<br/>package --generate-cert\"] --> b_svc[\"CertificateService<br/>GenerateDevCertificateAsync\"]\n    b_svc --> b_key[\"Named CNG key<br/>MSIXDev-guid\"]\n    b_svc --> b_pfx[\".pfx / .cer files\"]\n    b_svc --> b_store[\"Cert:\\CurrentUser\\My copy<br/>🗑️ added on every run\"]:::del\n    b_seam[\"PersistToCurrentUserStore<br/>🗑️ test-only switch\"]:::del -.-> b_svc\n    b_pfx --> b_use[\"sign / package / cert install\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"cert generate /<br/>package --generate-cert\"] --> a_svc[\"✏️ CertificateService<br/>GenerateDevCertificateAsync\"]:::chg\n    a_svc --> a_key[\"✏️ In-memory CNG key<br/>no name, nothing saved\"]:::chg\n    a_svc --> a_pfx[\".pfx / .cer files\"]\n    a_pfx --> a_use[\"sign / package / cert install\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ the key lives only in memory · 🗑️ no copy is added to Cert:\\CurrentUser\\My</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp cert generate\n  participant K as Windows key storage\n  participant F as devcert.pfx\n  participant S as Cert:\\CurrentUser\\My\n  U->>C: cert generate --publisher CN=Contoso\n  C->>K: create named key MSIXDev-guid (saved on disk)\n  C->>F: write .pfx (cert + private key)\n  C->>S: add certificate copy linked to the saved key\n  U->>C: run again with --if-exists overwrite\n  C->>K: create another named key\n  C->>F: replace .pfx\n  C->>S: add a second copy (first one stays behind)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp cert generate\n  participant K as Memory\n  participant F as devcert.pfx\n  U->>C: cert generate --publisher CN=Contoso\n  C->>K: ✏️ create unnamed key in memory only\n  C->>F: write .pfx (cert + private key)\n  Note over C: 🗑️ no copy added to Cert:\\CurrentUser\\My\n  U->>C: run again with --if-exists overwrite\n  C->>K: ✏️ new in-memory key, freed when done\n  C->>F: replace .pfx\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nBefore this PR, each `winapp cert generate` run also saved a copy of the new certificate and its private key in your Windows personal certificate store, but winapp never reads that copy. Running it again, for example with `--if-exists overwrite`, added one more copy each time and never removed the old ones. Now winapp creates the key in memory, writes it into the `.pfx` file, and saves nothing else. Signing, packaging and `cert info` all read the `.pfx`, so they work the same as before. Copies left by older versions stay in the store until you remove them; `docs/security.md` shows how.\n</details>",
+        "sha": "0735612619e9d2828c235ef5b38c85bb8dcc65fd"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "md": "#### What changed, for the user\n![Two winapp cert generate runs leave 2 certificates in Cert:\\CurrentUser\\My on main and 0 on this PR](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main build: the CN=Contoso count goes from 0 to 2 after two cert generate runs](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR build: the CN=Contoso count stays 0 after two cert generate runs](https://github.com/microsoft/winappCli/blob/ccdd73cdd25135cbcb877be9c1a59e653167fa28/pr-1605/0735612-52637507534/r2-after-term.png?raw=true)\n</details>",
+        "sha": "0735612619e9d2828c235ef5b38c85bb8dcc65fd"
+      }
+    ]
+  },
+  "statusNote": null
 }

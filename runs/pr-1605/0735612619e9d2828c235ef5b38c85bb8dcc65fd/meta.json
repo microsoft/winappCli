@@ -1,0 +1,97 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "necessity": "skipped (small fix, no new surface or structure, first review)",
+    "cross_round": "skipped (no findings from any family)"
+  },
+  "surfaces": "security, ship-surfaces (cli-ux skipped: no commands, options, output or exit codes changed)",
+  "subagents_launched": 5,
+  "live_test": "done",
+  "reason": "Ran cert generate twice on main and PR builds, portable exe and MSIX alias; plus cert info, sign and package --generate-cert on the PR build.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 15.5,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "main portable exe: store count 0, cert generate, cert generate --if-exists overwrite, store count 2"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 22.2,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "PR portable exe: store count 0, cert generate, cert generate --if-exists overwrite, store count 0"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 21.2,
+      "strip_check": "pass",
+      "key_moment": 5,
+      "what": "main MSIX alias: same steps, store count 0 -> 2"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 21.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "PR MSIX alias: same steps, store count 0 -> 0"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 3,
+    "live_test": 14,
+    "writing": 5
+  },
+  "problems_hit": [
+    "First terminal crop clipped the final count digit; re-took both stills with a trailing 'winapp --version' line so the count sits inside the crop (videos are from the first run).",
+    "OCR does not read the lone '0' result line on the AFTER still, so the AFTER box covers only the count command; the 0 is visible right under it.",
+    "First 'winapp manifest generate' attempt used a relative --executable path and failed; retried with the full path."
+  ],
+  "assumptions": [
+    "Each side user has its own Cert:\\CurrentUser\\My, so the same CN=Contoso subject was used on both sides; the store was cleaned before each recorded run.",
+    "cert install / package --install-cert were not run: they need admin and this lane has no admin path for PR code; InstallCertificate is unchanged and CI covers it with in-memory-key certificates.",
+    "The 'winapp 0.9.0 or earlier' docs wording is taken as correct because version.json is 0.10.0; release tags were not visible."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}
