@@ -1,0 +1,98 @@
+{
+  "verdict": "no blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "skipped (small bug fix, no new user-facing surface)",
+    "surfaces": "skipped (native DevTools inspector code only; no security, cli-ux or ship-surfaces area applies; no docs mention the property filter)",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross_round": "skipped (no findings)"
+  },
+  "subagents_launched": 4,
+  "live_test": "done",
+  "reason": "Bug reproduced on main and fix confirmed on the PR, portable exe and MSIX",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 20.7,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "Open DevTools window, select Button #CounterButton, filter 'Width', select TextBox #InputTextBox: filter stays 'Width'"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 9.3,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "Same steps: selecting TextBox empties the filter and shows all properties"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 9.9,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "Same steps with the MSIX install: filter stays 'Width'"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 8.3,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "Same steps with the MSIX install: filter emptied, all properties shown"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 15,
+    "writing": 10
+  },
+  "problems_hit": [
+    "send-keys --via send-input text was dropped; used set-value (UIA ValuePattern) for the filter text in most clips",
+    "first after-msix recording ran set-value before the properties pane loaded ('No element found'); re-recorded with a 2 s wait",
+    "invoking the toolbar Expand right after closing the DevTools window sometimes raced; retried",
+    "OCR could not read the 1280x720 video stills; annotated the 1920x1080 key screenshots instead",
+    "left a stray duplicate out/tested.json.tmp (no delete tool available); out/tested.json is the real file"
+  ],
+  "assumptions": [
+    "Ran samples\\winui-app unpackaged and self-contained via winapp run, because side users cannot deploy the Windows App Runtime (0x80073D19); the change does not depend on packaging",
+    "Filter text set with UI Automation set-value in most clips (fires the same TextChanged as typing); portable BEFORE clip typed with send-keys",
+    "Element-removal path (OnAppTreeChanged) and the 'Clear the filter' link not exercised live; checked by code reading only"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

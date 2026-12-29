@@ -11,16 +11,64 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8167769135"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52411896182",
+      "sha": "daa4ff08a43bb41e34efe99517e122bcdb60bdcf",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-28T23:52:03.4689699Z",
+      "finishedAt": "2026-12-29T00:09:57.5010504Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8168744929",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52411896182",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8168744929"
+  ],
   "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `daa4ff0` (code review plus a live before → after test on a throwaway VM), started 23:51 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "carry": {
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Filter \"Width\" on a Button, then select another element: main keeps the filter (bug reproduced) | ✅ | ✅ |\n| Same steps on this PR: box empties, all properties show | ✅ | ✅ |\n| Same element, Computed → Set: filter kept with the typed casing | ✅ | – |\n| New filter typed after the automatic clear still works | ✅ | ✅ |\n| MSIX installs and the `winapp` alias runs the PR build | – | ✅ |\n| Selected element removed from the app: filter cleared (sample can't remove elements) | – | – |",
+        "sha": "daa4ff08a43bb41e34efe99517e122bcdb60bdcf",
+        "kind": "full"
+      }
+    ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![After typing \"Width\" in the property filter and selecting another element, main keeps the filter; this PR empties it and shows every property](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: TextBox selected, filter box still says Width, only Width properties shown](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-before-filter.png?raw=true)\n\n**After · this PR**\n\n![this PR: TextBox selected, filter box empty, all properties shown](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-after-filter.png?raw=true)\n</details>",
+        "sha": "daa4ff08a43bb41e34efe99517e122bcdb60bdcf",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_tree[\"Visual tree<br/>(select element)\"] --> b_show[\"ShowPropsForNode<br/>(load properties)\"]\n    b_show --> b_state[\"Filter state<br/>(query text)\"]\n    b_box[\"Filter properties box\"] --> b_sink[\"PropFilterSink<br/>(TextChanged)\"]\n    b_sink --> b_state\n    b_state --> b_rows[\"Property rows\"]\n    b_gone[\"OnAppTreeChanged<br/>(selected element removed)\"] --> b_show\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_tree[\"Visual tree<br/>(select element)\"] --> a_show[\"✏️ ShowPropsForNode<br/>clears filter on a different element\"]:::chg\n    a_show --> a_clear[\"🆕 ClearPropFilter<br/>empties state and box\"]:::new\n    a_clear --> a_state[\"Filter state<br/>(query text)\"]\n    a_box[\"Filter properties box\"] --> a_sink[\"✏️ PropFilterSink<br/>ignores echo of the clear\"]:::chg\n    a_sink --> a_state\n    a_state --> a_rows[\"Property rows\"]\n    a_gone[\"✏️ OnAppTreeChanged<br/>also clears filter\"]:::chg --> a_clear\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 picking a different element runs ClearPropFilter · ✏️ the new element shows all properties · ✏️ the same element keeps the filter as typed</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor User\n  participant Box as Filter box\n  participant Tree as Visual tree\n  participant Pane as Properties pane\n  User->>Box: type \"Width\"\n  Box->>Pane: filter rows to \"width\"\n  User->>Tree: select a different element\n  Tree->>Pane: ShowPropsForNode(new element)\n  Pane->>Pane: re-apply old filter \"width\"\n  Pane-->>User: new element shows only Width rows, box still \"Width\"\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor User\n  participant Box as Filter box\n  participant Tree as Visual tree\n  participant Pane as Properties pane\n  User->>Box: type \"Width\"\n  Box->>Pane: filter rows to \"width\"\n  User->>Tree: select a different element\n  Tree->>Pane: ShowPropsForNode(new element)\n  Pane->>Box: 🆕 ClearPropFilter empties the box (its TextChanged is ignored)\n  Pane-->>User: ✏️ new element shows all properties, box empty\n  User->>Pane: ✏️ re-read same element (Set/Computed) keeps \"Width\" as typed\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nThe DevTools window lists an element's properties and has a box to filter them. Before, if you filtered by \"Width\" and then clicked another element, the filter stayed on, so the new element looked like it had only a few properties. Now picking a different element empties the box and shows everything. Switching views on the same element (Computed ↔ Set) still keeps your filter, so you don't lose it while looking at one element.\n</details>",
+        "sha": "daa4ff08a43bb41e34efe99517e122bcdb60bdcf",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Open DevTools window, select Button #CounterButton, filter 'Width', select TextBox #InputTextBox: filter stays 'Width'](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 21 s)](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: selecting TextBox empties the filter and shows all properties](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 9 s)](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX install: filter stays 'Width'](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 10 s)](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX install: filter emptied, all properties shown](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 8 s)](https://github.com/microsoft/winappCli/blob/cf5a3366ae0194a388aede03ae40387a9ea91a74/pr-1562/daa4ff0-52411896182/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "daa4ff08a43bb41e34efe99517e122bcdb60bdcf",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }
