@@ -347,23 +347,21 @@ internal sealed class PerfCaptureWorker : IDisposable
         }
     }
 
+    internal static string[] UnfilteredProviderNames(PerfCaptureDocument capture) =>
+        capture.ProviderStates
+            .Where(s => s is { State: "enabled", EventIdFilterApplied: false })
+            .Select(s => capture.Providers.FirstOrDefault(p => p.Id == s.Id)?.Name ?? s.Id.ToString())
+            .ToArray();
+
     internal static string? UnfilteredProvidersWarning(PerfCaptureDocument capture)
     {
         // Private ETW sessions accept only scope filters, so Windows can reject event-ID filtering
         // and the provider records all of its events.
-        var names = capture.ProviderStates
-            .Where(s => s is { State: "enabled", EventIdFilterApplied: false })
-            .Select(s => capture.Providers.FirstOrDefault(p => p.Id == s.Id)?.Name ?? s.Id.ToString())
-            .ToArray();
-        if (names.Length == 0)
-        {
-            return null;
-        }
-        var header = names.Length == 1
-            ? "Note: Windows did not apply event filtering for this provider, so the recording also includes events winapp doesn't use:"
-            : "Note: Windows did not apply event filtering for these providers, so the recording also includes events winapp doesn't use:";
-        return $"{header}\n{string.Join("\n", names.Select(name => $"  {name}"))}\n" +
-            "If the recording stops with size-limit, raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.";
+        var names = UnfilteredProviderNames(capture);
+        return names.Length == 0 ? null :
+            $"Windows did not apply event filtering for {string.Join(", ", names)}, so unused events are also recorded. " +
+            "UI-heavy scenarios can reach the size limit quickly; if recording stops with size-limit, " +
+            "raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.";
     }
 
     internal static PerfProviderState EnableProvider(PrivateEtwSession session, PerfProvider provider)

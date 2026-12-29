@@ -531,9 +531,17 @@ internal sealed class PerfCommand : Command, IShortDescription
                 // Capture warnings were reported by start and are repeated by status and stop.
                 return;
             }
+            var unfilteredWarning = PerfCaptureWorker.UnfilteredProvidersWarning(capture);
             foreach (var warning in capture.Warnings)
             {
-                console.WriteLine(warning);
+                if (warning == unfilteredWarning)
+                {
+                    WriteUnfilteredProvidersNote(console, PerfCaptureWorker.UnfilteredProviderNames(capture));
+                }
+                else
+                {
+                    console.WriteLine(warning);
+                }
             }
             foreach (var state in capture.ProviderStates.Where(p => p.State == "unavailable"))
             {
@@ -544,6 +552,18 @@ internal sealed class PerfCommand : Command, IShortDescription
                 console.WriteLine($"Process resource sampling failed {resources.FailedSamples} times: {resources.LastError}");
             }
         }
+    }
+
+    private static void WriteUnfilteredProvidersNote(IAnsiConsole console, string[] names)
+    {
+        console.WriteLine(names.Length == 1
+            ? "Note: Windows did not apply event filtering for this provider, so the recording also includes events winapp doesn't use:"
+            : "Note: Windows did not apply event filtering for these providers, so the recording also includes events winapp doesn't use:");
+        foreach (var name in names)
+        {
+            console.WriteLine($"  {name}");
+        }
+        console.WriteLine("If the recording stops with size-limit, raise --max-size-mib or shorten the scenario.");
     }
 
     private static string Timing(double? value) => value?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown";

@@ -80,8 +80,47 @@ public class PerfCommandTests : BaseCommandTests
             "  Microsoft-Windows-XAML-Diagnostics\n" +
             "  Microsoft-Windows-DotNETRuntime\n" +
             "  Microsoft-Windows-DirectComposition\n" +
-            "If the recording stops with size-limit, raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.\n";
+            "If the recording stops with size-limit, raise --max-size-mib or shorten the scenario.\n";
         Assert.AreEqual(expected, TestAnsiConsole.Output.Replace("\r\n", "\n"));
+
+        var previous = Console.Out;
+        using var stdout = new StringWriter();
+        try
+        {
+            Console.SetOut(stdout);
+            PerfCommand.PrintCapture(capture, true, TestAnsiConsole, "start");
+        }
+        finally
+        {
+            Console.SetOut(previous);
+        }
+
+        using var doc = JsonDocument.Parse(stdout.ToString());
+        var jsonWarning = doc.RootElement.GetProperty("warnings")[0].GetString();
+        Assert.IsNotNull(jsonWarning);
+        Assert.IsFalse(jsonWarning.Contains('\n'));
+        Assert.IsFalse(jsonWarning.StartsWith("Note:", StringComparison.Ordinal));
+        Assert.Contains("Microsoft-Windows-XAML-Diagnostics", jsonWarning);
+    }
+
+    [TestMethod]
+    public void StartOutputUsesSingularEventFilteringNoteForOneProvider()
+    {
+        TestAnsiConsole.Profile.Width = 200;
+        var capture = new PerfCaptureDocument
+        {
+            Id = "capture-id", Directory = @"C:\capture\run1", SessionName = "test", State = "recording",
+            ProviderStates = [new(PerfProviders.Diagnostics, "enabled", false)],
+        };
+        capture.Warnings.Add(PerfCaptureWorker.UnfilteredProvidersWarning(capture)!);
+
+        PerfCommand.PrintCapture(capture, false, TestAnsiConsole, "start");
+
+        Assert.Contains(
+            "Note: Windows did not apply event filtering for this provider, so the recording also includes events winapp doesn't use:\n" +
+            "  Microsoft-Windows-XAML-Diagnostics\n" +
+            "If the recording stops with size-limit, raise --max-size-mib or shorten the scenario.\n",
+            TestAnsiConsole.Output.Replace("\r\n", "\n"));
     }
 
     [TestMethod]
