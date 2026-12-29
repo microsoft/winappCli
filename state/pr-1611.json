@@ -1,0 +1,26 @@
+{
+  "number": 1611,
+  "title": "Fix create-debug-identity PRI generation for ms-resource: manifest strings",
+  "author": "zateutsch",
+  "url": "https://github.com/microsoft/winappCli/pull/1611",
+  "headSha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
+  "ciMode": null,
+  "ciReason": "run 52421034117 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8195380387"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`f2a19d7` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
