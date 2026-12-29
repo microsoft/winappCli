@@ -82,7 +82,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             (translated, var cutShort) = await TranslateAsync(target, selector, ct, gone);
             if (cutShort is not null)
             {
-                return await find(translated) ?? (gone && NoElementHasTheNames(cutShort, target, ct) ? null : throw cutShort);
+                return await find(translated) ?? (gone && NoElementIsNamed(target, selector, ct) ? null : throw cutShort);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !IsDevToolsFailure(ex))
@@ -98,7 +98,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     internal const string IncompleteKey = "winapp.devtools.incomplete";
     internal const string DevToolsKey = "winapp.devtools.selector";
     private const string CutShortKey = "winapp.devtools.cut-short";
-    private const string CSharpNamesKey = "winapp.devtools.csharp-names";
+    private const string NameInDoubtKey = "winapp.devtools.name-in-doubt";
 
     /// <summary>Whether DevTools could not see every window, so it cannot say whether or which element matches.</summary>
     internal static bool IsIncomplete(Exception ex) => ex.Data.Contains(IncompleteKey);
@@ -107,14 +107,16 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     internal static bool IsDevToolsFailure(Exception ex) => ex.Data.Contains(DevToolsKey) || ex.Data.Contains(IncompleteKey);
 
     /// <summary>
-    /// Whether the full list of Reactor elements has none with the C# names a search could not settle. The list takes
-    /// seconds in a very large app, so only <c>ui wait-for --gone</c> asks for it.
+    /// Whether the full list of Reactor elements has none whose C# name is the selector's word or its root's; either may
+    /// be why no text matched. The list takes seconds in a very large app, so only <c>ui wait-for --gone</c> asks for it.
     /// </summary>
-    private static bool NoElementHasTheNames(Exception ex, UiTarget target, CancellationToken ct) =>
-        ex.Data[CSharpNamesKey] is string[] names &&
+    private static bool NoElementIsNamed(UiTarget target, UiSelector selector, CancellationToken ct) =>
         TapFor(target).RequestReactorDescribe(ct) is { Ok: true } described &&
         ReactorDescription.Parse(described.ResultJson) is { IsReactor: true, Complete: true, Truncated: false } reactor &&
-        !reactor.ByHandle.Values.Any(node => names.Contains(node.Name, StringComparer.Ordinal));
+        !reactor.ByHandle.Values.Any(node => node.Name is { } name &&
+            (CSharpNameIn(selector.Query) == name || CSharpNameIn(selector.Root?.Query) == name));
+
+    private static string? CSharpNameIn(string? text) => text?.Trim() is { } trimmed && IsHashName(trimmed) ? trimmed[1..] : text?.Trim();
 
     private static VisualTreeTap TapFor(UiTarget target) =>
         new(unchecked((uint)target.ProcessId), window: target.IsExplicitWindow && target.WindowHandle != 0 ? target.WindowHandle : null);
@@ -163,13 +165,8 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         {
             translated = selector.Query is { } query ? await TranslateTextAsync(target, query, ct, refuseShared: gone && !isRoot && root is null) : null;
         }
-        catch (Exception ex) when (ex.Data.Contains(gone ? CSharpNamesKey : CutShortKey))
+        catch (Exception ex) when (ex.Data.Contains(gone ? NameInDoubtKey : CutShortKey))
         {
-            if (cutShort?.Data[CSharpNamesKey] is string[] rootNames && ex.Data[CSharpNamesKey] is string[] names)
-            {
-                // Either name may be why nothing matched, so --gone has to rule out both.
-                ex.Data[CSharpNamesKey] = (string[])[.. names, .. rootNames];
-            }
             cutShort = ex;
         }
         if (translated is { } resolved)
@@ -372,8 +369,8 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     /// (<paramref name="refuseShared"/>). When the app uses Reactor, a search that failed or that the node limit cut short is refused rather than read as "no such
     /// element": a C# name is never a UI Automation name, so searching it as text would report a visible element gone.
     /// The node limit cuts every search of a large app short, so that refusal is marked (<see cref="CutShortKey"/>) for
-    /// the caller to use only when a text search finds nothing either. <see cref="CSharpNamesKey"/> carries the names
-    /// that <c>--gone</c> still has to rule out.
+    /// the caller to use only when a text search finds nothing either. <see cref="NameInDoubtKey"/> marks the
+    /// failures <c>--gone</c> treats that way.
     /// </summary>
     private static string? ResolveCSharpName(VisualTreeTap tap, string name, bool reactorPresent, bool refuseShared, CancellationToken ct)
     {
@@ -396,7 +393,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             }
             if (error is null || error.Token == "no-response")
             {
-                incomplete.Data[CSharpNamesKey] = new[] { name };
+                incomplete.Data[NameInDoubtKey] = true;
             }
             throw incomplete;
         }
@@ -404,7 +401,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         {
             var ambiguous = Ambiguous($"{named.Length} rendered Reactor elements are named '{name}'. Pass one of their slugs:", named);
             ambiguous.Data[DevToolsKey] = true;
-            ambiguous.Data[CSharpNamesKey] = new[] { name };
+            ambiguous.Data[NameInDoubtKey] = true;
             throw ambiguous;
         }
         if (named.Length != 1)

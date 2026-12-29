@@ -106,12 +106,13 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
-    [DataRow(CutShortSearch, "sidebar", 1)]
-    [DataRow(CutShortSearch, "Export dialog", 0)]
-    [DataRow(SharedNameSearch, "Export dialog", 0)]
-    public async Task WaitFor_Gone_InARoot_AlsoRulesOutTheRootsName_ButKeepsASharedNameAsText(string search, string root, int expected)
+    [DataRow(CutShortSearch, "sidebar", "sidebar", 1)]
+    [DataRow(CutShortSearch, "sidebar", "Loading", 1)]
+    [DataRow(CutShortSearch, "Export dialog", "sidebar", 0)]
+    [DataRow(SharedNameSearch, "Export dialog", "Loading", 0)]
+    public async Task WaitFor_Gone_InARoot_AlsoRulesOutTheRootsName_ButKeepsASharedNameAsText(string search, string root, string listed, int expected)
     {
-        using var agent = ReactorApp(search, "sidebar");
+        using var agent = ReactorApp(search, listed);
         var command = GetRequiredService<UiWaitForCommand>();
 
         Assert.AreEqual(expected, await ParseAndInvokeWithCaptureAsync(command,

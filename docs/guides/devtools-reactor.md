@@ -277,8 +277,8 @@ winapp ui get-value key=t2 -a TaskBoard
 winapp ui invoke button-baacfbdb21 -a TaskBoard
 ```
 
-When several elements share a C# name and no text matches it, `wait-for --gone` fails and
-lists those elements, because they are still on screen.
+When several elements share a C# name and no text matches it, `wait-for --gone` without
+`--root` fails and lists those elements, because they are still on screen.
 
 DevTools finds the element, and `winapp ui` acts on the same element in the UI
 Automation tree: the one with its AutomationId, or the one at the same place on screen,
