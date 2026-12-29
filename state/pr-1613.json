@@ -1,0 +1,26 @@
+{
+  "number": 1613,
+  "title": "Fix wait-for --gone for plain words in Reactor apps",
+  "author": "azchohfi",
+  "url": "https://github.com/microsoft/winappCli/pull/1613",
+  "headSha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
+  "ciMode": null,
+  "ciReason": "run 52424408489 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8195379709"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`4233ae8` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
