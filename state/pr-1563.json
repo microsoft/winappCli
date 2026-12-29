@@ -11,16 +11,177 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8195668744"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52586024105",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T18:29:20.2013529Z",
+      "finishedAt": "2026-12-29T18:57:59.0571989Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8196454672",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52586024105",
+      "blocking": 2
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8196454672"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "Closing or crashing the app during a stack capture breaks the managed results",
+      "severity": "blocking",
+      "rule": "reproduced-live",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "runId": "gh-52586024105",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "When the helper can't attach, analyze blames a damaged trace (\"Read past end of stream\") instead of giving the reason",
+      "severity": "blocking",
+      "rule": "reproduced-live",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "runId": "gh-52586024105",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "Collector ships as a second ~3.8 MiB NativeAOT exe where a hidden winapp.exe verb could host it (maintainers decide)",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "runId": "gh-52586024105",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 4.0,
+      "title": "Needs discussion: samples are decoded at stop and again at analyze time, with 75/80 s stop timeouts",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "runId": "gh-52586024105",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 5.0,
+      "title": "Stack option errors point the wrong way (\"Invalid profile directory\" prefix in run; perf start told to use --profile-mode)",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/Commands/RunCommand.Performance.cs#L104",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "runId": "gh-52586024105",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 6.0,
+      "title": "A decode failure at stop resets EndQpc, so coverage can extend past the real stop",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L102",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "runId": "gh-52586024105",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 7.0,
+      "title": "Live method-load events are dropped by the Informational provider level",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L37",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "runId": "gh-52586024105",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 8.0,
+      "title": "Collector LICENSE/NOTICE and runtimeconfig also land next to winapp.exe",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140",
+      "sha": "c272611c861d506de017381468bd00fafed46d41",
+      "runId": "gh-52586024105",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `c272611` (code review plus a live before → after test on a throwaway VM), started 18:29 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "author",
+  "carry": {
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `perf start --stacks managed` records .NET stacks (main: \"Unrecognized '--stacks'\") | ✅ | ✅ |\n| `perf analyze --view managed-cpu` ranks named .NET functions (main: \"Invalid query\") | ✅ | ✅ |\n| `--sort inclusive` / `--sort count` reorder the table | ✅ | – |\n| `winapp run --profile-stacks managed` on the WinUI sample (unpackaged) | ✅ | – |\n| Deleted or damaged `managed.ndjson` is rebuilt on analyze | ✅ | – |\n| Package ships `perf-collector\\WinApp.PerfCollector.exe` + LICENSE + NOTICE | ✅ | ✅ |\n| Collector files ship only under `perf-collector\\` | ❌ | ❌ |\n| Target exits mid-capture: function names still resolved | ✅ | – |\n| App closed normally during capture keeps a complete result | ❌ | – |\n| App killed during capture keeps the samples recorded so far | ❌ | – |\n| Target the helper can't attach to (diagnostics off, non-.NET): analyze shows the reason | ❌ | – |",
+        "sha": "c272611c861d506de017381468bd00fafed46d41",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe, busy PowerShell 7 (.NET 10) target: perf start --stacks managed - Unrecognized '--stacks'; perf stop has no capture; perf analyze --view managed-cpu - Invalid query](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe, same target: perf start --stacks managed - perf stop - perf analyze --view managed-cpu lists LogMemberInvocation 71.8% self, AmsiUtils, Monitor.Enter_Slowpath, coverage complete](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias, same steps: Unrecognized '--stacks', then Invalid query for managed-cpu](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias, same steps: managed-cpu table with 3186 ranked samples, coverage complete](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "c272611c861d506de017381468bd00fafed46d41",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"perf start / run --profile\"] --> b_etw[\"ETW session<br/>(private, attach mode)\"]\n    b_etw --> b_store[\"capture folder<br/>trace.etl + capture.json\"]\n    b_store --> b_an[\"perf analyze<br/>summary, frames, hotspots, ...\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ perf start / run --profile<br/>--stacks managed, --profile-stacks\"] --> a_etw[\"ETW session<br/>(private, attach mode)\"]\n    a_cmd --> a_worker[\"🆕 PerfStackWorker<br/>launches the helper\"]\n    a_worker --> a_col[\"🆕 WinApp.PerfCollector.exe<br/>EventPipe sampler (NativeAOT)\"]\n    a_etw --> a_store[\"✏️ capture folder<br/>+ stacks/ (nettrace, samples, capture.json)\"]\n    a_col --> a_store\n    a_store --> a_q[\"🆕 PerfStackQuery<br/>ranks functions, rebuilds if needed\"]\n    a_q --> a_an[\"✏️ perf analyze<br/>+ --view managed-cpu\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_worker,a_col,a_q new\n  class a_cmd,a_store,a_an chg\n```\n\n<details><summary><b>How it flows</b> · ✏️ perf start takes --stacks managed · 🆕 a helper attaches EventPipe to the .NET app · 🆕 perf analyze ranks the sampled functions</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant W as winapp\n  participant E as ETW session\n  participant A as .NET app\n  U->>W: perf start --app <pid>\n  W->>E: start private session for the app\n  A-->>E: runtime, XAML, composition events\n  U->>W: perf stop <id>\n  W->>E: stop, write trace.etl\n  U->>W: perf analyze --view managed-cpu\n  W-->>U: Invalid query (no such view)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant W as winapp\n  participant C as PerfCollector helper\n  participant A as .NET app\n  U->>W: ✏️ perf start --app <pid> --stacks managed\n  W->>C: 🆕 launch helper for the pid\n  C->>A: 🆕 attach EventPipe sample profiler\n  A-->>C: 🆕 stack samples (nettrace)\n  U->>W: perf stop <id>\n  W->>C: 🆕 stop, decode samples into stacks/\n  U->>W: ✏️ perf analyze --view managed-cpu\n  W-->>U: 🆕 functions ranked by self / inclusive samples\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nBefore this PR, `winapp perf` could tell you that a .NET app was slow (long frames, layout, GC), but not which of your functions were using the time. This PR adds an opt-in `--stacks managed` switch. A small helper program attaches the .NET runtime's built-in sampler (EventPipe) to the app and records which function is running about every millisecond. `perf analyze --view managed-cpu` then lists the functions that appear most often in the samples, which shows where to look first. It only works for modern .NET apps that allow diagnostics, and it needs a normal (non-administrator) terminal.\n</details>",
+        "sha": "c272611c861d506de017381468bd00fafed46d41",
+        "kind": "full"
+      }
+    ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![perf analyze --view managed-cpu now ranks .NET functions by sample count](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: perf analyze --view managed-cpu is an invalid query](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: perf analyze --view managed-cpu lists .NET functions ranked by samples](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-term.png?raw=true)\n</details>",
+        "sha": "c272611c861d506de017381468bd00fafed46d41",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }

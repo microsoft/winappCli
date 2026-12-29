@@ -1,0 +1,248 @@
+{
+  "verdict": "⚠️ 2 blocking findings",
+  "blocking": 2,
+  "nonBlocking": 6,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Closing or crashing the app during a stack capture breaks the managed results",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "When the helper can't attach, analyze blames a damaged trace (\"Read past end of stream\") instead of giving the reason",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini",
+        "claude"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "Collector ships as a second ~3.8 MiB NativeAOT exe where a hidden winapp.exe verb could host it (maintainers decide)",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "Needs discussion: samples are decoded at stop and again at analyze time, with 75/80 s stop timeouts",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 4.0
+    },
+    {
+      "id": "F5",
+      "title": "Stack option errors point the wrong way (\"Invalid profile directory\" prefix in run; perf start told to use --profile-mode)",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/Commands/RunCommand.Performance.cs#L104",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 5.0
+    },
+    {
+      "id": "F6",
+      "title": "A decode failure at stop resets EndQpc, so coverage can extend past the real stop",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L102",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 6.0
+    },
+    {
+      "id": "F7",
+      "title": "Live method-load events are dropped by the Informational provider level",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L37",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 7.0
+    },
+    {
+      "id": "F8",
+      "title": "Collector LICENSE/NOTICE and runtimeconfig also land next to winapp.exe",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c272611c861d506de017381468bd00fafed46d41/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 8.0
+    }
+  ],
+  "models_used": {
+    "correctness": "claude-opus-5.5",
+    "alternative": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5 (areas: security, cli-ux, ship-surfaces)",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gpt": "gpt-6.2-sol",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX tested on main and on the PR; both blocking findings reproduced on the PR build.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 38.7,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "main portable exe, busy PowerShell 7 (.NET 10) target: perf start --stacks managed -> Unrecognized '--stacks'; perf stop has no capture; perf analyze --view managed-cpu -> Invalid query"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 33,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "PR portable exe, same target: perf start --stacks managed -> perf stop -> perf analyze --view managed-cpu lists LogMemberInvocation 71.8% self, AmsiUtils, Monitor.Enter_Slowpath, coverage complete"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 38.7,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "main MSIX alias, same steps: Unrecognized '--stacks', then Invalid query for managed-cpu"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 34.6,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "PR MSIX alias, same steps: managed-cpu table with 3186 ranked samples, coverage complete"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-2.png",
+      "spec": "work/finding-2b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 50,
+    "writing": 15
+  },
+  "problems_hit": [
+    "The idle or lightly clicked WinUI sample gave 0-1 ranked managed samples, so the demo uses a busy PowerShell 7 (.NET 10) loop as the .NET target",
+    "Calling record start/stop in the same parallel batch as exec produced a 2 s clip; re-recorded with sequential calls",
+    "The first before.mp4 ended before the demo window finished starting; re-recorded with a 30 s wait",
+    "First finding-1 spec regex did not match OCR ('coverage: incomplete' split across OCR lines); fixed once",
+    "Single-image finding specs in the 'before' slot were labeled 'BEFORE · main'; moved them to the 'after' slot",
+    "term-run shows 'System.Management.Automation.RemoteException' after stderr output; this is from the Windows PowerShell host, not winapp"
+  ],
+  "assumptions": [
+    "The WinUI sample runs unpackaged (winapp run --property WindowsPackageType=None), because side users can't deploy Windows App Runtime packages; the stack collector attaches by PID, so packaging should not change the findings",
+    "A PowerShell 7.6 (.NET 10) busy loop stands in for a busy .NET app in the recorded flow",
+    "DOTNET_EnableDiagnostics=0 stands in for all targets the helper can't attach to (.NET Framework, NativeAOT, C++); they share the failed-attach code path",
+    "Finding repros (app closed, app killed, diagnostics off, run --profile-mode elevated) were run with the portable exe only; the MSIX ships the same binaries",
+    "CI checks all passed and the PR merges cleanly, so there are no CI findings"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 3,
+    "findings_only_r1": 3,
+    "findings_only_r2": 2,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
