@@ -81,7 +81,7 @@ Write `{{OUT}}/comment.md`: the exact markdown the bot would post, in this layou
 ~~~markdown
 <!-- winapp-reviewer v1 -->
 ### 🤖 AI review · <✅ No blocking findings | ⚠️ N blocking finding(s) | ⛔ Blocked: reason>
-**Next →** <who acts and what, in one line. With ⚠️ or ⛔ it starts with the author, e.g. "@author fix 1 finding. Maintainers: nothing yet."; with ✅ it starts with maintainers, e.g. "A maintainer can approve." or "Maintainers: re-run the failed jobs. @author nothing required.">
+**Next →** <who acts and what, in one line. With ⚠️ or ⛔ it starts with the author, e.g. "@author fix 1 finding. Maintainers: nothing yet."; with ✅ and 🟡 items: "A maintainer checks the 2 🟡 items below, then can approve."; with ✅ and no 🟡 items: "A maintainer can approve.">
 
 <sub>Reviewed `<head short sha>` · tested with CI run <id> · AI-generated, maintainers decide</sub>
 
@@ -171,7 +171,7 @@ Rules for the comment:
 - **Blocking rule.** A finding may be **🟠 Blocking** only if (a) it was reproduced live, or (b) one model family raised it and a different family confirmed it (in the cross round). A finding the review would otherwise call blocking that meets neither goes in Findings as **🟡 Needs a human check**, with the same Show me · why · fix, and does **not** count toward the ⚠️ verdict or the Next → line. Minor findings stay minor.
 - With zero blocking findings, write "None blocking ✅" under Findings (above any 🟡 items) and drop the empty sections.
 - **Finding markers.** End the first line of every finding (the 🟠/🟡 line, and each minor bullet) with `<!-- finding <id> -->`, using its `id` from meta.json. The worker puts rating boxes under each finding by that marker; don't add your own checkboxes.
-- **Next → matches the verdict:** the worker sets a whose-turn label from it (⚠️/⛔ → the author, ✅ → maintainers), so lead with that side.
+- **Next → matches the label** the worker sets from the findings: ⚠️/⛔ → `changes requested` (start with the author); ✅ with 🟡 items → `needs human check` (start with "A maintainer checks …"); ✅ with none → `approve recommended` (start with "A maintainer can approve"). For a code-only review waiting on CI approval: "A maintainer approves this PR's CI run; …". The worker replaces a Next → line that names the wrong side.
 - With static-only eligibility, replace the Before → after and Tested live sections with one line, and drop "What changed, for the user" (no live evidence). If CI is waiting for approval (`action_required`), use exactly: `⏸️ Code-only review. A maintainer needs to approve this PR's CI run; then a full review with a live test runs automatically.` Otherwise: `⏸️ Not run: <why>`.
 - **What changed, for the user:** drop the section if nothing a user sees changed. If the annotated image failed, show the plain before/after stills open in its place (no `<details>`), and say "(annotation failed)" in the alt text. Drop the "How it flows" block if there are no sequence files.
 - The videos stay exactly as shown, whatever images the comment has.

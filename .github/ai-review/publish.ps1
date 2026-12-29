@@ -196,9 +196,11 @@ if ($c.post -eq 'review') {
   $fix = Repair-BlockingRule $raw $findings
   if ($fix.downgraded.Count) { Write-Status "blocking rule: $($fix.downgraded.Count) finding(s) shown as 'needs a human check'" }
   $raw = $fix.body
-  $verdict = @{ blocking = [int]$fix.blocking }
+  $needs = @($findings | Where-Object { $_ -is [Collections.IDictionary] -and (Resolve-FindingSeverity $_).severity -eq 'needs-check' }).Count
+  $verdict = @{ blocking = [int]$fix.blocking; needsCheck = $needs }
   $prFiles = @(try { (Get-Content (Join-Path $Merged 'inputs/pr.json') -Raw | ConvertFrom-Json).files.path } catch { })
   $raw = Add-CiApprovalNote $raw $mode $rec.ciReason $prFiles
+  $raw = Repair-NextLine $raw (Get-AiResultKey @{ blocking = $verdict.blocking; needsCheck = $needs; mode = $mode } $rec.ciReason) $rec.author $verdict.blocking $needs
   $prevStatus = if ($meta -and $meta.Contains('previous_findings_status')) { @($meta.previous_findings_status | Where-Object { $_ -is [Collections.IDictionary] }) } else { @() }
   [void](Update-FindingRecords $rec $findings $prevStatus $run)
   $earlier = @(Get-FinalIds $rec); [array]::Reverse($earlier)
@@ -266,7 +268,7 @@ if ($c.post -eq 'review') {
 $body = ConvertTo-SafeComment $body $cfg $rec.author "https://github.com/$tgt/blob/"
 $id = New-Comment $tgt $M $body
 Write-Status "posted comment $id"
-$c.record.commentId = $id; $c.record.blocking = $verdict.blocking
+$c.record.commentId = $id; $c.record.blocking = $verdict.blocking; $c.record.needsCheck = [int]($verdict.needsCheck ?? 0)
 $rec.finals = @(@(Get-FinalIds $rec) | Where-Object { $_ -ne $id })
 Hide-OlderComments $tgt $rec $id
 $rec.progress = $null

@@ -290,5 +290,33 @@ Check 'status: review finished after the snapshot -> skip' (Test-StatusRunStale 
 Check 'status: snapshot after the last review -> apply' (-not (Test-StatusRunStale $pr '2026-12-28T23:52:00Z'))
 Check 'status: no snapshot (manual dispatch) -> apply' (-not (Test-StatusRunStale $pr ''))
 
+# 19. One ai-review: label per PR, from the review's own result: blocking -> changes requested; none blocking but a 🟡
+#     item -> needs human check; neither -> approve recommended; CI awaiting a maintainer's approval -> approve CI run.
+$st = @{ running = @(); queue = @() }
+$mk = { param($rev, $reason = 'run 1 completed/success - CI green', $ciMode = 'full') @{ number = 5; open = $true; draft = $false; labeled = $true; headSha = 'h'; ciMode = $ciMode; ciReason = $reason; reviews = @($rev); findings = @() } }
+$ar = 'run 1 completed/action_required - CI not approved to run (action_required): code-only review'
+Check 'label: blocking -> changes requested' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'full'; blocking = 1; needsCheck = 2 })) -eq 'changes')
+Check 'label: a 🟡 item -> needs human check' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'full'; blocking = 0; needsCheck = 1 })) -eq 'human-check')
+Check 'label: nothing -> approve recommended' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'full'; blocking = 0; needsCheck = 0 })) -eq 'approve')
+Check 'label: code-only, CI needs approval -> approve CI run' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'static'; blocking = 0; needsCheck = 1 } $ar 'static')) -eq 'approve-ci')
+Check 'label: code-only with blockers -> changes requested' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'static'; blocking = 2 } $ar 'static')) -eq 'changes')
+Check 'label: new push, CI needs approval -> approve CI run' ((Get-AiReviewState $st (& $mk @{ sha = 'old'; status = 'done'; mode = 'full'; blocking = 0 } $ar 'static')) -eq 'approve-ci')
+Check 'label: new push, CI running -> waiting for CI' ((Get-AiReviewState $st (& $mk @{ sha = 'old'; status = 'done'; mode = 'full'; blocking = 0 } 'run 1 in_progress - CI not finished' 'wait')) -eq 'waiting')
+$old = & $mk @{ runId = 'gh-9'; sha = 'h'; status = 'done'; mode = 'full'; blocking = 0 }
+$old.findings = @(@{ n = 1; runId = 'gh-9'; severity = 'needs-check'; status = 'open' }, @{ n = 2; runId = 'gh-9'; severity = 'minor'; status = 'open' })
+Check 'label: review stored before the 🟡 count -> counted from its findings' ((Get-AiReviewState $st $old) -eq 'human-check')
+Check 'label: every key is lowercase letters and hyphens (label_key input)' (-not @((Get-AiLabelDefs).Keys | Where-Object { $_ -notmatch '^[a-z-]{1,30}$' }).Count)
+
+# 20. The Next → line agrees with the label: a line naming the wrong side is replaced, a matching one is kept.
+$hd = "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · ✅ No blocking findings`n**Next →** {0}`n`n#### Findings"
+$nx = { param($md) [regex]::Match($md, '(?m)^\*\*Next →\*\* (.*)$').Groups[1].Value }
+Check 'next: downgraded finding no longer asks the author' ((& $nx (Repair-NextLine ($hd -f '@bob fix 1 finding. Maintainers: nothing yet.') 'human-check' 'bob' 0 1)) -eq 'A maintainer checks the 1 🟡 item below, then can approve.')
+Check 'next: approve recommended says "A maintainer can approve"' ((& $nx (Repair-NextLine ($hd -f 'Maintainers: take a look.') 'approve' 'bob')) -eq 'A maintainer can approve.')
+Check 'next: blocking asks the author' ((& $nx (Repair-NextLine ($hd -f 'A maintainer can approve.') 'changes' 'bob' 2)) -eq '@bob fix the 2 blocking findings. Maintainers: nothing yet.')
+Check 'next: approve CI run names the CI run' ((& $nx (Repair-NextLine ($hd -f 'A maintainer can approve.') 'approve-ci' 'bob')) -like "A maintainer approves this PR's CI run*")
+$keep = $hd -f 'A maintainer can approve. CI was green.'
+Check 'next: a matching line is kept' ((Repair-NextLine $keep 'approve' 'bob') -eq $keep)
+Check 'next: a missing line is added under the header' ((& $nx (Repair-NextLine "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · ✅ No blocking findings`n`nx" 'approve' 'bob')) -eq 'A maintainer can approve.')
+Check 'next: waiting/failed leave it alone' ((Repair-NextLine ($hd -f 'x') 'waiting' 'bob') -eq ($hd -f 'x'))
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'
