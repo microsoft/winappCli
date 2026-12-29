@@ -217,6 +217,20 @@ static bool QueryQuickExcluded_ui(InstanceHandle raw, const std::wstring& type,
     return false;
 }
 
+// Whether a new tree opened in the -w window (a popup) after the window's elements were captured. It could hold a
+// second match, and nothing in the captured scope leads to it. An element added under a captured one is found by
+// ExecuteQuery_ui as an unknown child.
+static bool WindowGainedRoot_ui()
+{
+    if (!g_windowScope || g_windowScope->root ||
+        g_windowScope->epoch == g_treeEpoch.load(std::memory_order_acquire)) return false;
+    WindowPass_ui pass;
+    unsigned long long rootKey = 0;
+    for (const auto raw : TapCensusRoots())
+        if (!g_windowScope->members.count(raw) && pass.WindowOf(raw, &rootKey) == g_windowScope->hwnd) return true;
+    return false;
+}
+
 // Each UI-thread pass (find, then recheck before a write) gets this long, well under the 10 s dispatch timeout.
 static constexpr auto kQueryBudget = std::chrono::milliseconds(500);
 
@@ -233,6 +247,7 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
     // Why the scope is incomplete: the first cause wins, so a refused write names what to fix.
     const wchar_t* truncatedBy = !truncated ? nullptr : g_adviseFailed.load() ? L"no-tree" : cs.type.empty() ? L"not-ready" : L"census-cap";
     auto markTruncated = [&](const wchar_t* why) { if (!truncatedBy) truncatedBy = why; truncated = true; };
+    if (request.exact && WindowGainedRoot_ui()) markTruncated(L"tree-changed");
     InstanceHandle root = 0;
     if (request.root) {
         CensusSharedLock lock;

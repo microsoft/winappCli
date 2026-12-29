@@ -77,10 +77,23 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
         check(scope && !WindowMembersCurrent_ui(*scope), "a XAML root that moved to another window ends the scope without a tree change");
         for (auto& surface : surfaces) if (surface.second.key == 2) surface.second.window = largeWindow;
     }
+    {
+        // A popup is a tree of its own: nothing in the captured window leads to it.
+        const auto scope = capture(smallWindow);
+        TapWindowScopeGuard guard(scope);
+        TapQueryRequest request;
+        request.type = L"TextBlock"; request.exact = true;
+        const bool unique = ExecuteQuery_ui(request).find(L"\"ok\":true") != std::wstring::npos;
+        add(905, L"Microsoft.UI.Xaml.Controls.TextBlock", {1, smallWindow});
+        g_treeEpoch.fetch_add(1);
+        check(unique && ExecuteQuery_ui(request).find(L"\"truncatedBy\":\"tree-changed\"") != std::wstring::npos,
+            "an exact match is refused when a popup opened in the window after its elements were listed");
+        FreeSlot_nolock(905); g_type.erase(905); surfaces.erase(905);
+    }
     g_fixtureKeyDelay = 2100;
     const auto slow = call(L"DevTools.ping", smallWindow);
     g_fixtureKeyDelay = 0;
-    check(slow.find(L"window-scope-unavailable") != std::wstring::npos && slow.find(L"with -a instead") != std::wstring::npos,
+    check(slow.find(L"window-scope-unavailable") != std::wstring::npos && slow.find(L"Use -a without -w or --root") != std::wstring::npos,
         "a window that cannot be read in time says the app is too large and names -a");
 
     {
@@ -100,9 +113,10 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
             TapReactorRefreshAuthored();
             return describes.load();
         };
-        const auto note = [](std::shared_ptr<const TapWindowScope> scope, bool complete = true) {
+        auto codeVersion = TapReactorCodeVersion();
+        const auto note = [&codeVersion](std::shared_ptr<const TapWindowScope> scope, bool complete = true) {
             TapWindowScopeGuard guard(std::move(scope));
-            TapReactorNoteWindow_nolock(g_treeEpoch.load(), complete, 0);
+            TapReactorNoteDescribed_nolock(g_treeEpoch.load(), codeVersion, complete, 0);
         };
         status(true);
         g_reactorCacheWhole = false; g_reactorCacheWindows.clear();
@@ -117,6 +131,19 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
         check(refreshes(capture(smallWindow)) == 1, "a list made from elements captured before a tree change is not reused");
         note(capture(smallWindow)); note(capture(smallWindow), false);
         check(refreshes(capture(smallWindow)) == 1, "an incomplete list is not reused");
+
+        note(capture(smallWindow));
+        for (auto& surface : surfaces) if (surface.second.key == 2) surface.second.window = smallWindow;
+        check(refreshes(capture(smallWindow)) == 1, "a window that gained a XAML root without a tree change is described again");
+        for (auto& surface : surfaces) if (surface.second.key == 2) surface.second.window = largeWindow;
+        g_reactorRefreshRunning = true; // the reload would start its own refresh in the background
+        TapReactorPumpLine("EVENT {\"kind\":\"hotReload\"}");
+        g_reactorRefreshRunning = g_reactorRefreshPending = false;
+        note(capture(smallWindow));
+        check(refreshes(capture(smallWindow)) == 1, "a list that a hot reload overtook is not reused");
+        codeVersion = TapReactorCodeVersion();
+        note(capture(smallWindow));
+        check(refreshes(capture(smallWindow)) == 0, "a list made after the hot reload is reused");
 
         // A request that waited for a description of the same tree uses it.
         static HANDLE entered = nullptr, finish = nullptr;

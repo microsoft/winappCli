@@ -275,7 +275,6 @@ internal static class DevToolsSelector
         // A near miss does NOT excuse skipping the rescan when the search was truncated: the element the
         // selector actually names could be outside the cap, and reporting "stale" on the strength of a
         // similar element we did happen to see is a confident wrong answer about a live element.
-        var scannedWhole = false;
         if (exact.Length == 0 && (nearMisses.Length == 0 || result.Truncated))
         {
             var (whole, scanError) = ScanTree(tap, cancellationToken);
@@ -290,7 +289,6 @@ internal static class DevToolsSelector
             candidates = whole;
             exact = MatchSlug(candidates, slug);
             nearMisses = NearMissSlug(candidates, slug);
-            scannedWhole = true;
         }
 
         if (exact.Length == 1)
@@ -311,6 +309,16 @@ internal static class DevToolsSelector
                 exact);
         }
 
+        // The whole-tree scan stops at the same element limit as the search, so when the limit cut the search short,
+        // neither looked at every element: the one the selector names may still be on screen.
+        if (result.Truncated)
+        {
+            return Resolution.Fail(
+                $"'{selector}' is not among the elements DevTools checked, but this app has too many elements for it to " +
+                "check all of them. With `winapp ui`, pass a selector from `winapp ui inspect` instead. With " +
+                "`winapp devtools`, pass its handle, which `winapp devtools inspect --root <a parent's handle> --json` lists.") with { Incomplete = true };
+        }
+
         if (nearMisses.Length > 0)
         {
             // In a Reactor app the usual cause is navigation, a tab switch or a conditional: the component the selector
@@ -322,7 +330,7 @@ internal static class DevToolsSelector
                     $"'{selector}' is stale: the element it named is no longer rendered, for example because the app " +
                     "navigated, switched tabs or a condition removed it, or a different component is rendered in its place. " +
                     "Run `winapp devtools search` with the component's name (for example `winapp devtools search \"<Counter>\"`) " +
-                    "or `winapp devtools inspect` to get its current selector.") with { Absent = scannedWhole || !result.Truncated };
+                    "or `winapp devtools inspect` to get its current selector.") with { Absent = true };
             }
             return Resolution.Fail(
                 $"'{selector}' is stale: an element of that type and name is live, but at a different place in " +

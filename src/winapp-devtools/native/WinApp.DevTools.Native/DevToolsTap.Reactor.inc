@@ -144,8 +144,12 @@ static std::atomic<unsigned long long> g_reactorAnnotationGen{0};
 // covered every window. A request at the same epoch reuses the cache instead of asking the agent again.
 static unsigned long long g_reactorCacheEpoch = ~0ull;
 static bool g_reactorCacheWhole = false;
-// The same for a -w request, which describes its window only: the epoch each window was last fully described at.
-static std::map<HWND, unsigned long long> g_reactorCacheWindows;
+// The same for a -w request, which describes its window only: the epoch each window was last fully described at, and
+// the XAML roots it held (a root can move to another window without a tree change).
+struct ReactorCachedWindow { unsigned long long epoch = 0; std::map<unsigned long long, InstanceHandle> roots; };
+static std::map<HWND, ReactorCachedWindow> g_reactorCacheWindows;
+// Bumped by a hot reload, which can move call sites without changing the tree: a description it overtook is outdated.
+static unsigned long long g_reactorCodeVersion = 0;
 
 // The inspector window's "Just my code" question for one row.
 static bool TapReactorAuthoredWire(InstanceHandle wire)
@@ -631,17 +635,30 @@ static std::wstring TapReactorPublishedAnswer_ui(const std::set<InstanceHandle>*
     return out + L"],\"truncated\":false}";
 }
 
-// Remember that a description made at `epoch` covered the whole -w window. Not when the tree changed after the window's
-// elements were captured: the description then misses the new ones. Caller holds g_reactorAuthoredLock exclusively.
-static void TapReactorNoteWindow_nolock(unsigned long long epoch, bool complete, InstanceHandle subtree)
+static unsigned long long TapReactorCodeVersion()
 {
+    AcquireSRWLockShared(&g_reactorAuthoredLock);
+    const auto version = g_reactorCodeVersion;
+    ReleaseSRWLockShared(&g_reactorAuthoredLock);
+    return version;
+}
+
+// Remember what a description started at `epoch` covered: the whole tree, or the whole -w window. A window does not
+// count when the tree changed after its elements were captured, because the description then misses the new ones.
+// Caller holds g_reactorAuthoredLock exclusively.
+static void TapReactorNoteDescribed_nolock(unsigned long long epoch, unsigned long long codeVersion, bool complete,
+                                           InstanceHandle subtree)
+{
+    if (codeVersion != g_reactorCodeVersion) return;
+    if (complete && !g_windowScope && !subtree) { g_reactorCacheEpoch = epoch; g_reactorCacheWhole = true; }
+    else if (g_reactorCacheEpoch != epoch || !complete) g_reactorCacheWhole = false;
     if (!complete) { g_reactorCacheWindows.clear(); return; }
     if (!g_windowScope || g_windowScope->root || subtree || g_windowScope->epoch != epoch) return;
     for (auto it = g_reactorCacheWindows.begin(); it != g_reactorCacheWindows.end();) {
-        if (it->second != epoch) it = g_reactorCacheWindows.erase(it);
+        if (it->second.epoch != epoch) it = g_reactorCacheWindows.erase(it);
         else ++it;
     }
-    g_reactorCacheWindows[g_windowScope->hwnd] = epoch;
+    g_reactorCacheWindows[g_windowScope->hwnd] = { epoch, g_windowScope->roots };
 }
 
 // Describe the Reactor elements in the current scope (the whole process, the window -w named, or the subtree under
@@ -655,6 +672,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
     DevToolsBindingApartment apartment;
     if (FAILED(apartment.result)) { status.agent = L"unavailable"; status.reason = L"internal: " + HrStr(apartment.result); return false; }
     const unsigned long long epoch = g_treeEpoch.load(std::memory_order_acquire);
+    const unsigned long long codeVersion = TapReactorCodeVersion();
     const bool whole = !g_windowScope && !subtree;
 
     auto roots = std::make_shared<std::vector<winrt::com_ptr<IAgileReference>>>();
@@ -1052,9 +1070,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
     bool changed = wires.size() != g_reactorByWire.size();
     for (auto a = wires.begin(), b = g_reactorByWire.begin(); !changed && a != wires.end(); ++a, ++b) changed = a->first != b->first;
     g_reactorByWire.swap(wires);
-    if (whole && *complete) { g_reactorCacheEpoch = epoch; g_reactorCacheWhole = true; }
-    else if (g_reactorCacheEpoch != epoch || !*complete) g_reactorCacheWhole = false;
-    TapReactorNoteWindow_nolock(epoch, *complete, subtree);
+    TapReactorNoteDescribed_nolock(epoch, codeVersion, *complete, subtree);
     if (changed) g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
     g_reactorAnnotationGen.fetch_add(1, std::memory_order_acq_rel);
     ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
@@ -1077,7 +1093,8 @@ static bool TapReactorCacheCurrent()
     bool current = g_reactorCacheWhole && g_reactorCacheEpoch == epoch;
     if (!current && g_windowScope) {
         const auto window = g_reactorCacheWindows.find(g_windowScope->hwnd);
-        current = window != g_reactorCacheWindows.end() && window->second == epoch;
+        current = window != g_reactorCacheWindows.end() && window->second.epoch == epoch &&
+            window->second.roots == g_windowScope->roots;
     }
     ReleaseSRWLockShared(&g_reactorAuthoredLock);
     return current;
@@ -2161,6 +2178,7 @@ static void TapReactorPumpLine(const std::string& raw)
         // An edit can move call sites without changing the tree: describe again, so sources, markers and the
         // inspector follow the new code.
         AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        ++g_reactorCodeVersion;
         g_reactorCacheWhole = false;
         g_reactorCacheWindows.clear();
         ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
