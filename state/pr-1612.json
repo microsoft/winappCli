@@ -1,0 +1,27 @@
+{
+  "number": 1612,
+  "title": "Clarify `winapp perf start` output and event-filtering note",
+  "author": "zateutsch",
+  "url": "https://github.com/microsoft/winappCli/pull/1612",
+  "headSha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
+  "ciMode": null,
+  "ciReason": "run 52416654690 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8195670157"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⚠️ Not reviewed: daily limit reached\n\n`beeb130` will be reviewed when the reviewer's daily limit resets (within 24 hours).\n\n<sub>AI review · maintainers decide</sub>",
+  "aiLabelKey": "failed",
+  "cappedSha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d"
+}
