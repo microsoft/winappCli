@@ -66,6 +66,7 @@ function New-Run([string]$kind, [string]$prev) {
 
 switch ($Phase) {
   'status' {
+    if (Test-StatusRunStale $rec "$env:SNAPSHOT") { Write-Status "a review finished after the poll's snapshot ($env:SNAPSHOT): nothing to change"; return }
     Sync-Shown "$env:NOTE"; Sync-Label "$env:LABEL_KEY"
     Save-PrState $cfg $M $state 'status'
     return

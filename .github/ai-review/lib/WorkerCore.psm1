@@ -278,6 +278,15 @@ function Update-Closed($state, [int[]]$openNumbers) {
   $intents
 }
 
+# A status run shows what the poll saw when it listed the runs ($Snapshot, UTC). If a review of this PR finished after
+# that, its final comment and label are newer than the poll's view, and the status run would put back a stale banner or
+# label: skip it (the next poll shows the current state).
+function Test-StatusRunStale($pr, [string]$Snapshot) {
+  if (-not $Snapshot) { return $false }
+  $t = Get-Utc $Snapshot
+  @($pr.reviews | Where-Object { $_ -and $_.finishedAt -and (Get-Utc $_.finishedAt) -gt $t }).Count -gt 0
+}
+
 # The Actions poller's rules on top of Update-FromObservation ($Result), which assumes at most one run per PR. On
 # Actions a PR can have several runs in flight (one running, one queued):
 #   - a draft PR cancels every one of them, not only the first;
