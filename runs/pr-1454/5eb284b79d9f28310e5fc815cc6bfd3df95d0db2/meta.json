@@ -1,0 +1,120 @@
+{
+  "kind": "delta",
+  "previous_sha": "86114191641eeb06c3d518379a3721e874c7fa03",
+  "head_sha": "5eb284b79d9f28310e5fc815cc6bfd3df95d0db2",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "A braced combo with a typo now fails, and the error hint drops the braces",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/5eb284b79d9f28310e5fc815cc6bfd3df95d0db2/src/winapp-CLI/WinApp.UIAutomation/Input/KeyStringParser.cs#L343",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 1
+    },
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "Docs and `--help` don't mention the `{Enter}` form",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/5eb284b79d9f28310e5fc815cc6bfd3df95d0db2/docs/ui-automation.md?plain=1#L976",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "PR code unchanged; the hint at KeyStringParser.cs:343/357 is still built from the unwrapped token."
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "docs/ui-automation.md:976 and SKILL.md:311 still don't mention the braced form."
+    },
+    {
+      "id": "F3",
+      "status": "no-longer-applies",
+      "note": "Every CI check passes at 5eb284b, including the samples and validate-tests (Cli-2) jobs."
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "The PR's code is unchanged since 8611419, so what users see is the same."
+    },
+    "code": {
+      "action": "carry",
+      "why": "The new commit only merges main; the PR's code change is identical."
+    },
+    "videos": {
+      "action": "carry",
+      "why": "The PR's send-keys code is unchanged since these clips were recorded."
+    },
+    "tested": {
+      "action": "carry",
+      "why": "The PR's send-keys code is unchanged since these checks ran."
+    }
+  },
+  "models_used": {
+    "claude_family_delta": "claude-opus-5.5",
+    "gpt_family_delta": "gpt-6.2-sol",
+    "gemini_family_delta": "gemini-4-neon",
+    "cross_round": "not run (all families agreed, no blocking findings)",
+    "surfaces": "skipped (delta only merges main; PR files unchanged)"
+  },
+  "subagents_launched": [
+    {
+      "name": "delta-claude",
+      "model": "claude-opus-5.5"
+    },
+    {
+      "name": "delta-gpt",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "name": "delta-gemini",
+      "model": "gemini-4-neon"
+    }
+  ],
+  "live_test": "skipped",
+  "reason": "The only new commit merges main. The PR's files are identical to 8611419, which was tested live, and main changed nothing in send-keys or KeyStringParser. No previous finding is claimed fixed.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 4,
+    "live test": 0,
+    "writing": 3
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "The delta (8611419..5eb284b) is a merge of main only; reviewed for semantic conflicts with main, not main's own changes.",
+    "main's changes to ui focus/invoke/wait-for apply equally to both builds and are not part of this PR, so no live re-test was needed."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

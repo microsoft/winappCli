@@ -28,13 +28,32 @@
       "commentId": "8168286345",
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52409008830",
       "blocking": 0
+    },
+    {
+      "runId": "gh-52591899533",
+      "sha": "5eb284b79d9f28310e5fc815cc6bfd3df95d0db2",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T19:02:12.8158389Z",
+      "finishedAt": "2026-12-29T19:08:51.0210771Z",
+      "runDir": null,
+      "prevSha": "86114191641eeb06c3d518379a3721e874c7fa03",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8196745883",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52591899533",
+      "blocking": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8168286345",
+    "8196745883"
+  ],
+  "hidden": [
     "8168286345"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -75,22 +94,15 @@
       "runId": "gh-52409008830",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "gone",
+      "fixedIn": "5eb284b79d9f28310e5fc815cc6bfd3df95d0db2"
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `5eb284b`** (changes since `8611419`), started 19:02 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
   "carry": {
-    "user": [
-      {
-        "md": "#### What changed, for the user\n![send-keys \"hello {Enter} world\": main types the braces, this PR presses Enter](https://github.com/microsoft/winappCli/blob/d939f372027fb84f2aaca4449968b872cd69a728/pr-1454/8611419-52409008830/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: the rich text box reads \"hello {Enter} world\"](https://github.com/microsoft/winappCli/blob/d939f372027fb84f2aaca4449968b872cd69a728/pr-1454/8611419-52409008830/r2-before-key.png?raw=true)\n\n**After · this PR**\n\n![PR: the rich text box shows hello and world on two lines](https://github.com/microsoft/winappCli/blob/d939f372027fb84f2aaca4449968b872cd69a728/pr-1454/8611419-52409008830/r2-after-key.png?raw=true)\n</details>",
-        "kind": "full",
-        "sha": "86114191641eeb06c3d518379a3721e874c7fa03"
-      }
-    ],
     "tested": [
       {
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `send-keys \"hello {Enter} world\"` into the sample's rich text box presses Enter (main typed `{Enter}`) | ✅ | ✅ |\n| `send-keys \"world {Home} hello {Space}\"` into a WinUI text box: `main` leaves `world {Home} hello {Space}`, the PR leaves `hello world` | ✅ | ✅ |\n| `one {Enter} two` sends text, Enter, text (3 actions, the same as plain `enter`) | – | ✅ |\n| An unknown braced token `{Entr}` is still typed as text | ✅ | – |\n| `{foo}`, `text={Enter}` and `--verbatim \"{Enter}\"` still type the braces | ✅ | ✅ |\n| Braced system key `{win+r}` is still refused without `--allow-system-keys` | ✅ | – |\n| Braced combo with a typo (`{ctrl+bogus}`) now exits 1 with \"Unknown key\" instead of typing text (1 of 2 runs) | ❌ | ❌ |\n| MSIX installs and its `winapp` alias runs the build under test | – | ✅ |",
@@ -101,6 +113,13 @@
     "code": [
       {
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui send-keys\"] --> b_parse[\"KeyStringParser<br/>{Enter} is unknown, so typed as text\"]\n    b_parse --> b_keys[\"Named keys and combos table\"]\n    b_parse --> b_guard[\"System-key guard\"]\n    b_guard --> b_app[\"Target app\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui send-keys\"] --> a_parse[\"✏️ KeyStringParser<br/>removes outer braces before key lookup\"]\n    a_parse --> a_keys[\"Named keys and combos table\"]\n    a_parse --> a_guard[\"System-key guard\"]\n    a_guard --> a_app[\"Target app\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_parse chg\n```\n\n<details><summary><b>How it flows</b> · 🆕 the parser strips the braces and looks up the key · ✏️ the app gets text, Enter, text instead of one text run</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User or agent\n  participant C as send-keys\n  participant P as KeyStringParser\n  participant A as Target app\n  U->>C: send-keys \"hello {Enter} world\"\n  C->>P: Parse\n  P->>P: \"{Enter}\" is not a known key name\n  P-->>C: one text action \"hello {Enter} world\"\n  C->>A: types the characters {Enter}\n  C-->>U: Sent 1 key action(s), exit 0\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User or agent\n  participant C as send-keys\n  participant P as KeyStringParser\n  participant A as Target app\n  U->>C: send-keys \"hello {Enter} world\"\n  C->>P: Parse\n  P->>P: 🆕 strip braces, look up \"Enter\"\n  P-->>C: ✏️ text \"hello\", Enter key, text \"world\"\n  C->>A: ✏️ types hello, presses Enter, types world\n  C-->>U: Sent 3 key action(s), exit 0\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nMany automation tools write keys in braces, like `{Enter}` or `{Tab}`, so people and AI agents often try that form with `winapp ui send-keys`. Before this PR, winapp didn't recognize braces. It typed the letters `{Enter}` into the app and still reported success, so the script never learned anything went wrong. Now winapp removes the outer braces and checks whether what's left is a key it knows. If it is, like `{Enter}` or `{ctrl+s}`, winapp presses that key. If not, like `{foo}`, it types the text as before. To type the braces on purpose, use `text={Enter}` or `--verbatim`.\n</details>",
+        "kind": "full",
+        "sha": "86114191641eeb06c3d518379a3721e874c7fa03"
+      }
+    ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![send-keys \"hello {Enter} world\": main types the braces, this PR presses Enter](https://github.com/microsoft/winappCli/blob/d939f372027fb84f2aaca4449968b872cd69a728/pr-1454/8611419-52409008830/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: the rich text box reads \"hello {Enter} world\"](https://github.com/microsoft/winappCli/blob/d939f372027fb84f2aaca4449968b872cd69a728/pr-1454/8611419-52409008830/r2-before-key.png?raw=true)\n\n**After · this PR**\n\n![PR: the rich text box shows hello and world on two lines](https://github.com/microsoft/winappCli/blob/d939f372027fb84f2aaca4449968b872cd69a728/pr-1454/8611419-52409008830/r2-after-key.png?raw=true)\n</details>",
         "kind": "full",
         "sha": "86114191641eeb06c3d518379a3721e874c7fa03"
       }
