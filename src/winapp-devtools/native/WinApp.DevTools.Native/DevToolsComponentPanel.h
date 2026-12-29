@@ -508,11 +508,13 @@ public:
         state_.reset();
     }
 
-    // The inspector was hidden: stop asking, and don't redraw this session's render count when it is shown again.
+    // The inspector was hidden: stop asking, and don't show this session's render count when it is shown again.
     void Hide()
     {
-        Clear();
         shown_->ForgetRenders();
+        // The hidden pane is revealed before it is rebuilt, so its lines must not keep the old count either.
+        if (state_) if (const auto view = shown_->For(state_->raw)) ShowRenders(*state_, view->renders);
+        Clear();
     }
 
 private:
