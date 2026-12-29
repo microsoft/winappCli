@@ -1,0 +1,26 @@
+{
+  "number": 1609,
+  "title": "DevTools: keep render counts for every mounted Reactor component",
+  "author": "azchohfi",
+  "url": "https://github.com/microsoft/winappCli/pull/1609",
+  "headSha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
+  "ciMode": null,
+  "ciReason": "run 52413094761 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8195376738"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`fb6ff67` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
