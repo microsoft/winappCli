@@ -227,7 +227,7 @@ cd src/winapp-npm && npm run build-copy-only    # copies already-built Release b
 
 # Node package development
 cd src/winapp-npm && npm install
-npm run compile
+npm run build
 node dist/cli.js help
 
 # Always call the build script at the end to ensure everything builds
