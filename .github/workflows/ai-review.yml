@@ -26,6 +26,7 @@ on:
       ci_reason: { description: 'CI state, one line', required: false, default: '' }
       note: { description: 'status runs: the status line to show', required: false, default: '' }
       label_key: { description: 'status runs: the ai-review label key', required: false, default: '' }
+      snapshot: { description: 'status runs: when the poll listed the runs (UTC); skipped if a review finished after it', required: false, default: '' }
       force: { description: 'true: re-run even if this head was already reviewed (maintainers only)', required: false, default: 'false' }
 
 permissions: {}
@@ -43,6 +44,7 @@ env:
   CI_REASON: ${{ inputs.ci_reason }}
   NOTE: ${{ inputs.note }}
   LABEL_KEY: ${{ inputs.label_key }}
+  SNAPSHOT: ${{ inputs.snapshot }}
   FORCE: ${{ inputs.force }}
   AR: .github/ai-review
 
@@ -81,6 +83,7 @@ jobs:
           if ($env:FORCE -notin 'true', 'false', '') { $bad += 'force' }
           if ($env:REVIEW_MODE -notin 'full', 'static', 'wait') { $bad += 'mode' }
           if ($env:LABEL_KEY -notmatch '^[a-z-]{0,30}$') { $bad += 'label_key' }
+          if ($env:SNAPSHOT -notmatch '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)?$') { $bad += 'snapshot' }
           if ($bad) { throw "invalid input(s): $($bad -join ', ')" }
           if ($env:IN_KIND -eq 'republish') { 'republish: handled by the republish jobs'; return }
           $phase = @{ full = 'begin'; delta = 'begin'; status = 'status'; capped = 'capped' }[$env:IN_KIND]

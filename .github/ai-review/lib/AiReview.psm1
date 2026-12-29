@@ -300,7 +300,12 @@ function Update-ClipLinks([string]$Text, [string]$Repo, [hashtable]$Preview) {
 function Set-AiLabel([string]$Repo, [int]$Num, [string]$Name) {
   $defs = Get-AiLabelDefs
   $have = @((Invoke-Gh GET "repos/$Repo/labels?per_page=100" -Paginate) | ForEach-Object { $_.name })
-  foreach ($d in $defs.Values) { if ($d.name -notin $have) { [void](Invoke-Gh POST "repos/$Repo/labels" @{ name = $d.name; color = $d.color; description = $d.description }) } }
+  # Parallel runs can create the same label at once: GitHub's 422 already_exists means it's there now, which is the goal.
+  foreach ($d in $defs.Values) {
+    if ($d.name -in $have) { continue }
+    try { [void](Invoke-Gh POST "repos/$Repo/labels" @{ name = $d.name; color = $d.color; description = $d.description }) }
+    catch { if ("$($_.Exception.Message)" -notmatch 'already_exists') { throw } }
+  }
   $cur = @((Invoke-Gh GET "repos/$Repo/issues/$Num/labels") | ForEach-Object { $_.name })
   foreach ($l in @($cur | Where-Object { $_.StartsWith('ai-review: ') -and $_ -ne $Name })) { [void](Invoke-Gh DELETE "repos/$Repo/issues/$Num/labels/$([uri]::EscapeDataString($l))" -AllowMissing) }
   if ($Name -and $Name -notin $cur) { [void](Invoke-Gh POST "repos/$Repo/issues/$Num/labels" @{ labels = @($Name) }) }

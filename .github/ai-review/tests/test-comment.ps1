@@ -168,8 +168,11 @@ $fixtures = @{
 }
 function global:gh {
   $p = "$($args[3])"; $global:LASTEXITCODE = 0; $f = $global:PollFix
-  if ($p -match '/workflows/ai-review\.yml/runs\?status=(\w+)') { $s = $Matches[1]; return (@{ workflow_runs = @($f.runs | Where-Object { $_.status -eq $s }) } | ConvertTo-Json -Depth 8 -Compress) }
-  if ($p -match '/workflows/ai-review\.yml/runs\?created=') { return (@{ workflow_runs = @($f.runs) } | ConvertTo-Json -Depth 8 -Compress) }
+  # GitHub's filtered run search lags (it once hid a running review): status= and created= queries find nothing here,
+  # only the plain list has the runs. The poll must not depend on the filtered search.
+  if ($p -match '/workflows/ai-review\.yml/runs\?(status|created)=') { return '{"workflow_runs":[]}' }
+  if ($p -match '/workflows/ai-review\.yml/runs\?per_page=100&page=1$') { return (@{ workflow_runs = @($f.runs) } | ConvertTo-Json -Depth 8 -Compress) }
+  if ($p -match '/workflows/ai-review\.yml/runs\?per_page=100&page=\d+$') { return '{"workflow_runs":[]}' }
   if ($p -match '/pulls\?state=open') { return (ConvertTo-Json -InputObject @($f.pulls) -Depth 8 -Compress) }
   if ($p -match '/actions/runs\?head_sha=([0-9a-f]{40})') {
     return (@{ workflow_runs = @(@{ id = 1; name = 'Build and Package'; path = '.github/workflows/build-package.yml'; event = 'pull_request'; status = 'completed'; conclusion = 'success'; created_at = (& $ago 30); updated_at = (& $ago 25); head_sha = $Matches[1] }) } | ConvertTo-Json -Depth 8 -Compress)
@@ -179,7 +182,7 @@ function global:gh {
 $log = @{}
 try { foreach ($k in $fixtures.Keys) { $global:PollFix = $fixtures[$k]; $log[$k] = (& (Join-Path $PSScriptRoot '../poll.ps1') -DryRun 6>&1 | Out-String) } }
 finally { Remove-Item function:global:gh; Remove-Variable PollFix -Scope Global -ErrorAction SilentlyContinue }
-Check 'poll: no second review while one runs (#7)' ($log[7] -notmatch '#7 dispatch (full|delta)' -and $log[7] -notmatch '#7 cancel') $log[7]
+Check 'poll: no second review while one runs, even when the filtered run search lags (#7)' ($log[7] -notmatch '#7 dispatch (full|delta)' -and $log[7] -notmatch '#7 cancel') $log[7]
 Check 'poll: a draft cancels every run (#8)' ($log[8] -match '#8 cancel run 9002' -and $log[8] -match '#8 cancel run 9003') $log[8]
 Check 'poll: cancel and restart works with every slot taken (#9)' ($log[9] -match '#9 cancel run 9004' -and $log[9] -match '#9 dispatch full') $log[9]
 
@@ -257,6 +260,35 @@ Check 'flags: no shell tool available' (-not @($avail | Where-Object { $_ -match
 Check 'flags: no allow-all, paths or urls' (-not @($fl | Where-Object { $_ -in '--allow-all', '--yolo', '--allow-all-paths', '--allow-all-urls' }).Count)
 Check 'flags: checkout and builds read-only, pinned, no prewarm' ($fl -contains 'write(C:\r\**)' -and $fl -contains 'write(C:\b\**)' -and $fl -contains '--no-auto-update' -and $fl -contains '--no-eager-powershell-resolution' -and $fl -contains '--disallow-temp-dir')
 Remove-Item (Join-Path ([IO.Path]::GetTempPath()) "flags-$PID.json") -ErrorAction SilentlyContinue
+
+# 17. Labels: parallel first runs race to create the ai-review: labels; GitHub's 422 already_exists is success (the
+#     label is there), and the PR still gets its label. Any other error still fails.
+$global:LabelCalls = [Collections.Generic.List[string]]::new(); $global:LabelFail = 'already_exists'
+function global:gh {
+  $m = "$($args[2])"; $p = "$($args[3])"; $global:LASTEXITCODE = 0; $global:LabelCalls.Add("$m $p")
+  if ($m -eq 'GET' -and $p -match '/labels\?per_page') { return '[]' }
+  if ($m -eq 'POST' -and $p -match '/labels$' -and $p -notmatch '/issues/') {
+    $global:LASTEXITCODE = 1
+    if ($global:LabelFail -eq 'already_exists') { return '{"message":"Validation Failed","errors":[{"resource":"Label","code":"already_exists","field":"name"}],"status":"422"}' }
+    return '{"message":"Resource not accessible by integration","status":"403"}'
+  }
+  if ($m -eq 'GET' -and $p -match '/issues/\d+/labels$') { return '[]' }
+  if ($m -eq 'POST' -and $p -match '/issues/\d+/labels$') { return '[]' }
+  $global:LASTEXITCODE = 1; 'HTTP 404: Not Found'
+}
+try {
+  $err = $null; try { Set-AiLabel 'o/r' 7 "ai-review: reviewing" } catch { $err = "$_" }
+  Check 'labels: already_exists is success and the PR is labeled' (-not $err -and @($global:LabelCalls | Where-Object { $_ -match '^POST .*/issues/7/labels$' }).Count -eq 1) "$err"
+  $global:LabelFail = 'forbidden'; $err = $null; try { Set-AiLabel 'o/r' 7 "ai-review: reviewing" } catch { $err = "$_" }
+  Check 'labels: other errors still fail' ([bool]$err)
+} finally { Remove-Item function:global:gh; Remove-Variable LabelCalls, LabelFail -Scope Global -ErrorAction SilentlyContinue }
+
+# 18. A status run made from a poll snapshot taken while a review was still running must not put back the "reviewing"
+#     banner and label after the review posted its final comment (seen live on #1454).
+$pr = @{ reviews = @(@{ sha = 'a'; status = 'done'; finishedAt = '2026-12-28T23:51:36.0000000Z' }) }
+Check 'status: review finished after the snapshot -> skip' (Test-StatusRunStale $pr '2026-12-28T23:51:30Z')
+Check 'status: snapshot after the last review -> apply' (-not (Test-StatusRunStale $pr '2026-12-28T23:52:00Z'))
+Check 'status: no snapshot (manual dispatch) -> apply' (-not (Test-StatusRunStale $pr ''))
 
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'

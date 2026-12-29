@@ -17,27 +17,35 @@ $cfg = Get-AiConfig $PSScriptRoot
 $tgt = $cfg.target_repo; $now = (Get-Date).ToUniversalTime()
 $wf = 'ai-review.yml'
 
-# Review runs in flight, from the workflow runs themselves (run-name: "AI review · #<pr> · <kind> · <sha>").
-function Get-ReviewRuns([string]$query) {
-  $r = Invoke-Gh GET "repos/$tgt/actions/workflows/$wf/runs?$query&per_page=100" -AllowMissing
-  @(if ($r) { $r.workflow_runs }) | ForEach-Object {
-    $m = [regex]::Match("$($_.display_title)", '^AI review · #(\d+) · (\w+) · ([0-9a-f]{40})(?: · (\w+))?')
-    if ($m.Success) { [ordered]@{ id = $_.id; pr = [int]$m.Groups[1].Value; kind = $m.Groups[2].Value; sha = $m.Groups[3].Value; mode = $(if ($m.Groups[4].Success) { $m.Groups[4].Value } else { 'full' }); status = $_.status; created = $_.created_at; started = $_.run_started_at } }
+# This workflow's runs from the last 24 h, newest first, listed WITHOUT a status or created filter: GitHub's filtered run
+# search lags behind and once hid a running review, so a second full review was dispatched. Filtered here instead.
+function Get-RecentRuns([datetime]$Since) {
+  for ($page = 1; $page -le 10; $page++) {
+    $r = Invoke-Gh GET "repos/$tgt/actions/workflows/$wf/runs?per_page=100&page=$page" -AllowMissing
+    $batch = @(if ($r) { $r.workflow_runs | Where-Object { $_ } })
+    $batch
+    if ($batch.Count -lt 100 -or @($batch | Where-Object { (Get-Utc $_.created_at) -lt $Since }).Count) { break }
   }
 }
+# Review runs, from their run-name: "AI review · #<pr> · <kind> · <sha> · <mode>".
+function ConvertTo-ReviewRun($x) {
+  $m = [regex]::Match("$($x.display_title)", '^AI review · #(\d+) · (\w+) · ([0-9a-f]{40})(?: · (\w+))?')
+  if ($m.Success) { [ordered]@{ id = $x.id; pr = [int]$m.Groups[1].Value; kind = $m.Groups[2].Value; sha = $m.Groups[3].Value; mode = $(if ($m.Groups[4].Success) { $m.Groups[4].Value } else { 'full' }); status = $x.status; created = $x.created_at; started = $x.run_started_at } }
+}
+$since = $now.AddHours(-24)
+$runs = @(Get-RecentRuns $since)
 if ($Kill) {
   $n = 0
-  foreach ($s in 'queued', 'in_progress', 'waiting', 'pending', 'requested') {
-    foreach ($r in @((Invoke-Gh GET "repos/$tgt/actions/workflows/$wf/runs?status=$s&per_page=100" -AllowMissing).workflow_runs | Where-Object { $_ })) {
-      Write-Status "kill: cancel run $($r.id) ($s)"; if (-not $DryRun) { [void](Invoke-Gh POST "repos/$tgt/actions/runs/$($r.id)/force-cancel" -AllowMissing) }; $n++
-    }
+  foreach ($r in @($runs | Where-Object { $_.status -ne 'completed' })) {
+    Write-Status "kill: cancel run $($r.id) ($($r.status))"; if (-not $DryRun) { [void](Invoke-Gh POST "repos/$tgt/actions/runs/$($r.id)/force-cancel" -AllowMissing) }; $n++
   }
   foreach ($w in $wf, 'ai-review-poll.yml') { Write-Status "kill: disable $w"; if (-not $DryRun) { [void](Invoke-Gh PUT "repos/$tgt/actions/workflows/$w/disable" -AllowMissing) } }
   Write-Status "kill: $n run(s) cancelled; both workflows disabled. If a token leak is suspected, also revoke COPILOT_PAT."
   return
-}$active = @(foreach ($s in 'queued', 'in_progress', 'waiting', 'pending', 'requested') { Get-ReviewRuns "status=$s" }) | Where-Object { $_.kind -in 'full', 'delta' }
-$since = $now.AddHours(-24).ToString('yyyy-MM-ddTHH:mm:ssZ')
-$recent = @(Get-ReviewRuns "created=%3E%3D$since")
+}
+$review = @($runs | ForEach-Object { ConvertTo-ReviewRun $_ } | Where-Object { $_ })
+$active = @($review | Where-Object { $_.status -ne 'completed' -and $_.kind -in 'full', 'delta' })
+$recent = @($review | Where-Object { (Get-Utc $_.created) -ge $since })
 $fullToday = @($recent | Where-Object { $_.kind -eq 'full' }).Count
 $recheckToday = @($recent | Where-Object { $_.kind -eq 'delta' }).Count
 Write-Status "reviews running or queued: $(@($active).Count); last 24 h: $fullToday full, $recheckToday re-checks"
@@ -98,7 +106,8 @@ function Get-Shown($info) {
 function Invoke-Dispatch($info, [string]$kind, $shown = $null) {
   $inputs = [ordered]@{ target_pr = "$($info.M)"; source_pr = "$($info.N)"; head = $info.sha; kind = $kind; mode = $info.mode
     prev_head = "$($info.prev)"; ci_reason = "$($info.ciReason)".Substring(0, [Math]::Min(300, "$($info.ciReason)".Length)) }
-  if ($shown) { $inputs.note = $shown.note; $inputs.label_key = $shown.label }
+  # snapshot: when this poll listed the runs; the status run skips if a review finished after it (Test-StatusRunStale).
+  if ($shown) { $inputs.note = $shown.note; $inputs.label_key = $shown.label; $inputs.snapshot = $now.ToString('yyyy-MM-ddTHH:mm:ssZ') }
   Write-Status "#$($info.M) dispatch $kind $($info.sha.Substring(0,7))"
   if (-not $DryRun) { [void](Invoke-Gh POST "repos/$tgt/actions/workflows/$wf/dispatches" @{ ref = (Invoke-Gh GET "repos/$tgt").default_branch; inputs = $inputs }) }
 }
