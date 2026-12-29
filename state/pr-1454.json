@@ -81,8 +81,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `8611419`** (full review), started 23:31 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
   "carry": {
     "user": [
       {
