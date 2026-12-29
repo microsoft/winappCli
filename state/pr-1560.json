@@ -11,16 +11,64 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8167769681"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52413591905",
+      "sha": "fbcd65550ffd2560ae75edfaa61dcd30758672ce",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T00:03:49.7022772Z",
+      "finishedAt": "2026-12-29T00:22:57.8052564Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8169042733",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52413591905",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8169042733"
+  ],
   "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `fbcd655` (code review plus a live before → after test on a throwaway GitHub runner), started 00:03 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "carry": {
+    "videos": [
+      {
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Terminal: package --if-exists bogus (type name + full help), ui record --audio IncButton (type name), cert generate --json --if-exists 2 (certificate created)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same three commands: one-line errors with allowed lowercase values, --help pointer, JSON error for --if-exists 2](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same three commands via the MSIX winapp alias on main](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same three commands via the MSIX winapp alias on the PR](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "fbcd65550ffd2560ae75edfaa61dcd30758672ce"
+      }
+    ],
+    "code": [
+      {
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmds[\"Commands with enum options<br/>(package, cert generate, init, run, ui record, ...)\"] --> b_parse[\"System.CommandLine default enum parser<br/>accepts names and numbers\"]\n    b_parse --> b_prog[\"Program.cs parse-error handling\"]\n    b_prog --> b_dev[\"RunCommand.DevToolsValueError<br/>🗑️ --devtools-only message\"]:::del\n    b_prog --> b_help[\"Full command help<br/>(except ui / devtools)\"]\n    b_prog --> b_json[\"--json error output<br/>(run --profile, ask, find-*)\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmds[\"✏️ Commands with enum options<br/>wrapped in EnumOption.Configure\"]:::chg --> a_enum[\"🆕 EnumOption helper<br/>names only, lowercase help and completions\"]:::new\n    a_enum --> a_prog[\"✏️ Program.cs parse-error handling\"]:::chg\n    a_prog --> a_help[\"✏️ One-line error + 'Run winapp ... --help'<br/>for every leaf command\"]:::chg\n    a_prog --> a_json[\"✏️ --json error output<br/>(any run error, + cert generate)\"]:::chg\n    a_render[\"✏️ CompactHelpRenderer<br/>lowercase enum defaults\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 enum values parsed by name only · ✏️ one-line error + --help pointer instead of full help · ✏️ numbers like 2 rejected, as JSON with --json</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant P as Program.cs\n  participant S as System.CommandLine\n  U->>P: winapp package . --if-exists bogus\n  P->>S: parse\n  S-->>P: error \"expected type 'WinApp.Cli.Models.IfExists'\"\n  P-->>U: error + \"Did you mean Error / Overwrite / Skip\" + full help (~95 lines)\n  U->>P: winapp cert generate --if-exists 2\n  S-->>P: 2 parsed as Skip (no error)\n  P-->>U: certificate created\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant P as Program.cs\n  participant E as EnumOption parser\n  U->>P: winapp package . --if-exists bogus\n  P->>E: 🆕 parse by name only\n  E-->>P: ✏️ \"--if-exists must be 'error', 'overwrite' or 'skip', not 'bogus'.\"\n  P-->>U: ✏️ that line + \"Run 'winapp package --help' for usage.\"\n  U->>P: winapp cert generate --json --if-exists 2\n  E-->>P: ✏️ 2 rejected (numbers no longer accepted)\n  P-->>U: ✏️ {\"error\": \"...\"} on stdout, exit 1\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nSome winapp options take one word from a fixed list, like `--if-exists error|overwrite|skip`. Before, a typo printed an internal .NET type name (`WinApp.Cli.Models.IfExists`) followed by up to ~95 lines of help, so the actual mistake scrolled away. A number like `--if-exists 2` was quietly accepted as one of the choices. Now every such option goes through one small helper: it accepts only the listed words (any letter case), and a mistake prints one line naming the allowed values plus `Run 'winapp <command> --help' for usage.` Help text, defaults and tab completion now show the same lowercase words.\n</details>",
+        "sha": "fbcd65550ffd2560ae75edfaa61dcd30758672ce"
+      }
+    ],
+    "tested": [
+      {
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `package . --generate-cert --if-exists bogus`: one line + `--help` pointer (main: type name + 98 lines of help) | ✅ | ✅ |\n| `cert generate --if-exists bogus`: 3 lines instead of 39 | ✅ | ✅ |\n| `ui record -a notepad --audio IncButton`: allowed values, no .NET type name, \"put it before the options\" hint | ✅ | ✅ |\n| `target record sandbox --audio systm`: no `ui record` hint, no full help | ✅ | – |\n| `manifest generate --template 2`: number rejected (main tried to load `appxmanifest.2.xml`) | ✅ | ✅ |\n| `cert generate --json` with `--if-exists 2`, a bad or a missing value: `{\"error\": ...}` on stdout, exit 1 (main: `2` created a certificate) | ✅ | ✅ |\n| `manifest generate --if-exists 1`: rejected (main: generated a manifest) | ✅ | – |\n| `run . --devtools` with and without `--json`: \"needs a value\" message, exit 1 | ✅ | ✅ |\n| `init --setup-sdks nope` / no value: one line + help pointer (main: 69 lines) | ✅ | – |\n| Non-enum parse error (`cert generate --valid-days abc`): one line + help pointer | ✅ | – |\n| Any case still accepted (`--if-exists OVERWRITE`, `--template SPARSE`) | ✅ | – |\n| Help shows lowercase values (`<error\\|overwrite\\|skip>`, `<packaged\\|sparse>`) | ✅ | – |\n| `winapp --cli-schema` still succeeds | ✅ | – |",
+        "sha": "fbcd65550ffd2560ae75edfaa61dcd30758672ce"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "md": "#### What changed, for the user\n![A bad --audio value, --if-exists 2, and a missing --devtools value: before shows .NET type names or a silently created certificate; after shows one line naming the allowed values](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main build: .NET type name for --audio, --if-exists 2 creates a certificate](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR build: one-line errors naming the allowed lowercase values, plus a --help pointer](https://github.com/microsoft/winappCli/blob/352ad4adbb804b6d7c636e3dbc20b2256f9f8d4c/pr-1560/fbcd655-52413591905/r2-after-term.png?raw=true)\n</details>",
+        "sha": "fbcd65550ffd2560ae75edfaa61dcd30758672ce"
+      }
+    ]
+  },
+  "statusNote": null
 }

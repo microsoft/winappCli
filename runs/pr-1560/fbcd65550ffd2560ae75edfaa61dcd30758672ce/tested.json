@@ -1,0 +1,16 @@
+[
+  { "check": "winapp package . --generate-cert --if-exists bogus: one-line error naming error/overwrite/skip + --help pointer, no help dump (main: .NET type name + 98 lines of help)", "exe": "pass", "msix": "pass", "evidence": "run 1: media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4; run 2: media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4" },
+  { "check": "winapp cert generate --if-exists bogus: 3 lines instead of 39", "exe": "pass", "msix": "pass", "evidence": "run 2: exec output, both installs" },
+  { "check": "winapp ui record -a notepad --audio IncButton: allowed values + 'put it before the options' hint, no .NET type name", "exe": "pass", "msix": "pass", "evidence": "run 1: media/r1-whatchanged.png, all four clips; run 2: media/r2-whatchanged.png, clips" },
+  { "check": "winapp target record sandbox --audio systm: no 'ui record' hint, no full help", "exe": "pass", "msix": "n/a", "evidence": "runs 1 and 2: exec output, portable exe only" },
+  { "check": "winapp manifest generate --template 2: number rejected (main tried to load appxmanifest.2.xml)", "exe": "pass", "msix": "pass", "evidence": "run 1: media/r1-whatchanged.png, all four clips" },
+  { "check": "winapp cert generate --json --if-exists 2: rejected with {\"error\":...} on stdout, exit 1 (main: silently treated as Skip and created a certificate, exit 0)", "exe": "pass", "msix": "pass", "evidence": "run 2: media/r2-whatchanged.png, clips" },
+  { "check": "winapp cert generate --json --if-exists bogus / --if-exists (no value): JSON {\"error\"} on stdout", "exe": "pass", "msix": "pass", "evidence": "run 1: exec output on both sides; main printed plain text + full help" },
+  { "check": "winapp manifest generate --if-exists 1: rejected (main: generated a manifest)", "exe": "pass", "msix": "n/a", "evidence": "run 2: exec output (portable only)" },
+  { "check": "winapp run . --devtools / --json variants: 'needs a value' one-line message, JSON on stdout, exit 1", "exe": "pass", "msix": "pass", "evidence": "runs 1 and 2: exec output, both installs" },
+  { "check": "winapp init --setup-sdks nope / no value: one line + help pointer (main: 69 lines)", "exe": "pass", "msix": "n/a", "evidence": "runs 1 and 2: exec output (portable only)" },
+  { "check": "Non-enum parse error on a leaf command (cert generate --valid-days abc): one line + help pointer, exit 1", "exe": "pass", "msix": "n/a", "evidence": "run 2: exec output (portable only)" },
+  { "check": "Mixed-case valid values still accepted (create-external-catalog --if-exists OVERWRITE, --template SPARSE --if-exists Overwrite)", "exe": "pass", "msix": "n/a", "evidence": "runs 1 and 2: exec output (portable only)" },
+  { "check": "Help shows lowercase values: cert generate / manifest generate --help show <error|overwrite|skip>, <packaged|sparse>", "exe": "pass", "msix": "n/a", "evidence": "runs 1 and 2: exec output (portable only)" },
+  { "check": "winapp --cli-schema still succeeds with lowercase helpName", "exe": "pass", "msix": "n/a", "evidence": "run 2: exec output (portable only)" }
+]

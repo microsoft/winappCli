@@ -1,0 +1,98 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_necessity": "claude-opus-5.5",
+    "claude_surfaces": "claude-sonnet-5.5",
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_round": "skipped (no findings from any family)"
+  },
+  "surfaces": "cli-ux, ship-surfaces (security skipped: diff touches only option parsing, error text, help rendering and docs)",
+  "subagents_launched": 6,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX of main and PR run through the PR's enum-error commands as standard users; results matched the PR description.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Terminal: package --if-exists bogus (type name + full help), ui record --audio IncButton (type name), cert generate --json --if-exists 2 (certificate created)"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same three commands: one-line errors with allowed lowercase values, --help pointer, JSON error for --if-exists 2"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 27.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same three commands via the MSIX winapp alias on main"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.4,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same three commands via the MSIX winapp alias on the PR"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "First render_evidence attempt failed: OCR read 'certificatePath' as 'certifi catepath'; regexes loosened and second render succeeded",
+    "A Windows 'System Properties' paging-file dialog from the runner is visible in the first seconds of each clip (not related to the PR)",
+    "'System.Management.Automation.RemoteException' lines in terminal output are a PowerShell stderr-redirect artifact of the terminal helper, present on both builds"
+  ],
+  "assumptions": [
+    "Unattended review: PR head fbcd6555 against its merge base with origin/main",
+    "No WinUI sample app was needed: the change is limited to CLI option parsing and error output",
+    "The PR build reports version 0.8.1-… while main reports 0.10.0-prerelease.9; this comes from the branch build numbering and doesn't affect the tested parse paths",
+    "MSIX checks covered the four main commands; the remaining edge checks ran on the portable exe only, since both installs ship the same binary"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}
