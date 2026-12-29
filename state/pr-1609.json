@@ -4,7 +4,7 @@
   "author": "azchohfi",
   "url": "https://github.com/microsoft/winappCli/pull/1609",
   "headSha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
-  "ciMode": null,
+  "ciMode": "full",
   "ciReason": "run 52413094761 completed/success - CI green",
   "open": true,
   "draft": false,
@@ -21,7 +21,7 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⚠️ Not reviewed: daily limit reached\n\n`fb6ff67` will be reviewed when the reviewer's daily limit resets (within 24 hours).\n\n<sub>AI review · maintainers decide</sub>",
-  "aiLabelKey": "failed",
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `fb6ff67` (code review plus a live before → after test on a throwaway GitHub runner), started 23:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing",
   "cappedSha": "fb6ff6715afea75f60e8861d3893afa039ce55b0"
 }
