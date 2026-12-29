@@ -1,0 +1,26 @@
+{
+  "number": 1563,
+  "title": "Add opt-in .NET function sampling with a small native helper",
+  "author": "qiutongMS",
+  "url": "https://github.com/microsoft/winappCli/pull/1563",
+  "headSha": "c272611c861d506de017381468bd00fafed46d41",
+  "ciMode": "full",
+  "ciReason": "run 50768309164 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8195668744"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `c272611` (code review plus a live before → after test on a throwaway GitHub runner), started 18:29 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
