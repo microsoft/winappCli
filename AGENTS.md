@@ -201,7 +201,7 @@ has publicly committed to support.
 
 Two main components:
 - **src/winapp-CLI** (C#/.NET): The native CLI implemented with System.CommandLine. Key files: `Program.cs`, `Commands/*.cs` (e.g., `InitCommand.cs`, `PackageCommand.cs`). Build with `scripts/build-cli.ps1`.
-- **src/winapp-npm** (Node): A thin Node wrapper/SDK and CLI (`cli.js`) that forwards most commands to the native CLI. Key helpers: `winapp-cli-utils.js`, `msix-utils.js`, `cpp-addon-utils.js`. Install with `npm install` inside `src/winapp-npm`.
+- **src/winapp-npm** (Node): A thin Node wrapper/SDK and CLI (`src/cli.ts`) that forwards most commands to the native CLI. Key helpers in `src/`: `winapp-cli-utils.ts`, `msix-utils.ts`, `cpp-addon-utils.ts`. Install with `npm install` inside `src/winapp-npm`.
 
 ## Developer workflows
 
@@ -227,7 +227,8 @@ cd src/winapp-npm && npm run build-copy-only    # copies already-built Release b
 
 # Node package development
 cd src/winapp-npm && npm install
-node cli.js help
+npm run build
+node dist/cli.js help
 
 # Always call the build script at the end to ensure everything builds
 .\scripts\build-cli.ps1
@@ -501,7 +502,7 @@ token; the privileged comment workflow reads metrics as data, never executes it.
 |------|-----------|
 | CLI commands | `src/winapp-CLI/WinApp.Cli/Commands/*.cs` |
 | Services | `src/winapp-CLI/WinApp.Cli/Services/*.cs` |
-| Node CLI | `src/winapp-npm/cli.js`, `winapp-cli-utils.js` |
+| Node CLI | `src/winapp-npm/src/cli.ts`, `winapp-cli-utils.ts` |
 | Config example | `winapp.example.yaml` |
 | CLI schema | `winapp --cli-schema`; command definitions in `src/winapp-CLI/WinApp.Cli/Commands/` |
 | Shipped agent skills | `plugins/winapp/skills/` |
@@ -536,7 +537,7 @@ read the command definitions under `src\winapp-CLI\WinApp.Cli\Commands\`.
 
 ## Quick change checklist
 
-- **Adding a new CLI command**: Implement in C# under `Commands/`, register in `HostBuilderExtensions.cs`, inject into `WinAppRootCommand`, update `src/winapp-npm/cli.js` if needed.
+- **Adding a new CLI command**: Implement in C# under `Commands/`, register in `HostBuilderExtensions.cs`, inject into `WinAppRootCommand`, update `src/winapp-npm/src/cli.ts` if needed.
 - **Changing command descriptions**: Edit the description string in the command's constructor.
 - **Changing CLI commands/workflows**: Update the relevant hand-written skill in `plugins/winapp/skills/` only if an agent following it would now do the wrong thing.
 - **After C# CLI changes**: Run `cd src/winapp-npm && npm run build` to update npm package binaries.

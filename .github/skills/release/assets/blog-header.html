@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<!--
+  WinApp CLI release blog header. Set VERSION and FEATURES below, or pass
+  ?version=v0.9.0&features=One|Two|Three in the URL. Capture it with the release skill.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WinApp CLI release header</title>
+<style>
+  html, body { margin: 0; width: 950px; height: 514px; background: transparent; overflow: hidden; }
+  .card {
+    box-sizing: border-box; width: 950px; height: 514px; border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background:
+      radial-gradient(ellipse 70% 45% at 50% 32%, rgba(20, 60, 100, 0.2), transparent 70%),
+      linear-gradient(180deg, #0f1a29 0%, #0d1622 55%, #0b0e16 100%);
+    display: flex; flex-direction: column; align-items: center;
+    font-family: "Cascadia Mono", "Cascadia Code", Consolas, monospace;
+  }
+  #wordmark { margin-top: 116px; display: block; }
+  .pill {
+    margin-top: 16px; padding: 3px 18px; border-radius: 999px;
+    border: 1.5px solid #3f87a3; background: rgba(0, 72, 118, 0.45);
+    color: #6fd3ff; font-size: 18px; letter-spacing: 0.5px;
+  }
+  .features {
+    margin-top: 40px; width: 820px; display: flex; flex-wrap: wrap;
+    justify-content: center; gap: 13px 26px;
+    color: #e6edf5; font-size: 18.5px; font-weight: 350; letter-spacing: 0.3px;
+  }
+  .features span::before { content: ">"; color: #2fa8d0; font-weight: 300; margin-right: 12px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <svg id="wordmark"></svg>
+  <div class="pill" id="version"></div>
+  <div class="features" id="features"></div>
+</div>
+<script>
+  // Edit these two values, or override them with URL parameters.
+  let VERSION = "v0.8.0";
+  let FEATURES = [
+    "WinUI DevTools", "Live property editing", "Binding diagnostics",
+    "Element comments for AI agents", "WinUI performance profiling",
+    "C++ run + packaging", "Clearer UI recordings"
+  ];
+
+  const params = new URLSearchParams(location.search);
+  if (params.get("version")) VERSION = params.get("version");
+  if (params.get("features")) FEATURES = params.get("features").split("|");
+
+  // 10-row pixel font: rows 0-1 ascender, 2-7 x-height, 8-9 descender.
+  const GLYPHS = {
+    ">": [, "##...", ".##..", "..##.", "...##", "..##.", ".##..", "##..."],
+    "w": [, , "##...##", "##...##", "##.#.##", "##.#.##", "#######", ".##.##."],
+    "i": ["##", , "##", "##", "##", "##", "##", "##"],
+    "n": [, , "####.", "#####", "##.##", "##.##", "##.##", "##.##"],
+    "a": [, , "####.", "...##", ".####", "##.##", "##.##", ".####"],
+    "p": [, , "####.", "#####", "##.##", "##.##", "#####", "####.", "##...", "##..."],
+    "c": [, , ".####", "#####", "##...", "##...", "#####", ".####"],
+    "l": ["##.", "##.", "##.", "##.", "##.", "##.", "##.", "###"],
+    " ": [, , ".."]
+  };
+  const ROW_COLORS = ["#74d2ff", "#5fc8ff", "#3eb4ff", "#3eb4ff", "#0b9aff", "#0b9aff",
+                      "#0583dd", "#0583dd", "#0566ab", "#0566ab"];
+  const CELL = 13, TEXT = "> winapp cli";
+
+  const svg = document.getElementById("wordmark");
+  let x = 0, rects = "";
+  for (const ch of TEXT) {
+    const rows = GLYPHS[ch];
+    const width = Math.max(...rows.filter(Boolean).map(r => r.length));
+    rows.forEach((row, y) => {
+      if (!row) return;
+      [...row].forEach((bit, cx) => {
+        if (bit === "#") {
+          rects += `<rect x="${(x + cx) * CELL}" y="${y * CELL}" width="${CELL + 0.5}" ` +
+                   `height="${CELL + 0.5}" fill="${ROW_COLORS[y]}"/>`;
+        }
+      });
+    });
+    x += width + (ch === " " ? 0 : 1);
+  }
+  const w = (x - 1) * CELL, h = 10 * CELL;
+  svg.setAttribute("width", w);
+  svg.setAttribute("height", h);
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.innerHTML = rects;
+
+  const escape = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  document.getElementById("version").textContent = VERSION;
+  document.getElementById("features").innerHTML =
+    FEATURES.map(f => `<span>${escape(f)}</span>`).join("");
+</script>
+</body>
+</html>

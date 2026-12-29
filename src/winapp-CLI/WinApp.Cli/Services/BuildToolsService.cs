@@ -362,6 +362,8 @@ internal partial class BuildToolsService(
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = tool.OutputEncoding,
+            StandardErrorEncoding = tool.OutputEncoding,
             CreateNoWindow = true
         };
 
@@ -430,7 +432,7 @@ internal partial class BuildToolsService(
                 tool.PrintErrorText(stdout, stderr, logger);
             }
 
-            throw new InvalidBuildToolException(p.Id, stdout, stderr, $"{tool.ExecutableName} execution failed with exit code {p.ExitCode}");
+            throw new InvalidBuildToolException(p.Id, stdout, stderr, tool.FormatFailureMessage(p.ExitCode, stdout, stderr));
         }
 
         return (stdout, stderr);

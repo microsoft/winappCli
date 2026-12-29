@@ -174,16 +174,17 @@ internal class UiFocusCommand : Command, IShortDescription, IHelpExamples
                         return 1;
                     }
 
-                    if (!desktopForeground.IsForeground(targetHwnd))
+                    // A minimized window can still be the foreground window, so restore regardless.
+                    if (desktopForeground.IsMinimized(targetHwnd))
                     {
-                        if (desktopForeground.IsMinimized(targetHwnd))
-                        {
-                            desktopForeground.Restore(targetHwnd);
-                        }
+                        desktopForeground.Restore(targetHwnd);
                         if (!ConfirmTarget())
                         {
                             return 1;
                         }
+                    }
+                    if (!desktopForeground.IsForeground(targetHwnd))
+                    {
                         desktopForeground.RequestForeground(targetHwnd);
                         await pollDelay.DelayAsync(ActivationSettleMs, cancellationToken);
                     }
@@ -313,16 +314,17 @@ internal class UiFocusCommand : Command, IShortDescription, IHelpExamples
                 {
                     return 1;
                 }
-                if (!desktopForeground.IsForeground(targetHwnd))
+                // A minimized window can still be the foreground window, so restore regardless.
+                if (desktopForeground.IsMinimized(targetHwnd))
                 {
-                    if (desktopForeground.IsMinimized(targetHwnd))
-                    {
-                        desktopForeground.Restore(targetHwnd);
-                    }
+                    desktopForeground.Restore(targetHwnd);
                     if (!ConfirmTarget())
                     {
                         return 1;
                     }
+                }
+                if (!desktopForeground.IsForeground(targetHwnd))
+                {
                     desktopForeground.RequestForeground(targetHwnd);
                     await pollDelay.DelayAsync(ActivationSettleMs, cancellationToken);
                 }

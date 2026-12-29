@@ -280,6 +280,8 @@ static DevToolsCardRow ToCardRow(const DevToolsReadProp& p)
     row.authored = p.authored;
     row.authoredKind = p.authoredKind;
     row.authoredKey = p.authoredKey;
+    row.liveResourceKind = p.liveResourceKind;
+    row.liveResourceKey = p.liveResourceKey;
     row.fields = p.fields;
     row.enumValues = p.enumValues;
     row.valueState = p.valueState;
@@ -554,24 +556,22 @@ static bool Route1Clear(InstanceHandle wire, const std::wstring& prop)
     return true;
 }
 
-// Assign a named resource through shared ResolveResourceApply after resolving the live handle.
-// False can mean the runtime cleared the property during a failed lookup; it does not guarantee
-// no mutation. The pane owns restoring its captured prior value.
-static bool Route1Resolve(InstanceHandle wire, const std::wstring& prop, const std::wstring& resourceName, bool asTheme)
+// Use the CLI's guarded resource assignment, without force or a second inspector rollback.
+static HRESULT Route1Resolve(InstanceHandle wire, const std::wstring& prop, const std::wstring& resourceName, bool asTheme)
 {
     if (!DevToolsTrust_MutationEnabled()) {
         Log(L"route1.resolve refused by process posture");
-        return false;
+        return E_ACCESSDENIED;
     }
     InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;
     AcquireSRWLockShared(&g_censusLock);
     ok = ResolveWire_nolock((unsigned long long)wire, &ih, &e);
     ReleaseSRWLockShared(&g_censusLock);
-    if (!ok) { Log(L"route1.resolve stale wire (%s)", e ? e : L"?"); return false; }
-    HRESULT hr = ResolveResourceApply(ih, prop, resourceName, asTheme);
-    if (FAILED(hr)) { Log(L"route1.resolve '%s' <- %s hr=0x%08X", prop.c_str(), resourceName.c_str(), hr); return false; }
+    if (!ok) { Log(L"route1.resolve stale wire (%s)", e ? e : L"?"); return E_INVALIDARG; }
+    HRESULT hr = AssignResource(ih, prop, resourceName, asTheme);
+    if (FAILED(hr)) { Log(L"route1.resolve '%s' <- %s hr=0x%08X", prop.c_str(), resourceName.c_str(), hr); return hr; }
     Log(L"route1.resolve '%s' <- %s OK", prop.c_str(), resourceName.c_str());
-    return true;
+    return hr;
 }
 
 // bind installs a native Binding from path/mode; writesource uses the managed agent to change

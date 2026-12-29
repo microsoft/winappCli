@@ -1,5 +1,5 @@
 import type { RunEntry } from "../types.js";
-import { runBenchmark, type BenchmarkCallbacks } from "./benchmark.js";
+import { runBenchmark, revalidateBenchmark, type BenchmarkCallbacks } from "./benchmark.js";
 import {
   appendFileSync,
   existsSync,
@@ -14,7 +14,9 @@ import { basename, join } from "path";
 import { spawnSync } from "child_process";
 import { loadRunFromDisk } from "./config.js";
 import { startKeepAwake, systemSuspendedBetween } from "./suspend-guard.js";
-import { DESKTOP_LOCKED_ERROR, LockedDesktopStreak } from "./desktop-lock.js";
+import { DESKTOP_LOCKED_ERROR, LockedDesktopStreak, probeInteractiveDesktop, waitForInteractiveDesktop } from "./desktop-lock.js";
+import { needsHarnessRetry, retryHarnessErrors } from "./harness-retry.js";
+import { entryOutcome } from "./aggregate.js";
 
 export interface QueueOptions {
   maxBuildMinutes: number;
@@ -141,6 +143,7 @@ export class BenchmarkQueue {
                 model: entry.model,
                 metrics: { score: 0, builds: false, runs: false, timeout: false },
                 fail_reason: `runBenchmark threw: ${msg.split("\n")[0]}`,
+                harness_error: `Runner error: ${msg.split("\n")[0]}`,
                 error_excerpt: msg.slice(0, 4000),
               }, null, 2)
             );
@@ -148,6 +151,8 @@ export class BenchmarkQueue {
 
           entry.status = "failed";
           entry.failReason = err instanceof Error ? err.message : String(err);
+          // The harness crashed, not the agent, so the trial is not counted as a failure.
+          entry.harnessError = `Runner error: ${msg.split("\n")[0]}`;
           notifyStatus(entry);
         }
         // A trial that spanned a system sleep/suspend (e.g. a VM hibernated by
@@ -168,6 +173,14 @@ export class BenchmarkQueue {
           }
         }
         (globalThis as typeof globalThis & { gc?: () => void }).gc?.();
+        if (!suspended && needsHarnessRetry(entry) && this._running) {
+          await retryHarnessErrors(entry, {
+            revalidate: () => revalidateBenchmark(entry, this.runDir, { onOutput: emit, onStatusChange: notifyStatus }),
+            waitForDesktop: () => waitForInteractiveDesktop(probeInteractiveDesktop, { log: (m) => emit(`${m}\n`) }),
+            isRunning: () => this._running,
+            log: (m) => emit(`${m}\n`),
+          });
+        }
         const locked = entry.harnessError === DESKTOP_LOCKED_ERROR ? true : entry.runs ? false : undefined;
         if (this.lockedStreak.record(locked) && this._running) {
           this.stoppedReason = `Stopped: ${this.lockedStreak.current} trials in a row could not drive the UI because the desktop is locked. ` +
@@ -289,7 +302,7 @@ export class BenchmarkQueue {
 
     for (const [key, entries] of groups) {
       const completed = entries.filter(
-        (e) => e.status === "done" && e.score != null
+        (e) => e.score != null && entryOutcome(e) === "valid"
       );
       if (completed.length === 0) continue;
 

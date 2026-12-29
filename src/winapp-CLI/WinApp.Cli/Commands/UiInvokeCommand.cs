@@ -73,6 +73,14 @@ internal class UiInvokeCommand : Command, IShortDescription, IHelpExamples
         IInteractiveDesktopLock desktopLock,
         ILogger<UiInvokeCommand> logger) : UiCoordinatedAction(desktopLock, logger)
     {
+        /// <summary>The element accepted the call, but the app returned an error (for example, its Click handler threw).</summary>
+        internal const int InvokeFailedExitCode = 2;
+
+        // UiInvokeFailedException is internal to the UIAutomation package, and its internals can't be
+        // shared with this assembly (both generate CsWin32 types, which collide with CS0436).
+        private static bool IsInvokeFailure(Exception ex) =>
+            ex.GetType().FullName == "Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation.UiInvokeFailedException";
+
         protected override string Operation => "ui invoke";
 
         /// <summary>InvokePattern and related actions can mutate UI and must run as a desktop turn.</summary>
@@ -233,6 +241,11 @@ internal class UiInvokeCommand : Command, IShortDescription, IHelpExamples
             {
                 UiErrors.AmbiguousSelector(logger, ex.Message, json, parseResult.InvocationConfiguration.Error);
                 return 1;
+            }
+            catch (Exception ex) when (IsInvokeFailure(ex))
+            {
+                UiErrors.InvokeFailed(logger, ex, json, parseResult.InvocationConfiguration.Error);
+                return InvokeFailedExitCode;
             }
             catch (System.Runtime.InteropServices.COMException comEx)
                 when (action is null || comEx.HResult == unchecked((int)0x80040201))

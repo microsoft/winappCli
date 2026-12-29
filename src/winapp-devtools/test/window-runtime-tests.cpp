@@ -351,6 +351,7 @@ static HRESULT FindTestName(void*, HSTRING name, IInspectable** found)
         if (key == L"PSwatch") *found = &testSwatch;
         if (key == L"PHex") *found = &testHex;
         if (key == L"PPreset") *found = &testPreset;
+        if (key == L"PCombo") *found = &testPreset;
         if (*found && *found != &testValue && *found != &testHeader) (*found)->AddRef();
     }
     if(exposeTitleBar && std::wstring(chars,length)==L"InspectorTitleBar") { *found=&testTitleBar; testTitleBar.AddRef(); }
@@ -1401,7 +1402,7 @@ int main()
             same=box;same.gridColumn=L"1";
             check(!SameLayout(box,same),"a changed Grid column redraws Size & spacing");
             check(!g_layoutBody && !ReplaceLayoutSection(same),
-                "with no Size & spacing section on screen, a layout change falls back to rebuilding the pane");
+                "with no Layout panel on screen, a layout change falls back to rebuilding the pane");
         }
         DevToolsCardRow text;text.name=L"Text";text.type=L"String";text.value=L"Hi";text.source=L"Local";
         const auto detail=DetailRow(L"its padding",L"0,0,0,0",L"Black",L"Gray");
@@ -1416,12 +1417,12 @@ int main()
             "layout detail labels and values wrap without hiding their names behind ellipses");
         check(DetailGroup(L"ARRANGED BY MainPage",L"Gray").find(L"TextWrapping=\"Wrap\"")!=std::wstring::npos,
             "layout detail headings wrap when the parent name is long");
-        g_layoutSectionOpen=0;
+        g_detailLayoutSelected=false;
         const auto pane=BuildPaneShell();
         const auto view=pane.find(L"x:Name=\"PropViewSelector\""), filter=pane.find(L"PropFilter"),
-            section=pane.find(L"WinAppDevToolsSizeSpacing");
-        check(section<filter && filter<view && view!=std::wstring::npos,
-            "properties pane: the Size & spacing section, then the filter with Computed | Set on its right, then the grid");
+            tabs=pane.find(L"x:Name=\"DetailViewSelector\""), properties=pane.find(L"x:Name=\"DetailPropertiesPanel\"");
+        check(tabs<properties && properties<filter && filter<view && view!=std::wstring::npos,
+            "details tabs precede Properties, whose filter keeps Computed | Set on its right");
         const auto filterTag=filter==std::wstring::npos ? std::wstring() : pane.substr(filter,pane.find(L"/>",filter)-filter);
         check(!filterTag.empty() && filterTag.find(L"FontSize=")==std::wstring::npos && filterTag.find(L"Grid.Column=")==std::wstring::npos &&
             pane.find(L"<SelectorBar x:Name=\"PropViewSelector\" Grid.Column=\"1\"")!=std::wstring::npos,
@@ -1429,24 +1430,32 @@ int main()
         check(pane.find(L"Text=\"PROPERTIES\"")==std::wstring::npos && pane.find(L"x:Name=\"Status\"")==std::wstring::npos &&
             pane.find(L"WinAppDevToolsBreadcrumb")==std::wstring::npos && pane.find(L"Edits apply")==std::wstring::npos,
             "the pane has no PROPERTIES caption; the title, breadcrumb and messages live in the window around it");
-        check(pane.find(L"Text=\"Size &amp; spacing\"")!=std::wstring::npos && pane.find(L"Text=\"LAYOUT\"")==std::wstring::npos,
-            "the section is named apart from the grid's Layout category");
         check(pane.find(L"LayoutToggle\"")==std::wstring::npos && pane.find(L"x:Name=\"LayoutMore\"")==std::wstring::npos &&
             BuildLayoutSection(stretched,{}).find(L"WinAppDevToolsBoxModelDetail")!=std::wstring::npos,
-            "the section has no nested More disclosure; its details show when it is open");
-        check(pane.find(L"<Expander x:Name=\"LayoutSectionToggle\"")!=std::wstring::npos &&
-            pane.find(L"WinAppDevToolsSizeSpacingToggle\" IsExpanded=\"False\"")!=std::wstring::npos &&
-            pane.find(L"LayoutSectionChev")==std::wstring::npos,
-            "Size & spacing uses a standard collapsed Expander, not a custom visibility toggle");
-        g_layoutSectionOpen=1;
-        check(BuildPaneShell().find(L"WinAppDevToolsSizeSpacingToggle\" IsExpanded=\"True\"")!=std::wstring::npos,
-            "an opened Size & spacing section stays open");
+            "Layout details have no nested More disclosure");
+        const auto layoutPanel=pane.find(L"x:Name=\"DetailLayoutPanel\""), layoutBody=pane.find(L"x:Name=\"LayoutSectionBody\""),
+            layoutEmpty=pane.find(L"x:Name=\"LayoutUnavailable\" Visibility=\"Collapsed\"");
+        check(pane.find(L"<SelectorBarItem Text=\"Properties\" IsSelected=\"True\"")!=std::wstring::npos &&
+            pane.find(L"<SelectorBarItem Text=\"Layout\" IsSelected=\"False\"")!=std::wstring::npos &&
+            pane.find(L"DetailLayoutPanel\" Visibility=\"Collapsed\"")!=std::wstring::npos &&
+            pane.find(L"DetailPropertiesPanel\" Spacing=\"10\" Visibility=\"Visible\"")!=std::wstring::npos &&
+            layoutPanel<layoutBody && layoutBody<layoutEmpty && layoutEmpty<properties &&
+            pane.find(L"LayoutSectionToggle")==std::wstring::npos,
+            "Properties starts selected; Layout holds the diagram slot and its empty message directly, without an expander");
+        g_detailLayoutSelected=true;
+        const auto layoutPane=BuildPaneShell();
+        check(layoutPane.find(L"<SelectorBarItem Text=\"Layout\" IsSelected=\"True\"")!=std::wstring::npos &&
+            layoutPane.find(L"DetailLayoutPanel\" Visibility=\"Visible\"")!=std::wstring::npos &&
+            layoutPane.find(L"DetailPropertiesPanel\" Spacing=\"10\" Visibility=\"Collapsed\"")!=std::wstring::npos,
+            "a pane built while Layout is chosen starts on Layout");
+        g_detailLayoutSelected=false;
         check(pane.find(L"x:Bind and resource sources not shown (why?)")!=std::wstring::npos &&
             pane.find(L"TextWrapping=\"Wrap\" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\" AutomationProperties.Name=\"x:Bind and resource sources not shown\"")==std::wstring::npos,
             "without the XAML source, one line says x:Bind and resource sources are not shown; the reason is on hover");
         check(AuthoredUnavailableReason(L"",L"noFile").find(L"A value an {x:Bind} sets appears as Local.")!=std::wstring::npos &&
             AuthoredUnavailableReason(L"",L"available").empty(),
             "the reason says an x:Bind value reads as Local");
+        g_detailLayoutSelected=false;
         // A Reactor element: its component badge, the C# source with the statement, and no "authored values
         // unavailable" note, because the C# is its authored source.
         g_selReactorLabel=L"<Counter>";
@@ -1467,7 +1476,6 @@ int main()
             pane.find(L"x:Name=\"ReferencesSlot\"")!=std::wstring::npos && pane.find(L"x:Name=\"PendingReferences\"")!=std::wstring::npos,
             "the pane has a collapsed Reactor section and References slots that each selection fills");
         g_selReactorLabel.clear();
-        g_layoutSectionOpen=-1;
     }
     {
         const auto authoredPane = [] {
@@ -1606,6 +1614,14 @@ int main()
         DevToolsCardRow tag; tag.name=L"Tag"; tag.value=L"x";
         check(Decide(shown,std::vector<DevToolsCardRow>{tag},false,none).action==Action::Rebuild,
             "a property the pane does not list yet rebuilds it");
+        DevToolsCardRow resource = opacity;
+        resource.source = kDevToolsReadLiveEditSource;
+        resource.liveResourceKind = L"themeResource"; resource.liveResourceKey = L"First";
+        DevToolsCardRow reassigned = resource; reassigned.liveResourceKey = L"Second";
+        check(Decide({resource},{reassigned},false,none).action==Action::Rebuild,
+            "a different resource key rebuilds the label even when its resolved value is unchanged");
+        check(Decide({resource},{reassigned},true,none).action==Action::Defer,
+            "a CLI resource change does not discard an inspector draft");
         check(g_live.tokens.empty() && g_live.wire==0, "no property callbacks are held when nothing is followed");
         // The tree caption is read once per row; a live change reads it again (it stayed "Start focusing").
         static std::wstring appContent;
@@ -1627,6 +1643,78 @@ int main()
             "changed supplemental search text is refreshed even when the visible preview stays the same");
         check(!RereadTreeCaption(0, &before), "unchanged supplemental search text is left alone");
         g_ctx.previewFn = nullptr; g_allTreeNodes.clear();
+    }
+    {
+        const InstanceHandle previousSelection = g_selWire;
+        g_selWire = 500;
+        DevToolsCardRow row;
+        row.name = L"Foreground"; row.type = L"Brush"; row.value = L"#FF112233";
+        row.authoredKind = L"themeResource"; row.authoredKey = L"FromXaml";
+        row.source = kDevToolsReadLiveEditSource;
+        row.liveResourceKind = L"staticResource"; row.liveResourceKey = L"FromCli";
+        NoteSessionAssign(row.name, DevToolsKind::Theme, L"{ThemeResource FromInspector}");
+        NoteLinkLost(row.name);
+        check(CurrentKindOf(row,row.name)==DevToolsKind::Static &&
+              ResourceEditorSeed(row,row.name,DevToolsKind::Static)==L"FromCli",
+            "the editor uses a CLI assignment rather than stale inspector state or source XAML");
+        check(RowShownValue(row)==L"#FF112233 [DevTools StaticResource FromCli]" &&
+              RowAccessibleName(row,row.name).find(L"StaticResource FromCli")!=std::wstring::npos,
+            "the visible and accessible inspector value labels name the same resource as the CLI");
+        g_propRows = {row};
+        EditRecord original;
+        check(OriginalFor(row.name,row.value,original) && original.kind==DevToolsOriginal::Resource &&
+              original.key==L"FromCli" && !original.theme,
+            "an inspector edit remembers the CLI resource, not its resolved color, for Restore");
+        EditRecord edit = original;
+        edit.needsBaseline = false; edit.baseline = row.value;
+        edit.baselineResourceKind = row.liveResourceKind; edit.baselineResourceKey = row.liveResourceKey;
+        edit.baselineTheme = 1;
+        g_editRecords = {edit};
+        DevToolsCardRow newer = row; newer.liveResourceKey = L"NewerCliKey";
+        ReconcileEditRecordsAt(500,{newer},2);
+        check(!DirtyFind(row.name) && AppChanged(500,row.name),
+            "a CLI reassignment to an equal color drops stale Restore, including during a theme switch");
+        check(OriginalFor(row.name,row.value,original) && original.kind==DevToolsOriginal::Resource &&
+              original.key==L"NewerCliKey",
+            "the next inspector edit restores the latest CLI resource");
+        g_editRecords.clear(); g_appChanged.clear();
+        newer.liveResourceKind = L"themeResource";
+        edit.baselineResourceKind = newer.liveResourceKind; edit.baselineResourceKey = newer.liveResourceKey;
+        edit.baselineTheme = 1;
+        g_editRecords = {edit}; newer.value = L"#FF445566";
+        ReconcileEditRecordsAt(500,{newer},2);
+        check(DirtyFind(row.name) && DirtyFind(row.name)->baseline==newer.value,
+            "a theme switch keeps Restore when the assigned resource kind and key have not changed");
+        newer.value=L"#FFFFA500";
+        ReconcileEditRecordsAt(500,{newer},2);
+        check(DirtyFind(row.name) && DirtyFind(row.name)->baseline==newer.value && !AppChanged(500,row.name),
+            "mutating the same confirmed resource brush keeps Restore and refreshes its color baseline");
+        NoteSessionAssign(row.name,DevToolsKind::Theme,L"{ThemeResource NewerCliKey}");
+        DevToolsCardRow appRow=newer;
+        appRow.source=L"Local"; appRow.value=L"#FFFF0000";
+        appRow.liveResourceKind.clear(); appRow.liveResourceKey.clear();
+        ReconcileEditRecordsAt(500,{appRow},2);
+        check(!SessionAssignFind(row.name) && CurrentKindOf(appRow,row.name)==DevToolsKind::Literal &&
+              ResourceEditorSeed(appRow,row.name,DevToolsKind::Theme).empty(),
+            "an app replacement retires the inspector session key and its resource editor seed");
+        g_editRecords.clear(); g_appChanged.clear();
+        NoteSessionAssign(row.name,DevToolsKind::Theme,L"{ThemeResource NewerCliKey}");
+        ReconcileEditRecordsAt(500,{appRow},2);
+        check(!SessionAssignFind(row.name) && CurrentKindOf(appRow,row.name)==DevToolsKind::Literal &&
+              OriginalFor(row.name,appRow.value,original) && original.kind==DevToolsOriginal::Value &&
+              original.original==appRow.value,
+            "an app replacement after Restore retires the session key even without an edit record");
+        row.liveResourceKind.clear(); row.liveResourceKey.clear();
+        check(CurrentKindOf(row,row.name)==DevToolsKind::Literal &&
+              ResourceEditorSeed(row,row.name,DevToolsKind::Theme).empty() && RowShownValue(row)==row.value,
+            "a CLI literal write removes the resource editor seed despite stale inspector history");
+        DevToolsCardRow cached = newer;
+        OverlayLiveValues(cached,row);
+        check(cached.liveResourceKind.empty() && cached.liveResourceKey.empty(),
+            "a value refresh clears resource metadata after a literal replaces the resource");
+        g_ctx.resolveFn = nullptr;
+        g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear(); g_linkLost.clear(); g_propRows.clear();
+        g_selWire = previousSelection;
     }
     {
         // A live caption change rewrites a Reactor row's preview runs and keeps its Reactor identity: the call-site
@@ -1783,6 +1871,29 @@ int main()
             "the inspector finds the selected element's existing comment");
         check(!SelectedElementComment(300, &found), "a resolved comment does not refill the inspector's box");
         check(!SelectedElementComment(999, &found), "an element without a comment starts with an empty box");
+        const auto savedSelection = g_selectedWire;
+        const auto savedIndices = g_nodeIdxByWire;
+        auto savedSinks = std::move(g_nodeSinks);
+        auto* savedStatus = g_statusTb;
+        g_statusTb = &testStatus;
+        g_selectedWire = 246;
+        g_nodeIdxByWire[246] = 0;
+        g_nodeSinks.resize(1);
+        auto unavailable = todays;
+        unavailable.id = L"unavailable"; unavailable.anchor = L"source:missing";
+        g_commentRows = { todays, unavailable };
+        GoToComment(1);
+        check(testStatus.text.find(L"isn't on this screen") != std::wstring::npos,
+            "an unavailable comment explains why its element cannot be selected");
+        GoToComment(0);
+        check(testStatus.text.empty() && g_selectedWire == 246 && g_selectedCommentId == todays.id,
+            "reselecting the already-selected live comment clears the previous unavailable-element error");
+        g_selectedWire = savedSelection;
+        g_nodeIdxByWire = savedIndices;
+        g_nodeSinks = std::move(savedSinks);
+        g_statusTb = savedStatus;
+        g_commentRows.clear();
+        g_selectedCommentId.clear();
         g_commentsFn = nullptr; g_anchorWireFn = nullptr;
     }
     {
@@ -1898,9 +2009,9 @@ int main()
         g_editRecords.clear(); g_appChanged.clear();
         // A {ThemeResource} that DevTools assigned still follows the theme after the selection moves away and back.
         live[500]=L"Hello"; liveSource=L"Local"; g_propRows={text};
-        g_ctx.resolveFn=[](InstanceHandle wire,const std::wstring&,const std::wstring&,bool){ live[wire]=L"LightBrush"; return true; };
+        g_ctx.resolveFn=[](InstanceHandle wire,const std::wstring&,const std::wstring&,bool){ live[wire]=L"LightBrush"; return S_OK; };
         std::wstring resolveError;
-        check(ApplyResourceKey(text,L"Text",L"Accent",/*asTheme*/ true,L"Hello",resolveError) && DirtyFind(L"Text") &&
+        check(ApplyResourceKey(L"Text",L"Accent",/*asTheme*/ true,L"Hello",resolveError) && DirtyFind(L"Text") &&
               DirtyFind(L"Text")->themeAssigned, "assigning a ThemeResource marks its record as following the theme");
         g_ctx.resolveFn=nullptr;
         if (EditRecord* r=DirtyFind(L"Text")) r->baselineTheme=1;
@@ -1913,27 +2024,110 @@ int main()
         check(DirtyFind(L"Text") && !DirtyFind(L"Text")->themeAssigned, "typing a literal over it stops following the theme");
         g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear(); live[500]=L"Hello";
 
-        // A failed resource Restore can clear the property; the value before it is put back and Restore stays.
+        const auto readRows = g_ctx.rowsFn;
+        const auto readValues = g_valuesFn;
+        static DevToolsCardRow resourceDraft;
+        resourceDraft = text;
+        resourceDraft.source = kDevToolsReadLiveEditSource;
+        resourceDraft.liveResourceKind = L"staticResource";
+        resourceDraft.liveResourceKey = L"A";
+        g_propRows = {resourceDraft};
+        static std::wstring currentKey;
+        currentKey = L"C";
+        g_ctx.rowsFn = [&](InstanceHandle, std::wstring&, std::wstring&, std::vector<DevToolsCardRow>& rows,
+                           std::wstring&, std::wstring&) {
+            auto fresh = resourceDraft; fresh.liveResourceKey = currentKey;
+            rows = {fresh}; return true;
+        };
+        g_valuesFn = [](InstanceHandle, const std::vector<std::wstring>&, std::vector<DevToolsCardRow>* rows) {
+            auto fresh = resourceDraft; fresh.liveResourceKey = currentKey;
+            *rows = {fresh}; return true;
+        };
+        g_ctx.resolveFn = [&](InstanceHandle, const std::wstring&, const std::wstring& key, bool) {
+            currentKey = key; return S_OK;
+        };
+        check(ApplyResourceKey(L"Text", L"B", false, L"Hello", resolveError) &&
+              DirtyFind(L"Text") && DirtyFind(L"Text")->key == L"C" &&
+              g_propRows[0].liveResourceKey == L"A",
+            "a first inspector draft captures the newer CLI resource without replacing the draft's row");
+        RestoreRowValue(500, L"Text", L"String");
+        check(currentKey == L"C" && !DirtyFind(L"Text"),
+            "Restore after applying an inspector draft puts back the latest CLI resource, not its stale seed");
+        g_ctx.rowsFn = [](InstanceHandle, std::wstring&, std::wstring&, std::vector<DevToolsCardRow>&,
+                          std::wstring&, std::wstring&) { return false; };
+        check(!ApplyResourceKey(L"Text", L"B", false, L"Hello", resolveError) &&
+              currentKey == L"C" && !DirtyFind(L"Text") && resolveError.find(L"was not changed") != std::wstring::npos,
+            "an unreadable original refuses the inspector assignment instead of recording stale Restore data");
+        g_ctx.rowsFn = readRows; g_valuesFn = readValues;
+        g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear();
+
+        unsigned unconfirmedResolves = 0;
+        g_propRows={text}; liveSource=L"Local";
+        g_ctx.resolveFn=[&](InstanceHandle wire,const std::wstring&,const std::wstring&,bool) {
+            ++unconfirmedResolves; live[wire]=L"AppReplacement"; return kResourceWriteUnconfirmed;
+        };
+        const unsigned editsUnconfirmed=edits;
+        check(!ApplyResourceKey(L"Text",L"NewResource",false,L"Hello",resolveError) &&
+              live[500]==L"AppReplacement" && unconfirmedResolves==1 && edits==editsUnconfirmed &&
+              !DirtyFind(L"Text") && !SessionAssignFind(L"Text") &&
+              resolveError.find(L"Check the current property")!=std::wstring::npos,
+            "an unconfirmed inspector resource assignment preserves the app's value without rollback or a success record");
+        live[500]=L"Lit"; g_propRows[0].value=L"Lit";
+        EditRecord unconfirmed; unconfirmed.wire=500; unconfirmed.prop=L"Text";
+        unconfirmed.kind=DevToolsOriginal::Resource; unconfirmed.key=L"OriginalResource";
+        unconfirmed.original=L"{StaticResource OriginalResource}";
+        unconfirmed.baseline=L"Lit"; unconfirmed.needsBaseline=false;
+        g_editRecords={unconfirmed}; unconfirmedResolves=0;
+        RestoreRowValue(500,L"Text",L"String");
+        check(live[500]==L"AppReplacement" && unconfirmedResolves==1 && edits==editsUnconfirmed &&
+              !DirtyFind(L"Text") && AppChanged(500,L"Text") &&
+              testStatus.text.find(L"Check the current property")!=std::wstring::npos,
+            "an unconfirmed resource Restore keeps the app's value and drops the stale Restore record");
+        RestoreRowValue(500,L"Text",L"String");
+        check(live[500]==L"AppReplacement" && unconfirmedResolves==1 && edits==editsUnconfirmed,
+            "retrying a stale Restore does not overwrite the app's replacement");
+        g_editRecords.clear(); g_appChanged.clear(); g_sessionAssign.clear();
+
+        // The shared resource writer keeps the value; the pane never performs a second rollback.
         g_editRecords.clear(); g_appChanged.clear();
         live[500]=L"Lit"; liveSource=L"Local"; g_propRows={text}; g_propRows[0].value=L"Lit";
         EditRecord linked; linked.wire=500; linked.prop=L"Text"; linked.kind=DevToolsOriginal::Resource;
         linked.original=L"{StaticResource Accent}"; linked.key=L"Accent"; linked.baseline=L"Lit"; linked.needsBaseline=false;
         g_editRecords.push_back(linked);
-        g_ctx.resolveFn=[](InstanceHandle wire,const std::wstring&,const std::wstring&,bool){ live[wire]=L""; return false; };
+        unsigned refusedResolves=0;
+        g_ctx.resolveFn=[&](InstanceHandle,const std::wstring&,const std::wstring&,bool){
+            ++refusedResolves; return kResourceNotInScope;
+        };
+        const unsigned editsRefused=edits;
         RestoreRowValue(500,L"Text",L"String");
         check(live[500]==L"Lit" && DirtyFind(L"Text") && !AppChanged(500,L"Text") &&
-              testStatus.text.find(L"Nothing was changed")!=std::wstring::npos,
-            "a failed resource Restore keeps the current value and the record");
-        // An empty string is a real value: a failed lookup that cleared it puts the empty string back.
+              edits==editsRefused && refusedResolves==1 && testStatus.text.find(L"was not changed")!=std::wstring::npos,
+            "a missing resource Restore does not pin a literal or retry the resource assignment");
+        // Missing-key Apply also leaves a style or binding intact, without a false restoration claim.
+        for (const auto* source : {L"Style",L"Binding"}) {
+            g_editRecords.clear(); g_appChanged.clear();
+            live[500]=L"FromApp"; liveSource=source; g_propRows={text};
+            g_propRows[0].source=source; g_propRows[0].value=live[500];
+            const unsigned before=refusedResolves;
+            check(!ApplyResourceKey(L"Text",L"MissingKey",false,L"OldPaneValue",resolveError) &&
+                  live[500]==L"FromApp" && liveSource==source && edits==editsRefused &&
+                  refusedResolves==before+1 && resolveError.find(L"was not changed")!=std::wstring::npos,
+                "a preflight refusal leaves style and binding values untouched instead of writing the pane's old value");
+        }
+        g_ctx.resolveFn=[](InstanceHandle,const std::wstring&,const std::wstring&,bool){ return kResourceWriteUnsafe; };
+        check(!ApplyResourceKey(L"Text",L"UnsafeKey",true,L"OldPaneValue",resolveError) &&
+              edits==editsRefused && resolveError.find(L"--force")!=std::wstring::npos,
+            "an unsafe inspector assignment explains the refusal without forcing or writing a literal");
+        // An empty string is a real value and needs no pane rollback after rejection.
         g_editRecords.clear(); g_appChanged.clear();
         live[500]=L""; liveSource=L"Local"; g_propRows={text}; g_propRows[0].value=L"";
         linked.baseline=L""; g_editRecords.push_back(linked);
-        g_ctx.resolveFn=[](InstanceHandle wire,const std::wstring&,const std::wstring&,bool){ live[wire]=L""; liveSource=L"Default"; return false; };
+        g_ctx.resolveFn=[](InstanceHandle,const std::wstring&,const std::wstring&,bool){ return kResourceNotInScope; };
         const unsigned editsEmpty=edits;
         RestoreRowValue(500,L"Text",L"String");
-        check(edits==editsEmpty+1 && liveSource==L"Local" && DirtyFind(L"Text") &&
-              testStatus.text.find(L"Nothing was changed")!=std::wstring::npos,
-            "a failed resource Restore puts back an empty string");
+        check(edits==editsEmpty && liveSource==L"Local" && DirtyFind(L"Text") &&
+              testStatus.text.find(L"was not changed")!=std::wstring::npos,
+            "a failed resource Restore preserves an empty string without another property write");
         g_ctx.resolveFn=nullptr; liveSource=L"Local";
 
         // Coming back to an element forgets that its resource link was replaced; Restore must still write directly.
@@ -2299,6 +2493,58 @@ int main()
                   g_fieldBoxes.size()==4, "rebuilding one expansion's boxes drops only that expansion's old boxes");
             ReleaseFieldBoxes(L"");
             g_ctx.readInputFn=savedRead; g_propRows={text};
+        }
+
+        // Non-curated enum rows (FlowDirection, TextAlignment, TextDecorations, etc.) carry their runtime
+        // members in DevToolsCardRow::enumValues; both the dropdown and CommitKind must use them (#1495).
+        {
+            DevToolsCardRow flow;
+            flow.name = L"FlowDirection";
+            flow.type = L"FlowDirection";
+            flow.editKind = L"enum";
+            flow.value = L"LeftToRight";
+            flow.enumValues = { L"LeftToRight", L"RightToLeft" };
+            const auto members = EnumMembersForRow(flow);
+            check(members == flow.enumValues,
+                "EnumMembersForRow uses row.enumValues for enums outside the curated fallback list");
+
+            DevToolsCardRow fallback;
+            fallback.name = L"Visibility";
+            fallback.type = L"Visibility";
+            fallback.editKind = L"enum";
+            const auto fallbackMembers = EnumMembersForRow(fallback);
+            check(fallbackMembers == std::vector<std::wstring>{ L"Visible", L"Collapsed" },
+                "EnumMembersForRow falls back to curated members when row.enumValues is empty");
+
+            DevToolsCardRow flags;
+            flags.name = L"FlagsProp";
+            flags.type = L"FlagsProp";
+            flags.editKind = L"enum";
+            flags.enumValues = { L"None", L"A", L"B", L"C" };
+            check(EnumIndexForRow(flags, flags.enumValues, L"3") == -1,
+                "EnumIndexForRow leaves unnamed numeric flags combinations unselected for discovered enums");
+            check(EnumIndexForRow(flags, flags.enumValues, L"B") == 2,
+                "EnumIndexForRow matches discovered enum members by name");
+            check(EnumIndexForRow(fallback, fallbackMembers, L"1") == 1,
+                "EnumIndexForRow keeps numeric index lookup for the curated fallback list");
+
+            const bool savedExpose = exposeExpansion;
+            exposeExpansion = true;
+            g_selWire = g_dirtyNode = 500;
+            liveSource = L"Local";
+            live[500] = L"LeftToRight";
+            g_propRows = { flow };
+            testPreset.selectedIndex = 1;
+            KindCtx c;
+            c.row = std::make_shared<const DevToolsCardRow>(flow);
+            c.path = flow.name;
+            c.wire = 500;
+            c.expFe = &testExpansion;
+            CommitKind(c);
+            check(live[500] == L"RightToLeft",
+                "CommitKind reads the selected member of a non-curated enum from row.enumValues");
+            exposeExpansion = savedExpose;
+            g_propRows = { text };
         }
         g_editRecords.clear(); g_appChanged.clear(); g_ctx.clearFn=nullptr; g_statusTb=nullptr; g_valuesFn=nullptr;
     }    std::printf("Native window: checks=%u passed=%u failed=%u skipped=0\n",checks,checks-failed,failed);

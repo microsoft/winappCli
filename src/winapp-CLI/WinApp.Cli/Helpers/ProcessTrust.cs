@@ -74,6 +74,50 @@ internal static partial class ProcessTrust
         }
     }
 
+    /// <summary>
+    /// The AppContainer SID of <paramref name="process"/>, or null when it doesn't run in an AppContainer
+    /// or its token can't be read.
+    /// </summary>
+    internal static unsafe SecurityIdentifier? AppContainerSid(Process process)
+    {
+        const int TokenAppContainerSid = 31;
+        try
+        {
+            if (!OpenProcessToken(process.SafeHandle, 0x0008, out var token))
+            {
+                return null;
+            }
+            using var held = token;
+            _ = GetTokenInformation(token, TokenAppContainerSid, null, 0, out var length);
+            if (length < sizeof(nint) || length > 4096)
+            {
+                return null;
+            }
+            var buffer = new byte[length];
+            fixed (byte* pointer = buffer)
+            {
+                if (!GetTokenInformation(token, TokenAppContainerSid, pointer, length, out _))
+                {
+                    return null;
+                }
+                var sid = *(byte**)pointer;
+                if (sid == null)
+                {
+                    return null;
+                }
+                if (sid < pointer || sid + 8 > pointer + length || sid + 8 + sid[1] * sizeof(uint) > pointer + length)
+                {
+                    throw new UnauthorizedAccessException("Invalid AppContainer SID.");
+                }
+                return new SecurityIdentifier((nint)sid);
+            }
+        }
+        catch (Exception ex) when (ex is Win32Exception or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     [LibraryImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);

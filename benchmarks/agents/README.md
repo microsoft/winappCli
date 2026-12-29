@@ -115,7 +115,7 @@ Nothing is installed into your own Copilot home.
 
 Each invocation writes `results\<timestamp>\`:
 
-- `summary.md`: totals (pass rate, tokens, credits, repeated deliveries, right command named
+- `summary.md`: totals (routing pass rate and answer pass rate, tokens, credits, repeated deliveries, right command named
   without a skill), pass/partial/fail by set, cohort, and model, the no-plugin control, the `n/a`
   cells, and per scenario one row per configuration and model with pass rate, the most common set
   of loaded skills, median tokens, skill context, and duration, and repeated deliveries.
@@ -138,7 +138,7 @@ How to read the token columns:
   again, and the skill context those repeats added. They show in the totals and in each row. When a
   repeated skill's size is unknown, the tokens show as `unknown` or `partial`.
 
-Run statuses (pass rates score `pass`, `partial`, and `fail`; every other status is listed as excluded,
+Run statuses (routing pass rates score `pass`, `partial`, and `fail`; every other status is listed as excluded,
 for example `1/2 (50%), 1 partial; excluded: 1 timeout`):
 
 | Status | Meaning |
@@ -152,7 +152,7 @@ for example `1/2 (50%), 1 partial; excluded: 1 timeout`):
 | `harness_error` | Copilot exited with an error, no session log was found, or the workspace was modified |
 | `cleanup_failed` | The run's temporary folders could not be deleted (`reason` keeps the original status) |
 
-The headline pass rate leaves out:
+The headline is the **routing pass rate**: did the expected skill load. The answer pass rate is printed beside it (see [Routing and answer](#routing-and-answer)). Both leave out:
 
 - the `none` configuration: a no-plugin control that shows what models do unaided (which `winapp`
   commands they name, and what it costs). It has its own table.
@@ -261,6 +261,7 @@ re-evaluated in memory against the current scenario expectations; the folders ar
   installed expected and forbidden skills). For example, a candidate that adds or removes an expected
   capability. It then tests something different on each side, so it is left out of the per-model
   pass rate. Renaming or merging skills does not change the check when the capability map covers it.
+- A run that ended in `harness_error` or `preflight_failed` and was run again, in the same folder or in a folder listed after it on the same side, counts once: the latest attempt for that model, scenario, configuration, and iteration that is not a harness error. `summary.md` uses the same rule.
 - `-Scenario` and `-Model` must name values present in the compared results.
 - Runs recorded before repeated deliveries were measured show `-` for them, and runs recorded before
   reference reads were tracked show `n/a` for those.
@@ -496,6 +497,30 @@ How to read `demand-analyze.ps1` output:
 - **Judge agreement** reports exact agreement, Cohen's kappa, and how often each judge favors its
   own model family. `-Calibration <file>` writes 15 random graded answers with their rubric and both
   verdicts for a spot check.
+
+## Skill-loading track (release runs)
+
+A release run (`benchmarks\run.ps1`) includes these prompts as the `skill-loading` track: every dev and heldout scenario's
+base prompt (115 prompts: no paraphrases, no demand set), once per model, with both plugins installed (the `both`
+configuration, recorded as `cli-plus-skills`). Each trial records one check, `routing`: did a primary capability load,
+with nothing forbidden loaded. The answer is not scored, so the routing rate never mixes in answer quality. Report the
+track overall and per set (dev, heldout); per-skill results show "Not measured yet". Trials carry no `targetSkill`, so no
+per-skill rate is computed from them.
+
+Known problems a reader should keep in mind:
+
+- **Routing is scored per capability, not per skill.** Several capabilities belong to more than one skill. For example,
+  `ui.samples` is provided by `winapp-find-ui`, `winapp-ask` and `winui-design`, so a pass on such a prompt doesn't say
+  which skill was right. This is why there's no per-skill rate.
+- **Scenario counts per skill are uneven.** Skills have between 0 and 18 should-load prompts, and `winapp-performance`
+  has none. A per-skill rate would compare very different mixes.
+- **Paraphrases are left out.** Each heldout scenario has 3 prompts (base, novice, terse) and most dev scenarios have
+  1, so including paraphrases would weigh heldout scenarios 3 times. The track runs base prompts only.
+- **Timeouts, `n/a` and `partial`.** A timeout is recorded as `timed-out`: the agent's result, counted as not passed.
+  `n/a` (nothing the prompt expects or forbids was installed) is recorded but not passed, with its check marked not
+  measured. `partial` (only part of the expected capabilities, or only acceptable ones, loaded) counts as not passed.
+  Any other status (a plugin that failed to install, Copilot exiting with an error) is a harness error: left out of the
+  routing rate and listed, and a release run allows at most 2% of them.
 
 ## Limits
 

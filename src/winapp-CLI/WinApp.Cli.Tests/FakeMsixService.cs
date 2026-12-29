@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using WinApp.Cli.ConsoleTasks;
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
 
@@ -88,6 +89,9 @@ internal class FakeMsixService : IMsixService
 
     /// <summary>Records the input folders passed to each <see cref="CreateMsixBundleAsync"/> call.</summary>
     public List<DirectoryInfo[]> CreateBundleCalls { get; } = [];
+
+    /// <summary>The <c>version</c> passed to every package, bundle, sparse, and native-delivery call, in call order.</summary>
+    public List<MsixVersion?> VersionCalls { get; } = [];
 
     /// <summary>Controls the <c>Signed</c> flag returned by <see cref="CreateMsixBundleAsync"/>.</summary>
     public bool BundleSigned { get; set; }
@@ -233,9 +237,11 @@ internal class FakeMsixService : IMsixService
         bool installDevCert = false,
         string? publisher = null,
         IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         CreateSparseIdentityCalls.Add((manifestPath.FullName, autoSign));
+        VersionCalls.Add(version);
         if (ExceptionToThrow != null)
         {
             throw ExceptionToThrow;
@@ -282,9 +288,11 @@ internal class FakeMsixService : IMsixService
         FileInfo? appxRecipe = null,
         DirectoryInfo? windowsAppSdkPackageDirectory = null,
         IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         CreatePackageCalls.Add(inputFolder);
+        VersionCalls.Add(version);
         LastCreatePackageArgs = new CreatePackageArgs(
             inputFolder, projectFile, framework, noRestore, targetArch, selfContained, runtimeAlreadyBundled, manifestPath, packageGraph, autoSign, timestampUrl, appxRecipe, executable, windowsAppSdkPackageDirectory);
         if (PackageExceptionToThrow != null)
@@ -312,9 +320,11 @@ internal class FakeMsixService : IMsixService
         string? publisher = null,
         string? timestampUrl = null,
         IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         DeliverNativeMsixCalls.Add(new DeliverNativeArgs(producedMsix, output, name, autoSign, certPath, publisher));
+        VersionCalls.Add(version);
         if (PackageExceptionToThrow != null)
         {
             throw PackageExceptionToThrow;
@@ -343,9 +353,11 @@ internal class FakeMsixService : IMsixService
         string? publisher = null,
         string? timestampUrl = null,
         IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         CreateBundleFromPackagesCalls.Add(new BundleFromPackagesArgs(sliceMsixFiles, output, name, autoSign));
+        VersionCalls.Add(version);
         if (PackageExceptionToThrow != null)
         {
             throw PackageExceptionToThrow;
@@ -372,9 +384,11 @@ internal class FakeMsixService : IMsixService
         bool selfContained = false,
         string? executable = null,
         IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         CreateBundleCalls.Add(inputFolders);
+        VersionCalls.Add(version);
         if (BundleExceptionToThrow != null)
         {
             throw BundleExceptionToThrow;

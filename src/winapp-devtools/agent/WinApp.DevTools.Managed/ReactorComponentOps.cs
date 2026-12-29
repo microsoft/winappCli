@@ -49,6 +49,9 @@ internal static class ReactorComponentOps
                 case "reactorinvoke":
                     Invoke(element, api, arg, value, done);
                     break;
+                case "reactorrenders":
+                    done(Renders(element, api));
+                    break;
                 default:
                     done(Unavailable("unknown Reactor operation: " + op));
                     break;
@@ -221,6 +224,17 @@ internal static class ReactorComponentOps
             if (ReactorApi.IsIdle(host) is bool idle) { w.WriteBoolean("idle", idle); }
             WriteComponent(w, component, api);
         });
+    }
+
+    /// <summary>How often the component that renders the element rendered while the inspector counted, and why.</summary>
+    internal static string Renders(UIElement element, ReactorApi api)
+    {
+        var component = api.FindComponent(element, out _, out _);
+        if (component?.Control is not { } control)
+        {
+            return Json(w => w.WriteString("state", "none"));
+        }
+        return Json(w => ReactorRenderCounts.Write(w, control, component.IsRoot, ReactorEvents.RenderHighlights.Lookup()));
     }
 
     /// <summary>The component's identity, where it is declared and defined, its props, hooks and contexts.</summary>

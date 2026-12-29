@@ -524,6 +524,70 @@ public sealed class PerfEtwTests
     }
 
     [TestMethod]
+    public void AppContainerTargetGetsWriteAccessToOnlyItsTraceFile()
+    {
+        var directory = Directory.CreateTempSubdirectory("winapp-perf-appcontainer-");
+        try
+        {
+            var appContainer = new System.Security.Principal.SecurityIdentifier("S-1-15-2-1-2-3-4-5-6-7");
+            PerfCaptureWorker.AllowAppContainerTrace(appContainer, directory.FullName);
+
+            var rules = new FileInfo(Path.Join(directory.FullName, "trace.etl")).GetAccessControl()
+                .GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier))
+                .Cast<System.Security.AccessControl.FileSystemAccessRule>()
+                .Where(rule => rule.IdentityReference.Equals(appContainer)).ToList();
+            Assert.HasCount(1, rules);
+            Assert.AreEqual(System.Security.AccessControl.AccessControlType.Allow, rules[0].AccessControlType);
+            Assert.IsFalse(rules[0].IsInherited);
+            Assert.AreEqual(System.Security.AccessControl.FileSystemRights.Write,
+                rules[0].FileSystemRights & System.Security.AccessControl.FileSystemRights.Write);
+            Assert.IsFalse(directory.GetAccessControl()
+                .GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier))
+                .Cast<System.Security.AccessControl.FileSystemAccessRule>()
+                .Any(rule => rule.IdentityReference.Equals(appContainer)), "The capture folder must stay private.");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void AppContainerTraceFileFailureIsReportedAsBindingError()
+    {
+        var directory = Directory.CreateTempSubdirectory("winapp-perf-appcontainer-");
+        try
+        {
+            File.WriteAllBytes(Path.Join(directory.FullName, "trace.etl"), []);
+            var error = Assert.Throws<InvalidOperationException>(() => PerfCaptureWorker.AllowAppContainerTrace(
+                new System.Security.Principal.SecurityIdentifier("S-1-15-2-1-2-3-4-5-6-7"), directory.FullName));
+            Assert.Contains(directory.FullName, error.Message);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void FullTrustTargetLeavesTraceFileToEtw()
+    {
+        var directory = Directory.CreateTempSubdirectory("winapp-perf-fulltrust-");
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            var appContainer = WinApp.Cli.Helpers.ProcessTrust.AppContainerSid(current);
+            Assert.IsNull(appContainer);
+            PerfCaptureWorker.AllowAppContainerTrace(appContainer, directory.FullName);
+            Assert.IsEmpty(directory.GetFiles());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void NativeOwnedRecoveryValidatesPathAndActuallyStopsPrivateSession()
     {
         var directory = Directory.CreateTempSubdirectory("winapp-perf-recovery-");

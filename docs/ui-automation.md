@@ -25,8 +25,12 @@ code 1 and suggests the closest commands (as a JSON error with `suggestions` whe
 
 To change a WinUI 3 app's text or properties live without editing its source, use
 [DevTools](guides/devtools.md) (`winapp devtools --help`). When the app you target already has
-DevTools attached, `winapp ui` commands print a one-line tip to stderr saying so (not with `--json`
-or `--quiet`).
+DevTools attached, `winapp ui inspect` prints a one-line tip to stderr saying so (not with `--json`
+or `--quiet`). `inspect` and `search` leave DevTools' in-app toolbar out of their results unless you
+search for one of its exact AutomationIds; to automate it, see [Drive the toolbar with `winapp ui`](guides/devtools.md#drive-the-toolbar-with-winapp-ui).
+Other UI Automation tools, such as Accessibility Insights, Narrator, FlaUI, Appium and WinAppDriver,
+do see the toolbar. For your own UI tests, run the app with `winapp run . --devtools off`; see
+[DevTools in other UI Automation tools](guides/devtools.md#devtools-in-other-ui-automation-tools).
 
 ```bash
 # Connect to any app and see its UI tree
@@ -819,7 +823,18 @@ continuing to toggle. A failed verification can leave the control changed; read
 
 Without `--action` and without filters, the automatic behavior is unchanged: try
 InvokePattern, TogglePattern, SelectionItemPattern, then ExpandCollapsePattern
-(expand), with an invokable-ancestor retry when needed.
+(expand), with an invokable-ancestor retry when needed. winapp moves on to the
+next pattern only when the element doesn't have one. If the element has the
+pattern but the call fails inside the app, for example because its Click handler
+threw, `invoke` stops without trying another pattern or an ancestor. It exits with
+code `2` instead of `1`, and with `--json` the error code is `invoke_failed` and
+`details` holds the HRESULT the app returned:
+
+```json
+{"error":{"code":"invoke_failed","message":"Element btn-throwbutton-e4a1 (Button) supports InvokePattern, but the app returned an error when it was called: HRESULT 0x80131509 ...","details":"0x80131509"}}
+```
+
+The call reached the app, so check the app's output or debug its handler.
 
 An unsupported action fails with a nonzero exit code and, with `--json`, a
 structured error on stderr. Inspect the selected control and choose an action

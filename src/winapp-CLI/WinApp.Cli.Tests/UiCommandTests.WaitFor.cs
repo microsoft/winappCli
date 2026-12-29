@@ -75,6 +75,23 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    [DataRow(true, "Could not tell whether 'loadingRing' is gone")]
+    [DataRow(false, "Could not tell whether 'loadingRing' is there")]
+    public async Task WaitFor_IncompleteDevToolsSearch_SaysWhyAtTheTimeout(bool gone, string expected)
+    {
+        var incomplete = new InvalidOperationException("This app has too many elements.");
+        incomplete.Data[Services.DevTools.DevToolsSelectorUiAutomation.IncompleteKey] = true;
+        _fakeUia.FindSingleThrow = incomplete;
+        var command = GetRequiredService<UiWaitForCommand>();
+        string[] args = ["loadingRing", "-a", "TestApp", "--timeout", "150"];
+
+        Assert.AreEqual(1, await ParseAndInvokeWithCaptureAsync(command, gone ? [.. args, "--gone"] : args));
+
+        Assert.Contains(expected, ConsoleStdErr.ToString());
+        Assert.Contains("too many elements", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
     public async Task WaitFor_Value_WithProperty_NonJson_Matches()
     {
         _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Edit", Name = "Field", Selector = "edit-1" };

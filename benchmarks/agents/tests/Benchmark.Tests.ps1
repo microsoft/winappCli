@@ -303,6 +303,32 @@ Describe 'Write-BenchmarkSummary' {
         $text | Should -Match '\| winui \| m \| -; excluded: 1 n/a \|.*\| n/a \|'
     }
 
+    It 'labels the headline as the routing pass rate and merges a retried harness error into its retry' {
+        $runs = Join-Path $TestDrive 'runs-retry.jsonl'
+        $base = @{ scenario = 's1'; configuration = 'winapp'; model = 'm'; reason = ''; skillsLoaded = @(); tokens = $null; skillContextTokensApprox = $null; aiCredits = 1; durationMs = 1000 }
+        @(
+            @{ iteration = 1; status = 'harness_error' }
+            @{ iteration = 2; status = 'fail' }
+            @{ iteration = 1; status = 'pass' }
+            @{ iteration = 3; status = 'harness_error' }
+        ) | ForEach-Object { $rec = $_ + $base; $rec | ConvertTo-Json -Compress -Depth 5 } | Set-Content $runs
+        $out = Join-Path $TestDrive 'summary-retry.md'
+        Write-BenchmarkSummary -RunsPath $runs -SummaryPath $out -Header ([ordered]@{ Models = 'm' }) -ScenarioOrder 's1'
+        $text = Get-Content -Raw $out
+
+        $text | Should -MatchExactly 'Routing pass rate: 1/2 \(50%\); excluded: 1 harness_error'
+        $text | Should -Match 'Runs: 3 '
+    }
+
+    It 'merges retried harness errors: the latest attempt that is not a harness error wins' {
+        $r = { param($i, $s, $n) [pscustomobject]@{ model = 'm'; scenario = 's'; configuration = 'c'; iteration = $i; status = $s; n = $n } }
+        $merged = @(Merge-RetriedRuns @(
+                (& $r 1 'harness_error' 'a'), (& $r 1 'fail' 'b'), (& $r 1 'harness_error' 'c'), (& $r 1 'pass' 'd'),
+                (& $r 2 'harness_error' 'e'), (& $r 2 'preflight_failed' 'f'),
+                (& $r 3 'pass' 'g'), (& $r 3 'fail' 'h')))
+        @($merged.n) | Should -Be @('d', 'f', 'g', 'h')
+    }
+
     It 'shows repeat tokens as unknown or partial when their size was not measured, and counts runs without credits' {
         $runs = Join-Path $TestDrive 'runs-unknown.jsonl'
         $base = @{ scenario = 's1'; configuration = 'winapp'; model = 'm'; reason = ''; tokens = $null; skillContextTokensApprox = $null; durationMs = 1000; skillsLoaded = @('a') }
@@ -395,6 +421,29 @@ Describe 'Filter validation' {
         $out = & pwsh -NoProfile -File $run -Compare $dir -Candidate $dir -Scenario 'wpf-to-winui-typo' 2>&1
         $LASTEXITCODE | Should -Not -Be 0
         ($out -join "`n") | Should -Match 'Unknown scenario\(s\) in the compared results: wpf-to-winui-typo'
+    }
+}
+
+Describe 'Copilot CLI version pin' {
+    It 'pins the copilot on PATH with --prefer-version when -CopilotExe is not given' {
+        $run = Join-Path $PSScriptRoot '..\run.ps1'
+        $bin = Join-Path $TestDrive 'fake-copilot'
+        New-Item -ItemType Directory -Path $bin | Out-Null
+        # Reports the pinned build only when the launcher is asked for it.
+        Set-Content (Join-Path $bin 'copilot.cmd') "@echo off`r`nif ""%1""==""--prefer-version"" (echo %2) else (echo 0.0.1)" -Encoding ascii
+        $oldPath = $env:PATH
+        try {
+            $env:PATH = "$bin;$oldPath"
+            $out = & pwsh -NoProfile -File $run -CheckCopilot -CopilotVersion 9.9.9 -Configuration none -Model m -Iterations 1 2>&1
+        }
+        finally { $env:PATH = $oldPath }
+        ($out -join "`n") | Should -Match 'Copilot CLI 9\.9\.9 .* is ready'
+        $LASTEXITCODE | Should -Be 0
+
+        # A pinned copilot.exe is already one build, so it is run as it is.
+        $out = & pwsh -NoProfile -File $run -CheckCopilot -CopilotExe (Join-Path $bin 'copilot.cmd') -CopilotVersion 0.0.1 -Configuration none -Model m -Iterations 1 2>&1
+        ($out -join "`n") | Should -Match 'Copilot CLI 0\.0\.1 .* is ready'
+        $LASTEXITCODE | Should -Be 0
     }
 }
 

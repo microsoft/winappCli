@@ -189,15 +189,20 @@ static void Test_OnlyBindingOpsAreSendable()
     Check(DevToolsBindingRelay_IsAllowedOp(L"capture"),  "capture is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"restore"),  "restore is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"restoreconfirmed"), "explicit owner-wide restore is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"restoreoriginal") && DevToolsBindingRelay_IsAllowedOp(L"restoreoriginalconfirmed"),
+          "the protocol's restore of a saved original is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"clear"),    "clear is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"writesource"), "writesource is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"writesourceprotocol"), "the protocol's source write is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"captureoriginal"), "captureoriginal (an edit holding the binding it replaces) is allowed");
+    Check(DevToolsBindingRelay_IsAllowedOp(L"releaseoriginal"), "releaseoriginal (an edit that did not happen lets go of it) is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"reactor"), "the Reactor element description is allowed");
     Check(DevToolsBindingRelay_IsAllowedOp(L"reactorelement"), "one Reactor element's record and props are allowed");
     Check(DevToolsBindingRelay_MaxReplyBytes(L"reactorelement") == 64u * 1024, "one element's answer keeps the 64 KiB bound");
     Check(DevToolsBindingRelay_MaxReplyBytes(L"reactor") > DevToolsBindingRelay_MaxReplyBytes(L"diagnose"),
           "a whole-window Reactor description may be larger than one binding answer");
     Check(DevToolsBindingRelay_MaxReplyBytes(L"diagnose") == 64u * 1024, "binding answers keep their 64 KiB bound");
-    for (const wchar_t* op : { L"reactorcomponent", L"reactorsetstate", L"reactorrerender", L"reactorinvoke", L"resourceget", L"resourceset" })
+    for (const wchar_t* op : { L"reactorcomponent", L"reactorsetstate", L"reactorrerender", L"reactorinvoke", L"reactorrenders", L"resourceget", L"resourceset" })
         Check(DevToolsBindingRelay_IsAllowedOp(op), "each Reactor component and resource operation is allowed");
     Check(!DevToolsBindingRelay_IsAllowedOp(L"reactorfire"), "an operation the agent does not answer is not");
     Check(DevToolsBindingRelay_MaxReplyBytes(L"reactorcomponent") == 256u * 1024, "a component (props, hooks, contexts) may take 256 KiB");

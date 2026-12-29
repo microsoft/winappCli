@@ -148,6 +148,32 @@ void Test_ElementFactsSayWhatTheElementsCSharpSets()
           "nor does an unavailable or broken answer");
 }
 
+void Test_RendersShowTheCountTheLastReasonAndTheOnesBefore()
+{
+    auto view = DevToolsComponentPanel_Parse(kCounter, kElement);
+    view.renders = DevToolsComponentRenders_Parse(LR"({"state":"ok","count":12,"recent":[
+      {"reason":"state","elapsedUs":420},
+      {"reason":"props","elapsedUs":1260},{"reason":"hotReload","elapsedUs":12000}]})");
+    const std::wstring markup = DevToolsComponentPanel_Markup(view, true, kColors);
+    Check(Has(markup, L"12 renders since the inspector opened \u00B7 last: state 420 \u00B5s"), "the count and why it last rendered");
+    Check(Has(markup, L"Before: props 1.3 ms \u00B7 hot reload 12.0 ms"), "the renders before it, newest first");
+    Check(Has(markup, L"x:Name=\"DevToolsComponentRenders\"") && Has(markup, L"x:Name=\"DevToolsComponentEarlierRenders\""),
+          "both lines are named so the section can update them in place");
+
+    const auto one = DevToolsComponentRenders_Text(DevToolsComponentRenders_Parse(
+        LR"({"state":"ok","count":1,"recent":[{"reason":"mount","elapsedUs":90}]})"));
+    Check(one.first == L"1 render since the inspector opened \u00B7 last: mount 90 \u00B5s" && one.second.empty(), "one render, nothing before it");
+    Check(DevToolsComponentRenders_Text(DevToolsComponentRenders_Parse(LR"({"state":"ok","count":0,"recent":[]})")).first ==
+              L"No renders since the inspector opened.", "a component that has not rendered since the inspector opened");
+    Check(Has(DevToolsComponentRenders_Text(DevToolsComponentRenders_Parse(LR"({"state":"unsupported"})")).first, L"doesn't report renders"),
+          "an older Reactor says it can't count");
+    for (const wchar_t* answer : { LR"({"state":"none"})", LR"({"state":"unavailable","reason":"x"})", L"not json" }) {
+        auto none = view;
+        none.renders = DevToolsComponentRenders_Parse(answer);
+        Check(!Has(DevToolsComponentPanel_Markup(none, true, kColors), L"Renders"), "no answer shows no Renders heading");
+    }
+}
+
 }   // namespace
 
 int RunComponentPanelTests()
@@ -158,5 +184,6 @@ int RunComponentPanelTests()
     Test_MarkupOffersEditorsOnlyForSettableStateWhenWritable();
     Test_EditProblemSaysWhatHappened();
     Test_ElementFactsSayWhatTheElementsCSharpSets();
+    Test_RendersShowTheCountTheLastReasonAndTheOnesBefore();
     return g_failures;
 }

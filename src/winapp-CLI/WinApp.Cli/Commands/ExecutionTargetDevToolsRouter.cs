@@ -161,11 +161,11 @@ internal sealed class ExecutionTargetDevToolsRouter(
         {
             if (json)
             {
-                Program.EmitDevToolsJsonError(parsed, ex.Message, admitted ? "guest-unavailable" : "invalid-arguments",
+                Program.EmitDevToolsJsonError(parsed, Helpers.CliErrorText.Of(ex), admitted ? "guest-unavailable" : "invalid-arguments",
                     stdout);
                 return 1;
             }
-            return DevToolsCommentsAddCommand.Fail(console, json, ex.Message);
+            return DevToolsCommentsAddCommand.Fail(console, json, Helpers.CliErrorText.Of(ex));
         }
         finally
         {

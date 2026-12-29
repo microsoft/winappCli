@@ -1,9 +1,10 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
-using Microsoft.Extensions.Logging;
 using System.CommandLine;
 using System.CommandLine.Invocation;
+using System.Text;
+using Microsoft.Extensions.Logging;
 using WinApp.Cli.Services;
 
 namespace WinApp.Cli.Commands;
@@ -47,12 +48,18 @@ internal class ToolCommand : Command, IShortDescription
                     // would leave the file free to be swapped before it starts.
                     using var verifiedTool = buildToolsService.OpenVerifiedTool(toolPath);
 
+                    var outputEncoding = string.Equals(Path.GetFileName(verifiedTool.Path), "makepri.exe", StringComparison.OrdinalIgnoreCase)
+                        ? Encoding.Unicode
+                        : null;
+
                     var processStartInfo = new System.Diagnostics.ProcessStartInfo
                     {
                         FileName = verifiedTool.Path,
                         Arguments = string.Join(" ", toolArgs.Select(a => a.Contains(' ') ? $"\"{a}\"" : a)),
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
+                        StandardOutputEncoding = outputEncoding,
+                        StandardErrorEncoding = outputEncoding,
                         UseShellExecute = false,
                         CreateNoWindow = true
                     };

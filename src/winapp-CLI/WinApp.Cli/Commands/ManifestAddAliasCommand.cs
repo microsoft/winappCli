@@ -7,6 +7,7 @@ using System.CommandLine.Invocation;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
+using WinApp.Cli.Telemetry.Events;
 
 namespace WinApp.Cli.Commands;
 
@@ -46,7 +47,7 @@ internal class ManifestAddAliasCommand : Command, IShortDescription
         Options.Add(AppIdOption);
     }
 
-    public class Handler(IManifestService manifestService, ICurrentDirectoryProvider currentDirectoryProvider, ILogger<ManifestAddAliasCommand> logger) : AsynchronousCommandLineAction
+    public class Handler(IManifestService manifestService, ICurrentDirectoryProvider currentDirectoryProvider, IProjectContextDetector projectContextDetector, ILogger<ManifestAddAliasCommand> logger) : AsynchronousCommandLineAction
     {
         public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
@@ -65,6 +66,9 @@ internal class ManifestAddAliasCommand : Command, IShortDescription
                     return 1;
                 }
             }
+
+            ProjectContextEvent.Log("manifest add-alias", () =>
+                projectContextDetector.DetectDirectory(resolvedManifest.Directory!, ProjectTargetKind.Manifest));
 
             var options = new AddExecutionAliasOptions(resolvedManifest, aliasName, appId);
             var result = await manifestService.AddExecutionAliasAsync(options, cancellationToken);

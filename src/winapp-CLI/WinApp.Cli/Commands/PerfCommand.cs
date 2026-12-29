@@ -142,6 +142,54 @@ internal sealed class PerfCommand : Command, IShortDescription
                 {
                     PrintResources(console, processResources);
                 }
+                if (result.WindowExperience is { } window)
+                {
+                    WriteSection(console, "Window experience");
+                    if (window.Status == "not-recorded")
+                    {
+                        console.WriteLine("Window evidence was not recorded for this capture.");
+                    }
+                    else if (window.Status == "not-observed")
+                    {
+                        console.WriteLine("No target top-level window was observed in the selected range.");
+                    }
+                    else
+                    {
+                        console.WriteLine($"First window observed: {Timing(window.FirstWindowObservedMs)} ms");
+                        console.WriteLine($"First visible observation: {Timing(window.FirstVisibleMs)} ms");
+                        console.WriteLine($"First responsive observation: {Timing(window.FirstResponsiveMs)} ms");
+                        console.WriteLine(
+                            $"Response delays: {window.ResponseDelayCount}; " +
+                            $"longest sampled interval: {Timing(window.LongestObservedResponseDelayMs)} ms; " +
+                            $"unrecovered: {window.UnrecoveredResponseDelayCount}");
+                        console.WriteLine(
+                            $"Sampling cadence: {window.RequestedCadenceMs} ms; " +
+                            $"response-probe timeout: {window.ProbeTimeoutMs} ms");
+                        if (window.ProbeErrorCount > 0)
+                        {
+                            console.WriteLine($"Response probe errors: {window.ProbeErrorCount}");
+                        }
+                        if (window.ResponseDelays.Count > 0)
+                        {
+                            console.WriteLine("Longest sampled response intervals (times relative to recording readiness):");
+                            foreach (var delay in window.ResponseDelays)
+                            {
+                                console.WriteLine(FormattableString.Invariant(
+                                    $"  {delay.FromMs:F3}-{delay.ToMs:F3} ms ({delay.DurationMs:F3} ms); window {delay.WindowHandle}; thread {delay.ThreadId}; {(delay.Recovered ? "recovered" : "unrecovered")} ({delay.EndReason})"));
+                                if (delay.FromMs != delay.ObservedFromMs || delay.ToMs != delay.ObservedToMs)
+                                {
+                                    console.WriteLine(FormattableString.Invariant(
+                                        $"    Observed span: {delay.ObservedFromMs:F3}-{(delay.ObservedToMs is { } end ? end.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) : "not recovered")} ms; clipped to the selected range."));
+                                }
+                            }
+                            console.WriteLine("Use --from-ms and --to-ms with an interval above to query its XAML/GC evidence.");
+                        }
+                        if (window.ResponseDelaysOmitted > 0)
+                        {
+                            console.WriteLine($"{window.ResponseDelaysOmitted} more response intervals; narrow the time range or increase --max-bytes.");
+                        }
+                    }
+                }
                 if (result.Activity is { } activity)
                 {
                     WriteSection(console, "Observed UI-thread activity");

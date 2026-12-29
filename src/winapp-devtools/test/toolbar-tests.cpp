@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 #include "DevToolsTheme.h"
+#include "DevToolsTreeLayout.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -86,25 +87,98 @@ static void TestToolbarContract()
     const std::string overlay = ReadUnit(tapDir / "DevToolsOverlay.cpp");
     const std::string theme = ReadText(tapDir / "DevToolsTheme.h");
     const std::string window = ReadUnit(tapDir / "DevToolsWindow.cpp");
+    const std::string routing = ReadText(tapDir / "DevToolsTap.Route1Read.inc");
+    Check(routing.find("const bool claimedByWindow = !ExternalInspectorOwner_ui() &&") != std::string::npos &&
+          routing.find("if (!ExternalInspectorOwner_ui() && DevToolsWindow_IsOpen())") != std::string::npos &&
+          routing.find("if (!ExternalInspectorOwner_ui()) DevToolsWindow_RereadSelection(wire);") != std::string::npos,
+        "external inspector ownership suppresses native selection and reread updates without suppressing broadcasts");
     Check(!xaml.empty(), "toolbar.xaml is readable");
     Check(!selectionPanel.empty(), "selection-panel.xaml is readable");
     Check(!windowShell.empty(), "window-shell.xaml is readable");
     Check(!overlay.empty(), "DevToolsOverlay.cpp is readable");
     Check(!window.empty(), "DevToolsWindow.cpp is readable");
+    const auto settingsGrid = windowShell.find("<Grid x:Name=\"SettingsPage\" Visibility=\"Collapsed\" MaxWidth=\"1000\"");
+    const auto settingsScroll = windowShell.find("<ScrollViewer ZoomMode=\"Disabled\"", settingsGrid);
+    Check(settingsGrid != std::string::npos &&
+          settingsScroll != std::string::npos &&
+          windowShell.find("<StackPanel Margin=\"24\" Spacing=\"20\">", settingsScroll) < windowShell.find("</ScrollViewer>", settingsScroll) &&
+          windowShell.find("<Grid MaxWidth=", settingsScroll) == std::string::npos &&
+          windowShell.find("<StackPanel Margin=\"24\" Spacing=\"20\" MaxWidth=") == std::string::npos,
+        "Settings constrains its viewport before scroll measurement so resizing cannot recenter an undersized desired extent");
+    Check(windowShell.find("x:Name=\"TreeScroll\" Grid.Row=\"2\" Margin=\"4,4,8,8\"") != std::string::npos &&
+          windowShell.find("x:Key=\"TreeViewItemPresenterMargin\">2,1</Thickness>") != std::string::npos &&
+          window.find("root.FindName(L\"ExpandCollapseChevron\").try_as<DevToolsXC::Grid>()") != std::string::npos &&
+          window.find("chevron.Padding({6, 0, 6, 0})") != std::string::npos,
+        "tree rows tighten the left inset and native chevron gap with a 24-DIP hit target");
+    Check(std::wstring(DevToolsTreeLayout::TypeIconGlyph(L"Grid")) == L"\uE80A" &&
+          std::wstring(DevToolsTreeLayout::TypeIconGlyph(L"StackPanel")) == L"\uE8FD" &&
+          std::wstring(DevToolsTreeLayout::TypeIconGlyph(L"TextBlock")) == L"\uE8D2" &&
+          std::wstring(DevToolsTreeLayout::TypeIconGlyph(L"Border")) == L"\uE739" &&
+          std::wstring(DevToolsTreeLayout::TypeIconGlyph(L"CustomWidget")) == L"\uE739",
+        "tree icons distinguish containers and text while unknown controls use a neutral outline");
+    Check(window.find("icon.Glyph(DevToolsTreeLayout::TypeIconGlyph(g_treeShortType[index]))") != std::string::npos &&
+          window.find("x:Name=\"TypeIcon\" FontSize=\"12\" MinWidth=\"16\"") != std::string::npos &&
+          window.find("Ring thickness is schematic") == std::string::npos,
+        "recycled tree rows refresh their small type icon and the box model omits the explanatory caption");
+    Check(window.find("BuildFitThumb") == std::string::npos &&
+          window.find("DevToolsMarginFill") != std::string::npos &&
+          window.find("DevToolsPaddingFill") != std::string::npos &&
+          window.find("DevToolsContentFill") != std::string::npos &&
+          window.find("BoxSizeText(rw - bw - pw, rh - bh - ph)") != std::string::npos &&
+          window.find("border (left, top, right, bottom)") != std::string::npos,
+        "the compact box diagram keeps measured content size and exact border details without a thumbnail");
+    const auto repositionStart = overlay.find("static void RepositionToolbar()");
+    const auto repositionEnd = overlay.find("static void ReanchorSelectionNow();", repositionStart);
+    const auto reposition = overlay.substr(repositionStart, repositionEnd - repositionStart);
+    Check(reposition.find("ConstrainToolbarWidth();") != std::string::npos &&
+          reposition.find("ShowARow(g_aRowOpen, /*animate*/ false);") != std::string::npos &&
+          reposition.find("if (g_pinned)") != std::string::npos &&
+          overlay.find("static void ShowARow(bool open, bool animate = true)") != std::string::npos &&
+          overlay.find("if (animate && open && g_toolbarVisible) BeginNamedStoryboard") != std::string::npos,
+        "resizing preserves toolbar geometry and state without replaying the normal open animation");
     auto tag = [](const std::string& text, const char* name) {
         const auto start = text.find(std::string("x:Name=\"") + name + "\"");
         return start == std::string::npos ? std::string() : text.substr(start, text.find('>', start) - start);
     };
+    Check(tag(xaml, "DevToolsMenuSettings").find("Text=\"Settings\"") != std::string::npos,
+        "the Settings menu label has no ellipsis");
+    Check(tag(xaml, "DevToolsChip").find("CornerRadius=\"8\"") != std::string::npos &&
+          tag(xaml, "DevToolsBar").find("CornerRadius=\"8\"") != std::string::npos &&
+          xaml.find("<Border Background=\"$SURFACE$\" CornerRadius=\"8\"") != std::string::npos,
+        "the compact and expanded toolbar use the same corner radius");
+    const auto compactGrip = tag(xaml, "DevToolsChipGrip");
+    const auto expandedGripStart = xaml.find("<PathIcon", xaml.find("x:Name=\"DevToolsToolbarMove\""));
+    const auto expandedGrip = xaml.substr(expandedGripStart, xaml.find('>', expandedGripStart) - expandedGripStart);
+    const auto gripData = [](const std::string& icon) {
+        const auto start = icon.find("Data=\"");
+        return start == std::string::npos ? std::string() : icon.substr(start, icon.find('"', start + 6) - start);
+    };
+    Check(!gripData(compactGrip).empty() && gripData(compactGrip) == gripData(expandedGrip) &&
+          compactGrip.find("Width=\"16\" Height=\"16\" Foreground=\"$TEXTDIM$\"") != std::string::npos &&
+          xaml.find("DevToolsChipDot") == std::string::npos && xaml.find("DevToolsGlowHalo") == std::string::npos,
+        "the compact pill uses the expanded toolbar grab icon instead of a status dot");
     for (const char* name : { "PickBtn", "FocusBtn", "JmxBtn" }) {
         const auto button = tag(windowShell, name);
         Check(button.find("MinHeight=\"32\"") != std::string::npos &&
               button.find(" Height=") == std::string::npos && button.find(" Width=") == std::string::npos,
             "inspector command buttons grow with their scaled glyph and filter");
+        Check(button.find("Padding=") == std::string::npos &&
+              button.find("VerticalAlignment=\"Center\"") != std::string::npos,
+            "inspector command buttons use WinUI padding without stretching to fill the row");
     }
+    Check(windowShell.find("<Grid MinWidth=\"28\" MinHeight=\"28\">") == std::string::npos,
+        "inspector icons do not reserve extra space inside the standard button padding");
     Check(windowShell.find("<TextBlock Text=\"&#xE90A;\" FontFamily=\"Segoe Fluent Icons,Segoe MDL2 Assets\"") != std::string::npos &&
           tag(windowShell, "AddCommentBtn").find(" Height=") == std::string::npos &&
           windowShell.find("FontSize=\"14\" IsTextScaleFactorEnabled=\"True\"") != std::string::npos,
-        "the details header Comment glyph and button grow with their label");
+        "the details header Comment glyph grows with text scaling");
+    const auto commentStart = windowShell.find("<Button x:Name=\"AddCommentBtn\"");
+    const auto commentButton = windowShell.substr(commentStart, windowShell.find("</Button>", commentStart) - commentStart);
+    Check(commentButton.find("Style=\"{StaticResource SubtleButtonStyle}\"") != std::string::npos &&
+          commentButton.find("Text=\"Comment\"") == std::string::npos &&
+          commentButton.find("AutomationProperties.Name=\"Add comment\"") != std::string::npos &&
+          commentButton.find("ToolTipService.ToolTip=\"Comment on this element\"") != std::string::npos,
+        "the header comment action is icon-only and subtle without losing its accessible label or tooltip");
     const auto badge = tag(xaml, "DevToolsCommentBadge");
     Check(badge.find("MinHeight=") != std::string::npos && badge.find(" Height=") == std::string::npos &&
           badge.find("Padding=") != std::string::npos &&
@@ -112,14 +186,13 @@ static void TestToolbarContract()
         "the toolbar badge measures its text while the inspector retains the native InfoBadge");
     Check(windowShell.find("<NavigationView x:Name=\"InspectorNav\"") != std::string::npos &&
           window.find("DevToolsXC::TreeView") != std::string::npos &&
-          xaml.find("<ToggleSplitButton x:Name=\"DevToolsProtoComments\"") != std::string::npos &&
-          xaml.find("<MenuFlyout x:Name=\"DevToolsMoreMenu\"") != std::string::npos,
+          xaml.find("<ToggleSplitButton x:Name=\"DevToolsToolbarComments\"") != std::string::npos &&
+          xaml.find("<MenuFlyout x:Name=\"DevToolsMenu\"") != std::string::npos,
         "scaling keeps native navigation, tree, split button and toolbar menus");
     Check(tag(windowShell, "DetailsHeader").find("MinHeight=\"52\"") != std::string::npos &&
           tag(windowShell, "DetailsHeader").find("Grid.Row=\"0\"") != std::string::npos &&
-          tag(windowShell, "TreePanelHeader").find("Grid.Row=\"0\"") != std::string::npos &&
           windowShell.find("<RowDefinition Height=\"52\"/>") == std::string::npos,
-        "the inspector headers share a content-sized row instead of clipping to 52 DIPs");
+        "the details header uses a content-sized row instead of clipping to 52 DIPs");
     Check(windowShell.find("ExpanderChevronButtonSize") == std::string::npos &&
           windowShell.find("ExpanderChevronGlyphSize") == std::string::npos &&
           windowShell.find("ColumnDefinitions=\"2*,3*\"") != std::string::npos,
@@ -203,20 +276,20 @@ static void TestToolbarContract()
             "read-only expansion provides each production provenance target");
 
     for (const std::string& id : {
-            "DevToolsProtoPick", "DevToolsProtoComments", "DevToolsProtoInspect",
-            "DevToolsProtoLayout", "DevToolsProtoTheme", "DevToolsProtoPin" }) {
+            "DevToolsToolbarPick", "DevToolsToolbarComments", "DevToolsToolbarOpenWindow",
+            "DevToolsToolbarLayout", "DevToolsToolbarTheme", "DevToolsMenuKeepToolbarOpen" }) {
         Check(CountOf(xaml, "x:Name=\"" + id + "\"") == 1,
                      (id + " has exactly one namescope entry").c_str());
     }
-    Check(CountOf(xaml, "AutomationProperties.AutomationId=\"DevToolsProtoTheme\"") == 1,
+    Check(CountOf(xaml, "AutomationProperties.AutomationId=\"DevToolsToolbarTheme\"") == 1,
                  "Theme has exactly one stable AutomationId");
-    Check(xaml.find("<ToggleButton x:Name=\"DevToolsProtoLayout\"") != std::string::npos &&
+    Check(xaml.find("<ToggleButton x:Name=\"DevToolsToolbarLayout\"") != std::string::npos &&
                      xaml.find("ToolTip=\"Show layout adorners") == std::string::npos,
                  "Layout adorners is a toggle for UI Automation, with a tooltip that holds in both states");
     Check(xaml.find("ToolTip=\"Layout adorners: margin, padding and alignment of the element you hover or select\"") != std::string::npos,
                  "the Layout adorners tooltip says they show for the hovered or selected element, not the whole app");
-    Check(xaml.find("<ToggleButton x:Name=\"DevToolsProtoPick\"") != std::string::npos &&
-                     overlay.find("ProtoSetToggle(L\"DevToolsProtoPick\", L\"DevToolsPickOn\", L\"DevToolsPickOff\", on);") != std::string::npos,
+    Check(xaml.find("<ToggleButton x:Name=\"DevToolsToolbarPick\"") != std::string::npos &&
+                     overlay.find("ProtoSetToggle(L\"DevToolsToolbarPick\", L\"DevToolsPickOn\", L\"DevToolsPickOff\", on);") != std::string::npos,
                  "Select element is a toggle whose state UI Automation reads, like Comment mode");
     const auto themeStart = xaml.find("<ResourceDictionary.ThemeDictionaries>");
     const auto themeEnd = xaml.find("</ResourceDictionary.ThemeDictionaries>", themeStart);
@@ -251,56 +324,56 @@ static void TestToolbarContract()
     }
     Check(CountOf(xaml, "HighContrastAdjustment=\"None\"") == 2,
         "only the two custom system-aware selected mode surfaces opt out of automatic contrast adjustment");
-    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsProtoPin\"") != std::string::npos &&
+    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsMenuKeepToolbarOpen\"") != std::string::npos &&
                      xaml.find("x:Name=\"DevToolsPinOn\"") == std::string::npos &&
                      xaml.find("DevToolsProtoPinDot") == std::string::npos &&
-                     overlay.find("ProtoSetToggle(L\"DevToolsProtoPin\", L\"\", L\"\", on);") != std::string::npos,
+                     overlay.find("ProtoSetToggle(L\"DevToolsMenuKeepToolbarOpen\", L\"\", L\"\", on);") != std::string::npos,
                  "Keep toolbar open uses the standard menu check state without a duplicated check visual");
     Check(xaml.find("ToolTipService.ToolTip=\"Switch app theme\"") != std::string::npos,
                  "Theme tooltip is short enough not to clip at the window edge");
     Check(xaml.find("AutomationProperties.Name=\"Switch app theme\"") != std::string::npos,
                  "Theme's accessible name matches its tooltip");
-    const size_t themeButtonAt = xaml.find("<Button x:Name=\"DevToolsProtoTheme\"");
+    const size_t themeButtonAt = xaml.find("<Button x:Name=\"DevToolsToolbarTheme\"");
     const size_t themeButtonEnd = xaml.find("</Button>", themeButtonAt);
     const std::string themeButton = themeButtonAt != std::string::npos && themeButtonEnd != std::string::npos
         ? xaml.substr(themeButtonAt, themeButtonEnd - themeButtonAt) : std::string();
     Check(themeButton.find("<PathIcon") != std::string::npos &&
                      themeButton.find("Data=\"F1 M8 2.4C11.0928 2.4 13.6 4.9072 13.6 8C13.6 11.0928 11.0928 13.6 8 13.6V2.4Z") != std::string::npos,
                  "Theme uses the half-filled circle Dark Theme icon");
-    const size_t inspectPos = xaml.find("x:Name=\"DevToolsProtoInspect\"");
-    const size_t morePos = xaml.find("x:Name=\"DevToolsProtoMore\"");
-    const size_t moreMenu = xaml.find("x:Name=\"DevToolsMoreMenu\"");
+    const size_t inspectPos = xaml.find("x:Name=\"DevToolsToolbarOpenWindow\"");
+    const size_t morePos = xaml.find("x:Name=\"DevToolsToolbarMore\"");
+    const size_t moreMenu = xaml.find("x:Name=\"DevToolsMenu\"");
     Check(inspectPos < morePos &&
-                     CountOf(xaml.substr(inspectPos, morePos - inspectPos), "x:Name=\"DevToolsProto") == 1 &&
-                     moreMenu < xaml.find("x:Name=\"DevToolsProtoPin\"") &&
-                     moreMenu < xaml.find("x:Name=\"DevToolsHideToolbar\"") &&
-                     moreMenu < xaml.find("x:Name=\"DevToolsStartEnabled\""),
-                 "the bar ends with Open DevTools and More, whose menu holds Hide, Keep open and the start mode");
-    // ToggleMenuFlyoutItem exposes the check state through UIA TogglePattern.
+                     CountOf(xaml.substr(inspectPos, morePos - inspectPos), "x:Name=\"DevToolsToolbar") == 1 &&
+                     moreMenu < xaml.find("x:Name=\"DevToolsMenuKeepToolbarOpen\"") &&
+                     moreMenu < xaml.find("x:Name=\"DevToolsMenuHideToolbar\"") &&
+                     moreMenu < xaml.find("x:Name=\"DevToolsMenuSettings\""),
+                 "the bar ends with Open DevTools and More, whose menu holds Hide, Keep open and Settings");
     for (const char* id : { "DevToolsStartEnabled", "DevToolsStartShown" })
-        Check(xaml.find(std::string("<ToggleMenuFlyoutItem x:Name=\"") + id + "\"") != std::string::npos,
-                     (std::string(id) + " is a toggle item").c_str());
-    Check(xaml.find("<MenuFlyoutItem Text=\"LAUNCH PREFERENCES\" IsEnabled=\"False\" FontSize=\"12\"") != std::string::npos &&
-                     xaml.find("Text=\"Start DevTools by default\"") != std::string::npos &&
-                     overlay.find("SetStartModeUi(DefaultMode());") != std::string::npos &&
-                     overlay.find("ProtoSetToggle(L\"DevToolsStartEnabled\", L\"\", L\"\", mode != \"off\");") != std::string::npos &&
-                     overlay.find("ProtoSetPartVisible(L\"DevToolsStartShown\", mode != \"off\");") != std::string::npos,
-                 "the start-mode header is not a focus stop; opening re-checks the saved mode and hides Show toolbar while off");
-    // A run that starts with DevTools off never syncs Show toolbar, so turning DevTools back on must read it as on.
-    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsStartShown\" Text=\"Show toolbar\" IsChecked=\"True\"") != std::string::npos,
-                 "Show toolbar starts checked, so turning DevTools back on saves on rather than headless");
-    Check(xaml.find("DevToolsStartOffHint") == std::string::npos && overlay.find("g_reopenMoreMenu") == std::string::npos,
-                 "turning DevTools off shows no extra hint row and does not reopen the menu");
-    {
-        const size_t setMode = overlay.find("static void SetDefaultMode(const char* mode)");
-        const size_t setModeEnd = overlay.find("\n}", setMode);
-        Check(setMode != std::string::npos &&
-                         overlay.substr(setMode, setModeEnd - setMode).find("CloseToolbarMenu") == std::string::npos &&
-                         overlay.find("g_keepToolbarMenuOpen = true;") != std::string::npos &&
-                         overlay.find("e.Cancel(true);") != std::string::npos,
-                     "flipping a launch preference keeps the menu open and updates it in place");
+        Check(xaml.find(std::string("x:Name=\"") + id + "\"") == std::string::npos &&
+                     windowShell.find(std::string("<ToggleSwitch x:Name=\"") + id + "\"") != std::string::npos,
+                     (std::string(id) + " is a Settings switch, not a toolbar menu item").c_str());
+    Check(windowShell.find("IsSettingsVisible=\"True\"") != std::string::npos &&
+                     windowShell.find("x:Name=\"SettingsPage\"") > windowShell.find("x:Name=\"InspectorCard\"") &&
+                     window.find("args.IsSettingsSelected() ? InspectorView::Settings") != std::string::npos &&
+                     window.find("card.Visibility(shown(view != InspectorView::Settings))") != std::string::npos,
+                 "the navigation rail opens a full-width Settings page instead of the inspector split");
+    for (const char* name : { "StartDevToolsCard", "StartToolbarPreference" }) {
+        const auto card = tag(windowShell, name);
+        Check(card.find("Padding=\"16\"") != std::string::npos &&
+              card.find("MinHeight=\"68\"") != std::string::npos &&
+              card.find("CornerRadius=\"{ThemeResource ControlCornerRadius}\"") != std::string::npos &&
+              card.find("CardBackgroundFillColorDefaultBrush") != std::string::npos &&
+              card.find("CardStrokeColorDefaultBrush") != std::string::npos,
+            "launch preferences match the Toolkit SettingsCard padding, height, corners and theme brushes");
     }
-    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsToggleMarkers\"") != std::string::npos &&
+    Check(windowShell.find("AutomationProperties.LabeledBy=\"{Binding ElementName=StartDevToolsHeader}\"") != std::string::npos &&
+          windowShell.find("AutomationProperties.LabeledBy=\"{Binding ElementName=StartToolbarHeader}\"") != std::string::npos &&
+          window.find("grid.ActualWidth() < 476") != std::string::npos &&
+          window.find("grid.ActualWidth() < 286") != std::string::npos &&
+          window.find("grid.RowSpacing(wrapped ? 8 : 0)") != std::string::npos,
+        "Settings cards retain accessible switch labels and the Toolkit card-width wrapping breakpoints");
+    Check(xaml.find("<ToggleMenuFlyoutItem x:Name=\"DevToolsCommentsMenuShowMarkers\"") != std::string::npos &&
                      xaml.find("AutomationProperties.Name=\"Show comment markers\"") != std::string::npos &&
                      overlay.find("DevToolsToggleMarkersText") == std::string::npos,
                  "Show comment markers is a checked toggle whose label never flips");
@@ -387,7 +460,7 @@ static void TestToolbarContract()
         const std::string detailsTag = detailsEnd == std::string::npos ? std::string()
                                                                        : windowShell.substr(detailsAt, detailsEnd - detailsAt);
         Check(windowShell.find("<NavigationView x:Name=\"InspectorNav\" Grid.Row=\"1\" PaneDisplayMode=\"LeftCompact\"") != std::string::npos &&
-                         windowShell.find("IsPaneToggleButtonVisible=\"False\" IsBackButtonVisible=\"Collapsed\" IsSettingsVisible=\"False\"") !=
+                         windowShell.find("IsPaneToggleButtonVisible=\"False\" IsBackButtonVisible=\"Collapsed\" IsSettingsVisible=\"True\"") !=
                              std::string::npos &&
                          windowShell.find("<Grid x:Name=\"InspectorCard\">") > windowShell.find("</NavigationView.MenuItems>") &&
                          !detailsTag.empty() &&
@@ -487,7 +560,7 @@ static void TestToolbarContract()
                  "property names use the secondary text brush");
     Check(windowShell.find("<Grid x:Name=\"TreeRowsHost\" Grid.Row=\"1\">") != std::string::npos &&
                      window.find("g_treeView = DevToolsXC::TreeView{}") != std::string::npos &&
-                     window.find("container.ContentTemplateRoot().try_as<DevToolsXC::TextBlock>()") != std::string::npos &&
+                     window.find("container.ContentTemplateRoot().try_as<DevToolsXC::Grid>()") != std::string::npos &&
                      window.find("ContainerContentChanging") != std::string::npos &&
                      windowShell.find("DevToolsChevronTransparent") == std::string::npos &&
                      window.find("DevToolsTreeRow") == std::string::npos &&
@@ -502,7 +575,7 @@ static void TestToolbarContract()
                      window.find("caption.FontSize(13)") == std::string::npos,
                  "tree rows use the compact 12-DIP caption size");
     Check(windowShell.find("<x:Double x:Key=\"TreeViewItemMinHeight\">24</x:Double>") != std::string::npos &&
-                     window.find("<TextBlock FontSize=\"12\" TextTrimming=\"CharacterEllipsis\" VerticalAlignment=\"Center\">") !=
+                     window.find("<TextBlock x:Name=\"Caption\" Grid.Column=\"1\" FontSize=\"12\" TextTrimming=\"CharacterEllipsis\" VerticalAlignment=\"Center\"") !=
                          std::string::npos,
                  "tree rows use WinUI's compact 24-DIP height with their text centered");
     Check(windowShell.find("<ToggleButton x:Name=\"JmxBtn\"") != std::string::npos &&
@@ -512,20 +585,25 @@ static void TestToolbarContract()
                      tag(windowShell, "TreeControls").find("Grid.Row=\"0\"") != std::string::npos &&
                      tag(windowShell, "TreeControls").find("ColumnSpacing=\"8\"") != std::string::npos,
                  "Just my XAML is an icon toggle eight DIPs beside the tree filter with its status in the tooltip");
-    Check(windowShell.find("<Grid x:Name=\"TreePanelHeader\" Grid.Row=\"0\"") != std::string::npos &&
-                     windowShell.find("<Grid x:Name=\"CommentsPanelHeader\" Grid.Row=\"0\"") != std::string::npos &&
-                     windowShell.find("<TextBlock x:Name=\"TreeHeader\"") > windowShell.find("<Grid x:Name=\"TreePanelHeader\"") &&
-                     windowShell.find("<TextBlock x:Name=\"TreeHeader\"") < windowShell.find("<Grid x:Name=\"TreeControls\"") &&
-                     tag(windowShell, "TreePanelHeader").find("MinHeight=\"52\"") != std::string::npos &&
-                     tag(windowShell, "CommentsPanelHeader").find("MinHeight=\"52\"") != std::string::npos &&
-                     tag(windowShell, "DetailsHeader").find("MinHeight=\"52\"") != std::string::npos &&
-                     windowShell.find("Grid.Column=\"1\" Grid.RowSpan=\"2\"") != std::string::npos,
-                 "the tree and comments panels have headers as tall as the details header, so the dividers line up");
-    Check(tag(windowShell, "TreePanelHeader").find("Width=\"{Binding Width, ElementName=TreePane}\"") != std::string::npos &&
-          tag(windowShell, "CommentsPanelHeader").find("Width=\"{Binding Width, ElementName=TreePane}\"") != std::string::npos &&
-          tag(windowShell, "TreeHeader").find("TextWrapping=\"Wrap\"") != std::string::npos &&
-          tag(windowShell, "CommentsCountLbl").find("TextWrapping=\"Wrap\"") != std::string::npos,
-        "scaled panel headers wrap within the splitter width instead of growing the tree column");
+    Check(windowShell.find("x:Name=\"TreePanelHeader\"") == std::string::npos &&
+          tag(windowShell, "TreePane").find("Grid.RowSpan=\"2\"") != std::string::npos &&
+          tag(windowShell, "TreePane").find("Grid.Row=") == std::string::npos &&
+          tag(windowShell, "TreeHeader").find("Grid.Row=\"3\"") != std::string::npos &&
+          tag(windowShell, "TreeHeader").find("FontSize=\"12\"") != std::string::npos &&
+          windowShell.find("<TextBlock x:Name=\"TreeHeader\"") > windowShell.find("</ScrollViewer>"),
+        "the tree starts at the top of the card and its small node count stays below the scroll area");
+    Check(tag(windowShell, "TreeHeader").find("Visibility=\"{Binding Visibility, ElementName=TreeScroll}\"") != std::string::npos &&
+          tag(windowShell, "CommentsPanelHeader").find("Grid.Row=\"0\"") != std::string::npos &&
+          windowShell.find("<Grid x:Name=\"CommentsPanelHeader\"") > windowShell.find("x:Name=\"TreePane\""),
+        "comments replace the tree controls and hide the tree node count");
+    Check(tag(windowShell, "TreeHeader").find("TextWrapping=\"Wrap\"") != std::string::npos &&
+          tag(windowShell, "TreeHeader").find("TextAlignment=\"Right\"") != std::string::npos,
+        "the node count is right-aligned and wraps within the splitter width");
+    Check(windowShell.find("CommentsCountLbl") == std::string::npos &&
+          window.find("g_shell.commentsCount") == std::string::npos,
+        "the Comments header does not repeat the sidebar's open count");
+    Check(tag(windowShell, "TreeFilter").find("VerticalAlignment=\"Center\"") != std::string::npos,
+        "the tree filter centers beside the standard compact toggles");
     // JmxLbl is collapsed, so it is absent from the UIA tree by construction and the toggle's
     // AutomationProperties.Name is the ONLY thing that carries the unavailable reason to assistive tech.
     // Nothing guarded that binding, which is how the reason became a tooltip-only affordance once already.
@@ -600,13 +678,13 @@ static void TestToolbarContract()
         const size_t pickedEnd = window.find("\n}", pickedAt);
         const std::string picked = (pickedAt == std::string::npos) ? std::string()
                                                                    : window.substr(pickedAt, pickedEnd - pickedAt);
-        Check(picked.find("SetCommentsView(false);") != std::string::npos,
+        Check(picked.find("SetInspectorView(InspectorView::Tree);") != std::string::npos,
                      "a committed pick switches to the Visual tree tab");
         const size_t selectAt = window.find("static void SelectNodeByWire(InstanceHandle wire");
         const size_t selectEnd = window.find("\n}", selectAt);
         const std::string select = (selectAt == std::string::npos) ? std::string()
                                                                    : window.substr(selectAt, selectEnd - selectAt);
-        Check(select.find("SetCommentsView") == std::string::npos,
+        Check(select.find("SetInspectorView") == std::string::npos,
                      "and SelectNodeByWire does NOT, so a live-comment click stays in the comments list");
         // The filter rule. A comment click must never write g_jmxActive: the toggle is not even on
         // screen in that mode, so the flip would be a state change with no visible cause. Enforced by an
@@ -627,6 +705,37 @@ static void TestToolbarContract()
                      window.find("<Run Text=\\\"   not on this screen\\\"") == std::string::npos,
                  "the not-on-this-screen marker is a leading chip, not a trailing run the ellipsis eats first");
     // Every permanent comment action needs a comment-qualified accessible name.
+    {
+        const size_t rowAt = window.find("static std::wstring BuildCommentRowMarkup(");
+        const size_t rowEnd = window.find("\n}", rowAt);
+        const std::string row = window.substr(rowAt, rowEnd - rowAt);
+        Check(row.find("<Grid ColumnSpacing=\\\"4\\\"") != std::string::npos &&
+              row.find("Grid.Column=\\\"1\\\" Orientation=\\\"Vertical\\\"") != std::string::npos &&
+              row.find("VerticalAlignment=\\\"Center\\\" Margin=\\\"2,0\\\" Spacing=\\\"0\\\"") != std::string::npos &&
+              row.find("ToolTipService.ToolTip=\\\"Open source\\\"") != std::string::npos &&
+              row.find("ToolTipService.ToolTip=\\\"Resolve comment\\\"") != std::string::npos &&
+              row.find("<HyperlinkButton x:Name=\\\"O") != std::string::npos &&
+              row.find("<HyperlinkButton x:Name=\\\"R") != std::string::npos,
+            "compact comment cards put icon hyperlink actions beside the text in one vertical column");
+        Check(row.find("CardBackgroundFillColorDefaultBrush") != std::string::npos &&
+              row.find("CardStrokeColorDefaultBrush") != std::string::npos &&
+              row.find("</Grid></Border><Border x:Name=\\\"S") != std::string::npos &&
+              row.find("CornerRadius=\\\"8\\\" BorderThickness=\\\"2\\\"") != std::string::npos &&
+              row.find("AutomationProperties.ItemStatus=") != std::string::npos &&
+              window.find("outline.Visibility(selected ?") != std::string::npos,
+            "the selected comment keeps its rounded outer outline around both text and actions");
+        Check(row.find("<Ellipse") == std::string::npos &&
+              row.find("AccentTextFillColorPrimaryBrush") == std::string::npos &&
+              row.find("<TextBlock Grid.Column=\\\"1\\\" FontSize=\\\"11\\\"") != std::string::npos,
+            "compact card metadata stays constrained beside the actions, without status dots or accent-colored source text");
+    }
+    Check(windowShell.find("Padding=\"14,8\" MinHeight=\"40\"") != std::string::npos &&
+          windowShell.find("x:Name=\"CommentsHost\" Margin=\"8,0,8,8\"") != std::string::npos &&
+          window.find("CharacterSpacing=\\\"60\\\" Margin=\\\"4,0,4,6\\\"") != std::string::npos,
+        "the file caption sits directly below the compact Comments header");
+    Check(window.find("else SetStatusText(r.outcome == DevToolsShellOpen::Outcome::Handed ? L\"\" : message);") != std::string::npos &&
+          window.find("HandOffSource(c.uri, c.line, L\"\");") != std::string::npos,
+        "opening comment source clears the success banner while keeping failure feedback");
     Check(window.find("x:Name=\\\"A\" + i + L\"\\\" Visibility=\\\"Collapsed\\\"") == std::string::npos &&
                      window.find("struct CommentHoverSink") == std::string::npos,
                  "the row's actions are always visible -- no Collapsed action bar, no hover reveal");
@@ -703,8 +812,8 @@ static void TestToolbarContract()
                  "the inspector's Comment action saves through the in-app comment writer");
     Check(overlay.find("static EventSink g_protoSink[25];") != std::string::npos,
                  "toolbar owns independent pointer, click, resize and focus sinks");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoHighlight\", g_protoSink[10], &ThenReturnFocus<&OnHighlightUpdatesClick>);") != std::string::npos &&
-                     xaml.find("x:Name=\"DevToolsProtoHighlight\" Visibility=\"Collapsed\"") != std::string::npos &&
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarHighlightUpdates\", g_protoSink[10], &ThenReturnFocus<&OnHighlightUpdatesClick>);") != std::string::npos &&
+                     xaml.find("x:Name=\"DevToolsToolbarHighlightUpdates\" Visibility=\"Collapsed\"") != std::string::npos &&
                      xaml.find("x:Name=\"DevToolsChipErrors\" Visibility=\"Collapsed\"") != std::string::npos &&
                      xaml.find("x:Name=\"DevToolsBarErrors\" Visibility=\"Collapsed\"") != std::string::npos,
                  "Highlight updates and the Reactor error badge start hidden and are wired by name");
@@ -718,22 +827,22 @@ static void TestToolbarContract()
             unique = slots.insert((*it)[1].str()).second && unique;
         Check(unique && slots.size() >= 15, "each toolbar control has its own event sink");
     }
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoPick\", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarPick\", g_protoSink[2], &ThenReturnFocus<&OnPickClick>);") != std::string::npos,
                  "Pick is wired by namescope identity, and gives focus back to the app after a command run through UI Automation");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoComments\", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);") != std::string::npos &&
-                     overlay.find("WireToolbarMenu(L\"DevToolsCommentsMenu\", L\"DevToolsProtoComments\");") != std::string::npos &&
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarComments\", g_protoSink[3], &ThenReturnFocus<&OnCommentModeClick>);") != std::string::npos &&
+                     overlay.find("WireToolbarMenu(L\"DevToolsCommentsMenu\", L\"DevToolsToolbarComments\");") != std::string::npos &&
                      overlay.find("split.IsCheckedChanged(") != std::string::npos &&
                      overlay.find("if (g_syncingCommentToggle) return;") != std::string::npos,
                  "the split primary action changes comment mode without a loop when domain state synchronizes it");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoInspect\", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarOpenWindow\", g_protoSink[4], &ThenReturnFocus<&OnInspectClick>);") != std::string::npos,
                  "Inspect is wired by namescope identity");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoLayout\", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarLayout\", g_protoSink[5], &ThenReturnFocus<&OnLayoutToggleClick>);") != std::string::npos,
                  "Layout is wired by namescope identity");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoTheme\", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsToolbarTheme\", g_protoSink[6], &ThenReturnFocus<&OnThemeToggleClick>);") != std::string::npos,
                  "Theme is wired by namescope identity");
-    Check(overlay.find("wireNamedClick(L\"DevToolsProtoPin\", g_protoSink[7], &OnPinClick);") != std::string::npos,
+    Check(overlay.find("wireNamedClick(L\"DevToolsMenuKeepToolbarOpen\", g_protoSink[7], &OnPinClick);") != std::string::npos,
                  "Pin is wired by namescope identity");
-    Check(xaml.find("<ToggleSplitButton x:Name=\"DevToolsProtoComments\"") != std::string::npos &&
+    Check(xaml.find("<ToggleSplitButton x:Name=\"DevToolsToolbarComments\"") != std::string::npos &&
                      xaml.find("<ToggleSplitButton.Flyout>") != std::string::npos &&
                      CountOf(xaml, "<MenuFlyout x:Name=") == 2 &&
                      xaml.find("DevToolsProtoCommentsMenu") == std::string::npos &&
@@ -795,6 +904,31 @@ static void TestToolbarContract()
                  "the switch back leaves a Background, a brush change or a theme the app set while switched");
     Check(tap.find("DevToolsOverlay_SetHostBackdropReader(&HostHasSystemBackdrop);") != std::string::npos,
                  "the overlay reads the window's backdrop through the tap's census root");
+    const auto captionRestoreBody = bodyOf("static void RestoreCaptionTheme()");
+    const auto captionSwitchBody = bodyOf("static void SwitchCaptionTheme(DevToolsX::FrameworkElement const& element, int theme)");
+    Check(switchBody.find("SwitchCaptionTheme(panel, target);") != std::string::npos &&
+          restoreBody.find("RestoreCaptionTheme();") != std::string::npos &&
+          captionRestoreBody.find("if (caption.PreferredTheme() != g_themeCaptionApplied) {") != std::string::npos &&
+          captionRestoreBody.find("caption.PreferredTheme(SystemCaptionTheme());") != std::string::npos &&
+          captionRestoreBody.find("caption.PreferredTheme(g_themeCaptionOriginal);") != std::string::npos,
+                 "the theme switch sets the window's caption buttons to the switched theme, and the switch back puts back "
+                 "the app's own caption theme unless the app changed it");
+    Check(captionSwitchBody.find("g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Light ||") != std::string::npos &&
+          captionSwitchBody.find("g_themeCaptionOriginal == DevToolsW::TitleBarTheme::Dark) {") != std::string::npos,
+                 "a Light or Dark caption theme the app chose itself is left as is");
+    const auto captionFollowBody = bodyOf("static void FollowCaptionTheme(DevToolsX::FrameworkElement const& element)");
+    const auto captionSyncBody = bodyOf("static void SyncCaptionTheme(DevToolsX::FrameworkElement const& element)");
+    Check(captionSwitchBody.find("FollowCaptionTheme(element);") != std::string::npos &&
+          captionFollowBody.find("g_themeCaptionFollow = element.ActualThemeChanged(winrt::auto_revoke,") != std::string::npos &&
+          captionSyncBody.find("g_themeCaption.PreferredTheme() != g_themeCaptionApplied) return;") != std::string::npos &&
+          captionRestoreBody.find("g_themeCaptionFollow = {};") != std::string::npos,
+                 "while switched, the caption buttons follow a page theme the app sets itself, until the app sets a caption "
+                 "theme of its own, and stop following on the switch back");
+    Check(overlay.find("if (const auto element = panel.try_as<DevToolsX::FrameworkElement>()) FollowCaptionTheme(element);") !=
+              std::string::npos &&
+          captionFollowBody.find("if (!g_themeCaption || WindowIdOf(element) != g_themeCaptionWindow) return;") != std::string::npos,
+                 "after the app navigates to another page in the same window, the caption buttons follow the new page, "
+                 "but never a page in another window");
 }
 
 int RunToolbarTests()

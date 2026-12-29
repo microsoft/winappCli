@@ -892,13 +892,27 @@ public class CertificateServiceTests : BaseCommandTests
     }
 
     [TestMethod]
-    public void ExtractPublisher_WrongPassword_ThrowsInvalidOperation()
+    public void ExtractPublisher_WrongPassword_ThrowsPlainMessage()
     {
         var pfx = CreatePfx(_tempDirectory.FullName, "extract-wrongpw.pfx", "CN=WrongPw", "pw");
 
         var ex = Assert.ThrowsExactly<InvalidOperationException>(() =>
             CertificateService.ExtractPublisherFromCertificate(pfx, "not-the-password"));
-        Assert.Contains("Failed to extract publisher", ex.Message);
+        // `package` prints the innermost exception, so the plain message must not wrap the original.
+        Assert.IsNull(ex.InnerException);
+        Assert.AreEqual("The password for extract-wrongpw.pfx is wrong. Check --cert-password, or PackageCertificatePassword if the certificate comes from your project file.", ex.Message);
+    }
+
+    [TestMethod]
+    public void ExtractPublisher_FileInUse_ThrowsPlainMessage()
+    {
+        var pfx = CreatePfx(_tempDirectory.FullName, "extract-locked.pfx", "CN=Locked", "pw");
+        using var lockHandle = new FileStream(pfx.FullName, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            CertificateService.ExtractPublisherFromCertificate(pfx, "pw"));
+        Assert.IsNull(ex.InnerException);
+        Assert.AreEqual("extract-locked.pfx is in use by another process. Close it and retry.", ex.Message);
     }
 
     [TestMethod]

@@ -61,6 +61,46 @@ public class BuildToolsServiceTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task RunBuildToolAsync_WithMakePriTool_DecodesUtf16StdoutAndStderr()
+    {
+        var cmd = new FileInfo(Path.Join(Environment.SystemDirectory, "cmd.exe"));
+        Assert.IsTrue(cmd.Exists, "cmd.exe is expected to exist on the test host");
+
+        // cmd.exe /u writes UTF-16 LE to redirected pipes, matching makepri.exe.
+        var (stdout, stderr) = await _buildToolsService.RunBuildToolAsync(
+            new MakePriTool(),
+            "/u /c \"echo Index Pass Completed.& echo WARNING: PRI249: test warning 1>&2\"",
+            TestTaskContext,
+            toolPathOverride: cmd,
+            cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsFalse(stdout.Contains('\0'), $"stdout should not contain NUL bytes: {stdout}");
+        Assert.IsFalse(stderr.Contains('\0'), $"stderr should not contain NUL bytes: {stderr}");
+        Assert.Contains("Index Pass Completed.", stdout);
+        Assert.Contains("WARNING: PRI249: test warning", stderr);
+    }
+
+    [TestMethod]
+    public async Task RunBuildToolAsync_WithMakePriToolFailure_DecodesUtf16StderrAndFormatsPriCode()
+    {
+        var cmd = new FileInfo(Path.Join(Environment.SystemDirectory, "cmd.exe"));
+        Assert.IsTrue(cmd.Exists, "cmd.exe is expected to exist on the test host");
+
+        var ex = await Assert.ThrowsExactlyAsync<BuildToolsService.InvalidBuildToolException>(() =>
+            _buildToolsService.RunBuildToolAsync(
+                new MakePriTool(),
+                "/u /c \"echo ERROR: PRI277: 0x80073b0f - Conflicting values for resource 'Resources/AppName' 1>&2& exit /b 1\"",
+                TestTaskContext,
+                printErrors: false,
+                toolPathOverride: cmd,
+                cancellationToken: TestContext.CancellationToken));
+
+        Assert.IsFalse(ex.Stderr.Contains('\0'), $"stderr should not contain NUL bytes: {ex.Stderr}");
+        Assert.Contains("ERROR: PRI277: 0x80073b0f - Conflicting values for resource 'Resources/AppName'", ex.Stderr);
+        Assert.AreEqual("makepri.exe execution failed with PRI277", ex.Message);
+    }
+
+    [TestMethod]
     public async Task RunBuildToolAsync_WithLargeOutputOnBothStreams_DrainsConcurrentlyWithoutDeadlock()
     {
         // A tool that fills both stdout and stderr well past the OS pipe buffer (~64KB) would
