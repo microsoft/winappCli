@@ -1,0 +1,38 @@
+[
+  {
+    "check": "Reactor app: select #addButton in the inspector, then Hot Reload an edit that swaps it with #resetButton. Rows keep their own labels.",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main: the selected row reads `#addButton \"Reset\" App.cs:16` and two rows read \"Reset\" (media/r1-before.mp4, media/r1-before-msix.mp4). PR: rows read `#resetButton \"Reset\"` then `#addButton \"+5\"` (media/r1-after.mp4, media/r1-after-msix.mp4). Run 2 agrees (media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4)."
+  },
+  {
+    "check": "Same swap: the selection, properties pane and in-app highlight follow #addButton to its new place (line 16, +5 handler).",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main keeps the selection on the first control (now Reset), pane shows Reset's handler at App.cs:17; PR moves the selection, pane shows OnClick at App.cs:16, highlight boxes +5 (media/r1-whatchanged.png). Run 2 agrees (media/r2-whatchanged.png)."
+  },
+  {
+    "check": "Swap back: selection follows #addButton back to its original row",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 2: work/amsix-rev.png (screenshot before the second after-msix recording)"
+  },
+  {
+    "check": "Swap with nothing selected: rows relabel (PR only)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: work/a1.png: after the swap, rows read #resetButton \"Reset\" then #addButton \"+5\"."
+  },
+  {
+    "check": "winapp run --watch --devtools on starts a Reactor app and attaches DevTools from the MSIX alias",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 2: media/r2-after-msix.mp4, media/r2-before-msix.mp4"
+  },
+  {
+    "check": "Delete the control before the selected one (select #addButton, remove #resetButton): selection follows the surviving button (PR only)",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "Run 1: work/a6.png: #addButton is still in the tree, but the pane says \"The selected element is gone. The app navigated or removed it.\" The code is the same on main, so this is a gap in the new follow-the-selection logic, not a regression (minor finding)."
+  }
+]

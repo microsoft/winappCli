@@ -1,0 +1,171 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 4,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Opening an element right after a Hot Reload, before the next tree refresh, can move the selection off it (stale rows treated as current)",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7b2f578008f3463c84425c56014604f5e8210028/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.Route1Read.inc#L659",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini",
+        "claude"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Removing the control before the selected one drops the selection instead of following it",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7b2f578008f3463c84425c56014604f5e8210028/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsWindow.PaneRows.inc#L655",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "An unsaved comment draft for an element that was removed by the edit is restored into the control that now shows a different element",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7b2f578008f3463c84425c56014604f5e8210028/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsWindow.PaneRows.inc#L452",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "A named element inside an unnamed container that moved isn't followed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7b2f578008f3463c84425c56014604f5e8210028/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTreeLayout.cpp#L403",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 4.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5 (areas: security, ship-surfaces; cli-ux did not apply: no commands, options or console output changed)",
+    "gpt-family-pass": "gpt-6.2-sol",
+    "gemini-family-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gemini": "gemini-4-neon",
+    "cross-gpt": "not launched: GPT raised all three findings, so it had nothing to confirm"
+  },
+  "subagents_launched": 8,
+  "live_test": "done",
+  "reason": "Main flow from #1355 recorded on the portable exe and the MSIX build of both main and the PR, using a Reactor app made with winapp new -t reactor",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "winapp run . --watch on a Reactor counter app. Click the #addButton row in the inspector, then Hot Reload an edit that swaps +5 and Reset. The #addButton row then reads \"Reset\", and the pane shows Reset's handler (App.cs:17)."
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 29.4,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "Same steps. Rows read #resetButton \"Reset\" then #addButton \"+5\". The selection, the pane (App.cs:16) and the in-app highlight follow +5."
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 29.9,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "Same steps with the MSIX winapp alias on main: the #addButton row reads \"Reset\"."
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 30.0,
+      "strip_check": "pass",
+      "key_moment": 18,
+      "what": "Same steps with the MSIX winapp alias on the PR: the rows relabel, and the selection follows +5."
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 45,
+    "writing": 15
+  },
+  "problems_hit": [
+    "The repo has no Reactor sample, so I made a Reactor app with winapp new -t reactor on each side",
+    "Several exec and processes tool calls timed out at the MCP layer (the PowerShell scriptblock passed to EnumWindows hung); the window layout ran fine as a no_wait job using a compiled C# helper",
+    "The winapp ui click on a tree-item slug failed with a RuntimeId hash mismatch after the tree refreshed. I clicked tree rows by screen position instead (they have no stable AutomationId); toolbar buttons were invoked by AutomationId",
+    "A 'System Properties' dialog owned by another process was on the shared desktop; it stayed hidden behind the test windows"
+  ],
+  "assumptions": [
+    "Apps ran unpackaged and self-contained (WindowsPackageType=None, WindowsAppSDKSelfContained=true): the side users are secondary logons and can't deploy the Windows App Runtime packages a packaged run needs. Nothing in this PR depends on packaging",
+    "The Reactor test app came from winapp new -t reactor (Microsoft.UI.Reactor 0.1.0-preview.17), with App.cs replaced by a counter: VStack(countText, addButton, resetButton)",
+    "Saving in an editor was simulated by an exec script rewriting App.cs while winapp run . --watch was running",
+    "An unsaved comment draft showing up on a reused control (raised by two families) was dropped as pre-existing: the cross round showed main restores drafts by control the same way, and this PR adds no new way to reach it",
+    "Finding F1 needs two unusual conditions (an unrefreshed Hot Reload and an Open in DevTools click within that ~1 s), so the gut check made it a medium follow-up rather than blocking, although all three families raised it"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 1,
+    "findings_only_r2": 2,
+    "evidence_from": 1,
+    "contradictions": [
+      "Comment draft restored onto a reused control: run 1 dropped it as pre-existing on main, run 2 kept it as a minor finding (also noting it matches main); kept as minor F3"
+    ]
+  }
+}
