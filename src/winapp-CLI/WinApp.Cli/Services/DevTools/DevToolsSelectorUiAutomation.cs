@@ -82,7 +82,12 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             (translated, var cutShort) = await TranslateAsync(target, selector, ct, gone);
             if (cutShort is not null)
             {
-                return await find(translated) ?? (gone && NoElementIsNamed(target, selector, ct) ? null : throw cutShort);
+                if (await find(translated) is { } found)
+                {
+                    return found;
+                }
+                // The list takes seconds, so the text may be back by the time it rules the name out.
+                return gone && NoElementIsNamed(target, selector, ct) ? await find(translated) : throw cutShort;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !IsDevToolsFailure(ex))

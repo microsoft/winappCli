@@ -106,6 +106,17 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    public async Task WaitFor_Gone_WhenTheTextIsBackAfterTheFullList_KeepsWaiting()
+    {
+        using var agent = ReactorApp(CutShortSearch, "saveButton");
+        var searches = 0;
+        _fakeUia.OnFindSingle = () => _fakeUia.FindSingleResult = ++searches > 1 ? new UiElement { Selector = "lbl-loading-1111" } : null;
+        var command = GetRequiredService<UiWaitForCommand>();
+
+        Assert.AreEqual(1, await ParseAndInvokeWithCaptureAsync(command, ["Loading", "-a", "TestApp", "--gone", "--timeout", "150"]));
+    }
+
+    [TestMethod]
     [DataRow(CutShortSearch, "sidebar", "sidebar", 1)]
     [DataRow(CutShortSearch, "sidebar", "Loading", 1)]
     [DataRow(CutShortSearch, "Export dialog", "sidebar", 0)]
