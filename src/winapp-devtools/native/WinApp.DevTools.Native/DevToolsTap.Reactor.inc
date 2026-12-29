@@ -144,6 +144,8 @@ static std::atomic<unsigned long long> g_reactorAnnotationGen{0};
 // covered every window. A request at the same epoch reuses the cache instead of asking the agent again.
 static unsigned long long g_reactorCacheEpoch = ~0ull;
 static bool g_reactorCacheWhole = false;
+// The same for a -w request, which describes its window only: the epoch each window was last fully described at.
+static std::map<HWND, unsigned long long> g_reactorCacheWindows;
 
 // The inspector window's "Just my code" question for one row.
 static bool TapReactorAuthoredWire(InstanceHandle wire)
@@ -629,6 +631,19 @@ static std::wstring TapReactorPublishedAnswer_ui(const std::set<InstanceHandle>*
     return out + L"],\"truncated\":false}";
 }
 
+// Remember that a description made at `epoch` covered the whole -w window. Not when the tree changed after the window's
+// elements were captured: the description then misses the new ones. Caller holds g_reactorAuthoredLock exclusively.
+static void TapReactorNoteWindow_nolock(unsigned long long epoch, bool complete, InstanceHandle subtree)
+{
+    if (!complete) { g_reactorCacheWindows.clear(); return; }
+    if (!g_windowScope || g_windowScope->root || subtree || g_windowScope->epoch != epoch) return;
+    for (auto it = g_reactorCacheWindows.begin(); it != g_reactorCacheWindows.end();) {
+        if (it->second != epoch) it = g_reactorCacheWindows.erase(it);
+        else ++it;
+    }
+    g_reactorCacheWindows[g_windowScope->hwnd] = epoch;
+}
+
 // Describe the Reactor elements in the current scope (the whole process, the window -w named, or the subtree under
 // `subtree`) and refresh the annotation cache. On success `members` holds the
 // `"nodes":[...],"files":[...],"unmapped":n,"truncated":b` members and `status` the version and source-map state the
@@ -1039,6 +1054,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
     g_reactorByWire.swap(wires);
     if (whole && *complete) { g_reactorCacheEpoch = epoch; g_reactorCacheWhole = true; }
     else if (g_reactorCacheEpoch != epoch || !*complete) g_reactorCacheWhole = false;
+    TapReactorNoteWindow_nolock(epoch, *complete, subtree);
     if (changed) g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
     g_reactorAnnotationGen.fetch_add(1, std::memory_order_acq_rel);
     ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
@@ -1053,6 +1069,20 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
     return true;
 }
 
+// Whether the cache holds a whole description of the current tree, or of the window a -w request is about.
+static bool TapReactorCacheCurrent()
+{
+    const auto epoch = g_treeEpoch.load(std::memory_order_acquire);
+    AcquireSRWLockShared(&g_reactorAuthoredLock);
+    bool current = g_reactorCacheWhole && g_reactorCacheEpoch == epoch;
+    if (!current && g_windowScope) {
+        const auto window = g_reactorCacheWindows.find(g_windowScope->hwnd);
+        current = window != g_reactorCacheWindows.end() && window->second == epoch;
+    }
+    ReleaseSRWLockShared(&g_reactorAuthoredLock);
+    return current;
+}
+
 // Describes run one at a time (the inspector's background refresh and protocol requests would otherwise compete for
 // the agent). A description taken while elements were still reaching the census is incomplete; only an explicit
 // whole-tree request (`attempts` 2) tries once more, so a tree that keeps changing is never described in a loop.
@@ -1062,6 +1092,9 @@ static bool (*g_testReactorDescribeOnce)(InstanceHandle subtree, bool* complete)
 static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, InstanceHandle subtree, int attempts)
 {
     std::lock_guard<std::mutex> lock(g_reactorDescribeLock);
+    // A caller that only needs a current cache may have waited here for a description that made it current. In a very
+    // large app one takes longer than a client waits, so describing again would make every retry time out too.
+    if (!members && !subtree && TapReactorCacheCurrent()) return true;
     for (int attempt = 1;; ++attempt) {
         bool complete = true;
         const bool ok = g_testReactorDescribeOnce ? g_testReactorDescribeOnce(subtree, &complete)
@@ -1069,15 +1102,6 @@ static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, 
         if (!ok || complete || attempt >= attempts) return ok;
         Sleep(150);
     }
-}
-
-// Whether the cache holds a whole description of the current tree.
-static bool TapReactorCacheCurrent()
-{
-    AcquireSRWLockShared(&g_reactorAuthoredLock);
-    const bool current = g_reactorCacheWhole && g_reactorCacheEpoch == g_treeEpoch.load(std::memory_order_acquire);
-    ReleaseSRWLockShared(&g_reactorAuthoredLock);
-    return current;
 }
 
 // Refresh the annotation cache before a read that needs it, so "just my code", sources and searches include Reactor
@@ -2138,6 +2162,7 @@ static void TapReactorPumpLine(const std::string& raw)
         // inspector follow the new code.
         AcquireSRWLockExclusive(&g_reactorAuthoredLock);
         g_reactorCacheWhole = false;
+        g_reactorCacheWindows.clear();
         ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
         TapReactorRefreshInspectorAsync();
         TapReactorPostReread();

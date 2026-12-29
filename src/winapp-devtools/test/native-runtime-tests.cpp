@@ -18,10 +18,42 @@ static HRESULT ObservePlaceholder(void*, HSTRING*);
 #define DevToolsGetPlaceholderText ObservePlaceholder
 static HRESULT ObserveBindingAgile(AgileReferenceOptions, REFIID, IUnknown*, IAgileReference**);
 #define RoGetAgileReference ObserveBindingAgile
+#include "../native/WinApp.DevTools.Native/DevToolsSurface.h"
+// Which XAML root and window each element is in, when a test says so.
+struct FixtureSurface { unsigned long long key = 0; HWND window = nullptr; bool uiElement = true; };
+static const std::map<InstanceHandle, FixtureSurface>* g_fixtureSurfaces = nullptr;
+static unsigned g_fixtureResolves = 0, g_fixtureKeyReads = 0;
+static DWORD g_fixtureKeyDelay = 0;
+static bool FixtureSurfaceResolve(IXamlDiagnostics*, InstanceHandle, DevToolsSurface*);
+static bool FixtureSurfaceRootKey(IXamlDiagnostics*, InstanceHandle, unsigned long long*, bool*);
+#define DevToolsSurface_Resolve FixtureSurfaceResolve
+#define DevToolsSurface_RootKey FixtureSurfaceRootKey
 #define WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
 #include "../native/WinApp.DevTools.Native/DevToolsTap.cpp"
 #include "../native/WinApp.DevTools.Native/DevToolsSettings.h"
 #undef RoGetAgileReference
+#undef DevToolsSurface_Resolve
+#undef DevToolsSurface_RootKey
+static bool FixtureSurfaceResolve(IXamlDiagnostics* diag, InstanceHandle element, DevToolsSurface* out)
+{
+    if (!g_fixtureSurfaces) return DevToolsSurface_Resolve(diag, element, out);
+    ++g_fixtureResolves;
+    const auto found = g_fixtureSurfaces->find(element);
+    if (found == g_fixtureSurfaces->end() || !found->second.key) return false;
+    *out = DevToolsSurface{};
+    out->rootHandle = element; out->xamlRootKey = found->second.key; out->hostHwnd = found->second.window;
+    return true;
+}
+static bool FixtureSurfaceRootKey(IXamlDiagnostics* diag, InstanceHandle element, unsigned long long* key, bool* uiElement)
+{
+    if (!g_fixtureSurfaces) return DevToolsSurface_RootKey(diag, element, key, uiElement);
+    ++g_fixtureKeyReads;
+    if (const DWORD delay = std::exchange(g_fixtureKeyDelay, 0)) Sleep(delay);
+    const auto found = g_fixtureSurfaces->find(element);
+    if (found == g_fixtureSurfaces->end()) return false;
+    *key = found->second.key; *uiElement = found->second.uiElement;
+    return true;
+}
 #undef DevToolsGetTextBoxText
 #undef DevToolsGetTextBlockText
 #undef DevToolsGetContentControlContent
@@ -1759,6 +1791,7 @@ static int GuestNegotiation(int argc, wchar_t** argv)
 }
 
 #include "query-runtime-tests.inc"
+#include "window-scope-runtime-tests.inc"
 
 // ResolveResource answers S_OK for a missing key; the failure arrives on the resource-error callback and the lookup
 // clears the property. Models both, plus the literal write the restore uses.
@@ -2890,6 +2923,7 @@ int wmain(int argc, wchar_t** argv)
     CheckCensusFollowsReparentsAndParentlessRemoves(check);
     CheckTreeDeltasFollowSubscription(check);
     CheckQueries(check);
+    CheckWindowScope(check);
     CheckResourceAssign(check);
     CheckBindingEdits(check);
     DevToolsTrust_InitializePosture(DevToolsAccess::Mutation);

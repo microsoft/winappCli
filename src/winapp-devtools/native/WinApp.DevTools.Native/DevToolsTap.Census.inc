@@ -168,6 +168,12 @@ struct TapWindowScope
     InstanceHandle pickRoot = 0;
     // Captured wire generation and XamlRoot identity, never just a reusable raw handle.
     std::map<InstanceHandle, std::pair<unsigned long long, unsigned long long>> members;
+    // One member per XamlRoot in the scope, to re-check that root's window.
+    std::map<unsigned long long, InstanceHandle> roots;
+    // The tree epoch `members` was captured at: they are every element of the window only while it is current.
+    unsigned long long epoch = 0;
+    // The tree epoch every member was last checked at. UI thread only.
+    mutable unsigned long long checkedEpoch = 0;
 };
 static thread_local std::shared_ptr<const TapWindowScope> g_windowScope;
 struct TapWindowScopeGuard
@@ -177,6 +183,7 @@ struct TapWindowScopeGuard
     ~TapWindowScopeGuard() { g_windowScope = std::move(previous); }
 };
 static bool WindowElementCurrent_ui(InstanceHandle raw);
+static bool WindowMembersCurrent_ui(const TapWindowScope& scope);
 
 static bool ResolveWire_nolock(unsigned long long wire, InstanceHandle* ih, const wchar_t** errVerb) {
     *ih = 0; *errVerb = L"not-found";

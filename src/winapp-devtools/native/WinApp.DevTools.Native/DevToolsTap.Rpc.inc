@@ -192,7 +192,10 @@ static std::wstring HandleRpc(DevToolsConn* conn, const DevToolsRpcRequest& req)
             windowScope->rootWire = rootWire;
             const HRESULT captured = RunOnUiThread([windowScope]() { return CaptureWindowScope_ui(*windowScope); });
             if (FAILED(captured)) return DevToolsRpcError(id, DevToolsErr::InvalidParams,
-                L"Could not establish the selected window/root's live XAML scope; refresh the target and retry.",
+                captured == kWindowScopeTooLarge
+                    ? L"This app has too many elements for DevTools to work out in time which are in the selected window. "
+                      L"Select the app with -a instead of a window with -w."
+                    : L"Could not establish the selected window/root's live XAML scope; refresh the target and retry.",
                 L"window-scope-unavailable");
         }
     }

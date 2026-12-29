@@ -29,10 +29,7 @@ static HRESULT RunOnUiThread(std::function<HRESULT()> fn, bool* completed = null
     return DevToolsUiDispatch_Run(g_dispatcher, EnqueueUiOperation, [fn = std::move(fn), scope = g_windowScope]() {
         TapWindowScopeGuard guard(scope);
         DevToolsPerf_LatchUiThread();
-        if (scope) {
-            for (const auto& member : scope->members)
-                if (!WindowElementCurrent_ui(member.first)) return E_ACCESSDENIED;
-        }
+        if (scope && !WindowMembersCurrent_ui(*scope)) return E_ACCESSDENIED;
         return fn();
     }, 10000, completed);
 }
