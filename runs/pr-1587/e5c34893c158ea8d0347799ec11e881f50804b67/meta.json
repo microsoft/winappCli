@@ -1,0 +1,138 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Render tracing can stay on after a write times out on a busy app",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/e5c34893c158ea8d0347799ec11e881f50804b67/src/winapp-devtools/agent/WinApp.DevTools.Managed/ReactorComponentOps.cs#L407",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "After a handler that awaits, 'Re-rendered: nothing' reads as 'nothing rendered', but renders after the await aren't recorded",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/e5c34893c158ea8d0347799ec11e881f50804b67/src/winapp-CLI/WinApp.Cli/Commands/DevToolsSetStateCommand.cs#L171",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5 (security, cli-ux, ship-surfaces)",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Ran set-state, invoke-handler, rerender and --json against a scaffolded Reactor app on main and the PR, with the portable exe and the MSIX alias",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 31.0,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Reactor Counter app behind a terminal; set-state <Counter> 0 42, invoke-handler <Counter>/Button OnClick, set-state <Counter> 0 43 print only the success lines"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 36.1,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same three commands; each prints a Re-rendered: line (<App> state, <Counter> state, <Badge> props ×2, then nothing for the unchanged write)"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 33.0,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same three commands through the MSIX winapp alias on main: no render list"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 33.1,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same three commands through the MSIX winapp alias on the PR: Re-rendered: lines"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 12,
+    "live test": 25,
+    "writing": 10
+  },
+  "problems_hit": [
+    "The rvtools exec tool sometimes returned 'MCP error -32001: Request timed out' on short scripts; worked around with no_wait + exec_job",
+    "The repo has no Reactor sample; scaffolded one with winapp new -t reactor",
+    "rerender \"<Badge>\" is ambiguous with two Badges; used the App.cs:24 source selector instead",
+    "The first render_evidence attempt failed because OCR read '->' as an em dash; loosened the regex"
+  ],
+  "assumptions": [
+    "The Reactor app ran unpackaged and self-contained (WindowsPackageType=None, WindowsAppSDKSelfContained=true), because a secondary logon can't deploy the Windows App Runtime; the render list comes from the in-app agent, so it shouldn't depend on packaging",
+    "There is no Reactor sample, so the test app was scaffolded with winapp new -t reactor (Microsoft.UI.Reactor 0.1.0-preview.17) with a hand-written Counter/Badge App.cs, the same on both sides",
+    "The winui-app sample wasn't used, because it isn't a Reactor app and the change applies only to Reactor apps",
+    "The cross-family timeout finding (F1) is kept as minor after the gut check: it needs a UI thread that stays flooded for more than 10 s, and the effect is temporary extra event work, not wrong output, a crash or data loss. It was not reproduced live (no UI-thread-flooding app was built)",
+    "The DevTools toolbar wasn't used, so no coordinates were needed",
+    "Before each recorded run, the counter was reset to 3 off camera"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

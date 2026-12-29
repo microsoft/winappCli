@@ -1,0 +1,50 @@
+[
+  {
+    "check": "set-state on a Reactor app lists what re-rendered (main: no list; PR: 'Re-rendered: <App> state, <Counter> state, <Badge> props x2')",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-whatchanged.png. Run 2: media/r2-after.mp4, media/r2-after-msix.mp4, media/r2-after-term.png"
+  },
+  {
+    "check": "invoke-handler (button OnClick) lists the same renders",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after.mp4, media/r1-after-msix.mp4, media/r1-after-term.png. Run 2: media/r2-after.mp4, media/r2-after-msix.mp4, media/r2-after-term.png"
+  },
+  {
+    "check": "Setting a value the hook already has prints 'Re-rendered: nothing'",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after-term.png, media/r1-after-msix.mp4. Run 2: media/r2-after-term.png, media/r2-after-msix.mp4"
+  },
+  {
+    "check": "rerender lists the components it rendered",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 (MSIX alias, PR build): App.cs:24 Badge -> '<App> state, <Counter> state, <Badge> state'. Run 2 (dry run on the PR exe): 'Re-rendered: <App> state, <Counter> state'"
+  },
+  {
+    "check": "--json carries renders [{component, reason, count}]",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 (exe and MSIX): renders App/state/1, Counter/state/1, Badge/props/2. Run 2 (dry run on the PR exe): same list; no rendersIncomplete"
+  },
+  {
+    "check": "Commands stay fast on an idle app (invoke-handler with render list)",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 1: invoke-handler --json took 108 ms on the PR MSIX build"
+  },
+  {
+    "check": "main build: same commands still work, no render line (baseline)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-before.mp4, media/r1-before-msix.mp4, media/r1-before-term.png. Run 2: media/r2-before.mp4, media/r2-before-msix.mp4, media/r2-before-term.png"
+  },
+  {
+    "check": "The PR's MSIX installs and its winapp alias runs the PR build",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 2: alias reported 0.10.0-alzollin-microsoft-devtools-list-rerende.5"
+  }
+]

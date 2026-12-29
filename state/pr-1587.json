@@ -11,16 +11,93 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8195372800"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52584066509",
+      "sha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T18:18:30.6635654Z",
+      "finishedAt": "2026-12-29T18:47:49.2908293Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8196179662",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52584066509",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8196179662"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "Render tracing can stay on after a write times out on a busy app",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/e5c34893c158ea8d0347799ec11e881f50804b67/src/winapp-devtools/agent/WinApp.DevTools.Managed/ReactorComponentOps.cs#L407",
+      "sha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+      "runId": "gh-52584066509",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "After a handler that awaits, 'Re-rendered: nothing' reads as 'nothing rendered', but renders after the await aren't recorded",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/e5c34893c158ea8d0347799ec11e881f50804b67/src/winapp-CLI/WinApp.Cli/Commands/DevToolsSetStateCommand.cs#L171",
+      "sha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+      "runId": "gh-52584066509",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `e5c3489` (code review plus a live before → after test on a throwaway VM), started 18:18 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "carry": {
+    "user": [
+      {
+        "kind": "full",
+        "sha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+        "md": "#### What changed, for the user\n![set-state and invoke-handler now print which Reactor components re-rendered, and \"Re-rendered: nothing\" when the value didn't change](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: set-state, invoke-handler and set-state print only their success lines](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: each command adds a Re-rendered: line](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-after-term.png?raw=true)\n</details>"
+      }
+    ],
+    "code": [
+      {
+        "kind": "full",
+        "sha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cli[\"winapp devtools<br/>set-state · invoke-handler · rerender\"] --> b_relay[\"DevTools native relay<br/>(64 KiB reply limit)\"]\n    b_relay --> b_ops[\"ReactorComponentOps<br/>in the app\"]\n    b_ops --> b_idle[\"Wait until the host is idle\"]\n    b_ev[\"ReactorEvents listener<br/>(inspector highlights)\"] --> b_src[\"Reactor event source\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cli[\"✏️ winapp devtools<br/>prints Re-rendered: line\"]:::chg --> a_relay[\"✏️ DevTools native relay<br/>schema adds renders\"]:::chg\n    a_relay --> a_ops[\"✏️ ReactorComponentOps<br/>in the app\"]:::chg\n    a_ops --> a_rec[\"🆕 ReactorRenderRecording<br/>listens only during the action\"]:::new\n    a_ops --> a_idle[\"✏️ Wait until every host is idle<br/>(up to 1 s more)\"]:::chg\n    a_rec --> a_src[\"Reactor event source\"]\n    a_ev[\"✏️ ReactorEvents listener<br/>turns render events off again\"]:::chg --> a_src\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 listen for renders during the write · ✏️ wait until every host is idle · 🆕 stop listening · ✏️ reply and output list the renders</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as You\n  participant C as winapp CLI\n  participant A as DevTools agent (in app)\n  participant R as Reactor\n  U->>C: winapp devtools set-state \"<Counter>\" 0 42\n  C->>A: Reactor.setState\n  A->>R: write hook 0\n  R-->>R: render\n  A->>A: wait until the host is idle\n  A-->>C: ok, 3 -> 42, rendered\n  C-->>U: ✅ <Counter> hook [0]: 3 -> 42\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as You\n  participant C as winapp CLI\n  participant A as DevTools agent (in app)\n  participant R as Reactor\n  U->>C: winapp devtools set-state \"<Counter>\" 0 42\n  C->>A: Reactor.setState\n  A->>R: 🆕 start listening for ComponentRendered\n  A->>R: write hook 0\n  R-->>A: 🆕 ComponentRendered (Counter state, Badge props ...)\n  A->>A: ✏️ wait until the host, then every host, is idle\n  A->>R: 🆕 stop listening, turn render events off again\n  A-->>C: ✏️ ok, 3 -> 42, renders [...]\n  C-->>U: ✏️ ✅ 3 -> 42 · Re-rendered: <Counter> state, <Badge> props ×2\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nBefore, changing a Reactor component's state from the CLI told you only that the write worked. You couldn't see which parts of the UI redrew because of it. Now winapp listens for render events only while your command runs. When it finishes, it prints each component that re-rendered and why: its own state changed, or its parent passed new props. For example: `Re-rendered: <Counter> state, <Badge> props ×2`. If nothing redrew, it says `Re-rendered: nothing`. With `--json`, the same list is in a `renders` field.\n</details>"
+      }
+    ],
+    "videos": [
+      {
+        "kind": "full",
+        "sha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Reactor Counter app behind a terminal; set-state Counter 0 42, invoke-handler Counter/Button OnClick, set-state Counter 0 43 print only the success lines](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 31 s)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same three commands; each prints a Re-rendered: line (App state, Counter state, Badge props ×2, then nothing for the unchanged write)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same three commands through the MSIX winapp alias on main: no render list](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same three commands through the MSIX winapp alias on the PR: Re-rendered: lines](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/2e018139bc00748a98dbb3a149a06241fb563425/pr-1587/e5c3489-52584066509/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "tested": [
+      {
+        "kind": "full",
+        "sha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `set-state` on a Reactor app lists what re-rendered | ✅ | ✅ |\n| `invoke-handler` (button click) lists the same renders | ✅ | ✅ |\n| Writing the value the hook already has prints `Re-rendered: nothing` | ✅ | ✅ |\n| `rerender` lists what re-rendered | ✅ | ✅ |\n| `--json` includes `renders` (component, reason, count) | ✅ | ✅ |\n| Commands stay fast on an idle app (~108 ms for `invoke-handler`) | – | ✅ |\n| `main`: same commands work, with no render line | ✅ | ✅ |\n| The PR's MSIX installs and its `winapp` alias runs the PR build | – | ✅ |"
+      }
+    ]
+  },
+  "statusNote": null
 }
