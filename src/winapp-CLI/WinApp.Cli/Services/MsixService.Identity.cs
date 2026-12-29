@@ -2235,9 +2235,16 @@ internal partial class MsixService
 
         // Identify whether <entryPointDir>\resources.pri is a build output or our own previous output
         // using the per-directory SHA-256 record stored alongside the cached base PRI.
+        // Prefer <exeName>.pri when present, matching loose-layout behavior, so a stale
+        // resources.pri (e.g. left by an earlier release) never shadows the build's PRI.
         string? existingBasePriPath = null;
         var usingCachedBasePri = false;
-        if (File.Exists(targetPriPath))
+        if (hasExePri)
+        {
+            existingBasePriPath = exePriPath;
+            DeleteIfExists(basePriCachePath);
+        }
+        else if (File.Exists(targetPriPath))
         {
             var record = ReadDebugBasePriRecord(basePriRecordPath, taskContext);
             var sameEntryPointDir = record != null
@@ -2251,10 +2258,6 @@ internal partial class MsixService
                 {
                     existingBasePriPath = basePriCachePath;
                     usingCachedBasePri = true;
-                }
-                else if (hasExePri)
-                {
-                    existingBasePriPath = exePriPath;
                 }
                 else if (record!.HasBasePri)
                 {
@@ -2274,10 +2277,6 @@ internal partial class MsixService
         {
             DeleteIfExists(basePriCachePath);
             DeleteIfExists(basePriRecordPath);
-            if (hasExePri)
-            {
-                existingBasePriPath = exePriPath;
-            }
         }
 
         taskContext.AddDebugMessage($"{UiSymbols.Note} Creating sparse package structure in: {debugDir.FullName}");
@@ -2431,7 +2430,8 @@ internal partial class MsixService
 
                 if (!string.Equals(debugPriPath, targetPriPath, StringComparison.OrdinalIgnoreCase))
                 {
-                    File.Copy(stagedPriPath, targetPriPath, overwrite: true);
+                    // Replaces the entry point's PRI atomically rather than writing through a hard link or symlink.
+                    AtomicFile.Copy(stagedPriPath, targetPriPath);
                 }
 
                 Directory.CreateDirectory(winappDir.FullName);

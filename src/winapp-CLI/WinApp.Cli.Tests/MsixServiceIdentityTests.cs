@@ -3657,6 +3657,105 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_ExeNamedPriAndStaleResourcesPri_PrefersExePriAndPicksUpRebuilds()
+    {
+        var assetsDir = _tempDirectory.CreateSubdirectory("Assets");
+        await File.WriteAllBytesAsync(Path.Combine(assetsDir.FullName, "Logo.png"), [0x89, 0x50, 0x4E, 0x47], TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+
+        var binDir = _tempDirectory.CreateSubdirectory("bin-both-pri");
+        var exePath = Path.Combine(binDir.FullName, "TestApp.exe");
+        var exePriPath = Path.Combine(binDir.FullName, "TestApp.pri");
+        var staleResourcesPriPath = Path.Combine(binDir.FullName, "resources.pri");
+        await File.WriteAllTextAsync(exePath, "pe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(exePriPath, "build-exe-pri-v1", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(staleResourcesPriPath, "stale-v090-resources-pri", TestContext.CancellationToken);
+
+        string? capturedOriginalPri = null;
+        _fakeBuildTools.OnToolInvocation = (exe, args) =>
+        {
+            if (!exe.Contains("makepri", StringComparison.OrdinalIgnoreCase) ||
+                !args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var match = Regex.Match(args, @"/pr\s+""(?<dir>[^""]+)""");
+            if (match.Success)
+            {
+                var prDir = match.Groups["dir"].Value;
+                if (prDir.StartsWith(@"\\?\", StringComparison.Ordinal))
+                {
+                    prDir = prDir[4..];
+                }
+                var origPriPath = Path.Combine(prDir, "original.pri");
+                if (File.Exists(origPriPath))
+                {
+                    capturedOriginalPri = File.ReadAllText(origPriPath);
+                }
+            }
+        };
+
+        // Run 1: both TestApp.pri and stale resources.pri exist -> must prefer TestApp.pri and not cache resources.pri.
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exePath, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.AreEqual("build-exe-pri-v1", capturedOriginalPri,
+            "Executable-named PRI should take precedence over a stale resources.pri");
+        Assert.IsEmpty(Directory.GetFiles(Path.Combine(_tempDirectory.FullName, ".winapp"), "debug-base-resources.*.pri"));
+
+        // Run 2: rebuild TestApp.pri -> must pick up v2 even though resources.pri is also present.
+        await File.WriteAllTextAsync(exePriPath, "build-exe-pri-v2", TestContext.CancellationToken);
+        capturedOriginalPri = null;
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exePath, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.AreEqual("build-exe-pri-v2", capturedOriginalPri,
+            "Re-run after rebuilding <exe>.pri must pick up the rebuilt file");
+    }
+
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_HardLinkedResourcesPri_DoesNotModifyLinkTarget()
+    {
+        var assetsDir = _tempDirectory.CreateSubdirectory("Assets");
+        await File.WriteAllBytesAsync(Path.Combine(assetsDir.FullName, "Logo.png"), [0x89, 0x50, 0x4E, 0x47], TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildRawManifest(), TestContext.CancellationToken);
+
+        var objDir = _tempDirectory.CreateSubdirectory("obj-pri");
+        var binDir = _tempDirectory.CreateSubdirectory("bin-hardlink-pri");
+        var objPriPath = Path.Combine(objDir.FullName, "resources.pri");
+        var binPriPath = Path.Combine(binDir.FullName, "resources.pri");
+        var exePath = Path.Combine(binDir.FullName, "TestApp.exe");
+        await File.WriteAllTextAsync(exePath, "pe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(objPriPath, "original-obj-pri", TestContext.CancellationToken);
+
+        using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            ArgumentList = { "/c", "mklink", "/H", binPriPath, objPriPath },
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        });
+        mklink?.WaitForExit();
+        if (mklink?.ExitCode != 0 || !File.Exists(binPriPath))
+        {
+            Assert.Inconclusive("Could not create a hard link on this machine.");
+            return;
+        }
+
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, exePath, keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.AreEqual("original-obj-pri", await File.ReadAllTextAsync(objPriPath, TestContext.CancellationToken),
+            "Publishing the debug PRI must replace the destination atomically instead of overwriting through a hard link");
+        Assert.AreNotEqual("original-obj-pri", await File.ReadAllTextAsync(binPriPath, TestContext.CancellationToken),
+            "The executable directory should receive the new debug PRI");
+    }
+
+    [TestMethod]
     public async Task GenerateSparsePackageStructureAsync_HashMatchesButCacheMissing_RebuildsFromScratchAndWarns()
     {
         var stringsDir = _tempDirectory.CreateSubdirectory(Path.Combine("Strings", "en-US"));
