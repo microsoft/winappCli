@@ -74,22 +74,62 @@ public partial class UiCommandTests
         Assert.IsTrue(_fakePollDelay.CallCount >= 1, "an incomplete search is looked at again");
     }
 
-    [TestMethod]
-    [DataRow("saveButton", 0)]
-    [DataRow("Loading", 1)]
-    public async Task WaitFor_Gone_InAVeryLargeReactorApp_ChecksTheFullListOfNames(string nameStillThere, int expected)
+    private const string CutShortSearch = """{"matches":[],"truncated":true}""";
+    private const string SharedNameSearch = """{"matches":[{"handle":"42","name":"","type":"Button","reactor":{"element":"Button","name":"Loading"}},{"handle":"43","name":"","type":"Button","reactor":{"element":"Button","name":"Loading"}}]}""";
+
+    /// <summary>A running Reactor app in which no on-screen text matches; a null search times out.</summary>
+    private FakeDevToolsProtocolAgent ReactorApp(string? search, string? nodes = null, string flags = "\"complete\":true")
     {
-        using var agent = new FakeDevToolsProtocolAgent()
-            .Answer("DevTools.negotiate", """{"protocolVersion":"0","reactor":{"present":true,"agent":"ok"}}""")
-            .Answer("VisualTree.find", """{"matches":[],"truncated":true}""")
-            .Answer("Reactor.describe", $$"""{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"{{nameStillThere}}"}],"files":[],"truncated":false,"complete":true}""");
         _fakeTargetResolver.TargetResult = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
-        _fakeUia.FindSingleThrow = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            new Services.DevTools.DevToolsSelectorUiAutomation(new FakeUiAutomationService()).FindSingleElementAsync(
-                _fakeTargetResolver.TargetResult, new UiSelector { Query = "Loading" }, CancellationToken.None));
+        var agent = new FakeDevToolsProtocolAgent()
+            .Answer("DevTools.negotiate", """{"protocolVersion":"0","reactor":{"present":true,"agent":"ok"}}""");
+        agent = search is null
+            ? agent.Error("VisualTree.find", -32000, "no-response", "The DevTools request timed out.")
+            : agent.Answer("VisualTree.find", search);
+        return nodes is null ? agent : agent.Answer("Reactor.describe",
+            $$"""{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"{{nodes}}"}],"files":[],{{flags}}}""");
+    }
+
+    [TestMethod]
+    [DataRow(CutShortSearch, "saveButton", "\"complete\":true", 0)]
+    [DataRow(null, "saveButton", "\"complete\":true", 0)]
+    [DataRow(CutShortSearch, "Loading", "\"complete\":true", 1)]
+    [DataRow(CutShortSearch, "saveButton", "\"complete\":true,\"truncated\":true", 1)]
+    [DataRow(CutShortSearch, "saveButton", "\"complete\":false", 1)]
+    [DataRow(CutShortSearch, null, "", 1)]
+    public async Task WaitFor_Gone_WhenTheNameSearchIsUnfinished_NeedsACompleteListWithoutTheName(string? search, string? listed, string flags, int expected)
+    {
+        using var agent = ReactorApp(search, listed, flags);
         var command = GetRequiredService<UiWaitForCommand>();
 
         Assert.AreEqual(expected, await ParseAndInvokeWithCaptureAsync(command, ["Loading", "-a", "TestApp", "--gone", "--timeout", "150"]));
+    }
+
+    [TestMethod]
+    [DataRow(CutShortSearch, "sidebar", 1)]
+    [DataRow(CutShortSearch, "Export dialog", 0)]
+    [DataRow(SharedNameSearch, "Export dialog", 0)]
+    public async Task WaitFor_Gone_InARoot_AlsoRulesOutTheRootsName_ButKeepsASharedNameAsText(string search, string root, int expected)
+    {
+        using var agent = ReactorApp(search, "sidebar");
+        var command = GetRequiredService<UiWaitForCommand>();
+
+        Assert.AreEqual(expected, await ParseAndInvokeWithCaptureAsync(command,
+            ["Loading", "--root", root, "-a", "TestApp", "--gone", "--timeout", "150"]));
+    }
+
+    [TestMethod]
+    public async Task WaitFor_ANameThatSeveralVisibleElementsShare_IsNotGone_ButItsTextIsStillWaitedFor()
+    {
+        using var agent = ReactorApp(SharedNameSearch);
+        var command = GetRequiredService<UiWaitForCommand>();
+
+        Assert.AreEqual(1, await ParseAndInvokeWithCaptureAsync(command, ["Loading", "-a", "TestApp", "--gone", "--timeout", "1000"]));
+        Assert.Contains("2 rendered Reactor elements are named 'Loading'", ConsoleStdErr.ToString());
+
+        var polls = 0;
+        _fakeUia.OnFindSingle = () => _fakeUia.FindSingleResult = ++polls > 1 ? new UiElement { Selector = "lbl-loading-1111" } : null;
+        Assert.AreEqual(0, await ParseAndInvokeWithCaptureAsync(command, ["Loading", "--type", "Text", "-a", "TestApp", "--timeout", "5000"]));
     }
 
     [TestMethod]

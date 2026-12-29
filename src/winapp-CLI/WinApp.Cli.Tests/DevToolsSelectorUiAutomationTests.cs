@@ -421,37 +421,6 @@ public class DevToolsSelectorUiAutomationTests
     }
 
     [TestMethod]
-    [DataRow("""{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"saveButton"}],"files":[],"truncated":false,"complete":true}""", true)]
-    [DataRow("""{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"loadingRing"}],"files":[],"truncated":false,"complete":true}""", false)]
-    [DataRow("""{"state":"ok","nodes":[{"handle":"42","element":"VStack","name":"sidebar"}],"files":[],"truncated":false,"complete":true}""", false)]
-    [DataRow("""{"state":"ok","nodes":[],"files":[],"truncated":true,"complete":true}""", false)]
-    [DataRow("""{"state":"ok","nodes":[],"files":[],"truncated":false,"complete":false}""", false)]
-    [DataRow("""{"state":"unavailable","nodes":[],"files":[],"truncated":false}""", false)]
-    [DataRow(null, false)]
-    public async Task Gone_InAVeryLargeReactorApp_IsConfirmedOnlyByACompleteListWithoutTheNames(string? described, bool gone)
-    {
-        using var agent = new FakeDevToolsProtocolAgent()
-            .Answer("DevTools.negotiate", ReactorNegotiation)
-            .Answer("VisualTree.find", """{"matches":[],"truncated":true}""", request => request.Contains("sidebar", StringComparison.Ordinal))
-            .Error("VisualTree.find", -32000, "no-response", "The DevTools request timed out.");
-        if (described is not null)
-        {
-            agent.Answer("Reactor.describe", described);
-        }
-        var inner = Proxy((method, _) => method.Name == nameof(IUiAutomation.FindSingleElementAsync)
-            ? Task.FromResult<UiElement?>(null)
-            : throw new NotSupportedException(method.Name));
-        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
-        var selector = new UiSelector { Query = "loadingRing", Root = new UiSelector { Query = "sidebar" } };
-
-        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            new DevToolsSelectorUiAutomation(inner).FindSingleElementAsync(target, selector, CancellationToken.None));
-
-        Assert.DoesNotContain("Reactor.describe", agent.Received, "the full list takes seconds, so only --gone asks for it");
-        Assert.AreEqual(gone, DevToolsSelectorUiAutomation.ConfirmsGone(failure, target, CancellationToken.None));
-    }
-
-    [TestMethod]
     [DataRow("Export")]
     [DataRow(" Save ")]
     public async Task Inspect_InAVeryLargeReactorApp_IsRefusedWhenItsWindowLacksTheText(string text)
@@ -483,15 +452,16 @@ public class DevToolsSelectorUiAutomationTests
     }
 
     [TestMethod]
-    [DataRow("loadingRing")]
-    [DataRow("#loadingRing")]
-    public async Task CSharpName_WhenTheSearchFailsInAReactorApp_IsRefused_NotSearchedAsText(string text)
+    [DataRow("loadingRing", "window-scope-changed")]
+    [DataRow("#loadingRing", "window-scope-changed")]
+    [DataRow("loadingRing", "no-response")]
+    public async Task CSharpName_WhenTheSearchFailsInAReactorApp_IsRefused_NotSearchedAsText(string text, string token)
     {
         // A C# name is never a UI Automation name, so searching it as text would make `wait-for --gone` say a visible
         // element is gone.
         using var agent = new FakeDevToolsProtocolAgent()
             .Answer("DevTools.negotiate", ReactorNegotiation)
-            .Error("VisualTree.find", -32000, "window-scope-changed", "The window changed while searching.");
+            .Error("VisualTree.find", -32000, token, "The search failed.");
         var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
         var bridge = new DevToolsSelectorUiAutomation(inner);
         var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
@@ -576,25 +546,6 @@ public class DevToolsSelectorUiAutomationTests
 
         Assert.HasCount(2, found, "winapp ui search lists the matches");
         Assert.AreEqual("button", searched?.Query);
-    }
-
-    [TestMethod]
-    [DataRow("false")]
-    [DataRow("true")]
-    public async Task CSharpName_ThatSeveralReactorElementsHave_IsAmbiguousWhenNoTextMatches_SoGoneIsNotReported(string truncated)
-    {
-        using var agent = new FakeDevToolsProtocolAgent()
-            .Answer("DevTools.negotiate", ReactorNegotiation)
-            .Answer("VisualTree.find", """{"matches":[{"handle":"42","name":"","type":"Microsoft.UI.Xaml.Controls.Button","reactor":{"element":"Button","name":"button"}},{"handle":"43","name":"","type":"Microsoft.UI.Xaml.Controls.Button",            "reactor":{"element":"Button","name":"button"}}],"truncated":TRUNCATED}""".Replace("TRUNCATED", truncated, StringComparison.Ordinal));
-        var inner = Proxy((method, _) => method.Name == nameof(IUiAutomation.FindSingleElementAsync)
-            ? Task.FromResult<UiElement?>(null)
-            : throw new NotSupportedException(method.Name));
-        var bridge = new DevToolsSelectorUiAutomation(inner);
-        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
-
-        var failure = await Assert.ThrowsExactlyAsync<UiAmbiguousSelectorException>(() =>
-            bridge.FindSingleElementAsync(target, new UiSelector { Query = "button" }, CancellationToken.None));
-        Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure), "so ui wait-for --gone does not report it gone");
     }
 
     [TestMethod]
