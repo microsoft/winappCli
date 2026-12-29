@@ -1,0 +1,26 @@
+{
+  "number": 1586,
+  "title": "DevTools: keep names and selection right after a Reactor reorder",
+  "author": "azchohfi",
+  "url": "https://github.com/microsoft/winappCli/pull/1586",
+  "headSha": "7b2f578008f3463c84425c56014604f5e8210028",
+  "ciMode": "full",
+  "ciReason": "run 51213059323 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8195375645"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `7b2f578` (code review plus a live before → after test on a throwaway GitHub runner), started 18:18 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
