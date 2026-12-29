@@ -45,7 +45,9 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
    For Microsoft.UI.Reactor apps, the summary has a `Reactor` category; query
    `--view components` over the same marker range to rank components by exclusive
    time with render counts and reasons, and expect slow render passes in `hotspots`
-   with the component that requested them. To find wasted work, read
+   with the component that requested them. For the cost of a component's state
+   changes, divide `renders` and `wastedRenders` by `passes` in
+   `reactorPasses.requesters`. To find wasted work, read
    `reactorPasses.wastedWork` (totals, and `insights` that name components using
    the same fields as rows) and each row's `wastedRenders` (updates after which
    nothing in the component's subtree changed), `memoHitRate`, `stateSets` (its
@@ -78,6 +80,10 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
 - Missing `wastedWork` or `wastedRenders` means the Reactor version doesn't
   record them, not zero waste. When they are present but a row has no
   `memoHitRate`, no memo check ran for that component (for example the root).
+- Don't compare Reactor render counts between recordings made with Reactor
+  0.1.0-preview.18 or earlier and later versions.
+  Earlier versions also rendered every ancestor of the component that set state, so
+  a drop after upgrading is not an app improvement. Compare pass times instead.
 - Process CPU counters include all target threads but do not attribute functions,
   modules, or waits. Sampled memory/thread maxima can miss brief spikes; missing
   samples are not zero resource use.
