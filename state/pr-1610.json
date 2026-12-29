@@ -1,0 +1,26 @@
+{
+  "number": 1610,
+  "title": "DevTools: keep the Reactor render count from going backwards",
+  "author": "azchohfi",
+  "url": "https://github.com/microsoft/winappCli/pull/1610",
+  "headSha": "8532b6843fd51119a27c43042a143b5e7a1f96b1",
+  "ciMode": null,
+  "ciReason": "run 52421051292 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8195379897"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`8532b68` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
