@@ -65,7 +65,7 @@ jobs:
       credits: ${{ steps.b.outputs.credits }}
       started: ${{ steps.b.outputs.started }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: .github/ai-review }
       - id: b
         name: Begin
@@ -90,7 +90,7 @@ jobs:
           & "$env:AR/publish.ps1" -Phase $phase
       - name: Keep the re-check memory for the review job
         if: ${{ steps.b.outputs.kind == 'delta' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: ai-review-memory, path: '${{ runner.temp }}/memory.md', retention-days: 3 }
 
   health:
@@ -104,9 +104,9 @@ jobs:
     outputs:
       ok: ${{ steps.h.outputs.ok }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: .github/ai-review }
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - name: Install pinned tools (Copilot CLI, age)
         run: bash "$AR/install-linux.sh"
@@ -130,7 +130,7 @@ jobs:
           exit 0
       - name: Upload health (public flag, private detail)
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ai-review-health
           path: |
@@ -185,7 +185,7 @@ jobs:
           "DENY_DIRS=$($dirs -join ';')" >> $env:GITHUB_ENV
           "locked $($dirs.Count) folder(s)"
 
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: lab, persist-credentials: false, sparse-checkout: .github/ai-review }
 
       - name: Read the config
@@ -259,7 +259,7 @@ jobs:
 
       - name: Re-check memory
         if: ${{ env.KIND == 'delta' }}
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: ai-review-memory, path: out/inputs }
 
       - name: Inputs, CI builds and CI facts (read-only)
@@ -321,7 +321,7 @@ jobs:
           if ($env:SKIP_LIVE) { Add-Content "$env:OUT\prompt.txt" "`n`n**No live test for this re-check:** $env:SKIP_LIVE, and the last review already tested live. Don't use rv-exec. Set ``live_test`` to ``""skipped""`` with that reason." }
           "prompt: $((Get-Item "$env:OUT\prompt.txt").Length) bytes ($env:KIND)"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
 
       - name: Install Copilot CLI (pinned)
@@ -427,7 +427,7 @@ jobs:
 
       - name: Upload the public outputs
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ai-review-run-${{ matrix.run }}
           path: |
@@ -441,7 +441,7 @@ jobs:
 
       - name: Upload the encrypted outputs
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'ai-review-private-run-${{ matrix.run }}', path: private/, retention-days: 30, if-no-files-found: ignore }
 
   merge:
@@ -455,15 +455,15 @@ jobs:
     outputs:
       ok: ${{ steps.c.outputs.ok == 'true' && 'true' || 'false' }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: .github/ai-review }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: 'ai-review-run-*', path: runs }
       - id: p
         name: Lay out the review runs
         shell: pwsh
         run: '& "$env:AR/merge.ps1" -Phase prepare -Runs runs -Out merged'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ steps.p.outputs.model == 'true' }}
         with: { node-version: 22 }
       - name: Install pinned tools (Copilot CLI, age)
@@ -493,10 +493,10 @@ jobs:
         if: ${{ steps.p.outputs.ok == 'true' }}
         shell: pwsh
         run: '& "$env:AR/merge.ps1" -Phase check -Runs runs -Out merged'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ steps.c.outputs.ok == 'true' }}
         with: { name: ai-review-merged, path: merged/, retention-days: 14 }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with: { name: ai-review-private-merge, path: private/, retention-days: 30, if-no-files-found: ignore }
 
@@ -511,9 +511,9 @@ jobs:
       pull-requests: write
       statuses: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: .github/ai-review }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ needs.merge.outputs.ok == 'true' }}
         with: { name: ai-review-merged, path: merged }
       - name: Publish
@@ -548,7 +548,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: .github/ai-review }
       - name: Install pinned ffmpeg
         run: |
@@ -560,7 +560,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: '& "$env:AR/republish-media.ps1" -Out "$env:GITHUB_WORKSPACE/previews" -Ffmpeg $env:FFMPEG'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: ai-review-republish-media, path: previews/, retention-days: 3, if-no-files-found: ignore }
 
   republish:
@@ -573,9 +573,9 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: .github/ai-review }
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ needs.republish-media.result == 'success' }}
         continue-on-error: true
         with: { name: ai-review-republish-media, path: previews }
