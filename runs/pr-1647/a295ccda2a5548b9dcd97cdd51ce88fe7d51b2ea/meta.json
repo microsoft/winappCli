@@ -1,0 +1,99 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round": "skipped (no findings)"
+  },
+  "surfaces": "security, cli-ux (ship-surfaces not applicable: no docs, samples, packaging or schema changes)",
+  "necessity": "skipped (no new user-facing surface or internal structure; first review)",
+  "subagents_launched": 5,
+  "live_test": "done",
+  "reason": "Exercised the changed check through the hidden guest-launch verb with two real dev-registered packages of the same name from different publishers, on both builds, portable exe and MSIX. Windows Sandbox is not installed on the runner, so a full `winapp run --on sandbox` was not run.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 19.6,
+      "strip_check": "pass",
+      "key_moment": 5,
+      "what": "Portable exe on main: winapp guest-launch for RvDupApp publisher CN=PublisherB while CN=PublisherA's RvDupApp is also registered -> refused: 2 development-mode packages named 'RvDupApp' are registered"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 23.8,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "Portable exe on PR: same command -> registration check passes and winapp goes on to activate the app (activation fails only because the test user has no Explorer shell)"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 18.6,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "MSIX alias on main: same command -> refused with '2 development-mode packages'"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 17.1,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "MSIX alias on PR: same command -> check passes, reaches activation"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "Windows Sandbox not installed on the runner (no C:\\Windows\\System32\\WindowsSandbox.exe); real --on sandbox flow not runnable without admin",
+    "Packaged-app activation fails for the side users (secondary logon without Explorer shell): 'Unexpected HRESULT has been returned from a call to a COM component' on both builds, including a single-package control on main",
+    "A loose-layout dev registration of the same identity can exist for only one user at a time (0x80073D19 'Another user has already installed an unpackaged version'), so test packages were removed from one side before registering on the other",
+    "First annotation regex did not match OCR ('devel opment'); fixed once"
+  ],
+  "assumptions": [
+    "The hidden `winapp guest-launch` verb run on the host stands in for the Sandbox guest; it is the exact command the host sends via GuestLaunchPlanner.BuildLaunchArguments and contains the changed check",
+    "Test packages were minimal loose-layout packages (tiny WinForms exe compiled with the in-box csc) registered with Add-AppxPackage -Register under Developer Mode",
+    "Reaching the activation step (instead of the '2 development-mode packages' refusal) is the observable success, since activation is blocked by the test environment on both builds",
+    "The winui-app sample was not used: the change only affects the Sandbox guest launch path, which the sample cannot reach without Windows Sandbox"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}

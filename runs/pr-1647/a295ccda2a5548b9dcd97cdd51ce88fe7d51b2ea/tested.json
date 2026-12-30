@@ -1,0 +1,32 @@
+[
+  {
+    "check": "Same-name package from another publisher registered: guest-launch for publisher B passes the registration check (main refuses with '2 development-mode packages named ...')",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both runs agree. Run 1 (PubTest.App): main refuses with '2 development-mode packages named PubTest.App are registered'; PR passes the check and goes on to start the app (media/r1-before-term.png, media/r1-after-term.png, r1 clips). Run 2 (RvDupApp): media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4; main exit 1 '2 development-mode packages named 'RvDupApp' are registered'; PR passes the check and reaches activation, which then fails with 'Unexpected HRESULT' because the test users have no Explorer shell (same failure for a single-package control)."
+  },
+  {
+    "check": "Publisher with commas and spaces ('CN=Contoso, O=Contoso Ltd, C=US') matches what Windows reports, so the new filter does not refuse it",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2, PR exe: RvPubFmt passes the check and reaches the activation step (same result as main)."
+  },
+  {
+    "check": "Still refuses when no package from that publisher is registered (new message names the publisher)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Both runs agree. Run 1, PR exe, CN=PublisherC: 'No development-mode package named PubTest.App from publisher CN=PublisherC is registered. Expected it registered from ...layoutB', exit 1. Run 2, PR exe, CN=PublisherZ: exit 1 'No development-mode package named 'RvDupApp' from publisher 'CN=PublisherZ' is registered.'"
+  },
+  {
+    "check": "Still refuses when this publisher's package is registered from a different folder",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Both runs agree. Run 1, PR exe, --expected-layout layoutA for CN=PublisherB: 'The package named PubTest.App is registered from ...layoutB, not the expected ...layoutA', exit 1. Run 2, PR exe, publisher B with --expected-layout .\\A: exit 1 'The package named 'RvDupApp' is registered from ...\\B, not the expected ...\\A'."
+  },
+  {
+    "check": "App actually starts after the check, in a real `winapp run --on sandbox` end to end",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Not testable in either run: Windows Sandbox is not installed on the runner, and Windows refuses packaged-app activation for the runner's secondary-logon test users (same COM error with a single package; shell:AppsFolder gives Access denied)."
+  }
+]
