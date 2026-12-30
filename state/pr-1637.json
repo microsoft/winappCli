@@ -1,0 +1,26 @@
+{
+  "number": 1637,
+  "title": "Start setup tools by their full paths in the npm package",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1637",
+  "headSha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+  "ciMode": null,
+  "ciReason": "run 52825174464 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8232776436"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `7a3864d` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
