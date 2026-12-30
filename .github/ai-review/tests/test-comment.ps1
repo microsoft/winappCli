@@ -372,5 +372,26 @@ try {
   Set-ReviewCheck $cc ('a' * 40) 'error' -Reason 'x' 6> $null
   Check 'check: no open check run -> a new one' (@($global:CheckCalls -match '^POST repos/o/r/check-runs$').Count -eq 1) ($global:CheckCalls -join '; ')
 } finally { Remove-Item function:global:gh; Remove-Variable CheckCalls, CheckOpen -Scope Global -ErrorAction SilentlyContinue }
+# 23. A failed first attempt is retried: begin -> failure -> retry begin -> done must leave exactly one AI review check
+#     run, completed (a second "reviewing" check would stay yellow forever).
+$global:Runs = [Collections.Generic.List[hashtable]]::new()
+function global:gh {
+  $m = "$($args[2])"; $p = "$($args[3])"; $global:LASTEXITCODE = 0
+  $i = [array]::IndexOf($args, '--input'); $b = if ($i -ge 0) { Get-Content $args[$i + 1] -Raw | ConvertFrom-Json -AsHashtable } else { $null }
+  if ($m -eq 'GET' -and $p -match '/check-runs\?') { return (@{ check_runs = @($global:Runs) } | ConvertTo-Json -Depth 5) }
+  if ($m -eq 'POST' -and $p -match '/check-runs$') { $global:Runs.Add(@{ id = 100 + $global:Runs.Count; status = $b.status; conclusion = $b.conclusion; app = @{ slug = 'github-actions' } }); return '{}' }
+  if ($m -eq 'PATCH' -and $p -match '/check-runs/(\d+)$') { $r = $global:Runs | Where-Object { $_.id -eq [int]$Matches[1] }; $r.status = $b.status; $r.conclusion = $b.conclusion; return '{}' }
+  $global:LASTEXITCODE = 1; 'HTTP 404: Not Found'
+}
+try {
+  $cc = @{ target_repo = 'o/r'; check_name = 'AI review' }; $sha = 'b' * 40
+  Set-ReviewCheck $cc $sha 'pending' 6> $null            # attempt 1 starts; it fails and is retried (no check update)
+  Set-ReviewCheck $cc $sha 'pending' 6> $null            # attempt 2 starts
+  Set-ReviewCheck $cc $sha 'done' 'approve' 6> $null
+  Check 'check: begin, failure, retry, done -> exactly one check run, completed' ($global:Runs.Count -eq 1 -and $global:Runs[0].status -eq 'completed' -and $global:Runs[0].conclusion -eq 'success') ($global:Runs | ConvertTo-Json -Compress)
+  $global:Runs.Add(@{ id = 7; status = 'in_progress'; conclusion = $null; app = @{ slug = 'github-actions' } }); $global:Runs.Add(@{ id = 8; status = 'in_progress'; conclusion = $null; app = @{ slug = 'github-actions' } })
+  Set-ReviewCheck $cc $sha 'error' -Reason 'x' 6> $null
+  Check 'check: a result completes every open check run on the commit' (-not @($global:Runs | Where-Object { $_.status -ne 'completed' }).Count)
+} finally { Remove-Item function:global:gh; Remove-Variable Runs -Scope Global -ErrorAction SilentlyContinue }
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'
