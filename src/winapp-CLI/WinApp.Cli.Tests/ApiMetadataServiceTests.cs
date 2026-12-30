@@ -45,11 +45,12 @@ public sealed class ApiMetadataServiceTests
         }
     }
 
-    private ApiMetadataService CreateService(ISdkPackageSource? sdkPackages = null) => new(
+    private ApiMetadataService CreateService(ISdkPackageSource? sdkPackages = null, FakeDotNetService? dotNet = null) => new(
         new FakeWinappDirectoryService(new DirectoryInfo(_globalDir)),
         new CurrentDirectoryProvider(_currentDir),
         sdkPackages ?? new FakeSdkPackageSource(),
         new FakeNugetService { CacheDirectory = new DirectoryInfo(_globalDir) },
+        new ProjectAssetsLocator(dotNet ?? new FakeDotNetService()),
         NullLogger<ApiMetadataService>.Instance);
 
     /// <summary>
@@ -924,6 +925,24 @@ public sealed class ApiMetadataServiceTests
         string? error = CreateService().LockTimedOutResult(_currentDir, cacheDir);
 
         Assert.IsNotNull(error, "B was restored after it was indexed, so the directory is stale");
+    }
+
+    [TestMethod]
+    public void Stale_RestoreOutputOutsideTheProject_ReindexesAfterARestore()
+    {
+        string cacheDir = Path.Combine(_globalDir, "cache", "find-api");
+        Directory.CreateDirectory(cacheDir);
+        WriteProjectFile(_currentDir, "App");
+        WriteManifest("App", _currentDir, "App_11111111");
+        WritePackageCache(cacheDir, new ProjectPackageRef { Id = "Some.Pkg", Version = "1.0.0", SourceStamp = "0a1b2c3d", AssetPathKey = "0a1b2c3d" });
+        string assets = WriteAssetsFor("App", Path.Combine(_currentDir, "..", "artifacts", "obj", "App"));
+        var dotNet = new FakeDotNetService { RunDotnetArgumentListHandler = _ => ProjectAssetsLocatorTests.MsBuildAnswer(assets) };
+
+        File.SetLastWriteTimeUtc(assets, DateTime.UtcNow.AddHours(-2));
+        Assert.IsNull(CreateService(dotNet: dotNet).LockTimedOutResult(_currentDir, cacheDir), "indexed after the last restore");
+
+        File.SetLastWriteTimeUtc(assets, DateTime.UtcNow.AddHours(1));
+        Assert.IsNotNull(CreateService(dotNet: dotNet).LockTimedOutResult(_currentDir, cacheDir), "restored since it was indexed");
     }
 
     /// <summary>

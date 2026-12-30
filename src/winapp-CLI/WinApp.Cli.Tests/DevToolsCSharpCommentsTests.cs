@@ -212,6 +212,16 @@ public class DevToolsCSharpCommentsTests
     }
 
     [TestMethod]
+    public void UsesReactor_ReferencedFromDirectoryBuildProps_ReadsTheEvaluatedRestoreOutput()
+    {
+        File.WriteAllText(Path.Combine(_root, "App.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        var assets = Path.Combine(Directory.CreateDirectory(Path.Combine(_root, "artifacts")).FullName, "project.assets.json");
+        File.WriteAllText(assets, """{"libraries":{"Microsoft.UI.Reactor/1.0.0":{"type":"package"}}}""");
+
+        Assert.IsTrue(DevToolsCommentsAddCommand.UsesReactor(_root, "App.cs", _ => assets));
+    }
+
+    [TestMethod]
     public void OfflineAdd_ACSharpFileInNoProject_KeepsThePlainFileAndLine()
     {
         File.Delete(Path.Combine(_root, "App.csproj"));

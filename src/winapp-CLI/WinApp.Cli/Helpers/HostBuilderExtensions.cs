@@ -41,6 +41,7 @@ internal static class StoreHostBuilderExtensions
             .AddSingleton<IConfigService, ConfigService>()
             .AddSingleton<ICppWinrtService, CppWinrtService>()
             .AddSingleton<IDotNetService, DotNetService>()
+            .AddSingleton<ProjectAssetsLocator>()
             .AddSingleton<IDotNetProjectRestoreService, DotNetProjectRestoreService>()
             .AddSingleton<IDevModeService, DevModeService>()
             .AddSingleton<IDirectoryPackagesService, DirectoryPackagesService>()

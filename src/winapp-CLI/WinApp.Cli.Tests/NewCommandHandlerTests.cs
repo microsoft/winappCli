@@ -2428,6 +2428,34 @@ public class NewCommandHandlerTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task Handler_RestoreFailed_WithOutputOutsideTheProject_ReportsRestoreErrors()
+    {
+        // A Directory.Build.props above the new project sets UseArtifactsOutput.
+        ScriptHappyPath();
+        var happyPath = _dotnet.RunDotnetArgumentListHandler!;
+        var assets = Path.Join(_tempDirectory.FullName, "artifacts", "obj", "TodoApp", "project.assets.json");
+        _dotnet.RunDotnetArgumentListHandler = args =>
+        {
+            if (args[0] == "msbuild")
+            {
+                return ProjectAssetsLocatorTests.MsBuildAnswer(assets);
+            }
+            var outIdx = args.ToList().IndexOf("-o");
+            if (args[0] == "new" && outIdx >= 0)
+            {
+                File.WriteAllText(Path.Join(Directory.CreateDirectory(args[outIdx + 1]).FullName, "TodoApp.csproj"), "<Project />");
+                Directory.CreateDirectory(Path.GetDirectoryName(assets)!);
+                File.WriteAllText(assets, FailedRestoreAssets);
+            }
+            return happyPath(args);
+        };
+
+        await ParseAndInvokeWithCaptureAsync(GetRequiredService<NewCommand>(), ["--use-defaults", "--json", "--name", "TodoApp"]);
+
+        Assert.AreEqual(2, ParseJson(TestAnsiConsole.Output).GetProperty("Restore").GetProperty("Errors").GetArrayLength());
+    }
+
+    [TestMethod]
     public async Task Handler_RestoreSucceeded_OmitsRestoreField()
     {
         ScriptScaffoldWithAssetsFile("""{ "version": 4, "logs": [ { "code": "NU1603", "level": "Warning", "message": "w" } ] }""");

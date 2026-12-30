@@ -93,7 +93,8 @@ internal class DevToolsCommentsAddCommand : Command, IShortDescription, IHelpExa
         IAnsiConsole ansiConsole,
         ILogger<DevToolsCommentsAddCommand> logger,
         ExecutionTargets.GuestAgent.GuestCommentContext? guestComments = null,
-        IWinappDirectoryService? winappDirectories = null) : AsynchronousCommandLineAction
+        IWinappDirectoryService? winappDirectories = null,
+        ProjectAssetsLocator? assetsLocator = null) : AsynchronousCommandLineAction
     {
         public override Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
@@ -339,7 +340,7 @@ internal class DevToolsCommentsAddCommand : Command, IShortDescription, IHelpExa
                 }
             }
             else if (captured is null && comment.Anchor.SourceFile.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) &&
-                UsesReactor(sourceRoot, comment.Anchor.SourceFile))
+                UsesReactor(sourceRoot, comment.Anchor.SourceFile, assetsLocator is null ? null : assetsLocator.Evaluate))
             {
                 if (CaptureCallSite(comment, sourceRoot) is { } refused)
                 {
@@ -433,7 +434,7 @@ internal class DevToolsCommentsAddCommand : Command, IShortDescription, IHelpExa
     /// is the nearest folder above the file (or the source root) with a .csproj. A file in no project is Reactor only as
     /// a .NET file-based app with <c>#:package Microsoft.UI.Reactor</c>. An unreadable file or project is not Reactor.
     /// </summary>
-    internal static bool UsesReactor(string sourceRoot, string file)
+    internal static bool UsesReactor(string sourceRoot, string file, Func<string, string?>? evaluateAssetsFile = null)
     {
         try
         {
@@ -446,9 +447,9 @@ internal class DevToolsCommentsAddCommand : Command, IShortDescription, IHelpExa
                 {
                     continue;
                 }
-                var assets = Path.Combine(folder.FullName, "obj", "project.assets.json");
                 return projects.Any(project => File.ReadAllText(project.FullName).Contains("Microsoft.UI.Reactor", StringComparison.OrdinalIgnoreCase)) ||
-                    (File.Exists(assets) && File.ReadAllText(assets).Contains("\"Microsoft.UI.Reactor/", StringComparison.OrdinalIgnoreCase));
+                    projects.Any(project => ProjectAssetsLocator.AssetsFileToRead(project.FullName, evaluateAssetsFile) is { } assets &&
+                        File.Exists(assets) && File.ReadAllText(assets).Contains("\"Microsoft.UI.Reactor/", StringComparison.OrdinalIgnoreCase));
             }
             return path is not null && File.ReadLines(path).TakeWhile(line => line.StartsWith('#') || line.Trim().Length == 0)
                 .Any(line => line.StartsWith("#:package Microsoft.UI.Reactor", StringComparison.OrdinalIgnoreCase));

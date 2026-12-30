@@ -568,6 +568,49 @@ public sealed class NuGetResolverTests
             "the sibling still resolves its own assets file");
     }
 
+    [TestMethod]
+    public void FindProjectAssetsJson_EvaluatedPath_WinsOverALeftoverInObj()
+    {
+        // The project was restored with the default layout, then moved its output with UseArtifactsOutput.
+        string projectDir = Path.Combine(_dir, "App");
+        string project = Path.Combine(projectDir, "App.csproj");
+        string leftover = WriteOwnedAssets(Path.Combine(projectDir, "obj"), project);
+        string moved = Path.Combine(_dir, "artifacts", "obj", "App", "project.assets.json");
+
+        Assert.IsNull(NuGetResolver.FindRestoreOutput(projectDir, project, _ => moved),
+            "not restored since the move, so the leftover must not answer");
+
+        WriteOwnedAssets(Path.GetDirectoryName(moved)!, project);
+        Assert.AreEqual(moved, NuGetResolver.FindRestoreOutput(projectDir, project, _ => moved));
+        Assert.AreEqual(leftover, NuGetResolver.FindRestoreOutput(projectDir, project, _ => null),
+            "with no answer from MSBuild the default location is used");
+
+        WriteOwnedAssets(Path.GetDirectoryName(moved)!, Path.Combine(_dir, "Other", "Other.csproj"));
+        Assert.IsNull(NuGetResolver.FindRestoreOutput(projectDir, project, _ => moved), "another project's restore output");
+    }
+
+    [TestMethod]
+    public void FindProjectAssetsJson_EvaluatedDefaultPath_StillFindsAPlatformSpecificRestore()
+    {
+        // BaseIntermediateOutputPath is obj\$(Platform)\ and restore ran with -p:Platform=x64. The lookup passes no
+        // platform, so MSBuild answers obj\project.assets.json, which was never written.
+        string projectDir = Path.Join(_dir, "App");
+        string project = Path.Join(projectDir, "App.csproj");
+        string restored = WriteOwnedAssets(Path.Join(projectDir, "obj", "x64"), project);
+
+        Assert.AreEqual(restored, NuGetResolver.FindRestoreOutput(projectDir, project, _ => Path.Join(projectDir, "obj", "project.assets.json")));
+    }
+
+    private static string WriteOwnedAssets(string dir, string project)
+    {
+        Directory.CreateDirectory(dir);
+        string assets = Path.Combine(dir, "project.assets.json");
+        File.WriteAllText(assets, $$"""
+            { "libraries": {}, "project": { "restore": { "projectPath": "{{project.Replace("\\", "\\\\")}}" } } }
+            """);
+        return assets;
+    }
+
     /// <summary>
     /// Writes a project.assets.json next to <paramref name="appProject"/> listing the given
     /// project-relative paths as <c>"type": "project"</c> libraries, the way restore records

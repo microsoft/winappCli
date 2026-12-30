@@ -23,11 +23,15 @@ internal static partial class NuGetResolver
     /// The NuGet global packages folder configured for <paramref name="projectDir"/>
     /// (see <see cref="Services.INugetService.GetNuGetGlobalPackagesDir(string)"/>).
     /// </param>
-    public static List<PackageWithWinMd> FindPackagesWithWinMd(string projectDir, string projectFile, string globalPackagesDir, IReadOnlyList<string> winAppSdkRuntimePaths, Action<string>? warn = null)
+    /// <param name="evaluateAssetsFile">
+    /// Where MSBuild says a project's <c>project.assets.json</c> is, or null when unknown
+    /// (see <see cref="Services.ProjectAssetsLocator.Evaluate"/>).
+    /// </param>
+    public static List<PackageWithWinMd> FindPackagesWithWinMd(string projectDir, string projectFile, string globalPackagesDir, IReadOnlyList<string> winAppSdkRuntimePaths, Action<string>? warn = null, Func<string, string?>? evaluateAssetsFile = null)
     {
         var packages = new List<PackageWithWinMd>();
 
-        string? assetsPath = FindProjectAssetsJson(projectDir, projectFile);
+        string? assetsPath = FindProjectAssetsJson(projectDir, projectFile, evaluateAssetsFile);
         string? targetPlatformVersion = null;
 
         if (assetsPath != null)
@@ -66,7 +70,7 @@ internal static partial class NuGetResolver
         // to use the UWP `Windows.UI.Xaml` namespace it does not compile against). Skip
         // it and ask the caller to restore, rather than writing a misleading index.
         if (packages.Count == 0
-            && FindRestoreOutput(projectDir, projectFile) is null
+            && FindRestoreOutput(projectDir, projectFile, evaluateAssetsFile) is null
             && !File.Exists(Path.Combine(projectDir, "packages.config"))
             && ProjectDeclaresPackageReferences(projectFile))
         {
@@ -77,7 +81,7 @@ internal static partial class NuGetResolver
             return new List<PackageWithWinMd>();
         }
 
-        packages.AddRange(FindWinMdFromProjectReferences(projectFile));
+        packages.AddRange(FindWinMdFromProjectReferences(projectFile, evaluateAssetsFile));
 
         // The machine's installed WinAppSDK runtime metadata is part of a project's
         // compile surface only when the project actually references WinAppSDK. Adding it
@@ -517,7 +521,7 @@ internal static partial class NuGetResolver
         }
     }
 
-    internal static List<PackageWithWinMd> FindWinMdFromProjectReferences(string projectFile)
+    internal static List<PackageWithWinMd> FindWinMdFromProjectReferences(string projectFile, Func<string, string?>? evaluateAssetsFile = null)
     {
         var packages = new List<PackageWithWinMd>();
         try
@@ -528,7 +532,7 @@ internal static partial class NuGetResolver
             // When restore output exists it lists the project references active for the
             // restored configuration, so raw conditional references are dropped in favor
             // of it in the loop below.
-            bool hasRestoreOutput = FindProjectAssetsJson(projectDir, projectFile) is not null;
+            bool hasRestoreOutput = FindProjectAssetsJson(projectDir, projectFile, evaluateAssetsFile) is not null;
 
             // Resolved paths, so the two sources below agree on identity: the same project
             // is spelled `..\Lib\Lib.csproj` in a project file and `../Lib/Lib.csproj` in
@@ -583,7 +587,7 @@ internal static partial class NuGetResolver
             // App -> Middle -> Leaf lets App call Leaf. Indexing only the direct references
             // answers "does not exist" for every type in Leaf. Restore output already holds
             // the full closure, so it costs one file read rather than a graph walk.
-            foreach (string relative in ReadTransitiveProjectReferences(projectDir, projectFile))
+            foreach (string relative in ReadTransitiveProjectReferences(projectDir, projectFile, evaluateAssetsFile))
             {
                 if (TryResolveProjectReference(projectDir, relative, out string resolved)
                     && !buildOnly.Contains(resolved)
@@ -776,10 +780,10 @@ internal static partial class NuGetResolver
     /// <c>project.assets.json</c>. Empty when restore has not run, leaving the project
     /// file's direct references as the only source.
     /// </summary>
-    private static List<string> ReadTransitiveProjectReferences(string projectDir, string projectFile)
+    private static List<string> ReadTransitiveProjectReferences(string projectDir, string projectFile, Func<string, string?>? evaluateAssetsFile)
     {
         var results = new List<string>();
-        if (FindProjectAssetsJson(projectDir, projectFile) is not string assetsPath)
+        if (FindProjectAssetsJson(projectDir, projectFile, evaluateAssetsFile) is not string assetsPath)
         {
             return results;
         }
@@ -818,9 +822,9 @@ internal static partial class NuGetResolver
         return results;
     }
 
-    internal static string? FindRestoreOutput(string projectDir, string? projectFile = null)
+    internal static string? FindRestoreOutput(string projectDir, string? projectFile = null, Func<string, string?>? evaluateAssetsFile = null)
     {
-        string? assetsPath = FindProjectAssetsJson(projectDir, projectFile);
+        string? assetsPath = FindProjectAssetsJson(projectDir, projectFile, evaluateAssetsFile);
         if (assetsPath is not null)
         {
             return assetsPath;
@@ -845,8 +849,25 @@ internal static partial class NuGetResolver
     private static bool OwnsAssetsFile(string assetsFile, string projectFile) =>
         string.Equals(ReadRestoreProjectPath(assetsFile), Path.GetFullPath(projectFile), StringComparison.OrdinalIgnoreCase);
 
-    internal static string? FindProjectAssetsJson(string projectDir, string? projectFile = null)
+    internal static string? FindProjectAssetsJson(string projectDir, string? projectFile = null, Func<string, string?>? evaluateAssetsFile = null)
     {
+        // The evaluated path is the only right answer when there is one. A file left in `obj`
+        // from before the project moved its output describes packages it no longer uses, so
+        // nothing below may answer instead when the evaluated file is missing or refused.
+        // The default location is searched below: a project restored with -p:Platform=x64 can keep
+        // its file in a subfolder of `obj`, and the evaluation doesn't know that platform.
+        string defaultPath = Path.GetFullPath(Path.Join(projectDir, "obj", "project.assets.json"));
+        if (projectFile is not null
+            && evaluateAssetsFile?.Invoke(projectFile) is { } evaluated
+            && !string.Equals(evaluated, defaultPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return ProjectAssetsLocator.IsSafeToRead(evaluated, Path.GetFullPath(projectDir))
+                && File.Exists(evaluated)
+                && OwnsAssetsFile(evaluated, projectFile)
+                    ? evaluated
+                    : null;
+        }
+
         string objDir = Path.Combine(projectDir, "obj");
         // `obj` is regenerated by every build, so it reads like machine state — but it is a
         // path inside a cloned working tree, and a junction committed in its place sends
