@@ -11,16 +11,199 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8232777638"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52837602643",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T20:51:56.8297240Z",
+      "finishedAt": "2026-12-30T21:21:21.8617860Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8235041954",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52837602643",
+      "blocking": 3,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8235041954"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "A re-run after the author's reply can't update the bot's comment",
+      "severity": "blocking",
+      "rule": "reproduced-live",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L66",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "An issue's steps can run as the runner's admin account through the agent's UI tool",
+      "severity": "blocking",
+      "rule": "cross-family",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/ai-review/review/host/rv-mcp.ps1#L71",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "A failed validation run still posts its verdict and labels",
+      "severity": "blocking",
+      "rule": "cross-family",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/workflows/issue-validator.yml#L432",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 4.0,
+      "title": "Inline code with <...> shows &lt; in the bot's comment",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L147",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 5.0,
+      "title": "The bot's comment can carry any outside link",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L128",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 6.0,
+      "title": "Removing needs-author-response leaves stale behind",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L234",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 7.0,
+      "title": "The probe action checks 12 hard-coded models",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/workflows/issue-validator.yml#L179",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 8.0,
+      "title": "The comment says \"(your version)\" when the reporter named no version",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/prompt.md#L75",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 9.0,
+      "title": "Question: should the bot add needs-author-response at all?",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L232",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 10.0,
+      "title": "If fetch fails on an author reply, nobody gets the issue back",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/workflows/issue-validator.yml#L432",
+      "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+      "runId": "gh-52837602643",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `1851475` (code review plus a live before → after test on a throwaway VM), started 20:51 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "changes",
+  "carry": {
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_issue[\"Bug report\"] --> b_maint[\"Maintainer<br/>reproduces by hand\"]\n    b_rv[\"AI reviewer workflow\"] --> b_host[\"ai-review host scripts<br/>(side users, rvtools)\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_issue[\"Bug report\"] --> a_label[\"🆕 auto-validate label\"]\n    a_label --> a_wf[\"🆕 Issue validator workflow<br/>route · fetch · validate · post\"]\n    a_wf --> a_host[\"✏️ ai-review host scripts<br/>-BuildNames release, main\"]\n    a_wf --> a_agent[\"🆕 Copilot agent<br/>runs the issue's steps\"]\n    a_agent --> a_pub[\"🆕 publish.ps1<br/>sanitizer, labels, state footer\"]\n    a_pub --> a_comment[\"🆕 One bot comment<br/>+ auto-triage labels\"]\n    a_rv[\"AI reviewer workflow\"] --> a_host\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_label,a_wf,a_agent,a_pub,a_comment new\n  class a_host chg\n```\n\n<details><summary><b>How it flows</b> · 🆕 a maintainer's auto-validate label starts the check · 🆕 the agent runs the issue's steps on both builds · 🆕 the bot posts one comment and labels · 🆕 the author's reply re-runs it</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant R as Reporter\n  participant I as Issue\n  participant M as Maintainer\n  R->>I: files a bug report\n  M->>I: reads it\n  M->>M: installs the reported version and main, tries the steps by hand\n  M->>I: comments and sets labels\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant R as Reporter\n  participant I as Issue\n  participant M as Maintainer\n  participant W as Issue validator workflow\n  participant A as Copilot agent (Windows runner)\n  R->>I: files a bug report\n  M->>I: 🆕 adds auto-validate\n  I->>W: 🆕 route + fetch (issue, release build, main build)\n  W->>A: 🆕 run the issue's steps as side users on both builds\n  A->>W: 🆕 comment.md + meta.json\n  W->>I: 🆕 post sanitized comment, set auto-triage labels\n  R->>I: 🆕 replies while \"needs info\" → re-run (max 5)\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nToday a maintainer has to install winapp and try every bug report's steps by hand. With this PR, a maintainer adds the `auto-validate` label, and a GitHub Actions workflow does that work on a throwaway Windows machine. It runs the steps on the version the reporter used and on the latest `main` build, then posts one comment and labels that say what happened and who acts next. The issue text comes from anyone, so the workflow tries to keep it boxed in: the steps run as separate low-privilege Windows users, and the comment is cleaned before posting. The blocking findings: a re-run after the author's reply can't update the comment, the UI tool can still act as the admin account, and a broken run can still post a verdict.\n</details>",
+        "kind": "full",
+        "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1"
+      }
+    ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n⏸️ Not run: nothing a winapp user runs or sees changes. This PR adds a GitHub workflow and its scripts, and both builds behave the same. The checks below cover what could be run on this machine.",
+        "kind": "full",
+        "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1"
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp --version` runs on `main` and on this PR (no product change) | ✅ | ✅ |\n| A re-run after the author's reply edits only the bot's comment (PR's `publish.ps1`, 3 comments on the issue) | ❌ | – |\n| The PR's comment sanitizer keeps inline code like `Task<int>` intact | ❌ | – |\n| The PR's comment sanitizer removes or defangs links to outside sites | ❌ | – |\n| The validator workflow end to end (needs GitHub events and tokens) | – | – |",
+        "kind": "full",
+        "sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1"
+      }
+    ]
+  },
+  "statusNote": null
 }

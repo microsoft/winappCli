@@ -1,0 +1,32 @@
+[
+  {
+    "check": "winapp --version still runs on both builds (this PR changes no product code)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both runs: main 0.10.0-prerelease.34 and PR 0.10.0-nmetulev-issue-validator.38, exit 0 for the portable exe and the MSIX alias"
+  },
+  {
+    "check": "Re-run after the author's reply edits only the bot's comment (PR publish.ps1, fake gh, 3 comments)",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "PATCH repos/o/r/issues/comments/101 102 103 then throw; expected PATCH .../comments/102 (media/r2-finding-1.png)"
+  },
+  {
+    "check": "PR's comment sanitizer (ConvertTo-SafeComment, copied from Validator.psm1) keeps inline code like `Task<int>` intact",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "Run with pwsh 7 as rvafter: `Task<int> RunAsync()` -> `Task&lt;int> RunAsync()`, `<Application>` -> `&lt;Application>` (GitHub shows &lt; literally inside backticks)"
+  },
+  {
+    "check": "PR's comment sanitizer drops or defangs links to outside sites",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "Same run: [Download the patched build](https://evil.example/winapp-fixed.zip) passes through unchanged"
+  },
+  {
+    "check": "Workflow end to end (label -> comment, failed-run handling, UI tool limits)",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Not run: the workflow needs GitHub events, a Copilot token and an issues-write token; checked statically only"
+  }
+]

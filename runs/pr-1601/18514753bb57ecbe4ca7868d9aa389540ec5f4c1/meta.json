@@ -1,0 +1,235 @@
+{
+  "verdict": "changes requested",
+  "blocking": 3,
+  "nonBlocking": 7,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A re-run after the author's reply can't update the bot's comment",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L66",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "An issue's steps can run as the runner's admin account through the agent's UI tool",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/ai-review/review/host/rv-mcp.ps1#L71",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "A failed validation run still posts its verdict and labels",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/workflows/issue-validator.yml#L432",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "Inline code with <...> shows &lt; in the bot's comment",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L147",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 4.0
+    },
+    {
+      "id": "F5",
+      "title": "The bot's comment can carry any outside link",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L128",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 5.0
+    },
+    {
+      "id": "F6",
+      "title": "Removing needs-author-response leaves stale behind",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L234",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 6.0
+    },
+    {
+      "id": "F7",
+      "title": "The probe action checks 12 hard-coded models",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/workflows/issue-validator.yml#L179",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 7.0
+    },
+    {
+      "id": "F8",
+      "title": "The comment says \"(your version)\" when the reporter named no version",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/prompt.md#L75",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 8.0
+    },
+    {
+      "id": "F9",
+      "title": "Question: should the bot add needs-author-response at all?",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/issue-validator/lib/Validator.psm1#L232",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 9.0
+    },
+    {
+      "id": "F10",
+      "title": "If fetch fails on an author reply, nobody gets the issue back",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/18514753bb57ecbe4ca7868d9aa389540ec5f4c1/.github/workflows/issue-validator.yml#L432",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 10.0
+    }
+  ],
+  "models_used": {
+    "correctness": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5",
+    "alternative": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 9,
+  "surfaces": "security, ship-surfaces",
+  "live_test": "done",
+  "reason": "CI/workflow-only PR with no winapp product change: ran winapp --version on both builds (exe and MSIX) as a sanity check, and reproduced the sanitizer findings by running the PR's ConvertTo-SafeComment as rvafter. The workflow itself can't run outside GitHub.",
+  "video_recorded": false,
+  "msix_tested": true,
+  "videos": [],
+  "recording_gaps": [
+    "No clips recorded by design: the PR changes only .github workflow/scripts, CONTRIBUTING.md and a Pester test; nothing a winapp user runs or sees differs between builds (pr-verify: nothing to verify live for CI-only changes)."
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 45,
+    "live test": 15,
+    "writing": 20
+  },
+  "problems_hit": [
+    "rvtools exec timed out when the script or its output contained non-ASCII characters (emoji); worked around by building characters with [char]::ConvertFromUtf32 and filtering output to ASCII",
+    "exec_job timed out once while collecting a job"
+  ],
+  "assumptions": [
+    "rv-mcp.ps1's ui tool predates this PR, but this PR is the first to expose it to text from any GitHub user, so F2 is attributed to this PR",
+    "F3 kept blocking (GPT/Gemini high, Claude cross medium): it posts a wrong public verdict, and the infra_error path is a documented normal path",
+    "Sanitizer repro used the PR's functions copied verbatim except the emoji header check and truncation, which don't affect the tested behavior",
+    "MSIX left installed for the after side (msix_active = after)"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 3,
+    "findings_only_r1": 3,
+    "findings_only_r2": 4,
+    "evidence_from": 1,
+    "contradictions": [
+      "UI tool on any window (F2): run 1 rated it blocking (cross-family, admin code could reach main's Actions cache); run 2 rated it minor (token only has copilot-requests, Claude disputed). Kept blocking per the cross-family rule."
+    ]
+  }
+}
