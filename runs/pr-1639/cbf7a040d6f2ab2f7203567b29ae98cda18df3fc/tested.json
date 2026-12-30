@@ -1,0 +1,20 @@
+[
+  {
+    "check": "find-api answers in a restored project with UseArtifactsOutput (restore output in artifacts\\obj): main says 'No indexed API metadata… Restore it first'; PR finds the API",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: find-api InfoBarSeverity, PR finds Enum Microsoft.UI.Xaml.Controls.InfoBarSeverity; media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-before-term.png, media/r1-after-term.png, media/r1-whatchanged.png. Run 2: find-api check-property InfoBar Severity, main exit 1, PR prints Microsoft.UI.Xaml.Controls.InfoBar.Severity (exit 0); media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-whatchanged.png"
+  },
+  {
+    "check": "find-api still answers in the default obj layout (regression check)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: exec output on both sides (defapp project), warm query 0.30 s on main vs 0.53 s on the PR. Run 2: same InfoBar.Severity answer on main and PR in samples/winui-app, warm repeat query 0.70 s on main vs 1.05 s on the PR (portable exe)."
+  },
+  {
+    "check": "find-api does not run a dotnet.exe placed in the project folder",
+    "exe": "fail",
+    "msix": "fail",
+    "evidence": "Run 1: dotnet.exe (copy of cmd.exe) in project folder; Win32_Process showed C:\\rv\\side\\after\\work\\evilrepo\\dotnet.exe with 'msbuild App.csproj -noAutoResponse --getProperty:...' for portable exe and MSIX alias; main: no dotnet process, exit in 0 s; media/r1-finding-1.png, media/r1-after-planted-dotnet.png. Run 2: harmless dotnet.exe writing %TEMP%\\rv-marker.txt; main: marker False; PR: marker True, args 'msbuild ...\\artapp.csproj -noAutoResponse --getProperty:ProjectAssetsFile --getProperty:MSBuildProjectExtensionsPath'; also True in the default obj layout; media/r2-finding-1.png"
+  }
+]

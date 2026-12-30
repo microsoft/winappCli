@@ -1,0 +1,143 @@
+{
+  "verdict": "changes requested",
+  "blocking": 1,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "`winapp find-api` now runs a `dotnet.exe` that sits in the project folder",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/cbf7a040d6f2ab2f7203567b29ae98cda18df3fc/src/winapp-CLI/WinApp.Cli/Services/ProjectAssetsLocator.cs#L51",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Every warm `find-api` query runs one `dotnet msbuild` evaluation per project (0.30 s -> 0.53 s and 0.70 s -> 1.05 s)",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/cbf7a040d6f2ab2f7203567b29ae98cda18df3fc/src/winapp-CLI/WinApp.Cli/Services/ApiSearch/ApiMetadataService.cs#L403",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_necessity": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_claude": "claude-opus-5.5",
+    "cross_round_gpt": "gpt-6.2-sol",
+    "cross_round_gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Main flow (find-api in a restored UseArtifactsOutput project) run on main and PR, portable exe and MSIX; security finding reproduced live on both installs.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 23.8,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "winapp find-api check-property InfoBar Severity in a restored UseArtifactsOutput project: main says no indexed API metadata, restore first"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 29.5,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same command on the PR: finds Microsoft.UI.Xaml.Controls.InfoBar.Severity"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 29.9,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same command through the main MSIX winapp alias: restore-first error"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 29.9,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same command through the PR MSIX winapp alias: finds InfoBar.Severity"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r2-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 8,
+    "live_test": 12,
+    "writing": 5
+  },
+  "problems_hit": [
+    "First AFTER exe recording was 2.6 s because record/exec/screenshot calls were issued in parallel; re-recorded sequentially (29.5 s).",
+    "Sub-agent prompts pointed to the dimension files by path instead of inlining their full text."
+  ],
+  "assumptions": [
+    "Test project: samples\\winui-app copied per side, renamed artapp.csproj, with UseArtifactsOutput=true in Directory.Build.props, restored with dotnet restore as the side user (packages from the sample build's cache).",
+    "The security repro used a harmless dotnet.exe compiled with Add-Type that only writes %TEMP%\\rv-marker.txt and exits 1.",
+    "No WinUI app launch was needed: the change is CLI-only, so the sample app was not run under winapp run.",
+    "Not exercised live: winapp new restore-error reporting, devtools get-source and devtools comments add in the moved layout, and the global.json sdk.paths variant of F1.",
+    "Dropped in gut check / cross round: stale index after switching layouts (same behavior on main, confirmed by Claude and Gemini cross round), IsSafeToRead being unnecessary and devtools scope creep (tidiness, no user-visible defect).",
+    "F2's suggested obj-first shortcut was judged harmful by GPT and Gemini (reads stale obj when the layout is set in an imported .props or env var), so the minor finding gives no prescribed fix."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 2,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}
