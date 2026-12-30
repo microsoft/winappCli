@@ -116,7 +116,7 @@ inline Evaluation Compare(const DevToolsReadProp* row, const Predicate& predicat
     if (!row) return unknown(L"property-not-exposed");
     // A locally null value holds no text, so it cannot equal or contain a non-empty literal.
     // A null from a binding may still be loading, and null vs "" is indistinguishable, so those stay unknown.
-    if (row->valueState == L"null" && row->source != L"Binding" && !predicate.literal.empty() &&
+    if (row->valueState == L"null" && !row->isBinding && row->source != L"Binding" && !predicate.literal.empty() &&
         (predicate.op == L"==" || predicate.op == L"*=")) return {Verdict::NoMatch, L""};
     // These known non-solid brushes cannot equal a solid color, even though their values aren't scalar.
     if (row->valueState == L"unresolved" &&

@@ -696,6 +696,8 @@ static std::wstring BridgeErrToRpc(const std::wstring& idRaw, const std::wstring
     // the two, and both mean "nothing was established".
     else if (token == L"unknown-owner")  { code = DevToolsErr::InvalidParams;
                                            msg = L"owner does not name a live negotiated connection"; }
+    else if (token == L"names-not-current") { code = DevToolsErr::NotOnDispatcher;
+                                              msg = L"The app did not answer in time, so its elements' C# names may have changed"; }
     else if (token == L"not-on-dispatcher") { code = DevToolsErr::NotOnDispatcher; msg = L"no app dispatcher"; }
     else if (token == L"unknown")        { code = DevToolsErr::MethodNotFound; msg = L"unknown method"; }
     else if (token.rfind(L"0x", 0) == 0) { code = DevToolsErr::InternalError;  msg = L"internal error";

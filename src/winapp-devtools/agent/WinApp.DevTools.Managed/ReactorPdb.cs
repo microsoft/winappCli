@@ -30,12 +30,7 @@ internal static class ReactorPdb
         }
         try
         {
-            var path = method.Module.Assembly.Location;
-            if (string.IsNullOrEmpty(path) || Readers.GetOrAdd(path, Open) is not { } provider)
-            {
-                return null;
-            }
-            return Locate(provider.GetMetadataReader(), method.MetadataToken);
+            return Reader(method.Module) is { } reader ? Locate(reader, method.MetadataToken) : null;
         }
         catch (Exception ex) when (ex is BadImageFormatException or IOException or InvalidOperationException or ArgumentException
             or UnauthorizedAccessException or NotSupportedException)
@@ -43,6 +38,9 @@ internal static class ReactorPdb
             return null;
         }
     }
+
+    private static MetadataReader? Reader(Module module) =>
+        module.Assembly.Location is { Length: > 0 } path ? Readers.GetOrAdd(path, Open)?.GetMetadataReader() : null;
 
     internal static ReactorSourceSpan? Locate(MetadataReader reader, int methodToken)
     {
@@ -62,6 +60,57 @@ internal static class ReactorPdb
                 hash is { Length: > 0 } ? Convert.ToHexString(hash).ToLowerInvariant() : null);
         }
         return null;
+    }
+
+    private static ConcurrentDictionary<Module, ILookup<string, string>> compiled = new();
+
+    /// <summary>
+    /// The compiler's content hashes of the files named <paramref name="fileName"/> that <paramref name="module"/> runs
+    /// now, Hot Reload edits included. They come from the <c>[InterceptsLocation]</c> attributes of the interceptors
+    /// Reactor generates for each call site, which every applied edit rewrites. Empty when there are none, or when the
+    /// module was built from several files of that name: the attribute doesn't say which one it is about.
+    /// </summary>
+    internal static IEnumerable<string> CompiledHashes(Module module, string fileName) =>
+        // Read into the cache this call started with: an edit applied meanwhile replaced it.
+        Volatile.Read(ref compiled).GetOrAdd(module, ReadCompiledHashes)[fileName];
+
+    /// <summary>Forgets what the modules were compiled from: Hot Reload changed it.</summary>
+    internal static void ClearCompiledHashes() => Volatile.Write(ref compiled, new());
+
+    private static ILookup<string, string> ReadCompiledHashes(Module module)
+    {
+        Type?[] types;
+        try { types = module.GetTypes(); }
+        catch (ReflectionTypeLoadException ex) { types = ex.Types; }
+        var shared = Reader(module) is { } pdb
+            ? pdb.Documents.Select(document => FileName(pdb.GetString(pdb.GetDocument(document).Name)))
+                .GroupBy(name => name, StringComparer.OrdinalIgnoreCase).Where(same => same.Skip(1).Any()).Select(same => same.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : [];
+        // ReactorSourceMapInterceptors, ReactorSourceMapRootMountInterceptors and, for generated wrappers,
+        // ReactorWrapperSourceMapInterceptors; the compiler puts the file's name before each.
+        return types.Where(type => type?.Name is { } name && name.Contains("Reactor", StringComparison.Ordinal) &&
+                name.EndsWith("Interceptors", StringComparison.Ordinal))
+            .SelectMany(type => type!.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            .SelectMany(method => method.GetCustomAttributesData())
+            .Select(CompiledHash).OfType<(string File, string Hash)>().Where(entry => !shared.Contains(entry.File)).Distinct()
+            .ToLookup(entry => entry.File, entry => entry.Hash, StringComparer.OrdinalIgnoreCase);
+    }
+
+    internal static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+
+    // Version 1 of the attribute's data: a 16-byte content hash, a 4-byte position, then the file's name in UTF-8.
+    private static (string File, string Hash)? CompiledHash(CustomAttributeData attribute)
+    {
+        if (!attribute.AttributeType.Name.EndsWith("InterceptsLocationAttribute", StringComparison.Ordinal) ||
+            attribute.ConstructorArguments is not [{ Value: 1 }, { Value: string data }])
+        {
+            return null;
+        }
+        var bytes = new byte[data.Length];
+        return Convert.TryFromBase64String(data, bytes, out var length) && length > 20
+            ? (System.Text.Encoding.UTF8.GetString(bytes, 20, length - 20), Convert.ToHexString(bytes, 0, 16))
+            : null;
     }
 
     private static MetadataReaderProvider? Open(string assemblyPath)

@@ -61,6 +61,8 @@ public class MrtAssetHelperTests
     [DataRow("theme-light", DisplayName = "theme-light")]
     [DataRow("contrast-standard", DisplayName = "contrast-standard")]
     [DataRow("contrast-high", DisplayName = "contrast-high")]
+    [DataRow("contrast-black", DisplayName = "contrast-black")]
+    [DataRow("contrast-white", DisplayName = "contrast-white")]
     [DataRow("targetsize-16", DisplayName = "targetsize-16")]
     [DataRow("targetsize-256", DisplayName = "targetsize-256")]
     [DataRow("altform-unplated", DisplayName = "altform-unplated")]
@@ -430,6 +432,76 @@ public class MrtAssetHelperTests
         var result = MrtAssetHelper.GetExpandedManifestReferencedFiles(manifestAtRoot, taskContext);
 
         Assert.AreEqual(0, result.Count);
+    }
+
+    [TestMethod]
+    [DataRow("uap", DisplayName = "uap:FileTypeAssociation")]
+    [DataRow("uap3", DisplayName = "uap3:FileTypeAssociation")]
+    public void GetExpandedManifestReferencedFiles_IncludesFileTypeLogoAndContrastVariants(string associationPrefix)
+    {
+        string[] expected =
+        [
+            @"Assets\AppList.png",
+            @"Assets\AppList.scale-200_contrast-black.png",
+            @"Assets\AppList.scale-200_contrast-white.png",
+            @"Assets\FileIcon.png",
+            @"Assets\FileIcon.scale-200.png",
+        ];
+        _tempDir.CreateSubdirectory("Assets");
+        foreach (var file in expected.Append(@"Assets\Unreferenced.png"))
+        {
+            File.WriteAllBytes(Path.Combine(_tempDir.FullName, file), [0]);
+        }
+
+        var manifest = WriteManifestWithFileTypeLogo(associationPrefix);
+
+        var result = MrtAssetHelper.GetExpandedManifestReferencedFiles(manifest, CreateTaskContext());
+
+        Assert.AreSequenceEqual(expected, result.Select(f => f.RelativePath));
+    }
+
+    [TestMethod]
+    public void ExtractAssetReferences_LeavesOutFileTypeLogo_SoUpdateAssetsDoesNotOverwriteIt()
+    {
+        var manifest = WriteManifestWithFileTypeLogo("uap");
+
+        var refs = ManifestService.ExtractAssetReferencesFromManifest(manifest, CreateTaskContext());
+
+        Assert.AreEqual(@"Assets\AppList.png", Assert.ContainsSingle(refs).RelativePath);
+    }
+
+    [TestMethod]
+    public void ExtractFileTypeLogos_MalformedManifest_ReturnsEmpty()
+    {
+        var manifest = new FileInfo(Path.Combine(_tempDir.FullName, "bad.xml"));
+        File.WriteAllText(manifest.FullName, "<Package><unclosed>");
+
+        Assert.AreEqual(0, ManifestService.ExtractFileTypeLogosFromManifest(manifest, CreateTaskContext()).Count);
+    }
+
+    private FileInfo WriteManifestWithFileTypeLogo(string associationPrefix)
+    {
+        var manifest = new FileInfo(Path.Combine(_tempDir.FullName, "appxmanifest.xml"));
+        File.WriteAllText(manifest.FullName, $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+                     xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+                     xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3">
+              <Applications>
+                <Application Id="App">
+                  <uap:VisualElements Square44x44Logo="Assets\AppList.png" />
+                  <Extensions>
+                    <uap:Extension Category="windows.fileTypeAssociation">
+                      <{associationPrefix}:FileTypeAssociation Name="note">
+                        <uap:Logo>Assets\FileIcon.png</uap:Logo>
+                      </{associationPrefix}:FileTypeAssociation>
+                    </uap:Extension>
+                  </Extensions>
+                </Application>
+              </Applications>
+            </Package>
+            """);
+        return manifest;
     }
 
     #endregion

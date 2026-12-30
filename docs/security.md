@@ -24,10 +24,7 @@ The generated certificate is a self-signed, end-entity code-signing certificate:
 | Validity | 365 days by default (`--valid-days`) |
 | Subject | Must match the `Publisher` in your manifest |
 
-The command writes two things:
-
-- `devcert.pfx` in the current directory (or the path you pass to `--output`). This file contains **both** the certificate and its private key.
-- A copy of the certificate in your personal certificate store (`Cert:\CurrentUser\My`).
+The command writes `devcert.pfx` in the current directory (or the path you pass to `--output`). This file contains **both** the certificate and its private key. Nothing is added to your Windows certificate stores unless you install the certificate, with `winapp cert install`, `winapp cert generate --install`, or `winapp package --install-cert`.
 
 With `--export-cer`, it also writes a `.cer` file next to the `.pfx`. That file contains the public certificate only — no private key — which makes it the right thing to hand to a teammate or a test machine that needs to trust your builds.
 
@@ -112,15 +109,16 @@ $thumbprint = 'ABCD...'
 Remove-Item -Path "Cert:\LocalMachine\TrustedPeople\$thumbprint"
 ```
 
-`cert generate` also placed the certificate, along with its private key, in your personal store. Remove that from a **normal, non-elevated prompt, signed in as the account that ran `cert generate`**:
+If you generated the certificate with winapp 0.9.0 or earlier, a copy with its private key was also added to your personal store (`Cert:\CurrentUser\My`). Find and remove it from a **normal, non-elevated prompt, signed in as the account that generated it**:
 
 ```powershell
-$thumbprint = 'ABCD...'
-Remove-Item -Path "Cert:\CurrentUser\My\$thumbprint"
-```
+Get-ChildItem Cert:\CurrentUser\My |
+    Where-Object { $_.Subject -like '*CN=Contoso*' } |
+    Format-List Subject, Thumbprint, NotAfter
 
-> [!IMPORTANT]
-> Run the two commands above in the contexts shown. If you elevated using a different administrator account, `Cert:\CurrentUser` in that elevated session is that administrator's store — not yours — so the private key would be left behind in the generating user's store.
+$thumbprint = 'ABCD...'
+Remove-Item -Path "Cert:\CurrentUser\My\$thumbprint" -DeleteKey
+```
 
 Finally, delete the `.pfx` and any `.cer` copies you handed out, and unregister packages you sideloaded with it:
 

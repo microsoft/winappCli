@@ -7,7 +7,9 @@
 // thread, so it is fetched on a worker and applied back on the dispatcher.
 #pragma once
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cwchar>
 #include <cwctype>
 #include <functional>
@@ -34,6 +36,14 @@ struct DevToolsComponentHandler
     bool invokable = false;
 };
 
+// How often the component rendered while the inspector was open, and why (Reactor.renders through the agent).
+struct DevToolsComponentRenders
+{
+    std::wstring state;                                    // ok, off (not counting yet), unsupported; empty: no answer
+    long long count = 0;
+    std::vector<std::pair<std::wstring, long long>> recent; // reason, elapsed microseconds; newest first
+};
+
 struct DevToolsComponentView
 {
     bool ok = false;
@@ -48,6 +58,7 @@ struct DevToolsComponentView
     std::vector<std::pair<std::wstring, std::wstring>> contexts;
     std::vector<DevToolsComponentHandler> handlers;
     std::vector<std::pair<std::wstring, std::wstring>> themeBindings; // property, resource key (ThemeRef)
+    DevToolsComponentRenders renders;
 };
 
 // Brushes the markup uses: overlay palette colors or {ThemeResource ...} references.
@@ -256,6 +267,52 @@ inline DevToolsComponentView DevToolsComponentPanel_Parse(const std::wstring& co
     return view;
 }
 
+// Reads a reactorrenders answer. A state other than ok, off or unsupported (no component, no agent) leaves it empty.
+inline DevToolsComponentRenders DevToolsComponentRenders_Parse(const std::wstring& json)
+{
+    DevToolsComponentRenders renders;
+    DevToolsJson r;
+    if (!DevToolsJsonParse(json, r) || !r.IsObject()) return renders;
+    const std::wstring state = r.GetString(L"state");
+    if (state != L"ok" && state != L"off" && state != L"unsupported") return renders;
+    renders.state = state;
+    renders.count = r.GetInt(L"count", 0);
+    if (const DevToolsJson* recent = r.Find(L"recent"); recent && recent->type == DevToolsJsonType::Array)
+        for (const auto& item : recent->arr)
+            if (item.IsObject()) renders.recent.emplace_back(item.GetString(L"reason"), item.GetInt(L"elapsedUs", 0));
+    return renders;
+}
+
+// One render as the section shows it: `state 420 µs`, `props 1.3 ms`, `hot reload 12.0 ms`.
+inline std::wstring DevToolsComponentRenderText(const std::wstring& reason, long long elapsedUs)
+{
+    std::wstring took;
+    if (elapsedUs < 1000) {
+        took = std::to_wstring((std::max)(0LL, elapsedUs)) + L" \u00B5s";
+    } else {
+        wchar_t ms[32];
+        swprintf_s(ms, L"%.1f ms", static_cast<double>(elapsedUs) / 1000.0);
+        took = ms;
+    }
+    return (reason == L"hotReload" ? std::wstring(L"hot reload") : reason) + L" " + took;
+}
+
+// The section's two render lines: the count with the last render, and the renders before it. Empty when there is
+// nothing to show.
+inline std::pair<std::wstring, std::wstring> DevToolsComponentRenders_Text(const DevToolsComponentRenders& r)
+{
+    if (r.state == L"unsupported") return { L"This version of Microsoft.UI.Reactor doesn't report renders.", {} };
+    if (r.state == L"off") return { L"Counting renders\u2026", {} };
+    if (r.state != L"ok") return {};
+    if (r.count == 0 || r.recent.empty()) return { L"No renders since the inspector opened.", {} };
+    std::wstring summary = std::to_wstring(r.count) + (r.count == 1 ? L" render" : L" renders") +
+        L" since the inspector opened \u00B7 last: " + DevToolsComponentRenderText(r.recent[0].first, r.recent[0].second);
+    std::wstring earlier;
+    for (size_t i = 1; i < r.recent.size(); ++i)
+        earlier += (earlier.empty() ? L"Before: " : L" \u00B7 ") + DevToolsComponentRenderText(r.recent[i].first, r.recent[i].second);
+    return { summary, earlier };
+}
+
 // A state value as an editor shows it: text without the quotes the agent adds.
 inline std::wstring DevToolsComponentEditText(const std::wstring& value)
 {
@@ -299,6 +356,16 @@ inline std::wstring DevToolsComponentPanel_Markup(const DevToolsComponentView& v
     if (!view.declared.empty()) where += L" \u00B7 declared " + view.declared;
     m += text(where, colors.textDim, L" AutomationProperties.AutomationId=\"DevToolsComponentWhere\"");
     if (view.stale) m += text(L"The source file changed since the app was built; lines may have moved.", colors.caution);
+    if (const auto [summary, earlier] = DevToolsComponentRenders_Text(view.renders); !summary.empty()) {
+        m += heading(L"Renders");
+        m += L"<TextBlock x:Name=\"DevToolsComponentRenders\" Text=\"" + DevToolsXmlEscape(summary) +
+             L"\" TextWrapping=\"Wrap\" FontSize=\"12\" Foreground=\"" + colors.text +
+             L"\" AutomationProperties.AutomationId=\"DevToolsComponentRenders\"/>";
+        m += L"<TextBlock x:Name=\"DevToolsComponentEarlierRenders\" Text=\"" + DevToolsXmlEscape(earlier) +
+             L"\" TextWrapping=\"Wrap\" FontSize=\"12\" Foreground=\"" + colors.textDim + L"\"" +
+             (earlier.empty() ? L" Visibility=\"Collapsed\"" : L"") +
+             L" AutomationProperties.AutomationId=\"DevToolsComponentEarlierRenders\"/>";
+    }
     if (!view.themeBindings.empty()) {
         m += heading(L"Theme resources");
         for (const auto& [property, key] : view.themeBindings) m += text(property + L" \u2190 ThemeRef " + key, colors.text);
@@ -368,6 +435,39 @@ inline std::wstring DevToolsComponentPanel_EditProblem(const std::wstring& answe
     return reason;
 }
 
+// What the section last showed, redrawn while it asks again when the pane is rebuilt for the same element. It keeps
+// the polled render count, so the redraw never shows an older count than the section already showed.
+class DevToolsComponentShown
+{
+public:
+    std::shared_ptr<const DevToolsComponentView> For(unsigned long long raw) const { return raw == raw_ ? view_ : nullptr; }
+
+    void Set(unsigned long long raw, std::shared_ptr<const DevToolsComponentView> view)
+    {
+        raw_ = raw;
+        view_ = std::move(view);
+    }
+
+    void SetRenders(unsigned long long raw, const DevToolsComponentRenders& renders)
+    {
+        if (raw != raw_ || !view_) return;
+        auto view = std::make_shared<DevToolsComponentView>(*view_);
+        view->renders = renders;
+        view_ = std::move(view);
+    }
+
+    // The inspector was hidden: the next session counts from zero, so don't redraw this session's renders.
+    void ForgetRenders()
+    {
+        if (!view_ || view_->renders.state != L"ok") return;
+        SetRenders(raw_, { L"ok", 0, {} });
+    }
+
+private:
+    unsigned long long raw_ = 0;
+    std::shared_ptr<const DevToolsComponentView> view_;
+};
+
 #ifdef DEVTOOLS_COMPONENT_PANEL_WINRT
 // Fills a Component section and wires its editors. UI thread only; the agent is asked on a worker. Begin replaces
 // whatever it showed before.
@@ -395,22 +495,29 @@ public:
         s->queue = DevToolsD::DispatcherQueue::GetForCurrentThread();
         state_ = s;
         // The pane is rebuilt for the same element (an edit, a re-read): show what it showed while it asks again.
-        if (shown_->raw == raw && shown_->view) Show(s, *shown_->view, {});
+        if (const auto view = shown_->For(raw)) Show(s, *view, {});
         Fetch(s, {});
     }
 
     void Clear()
     {
-        if (state_) state_->live = false;
+        if (state_) {
+            state_->live = false;
+            if (state_->timer) state_->timer.Stop();
+        }
         state_.reset();
     }
 
-private:
-    struct Shown
+    // The inspector was hidden: stop asking, and don't show this session's render count when it is shown again.
+    void Hide()
     {
-        unsigned long long raw = 0;
-        std::shared_ptr<const DevToolsComponentView> view;
-    };
+        shown_->ForgetRenders();
+        // The hidden pane is revealed before it is rebuilt, so its lines must not keep the old count either.
+        if (state_) if (const auto view = shown_->For(state_->raw)) ShowRenders(*state_, view->renders);
+        Clear();
+    }
+
+private:
     struct State
     {
         DevToolsXC::Panel body{ nullptr };
@@ -419,13 +526,16 @@ private:
         DevToolsComponentColors colors;
         AskFn ask;
         ElementFn onElement;
-        std::shared_ptr<Shown> shown;
+        std::shared_ptr<DevToolsComponentShown> shown;
         DevToolsD::DispatcherQueue queue{ nullptr };
+        DevToolsXC::StackPanel loaded{ nullptr };
+        DevToolsD::DispatcherQueueTimer timer{ nullptr }; // refreshes the render lines while the section is shown
         std::atomic<bool> live{ true };
         std::atomic<bool> busy{ false };
+        std::atomic<bool> polling{ false };
     };
     std::shared_ptr<State> state_;
-    std::shared_ptr<Shown> shown_ = std::make_shared<Shown>();
+    std::shared_ptr<DevToolsComponentShown> shown_ = std::make_shared<DevToolsComponentShown>();
 
     // Ask for the component (after an optional write) on a worker, then show it on the UI thread.
     static void Fetch(const std::shared_ptr<State>& s, std::function<std::wstring(State&)> write)
@@ -434,17 +544,19 @@ private:
         std::thread([s, write]() {
             std::wstring problem;
             if (write) problem = write(*s);
-            std::wstring component, element;
+            std::wstring component, element, renders;
             s->ask(s->raw, L"reactorcomponent", L"", L"", &component);
             s->ask(s->raw, L"reactorelement", L"", L"", &element);
-            const auto view = std::make_shared<const DevToolsComponentView>(DevToolsComponentPanel_Parse(component, element));
+            DevToolsComponentView parsed = DevToolsComponentPanel_Parse(component, element);
+            if (parsed.ok && s->ask(s->raw, L"reactorrenders", L"", L"", &renders))
+                parsed.renders = DevToolsComponentRenders_Parse(renders);
+            const auto view = std::make_shared<const DevToolsComponentView>(std::move(parsed));
             const auto facts = std::make_shared<const DevToolsReactorElementFacts>(DevToolsReactorElementFacts_Parse(element));
             if (!s->queue || !s->live) { s->busy = false; return; }
             s->queue.TryEnqueue([s, view, facts, problem]() {
                 s->busy = false;
                 if (!s->live) return;
-                s->shown->raw = s->raw;
-                s->shown->view = view;
+                s->shown->Set(s->raw, view);
                 Show(s, *view, problem);
                 // Last: the callback may rebuild the pane, which replaces this section.
                 if (s->onElement) s->onElement(s->raw, *facts);
@@ -459,6 +571,8 @@ private:
             auto children = s->body.Children();
             children.Clear();
             children.Append(loaded);
+            s->loaded = loaded;
+            if (!view.renders.state.empty() && view.renders.state != L"unsupported") StartPolling(s);
             if (!problem.empty()) {
                 if (auto status = loaded.FindName(L"DevToolsComponentStatus").try_as<DevToolsXC::TextBlock>()) {
                     status.Text(problem);
@@ -510,6 +624,55 @@ private:
             }
         } catch (const winrt::hresult_error&) {
             // The section stays as it was; the rest of the panel is unaffected.
+        }
+    }
+
+    // Once a second while the section is live: ask for the render count again and update its two lines in place.
+    static void StartPolling(const std::shared_ptr<State>& s)
+    {
+        if (s->timer || !s->queue) return;
+        s->timer = s->queue.CreateTimer();
+        s->timer.Interval(std::chrono::seconds(1));
+        std::weak_ptr<State> weak = s;
+        s->timer.Tick([weak](auto&& timer, auto&&) {
+            auto st = weak.lock();
+            if (!st || !st->live) { timer.Stop(); return; }
+            if (st->busy || st->polling.exchange(true)) return;
+            try {
+                std::thread([st]() {
+                    std::wstring answer;
+                    st->ask(st->raw, L"reactorrenders", L"", L"", &answer);
+                    const auto renders = DevToolsComponentRenders_Parse(answer);
+                    if (!st->live || !st->queue.TryEnqueue([st, renders]() {
+                            st->polling = false;
+                            if (st->live) ShowRenders(*st, renders);
+                        }))
+                        st->polling = false;
+                }).detach();
+            } catch (...) {
+                st->polling = false;
+            }
+        });
+        s->timer.Start();
+    }
+
+    static void ShowRenders(State& s, const DevToolsComponentRenders& renders)
+    {
+        if (renders.state == L"unsupported" && s.timer) s.timer.Stop();
+        const auto [summary, earlier] = DevToolsComponentRenders_Text(renders);
+        if (summary.empty()) return;
+        s.shown->SetRenders(s.raw, renders);
+        if (!s.loaded) return;
+        try {
+            if (auto line = s.loaded.FindName(L"DevToolsComponentRenders").try_as<DevToolsXC::TextBlock>();
+                line && line.Text() != summary)
+                line.Text(summary);
+            if (auto line = s.loaded.FindName(L"DevToolsComponentEarlierRenders").try_as<DevToolsXC::TextBlock>()) {
+                if (line.Text() != earlier) line.Text(earlier);
+                line.Visibility(earlier.empty() ? DevToolsX::Visibility::Collapsed : DevToolsX::Visibility::Visible);
+            }
+        } catch (const winrt::hresult_error&) {
+            // The lines keep their last text.
         }
     }
 };

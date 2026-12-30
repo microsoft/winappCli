@@ -73,7 +73,7 @@ static bool RowHasOriginLine(const DevToolsCardRow& r, const std::wstring& path)
     if (BindingLost(path) || LinkLost(path)) return true;
     if (r.authoredKind == L"literal") return false;
     if (!r.authored.empty() || !r.binding.empty()) return true;
-    return r.source == L"Binding";
+    return r.isBinding || r.source == L"Binding";
 }
 
 static const wchar_t* OriginChip(const DevToolsCardRow& r);
@@ -504,7 +504,13 @@ static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before)
         g_removedSelection = {};
         StashCommentDraft(before);
         MoveCommentDrafts(current);
+        const std::wstring filter = g_propFilterRaw;
         SelectNodeByWire(target, SelectCause::Focus);
+        // Selecting another control cleared the property filter, but this is still the element it was typed for.
+        if (!filter.empty()) {
+            PutPropFilterText(filter);
+            ApplyPropFilter(filter);
+        }
         if (g_selectionMovedFn) g_selectionMovedFn(from, target);
         DevToolsOverlayLog(L"route1.refresh selection followed its element from wire=%llu to wire=%llu",
                       (unsigned long long)from, (unsigned long long)target);
@@ -685,8 +691,9 @@ static void OnAppTreeChanged()
     g_removedSelection = {};
     if (DevToolsTreeLayout::NamesElement(element))
         g_removedSelection = { gone, element, g_namesSinceFn ? g_namesSinceFn() : nullptr };
-    // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer here.
+    // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer and filter here.
     SetStatusText(L"");
+    ClearPropFilter();
     g_selWire = 0;
     g_selectedWire = 0;
     LiveUnwatch();

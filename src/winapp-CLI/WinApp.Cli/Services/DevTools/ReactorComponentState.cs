@@ -26,7 +26,10 @@ internal sealed record ReactorHookInfo(int Index, string Kind, string? Type, str
 /// <summary>A context a component reads, with the value it read at its last render.</summary>
 internal sealed record ReactorContextInfo(int Hook, string Name, string? Type, string Value, bool Redacted, bool IsDefault);
 
-/// <summary>Where C# declares or defines a component; <c>Stale</c> when the file changed since the build.</summary>
+/// <summary>
+/// Where C# declares or defines a component; <c>Stale</c> when the file isn't the source the app runs, or an edit Hot
+/// Reload applied left no way to tell where the line is now.
+/// </summary>
 internal sealed record ReactorCodeLocation(string File, int Line, int Column, string? Method, bool? Stale)
 {
     public string Short => ReactorNode.Short(File, Line);
@@ -313,7 +316,7 @@ internal sealed record ReactorComponentState(
                 yield return $"{indent}    [[?]] [bold]{Markup.Escape(name)}[/]" + (at > 0 ? $" [grey]line {at}[/]" : "") +
                     " [grey](its index is not known statically)[/]";
             }
-            if (Hooks.Any(h => h.NameSource == ReactorHookSource.NameSource))
+            if (Definition is not { Stale: false } && Hooks.Any(h => h.NameSource == ReactorHookSource.NameSource))
             {
                 var file = Definition is { } source ? Path.GetFileName(source.File.Replace('/', '\\')) : "the component's C#";
                 yield return $"{indent}    [grey]Hook names read from {Markup.Escape(file)}; they can be out of date if you edited it after the build.[/]";

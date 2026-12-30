@@ -225,7 +225,7 @@ bool DevToolsBindingRelay_IsAllowedOp(const std::wstring& op)
     return op == L"diagnose" || op == L"capture" || op == L"captureoriginal" || op == L"releaseoriginal" || op == L"restore" || op == L"restoreconfirmed"
         || op == L"restoreoriginal" || op == L"restoreoriginalconfirmed" || op == L"clear"
         || op == L"writesource" || op == L"writesourceprotocol" || op == L"reactor" || op == L"reactorelement" || op == L"reactorcomponent"
-        || op == L"reactorsetstate" || op == L"reactorrerender" || op == L"reactorinvoke" || op == L"resourceget"
+        || op == L"reactorsetstate" || op == L"reactorrerender" || op == L"reactorinvoke" || op == L"reactorrenders" || op == L"resourceget"
         || op == L"resourceset" || op == L"reactorreferences";
 }
 

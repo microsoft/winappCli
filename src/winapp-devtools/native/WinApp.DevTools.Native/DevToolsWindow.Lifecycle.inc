@@ -34,6 +34,7 @@ void DevToolsWindow_SetCommentBridge(DevToolsWindowCommentsFn commentsFn,
 
 void DevToolsWindow_SetPathWalk(DevToolsWindowWalkFn walkFn) { g_walkFn = walkFn; }
 void DevToolsWindow_SetReactorAsk(DevToolsWindowReactorAskFn askFn) { g_reactorAskFn = std::move(askFn); }
+void DevToolsWindow_SetShownChanged(std::function<void(bool shown)> shownFn) { g_shownChangedFn = std::move(shownFn); }
 void DevToolsWindow_SetReferences(DevToolsWindowReferencesFn referencesFn) { g_referencesFn = std::move(referencesFn); }
 void DevToolsWindow_SetPendingReferences(DevToolsWindowPendingReferencesFn pendingFn) { g_pendingReferencesFn = std::move(pendingFn); }
 
@@ -166,6 +167,7 @@ if (g_route1WindowHidden) {
             }
             LiveWatchSelection();
             SetModeToggleState(g_pickBtnCtrl, g_pickOnUi, DevToolsOverlay_IsPickArmed());
+            NoteInspectorShown(true);
             return S_OK;
         }
         DevToolsOverlayLog(L"route1.open existing window was closed; rebuilding");
@@ -705,6 +707,7 @@ if (g_route1WindowHidden) {
     }
 
     SelectNodeByWire(preselectWire);
+    NoteInspectorShown(true);
 
     reinterpret_cast<IUnknown*>(win)->Release();
     content->Release();
@@ -760,6 +763,7 @@ HRESULT DevToolsWindow_Close()
     ResetAppVisibleModes(hwnd);
     LiveUnwatch();
     g_route1WindowHidden = true;
+    NoteInspectorShown(false);
     if (!g_flushingEditor) FlushFocusedEditor(false);
     RetirePaneEditors();
     RetireKindEditors();
