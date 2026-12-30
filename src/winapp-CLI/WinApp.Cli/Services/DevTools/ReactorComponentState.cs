@@ -78,7 +78,7 @@ internal sealed record ReactorComponentState(
                 : (null, $"<{Name}> has no hook {index}.");
         }
         var named = Hooks.Where(h => string.Equals(h.Name, text, StringComparison.Ordinal)).ToList();
-        if (named.Count == 0 && !UnindexedHooks.Any(h => string.Equals(h.Name, text, StringComparison.Ordinal)))
+        if (named.Count == 0 && !UnindexedHooks.Any(h => string.Equals(h.Name, text, StringComparison.OrdinalIgnoreCase)))
         {
             named = [.. Hooks.Where(h => string.Equals(h.Name, text, StringComparison.OrdinalIgnoreCase))];
         }

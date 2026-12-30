@@ -390,11 +390,13 @@ internal static partial class ReactorHookSource
 
     /// <summary>
     /// The component with the hook names its definition's C# gives, when Reactor recorded none, and the answer JSON with
-    /// them: a hook named as a password is redacted and not settable. Null when nothing could be named.
+    /// them: a hook named as a password is redacted and not settable. When Reactor recorded names DevTools couldn't place,
+    /// none are read, but every text value is hidden if one of them holds a password. Null when nothing changes.
     /// </summary>
     internal static (ReactorComponentState State, string Json)? Apply(ReactorComponentState state, string json, string? start = null)
     {
-        if (state.Hooks.Count == 0 || state.Hooks.Any(h => h.Name is not null) || state.UnindexedHooks.Count > 0 || state.Definition is not { Line: > 0 } definition ||
+        var unplaced = state.UnindexedHooks.Count > 0;
+        if (state.Hooks.Count == 0 || (!unplaced && state.Hooks.Any(h => h.Name is not null)) || state.Definition is not { Line: > 0 } definition ||
             FindFile(definition.File, start) is not { } path)
         {
             return null;
@@ -405,9 +407,11 @@ internal static partial class ReactorHookSource
         try
         {
             var lines = CSharpSourceText.ReadLines(path, Path.GetDirectoryName(path)!);
-            names = Names(lines, definition.Line, definition.Column, [.. state.Hooks.Select(h => h.Kind)]);
-            namesSecret = names is null && NamesSecret(lines, definition.Line, definition.Column);
-            passwords = names is null ? [] : PasswordVariables(lines, definition.Line, definition.Column);
+            names = unplaced ? null : Names(lines, definition.Line, definition.Column, [.. state.Hooks.Select(h => h.Kind)]);
+            passwords = names is null && !unplaced ? [] : PasswordVariables(lines, definition.Line, definition.Column);
+            namesSecret = unplaced
+                ? state.UnindexedHooks.Any(h => DevToolsSecrets.IsSecretName(h.Name) || passwords.Contains(h.Name, StringComparer.Ordinal))
+                : names is null && NamesSecret(lines, definition.Line, definition.Column);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
