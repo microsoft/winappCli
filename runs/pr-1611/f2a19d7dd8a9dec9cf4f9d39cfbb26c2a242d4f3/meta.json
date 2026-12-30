@@ -1,0 +1,192 @@
+{
+  "verdict": "⚠️ 1 blocking finding",
+  "blocking": 1,
+  "nonBlocking": 4,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Users who already hit #1505 still get the same error after upgrading",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3/src/winapp-CLI/WinApp.Cli/Services/MsixService.Identity.cs#L2268",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "The \"loose Strings/ files were not re-indexed ... delete it and re-run\" warning prints on every run for WinUI apps whose build already compiles Strings\\*.resw into the PRI",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3/src/winapp-CLI/WinApp.Cli/Services/MsixService.Identity.cs#L2393",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "No test replaces <exeDir>\\resources.pri between runs; removing the SHA-256 ownership check keeps every test green",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3/src/winapp-CLI/WinApp.Cli.Tests/MsixServiceIdentityTests.cs#L3660",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "Skill tip \"re-run create-debug-identity (or rebuild first ...)\" reads as rebuild instead of re-run",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3/plugins/winapp/skills/winapp-identity/SKILL.md#L100",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 4.0
+    },
+    {
+      "id": "F5",
+      "title": "winapp package . from the project root also copies the new .winapp\\debug-base-resources.* files",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3/src/winapp-CLI/WinApp.Cli/Services/MsixService.cs#L867",
+      "raised_by": "gpt",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 5.0
+    }
+  ],
+  "models_used": {
+    "correctness": "claude-opus-5.5",
+    "alternative": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5 (areas: security, cli-ux, ship-surfaces)",
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Portable exe tested on both builds, including the upgrade repro for F1 and a packaging check. MSIX create-debug-identity fails with 0x80073D19 on both builds on this runner, even with a plain manifest.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 38.7,
+      "strip_check": "pass",
+      "key_moment": 17,
+      "what": "winapp create-debug-identity .\\bin\\App.exe --manifest .\\Package.appxmanifest with ms-resource: strings fails with 0x80073B17 NamedResource Not Found"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 25.8,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "The same command on the PR build prints 'Package identity created successfully'"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 27.9,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "The same command through the MSIX winapp alias; registration fails with 0x80073D19 (runner limit)"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.4,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "The same command through the PR's MSIX winapp alias; registration fails with 0x80073D19 (runner limit, same with a plain manifest)"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 25,
+    "live_test": 45,
+    "writing": 20
+  },
+  "problems_hit": [
+    "The first after.mp4 recording missed the command because record start and exec ran in parallel; re-recorded sequentially.",
+    "create-debug-identity from the MSIX alias fails with 0x80073D19 ('a user was logged off') on both builds, even with a plain manifest; sparse registration from the packaged winapp doesn't work for the side users on this runner.",
+    "The first render_evidence attempts failed on OCR regexes ('Package:' read as 'package:'); fixed using the .ocr.json text.",
+    "The GPT pass claimed winapp package ships an unusable PRI because of the .debug map name; refuted live (the packaged app resolved its DisplayName) and dropped.",
+    "Dropped a finding that the ownership cache is unnecessary scope for #1505: the families disagreed, and removing it would overwrite a build's compiled PRI."
+  ],
+  "assumptions": [
+    "CI run 52421034117 is the run that produced the tested builds.",
+    "An upgrade was simulated by copying the bin\\resources.pri that main's failed run leaves into the PR side's fixture.",
+    "The MSIX 0x80073D19 failure is environmental, because the PR's MSIX fails the same way with a manifest that has no ms-resource strings."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 3,
+    "findings_only_r1": 2,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
