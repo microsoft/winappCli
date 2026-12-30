@@ -1,0 +1,262 @@
+{
+  "kind": "delta",
+  "previous_sha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+  "head_sha": "ceacfc7c0737b3ee8854f930ed02266e11e6ccf0",
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 7,
+  "sections": {
+    "user": {
+      "action": "drop",
+      "why": "the previous comment had no user section; the PR changes no winapp behavior"
+    },
+    "code": {
+      "action": "carry",
+      "why": "this push didn't change the components or flow, only fixed three bugs inside them"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "re-recorded the three fixed findings on the PR head"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "re-ran the checks whose code changed"
+    }
+  },
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "the leading comma was dropped; live run: 3 comments -> PATCH comments/102 only"
+    },
+    {
+      "id": "F2",
+      "status": "fixed",
+      "note": "-ReadOnlyUi refuses send-keys/click/invoke/set-value/focus (verified live); screenshot foregrounding judged harmless by all 3 families"
+    },
+    {
+      "id": "F3",
+      "status": "fixed",
+      "note": "publish.ps1 refuses validate failure and infra_error (verified live), still records the attempt and hands the issue back"
+    },
+    {
+      "id": "F4",
+      "status": "open",
+      "note": "sanitizer unchanged"
+    },
+    {
+      "id": "F5",
+      "status": "open",
+      "note": "sanitizer unchanged"
+    },
+    {
+      "id": "F6",
+      "status": "open",
+      "note": "label handoff unchanged"
+    },
+    {
+      "id": "F7",
+      "status": "open",
+      "note": "probe job unchanged"
+    },
+    {
+      "id": "F8",
+      "status": "open",
+      "note": "prompt.md unchanged"
+    },
+    {
+      "id": "F9",
+      "status": "open",
+      "note": "design unchanged"
+    },
+    {
+      "id": "F10",
+      "status": "open",
+      "note": "post still needs a successful fetch"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F4",
+      "previous_id": "F4",
+      "title": "Inline code with <...> shows &lt; in the bot's comment",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/ceacfc7c0737b3ee8854f930ed02266e11e6ccf0/.github/issue-validator/lib/Validator.psm1#L147",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 4
+    },
+    {
+      "id": "F5",
+      "previous_id": "F5",
+      "title": "The bot's comment can carry any outside link",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/ceacfc7c0737b3ee8854f930ed02266e11e6ccf0/.github/issue-validator/lib/Validator.psm1#L128",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 5
+    },
+    {
+      "id": "F6",
+      "previous_id": "F6",
+      "title": "Removing needs-author-response leaves stale behind",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/ceacfc7c0737b3ee8854f930ed02266e11e6ccf0/.github/issue-validator/lib/Validator.psm1#L234",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 6
+    },
+    {
+      "id": "F7",
+      "previous_id": "F7",
+      "title": "The probe action checks 12 hard-coded models",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/ceacfc7c0737b3ee8854f930ed02266e11e6ccf0/.github/workflows/issue-validator.yml#L179",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 7
+    },
+    {
+      "id": "F8",
+      "previous_id": "F8",
+      "title": "The comment says \"(your version)\" when the reporter named no version",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/ceacfc7c0737b3ee8854f930ed02266e11e6ccf0/.github/issue-validator/prompt.md#L75",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 8
+    },
+    {
+      "id": "F9",
+      "previous_id": "F9",
+      "title": "Question: should the bot add needs-author-response at all?",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/ceacfc7c0737b3ee8854f930ed02266e11e6ccf0/.github/issue-validator/lib/Validator.psm1#L232",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 9
+    },
+    {
+      "id": "F10",
+      "previous_id": "F10",
+      "title": "If fetch fails on an author reply, nobody gets the issue back",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/ceacfc7c0737b3ee8854f930ed02266e11e6ccf0/.github/workflows/issue-validator.yml#L432",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 10
+    }
+  ],
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "delta review: correctness, tests, security"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family delta pass"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family delta pass"
+    },
+    {
+      "name": "opus-cross",
+      "model": "claude-opus-5.5",
+      "role": "cross round on F2 (screenshot foregrounding)"
+    },
+    {
+      "name": "gpt-cross",
+      "model": "gpt-6.2-sol",
+      "role": "cross round on F2"
+    },
+    {
+      "name": "gemini-cross",
+      "model": "gemini-4-neon",
+      "role": "cross round on F2"
+    }
+  ],
+  "surfaces": "folded into the three delta reviewers (security: the agent ui tool, workflow posting); delta has no CLI or docs surface besides SECURITY.md/build-prompt text",
+  "live_test": "done",
+  "reason": "AFTER side only (delta): PR's publish.ps1/router.ps1/rv-mcp.ps1/agent-flags.ps1 at ceacfc7 run as rvafter with a fake gh and stub winapp ui",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 35.1,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Terminal on the PR head: F1 re-run with 3 comments patches only comment 102; F3 failed run and infra_error are not posted; router finds the trigger label's actor; F2 ui tool with -ReadOnlyUi refuses send-keys/click/invoke/focus"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-2.png",
+      "spec": "work/finding-2.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-3.png",
+      "spec": "work/finding-3.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 6,
+    "writing": 5
+  },
+  "problems_hit": [
+    "render_evidence: first regexes for finding-1/3 didn't match OCR lines; fixed on retry",
+    "GPT round 1 said F2 was still open (screenshot can foreground a window); cross round: all three families said fixed"
+  ],
+  "assumptions": [
+    "The changed scripts are GitHub workflow scripts, not part of the winapp exe/MSIX; the side user can't read the checkout, so the files were downloaded read-only from raw.githubusercontent.com at the head SHA ceacfc7 and run with pwsh 7.6",
+    "BEFORE was not re-run (main unchanged; previous review recorded it); the MSIX was not re-tested because packaging is unchanged",
+    "The tested table's 'Portable exe' column means 'run live on the AFTER side', as in the previous review",
+    "Minor findings F4-F10 keep their earlier raised_by attribution as 'claude' (the memory doesn't record the family)",
+    "The screenshot-foregrounding note was dropped by the gut check (no input reaches admin windows); recorded only in review.md as an optional follow-up"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

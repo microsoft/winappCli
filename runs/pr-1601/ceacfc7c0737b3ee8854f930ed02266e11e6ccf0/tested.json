@@ -1,0 +1,7 @@
+[
+  {"check": "Re-run after the author's reply edits only the bot's comment (PR publish.ps1 at ceacfc7, fake gh, comments 101 reporter / 102 bot / 103 reporter)", "exe": "pass", "msix": "n/a", "evidence": "PATCH repos/o/r/issues/comments/102 only; media/r1-after.mp4, media/r1-finding-1.png"},
+  {"check": "Failed validate job (ValidateResult=failure) is not posted; attempt recorded and issue handed back", "exe": "pass", "msix": "n/a", "evidence": "not posted: the validate job ended with 'failure'; PATCH comments/102 (footer), POST needs-maintainer-response, DELETE needs-author-response; media/r1-finding-3.png"},
+  {"check": "infra_error in meta.json is not posted", "exe": "pass", "msix": "n/a", "evidence": "not posted: the test setup failed (infra_error in meta.json); media/r1-finding-3.png"},
+  {"check": "Router reason=labeled finds the trigger label's actor among several label events", "exe": "pass", "msix": "n/a", "evidence": "route: GO ('auto-validate' added by @maintainer); only collaborators/maintainer/permission checked"},
+  {"check": "Agent ui tool with -ReadOnlyUi (agent-flags.ps1 -> rv-mcp.ps1, stub rv-ui.ps1) refuses input commands", "exe": "pass", "msix": "n/a", "evidence": "list-windows/get-value ran; send-keys, click, invoke, set-value, focus, record refused; tool description updated; media/r1-finding-2.png"}
+]
