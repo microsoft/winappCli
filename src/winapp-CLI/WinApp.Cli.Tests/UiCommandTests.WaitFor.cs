@@ -379,7 +379,6 @@ public partial class UiCommandTests
         seq.Enqueue(new UiElement { Id = "e0", Type = "Text", Name = "PreviewSummary", Selector = "PreviewSummary" });
         seq.Enqueue(null);
         _fakeUia.MovingResults["PreviewSummary"] = seq;
-        _fakeUia.FindSingleResult = null;
         _fakeUia.GetTextResult = "markers=0";
 
         var command = GetRequiredService<UiWaitForCommand>();
@@ -388,5 +387,77 @@ public partial class UiCommandTests
 
         Assert.AreEqual(1, exitCode);
         Assert.Contains("'PreviewSummary' not found after 150ms", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_EmptyActualValue_Timeout_ReportsEmptyQuotes()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Edit", Name = "Field", Selector = "Field" };
+        _fakeUia.GetTextResult = "";
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["Field", "-a", "TestApp", "--value", "Ready", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("'Field' found, but its value was \"\" (expected \"Ready\") after 150ms",
+            ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_ChangesAcrossPollsWithoutMatching_Timeout_ReportsLatestValue()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Text", Name = "Status", Selector = "Status" };
+        _fakeUia.GetTextResults.Enqueue("loading");
+        _fakeUia.GetTextResult = "still-loading";
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["Status", "-a", "TestApp", "--value", "ready", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("'Status' found, but its value was \"still-loading\" (expected \"ready\") after 150ms",
+            ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_MultilineAndLongActualValue_Timeout_EscapesAndTruncates()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Document", Name = "Doc", Selector = "Doc" };
+        _fakeUia.GetTextResult = "line1\r\nline2\n" + new string('a', 250);
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["Doc", "-a", "TestApp", "--value", "needle", "--contains", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        var stderr = ConsoleStdErr.ToString();
+        Assert.Contains("line1\\r\\nline2\\n", stderr);
+        Assert.Contains("...\" (expected to contain \"needle\") after 150ms", stderr);
+        Assert.IsFalse(stderr.Contains(new string('a', 210), StringComparison.Ordinal), stderr);
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_ConstrainedElementDisappearsDuringRead_Timeout_ReportsNotFound()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Text", Name = "PreviewSummary", Selector = "PreviewSummary" };
+        _fakeUia.GetTextResult = "markers=0";
+        var polls = 0;
+        _fakeUia.OnFindSingle = () =>
+        {
+            polls++;
+            if (polls >= 2)
+            {
+                _fakeUia.GetTextThrow = new UiElementNotFoundException("Element disappeared during read.");
+            }
+        };
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["PreviewSummary", "-a", "TestApp", "--type", "Text", "--value", "markers=1", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.IsTrue(polls >= 2, "must exercise at least two polls");
+        Assert.Contains("not found after 150ms", ConsoleStdErr.ToString());
     }
 }

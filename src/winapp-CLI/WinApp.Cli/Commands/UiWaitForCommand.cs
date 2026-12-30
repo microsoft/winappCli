@@ -219,6 +219,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                             {
                                 // The matched identity can disappear between lookup and the value read.
                                 // Resolve the full query again, rather than reading a replacement by name.
+                                elementFound = false;
+                                lastValue = null;
                                 await pollDelay.DelayAsync(100, cancellationToken);
                                 continue;
                             }
@@ -302,7 +304,7 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 else if (elementFound && value is not null)
                 {
                     var source = property ?? "value";
-                    var actual = lastValue is not null ? $"\"{lastValue}\"" : "(none)";
+                    var actual = FormatValueForError(lastValue);
                     var expectation = contains ? $"expected to contain \"{value}\"" : $"expected \"{value}\"";
                     logger.LogError("'{Selector}' found, but its {Source} was {Actual} ({Expectation}) after {Timeout}ms",
                         selectorStr, source, actual, expectation, timeout);
@@ -329,6 +331,23 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 UiErrors.GenericError(logger, ex, json, parseResult.InvocationConfiguration.Error);
                 return 1;
             }
+        }
+
+        private const int MaxErrorValueLength = 200;
+
+        private static string FormatValueForError(string? value)
+        {
+            if (value is null)
+            {
+                return "(none)";
+            }
+
+            var singleLine = value.Replace("\r", "\\r", StringComparison.Ordinal)
+                                  .Replace("\n", "\\n", StringComparison.Ordinal);
+            var bounded = singleLine.Length > MaxErrorValueLength
+                ? string.Concat(singleLine.AsSpan(0, MaxErrorValueLength), "...")
+                : singleLine;
+            return $"\"{bounded}\"";
         }
     }
 }
