@@ -3,9 +3,9 @@
   "title": "Read the Windows App SDK version from the app when packaging a folder",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1646",
-  "headSha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+  "headSha": "82b86089b3f5b2b2a89227d9d53dafa263075930",
   "ciMode": "full",
-  "ciReason": "run 52828637330 completed/success - CI green",
+  "ciReason": "run 52848326662 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -124,8 +124,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "human-check",
+  "statusShown": "⏳ **New push `82b8608`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "user": [
       {
