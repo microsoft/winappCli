@@ -43,15 +43,35 @@
       "detail": "no review run produced a comment in the required format",
       "commentId": null,
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52850948205"
+    },
+    {
+      "runId": "gh-52855185332",
+      "sha": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:42:07.4806300Z",
+      "finishedAt": "2026-12-30T23:04:06.7097665Z",
+      "runDir": null,
+      "prevSha": "7b2f578008f3463c84425c56014604f5e8210028",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8237447471",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52855185332",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {
     "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf": 1
   },
   "finals": [
+    "8196599193",
+    "8237447471"
+  ],
+  "hidden": [
     "8196599193"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -64,8 +84,8 @@
       "runId": "gh-52584072619",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf"
     },
     {
       "n": 2.0,
@@ -78,8 +98,8 @@
       "runId": "gh-52584072619",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf"
     },
     {
       "n": 3.0,
@@ -108,14 +128,45 @@
       "repo": null,
       "status": "open",
       "fixedIn": null
+    },
+    {
+      "n": 5.0,
+      "title": "After you delete the control above the selected one, the selection comes back but the property filter you typed is cleared",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsWindow.PaneRows.inc#L696",
+      "sha": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf",
+      "runId": "gh-52855185332",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `1f3daf2`** (changes since `7b2f578`), started 22:41 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
+    "videos": [
+      {
+        "kind": "delta",
+        "md": "#### Before → after · recorded live\n<sub>PR build only, portable exe: select `#addButton`, filter properties by `Height`, delete `resetButton` from `VStack(...)`, save. The selection comes back to `#addButton` (on `main` and on `7b2f578` it was dropped).</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Reactor app with the inspector open, #addButton selected and property filter 'Height' typed; App.cs edited to remove resetButton from VStack(...); after Hot Reload the tree shows only #addButton, still selected (filter box cleared)](https://github.com/microsoft/winappCli/blob/6e6fa56e42479714d136213bacfc52b710c3eaba/pr-1586/1f3daf2-52855185332/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6e6fa56e42479714d136213bacfc52b710c3eaba/pr-1586/1f3daf2-52855185332/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/6e6fa56e42479714d136213bacfc52b710c3eaba/pr-1586/1f3daf2-52855185332/r1-after.mp4?raw=true)</sub>",
+        "sha": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf"
+      },
+      {
+        "sha": "7b2f578008f3463c84425c56014604f5e8210028",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp run . --watch on a Reactor counter app. Click the #addButton row in the inspector, then Hot Reload an edit that swaps +5 and Reset. The #addButton row then reads \"Reset\", and the pane shows Reset's handler (App.cs:17).](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps. Rows read #resetButton \"Reset\" then #addButton \"+5\". The selection, the pane (App.cs:16) and the in-app highlight follow +5.](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX winapp alias on main: the #addButton row reads \"Reset\".](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX winapp alias on the PR: the rows relabel, and the selection follows +5.](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "kind": "full"
+      }
+    ],
     "tested": [
+      {
+        "kind": "delta",
+        "md": "#### Tested live\n| | Portable exe | MSIX install |\n|---|---|---|\n| Delete the control before the selected one (select `#addButton`, remove `resetButton`): selection follows the surviving button | ✅ | – |\n| Same delete with a property filter typed: filter kept | ❌ filter cleared (minor) | – |\n| Add `resetButton` back above `#addButton`: selection stays on `#addButton` | ✅ | – |\n| Swap `#addButton` and `resetButton` with filter `Height` typed: selection follows `#addButton`, filter kept | ✅ | – |",
+        "sha": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf"
+      },
       {
         "sha": "7b2f578008f3463c84425c56014604f5e8210028",
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Swap two Reactor buttons with Hot Reload: rows keep their own labels (main: both read \"Reset\") | ✅ | ✅ |\n| Same swap: selection, details pane and highlight follow the selected button | ✅ | ✅ |\n| Swap back: selection follows #addButton back | – | ✅ |\n| Swap with nothing selected: rows relabel | ✅ | – |\n| `winapp run --watch --devtools on` attaches DevTools to a Reactor app | ✅ | ✅ |\n| Delete the control before the selected one: selection follows (minor finding, same as main) | ❌ | – |",
@@ -129,18 +180,11 @@
         "kind": "full"
       }
     ],
-    "videos": [
-      {
-        "sha": "7b2f578008f3463c84425c56014604f5e8210028",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp run . --watch on a Reactor counter app. Click the #addButton row in the inspector, then Hot Reload an edit that swaps +5 and Reset. The #addButton row then reads \"Reset\", and the pane shows Reset's handler (App.cs:17).](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps. Rows read #resetButton \"Reset\" then #addButton \"+5\". The selection, the pane (App.cs:16) and the in-app highlight follow +5.](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX winapp alias on main: the #addButton row reads \"Reset\".](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX winapp alias on the PR: the rows relabel, and the selection follows +5.](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/45c52cf32f68fa4c9ed9369e72e96381ca890994/pr-1586/7b2f578-52584072619/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
-        "kind": "full"
-      }
-    ],
     "code": [
       {
-        "sha": "7b2f578008f3463c84425c56014604f5e8210028",
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_hr[\"Hot Reload event\"] --> b_tap[\"Reactor label cache\"]\n    b_tap --> b_ver[\"Relabel trigger<br/>only when the element set changes\"]\n    b_ver --> b_tree[\"Inspector tree rows\"]\n    b_tree --> b_sel[\"Selection<br/>kept on the old control\"]\n    b_sel --> b_pane[\"Details pane + comment drafts<br/>keyed by control\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_hr[\"Hot Reload event\"] --> a_tap[\"Reactor label cache\"]\n    a_tap --> a_ver[\"✏️ Relabel trigger<br/>also when what a control shows changes\"]\n    a_ver --> a_tree[\"✏️ Inspector tree rows<br/>re-read rows that changed\"]\n    a_tree --> a_id[\"🆕 Element identity path<br/>keys, C# names, components\"]\n    a_id --> a_sel[\"✏️ Selection<br/>follows the element to its new control\"]\n    a_sel --> a_pane[\"✏️ Details pane + comment drafts<br/>move with the element\"]\n    a_sel --> a_rpc[\"🆕 Selection.picked event<br/>when the pick moves\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_id,a_rpc new\n  class a_ver,a_tree,a_sel,a_pane chg\n```\n\n<details><summary><b>How it flows</b> · ✏️ a Hot Reload that changes what a control shows now relabels the rows · 🆕 the selection finds its element by identity and moves with it · 🆕 clients get Selection.picked when it moves</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant Dev as Developer\n  participant App as Reactor app\n  participant Tap as DevTools in the app\n  participant Win as Inspector window\n  Dev->>App: Save App.cs (swap +5 and Reset)\n  App->>App: Reuse control A for Reset, control B for +5\n  App->>Tap: hotReload event\n  Tap->>Tap: Same element set, so no relabel\n  Tap->>Win: Tree refresh by control\n  Win->>Win: Row A keeps \"#addButton\", shows \"Reset\"\n  Win->>Win: Selection stays on control A (now Reset)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant Dev as Developer\n  participant App as Reactor app\n  participant Tap as DevTools in the app\n  participant Win as Inspector window\n  Dev->>App: Save App.cs (swap +5 and Reset)\n  App->>App: Reuse control A for Reset, control B for +5\n  App->>Tap: hotReload event\n  Tap->>Win: ✏️ What A and B show changed, so relabel\n  Win->>Win: ✏️ Re-read rows A and B: \"#resetButton\", \"#addButton\"\n  Win->>Win: 🆕 Find #addButton by its identity path: now control B\n  Win->>Win: ✏️ Move the selection and comment draft to B\n  Win->>Tap: 🆕 Selection moved, so publish Selection.picked\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nReactor (a C# UI library) reuses on-screen controls when you edit your code. If you swap two buttons and Hot Reload the change, Reactor keeps both controls and only changes what each one shows. The inspector labelled rows by control, so after the swap the `#addButton` row still sat on the first control, which now said \"Reset\". Your selection stayed on the wrong button too. With this PR, a change in what a control shows triggers a relabel. Each element also gets an identity built from its keys and C# names, so the selection moves with the element you picked.\n</details>",
-        "kind": "full"
+        "kind": "delta",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_hr[\"Hot Reload edit\"] --> b_tap[\"DevTools engine<br/>reads Reactor names\"]\n    b_tap --> b_tree[\"Inspector tree rows<br/>redrawn only when controls are added or removed\"]\n    b_tree --> b_sel[\"Selection<br/>stays on the WinUI control\"]\n    b_sel --> b_gone[\"'Selected element is gone' notice\"]\n    b_sel --> b_props[\"Details pane + property filter\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_hr[\"Hot Reload edit\"] --> a_tap[\"✏️ DevTools engine<br/>reads names, tells the inspector after every reload\"]:::chg\n    a_tap --> a_tree[\"✏️ Inspector tree rows<br/>relabeled after every reload\"]:::chg\n    a_tree --> a_id[\"🆕 Element identity<br/>path of keys, C# names, components\"]:::new\n    a_id --> a_sel[\"✏️ Selection<br/>follows its element to another control\"]:::chg\n    a_rm[\"🆕 Removed-selection memory<br/>waits for fresh names after a delete\"]:::new --> a_sel\n    a_sel --> a_props[\"✏️ Details pane<br/>filter and unsaved comment move along\"]:::chg\n    a_sel --> a_foot[\"🆕 Footer: 'It now shows …'\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · deleting the control above the selected one: 🆕 the inspector remembers the element · ✏️ waits for names read after the delete · 🆕 selects the element in its new control</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor Dev as Developer\n  participant App as Reactor app\n  participant Eng as DevTools engine\n  participant Win as Inspector window\n  Dev->>App: Save App.cs (delete resetButton above selected addButton)\n  App->>App: Hot Reload removes the 2nd button, shows addButton in the 1st\n  App->>Eng: Selected control left the tree\n  Eng->>Win: Control gone\n  Win->>Win: Clear selection, show \"The selected element is gone\"\n  Eng->>Eng: Read new names\n  Win-->>Dev: addButton still on screen, nothing selected\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor Dev as Developer\n  participant App as Reactor app\n  participant Eng as DevTools engine\n  participant Win as Inspector window\n  Dev->>App: Save App.cs (delete resetButton above selected addButton)\n  App->>App: Hot Reload removes the 2nd button, shows addButton in the 1st\n  App->>Eng: Selected control left the tree\n  Eng->>Win: Control gone\n  Win->>Win: 🆕 Remember the element's identity, show \"gone\" for now\n  Eng->>Eng: ✏️ Read new names, note the tree epoch they describe\n  Eng->>Win: ✏️ Names current (read after the removal)\n  Win->>Win: 🆕 Find addButton in the other control and select it (comment draft moves too)\n  Win-->>Dev: ✏️ addButton selected again\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nReactor reuses WinUI controls: when you reorder or delete elements in C#, it often keeps the same buttons on screen and changes what they show. The inspector used to track the control, so after a reload it could show stale names or select the wrong thing. Now each element is identified by its path of keys and C# names, and the inspector moves the selection to whichever control shows that element. When the selected control is deleted, the inspector remembers the element and selects it again as soon as it has read names from after the delete.\n</details>",
+        "sha": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf"
       }
     ]
   },

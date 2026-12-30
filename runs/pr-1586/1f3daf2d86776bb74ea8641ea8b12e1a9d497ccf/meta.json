@@ -1,0 +1,180 @@
+{
+  "kind": "delta",
+  "previous_sha": "7b2f578008f3463c84425c56014604f5e8210028",
+  "head_sha": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 3,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "An open inspector no longer takes the snapshot that marked its stale rows current (DevToolsTap.Route1Read.inc:597); verified in code by all three families, not live"
+    },
+    {
+      "id": "F2",
+      "status": "fixed",
+      "note": "Seen live: after deleting resetButton, #addButton is selected again (media/r1-after.mp4)"
+    },
+    {
+      "id": "F3",
+      "status": "open",
+      "note": "MoveCommentDrafts unchanged for a surviving control that now shows another element"
+    },
+    {
+      "id": "F4",
+      "status": "open",
+      "note": "FollowSelection unchanged; by design per the PR body"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F3",
+      "previous_id": "F3",
+      "title": "An unsaved comment draft for an element that was removed by the edit is restored into the control that now shows a different element",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsWindow.PaneRows.inc#L466",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 3
+    },
+    {
+      "id": "F4",
+      "previous_id": "F4",
+      "title": "A named element inside an unnamed container that moved isn't followed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTreeLayout.cpp#L403",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 4
+    },
+    {
+      "id": "F5",
+      "title": "After you delete the control above the selected one, the selection comes back but the property filter you typed is cleared",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsWindow.PaneRows.inc#L696",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 5.0
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "The swap behavior users see is unchanged since this was recorded; the new delete fix is shown under Before → after"
+    },
+    "code": {
+      "action": "regenerate",
+      "why": "The PR now also remembers a deleted selection and follows it"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "New clip of the delete case on the PR build"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-tested the delete case and the property filter on 1f3daf2"
+    }
+  },
+  "models_used": {
+    "claude_family_pass": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_claude": "claude-opus-5.5",
+    "cross_round_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "claude-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family pass on the delta"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family pass on the delta"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family pass on the delta"
+    },
+    {
+      "name": "cross-claude",
+      "model": "claude-opus-5.5",
+      "role": "cross round on GPT's blocking claim (filter cleared)"
+    },
+    {
+      "name": "cross-gemini",
+      "model": "gemini-4-neon",
+      "role": "cross round on GPT's blocking claim (filter cleared)"
+    }
+  ],
+  "surfaces": "skipped (delta touches only native DevTools inspector code and its tests; no commands, options, docs, packaging, process launch or security surfaces)",
+  "live_test": "done",
+  "reason": "AFTER only (delta rules): verified the previous F2 fix and re-ran the swap check whose code the merge changed (property filter). MSIX not tested: the commits don't touch packaging, the manifest, install or the alias.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 22.3,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Reactor app with the inspector open, #addButton selected and property filter 'Height' typed; App.cs edited to remove resetButton from VStack(...); after Hot Reload the tree shows only #addButton, still selected (filter box cleared)"
+    }
+  ],
+  "recording_gaps": [
+    "BEFORE not re-recorded (delta rules: main unchanged; the previous review recorded it)"
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-2.png",
+      "spec": "work/finding-2.json",
+      "status": "failed",
+      "error": "Rendered, but the renderer labels the left still 'BEFORE · main' while both stills come from the PR build (before and after the edit); not used, plain still media/r1-after-f2.png shown instead"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 10,
+    "live_test": 12,
+    "writing": 6
+  },
+  "problems_hit": [
+    "First exec of 'winapp new -t reactor' timed out at the tool level, but the project had been created",
+    "DevTools toolbar items are hidden until the collapsed chip is expanded; pick needed a second click",
+    "send-keys with -a <pid> went to the app window; used -w <inspector hwnd> instead",
+    "render_evidence first refused the spec path, then OCR misread 'Button' as '3utton'"
+  ],
+  "assumptions": [
+    "Reactor app created with the PR build's 'winapp new -t reactor' (Microsoft.UI.Reactor 0.1.0-preview.17) and run unpackaged and self-contained, because the side user can't deploy Windows App Runtime packages; the inspector behavior under review doesn't depend on packaging",
+    "Coordinates used for: the +5 button in the app (pick) and the property filter box in the inspector (no AutomationId used for them)",
+    "F5 kept minor: the cross round (Claude, Gemini) rated it minor under the blocking rules (no wrong data, the user retypes a short search)",
+    "New non-blocking findings other than F5 were dropped per the delta rule (only blocking new findings); F5 kept because it was reproduced live and contradicts the PR body"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

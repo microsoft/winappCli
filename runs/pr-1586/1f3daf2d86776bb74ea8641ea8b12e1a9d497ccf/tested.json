@@ -1,0 +1,6 @@
+[
+  { "check": "Reactor app: select #addButton, delete resetButton from VStack(...), save. Selection follows the surviving #addButton (previous F2)", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4, media/r1-after-f2.png" },
+  { "check": "Same delete with property filter 'Height' typed: filter kept", "exe": "fail", "msix": "n/a", "evidence": "media/r1-after-f2.png (filter box empty after the follow); minor finding F5" },
+  { "check": "Add resetButton back above #addButton: selection stays on #addButton", "exe": "pass", "msix": "n/a", "evidence": "work/s8.png" },
+  { "check": "Swap #addButton and resetButton with filter 'Height' typed: selection follows #addButton, filter kept (merge resolution)", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after-swap-filter.png" }
+]
