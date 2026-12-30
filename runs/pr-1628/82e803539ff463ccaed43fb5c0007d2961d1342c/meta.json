@@ -1,0 +1,117 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "ui inspect could hang if an app reports its controls' siblings in a loop",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/82e803539ff463ccaed43fb5c0007d2961d1342c/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.cs#L2915",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "gemini_cross_round": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux (ship-surfaces not applicable: no docs, samples, packaging or documented output changed)",
+  "necessity": "skipped (no new user-facing surface or new service/abstraction; first review)",
+  "cross_round": "Only Gemini had a finding it did not raise (F1, raised by GPT as high and by Claude surfaces as medium); Gemini: severity wrong -> medium. Claude and GPT cross agents not launched: nothing to check.",
+  "subagents_launched": 6,
+  "live_test": "done",
+  "reason": "Ran the same ui inspect flow on main and PR, portable exe and MSIX, against a WPF test window whose panel closes and reopens every 200 ms",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 20.1,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "main portable exe: one inspect, then 20 runs of ui inspect -w <hwnd> --depth 40 against the flicker window; result: After button missing in 12 of 20 runs"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 19.7,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "PR portable exe: same steps; After button missing in 0 of 20 runs"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 20.1,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "main MSIX alias: same steps; After button missing in 13 of 20 runs"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 19.1,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "PR MSIX alias: same steps; After button missing in 0 of 20 runs"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "First annotation attempt boxed the command line instead of the result line; fixed by anchoring the regex to the line start",
+    "main's 'Element is no longer accessible' failure did not reproduce on the test window (0 of 100 runs on each build); only the 'After button missing' half reproduced"
+  ],
+  "assumptions": [
+    "Used a small WPF test window (PowerShell script run as each side user) instead of samples\\winui-app, because the sample has no control that disappears during a read; the sample app was not needed",
+    "The test window is unpackaged WPF; the change is in the UI Automation walk and does not depend on packaging",
+    "Stills for the annotated image came from the PR side's dry run and main's first run of the same command file; the counts vary run to run on main",
+    "No UI coordinates were used; the flow is terminal-only"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}

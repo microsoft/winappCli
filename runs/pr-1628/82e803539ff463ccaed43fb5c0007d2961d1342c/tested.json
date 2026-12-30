@@ -1,0 +1,38 @@
+[
+  {
+    "check": "inspect -w <window> on a window whose 150-row panel closes every 200 ms: After button still listed",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main dropped After in 6/12 (exe) and 5/12 (msix) runs; PR 0/12 on both (media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4). Run 2: main missing in 9-13 of 20 runs (27 of 60 in an extra loop); PR 0 of 20 (exe), 0 of 20 (MSIX), 0 of 60 (extra exe loop) (media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4)"
+  },
+  {
+    "check": "Same with a 60-row panel, 80 runs each (unrecorded)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: main 3/80 runs dropped After; PR 0/80"
+  },
+  {
+    "check": "inspect never exits non-zero / fails with 'Element is no longer accessible' while the panel flickers",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: 0 non-zero exits on either build (WPF keeps removed controls readable). Run 2: 0 failures on both builds in 100 runs each; main's failure did not reproduce, so this shows no regression, not the fix"
+  },
+  {
+    "check": "Static window (panel closed) output unchanged",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: runs with the panel closed list Before and After on both builds; media/r1-after-term.png"
+  },
+  {
+    "check": "Static window (Notepad): same tree on main and PR",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2: 27 elements on both builds, same structure (exec output)"
+  },
+  {
+    "check": "MSIX installs and its winapp alias runs the PR build",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 2: alias --version = 0.10.0-alzollin-microsoft-fix-inspect-stale-ele.37"
+  }
+]

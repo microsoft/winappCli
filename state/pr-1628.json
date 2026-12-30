@@ -11,16 +11,80 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8234578931"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52841222874",
+      "sha": "82e803539ff463ccaed43fb5c0007d2961d1342c",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T21:14:02.1729762Z",
+      "finishedAt": "2026-12-30T21:35:37.5210838Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8235391950",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52841222874",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8235391950"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "ui inspect could hang if an app reports its controls' siblings in a loop",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/82e803539ff463ccaed43fb5c0007d2961d1342c/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.cs#L2915",
+      "sha": "82e803539ff463ccaed43fb5c0007d2961d1342c",
+      "runId": "gh-52841222874",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `82e8035` (code review plus a live before → after test on a throwaway VM), started 21:13 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![On main, 20 runs of ui inspect miss the After button 9 times; on this PR, 0 times](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main build: After button missing in 9 of 20 runs](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR build: After button missing in 0 of 20 runs](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-after-term.png?raw=true)\n</details>",
+        "sha": "82e803539ff463ccaed43fb5c0007d2961d1342c",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui inspect -w\"] --> b_walk[\"WalkTree<br/>reads one child, then asks for the next\"]\n    b_walk --> b_next[\"next-sibling step<br/>removed control: no next, rest lost\"]:::del\n    b_walk --> b_err[\"any vanished control<br/>fails the whole inspect\"]:::del\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui inspect -w\"] --> a_walk[\"✏️ WalkTree<br/>drops only the subtree that vanished\"]:::chg\n    a_walk --> a_read[\"🆕 ReadChildren<br/>lists all children first\"]:::new\n    a_read --> a_last[\"🆕 IsLastChild<br/>re-lists up to 3 times if cut short\"]:::new\n    a_walk --> a_err[\"inspected element gone<br/>still fails with the same error\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 children are listed before any is read · 🆕 a cut-short list is read again · ✏️ a vanished control drops only its own part · 🗑️ no more \"next sibling\" after the slow read</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant W as WalkTree\n  participant A as App (UI Automation)\n  W->>A: first child of window\n  A-->>W: Before button\n  W->>A: read Before, then next sibling\n  A-->>W: Panel\n  W->>A: read Panel's rows (slow)\n  Note over A: Panel closes meanwhile\n  W->>A: 🗑️ next sibling of Panel\n  A-->>W: none, so After is lost (or a read fails and inspect errors)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant W as WalkTree\n  participant A as App (UI Automation)\n  W->>A: 🆕 list all children of window first\n  A-->>W: Before, Panel, After\n  W->>A: 🆕 last child of window? (re-list if the list was cut short)\n  W->>A: read Before, then Panel's rows\n  Note over A: Panel closes meanwhile\n  A-->>W: element not available\n  W->>A: ✏️ is the window still there? yes, so drop only Panel\n  W->>A: read After (still listed)\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp ui inspect` reads an app's window control by control. Before, it read one control, then asked \"what comes next?\". If that control had closed in the meantime (a panel that opens and closes, for example), Windows answered \"nothing\", so every control after it was silently left out, or a read failed and the whole command stopped with \"Element is no longer accessible\". Now it writes down the full list of controls first, then reads each one. If one disappears while it is being read, only that one is left out and the rest are still listed. If the window you asked for is itself gone, you still get the error.\n</details>",
+        "sha": "82e803539ff463ccaed43fb5c0007d2961d1342c",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| A panel (150 rows) that closes every 200 ms: the \"After\" button below it is always listed (main misses it in 9–13 of 20 runs and 5–6 of 12; PR in 0) | ✅ | ✅ |\n| Panel with 60 rows, 80 runs: After button still listed (main left it out in 3) | ✅ | – |\n| Same window: inspect never fails (0 failures on both builds; WPF keeps removed controls readable, so main's \"Element is no longer accessible\" failure did not reproduce and is covered only by unit tests) | ✅ | ✅ |\n| Runs with the panel closed: output same as main | ✅ | – |\n| A static window (Notepad) gives the same tree as `main` (27 elements) | ✅ | – |\n| The MSIX alias runs the PR build | – | ✅ |",
+        "sha": "82e803539ff463ccaed43fb5c0007d2961d1342c",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe: one inspect, then 20 runs of ui inspect -w hwnd --depth 40 against the flicker window; result: After button missing in 12 of 20 runs](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe: same steps; After button missing in 0 of 20 runs](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias: same steps; After button missing in 13 of 20 runs](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias: same steps; After button missing in 0 of 20 runs](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 19 s)](https://github.com/microsoft/winappCli/blob/d67c4d10d23cd62037c04c53c0b95a92cc687231/pr-1628/82e8035-52841222874/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "82e803539ff463ccaed43fb5c0007d2961d1342c",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }
