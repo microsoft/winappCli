@@ -744,9 +744,14 @@ internal partial class CertificateService(
                     ? $" --output \"{certificatePath.FullName}\" --if-exists overwrite"
                     : string.Empty;
 
+                // Preserve a custom password hint without leaking the actual secret.
+                var passwordArgs = !UsesDefaultPassword(password)
+                    ? " --password <your password>"
+                    : string.Empty;
+
                 throw new InvalidOperationException(
                     $"Publisher in {manifestPath} ({manifestPublisher}) does not match the publisher in the certificate {certificatePath} ({certPublisher}). " +
-                    $"Regenerate the certificate with 'winapp cert generate --manifest \"{manifestPath.FullName}\"{overwriteArgs}' or update the manifest Identity Publisher to match the certificate subject.");
+                    $"Regenerate the certificate with 'winapp cert generate --manifest \"{manifestPath.FullName}\"{overwriteArgs}{passwordArgs}' or update the manifest Identity Publisher to match the certificate subject.");
             }
         }
         catch (Exception ex) when (ex is not InvalidOperationException)

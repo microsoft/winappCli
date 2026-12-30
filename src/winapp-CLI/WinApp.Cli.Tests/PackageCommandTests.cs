@@ -872,8 +872,30 @@ public class PackageCommandTests : BaseCommandTests
         var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             async () => await CertificateService.ValidatePublisherMatchAsync(certPath, testPassword, manifestPath, TestContext.CancellationToken));
 
-        // Assert - the suggested command must replace the existing file instead of failing on it
+        // Assert - the suggested command must replace the existing file and preserve custom password placeholder
+        Assert.Contains($"'winapp cert generate --manifest \"{manifestPath.FullName}\" --output \"{certPath.FullName}\" --if-exists overwrite --password <your password>'", ex.Message);
+        Assert.DoesNotContain(testPassword, ex.Message);
+    }
+
+    [TestMethod]
+    public async Task CertificateService_ValidatePublisherMatch_WithDefaultDevCertAndDefaultPassword_ShouldOmitPasswordFlag()
+    {
+        // Arrange - an existing devcert.pfx with the default password whose publisher differs from the manifest
+        var certPath = new FileInfo(Path.Combine(_tempDirectory.FullName, CertificateService.DefaultCertFileName));
+        var manifestPath = new FileInfo(Path.Combine(_tempDirectory.FullName, "devcert_default_pw_mismatch_manifest.xml"));
+
+        await _certificateService.GenerateDevCertificateAsync(
+            "CN=CertificatePublisher", certPath, TestTaskContext, CertificateService.DefaultCertPassword, cancellationToken: TestContext.CancellationToken);
+        await File.WriteAllTextAsync(manifestPath.FullName, StandardTestManifestContent.Replace(
+            "CN=TestPublisher", "CN=ManifestPublisher"), TestContext.CancellationToken);
+
+        // Act
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            async () => await CertificateService.ValidatePublisherMatchAsync(certPath, CertificateService.DefaultCertPassword, manifestPath, TestContext.CancellationToken));
+
+        // Assert - default password should not add a --password placeholder
         Assert.Contains($"'winapp cert generate --manifest \"{manifestPath.FullName}\" --output \"{certPath.FullName}\" --if-exists overwrite'", ex.Message);
+        Assert.DoesNotContain("--password", ex.Message);
     }
 
     [TestMethod]
