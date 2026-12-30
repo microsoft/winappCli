@@ -351,12 +351,13 @@ public class PerfCommandTests : BaseCommandTests
     }
 
     [TestMethod]
-    [DataRow(200, 100, "2")]
-    [DataRow(150, 100, "1.5")]
-    [DataRow(0, 100, "0")]
-    [DataRow(1, 100, "<0.1")]
-    public void RendersPerPassNeverRoundARealCostToZero(int total, int passes, string expected) =>
-        Assert.AreEqual(expected, PerfCommand.PerPass(total, passes));
+    [DataRow(200, 100, "2 renders per pass")]
+    [DataRow(150, 100, "1.5 renders per pass")]
+    [DataRow(100, 100, "1 render per pass")]
+    [DataRow(0, 100, "0 renders per pass")]
+    [DataRow(1, 100, "<0.1 renders per pass")]
+    public void RendersPerPassReadsNaturallyAndNeverRoundsARealCostToZero(int renders, int passes, string expected) =>
+        Assert.AreEqual(expected, PerfCommand.RendersPerPass(renders, passes));
 
     [TestMethod]
     public async Task ReactorSpansFromAPrivateSessionAreCategorizedRankedByComponentAndShownAsHotspots()

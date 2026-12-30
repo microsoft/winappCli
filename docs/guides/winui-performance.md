@@ -328,8 +328,8 @@ SlowPanel                                   2791.181   2791.181        97
 - **Requested by** shows what a component's state changes cost: the passes it
   scheduled and, on average, how many components rendered in each and how many of
   those renders changed nothing. For example, `Board: 100 passes (812.300 ms),
-  2 renders per pass (1 wasted)` means that each time `Board` set state, one other
-  component rendered too, and one of the two renders was wasted. A pass that
+  2 renders per pass (1 wasted)` means that a pass `Board` asked for rendered two
+  components on average, and one of those renders was wasted. A pass that
   batches requests from several components counts toward the first one; the longest
   passes show their request counts. "Not requested by a component" covers the
   first mount and host-level re-renders. In JSON, `reactorPasses.requesters` has

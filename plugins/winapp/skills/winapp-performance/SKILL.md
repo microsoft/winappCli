@@ -47,7 +47,9 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
    time with render counts and reasons, and expect slow render passes in `hotspots`
    with the component that requested them. For the cost of a component's state
    changes, divide `renders` and `wastedRenders` by `passes` in
-   `reactorPasses.requesters`. To find wasted work, read
+   `reactorPasses.requesters`. A pass that batches requests from several components
+   counts only toward the first, so few or no `passes` doesn't mean a component
+   never set state. To find wasted work, read
    `reactorPasses.wastedWork` (totals, and `insights` that name components using
    the same fields as rows) and each row's `wastedRenders` (updates after which
    nothing in the component's subtree changed), `memoHitRate`, `stateSets` (its

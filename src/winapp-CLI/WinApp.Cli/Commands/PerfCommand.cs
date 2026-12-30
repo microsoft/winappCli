@@ -217,7 +217,7 @@ internal sealed class PerfCommand : Command, IShortDescription
                 if (result.ReactorPasses is { } passes)
                 {
                     WriteSection(console, "Reactor render passes");
-                    console.WriteLine($"{passes.Count} passes, {passes.TotalMs:F3} ms total; mean={Timing(passes.MeanMs)}; max={Timing(passes.MaxMs)}; p95={Timing(passes.P95Ms)} ms");
+                    console.WriteLine($"{Passes(passes.Count)}, {passes.TotalMs:F3} ms total; mean={Timing(passes.MeanMs)}; max={Timing(passes.MaxMs)}; p95={Timing(passes.P95Ms)} ms");
                     if (passes.LongestPasses.Count > 0)
                     {
                         console.WriteLine("Longest passes (expand with --view call --id <id>):");
@@ -233,7 +233,7 @@ internal sealed class PerfCommand : Command, IShortDescription
                         foreach (var requester in requesters)
                         {
                             console.WriteLine($"  {requester.Name}: {Passes(requester.Passes)} ({requester.TotalMs:F3} ms), " +
-                                $"{PerPass(requester.Renders, requester.Passes)} renders per pass" +
+                                RendersPerPass(requester.Renders, requester.Passes) +
                                 (requester.WastedRenders is { } wastedRenders ? $" ({PerPass(wastedRenders, requester.Passes)} wasted)" : ""));
                         }
                         if (passes.UnrequestedPasses is > 0 and var unrequested)
@@ -559,9 +559,12 @@ internal sealed class PerfCommand : Command, IShortDescription
     private static string Passes(int count) => $"{count} {(count == 1 ? "pass" : "passes")}";
 
     /// <summary>An average with at most one decimal, so a rare but real cost never reads as 0.</summary>
-    internal static string PerPass(int total, int passes) => total > 0 && total * 20L < passes
+    private static string PerPass(int total, int passes) => total > 0 && total * 20L < passes
         ? "<0.1"
         : ((double)total / passes).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string RendersPerPass(int renders, int passes) =>
+        PerPass(renders, passes) is var average && average == "1" ? "1 render per pass" : $"{average} renders per pass";
 
     private static string? ReactorPassRequest(string? requesterId, string? requesterName, int? requestCount) =>
         requesterId is null ? null :
