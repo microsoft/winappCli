@@ -1,0 +1,38 @@
+[
+  {
+    "check": "winapp run starts a Reactor app with DevTools connected (unpackaged, self-contained)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both builds print 'DevTools connected' and show the toolbar on RenderCap (Microsoft.UI.Reactor 0.1.0-preview.19), with WINAPP_DEVTOOLS_FRAMEWORKUDK pointed at the app's own FrameworkUdk.dll (needed on main and on the PR)."
+  },
+  {
+    "check": "winapp run starts the sample app unpackaged and DevTools connects",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4"
+  },
+  {
+    "check": "DevTools window opens from the toolbar and loads the element tree (113 nodes)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r2-before-inspector.png, media/r2-after-inspector.png"
+  },
+  {
+    "check": "Selecting <Target> in the inspector and clicking it shows '1 render since the inspector opened'",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Same result on main and on the PR before the extra components render; screenshots work/b2.png, work/a5.png."
+  },
+  {
+    "check": "After 2,100 more components render, <Target> still shows its render count (the fix)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main: 'No renders since the inspector opened.' (media/r1-before-renders.png, work/bm3.png). PR: '1 render since the inspector opened - last: state 1.0 ms' after the tree refreshed to 4258 nodes (media/r1-after-renders.png, work/a9.png, work/am4.png). Run 2: n/a (no Reactor app with more than 2048 components available; covered by the unit test in CI, validate-devtools)."
+  },
+  {
+    "check": "Inspector stays responsive with 4,258 nodes after the cap is removed",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Tree refresh finished within ~3 s on both builds; no hang or crash on the PR build."
+  }
+]

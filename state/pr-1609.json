@@ -11,17 +11,65 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8195376738"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52637512148",
+      "sha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T23:32:24.3099885Z",
+      "finishedAt": "2026-12-30T00:12:18.7209903Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8204375272",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52637512148",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8204375272"
+  ],
   "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `fb6ff67` (code review plus a live before → after test on a throwaway VM), started 23:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing",
-  "cappedSha": "fb6ff6715afea75f60e8861d3893afa039ce55b0"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "cappedSha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
+  "carry": {
+    "user": [
+      {
+        "sha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
+        "kind": "full",
+        "md": "#### What changed, for the user\n![The inspector keeps &lt;Target>'s render count after 2,100 other components render](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: after 2,100 rows render, the selected Target shows \"No renders since the inspector opened.\"](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-before-renders.png?raw=true)\n\n**After · this PR**\n\n![PR: after 2,100 rows render, the selected Target still shows \"1 render since the inspector opened\"](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-after-renders.png?raw=true)\n</details>"
+      }
+    ],
+    "tested": [
+      {
+        "sha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp run` starts a Reactor app with DevTools connected | ✅ | ✅ |\n| `winapp run` starts the sample app (non-Reactor) unpackaged and DevTools connects | ✅ | ✅ |\n| DevTools window opens from the toolbar and loads the element tree | ✅ | ✅ |\n| Selecting `<Target>` and clicking it shows \"1 render since the inspector opened\" | ✅ | ✅ |\n| After 2,100 more components render, `<Target>` keeps \"1 render\" (main: \"No renders since the inspector opened.\") | ✅ | ✅ |\n| Inspector stays responsive with 4,258 nodes | ✅ | ✅ |"
+      }
+    ],
+    "code": [
+      {
+        "sha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_ev[\"Reactor render event\"] --> b_rc[\"Render count table\"]\n    b_rc --> b_cap[\"🗑️ 2048-component cap<br/>drops least recently rendered,<br/>even if still on screen\"]:::del\n    b_un[\"Reactor unmount event\"] --> b_pr[\"Prune: drop components<br/>whose control is gone\"]\n    b_pr --> b_rc\n    b_ins[\"Inspector closes\"] --> b_clr[\"Clear table\"]\n    b_clr --> b_rc\n    b_rc --> b_ui[\"Inspector Renders block\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_ev[\"Reactor render event\"] --> a_rc[\"✏️ Render count table<br/>one entry per mounted component, no cap\"]:::chg\n    a_un[\"Reactor unmount event\"] --> a_pr[\"Prune: drop components<br/>whose control is gone\"]\n    a_pr --> a_rc\n    a_ins[\"Inspector closes\"] --> a_clr[\"Clear table\"]\n    a_clr --> a_rc\n    a_rc --> a_ui[\"Inspector Renders block\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🗑️ a full table no longer drops the component rendered longest ago · ✏️ every mounted component keeps its count until it unmounts</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant R as Reactor\n  participant T as Render count table\n  participant I as Inspector\n  R->>T: ComponentRendered (component 2049)\n  T->>T: 🗑️ table full: scan 2048 entries, drop the one rendered longest ago\n  T->>T: add component 2049\n  I->>T: renders of the selected component?\n  T-->>I: 🗑️ dropped: \"No renders since the inspector opened.\"\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant R as Reactor\n  participant T as Render count table\n  participant I as Inspector\n  R->>T: ComponentRendered (component 2049)\n  T->>T: ✏️ add component 2049, keep every other entry\n  R->>T: ComponentUnmount\n  T->>T: prune components whose control is gone\n  I->>T: renders of the selected component?\n  T-->>I: ✏️ its real count and last renders\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen you select a Reactor component in the DevTools inspector, the Renders block tells you how often it re-rendered. To save memory, winapp kept counts for at most 2,048 components. In a big app (a list with a few thousand rows, say), a component that was still on screen but hadn't rendered for a while got pushed out, and the inspector wrongly said it never rendered. Now winapp keeps a count for every component that's on screen and drops it only when the component goes away or the inspector closes. Memory now grows with the number of components on screen, not with how long the app runs.\n</details>"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Inspector on Target; click Target (1 render), then Render 2100 rows: Renders changes to 'No renders since the inspector opened.'](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: Renders keeps '1 render since the inspector opened' after 2,100 rows render](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 19 s)](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX winapp alias: 'No renders since the inspector opened.'](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 21 s)](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX winapp alias: keeps '1 render since the inspector opened'](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/e9b546c513d5cac935e1d6d8396e143b2d6564f2/pr-1609/fb6ff67-52637512148/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ]
+  },
+  "statusNote": null
 }
