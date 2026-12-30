@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1613",
   "headSha": "814e723cd0da177793fe5040ad86f9b07cdd3c4a",
   "ciMode": "full",
-  "ciReason": "run 52827190263 completed/success - CI green",
+  "ciReason": "CI green (forced re-check after the re-check fix, #1657)",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -65,7 +65,7 @@
       "sha": "814e723cd0da177793fe5040ad86f9b07cdd3c4a",
       "kind": "delta",
       "mode": "full",
-      "status": "gave-up",
+      "status": "replaced",
       "startedAt": "2026-12-30T20:51:53.9334634Z",
       "finishedAt": "2026-12-30T21:06:28.1319375Z",
       "runDir": null,
@@ -76,9 +76,7 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52837597887"
     }
   ],
-  "attempts": {
-    "814e723cd0da177793fe5040ad86f9b07cdd3c4a": 2
-  },
+  "attempts": {},
   "finals": [
     "8205649074",
     "8207772626"
@@ -118,8 +116,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⛔ **Couldn't re-check `814e723`** (no review run produced a comment in the required format). The review below is for an earlier push.",
-  "aiLabelKey": "failed",
+  "statusShown": "🔁 **Re-checking `814e723`** (changes since `3305b39`), started 22:29 UTC. This comment is replaced when it's done.",
+  "aiLabelKey": "reviewing",
   "cappedSha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
   "carry": {
     "videos": [
