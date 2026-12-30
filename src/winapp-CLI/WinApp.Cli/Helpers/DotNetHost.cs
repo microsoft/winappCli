@@ -87,14 +87,9 @@ internal static class DotNetHost
             yield return hostPath;
         }
 
-        var current = Normalize(currentDirectory);
-        foreach (var entry in (getEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator))
+        foreach (var directory in SearchDirectories(getEnvironmentVariable("PATH"), currentDirectory))
         {
-            if (Normalize(entry) is { } directory
-                && !string.Equals(directory, current, StringComparison.OrdinalIgnoreCase))
-            {
-                yield return Path.Join(directory, ExecutableName);
-            }
+            yield return Path.Join(directory, ExecutableName);
         }
 
         if (Normalize(getEnvironmentVariable("DOTNET_ROOT")) is { } dotnetRoot)
@@ -105,6 +100,23 @@ internal static class DotNetHost
         if (Normalize(programFiles) is { } programFilesRoot)
         {
             yield return Path.Join(programFilesRoot, "dotnet", ExecutableName);
+        }
+    }
+
+    /// <summary>
+    /// The absolute folders in <paramref name="path"/>, in order, without empty, relative (including
+    /// <c>.</c>) or current-directory entries.
+    /// </summary>
+    internal static IEnumerable<string> SearchDirectories(string? path, string currentDirectory)
+    {
+        var current = Normalize(currentDirectory);
+        foreach (var entry in (path ?? string.Empty).Split(Path.PathSeparator))
+        {
+            if (Normalize(entry) is { } directory
+                && !string.Equals(directory, current, StringComparison.OrdinalIgnoreCase))
+            {
+                yield return directory;
+            }
         }
     }
 

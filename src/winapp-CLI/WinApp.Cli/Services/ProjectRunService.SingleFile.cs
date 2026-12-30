@@ -322,13 +322,18 @@ internal sealed partial class ProjectRunService
         var runCommand = GetProp(props, "RunCommand");
         var runArguments = GetProp(props, "RunArguments");
 
-        if (packaging == ProjectPackaging.Unpackaged && !RunCommandIsLaunchable(runCommand))
+        if (packaging == ProjectPackaging.Unpackaged)
         {
-            var reason = options.NoBuild
-                ? $"The runnable executable was not found under '{outputDirectory}'. Remove --no-build so the app is built first."
-                : "The build did not produce a runnable executable (RunCommand).";
-            throw new ProjectRunException(
-                $"'{singleFile.Name}' resolves to an unpackaged app but no launchable executable is available. {reason}");
+            if (ResolveRunCommand(runCommand) is not { } launchable)
+            {
+                var reason = options.NoBuild
+                    ? $"The runnable executable was not found under '{outputDirectory}'. Remove --no-build so the app is built first."
+                    : "The build did not produce a runnable executable (RunCommand).";
+                throw new ProjectRunException(
+                    $"'{singleFile.Name}' resolves to an unpackaged app but no launchable executable is available. {reason}");
+            }
+
+            runCommand = launchable;
         }
 
         // Only a packaged app needs a concrete Executable for its manifest; an unpackaged one launches
