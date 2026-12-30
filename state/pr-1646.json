@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52842773890",
       "blocking": 0,
       "needsCheck": 1
+    },
+    {
+      "runId": "gh-52862607274",
+      "sha": "82b86089b3f5b2b2a89227d9d53dafa263075930",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T23:31:55.8647207Z",
+      "finishedAt": "2026-12-30T23:45:21.7232177Z",
+      "runDir": null,
+      "prevSha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8238385730",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52862607274",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8235535115",
+    "8238385730"
+  ],
+  "hidden": [
     "8235535115"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -48,8 +68,8 @@
       "runId": "gh-52842773890",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "82b86089b3f5b2b2a89227d9d53dafa263075930"
     },
     {
       "n": 2.0,
@@ -62,8 +82,8 @@
       "runId": "gh-52842773890",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "82b86089b3f5b2b2a89227d9d53dafa263075930"
     },
     {
       "n": 3.0,
@@ -124,34 +144,44 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `82b8608`** (changes since `03697db`), started 23:31 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "user": [
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp package &lt;folder&gt;\"] --> b_msix[\"MsixService\"]\n    b_msix --> b_cwd[\"Project in current folder<br/>(dotnet list package)\"]\n    b_cwd --> b_cache[\"Runtime lookup<br/>(NuGet cache)\"]\n    b_cache --> b_man[\"Package manifest<br/>PackageDependency\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp package &lt;folder&gt;\"] --> a_msix[\"✏️ MsixService<br/>picks the version source\"]:::chg\n    a_msix --> a_deps[\"🆕 App's .deps.json<br/>(Windows App SDK version)\"]:::new\n    a_msix --> a_assets[\"🆕 Project next to --manifest<br/>obj\\project.assets.json, read only\"]:::new\n    a_msix --> a_cwd[\"Project in current folder<br/>(dotnet list package)\"]\n    a_deps --> a_cache[\"Runtime lookup<br/>(NuGet cache)\"]\n    a_assets --> a_cache\n    a_cwd --> a_cache\n    a_cache --> a_man[\"✏️ Package manifest<br/>PackageDependency from the app\"]:::chg\n    a_msix --> a_warn[\"🆕 Warning when the version is unknown\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 reads the app's .deps.json · 🆕 reads the restore output of the project next to the manifest, never runs it · ✏️ the package lists the app's runtime · 🆕 warns when it can't tell</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp package\n  participant P as Project in current folder\n  participant N as NuGet cache\n  U->>W: winapp package dist --manifest app\\Package.appxmanifest\n  W->>P: dotnet list package (if a project is here)\n  P-->>W: Windows App SDK version, or nothing\n  W->>N: find the runtime for that version\n  N-->>W: Microsoft.WindowsAppRuntime.x\n  W-->>U: .msix (no runtime if no project here, no message)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp package\n  participant A as App folder\n  participant M as Project next to manifest\n  participant P as Project in current folder\n  participant N as NuGet cache\n  U->>W: winapp package dist --manifest app\\Package.appxmanifest\n  W->>A: 🆕 read *.deps.json for the Windows App SDK version\n  W->>M: 🆕 read obj\\project.assets.json (never runs dotnet)\n  W->>P: dotnet list package (only when no project is next to the manifest, or it is this folder)\n  W->>N: ✏️ find the runtime for the app's version\n  N-->>W: Microsoft.WindowsAppRuntime.x\n  W-->>U: ✏️ .msix with the app's runtime, 🆕 or a warning if the version is unknown\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nAn app built with the Windows App SDK only starts if its package names the matching Windows App Runtime (a shared Windows component the app loads). Before, winapp guessed that version from whatever project sat in the folder you ran the command from, so running it from the repo root left the runtime out and running it from another project could pick the wrong one. Now winapp reads the version the app itself was built with, from its `.deps.json`. If the app doesn't record it, winapp reads what the project next to the manifest was last restored with, without running that project, and then falls back to the current folder's project as before. If it still can't tell, it builds the package and prints a warning.\n</details>",
+        "kind": "delta",
+        "sha": "82b86089b3f5b2b2a89227d9d53dafa263075930"
+      }
+    ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Re-check of the fixed findings on this PR's portable exe (`main` unchanged; the full review's before/after recording is below)</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: F1: package archive\\dist with --manifest beside Archive.csproj (whose build step writes marker.txt) - marker False; then package an app beside a restored Windows App SDK 1.8 project - PackageDependency Microsoft.WindowsAppRuntime.1.8](https://github.com/microsoft/winappCli/blob/27b9a65f2f065456602922972b9bf456b8a97a79/pr-1646/82b8608-52862607274/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/27b9a65f2f065456602922972b9bf456b8a97a79/pr-1646/82b8608-52862607274/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 12 s)](https://github.com/microsoft/winappCli/blob/27b9a65f2f065456602922972b9bf456b8a97a79/pr-1646/82b8608-52862607274/r1-after.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: F2: Other.deps.json contains  - winapp package succeeds and lists Microsoft.WindowsAppRuntime.1.8 from App.deps.json](https://github.com/microsoft/winappCli/blob/27b9a65f2f065456602922972b9bf456b8a97a79/pr-1646/82b8608-52862607274/r1-after-2.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/27b9a65f2f065456602922972b9bf456b8a97a79/pr-1646/82b8608-52862607274/r1-after-2.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/27b9a65f2f065456602922972b9bf456b8a97a79/pr-1646/82b8608-52862607274/r1-after-2.mp4?raw=true)</sub>",
+        "kind": "delta",
+        "sha": "82b86089b3f5b2b2a89227d9d53dafa263075930"
+      },
       {
         "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
-        "md": "#### What changed, for the user\n![winapp package &lt;folder> now lists the app's Windows App Runtime, or warns when it can't tell](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: both packages list no runtime, with no message](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: app.msix lists Microsoft.WindowsAppRuntime.2 2.7.2.0; the Native AOT build prints a warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-term.png?raw=true)\n</details>",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp package on a normal publish folder and a Native AOT folder, then list each package's runtime dependency: both 'none', no warning (the first ~10 s are blank while the console opens)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 38 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: app.msix lists Microsoft.WindowsAppRuntime.2 2.7.2.0; the Native AOT build prints the 'couldn't tell which version' warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps through the MSIX winapp alias on main: both 'none', no warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 37 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps through the MSIX winapp alias on the PR: runtime 2.7.2.0 listed; warning for the Native AOT build](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "kind": "full"
       }
     ],
     "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| A project next to `--manifest` isn't run while packaging (`marker.txt` stays absent; previous commit: created) | ✅ | – |\n| A restored Windows App SDK 1.8 project next to `--manifest` still sets the runtime when the app has no `.deps.json` | ✅ | – |\n| A `.deps.json` containing `[]` doesn't stop packaging; the runtime still comes from the app | ✅ | – |",
+        "kind": "delta",
+        "sha": "82b86089b3f5b2b2a89227d9d53dafa263075930"
+      },
       {
         "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Packaging a normal publish folder lists the app's runtime (main: none → PR: 2.7.2.0) | ✅ | ✅ |\n| Windows App SDK 1.8 app folder with `.deps.json`, packaged from a folder with no project, lists `Microsoft.WindowsAppRuntime.1.8` (main: none) | ✅ | ✅ |\n| Native AOT / no-`.deps.json` folder prints a warning with next steps and still packages (main: silent) | ✅ | ✅ |\n| Packaging from the project folder still lists the runtime | ✅ | – |\n| A `.deps.json` that isn't a JSON object doesn't stop packaging | ❌ | – |\n| Two `.deps.json` with different SDK versions use the main app's version | ❌ | – |\n| A project next to `--manifest` isn't restored (no build code runs) | ❌ | – |\n| Runtime missing from the NuGet cache while online: the warning's \"connect to the internet\" advice helps | ❌ | – |",
         "kind": "full"
       }
     ],
-    "code": [
+    "user": [
       {
         "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp package &lt;folder&gt;<br/>(also bundles, winapp run &lt;folder&gt;)\"] --> b_msix[\"MsixService\"]\n    b_msix --> b_cwd[\"Project in the current folder<br/>(dotnet list package)\"]\n    b_cwd --> b_cache[\"Runtime lookup<br/>(NuGet cache)\"]\n    b_cache --> b_man[\"Package manifest<br/>PackageDependency\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp package &lt;folder&gt;<br/>(also bundles, winapp run &lt;folder&gt;)\"] --> a_msix[\"✏️ MsixService<br/>picks where the version comes from\"]:::chg\n    a_msix --> a_deps[\"🆕 App's .deps.json<br/>(SDK and runtime versions)\"]:::new\n    a_msix --> a_proj[\"🆕 Project beside the manifest\"]:::new\n    a_msix --> a_cwd[\"✏️ Project in the current folder<br/>now only a fallback\"]:::chg\n    a_deps --> a_cache[\"✏️ Runtime lookup<br/>exact version the app uses\"]:::chg\n    a_proj --> a_cache\n    a_cwd --> a_cache\n    a_cache --> a_man[\"Package manifest<br/>PackageDependency\"]\n    a_msix --> a_warn[\"🆕 Warning when the version<br/>can't be found\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 reads the version from the app's .deps.json · ✏️ the project beside the manifest, then the current folder, are fallbacks · ✏️ looks up that exact runtime · 🆕 warns when no version is found</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp package\n  participant P as Project in current folder\n  participant N as NuGet cache\n  participant M as Package manifest\n  U->>W: winapp package publish --manifest pkg\\Package.appxmanifest\n  W->>P: dotnet list package (current folder)\n  P-->>W: no project, or another app's SDK version\n  W->>N: look up runtime for that version (if any)\n  N-->>W: runtime name and MinVersion, or nothing\n  W->>M: write PackageDependency, or none (no message)\n  W-->>U: MSIX package creation completed\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp package\n  participant A as App folder (.deps.json)\n  participant P as Project beside manifest / current folder\n  participant N as NuGet cache\n  participant M as Package manifest\n  U->>W: winapp package publish --manifest pkg\\Package.appxmanifest\n  W->>P: ✏️ dotnet list package: project beside the manifest, else current folder\n  W->>A: 🆕 read SDK and runtime versions from *.deps.json\n  A-->>W: 🆕 Microsoft.WindowsAppSDK.Runtime 2.7.2\n  W->>N: ✏️ look up runtime for exactly that version\n  N-->>W: Microsoft.WindowsAppRuntime.2, MinVersion 2.7.2.0\n  W->>M: write PackageDependency\n  W-->>U: 🆕 warning instead, if the app uses the SDK but no version is found\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nA Windows App SDK app needs the matching Windows App Runtime installed, so its package must say which runtime version it depends on. When you packaged an already-built folder, winapp guessed that version from whatever project sat in your current folder. With no project there, the package named no runtime, and with a different project, it named the wrong one, without telling you. Now winapp reads the version the app was built with from the app's own `.deps.json` file. It falls back to the project next to the manifest or in the current folder, and prints a warning with next steps when it still can't tell.\n</details>",
-        "kind": "full"
-      }
-    ],
-    "videos": [
-      {
-        "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp package on a normal publish folder and a Native AOT folder, then list each package's runtime dependency: both 'none', no warning (the first ~10 s are blank while the console opens)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 38 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: app.msix lists Microsoft.WindowsAppRuntime.2 2.7.2.0; the Native AOT build prints the 'couldn't tell which version' warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps through the MSIX winapp alias on main: both 'none', no warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 37 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps through the MSIX winapp alias on the PR: runtime 2.7.2.0 listed; warning for the Native AOT build](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "md": "#### What changed, for the user\n![winapp package &lt;folder> now lists the app's Windows App Runtime, or warns when it can't tell](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: both packages list no runtime, with no message](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: app.msix lists Microsoft.WindowsAppRuntime.2 2.7.2.0; the Native AOT build prints a warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-term.png?raw=true)\n</details>",
         "kind": "full"
       }
     ]

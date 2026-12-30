@@ -1,0 +1,5 @@
+[
+  { "check": "A project next to --manifest isn't run while packaging (its build step would write marker.txt)", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4, media/r1-finding-1.png: Test-Path archive\\marker.txt -> False (previous PR commit 03697db: True). Control: running from inside that project folder still runs dotnet on it (marker True), same as main." },
+  { "check": "A restored project next to --manifest still sets the runtime when the app has no .deps.json", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4: real dotnet restore of a Microsoft.WindowsAppSDK 1.8 project; package lists Microsoft.WindowsAppRuntime.1.8 MinVersion 8000.994.2142.0" },
+  { "check": "A .deps.json whose top level is [] doesn't stop packaging", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after-2.mp4, media/r1-finding-2.png: package created, runtime 1.8 taken from the app's real App.deps.json (previous PR commit: exit 1)" }
+]

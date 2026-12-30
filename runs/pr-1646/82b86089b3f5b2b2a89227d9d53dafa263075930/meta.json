@@ -1,0 +1,211 @@
+{
+  "kind": "delta",
+  "previous_sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 4,
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This push didn't change what users see in the main flow; it only stops running a project next to the manifest."
+    },
+    "code": {
+      "action": "regenerate",
+      "why": "The project next to the manifest is now read from its restore output instead of being listed with dotnet."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "New clips re-test the two fixed findings on the PR build; the full review's recording stays folded."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-ran the checks for the fixed findings on 82b8608."
+    }
+  },
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Project next to --manifest is only read from obj\\project.assets.json; live, its build step no longer runs."
+    },
+    {
+      "id": "F2",
+      "status": "fixed",
+      "note": "Non-object .deps.json roots are skipped; live, packaging succeeds."
+    },
+    {
+      "id": "F3",
+      "status": "open",
+      "note": "ReadPackageVersion still takes the highest version across .deps.json files."
+    },
+    {
+      "id": "F4",
+      "status": "open",
+      "note": "UseWindowsAppSdkVersion reuse rule unchanged."
+    },
+    {
+      "id": "F5",
+      "status": "open",
+      "note": "Bundles still resolve one package list for all slices."
+    },
+    {
+      "id": "F6",
+      "status": "open",
+      "note": "Warning text still says 'Connect to the internet and restore the project'."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F3",
+      "previous_id": "F3",
+      "title": "Two apps in one folder: the highest SDK version wins",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/82b86089b3f5b2b2a89227d9d53dafa263075930/src/winapp-CLI/WinApp.Cli/ExecutionTargets/Orchestration/RuntimeRequirementDiscovery.cs#L331",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 3
+    },
+    {
+      "id": "F4",
+      "previous_id": "F4",
+      "title": "A matching SDK version reuses the project's runtime and ignores the runtime version the app records",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/82b86089b3f5b2b2a89227d9d53dafa263075930/src/winapp-CLI/WinApp.Cli/Services/MsixService.Runtime.cs#L711",
+      "raised_by": "gpt",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 4
+    },
+    {
+      "id": "F5",
+      "previous_id": "F5",
+      "title": "A bundle takes one runtime from the first architecture folder that has version info",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/82b86089b3f5b2b2a89227d9d53dafa263075930/src/winapp-CLI/WinApp.Cli/Services/MsixService.Bundle.cs#L69",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 5
+    },
+    {
+      "id": "F6",
+      "previous_id": "F6",
+      "title": "The missing-runtime warning's advice doesn't help",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/82b86089b3f5b2b2a89227d9d53dafa263075930/src/winapp-CLI/WinApp.Cli/Services/MsixService.Runtime.cs#L766",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 6
+    }
+  ],
+  "models_used": {
+    "claude_family_pass": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "delta family pass (correctness, tests, security)"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "delta family pass"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "delta family pass"
+    },
+    {
+      "name": "cross-claude",
+      "model": "claude-opus-5.5",
+      "role": "cross round on GPT's 3 proposed blocking findings"
+    },
+    {
+      "name": "cross-gpt",
+      "model": "gpt-6.2-sol",
+      "role": "cross round"
+    },
+    {
+      "name": "cross-gemini",
+      "model": "gemini-4-neon",
+      "role": "cross round"
+    }
+  ],
+  "surfaces": "skipped (delta only touches internal package-list resolution and tests; no commands, options, docs or packaging changed)",
+  "live_test": "done",
+  "reason": "Re-tested the two fixed findings (F1, F2) and the restored-project path the fix changed, on the AFTER portable exe. BEFORE not re-run (main unchanged). MSIX not tested: the delta doesn't touch packaging of winapp, its manifest, install or the alias.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 12.4,
+      "strip_check": "pass",
+      "key_moment": 3,
+      "what": "F1: package archive\\dist with --manifest beside Archive.csproj (whose build step writes marker.txt) -> marker False; then package an app beside a restored Windows App SDK 1.8 project -> PackageDependency Microsoft.WindowsAppRuntime.1.8"
+    },
+    {
+      "file": "media/r1-after-2.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.4,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "F2: Other.deps.json contains [] -> winapp package succeeds and lists Microsoft.WindowsAppRuntime.1.8 from App.deps.json"
+    }
+  ],
+  "recording_gaps": [
+    "media/r1-after.mp4: the recorder started capturing after the commands had finished, so the clip shows the finished terminal rather than the commands running (content verified with clip_strip)."
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1-final.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-2.png",
+      "spec": "work/finding-2-final.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 8,
+    "live test": 12,
+    "writing": 7
+  },
+  "problems_hit": [
+    "winapp manifest generate --executable requires the exe to exist in the target folder; generated without it and edited Executable.",
+    "First term-run attempt closed before the screenshot (HoldSeconds too short); re-ran.",
+    "render_evidence: first regexes didn't match OCR text (backslash and '1. 8' spacing); fixed."
+  ],
+  "assumptions": [
+    "GPT's proposed blocking items were dropped/downgraded after the cross round: item 1 disputed by all three families (main throws identically), items 2 and 3 confirmed only as minor; per delta rules (only blocking new findings) they are not posted and are recorded in review.md.",
+    "F1 counts as fixed because the code no longer starts dotnet for a project that isn't the current folder, and the live repro no longer creates marker.txt.",
+    "raised_by for carried findings F3-F6 is a best guess; memory.md doesn't record the family."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
