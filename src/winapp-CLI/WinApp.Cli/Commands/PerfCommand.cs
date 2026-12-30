@@ -217,7 +217,7 @@ internal sealed class PerfCommand : Command, IShortDescription
                 if (result.ReactorPasses is { } passes)
                 {
                     WriteSection(console, "Reactor render passes");
-                    console.WriteLine($"{passes.Count} passes, {passes.TotalMs:F3} ms total; mean={Timing(passes.MeanMs)}; max={Timing(passes.MaxMs)}; p95={Timing(passes.P95Ms)} ms");
+                    console.WriteLine($"{Passes(passes.Count)}, {passes.TotalMs:F3} ms total; mean={Timing(passes.MeanMs)}; max={Timing(passes.MaxMs)}; p95={Timing(passes.P95Ms)} ms");
                     if (passes.LongestPasses.Count > 0)
                     {
                         console.WriteLine("Longest passes (expand with --view call --id <id>):");
