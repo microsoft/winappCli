@@ -71,7 +71,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⏳ **`58695b9`:** the review run failed; retrying.",
+  "statusShown": "🕒 **New push `58695b9`:** queued for a re-check.",
   "aiLabelKey": "reviewing",
   "carry": {
     "user": [
