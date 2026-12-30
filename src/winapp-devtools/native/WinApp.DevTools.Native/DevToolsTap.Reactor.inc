@@ -683,7 +683,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         }
         return S_OK;
     });
-    if (FAILED(hr)) { status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+    if (FAILED(hr)) { status.unconfirmed = true; status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
     if (subtree && roots->empty()) { status.agent = L"unavailable"; status.reason = L"the element is not in the current scope"; return false; }
 
     std::vector<DevToolsJson> answers;
@@ -698,7 +698,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             *answer = TapReactorPublishedAnswer_ui(subtree ? scope.get() : nullptr);
             return S_OK;
         });
-        if (FAILED(hr)) { status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+        if (FAILED(hr)) { status.unconfirmed = true; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
         DevToolsJson parsed;
         if (!DevToolsJsonParse(*answer, parsed) || !parsed.IsObject() || parsed.GetString(L"state") != L"ok") {
             if (parsed.IsObject()) status.reason = parsed.GetString(L"reason");
@@ -743,8 +743,11 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
                     if (!nodes->second.arr.empty()) answers.push_back(std::move(extra));
                 }
             }
+        } else {
+            status.unconfirmed = true;
         }
     }
+    status.missedRoot = failedRoots > 0;
     if (answers.empty() && (absent || !failure.empty())) {
         if (absent) { status.present = false; status.agent = L"ok"; status.reason.clear(); }
         else { status.agent = L"unavailable"; status.reason = failure; }
@@ -813,7 +816,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             }
             return S_OK;
         });
-        if (FAILED(hr)) { status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+        if (FAILED(hr)) { status.unconfirmed = true; status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
     }
 
     std::map<std::wstring, size_t> fileIndex;
@@ -984,6 +987,13 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
     }
 
     AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+    if (failedRoots) {
+        CensusSharedLock lock;
+        for (const auto& [ih, known] : g_reactorAnnotations) {
+            const bool inScope = whole || (subtree ? scope->count(ih) : g_windowScope->members.count(ih)) != 0;
+            if (inScope && !annotations.count(ih) && PackWire_nolock(ih) == known.wire) { status.unconfirmed = true; break; }
+        }
+    }
     if (whole && *complete) {
         g_reactorAnnotations.swap(annotations);
     } else if (whole) {
@@ -995,7 +1005,8 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         std::map<InstanceHandle, InstanceHandle> outerParents;
         for (auto it = g_reactorAnnotations.begin(); it != g_reactorAnnotations.end();) {
             const bool inScope = subtree ? scope->count(it->first) != 0 : g_windowScope->members.count(it->first) != 0;
-            if (inScope) {
+            // A root that did not answer keeps its names, so the next request knows they are still unconfirmed.
+            if (inScope && !(failedRoots && !annotations.count(it->first))) {
                 if (it->second.parent) outerParents[it->first] = it->second.parent;
                 it = g_reactorAnnotations.erase(it);
             }
@@ -1061,6 +1072,9 @@ static std::mutex g_reactorDescribeLock;
 static bool (*g_testReactorDescribeOnce)(InstanceHandle subtree, bool* complete) = nullptr;
 static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, InstanceHandle subtree, int attempts)
 {
+    // --root: start at that element. The app's top elements are outside its scope, so starting there finds nothing and
+    // then forgets the Reactor elements under the root.
+    if (!subtree && g_windowScope) subtree = g_windowScope->root;
     std::lock_guard<std::mutex> lock(g_reactorDescribeLock);
     for (int attempt = 1;; ++attempt) {
         bool complete = true;
@@ -1088,6 +1102,31 @@ static void TapReactorRefreshAuthored()
     TapReactorStatus status = TapReactorStatusNow();
     if (!TapReactorCanDescribe(status)) return;
     if (!TapReactorCacheCurrent()) TapReactorDescribe(status, nullptr, 0, 1);
+}
+
+// Read the Reactor elements again before a request finds an element by its C# name, key or call site. Reactor can keep
+// a Button and give it another C# element without a tree change, so a remembered name could press the wrong button.
+// False when the app did not answer, so a name may be old or missing. `missedRoot` is set when a window or popup did
+// not answer but no name of its elements is known: a window too large to describe never answers, so its other matches
+// still count, but a search that finds nothing does not prove the element is gone.
+static bool TapReactorRefreshNames(bool* missedRoot)
+{
+    TapReactorStatus status = TapReactorStatusNow();
+    if (TapReactorCanDescribe(status)) {
+        const bool described = TapReactorDescribe(status, nullptr, 0, 1);
+        if (missedRoot) *missedRoot = status.missedRoot;
+        if (status.unconfirmed) return false;
+        if (described) return true;
+    }
+    AcquireSRWLockShared(&g_reactorAuthoredLock);
+    bool remembered = false;
+    {
+        CensusSharedLock lock;
+        for (const auto& [ih, annotation] : g_reactorAnnotations)
+            if (PackWire_nolock(ih) == annotation.wire) { remembered = true; break; }
+    }
+    ReleaseSRWLockShared(&g_reactorAuthoredLock);
+    return !remembered;
 }
 
 // Refresh what a command about ONE element needs: that element's annotation and the Reactor elements above it. An

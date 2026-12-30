@@ -434,7 +434,7 @@ internal static class DevToolsQueryOptions
                     writer.WriteString("writeType", writeType);
                 }
             }
-        }, cancellationToken: cancellationToken);
+        }, VisualTreeTap.ReactorDescribeTimeoutMs, cancellationToken); // it describes the Reactor elements first
     }
 
     /// <summary>The resource reference a query-targeted set assigns, or null for a literal write.</summary>
