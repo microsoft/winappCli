@@ -446,6 +446,7 @@ static HRESULT ClearLiteral(InstanceHandle h, const std::wstring& prop)
         const unsigned long long wire = PackWire_nolock(h);
         ReleaseSRWLockShared(&g_censusLock);
         DevToolsBindingRow_ForgetLiveWrite(wire, prop);
+        DevToolsBindingRow_ForgetLiveBinding(wire, prop);
         SessionEditForget(wire, prop, /*resourceOnly*/ false);
     }
     return hr;

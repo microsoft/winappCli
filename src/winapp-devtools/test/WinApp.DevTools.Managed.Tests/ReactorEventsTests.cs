@@ -157,9 +157,126 @@ public sealed class ReactorEventsTests
         Assert.Contains("ReactorWindow", lines[2]);
     }
 
+    // Reactor checks this before it does any per-render work.
+    private static bool RendersAskedFor => TestReactorEventSource.Log.IsEnabled(EventLevel.Verbose, (EventKeywords)0x4000);
+
+    private static JsonElement Written(ReactorRenderRecording recording, bool settled = true) =>
+        JsonDocument.Parse(ReactorComponentOps.Json(w => recording.Write(w, settled))).RootElement;
+
+    private static string[] Entries(JsonElement answer) => [.. answer.GetProperty("renders").EnumerateArray()
+        .Select(r => $"{r.GetProperty("component").GetString()} {r.GetProperty("reason").GetString()} {r.GetProperty("count").GetInt32()}")];
+
+    [TestMethod]
+    public void RenderRecording_ListsThisThreadsRendersByComponentAndReason_ThenStopsAskingReactor()
+    {
+        ReactorEvents.Start();
+        Assert.IsNotNull(TestReactorEventSource.Log);
+        string? answer = null;
+        ReactorRenderRecording.During(true, json => answer = json, (recording, finish) =>
+        {
+            Assert.IsTrue(RendersAskedFor);
+            TestReactorEventSource.Log.ComponentRendered("Counter", 7, "state", 80);
+            TestReactorEventSource.Log.ComponentRendered("Row", 8, "props", 10);
+            TestReactorEventSource.Log.ComponentRendered("Row", 9, "props", 10);
+            TestReactorEventSource.Log.ComponentRendered("Row", 9, "escalated", 10);
+            var other = new Thread(() => TestReactorEventSource.Log.ComponentRendered("OtherWindow", 10, "state", 10));
+            other.Start();
+            other.Join();
+            finish(ReactorComponentOps.Json(w => recording!.Write(w, settled: true)));
+        });
+
+        var written = JsonDocument.Parse(answer!).RootElement;
+        Assert.AreSequenceEqual(new[] { "Counter state 1", "Row props 2", "Row escalated 1" }, Entries(written));
+        Assert.IsFalse(written.TryGetProperty("rendersIncomplete", out _));
+        Assert.IsFalse(RendersAskedFor, "Reactor's per-render work is off again");
+        TestReactorEventSource.Log.Warning("Theme", "Resolve", "after the recording");
+        Assert.Contains("after the recording", string.Join("\n", ReactorEvents.Snapshot().Entries), "the log still listens");
+    }
+
+    [TestMethod]
+    public async Task RenderRecording_LeavesTheInspectorsHighlightsOn()
+    {
+        ReactorEvents.Start();
+        var step = 0;
+        await ReactorEvents.ServeAsync(new MemoryStream(), ReactorEvents.RendersMask, _ =>
+        {
+            if (step++ > 0)
+            {
+                return null;
+            }
+            ReactorRenderRecording.During(true, _ => { }, (_, finish) => finish("{}"));
+            Assert.IsTrue(RendersAskedFor, "an inspector showing highlights still gets renders");
+            return "MASK 0";
+        });
+    }
+
+    [TestMethod]
+    public void RenderRecording_StopsWhenTheActionFaults()
+    {
+        ReactorEvents.Start();
+        ReactorEvents.ReleaseRenderDetail();
+        Assert.ThrowsExactly<InvalidOperationException>(() => ReactorRenderRecording.During(true, _ => Assert.Fail("no answer"),
+            (_, _) => throw new InvalidOperationException("Reactor refused")));
+        Assert.IsFalse(RendersAskedFor, "a fault while the action starts");
+
+        Action? later = null;
+        string? answer = null;
+        ReactorRenderRecording.During(true, json => answer = json, (_, finish) =>
+            ReactorComponentOps.WhenIdle(work => { later = work; return true; }, () => later is null ? false : throw new InvalidOperationException("host closed"),
+                10000, finish, _ => Assert.Fail("not reached")));
+        Assert.IsTrue(RendersAskedFor, "still waiting for the render");
+        later!();
+        Assert.Contains("host closed", answer!);
+        Assert.IsFalse(RendersAskedFor, "a fault in a later dispatcher turn");
+    }
+
+    [TestMethod]
+    public void RenderRecording_SaysWhenRendersMayBeMissing_AndFitsTheReplyLimit()
+    {
+        using var unsettled = new ReactorRenderRecording();
+        var answer = Written(unsettled, settled: false);
+        Assert.IsEmpty(Entries(answer));
+        Assert.IsTrue(answer.GetProperty("rendersIncomplete").GetBoolean());
+
+        using var many = new ReactorRenderRecording();
+        for (var i = 0; i < 2 * ReactorRenderRecording.MaximumEntries; i++)
+        {
+            many.Note("C" + i, "mount");
+        }
+        many.Note("C0", "mount");
+        answer = Written(many);
+        Assert.HasCount(ReactorRenderRecording.MaximumEntries, Entries(answer));
+        Assert.AreEqual("C0 mount 2", Entries(answer)[0], "a listed component still counts after the list is full");
+        Assert.IsTrue(answer.GetProperty("rendersIncomplete").GetBoolean());
+
+        using var wide = new ReactorRenderRecording();
+        for (var i = 0; i < ReactorRenderRecording.MaximumEntries; i++)
+        {
+            wide.Note(i + new string('<', 5000), "mount");
+        }
+        foreach (var valueLength in new[] { 0, 30_000, 58_000, 63_000 })
+        {
+            var json = ReactorComponentOps.Json(w =>
+            {
+                w.WriteString("requested", new string('x', valueLength));
+                wide.Write(w, true);
+            });
+            Assert.IsLessThan(64 * 1024 - 256, Encoding.UTF8.GetByteCount(json), $"with a {valueLength}-character value, the answer still fits in 64 KiB");
+            Assert.AreEqual(valueLength < 60_000, json.Contains("\"rendersIncomplete\":true", StringComparison.Ordinal), "a cut list says so");
+        }
+        ReactorEvents.ReleaseRenderDetail();
+    }
+
+    [TestMethod]
+    public void HostsIdle_WaitsForAnyHostOnThisThread()
+    {
+        Assert.IsTrue(ReactorApi.HostsIdle([]));
+        Assert.IsTrue(ReactorApi.HostsIdle([new { Host = new { IsIdle = true } }]));
+        Assert.IsFalse(ReactorApi.HostsIdle([new { Host = new { IsIdle = true } }, new { HostControl = new { IsIdle = false } }]));
+    }
+
     private sealed record FakeKeyedListDiagnostic(DateTime TimestampUtc, string? ControlContext, FakeKind Kind,
         IReadOnlyList<string> SampleKeys, int Count);
-
     private enum FakeKind { NullKey, DuplicateKey }
 
     private sealed record FakeSourceLocation(string FilePath, int LineNumber, int ColumnNumber);
@@ -321,7 +438,7 @@ public sealed class ReactorEventsTests
     }
 
     [TestMethod]
-    public void RenderCounts_KeepTheLastRenders_AndABoundedTable()
+    public void RenderCounts_KeepTheLastRenders_AndEveryMountedComponent()
     {
         ReactorRenderCounts.SetCounting(true);
         try
@@ -335,15 +452,14 @@ public sealed class ReactorEventsTests
             Assert.AreSequenceEqual(Enumerable.Range(2, ReactorRenderCounts.HistoryLength).Reverse().Select(i => "r" + i).ToArray(),
                 recent.Select(r => r.Reason).ToArray(), "the last renders, newest first");
 
-            for (long id = 2; id <= ReactorRenderCounts.MaximumComponents; id++)
+            const int components = 2100;
+            for (var id = 2; id <= components; id++)
             {
-                ReactorRenderCounts.Note(id, "mount", 1);
+                ReactorRenderCounts.Note(id, "parent", 1);
             }
-            ReactorRenderCounts.Note(1, "state", 1);
-            ReactorRenderCounts.Note(ReactorRenderCounts.MaximumComponents + 1, "mount", 1);
-            Assert.AreEqual(ReactorRenderCounts.MaximumComponents, ReactorRenderCounts.Tracked);
-            Assert.AreEqual(0, ReactorRenderCounts.Read(2).Count, "the component that rendered longest ago is dropped");
-            Assert.AreEqual(11, ReactorRenderCounts.Read(1).Count, "one that rendered recently is kept");
+            Assert.AreEqual(components, ReactorRenderCounts.Tracked);
+            Assert.AreEqual(1, ReactorRenderCounts.Read(2).Count, "a mounted component that rendered long ago keeps its count");
+            Assert.AreEqual(10, ReactorRenderCounts.Read(1).Count);
 
             ReactorRenderCounts.Prune(id => id == 1);
             Assert.AreEqual(1, ReactorRenderCounts.Tracked, "unmounted components are forgotten");

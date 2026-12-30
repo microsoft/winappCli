@@ -1080,6 +1080,9 @@ static void PopulateExpansionWitnesses(void* fe, const DevToolsCardRow& r, const
             text = std::wstring(r.liveResourceKind == L"themeResource" ? L"{ThemeResource " : L"{StaticResource ") +
                    r.liveResourceKey + L"}";
             note = L"Assigned in DevTools. The original source has not changed.";
+        } else if (r.source == kDevToolsReadLiveEditSource && !r.binding.empty()) {
+            text = r.binding;
+            note = L"grafted with SetBinding onto the running app. Your .xaml still says what it always said.";
         } else if (const SessionAssign* sa = SessionAssignFind(path); sa && r.source != kDevToolsReadLiveEditSource) {
             text = sa->detail;
             note = KindIsResource(sa->kind)

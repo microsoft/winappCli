@@ -25,8 +25,8 @@ internal static partial class MrtAssetHelper
     [GeneratedRegex(@"^theme-(light|dark)$", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex ThemeQualifierRegex();
 
-    // contrast-standard, contrast-high
-    [GeneratedRegex(@"^contrast-(standard|high)$", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    // contrast-standard, contrast-high, contrast-black, contrast-white
+    [GeneratedRegex(@"^contrast-(standard|high|black|white)$", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex ContrastQualifierRegex();
 
     // dxfeaturelevel-9 / 10 / 11
@@ -142,7 +142,8 @@ internal static partial class MrtAssetHelper
         taskContext.AddDebugMessage($"{UiSymbols.Note} Reading manifest: {manifestPath}");
 
         var assetReferences = ManifestService.ExtractAssetReferencesFromManifest(manifestPath, taskContext);
-        var referencedFiles = assetReferences.Select(a => a.RelativePath);
+        var referencedFiles = assetReferences.Select(a => a.RelativePath)
+            .Concat(ManifestService.ExtractFileTypeLogosFromManifest(manifestPath, taskContext));
         return ExpandManifestReferencedFiles(manifestDir, referencedFiles, taskContext);
     }
 

@@ -174,10 +174,30 @@ struct LiveWrite
 };
 std::vector<LiveWrite> g_liveWrites;
 
+struct LiveBinding {
+    unsigned long long wire = 0;
+    std::wstring prop;
+    std::wstring bindingId;
+};
+struct HeldOriginalBinding {
+    unsigned long long wire = 0;
+    std::wstring prop;
+    bool live = false;
+};
+std::vector<LiveBinding> g_liveBindings;
+std::vector<std::pair<unsigned long long, std::wstring>> g_capturedLiveBindings;
+std::vector<HeldOriginalBinding> g_heldOriginalBindings;
+
 std::vector<LiveWrite>::iterator FindLiveWrite(unsigned long long wire, const std::wstring& prop)
 {
     return std::find_if(g_liveWrites.begin(), g_liveWrites.end(),
                         [&](const LiveWrite& w) { return w.wire == wire && w.prop == prop; });
+}
+
+std::vector<LiveBinding>::iterator FindLiveBinding(unsigned long long wire, const std::wstring& prop)
+{
+    return std::find_if(g_liveBindings.begin(), g_liveBindings.end(),
+                        [&](const LiveBinding& b) { return b.wire == wire && b.prop == prop; });
 }
 }
 
@@ -249,6 +269,89 @@ bool DevToolsBindingRow_LiveWriteHolds(unsigned long long wire, const std::wstri
     }
     g_liveWrites.erase(it);
     return false;
+}
+
+void DevToolsBindingRow_NoteLiveBinding(unsigned long long wire, const std::wstring& prop,
+                                        const std::wstring& bindingId)
+{
+    if (!wire || prop.empty() || bindingId.empty()) return;
+    DevToolsBindingRow_ForgetLiveWrite(wire, prop);
+    auto it = FindLiveBinding(wire, prop);
+    if (it == g_liveBindings.end()) g_liveBindings.push_back(LiveBinding{ wire, prop, bindingId });
+    else it->bindingId = bindingId;
+}
+
+void DevToolsBindingRow_ForgetLiveBinding(unsigned long long wire, const std::wstring& prop)
+{
+    const auto it = FindLiveBinding(wire, prop);
+    if (it != g_liveBindings.end()) g_liveBindings.erase(it);
+}
+
+bool DevToolsBindingRow_HasLiveBinding(unsigned long long wire, const std::wstring& prop)
+{
+    return FindLiveBinding(wire, prop) != g_liveBindings.end();
+}
+
+bool DevToolsBindingRow_LiveBindingHolds(unsigned long long wire, const std::wstring& prop,
+                                         const std::wstring& observedBindingId)
+{
+    const auto it = FindLiveBinding(wire, prop);
+    if (it == g_liveBindings.end()) return false;
+    if (!observedBindingId.empty() && it->bindingId == observedBindingId) return true;
+    g_liveBindings.erase(it);
+    return false;
+}
+
+void DevToolsBindingRow_NoteCapturedLiveBinding(unsigned long long wire, const std::wstring& prop, bool live)
+{
+    if (!wire || prop.empty()) return;
+    const auto it = std::find_if(g_capturedLiveBindings.begin(), g_capturedLiveBindings.end(),
+                                 [&](const auto& entry) { return entry.first == wire && entry.second == prop; });
+    if (live) {
+        if (it == g_capturedLiveBindings.end()) g_capturedLiveBindings.emplace_back(wire, prop);
+    } else if (it != g_capturedLiveBindings.end()) {
+        g_capturedLiveBindings.erase(it);
+    }
+}
+
+bool DevToolsBindingRow_CapturedWasLiveBinding(unsigned long long wire, const std::wstring& prop)
+{
+    return std::find_if(g_capturedLiveBindings.begin(), g_capturedLiveBindings.end(),
+                        [&](const auto& entry) { return entry.first == wire && entry.second == prop; }) !=
+           g_capturedLiveBindings.end();
+}
+
+void DevToolsBindingRow_NoteHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop, bool live,
+                                                    bool keepExisting)
+{
+    if (!wire || prop.empty()) return;
+    const auto it = std::find_if(g_heldOriginalBindings.begin(), g_heldOriginalBindings.end(),
+                                 [&](const HeldOriginalBinding& entry) { return entry.wire == wire && entry.prop == prop; });
+    if (it == g_heldOriginalBindings.end()) {
+        g_heldOriginalBindings.push_back(HeldOriginalBinding{ wire, prop, live });
+    } else if (!keepExisting) {
+        it->live = live;
+    }
+}
+
+void DevToolsBindingRow_ForgetHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop)
+{
+    const auto it = std::find_if(g_heldOriginalBindings.begin(), g_heldOriginalBindings.end(),
+                                 [&](const HeldOriginalBinding& entry) { return entry.wire == wire && entry.prop == prop; });
+    if (it != g_heldOriginalBindings.end()) g_heldOriginalBindings.erase(it);
+}
+
+bool DevToolsBindingRow_TakeHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop,
+                                                    bool* hadHeldOriginal)
+{
+    if (hadHeldOriginal) *hadHeldOriginal = false;
+    const auto it = std::find_if(g_heldOriginalBindings.begin(), g_heldOriginalBindings.end(),
+                                 [&](const HeldOriginalBinding& entry) { return entry.wire == wire && entry.prop == prop; });
+    if (it == g_heldOriginalBindings.end()) return false;
+    const bool live = it->live;
+    g_heldOriginalBindings.erase(it);
+    if (hadHeldOriginal) *hadHeldOriginal = true;
+    return live;
 }
 
 bool DevToolsBindingRow_ApplyLiveOverride(DevToolsBindingSummary& summary, bool writtenLive, const std::wstring& shown)

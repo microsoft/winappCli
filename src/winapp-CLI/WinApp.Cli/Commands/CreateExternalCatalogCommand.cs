@@ -39,11 +39,11 @@ internal class CreateExternalCatalogCommand : Command, IShortDescription
         {
             Description = "Include flat hashes when generating the catalog"
         };
-        IfExistsOption = new Option<IfExists>("--if-exists")
+        IfExistsOption = EnumOption.Configure(new Option<IfExists>("--if-exists")
         {
             Description = "Behavior when output file already exists",
             DefaultValueFactory = _ => IfExists.Error
-        };
+        });
         OutputOption = new Option<FileInfo?>("--output", "-o")
         {
             Description = "Output catalog file path. If not specified, the default CodeIntegrityExternal.cat name is used."

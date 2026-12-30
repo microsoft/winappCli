@@ -10,7 +10,7 @@ struct TapQueryRequest
     std::vector<std::wstring> fields;
     unsigned long long root = 0;
     int depth = -1;
-    bool authored = false, exact = false, write = false, force = false;
+    bool authored = false, exact = false, write = false, force = false, missedRoot = false;
 };
 
 struct TapQueryRow
@@ -233,6 +233,7 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
     // Why the scope is incomplete: the first cause wins, so a refused write names what to fix.
     const wchar_t* truncatedBy = !truncated ? nullptr : g_adviseFailed.load() ? L"no-tree" : cs.type.empty() ? L"not-ready" : L"census-cap";
     auto markTruncated = [&](const wchar_t* why) { if (!truncatedBy) truncatedBy = why; truncated = true; };
+    if (request.missedRoot) markTruncated(L"unknown-child");
     InstanceHandle root = 0;
     if (request.root) {
         CensusSharedLock lock;
@@ -627,7 +628,7 @@ static std::wstring HandleQuery(const std::wstring& id, const DevToolsJson& para
         error = L"A resource key cannot be empty or contain spaces, braces, commas or '|'.";
     if (!error.empty()) return DevToolsRpcError(id, DevToolsErr::InvalidParams, error, L"bad-args");
     // Reactor element kinds and keys are query criteria too; the UI-thread query reads the refreshed cache.
-    TapReactorRefreshAuthored();
+    if (!TapReactorRefreshNames(&request.missedRoot)) return BridgeErrToRpc(id, L"ERR names-not-current");
     auto outcome = std::make_shared<TapQueryOutcome>();
     bool completed = false;
     const HRESULT hr = RunOnUiThread([request, outcome]() {

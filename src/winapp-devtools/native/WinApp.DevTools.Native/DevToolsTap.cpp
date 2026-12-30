@@ -63,6 +63,7 @@
 #include "DevToolsPathSyntax.h"
 #include "DevToolsPathProbe.h"
 #include "DevToolsAuthored.h"
+#include "DevToolsCSharpSource.h"
 #include "DevToolsCommentAnchor.h"
 #include "DevToolsReactorAnchor.h"
 #include "DevToolsReactorPublished.h"

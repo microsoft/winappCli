@@ -241,7 +241,7 @@ static DevToolsComponentSection   g_reactorSection;
 // The window was shown or hidden: render counts run only while it is on screen, and a hidden section stops asking.
 static void NoteInspectorShown(bool shown)
 {
-    if (!shown) g_reactorSection.Clear();
+    if (!shown) g_reactorSection.Hide();
     if (g_shownChangedFn) g_shownChangedFn(shown);
 }
 // What the selected Reactor element's own C# sets (ThemeRefs, record properties, modifiers), from the section's last
@@ -346,6 +346,19 @@ static void UpdatePropEmptyState(size_t shown)
 }
 
 static void* g_propFilterTextBox = nullptr;
+static bool g_suppressPropFilterTextChanged = false;
+
+static void ClearPropFilter()
+{
+    g_propFilterQuery.clear();
+    g_propFilterRaw.clear();
+    if (!g_propFilterTextBox) return;
+    g_suppressPropFilterTextChanged = true;
+    HSTRING hs = MakeStr(L"");
+    DevToolsPutTextBoxText(g_propFilterTextBox, hs);
+    WindowsDeleteString(hs);
+    g_suppressPropFilterTextChanged = false;
+}
 
 static void ReleasePropFilterState()
 {

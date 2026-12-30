@@ -54,11 +54,11 @@ internal static partial class ReactorHookSource
     /// </summary>
     internal static IReadOnlyList<string?>? Names(IReadOnlyList<string> lines, int line, int column, IReadOnlyList<string> kinds)
     {
-        if (kinds.Count == 0 || Body(lines, line, column) is not { } body)
+        if (kinds.Count == 0 || Body(lines, line, column) is not { Expression: false } body)
         {
             return null;
         }
-        var (text, open, close) = body;
+        var (text, open, close, _) = body;
         var calls = Calls(text, open + 1, close);
         if (calls is null || calls.Count != kinds.Count)
         {
@@ -85,7 +85,7 @@ internal static partial class ReactorHookSource
         {
             return false;
         }
-        var (text, open, close) = body;
+        var (text, open, close, _) = body;
         for (var i = open + 1; i < close; i++)
         {
             if (!(char.IsLetter(text[i]) || text[i] == '_') || char.IsLetterOrDigit(text[i - 1]) || text[i - 1] == '_')
@@ -125,7 +125,7 @@ internal static partial class ReactorHookSource
         {
             return found;
         }
-        var (text, open, close) = body;
+        var (text, open, close, _) = body;
         static void Add(List<string> to, string? name)
         {
             if (!string.IsNullOrEmpty(name) && !to.Contains(name))
@@ -365,7 +365,8 @@ internal static partial class ReactorHookSource
     }
 
     // The masked text of the render body whose `{` is at or around line/column, and that body's braces in it.
-    private static (string Text, int Open, int Close)? Body(IReadOnlyList<string> lines, int line, int column)
+    // Expression: the render body is the expression at that place (`ctx => Child(ctx)`), and the braces are those around it.
+    private static (string Text, int Open, int Close, bool Expression)? Body(IReadOnlyList<string> lines, int line, int column)
     {
         if (line < 1 || line > lines.Count)
         {
@@ -382,7 +383,9 @@ internal static partial class ReactorHookSource
         var at = column > 0 ? Math.Min(column - 1, row.Length) : row.Length - row.TrimStart().Length;
         var open = BodyOpen(text, offset + at);
         var close = open < 0 ? -1 : Matching(text, open);
-        return close < 0 ? null : (text, open, close);
+        var arrow = SkipSpaceBack(text, offset + at - 1);
+        var expression = open != offset + at && arrow > 0 && text[arrow] == '>' && text[arrow - 1] == '=';
+        return close < 0 ? null : (text, open, close, expression);
     }
 
     /// <summary>
