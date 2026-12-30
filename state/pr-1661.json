@@ -1,0 +1,26 @@
+{
+  "number": 1661,
+  "title": "Fix ui invoke toggle-on/toggle-off reporting failure when the checkbox did change",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1661",
+  "headSha": "345cae129761a36fba3e3316d67c947061ae21dd",
+  "ciMode": null,
+  "ciReason": "run 52861736164 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8238076935"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `345cae1` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
