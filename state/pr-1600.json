@@ -11,17 +11,65 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8205297056"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52650992435",
+      "sha": "a540c4ac96fa165f92a7ed97b7a37b803521138f",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T01:02:18.8546539Z",
+      "finishedAt": "2026-12-30T01:18:52.4406091Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8205917768",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52650992435",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8205917768"
+  ],
   "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `a540c4a` (code review plus a live before → after test on a throwaway VM), started 01:02 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing",
-  "cappedSha": "a540c4ac96fa165f92a7ed97b7a37b803521138f"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "cappedSha": "a540c4ac96fa165f92a7ed97b7a37b803521138f",
+  "carry": {
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp pack .\\app --no-sign, then resources.pri summary: AppList.png 2 candidates, no FileIcon.png](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: AppList.png 4 candidates incl. contrast-WHITE/BLACK, FileIcon.png 2 candidates](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps through the MSIX winapp alias on main](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 37 s)](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps through the MSIX winapp alias on the PR build](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "a540c4ac96fa165f92a7ed97b7a37b803521138f",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp pack / run<br/>debug identity\"] --> b_mrt[\"MrtAssetHelper<br/>asset list\"]\n    b_mrt --> b_ext[\"App icon reader<br/>VisualElements, Logo\"]\n    b_mrt --> b_q[\"Qualifier check<br/>contrast-standard, high\"]\n    b_mrt --> b_pri[\"resources.pri\"]\n    b_ua[\"manifest update-assets\"] --> b_ext\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp pack / run<br/>debug identity\"] --> a_mrt[\"✏️ MrtAssetHelper<br/>also lists file-type icons\"]:::chg\n    a_mrt --> a_ext[\"App icon reader<br/>VisualElements, Logo\"]\n    a_mrt --> a_ftl[\"🆕 File-type icon reader<br/>FileTypeAssociation/uap:Logo\"]:::new\n    a_mrt --> a_q[\"✏️ Qualifier check<br/>+ contrast-black, white\"]:::chg\n    a_mrt --> a_pri[\"resources.pri\"]\n    a_ua[\"manifest update-assets\"] --> a_ext\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 file-type icons (uap:Logo) join the icon list · ✏️ contrast-black/white variants are found · ✏️ resources.pri indexes both</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant P as winapp pack\n  participant M as MrtAssetHelper\n  participant F as Assets folder\n  participant R as makepri\n  U->>P: winapp pack .\\app\n  P->>M: list manifest icons\n  M->>F: find variants of app icons\n  F-->>M: scale variants only (contrast-black/white skipped)\n  M-->>P: app icons (no file-type icon)\n  P->>R: index listed files\n  R-->>U: resources.pri without contrast or file-type icons\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant P as winapp pack\n  participant M as MrtAssetHelper\n  participant F as Assets folder\n  participant R as makepri\n  U->>P: winapp pack .\\app\n  P->>M: list manifest icons\n  M->>M: 🆕 add file-type icons (uap:Logo)\n  M->>F: find variants of every icon\n  F-->>M: ✏️ scale and contrast-black/white variants\n  P->>R: index listed files\n  R-->>U: ✏️ resources.pri with contrast and file-type icons\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWindows picks an app's icon from `resources.pri`, an index of every image variant in the package (sizes, themes, high contrast). Before this PR, winapp left two kinds of icons out of that index: icons made for the black and white high-contrast themes (`...contrast-black.png`, `...contrast-white.png`), and the icon shown for files your app opens (the `uap:Logo` of a file type association). Now winapp recognizes both, so Windows can use them. `winapp manifest update-assets` still leaves your file-type icon alone.\n</details>",
+        "sha": "a540c4ac96fa165f92a7ed97b7a37b803521138f",
+        "kind": "full"
+      }
+    ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![winapp pack now puts contrast-black/white app icons and the file-type icon into resources.pri](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: AppList.png has 2 candidates and there is no FileIcon.png entry](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: AppList.png has 4 candidates including contrast-black and contrast-white, and FileIcon.png is indexed](https://github.com/microsoft/winappCli/blob/bd29f7df24a0c1e686bd05768687796de9c27270/pr-1600/a540c4a-52650992435/r1-after-term.png?raw=true)\n</details>",
+        "sha": "a540c4ac96fa165f92a7ed97b7a37b803521138f",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp pack` indexes contrast-black / contrast-white app icon variants | ✅ | ✅ |\n| `winapp pack` indexes the file-type icon and its scale-200 variant | ✅ | ✅ |\n| Manifest in another folder (`--manifest`): contrast and file-type icon variants are copied into the package and indexed | ✅ | – |\n| File-type icon with a dot in its name (`Note.Doc.png`) keeps its scale-200 variant | ✅ | – |\n| `winapp manifest update-assets` leaves the file-type icon unchanged | ✅ | – |\n| `winapp run --no-launch` indexes the file-type icon in the loose layout | ✅ | – |",
+        "sha": "a540c4ac96fa165f92a7ed97b7a37b803521138f",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }

@@ -1,23 +1,42 @@
 {
-  "verdict": "No blocking findings",
+  "verdict": "✅ No blocking findings",
   "blocking": 0,
   "nonBlocking": 0,
   "findings": [],
+  "dropped_findings": [
+    {
+      "title": "File-type logos can write outside the app layout",
+      "raised_by": "gpt",
+      "disputed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reason": "Pre-existing: app-logo attributes already reach the same ExpandManifestReferencedFiles/CopyAllAssets sink on main; no new attacker capability"
+    },
+    {
+      "title": "winapp run indexes external logos before copying them",
+      "raised_by": "gpt",
+      "disputed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reason": "Pre-existing: live run shows resources.pri has no Files/Assets entries on main as well; PR adds no new trigger"
+    }
+  ],
   "models_used": {
     "claude_correctness_and_tests": "claude-opus-5.5",
     "claude_alternative_solution": "claude-opus-5.5",
-    "claude_surfaces": "claude-opus-5.5",
-    "claude_necessity": "skipped (no new user-facing surface or abstraction; first review)",
+    "claude_necessity": "skipped (no new user-facing surface or abstraction; small fix, first review)",
+    "surfaces": "claude-opus-5.5 (areas: security, ship-surfaces; cli-ux skipped: no command/option/output change)",
     "gpt_pass": "gpt-6.2-sol",
     "gemini_pass": "gemini-4-neon",
-    "cross_round_claude": "claude-opus-5.5",
-    "cross_round_gemini": "gemini-4-neon",
-    "cross_round_gpt": "skipped (no findings from other families to check)"
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "skipped (no findings from other families to check)",
+    "cross_gemini": "gemini-4-neon"
   },
-  "surfaces": "security (manifest-supplied file paths copied into the package); cli-ux and ship-surfaces not applicable (no commands, options, output or docs changed)",
   "subagents_launched": 7,
   "live_test": "done",
-  "reason": "Portable exe and MSIX of main and the PR run with the same test app; resources.pri dumped with makepri",
+  "reason": "Packed the same test app with main and PR builds (portable exe and MSIX alias) and dumped resources.pri; also checked external manifest, update-assets and winapp run.",
   "video_recorded": true,
   "msix_tested": true,
   "videos": [
@@ -28,38 +47,38 @@
       "recorder": "vm_record",
       "seconds": 29.5,
       "strip_check": "pass",
-      "key_moment": 12,
-      "what": "winapp package app, extract resources.pri, makepri dump, list candidates: 4 entries, no contrast or FileIcon"
+      "key_moment": 7,
+      "what": "winapp pack .\\app --no-sign, then resources.pri summary: AppList.png 2 candidates, no FileIcon.png"
     },
     {
       "file": "media/r1-after.mp4",
       "build": "pr",
       "install": "exe",
       "recorder": "vm_record",
-      "seconds": 30.5,
+      "seconds": 34.6,
       "strip_check": "pass",
-      "key_moment": 14,
-      "what": "same steps: 8 entries, adds contrast-white, contrast-black, FileIcon.scale-200, FileIcon"
+      "key_moment": 13,
+      "what": "Same steps: AppList.png 4 candidates incl. contrast-WHITE/BLACK, FileIcon.png 2 candidates"
     },
     {
       "file": "media/r1-before-msix.mp4",
       "build": "main",
       "install": "msix",
       "recorder": "vm_record",
-      "seconds": 30.5,
+      "seconds": 37.2,
       "strip_check": "pass",
-      "key_moment": 14,
-      "what": "same steps through the MSIX winapp alias: 4 entries"
+      "key_moment": 11,
+      "what": "Same steps through the MSIX winapp alias on main"
     },
     {
       "file": "media/r1-after-msix.mp4",
       "build": "pr",
       "install": "msix",
       "recorder": "vm_record",
-      "seconds": 30.5,
+      "seconds": 34.6,
       "strip_check": "pass",
-      "key_moment": 12,
-      "what": "same steps through the MSIX winapp alias: 8 entries including contrast and FileIcon"
+      "key_moment": 11,
+      "what": "Same steps through the MSIX winapp alias on the PR build"
     }
   ],
   "recording_gaps": [],
@@ -74,19 +93,19 @@
   ],
   "minutes_by_phase": {
     "review": 6,
-    "live_test": 9,
-    "writing": 4
+    "live test": 12,
+    "writing": 5
   },
   "problems_hit": [
-    "First render_evidence attempt failed: OCR splits words with spaces (e.g. 'AppL i s t . scal e—200'); fixed regexes on retry",
-    "A Windows 'System Properties' paging-file dialog from the runner OS is visible at the start of the clips; not related to the PR"
+    "First AFTER portable-exe recording started late (6.7 s, missed the commands); re-recorded once and it passed",
+    "OCR split terminal lines into segments; annotation marks retargeted to '2 candidates' / '4 candidates' / 'FileIcon' segments",
+    "Side users cannot read each other's work folders; test app was recreated inline on each side"
   ],
   "assumptions": [
-    "Reviewer skills followed from the origin/main copy in .github/skills",
-    "GPT raised 3 findings; Claude and Gemini disputed two as pre-existing on main (winapp run builds resources.pri before copying external assets in MsixService.Identity.cs; dotted icon base names lose variants in MrtAssetHelper.IsMrtVariantName) and rated the third (file-type icon from beside an external manifest overwrites a different built copy) medium at most; it matches existing app-logo behavior and was cut by the gut check",
-    "The test app uses a copy of where.exe as NoteApp.exe; packaging does not run it",
-    "Explorer/taskbar rendering under a high-contrast theme was not checked; resources.pri contents were",
-    "winapp run / debug identity not exercised live; they share the same icon-list function"
+    "Test app: whoami.exe renamed NoteApp.exe, solid-color 44x44 PNGs, one uap:FileTypeAssociation with uap:Logo",
+    "resources.pri read by extracting it from the MSIX and running winapp tool makepri dump (same build under test)",
+    "Work folder paths differ only by side name (before/after) because each side user has its own work folder",
+    "High-contrast rendering in Explorer/taskbar not checked (no theme switch on the runner), matching the PR's own stated gap"
   ],
   "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
   "merge": {

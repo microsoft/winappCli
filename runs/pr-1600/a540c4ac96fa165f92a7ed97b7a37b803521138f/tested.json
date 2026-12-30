@@ -1,38 +1,9 @@
 [
-  {
-    "check": "winapp package indexes AppList.scale-200_contrast-black/-white.png in resources.pri (makepri dump)",
-    "exe": "pass",
-    "msix": "pass",
-    "evidence": "Run 1: media/r1-before-term.png, media/r1-after-term.png, media/r1-whatchanged.png, media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4; main: 4 candidates, no contrast entries; PR: both contrast files listed. Run 2: media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-whatchanged.png; PR: Contrast=BLACK,Scale=200 and Contrast=WHITE,Scale=200"
-  },
-  {
-    "check": "winapp package indexes the file-type icon (uap:Logo of FileTypeAssociation) and its scale-200 variant in resources.pri",
-    "exe": "pass",
-    "msix": "pass",
-    "evidence": "Run 1: same clips and stills; main: no FileIcon entries; PR: FileIcon.png and FileIcon.scale-200.png. Run 2: media/r2-after-term.png, media/r2-after.mp4, media/r2-after-msix.mp4; main: missing; PR: FileIcon.png Scale=200"
-  },
-  {
-    "check": "Package contains the contrast and file-type icon files (unzipped NoteApp.msix: AppList.scale-200_contrast-black/white.png, FileIcon.png, FileIcon.scale-200.png)",
-    "exe": "pass",
-    "msix": "n/a",
-    "evidence": "Run 2: exec output listing pkg\\Assets on the PR build"
-  },
-  {
-    "check": "Manifest outside the input folder (winapp package dist --manifest src\\appxmanifest.xml): contrast and file-type icon variants copied into the package",
-    "exe": "pass",
-    "msix": "n/a",
-    "evidence": "Run 1: tar -tf of the MSIX. main: only FileIcon.png, no contrast files; PR: adds AppList.scale-200_contrast-black/-white.png and FileIcon.scale-200.png"
-  },
-  {
-    "check": "winapp manifest update-assets leaves the file-type icon unchanged",
-    "exe": "pass",
-    "msix": "n/a",
-    "evidence": "Run 1: Get-FileHash of src\\Assets\\FileIcon.png before/after update-assets unchanged on both builds (exit 0). Run 2: PR build 'FileIcon unchanged: True', 'AppList regenerated: True'"
-  },
-  {
-    "check": "MSIX installs and its winapp alias runs the PR build",
-    "exe": "n/a",
-    "msix": "pass",
-    "evidence": "Both runs: alias --version 0.10.0-fix-1564-index-contrast-and-file-type-ic.8 (PR), 0.10.0-prerelease.16 (main)"
-  }
+  { "check": "winapp pack indexes contrast-black / contrast-white AppList.png variants in resources.pri", "exe": "pass", "msix": "pass", "evidence": "Run 1: main AppList.png 2 candidates (scale-200, default); PR 4 candidates incl. contrast-WHITE_scale-200, contrast-BLACK_scale-200 (media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-whatchanged.png). Run 2: same result (media/r2-before-term.png vs media/r2-after-term.png, media/r2-before-msix.mp4, media/r2-after-msix.mp4)." },
+  { "check": "winapp pack indexes the file-type icon (uap:FileTypeAssociation/uap:Logo) and its scale-200 variant", "exe": "pass", "msix": "pass", "evidence": "Both runs: main has no FileIcon.png entry; PR lists FileIcon.png and FileIcon.scale-200.png. Same clips and screenshots as above." },
+  { "check": "Manifest outside the input folder (--manifest): contrast and file-type icon variants copied into the package and indexed", "exe": "pass", "msix": "n/a", "evidence": "Run 1: main package Assets lack contrast files and FileIcon.scale-200.png; PR adds AppList.scale-200_contrast-black/white.png and FileIcon.scale-200.png (exec output). Run 2: main PRI 4 candidates, PR PRI 8 candidates with contrast and FileIcon.scale-200 (exec output)." },
+  { "check": "File-type icon with a dot in its name (Assets\\Note.Doc.png + Note.Doc.scale-200.png) is copied and indexed", "exe": "pass", "msix": "n/a", "evidence": "Run 2, PR build, in-folder and with --manifest outside the input folder: Note.Doc.png and Note.Doc.scale-200.png in the package and in resources.pri (exec output). Used to check a review finding; it did not reproduce." },
+  { "check": "winapp manifest update-assets leaves the file-type icon untouched", "exe": "pass", "msix": "n/a", "evidence": "Run 1: FileIcon.png hash unchanged after update-assets on both builds (exec output)." },
+  { "check": "winapp run --no-launch (manifest in the input folder) indexes FileIcon.png in the loose layout's resources.pri", "exe": "pass", "msix": "n/a", "evidence": "Run 1, PR: makepri dump lists AppList.png, FileIcon.png, MedTile.png, StoreLogo.png (exec output)." },
+  { "check": "winapp run --no-launch with --manifest in another folder: resources.pri lists no Files/Assets entries (pre-existing, same on main)", "exe": "pass", "msix": "n/a", "evidence": "Run 1: identical result on main and PR: resources.pri generated before assets are copied; not caused by this PR." }
 ]
