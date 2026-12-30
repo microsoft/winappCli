@@ -232,6 +232,12 @@ try
             Write-Host "  - Copied $($_.Name)" -ForegroundColor Gray
         }
         
+        $CollectorPath = Join-Path $SourceBinPath 'perf-collector'
+        if (-not (Test-Path (Join-Path $CollectorPath 'WinApp.PerfCollector.exe') -PathType Leaf)) {
+            throw "Bundled performance collector missing at $CollectorPath. Rebuild the CLI artifacts."
+        }
+        Copy-Item -LiteralPath $CollectorPath -Destination $LayoutPath -Recurse -Force
+
         # Copy Assets folder
         $TargetAssetsPath = Join-Path $LayoutPath "Assets"
         Write-Host "  - Copying assets..." -ForegroundColor Gray

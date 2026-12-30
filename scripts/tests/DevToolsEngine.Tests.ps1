@@ -84,6 +84,10 @@ BeforeAll {
         $text = $text.Replace('& $CliExe ', 'Invoke-ForbiddenCli ')
         [IO.File]::WriteAllText("$Root\scripts\$Script", $text)
         New-EngineInputs "$Root\artifacts\cli"
+        foreach ($arch in 'x64', 'arm64') {
+            $collector = New-Item "$Root\artifacts\cli\win-$arch\perf-collector" -ItemType Directory -Force
+            [IO.File]::WriteAllText((Join-Path $collector 'WinApp.PerfCollector.exe'), "$arch/collector synthetic, not a PE")
+        }
         New-Item "$Root\src\winapp-npm" -ItemType Directory -Force | Out-Null
         [IO.File]::WriteAllText("$Root\src\winapp-npm\package.json", '{"name":"test","version":"original"}')
     }

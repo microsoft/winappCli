@@ -17,7 +17,7 @@ internal sealed class PerfCaptureService(IWinappDirectoryService directories, IA
     private string RegistryRoot => Path.Join(directories.GetGlobalWinappDirectory().FullName, "perf-control");
 
     public async Task<PerfControlRegistration> PrepareAsync(string directory, int durationSec, int maxSizeMiB,
-        string mode, CancellationToken token)
+        string mode, CancellationToken token, string stacks = PerfStackModes.None)
     {
         if (durationSec is < 1 or > 300 || maxSizeMiB is < 1 or > 1024)
         {
@@ -27,6 +27,7 @@ internal sealed class PerfCaptureService(IWinappDirectoryService directories, IA
         {
             throw new ArgumentException($"Unknown profile mode '{mode}'.");
         }
+        PerfStackWorker.ValidateRequest(stacks, mode);
         var output = new DirectoryInfo(Path.GetFullPath(directory));
         output.Create();
         if (output.EnumerateFileSystemInfos().Any())
@@ -63,6 +64,7 @@ internal sealed class PerfCaptureService(IWinappDirectoryService directories, IA
             DurationSec = durationSec,
             MaxSizeMiB = maxSizeMiB,
             Mode = mode,
+            StackMode = stacks,
         };
         capture.Save();
         var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Cannot identify the current winapp executable.");
