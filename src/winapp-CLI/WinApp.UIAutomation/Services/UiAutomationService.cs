@@ -2885,7 +2885,9 @@ internal sealed partial class UiAutomationService : IUiAutomation
             }
             catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
             {
-                // Only this child disappeared during the read; its siblings are still worth listing.
+                // Throws if this element is gone too, so its parent leaves it out, or the inspect fails if it is
+                // the element being inspected. Otherwise only the child is gone and its siblings are still listed.
+                _ = element.get_CurrentControlType();
                 _logger.LogDebug("Leaving out an element that disappeared during the read: {Path}", childPath);
                 results.RemoveRange(childStart, results.Count - childStart);
             }
@@ -2902,21 +2904,43 @@ internal sealed partial class UiAutomationService : IUiAutomation
     private List<IUIAutomationElement> ReadChildren(IUIAutomationElement element)
     {
         var walker = s_getControlViewWalker(this);
-        var children = new List<IUIAutomationElement>();
-        var child = walker.GetFirstChildElement(element);
-        while (child is not null)
+        for (var attemptsLeft = 3; ; attemptsLeft--)
         {
-            children.Add(child);
-            try
+            var children = new List<IUIAutomationElement>();
+            var child = walker.GetFirstChildElement(element);
+            while (child is not null)
             {
-                child = walker.GetNextSiblingElement(child);
+                children.Add(child);
+                try
+                {
+                    child = walker.GetNextSiblingElement(child);
+                }
+                catch
+                {
+                    child = null;
+                }
             }
-            catch
+
+            // A child removed while listing ends the list early in the same silent way, so list again.
+            if (children.Count == 0 || attemptsLeft == 1 || IsLastChild(walker, element, children[^1]))
             {
-                child = null;
+                return children;
             }
         }
-        return children;
+    }
+
+    private bool IsLastChild(IUIAutomationTreeWalker walker, IUIAutomationElement parent, IUIAutomationElement child)
+    {
+        try
+        {
+            var last = walker.GetLastChildElement(parent);
+            return last is null || s_compareElements(this, last, child);
+        }
+        catch (Exception ex)
+        {
+            // Only a vanished element is a reason to list again; otherwise keep what the provider gave.
+            return ex.HResult != UiaElementNotAvailable;
+        }
     }
 
     private static UiElement ToUiElement(IUIAutomationElement element, string path, ref int nextElementId,

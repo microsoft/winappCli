@@ -120,11 +120,53 @@ public partial class RealUiAutomationTests
     }
 
     [TestMethod]
-    public async Task InspectAsync_InspectedElementItselfRemoved_Throws()
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task InspectAsync_ControlRemovedWhileListingChildren_ListsThemAgain(bool unavailable)
     {
         var tree = new FakeControlView();
         var window = tree.Element("window", 0x100);
-        tree.RemoveDuring(window, "get_CurrentBoundingRectangle", unavailable: true);
+        var first = tree.Element("first", 0);
+        var removed = tree.Element("removed", 0);
+        var last = tree.Element("last", 0);
+        tree.Link(window, first, removed, last);
+        tree.RemoveDuring(removed, "GetNextSiblingElement", unavailable);
+        tree.Install(window);
+        var svc = NewService();
+
+        var elements = await svc.InspectAsync(tree.Target, null, 3, CancellationToken.None);
+
+        Assert.AreEqual("window,first,last", string.Join(",", elements.Select(element => element.AutomationId)));
+    }
+
+    [TestMethod]
+    public async Task InspectAsync_PanelRemovedWhileItsChildrenAreRead_LeavesOutThePanel()
+    {
+        var tree = new FakeControlView();
+        var window = tree.Element("window", 0x100);
+        var panel = tree.Element("panel", 0);
+        var first = tree.Element("first", 0);
+        var second = tree.Element("second", 0);
+        var last = tree.Element("last", 0);
+        tree.Link(window, panel, last);
+        tree.Link(panel, first, second);
+        tree.RemoveDuring(second, "get_CurrentBoundingRectangle", unavailable: true, panel, first);
+        tree.Install(window);
+        var svc = NewService();
+
+        var elements = await svc.InspectAsync(tree.Target, null, 3, CancellationToken.None);
+
+        Assert.AreEqual("window,last", string.Join(",", elements.Select(element => element.AutomationId)));
+    }
+
+    [TestMethod]
+    public async Task InspectAsync_InspectedElementRemovedWhileItsChildrenAreRead_Throws()
+    {
+        var tree = new FakeControlView();
+        var window = tree.Element("window", 0x100);
+        var child = tree.Element("child", 0);
+        tree.Link(window, child);
+        tree.RemoveDuring(child, "get_CurrentBoundingRectangle", unavailable: true, window);
         tree.Install(window);
         var svc = NewService();
 
@@ -140,11 +182,12 @@ public partial class RealUiAutomationTests
     {
         private readonly Dictionary<IUIAutomationElement, IUIAutomationElement> _firstChild = [];
         private readonly Dictionary<IUIAutomationElement, IUIAutomationElement> _nextSibling = [];
+        private readonly Dictionary<IUIAutomationElement, IUIAutomationElement> _lastChild = [];
         private readonly Dictionary<IUIAutomationElement, IUIAutomationElement> _parent = [];
         private readonly Dictionary<IUIAutomationElement, int> _expansions = [];
         private readonly List<(string AutomationId, IUIAutomationElement Element)> _elements = [];
         private readonly HashSet<IUIAutomationElement> _removed = [];
-        private (IUIAutomationElement Element, string Member, bool Unavailable)? _removal;
+        private (IUIAutomationElement Trigger, string Member, bool Unavailable, IUIAutomationElement[] Elements)? _removal;
         private IUIAutomationElement? _root;
 
         public UiTarget Target { get; } = new()
@@ -203,6 +246,7 @@ public partial class RealUiAutomationTests
         public void Link(IUIAutomationElement parent, params IUIAutomationElement[] children)
         {
             _firstChild[parent] = children[0];
+            _lastChild[parent] = children[^1];
             for (var i = 0; i < children.Length; i++)
             {
                 _parent[children[i]] = parent;
@@ -214,23 +258,35 @@ public partial class RealUiAutomationTests
         }
 
         /// <summary>
-        /// Removes an element from the UI when the walk makes the named call on it. A removed element has no next
-        /// sibling; an unavailable one also fails every later call, as UIA does once the provider is gone.
+        /// Removes an element, and any others given, from the UI when the walk makes the named call on it. A removed
+        /// element has no next sibling; an unavailable one also fails every later call, as UIA does once the
+        /// provider is gone.
         /// </summary>
-        public void RemoveDuring(IUIAutomationElement element, string member, bool unavailable) =>
-            _removal = (element, member, unavailable);
+        public void RemoveDuring(
+            IUIAutomationElement element, string member, bool unavailable, params IUIAutomationElement[] others) =>
+            _removal = (element, member, unavailable, [element, .. others]);
 
         private string OnCall(IUIAutomationElement element, string member)
         {
-            if (_removal is { } removal && ReferenceEquals(removal.Element, element))
+            if (_removal is { } removal)
             {
-                if (removal.Member == member) { _removed.Add(element); }
+                if (ReferenceEquals(removal.Trigger, element) && removal.Member == member)
+                {
+                    _removed.UnionWith(removal.Elements);
+                }
                 if (removal.Unavailable && _removed.Contains(element))
                 {
                     throw new COMException("element not available", unchecked((int)0x80040201));
                 }
             }
             return member;
+        }
+
+        private IUIAutomationElement? NextPresent(IUIAutomationElement element)
+        {
+            var next = _nextSibling.GetValueOrDefault(element);
+            while (next is not null && _removed.Contains(next)) { next = _nextSibling.GetValueOrDefault(next); }
+            return next;
         }
 
         public void Install(IUIAutomationElement root)
@@ -244,8 +300,10 @@ public partial class RealUiAutomationTests
                     case "GetFirstChildElement":
                         _expansions[element] = _expansions.GetValueOrDefault(element) + 1;
                         return _firstChild.GetValueOrDefault(element);
+                    case "GetLastChildElement":
+                        return _lastChild.GetValueOrDefault(element);
                     case "GetNextSiblingElement":
-                        return _removed.Contains(element) ? null : _nextSibling.GetValueOrDefault(element);
+                        return _removed.Contains(element) ? null : NextPresent(element);
                     case "GetParentElement":
                         return _parent.GetValueOrDefault(element);
                     default:
@@ -257,6 +315,7 @@ public partial class RealUiAutomationTests
             UiAutomationService.s_findAllDescendants = (_, _) => ElementArray();
             UiAutomationService.s_getControlViewWalker = _ => walker;
             UiAutomationService.s_getExplicitIdentityWalker = _ => walker;
+            UiAutomationService.s_compareElements = (_, first, second) => ReferenceEquals(first, second);
             UiAutomationService.s_elementFromHandle = (_, _) => root;
             UiAutomationService.s_findInvokableAncestor = (_, _, _) => null;
         }
