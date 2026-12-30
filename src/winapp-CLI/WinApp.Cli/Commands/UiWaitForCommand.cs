@@ -133,6 +133,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 var selector = UiQueryOptions.Parse(parseResult, selectorParser, selectorArg);
                 var sw = Stopwatch.StartNew();
                 string? incomplete = null;
+                bool elementFound = false;
+                string? lastValue = null;
 
                 while (sw.ElapsedMilliseconds < timeout)
                 {
@@ -247,6 +249,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                                 return 0;
                             }
                             // Value doesn't match yet — keep polling
+                            elementFound = true;
+                            lastValue = currentValue;
                         }
                         else
                         {
@@ -269,6 +273,11 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                             return 0;
                         }
                     }
+                    else
+                    {
+                        elementFound = false;
+                        lastValue = null;
+                    }
 
                     await pollDelay.DelayAsync(100, cancellationToken);
                 }
@@ -289,6 +298,14 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 {
                     logger.LogError("Could not tell whether '{Selector}' is {State} after {Elapsed}ms: {Reason}",
                         selectorStr, gone ? "gone" : "there", sw.ElapsedMilliseconds, incomplete);
+                }
+                else if (elementFound && value is not null)
+                {
+                    var source = property ?? "value";
+                    var actual = lastValue is not null ? $"\"{lastValue}\"" : "(none)";
+                    var expectation = contains ? $"expected to contain \"{value}\"" : $"expected \"{value}\"";
+                    logger.LogError("'{Selector}' found, but its {Source} was {Actual} ({Expectation}) after {Timeout}ms",
+                        selectorStr, source, actual, expectation, timeout);
                 }
                 else
                 {

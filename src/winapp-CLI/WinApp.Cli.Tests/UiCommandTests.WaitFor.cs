@@ -312,4 +312,81 @@ public partial class UiCommandTests
         Assert.IsTrue(_fakePollDelay.CallCount >= 1,
             "the value-not-yet-matched poll must drive a keep-polling continuation");
     }
+
+    [TestMethod]
+    public async Task WaitFor_Value_Mismatch_Timeout_ReportsActualValue()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Text", Name = "PreviewSummary", Selector = "PreviewSummary" };
+        _fakeUia.GetTextResult = "markers=0";
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["PreviewSummary", "-a", "TestApp", "--value", "markers=1", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        var stderr = ConsoleStdErr.ToString();
+        Assert.Contains("'PreviewSummary' found, but its value was \"markers=0\" (expected \"markers=1\") after 150ms", stderr);
+        Assert.IsFalse(stderr.Contains("not found", StringComparison.Ordinal), stderr);
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_NotFound_Timeout_ReportsNotFound()
+    {
+        _fakeUia.FindSingleResult = null;
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["NoSuchThing", "-a", "TestApp", "--value", "markers=1", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("'NoSuchThing' not found after 150ms", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_WithPropertyAndContains_Mismatch_ReportsPropertyAndExpectation()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Button", Name = "Save", Selector = "BtnSave" };
+        _fakeUia.PropertiesResult = new Dictionary<string, object?> { ["IsEnabled"] = "False" };
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["BtnSave", "-a", "TestApp", "--property", "IsEnabled", "--value", "True", "--contains", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("'BtnSave' found, but its IsEnabled was \"False\" (expected to contain \"True\") after 150ms",
+            ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_NullActualValue_Timeout_ReportsNone()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Text", Name = "Status", Selector = "Status" };
+        _fakeUia.GetTextResult = null;
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["Status", "-a", "TestApp", "--value", "Ready", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("'Status' found, but its value was (none) (expected \"Ready\") after 150ms",
+            ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_ElementDisappearsAfterMismatch_Timeout_ReportsNotFound()
+    {
+        var seq = new Queue<UiElement?>();
+        seq.Enqueue(new UiElement { Id = "e0", Type = "Text", Name = "PreviewSummary", Selector = "PreviewSummary" });
+        seq.Enqueue(null);
+        _fakeUia.MovingResults["PreviewSummary"] = seq;
+        _fakeUia.FindSingleResult = null;
+        _fakeUia.GetTextResult = "markers=0";
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["PreviewSummary", "-a", "TestApp", "--value", "markers=1", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("'PreviewSummary' not found after 150ms", ConsoleStdErr.ToString());
+    }
 }
