@@ -3,9 +3,9 @@
   "title": "Add opt-in .NET function sampling with a small native helper",
   "author": "qiutongMS",
   "url": "https://github.com/microsoft/winappCli/pull/1563",
-  "headSha": "c272611c861d506de017381468bd00fafed46d41",
+  "headSha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
   "ciMode": "full",
-  "ciReason": "run 50768309164 completed/success - CI green",
+  "ciReason": "run 52708079723 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -151,8 +151,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "author",
+  "statusShown": "⏳ **New push `52ceed3`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "tested": [
       {
