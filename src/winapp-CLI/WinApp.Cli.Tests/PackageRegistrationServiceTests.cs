@@ -744,7 +744,7 @@ public class PackageRegistrationServiceTests
         Assert.IsNotNull(captured);
         Assert.AreEqual(PackageRegistrationService.PowerShellFallbackKind.RegisterSparse, captured.Value.Kind);
         Assert.AreEqual(Path.GetFullPath(manifest), captured.Value.Path);
-        Assert.AreEqual(Path.GetFullPath(dir), captured.Value.ExternalLocation);
+        Assert.AreEqual(Path.GetFullPath(dir) + Path.DirectorySeparatorChar, captured.Value.ExternalLocation);
     }
 
     [TestMethod]
@@ -812,13 +812,127 @@ public class PackageRegistrationServiceTests
     }
 
     [TestMethod]
+    public async Task InstallPackageAsync_EmptyErrorTextWithNonZeroHResult_TriggersFallbackOrThrows()
+    {
+        var (svc, _) = NewService();
+        var pkg = Path.Combine(Path.GetTempPath(), "winapp-pkg", "runtime.msix");
+        var fallbackCalled = false;
+
+        svc.AddPackageImpl = (_, _, _) => Task.FromResult(
+            new PackageRegistrationService.InstallOutcome(null, ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF));
+        svc.RunAddAppxPackageFallbackImpl = (_, _) =>
+        {
+            fallbackCalled = true;
+            return Task.FromResult(new PackageRegistrationService.PowerShellFallbackOutcome(true, null));
+        };
+
+        await svc.InstallPackageAsync(pkg);
+        Assert.IsTrue(fallbackCalled);
+
+        svc.AddPackageImpl = (_, _, _) => Task.FromResult(
+            new PackageRegistrationService.InstallOutcome(string.Empty, unchecked((int)0x80004005)));
+
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => svc.InstallPackageAsync(pkg));
+        Assert.Contains("0x80004005", ex.Message);
+    }
+
+    [TestMethod]
+    public async Task InstallPackageAsync_InstallFailed_DoesNotEmitLooseLayoutMaxPathHint()
+    {
+        var (svc, _) = NewService();
+        var pkg = Path.Combine(Path.GetTempPath(), "winapp-pkg", "runtime.msix");
+        svc.AddPackageImpl = (_, _, _) => Task.FromResult(
+            new PackageRegistrationService.InstallOutcome(null, ERROR_INSTALL_FAILED));
+
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => svc.InstallPackageAsync(pkg));
+
+        Assert.Contains("0x80073CF9", ex.Message);
+        Assert.IsFalse(
+            ex.Message.Contains("--output-appx-directory"),
+            ".msix runtime installs must not emit loose-layout --output-appx-directory hints");
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task UnregisterByFullNameAsync_UserLoggedOffOutcome_FallsBackToRemoveAppxPackage(bool preserveAppData)
+    {
+        var (svc, logger) = NewService();
+        PackageRegistrationService.PowerShellFallbackRequest? captured = null;
+
+        svc.RemovePackageImpl = (_, _, _) => Task.FromResult(
+            new PackageRegistrationService.RemovalOutcome(
+                "An error occurred because a user was logged off.",
+                ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF));
+        svc.RunAddAppxPackageFallbackImpl = (req, _) =>
+        {
+            captured = req;
+            return Task.FromResult(new PackageRegistrationService.PowerShellFallbackOutcome(true, null));
+        };
+
+        var removed = await svc.UnregisterByFullNameAsync("Contoso.App_1.0.0.0_x64__abc", preserveAppData);
+
+        Assert.IsTrue(removed);
+        Assert.IsNotNull(captured);
+        Assert.AreEqual(PackageRegistrationService.PowerShellFallbackKind.RemovePackage, captured.Value.Kind);
+        Assert.AreEqual("Contoso.App_1.0.0.0_x64__abc", captured.Value.Path);
+        Assert.AreEqual(preserveAppData, captured.Value.PreserveApplicationData);
+        Assert.IsFalse(logger.Has(LogLevel.Warning, "Warning removing package"));
+    }
+
+    [TestMethod]
+    public async Task UnregisterByFullNameAsync_UserLoggedOffException_FallbackFails_LogsWarningAndReturnsFalse()
+    {
+        var (svc, logger) = NewService();
+        svc.RemovePackageImpl = (_, _, _) => throw new Exception("An error occurred because a user was logged off.")
+        {
+            HResult = ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF,
+        };
+        svc.RunAddAppxPackageFallbackImpl = (_, _) => Task.FromResult(
+            new PackageRegistrationService.PowerShellFallbackOutcome(false, "Remove-AppxPackage failed"));
+
+        var removed = await svc.UnregisterByFullNameAsync("Contoso.App_1.0.0.0_x64__abc");
+
+        Assert.IsFalse(removed);
+        Assert.IsTrue(logger.Has(LogLevel.Warning, "Remove-AppxPackage failed"));
+    }
+
+    [TestMethod]
+    public async Task UnregisterAsync_UserLoggedOff_FallsBackToRemoveAppxPackage()
+    {
+        var (svc, _) = NewService();
+        svc.EnumerateUserPackagesImpl = () => [View("Contoso.App", fullName: "Contoso.App_1.0.0.0_x64__abc")];
+        PackageRegistrationService.PowerShellFallbackRequest? captured = null;
+
+        svc.RemovePackageImpl = (_, _, _) => throw new Exception("An error occurred because a user was logged off.")
+        {
+            HResult = ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF,
+        };
+        svc.RunAddAppxPackageFallbackImpl = (req, _) =>
+        {
+            captured = req;
+            return Task.FromResult(new PackageRegistrationService.PowerShellFallbackOutcome(true, null));
+        };
+
+        var removed = await svc.UnregisterAsync("Contoso.App", preserveAppData: false);
+
+        Assert.IsTrue(removed);
+        Assert.IsNotNull(captured);
+        Assert.AreEqual(PackageRegistrationService.PowerShellFallbackKind.RemovePackage, captured.Value.Kind);
+        Assert.AreEqual("Contoso.App_1.0.0.0_x64__abc", captured.Value.Path);
+        Assert.IsFalse(captured.Value.PreserveApplicationData);
+    }
+
+    [TestMethod]
     public void BuildAddAppxPackageFallbackScript_UsesEnvVarsWithExpectedFlags()
     {
         var loose = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
             new PackageRegistrationService.PowerShellFallbackRequest(
                 PackageRegistrationService.PowerShellFallbackKind.RegisterLoose,
                 @"C:\path with 'quotes' & $env\AppxManifest.xml"));
-        Assert.Contains("-Register -Path $env:WINAPP_APPX_PATH -ForceApplicationShutdown", loose);
+        Assert.Contains("-Register -Path ([System.Management.Automation.WildcardPattern]::Escape($env:WINAPP_APPX_PATH)) -ForceApplicationShutdown", loose);
         Assert.IsFalse(loose.Contains("quotes"), "paths must never be interpolated into the PowerShell script");
 
         var sparse = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
@@ -826,22 +940,67 @@ public class PackageRegistrationServiceTests
                 PackageRegistrationService.PowerShellFallbackKind.RegisterSparse,
                 @"C:\a\AppxManifest.xml",
                 ExternalLocation: @"C:\a"));
-        Assert.Contains("-Register -Path $env:WINAPP_APPX_PATH -ExternalLocation $env:WINAPP_APPX_EXTERNAL_LOCATION -ForceUpdateFromAnyVersion", sparse);
+        Assert.Contains("-Register -Path ([System.Management.Automation.WildcardPattern]::Escape($env:WINAPP_APPX_PATH)) -ExternalLocation $env:WINAPP_APPX_EXTERNAL_LOCATION -ForceUpdateFromAnyVersion", sparse);
 
         var installForce = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
             new PackageRegistrationService.PowerShellFallbackRequest(
                 PackageRegistrationService.PowerShellFallbackKind.InstallPackage,
                 @"C:\a\pkg.msix",
                 ForceApplicationShutdown: true));
-        Assert.Contains("-Path $env:WINAPP_APPX_PATH -ForceApplicationShutdown", installForce);
+        Assert.Contains("-Path ([System.Management.Automation.WildcardPattern]::Escape($env:WINAPP_APPX_PATH)) -ForceApplicationShutdown", installForce);
 
         var installNoForce = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
             new PackageRegistrationService.PowerShellFallbackRequest(
                 PackageRegistrationService.PowerShellFallbackKind.InstallPackage,
                 @"C:\a\pkg.msix",
                 ForceApplicationShutdown: false));
-        Assert.Contains("-Path $env:WINAPP_APPX_PATH -ErrorAction Stop", installNoForce);
+        Assert.Contains("-Path ([System.Management.Automation.WildcardPattern]::Escape($env:WINAPP_APPX_PATH)) -ErrorAction Stop", installNoForce);
         Assert.IsFalse(installNoForce.Contains("-ForceApplicationShutdown"));
+
+        var removePreserve = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
+            new PackageRegistrationService.PowerShellFallbackRequest(
+                PackageRegistrationService.PowerShellFallbackKind.RemovePackage,
+                "Contoso.App_1.0.0.0_x64__abc",
+                PreserveApplicationData: true));
+        Assert.Contains("Remove-AppxPackage -Package $env:WINAPP_APPX_PACKAGE -PreserveApplicationData -ErrorAction Stop", removePreserve);
+        Assert.IsFalse(removePreserve.Contains("Contoso.App"), "package names must never be interpolated into the PowerShell script");
+
+        var removeNoPreserve = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
+            new PackageRegistrationService.PowerShellFallbackRequest(
+                PackageRegistrationService.PowerShellFallbackKind.RemovePackage,
+                "Contoso.App_1.0.0.0_x64__abc",
+                PreserveApplicationData: false));
+        Assert.Contains("Remove-AppxPackage -Package $env:WINAPP_APPX_PACKAGE -ErrorAction Stop", removeNoPreserve);
+        Assert.IsFalse(removeNoPreserve.Contains("-PreserveApplicationData"));
+    }
+
+    [TestMethod]
+    public async Task RegisterLooseLayoutAsync_UserLoggedOff_RealPowerShellFallback_BracketPathDoesNotSilentlySucceed()
+    {
+        // Regression test: Add-AppxPackage -Path expands PowerShell wildcards, so without
+        // WildcardPattern.Escape a path containing '[' and ']' matches zero files and exits 0.
+        var dir = Path.Combine(Path.GetTempPath(), $"winapp-psfallback-[bracket]-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        var manifest = Path.Combine(dir, "AppxManifest.xml");
+        File.WriteAllText(manifest, "<invalid/>");
+        try
+        {
+            var (svc, _) = NewService();
+            svc.RegisterLooseImpl = (_, _) => throw new Exception("An error occurred because a user was logged off.")
+            {
+                HResult = ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF,
+            };
+
+            var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+                () => svc.RegisterLooseLayoutAsync(manifest));
+
+            Assert.Contains("0x80073D19", ex.Message);
+            Assert.Contains("PowerShell Add-AppxPackage fallback also failed", ex.Message);
+        }
+        finally
+        {
+            TryDeleteManifest(manifest);
+        }
     }
 
     [TestMethod]
