@@ -1,0 +1,26 @@
+{
+  "number": 1628,
+  "title": "Keep ui inspect working when a control disappears during the read",
+  "author": "azchohfi",
+  "url": "https://github.com/microsoft/winappCli/pull/1628",
+  "headSha": "82e803539ff463ccaed43fb5c0007d2961d1342c",
+  "ciMode": null,
+  "ciReason": "run 52825083828 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8234578931"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`82e8035` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
