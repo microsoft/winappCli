@@ -1,0 +1,100 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "claude_necessity": "skipped (no new user-facing surface or abstraction; first review)",
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_round_claude": "claude-opus-5.5",
+    "cross_round_gemini": "gemini-4-neon",
+    "cross_round_gpt": "skipped (no findings from other families to check)"
+  },
+  "surfaces": "security (manifest-supplied file paths copied into the package); cli-ux and ship-surfaces not applicable (no commands, options, output or docs changed)",
+  "subagents_launched": 7,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX of main and the PR run with the same test app; resources.pri dumped with makepri",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 29.5,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "winapp package app, extract resources.pri, makepri dump, list candidates: 4 entries, no contrast or FileIcon"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 30.5,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "same steps: 8 entries, adds contrast-white, contrast-black, FileIcon.scale-200, FileIcon"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 30.5,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "same steps through the MSIX winapp alias: 4 entries"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 30.5,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "same steps through the MSIX winapp alias: 8 entries including contrast and FileIcon"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "First render_evidence attempt failed: OCR splits words with spaces (e.g. 'AppL i s t . scal e—200'); fixed regexes on retry",
+    "A Windows 'System Properties' paging-file dialog from the runner OS is visible at the start of the clips; not related to the PR"
+  ],
+  "assumptions": [
+    "Reviewer skills followed from the origin/main copy in .github/skills",
+    "GPT raised 3 findings; Claude and Gemini disputed two as pre-existing on main (winapp run builds resources.pri before copying external assets in MsixService.Identity.cs; dotted icon base names lose variants in MrtAssetHelper.IsMrtVariantName) and rated the third (file-type icon from beside an external manifest overwrites a different built copy) medium at most; it matches existing app-logo behavior and was cut by the gut check",
+    "The test app uses a copy of where.exe as NoteApp.exe; packaging does not run it",
+    "Explorer/taskbar rendering under a high-contrast theme was not checked; resources.pri contents were",
+    "winapp run / debug identity not exercised live; they share the same icon-list function"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
