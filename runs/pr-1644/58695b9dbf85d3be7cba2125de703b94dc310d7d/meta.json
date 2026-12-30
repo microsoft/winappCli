@@ -1,0 +1,82 @@
+{
+  "kind": "delta",
+  "previous_sha": "f4930d0c2b04eef4b82d238b20b03a438a7b46f4",
+  "head_sha": "58695b9dbf85d3be7cba2125de703b94dc310d7d",
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "RunProcessAsync now decodes stdout/stderr as UTF-8, so output no longer depends on the parent console's code page."
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's later commit changes only a test helper; what users see is unchanged."
+    },
+    "code": {
+      "action": "carry",
+      "why": "No product code changed since the last review."
+    },
+    "videos": {
+      "action": "carry",
+      "why": "No product code changed since the last review."
+    },
+    "tested": {
+      "action": "carry",
+      "why": "No product code changed since the last review."
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross_round": "not run (no findings)",
+    "surfaces": "skipped (delta is a test-helper change only; no security, CLI UX or shipped surface touched)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "result": "F1 fixed; no new blocking findings"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "result": "F1 fixed; no new blocking findings"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "result": "F1 fixed; no new blocking findings"
+    }
+  ],
+  "live_test": "skipped",
+  "reason": "The commits since f4930d0 change only a test file (src/winapp-CLI/WinApp.Cli.Tests/UiCommandTests.Record.Integration.cs), and the last review already tested the PR live.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 3,
+    "live test": 0,
+    "writing": 2
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "F1 verified fixed by code reading only; no live repro because live testing was skipped for this test-only delta.",
+    "All CI checks for the head passed, so the change compiles and the tests pass on CI."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

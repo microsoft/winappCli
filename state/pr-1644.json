@@ -44,15 +44,35 @@
       "detail": "no review run produced a comment in the required format",
       "commentId": null,
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52852255094"
+    },
+    {
+      "runId": "gh-52855189665",
+      "sha": "58695b9dbf85d3be7cba2125de703b94dc310d7d",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:42:06.5530200Z",
+      "finishedAt": "2026-12-30T22:47:17.7567216Z",
+      "runDir": null,
+      "prevSha": "f4930d0c2b04eef4b82d238b20b03a438a7b46f4",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8237062091",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52855189665",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {
     "58695b9dbf85d3be7cba2125de703b94dc310d7d": 1
   },
   "finals": [
+    "8234004728",
+    "8237062091"
+  ],
+  "hidden": [
     "8234004728"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -65,22 +85,15 @@
       "runId": "gh-52832837794",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "58695b9dbf85d3be7cba2125de703b94dc310d7d"
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `58695b9`** (changes since `f4930d0`), started 22:42 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "user": [
-      {
-        "sha": "f4930d0c2b04eef4b82d238b20b03a438a7b46f4",
-        "kind": "full",
-        "md": "#### What changed, for the user\n![When piped, winapp ui list-windows keeps each window on one line instead of splitting it](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![winapp ui list-windows piped to findstr on main: the long Notepad entry is split over lines 5 and 6](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![winapp ui list-windows piped to findstr on this PR: the Notepad entry is one line](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after-term.png?raw=true)\n</details>"
-      }
-    ],
     "tested": [
       {
         "sha": "f4930d0c2b04eef4b82d238b20b03a438a7b46f4",
@@ -88,11 +101,11 @@
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp ui list-windows \\| findstr /n .` keeps each window on one numbered line (main splits it) | ✅ | ✅ |\n| `winapp ui list-windows \\| findstr Notepad` returns the whole entry with HWND and PID | ✅ | ✅ |\n| `winapp ui list-windows > file`: main writes 18 lines, PR writes 8, one per window | ✅ | ✅ |\n| Piped `manifest generate` message with a long path stays on one line | ✅ | ✅ |\n| `winapp --help` piped is byte-identical to main (still 80 columns) | ✅ | ✅ |\n| `winapp ui list-windows --json` still parses, exit 0 | ✅ | ✅ |\n| Piped error text unchanged | ✅ | – |\n| First-run telemetry notice, piped, prints whole sentences | ✅ | – |"
       }
     ],
-    "videos": [
+    "user": [
       {
         "sha": "f4930d0c2b04eef4b82d238b20b03a438a7b46f4",
         "kind": "full",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Terminal runs `winapp ui list-windows  findstr /n .` and ` findstr Notepad` on main: the long Notepad entry is split across numbered lines 5 and 6, and findstr Notepad returns two partial lines](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same commands on the PR: each window is one numbered line and findstr Notepad returns the whole entry](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same commands through the MSIX winapp alias on main: entry split over lines 5 and 6](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same commands through the MSIX winapp alias on the PR: each window on one line (first frame still shows the previous AFTER terminal closing)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 24 s)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after-msix.mp4?raw=true)</sub>\n\n</details>"
+        "md": "#### What changed, for the user\n![When piped, winapp ui list-windows keeps each window on one line instead of splitting it](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![winapp ui list-windows piped to findstr on main: the long Notepad entry is split over lines 5 and 6](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![winapp ui list-windows piped to findstr on this PR: the Notepad entry is one line](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after-term.png?raw=true)\n</details>"
       }
     ],
     "code": [
@@ -100,6 +113,13 @@
         "sha": "f4930d0c2b04eef4b82d238b20b03a438a7b46f4",
         "kind": "full",
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"Commands<br/>(ui list-windows, logs, perf...)\"] --> b_con[\"Shared console<br/>(AnsiConsole)\"]\n    b_con --> b_out[\"Piped stdout<br/>text wrapped at 80 columns\"]\n    b_con --> b_lay[\"Help, tables, panels, rules<br/>80 columns\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"Commands<br/>(ui list-windows, logs, perf...)\"] --> a_con[\"✏️ Shared console<br/>hook attached when stdout is redirected\"]:::chg\n    a_con --> a_hook[\"🆕 RedirectedTextHook<br/>plain text has no width limit\"]:::new\n    a_hook --> a_out[\"✏️ Piped stdout<br/>one line per text line\"]:::chg\n    a_con --> a_lay[\"Help, tables, panels, rules<br/>80 columns\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 a hook is attached when stdout is redirected · ✏️ plain text renders with no width limit · ✏️ one window is one line</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as Script or agent\n  participant W as winapp\n  participant C as Shared console\n  participant P as Pipe or file\n  U->>W: winapp ui list-windows | findstr ...\n  W->>C: MarkupLine(\"HWND ... long title ...\")\n  C->>C: wrap at 80 columns (no terminal width)\n  C->>P: one window as 2 lines\n  P-->>U: line-by-line search sees half an entry\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as Script or agent\n  participant W as winapp\n  participant C as Shared console\n  participant H as RedirectedTextHook\n  participant P as Pipe or file\n  U->>W: winapp ui list-windows | findstr ...\n  W->>C: 🆕 stdout redirected: attach hook at startup\n  W->>C: MarkupLine(\"HWND ... long title ...\")\n  C->>H: 🆕 plain text goes through the hook\n  H->>C: ✏️ render with no width limit\n  C->>P: ✏️ one window as 1 line\n  P-->>U: line-by-line search sees the whole entry\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen a script or an AI agent captured winapp's output, long lines were cut into 80-character pieces. For example, one window from `winapp ui list-windows` could take two lines. A search such as `findstr Notepad` then returned half an entry, without its window handle (HWND) or process ID. Now, when output goes to a pipe or a file, winapp writes each plain text line whole. Help screens, tables and boxed panels keep their 80-column layout, and output in a terminal doesn't change.\n</details>"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "f4930d0c2b04eef4b82d238b20b03a438a7b46f4",
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Terminal runs `winapp ui list-windows  findstr /n .` and ` findstr Notepad` on main: the long Notepad entry is split across numbered lines 5 and 6, and findstr Notepad returns two partial lines](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same commands on the PR: each window is one numbered line and findstr Notepad returns the whole entry](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same commands through the MSIX winapp alias on main: entry split over lines 5 and 6](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same commands through the MSIX winapp alias on the PR: each window on one line (first frame still shows the previous AFTER terminal closing)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 24 s)](https://github.com/microsoft/winappCli/blob/e1f0944d1ef47458f66a30528e9a3872ede2dfb9/pr-1644/f4930d0-52832837794/r2-after-msix.mp4?raw=true)</sub>\n\n</details>"
       }
     ]
   },
