@@ -55,8 +55,6 @@ internal sealed class ProcessRunner : IProcessRunner
             }
         }
 
-        Helpers.ExecutableSearch.ApplyToChild(psi);
-
         // A child that outlives this process must not take a copy of any pipe our caller is
         // reading, or the caller would not see end of stream until that child exited.
         using var started = StartProcess(psi, request.OutlivesCaller);

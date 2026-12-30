@@ -43,7 +43,6 @@ internal class MSStoreCommand : Command, IShortDescription
                     UseShellExecute = false,
                     CreateNoWindow = false
                 };
-                Helpers.ExecutableSearch.ApplyToChild(processStartInfo);
 
                 using var process = ProcessStarter(processStartInfo);
                 if (process == null)

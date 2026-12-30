@@ -65,24 +65,6 @@ public class DotNetHostTests
     }
 
     [TestMethod]
-    [DoNotParallelize] // Sets a process-wide environment variable, as Program.RunAsync does.
-    public void ExcludeCurrentDirectory_AppliesToWinappButNotToProgramsItStarts()
-    {
-        if (Environment.GetEnvironmentVariable(ExecutableSearch.NoCurrentDirectoryVariable, EnvironmentVariableTarget.User) is not null
-            || Environment.GetEnvironmentVariable(ExecutableSearch.NoCurrentDirectoryVariable, EnvironmentVariableTarget.Machine) is not null)
-        {
-            Assert.Inconclusive("This machine sets NoDefaultCurrentDirectoryInExePath itself, so programs winapp starts keep it.");
-        }
-
-        ExecutableSearch.ExcludeCurrentDirectory();
-        var child = new System.Diagnostics.ProcessStartInfo(@"C:\Windows\System32\cmd.exe");
-        ExecutableSearch.ApplyToChild(child);
-
-        Assert.IsNotNull(Environment.GetEnvironmentVariable(ExecutableSearch.NoCurrentDirectoryVariable));
-        Assert.IsFalse(child.Environment.ContainsKey(ExecutableSearch.NoCurrentDirectoryVariable));
-    }
-
-    [TestMethod]
     [DoNotParallelize] // Changes the process-wide current directory.
     public async Task RunDotnetCommandAsync_FromFolderHoldingAnotherDotnetExe_RunsTheInstalledSdk()
     {

@@ -452,8 +452,6 @@ internal partial class DotNetService : IDotNetService
             }
         }
 
-        ExecutableSearch.ApplyToChild(processStartInfo);
-
         using var process = new Process { StartInfo = processStartInfo };
 
         if (!inheritStdio)
@@ -516,7 +514,7 @@ internal partial class DotNetService : IDotNetService
     }
 
     /// <inheritdoc />
-    public async Task<(int ExitCode, string Output, string Error)> RunDotnetCommandAsync(
+    public Task<(int ExitCode, string Output, string Error)> RunDotnetCommandAsync(
         DirectoryInfo workingDirectory,
         IReadOnlyList<string> arguments,
         IReadOnlyDictionary<string, string>? environmentOverrides = null,
@@ -551,9 +549,7 @@ internal partial class DotNetService : IDotNetService
             }
         }
 
-        ExecutableSearch.ApplyToChild(processStartInfo);
-
-        return await RunDotnetProcessAsync(processStartInfo, cancellationToken, onOutputLine: onOutputLine, onErrorLine: onErrorLine);
+        return RunDotnetProcessAsync(processStartInfo, cancellationToken, onOutputLine: onOutputLine, onErrorLine: onErrorLine);
     }
 
     internal static async Task<(int ExitCode, string Output, string Error)> RunDotnetProcessAsync(
