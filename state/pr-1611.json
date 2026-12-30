@@ -109,7 +109,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🕒 **New push `6b5fa00`:** queued for a re-check.",
+  "statusShown": "🔁 **Re-checking `6b5fa00`** (changes since `f2a19d7`), started 21:52 UTC. This comment is replaced when it's done.",
   "aiLabelKey": "reviewing",
   "cappedSha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
   "carry": {
