@@ -431,7 +431,7 @@ internal partial class DotNetService : IDotNetService
     {
         var processStartInfo = new ProcessStartInfo
         {
-            FileName = "dotnet",
+            FileName = DotNetHost.GetPath(),
             Arguments = arguments,
             WorkingDirectory = workingDirectory.FullName,
             // inheritStdio: hand winapp's own console handles to dotnet so it sees a real terminal and its
@@ -451,6 +451,8 @@ internal partial class DotNetService : IDotNetService
                 processStartInfo.Environment[key] = value;
             }
         }
+
+        ExecutableSearch.ApplyToChild(processStartInfo);
 
         using var process = new Process { StartInfo = processStartInfo };
 
@@ -514,7 +516,7 @@ internal partial class DotNetService : IDotNetService
     }
 
     /// <inheritdoc />
-    public Task<(int ExitCode, string Output, string Error)> RunDotnetCommandAsync(
+    public async Task<(int ExitCode, string Output, string Error)> RunDotnetCommandAsync(
         DirectoryInfo workingDirectory,
         IReadOnlyList<string> arguments,
         IReadOnlyDictionary<string, string>? environmentOverrides = null,
@@ -524,7 +526,7 @@ internal partial class DotNetService : IDotNetService
     {
         var processStartInfo = new ProcessStartInfo
         {
-            FileName = "dotnet",
+            FileName = DotNetHost.GetPath(),
             WorkingDirectory = workingDirectory.FullName,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -549,7 +551,9 @@ internal partial class DotNetService : IDotNetService
             }
         }
 
-        return RunDotnetProcessAsync(processStartInfo, cancellationToken, onOutputLine: onOutputLine, onErrorLine: onErrorLine);
+        ExecutableSearch.ApplyToChild(processStartInfo);
+
+        return await RunDotnetProcessAsync(processStartInfo, cancellationToken, onOutputLine: onOutputLine, onErrorLine: onErrorLine);
     }
 
     internal static async Task<(int ExitCode, string Output, string Error)> RunDotnetProcessAsync(

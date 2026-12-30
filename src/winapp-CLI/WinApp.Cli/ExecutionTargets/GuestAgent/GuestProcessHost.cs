@@ -103,6 +103,8 @@ internal sealed class GuestProcessHost : IGuestProcessHost
             }
         }
 
+        Helpers.ExecutableSearch.ApplyToChild(startInfo);
+
         var job = GuestJobObject.Create();
         Process? process = null;
         AnonymousPipeServerStream? input = null;

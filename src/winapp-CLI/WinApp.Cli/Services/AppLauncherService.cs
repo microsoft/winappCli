@@ -108,6 +108,8 @@ internal class AppLauncherService(ILogger<AppLauncherService> logger) : IAppLaun
             }
         }
 
+        Helpers.ExecutableSearch.ApplyToChild(psi);
+
         // Return the owned Process wrapped in ILaunchedProcess. The caller keeps the handle to wait
         // and read the exit code — re-attaching by PID later would race PID reuse and lose the exit
         // code once the process exits.

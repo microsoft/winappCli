@@ -26,6 +26,7 @@ internal static class Program
 
     internal static async Task<int> RunAsync(string[] args, Action<IServiceCollection>? configureServices = null)
     {
+        ExecutableSearch.ExcludeCurrentDirectory();
         var framedStdout = args is [GuestDevToolsLaunchCommand.InternalVerb or GuestCommentRelayCommand.InternalVerb, ..];
         var originalOutput = Console.Out;
         var originalAnsi = framedStdout ? AnsiConsole.Console : null;
