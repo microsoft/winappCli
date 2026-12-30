@@ -1,0 +1,208 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 6,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A project next to `--manifest` now gets restored, which runs its build steps",
+      "severity": "needs-check",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/Services/MsixService.Runtime.cs#L676",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini",
+        "claude"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "A *.deps.json whose top level isn't an object makes winapp package fail",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/ExecutionTargets/Orchestration/RuntimeRequirementDiscovery.cs#L342",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "Two apps in one folder: the highest SDK version wins",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/ExecutionTargets/Orchestration/RuntimeRequirementDiscovery.cs#L331",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "A matching SDK version reuses the project's runtime and ignores the runtime version the app records",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/Services/MsixService.Runtime.cs#L710",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 4.0
+    },
+    {
+      "id": "F5",
+      "title": "A bundle takes one runtime from the first architecture folder that has version info",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/Services/MsixService.Bundle.cs#L69",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 5.0
+    },
+    {
+      "id": "F6",
+      "title": "The missing-runtime warning's advice doesn't help",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/Services/MsixService.Runtime.cs#L774",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 6.0
+    }
+  ],
+  "models_used": {
+    "correctness": "claude-opus-5.5",
+    "alternative": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5 (areas: security, cli-ux; ship-surfaces not applicable: no docs, samples, packaging or schema changes)",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux",
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX tested on main and the PR with the same steps; findings F1, F2 and F3 reproduced live on the PR build and compared with main.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 38.2,
+      "strip_check": "pass",
+      "key_moment": 15,
+      "what": "winapp package on a normal publish folder and a Native AOT folder, then list each package's runtime dependency: both 'none', no warning (the first ~10 s are blank while the console opens)"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 36.1,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same steps: app.msix lists Microsoft.WindowsAppRuntime.2 2.7.2.0; the Native AOT build prints the 'couldn't tell which version' warning"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 36.7,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same steps through the MSIX winapp alias on main: both 'none', no warning"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 36.1,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same steps through the MSIX winapp alias on the PR: runtime 2.7.2.0 listed; warning for the Native AOT build"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 40,
+    "writing": 15
+  },
+  "problems_hit": [
+    "The term-run console window opened late on the first main clip, so before.mp4 starts with ~10 s of empty desktop",
+    "crop_terminal failed once because the console wasn't on screen yet; retook the screenshot",
+    "exec output shows '??' for emoji (encoding only)"
+  ],
+  "assumptions": [
+    "A fake app (whoami.exe copied as DemoApp.exe, an empty Microsoft.WindowsAppRuntime.Bootstrap.dll, and a hand-written DemoApp.deps.json listing Windows App SDK 2.7.2) stands in for a real published WinUI app",
+    "The test users' NuGet caches were pre-filled with Microsoft.WindowsAppSDK.Runtime 2.7.2 from nuget.org, as a restored project would have",
+    "F1 kept as needs-check, not blocking, even though reproduced live: under the repo's security bar, whoever supplies the manifest folder normally also supplies the app being packaged and run, and main already restores the project in the current folder",
+    "F2 kept minor: it needs a hand-crafted .deps.json (an unusual condition under the repo's blocking rules)",
+    "F5 treated as minor: main already used one package list for every bundle slice",
+    "The necessity pass's suggestion to drop the manifest-project lookup was dropped: the cross round showed it would bring back the wrong 1.7 runtime the PR's test covers",
+    "winapp run <folder>, --bundle and the npm wrapper were not exercised live; CI unit tests cover the shared resolver"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 2,
+    "findings_only_r1": 3,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

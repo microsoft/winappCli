@@ -11,16 +11,150 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8233041751"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52842773890",
+      "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T21:23:32.4043279Z",
+      "finishedAt": "2026-12-30T21:41:45.8237671Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8235535115",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52842773890",
+      "blocking": 0,
+      "needsCheck": 1
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8235535115"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "A project next to `--manifest` now gets restored, which runs its build steps",
+      "severity": "needs-check",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/Services/MsixService.Runtime.cs#L676",
+      "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+      "runId": "gh-52842773890",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "A *.deps.json whose top level isn't an object makes winapp package fail",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/ExecutionTargets/Orchestration/RuntimeRequirementDiscovery.cs#L342",
+      "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+      "runId": "gh-52842773890",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "Two apps in one folder: the highest SDK version wins",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/ExecutionTargets/Orchestration/RuntimeRequirementDiscovery.cs#L331",
+      "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+      "runId": "gh-52842773890",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 4.0,
+      "title": "A matching SDK version reuses the project's runtime and ignores the runtime version the app records",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/Services/MsixService.Runtime.cs#L710",
+      "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+      "runId": "gh-52842773890",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 5.0,
+      "title": "A bundle takes one runtime from the first architecture folder that has version info",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/Services/MsixService.Bundle.cs#L69",
+      "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+      "runId": "gh-52842773890",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 6.0,
+      "title": "The missing-runtime warning's advice doesn't help",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/03697db25cc1c56e093b06d38377e4af1eb4e51b/src/winapp-CLI/WinApp.Cli/Services/MsixService.Runtime.cs#L774",
+      "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+      "runId": "gh-52842773890",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `03697db` (code review plus a live before → after test on a throwaway VM), started 21:23 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "human-check",
+  "carry": {
+    "user": [
+      {
+        "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+        "md": "#### What changed, for the user\n![winapp package &lt;folder> now lists the app's Windows App Runtime, or warns when it can't tell](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: both packages list no runtime, with no message](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: app.msix lists Microsoft.WindowsAppRuntime.2 2.7.2.0; the Native AOT build prints a warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-term.png?raw=true)\n</details>",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Packaging a normal publish folder lists the app's runtime (main: none → PR: 2.7.2.0) | ✅ | ✅ |\n| Windows App SDK 1.8 app folder with `.deps.json`, packaged from a folder with no project, lists `Microsoft.WindowsAppRuntime.1.8` (main: none) | ✅ | ✅ |\n| Native AOT / no-`.deps.json` folder prints a warning with next steps and still packages (main: silent) | ✅ | ✅ |\n| Packaging from the project folder still lists the runtime | ✅ | – |\n| A `.deps.json` that isn't a JSON object doesn't stop packaging | ❌ | – |\n| Two `.deps.json` with different SDK versions use the main app's version | ❌ | – |\n| A project next to `--manifest` isn't restored (no build code runs) | ❌ | – |\n| Runtime missing from the NuGet cache while online: the warning's \"connect to the internet\" advice helps | ❌ | – |",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp package &lt;folder&gt;<br/>(also bundles, winapp run &lt;folder&gt;)\"] --> b_msix[\"MsixService\"]\n    b_msix --> b_cwd[\"Project in the current folder<br/>(dotnet list package)\"]\n    b_cwd --> b_cache[\"Runtime lookup<br/>(NuGet cache)\"]\n    b_cache --> b_man[\"Package manifest<br/>PackageDependency\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp package &lt;folder&gt;<br/>(also bundles, winapp run &lt;folder&gt;)\"] --> a_msix[\"✏️ MsixService<br/>picks where the version comes from\"]:::chg\n    a_msix --> a_deps[\"🆕 App's .deps.json<br/>(SDK and runtime versions)\"]:::new\n    a_msix --> a_proj[\"🆕 Project beside the manifest\"]:::new\n    a_msix --> a_cwd[\"✏️ Project in the current folder<br/>now only a fallback\"]:::chg\n    a_deps --> a_cache[\"✏️ Runtime lookup<br/>exact version the app uses\"]:::chg\n    a_proj --> a_cache\n    a_cwd --> a_cache\n    a_cache --> a_man[\"Package manifest<br/>PackageDependency\"]\n    a_msix --> a_warn[\"🆕 Warning when the version<br/>can't be found\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 reads the version from the app's .deps.json · ✏️ the project beside the manifest, then the current folder, are fallbacks · ✏️ looks up that exact runtime · 🆕 warns when no version is found</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp package\n  participant P as Project in current folder\n  participant N as NuGet cache\n  participant M as Package manifest\n  U->>W: winapp package publish --manifest pkg\\Package.appxmanifest\n  W->>P: dotnet list package (current folder)\n  P-->>W: no project, or another app's SDK version\n  W->>N: look up runtime for that version (if any)\n  N-->>W: runtime name and MinVersion, or nothing\n  W->>M: write PackageDependency, or none (no message)\n  W-->>U: MSIX package creation completed\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp package\n  participant A as App folder (.deps.json)\n  participant P as Project beside manifest / current folder\n  participant N as NuGet cache\n  participant M as Package manifest\n  U->>W: winapp package publish --manifest pkg\\Package.appxmanifest\n  W->>P: ✏️ dotnet list package: project beside the manifest, else current folder\n  W->>A: 🆕 read SDK and runtime versions from *.deps.json\n  A-->>W: 🆕 Microsoft.WindowsAppSDK.Runtime 2.7.2\n  W->>N: ✏️ look up runtime for exactly that version\n  N-->>W: Microsoft.WindowsAppRuntime.2, MinVersion 2.7.2.0\n  W->>M: write PackageDependency\n  W-->>U: 🆕 warning instead, if the app uses the SDK but no version is found\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nA Windows App SDK app needs the matching Windows App Runtime installed, so its package must say which runtime version it depends on. When you packaged an already-built folder, winapp guessed that version from whatever project sat in your current folder. With no project there, the package named no runtime, and with a different project, it named the wrong one, without telling you. Now winapp reads the version the app was built with from the app's own `.deps.json` file. It falls back to the project next to the manifest or in the current folder, and prints a warning with next steps when it still can't tell.\n</details>",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp package on a normal publish folder and a Native AOT folder, then list each package's runtime dependency: both 'none', no warning (the first ~10 s are blank while the console opens)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 38 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: app.msix lists Microsoft.WindowsAppRuntime.2 2.7.2.0; the Native AOT build prints the 'couldn't tell which version' warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps through the MSIX winapp alias on main: both 'none', no warning](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 37 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps through the MSIX winapp alias on the PR: runtime 2.7.2.0 listed; warning for the Native AOT build](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/1ab544f58cf48aa26c457d94b549586813744be7/pr-1646/03697db-52842773890/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }
