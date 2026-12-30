@@ -108,7 +108,9 @@ struct CommentBoxSaved {
         return !editing;
     }
 };
-static std::map<InstanceHandle, std::wstring> g_commentDrafts; // unsaved text, per element
+// Unsaved text, per control, and the Reactor identity of the element it is about (empty when nothing names just that one).
+struct CommentDraft { std::wstring text, element; };
+static std::map<InstanceHandle, CommentDraft> g_commentDrafts;
 static winrt::weak_ref<DevToolsXC::TextBox> g_commentBox;
 static std::shared_ptr<CommentBoxSaved> g_commentBoxSaved; // what the live box last loaded or saved
 static std::function<void(bool)> g_presentCommentBox;
@@ -406,8 +408,27 @@ static void ShowPaneNotice(const wchar_t* text)
     }
 }
 
-// Call before the pane is rebuilt, while g_selWire still names the element the box belongs to.
-static void StashCommentDraft()
+// A second draft for one control (its element moved there while the control's own box was open) joins the first.
+static void AddCommentDraft(std::map<InstanceHandle, CommentDraft>& drafts, InstanceHandle wire, CommentDraft draft)
+{
+    const auto known = drafts.find(wire);
+    if (known != drafts.end()) draft.text = known->second.text + L"\n" + draft.text;
+    drafts[wire] = std::move(draft);
+}
+
+// The identity of one control's element, when no other row has it.
+static std::wstring OwnIdentity(const std::vector<DevToolsWindowNode>& nodes, InstanceHandle wire)
+{
+    const auto node = std::find_if(nodes.begin(), nodes.end(), [&](const DevToolsWindowNode& n) { return n.handle == wire; });
+    if (node == nodes.end()) return {};
+    const bool shared = std::count_if(nodes.begin(), nodes.end(),
+        [&](const DevToolsWindowNode& n) { return n.reactorId == node->reactorId; }) != 1;
+    return shared ? std::wstring() : node->reactorId;
+}
+
+// Call before the pane is rebuilt, while g_selWire still names the element the box belongs to; `nodes` are the rows it was
+// shown from.
+static void StashCommentDraft(const std::vector<DevToolsWindowNode>& nodes = g_allTreeNodes)
 {
     auto box = g_commentBox.get();
     g_commentBox = nullptr;
@@ -418,9 +439,100 @@ static void StashCommentDraft()
         if (box.IsReadOnly()) return;
         std::wstring value(box.Text());
         const bool unchanged = g_commentBoxSaved && DevToolsCommentText::Unchanged(value, g_commentBoxSaved->text);
-        if (!DevToolsCommentText::IsBlank(value) && !unchanged) g_commentDrafts[g_selWire] = std::move(value);
-        else g_commentDrafts.erase(g_selWire);
+        if (!DevToolsCommentText::IsBlank(value) && !unchanged)
+            AddCommentDraft(g_commentDrafts, g_selWire, { std::move(value), OwnIdentity(nodes, g_selWire) });
     } catch (const winrt::hresult_error&) {}
+}
+
+// The control the user picked while the rows could still show it under another element's name (DevToolsWindow_NotePick).
+static InstanceHandle g_pickedWire = 0;
+static std::function<bool()> g_pickedNamesRead; // whether the names have been read since that pick
+
+// Whether the names a refresh is about to show were read after the pick and after the removal. A Hot Reload can have them
+// read just before Reactor applies it. Create it before the refresh, since newer names can arrive meanwhile, and end the
+// waits they answer after it.
+struct NamesRead {
+    const bool pick = !g_pickedNamesRead || g_pickedNamesRead();
+    const bool removal = !g_removedSelection.namesRead || g_removedSelection.namesRead();
+    void EndWaits() const
+    {
+        if (pick) g_pickedWire = 0;
+        if (removal) g_removedSelection = {};
+    }
+};
+
+// Unsaved comments are about elements, so each goes along with its own. One whose element is not in the tree now keeps its
+// identity: a removed control leaves the tree before the names of the others are read again.
+static void MoveCommentDrafts(const std::vector<DevToolsTreeLayout::IdentifiedRow>& rows)
+{
+    std::map<InstanceHandle, CommentDraft> moved;
+    for (auto& [wire, draft] : g_commentDrafts) {
+        const InstanceHandle target = DevToolsTreeLayout::FollowSelection({ { wire, draft.element } }, rows, wire);
+        // An edit elsewhere can change the places in the path of an element that is still there.
+        const auto row = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return r.first == target; });
+        if (!draft.element.empty() && row != rows.end() && !DevToolsTreeLayout::ShowsAnotherElement(draft.element, row->second))
+            draft.element = row->second;
+        AddCommentDraft(moved, target, std::move(draft));
+    }
+    g_commentDrafts.swap(moved);
+}
+
+// Keeps the selection on the Reactor element it was on when a refresh finds that element in another control, also after
+// the app removed the selected control. When it cannot (the element is gone, or the user is editing or just picked the
+// control), the selection stays and the footer says what the control shows now. True when it moved.
+static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before)
+{
+    const auto wire = g_selectedWire;
+    const auto find = [wire](const std::vector<DevToolsWindowNode>& nodes) {
+        return std::find_if(nodes.begin(), nodes.end(), [wire](const DevToolsWindowNode& n) { return n.handle == wire; });
+    };
+    const auto was = find(before), now = find(g_allTreeNodes);
+    const bool selected = wire && was != before.end() && !was->reactorId.empty();
+    const bool removed = !g_selWire && g_removedSelection.wire;
+    if (!selected && !removed && g_commentDrafts.empty()) return false;
+    const auto identified = [](const std::vector<DevToolsWindowNode>& nodes) {
+        std::vector<DevToolsTreeLayout::IdentifiedRow> rows;
+        rows.reserve(nodes.size());
+        for (const auto& n : nodes) rows.emplace_back(n.handle, n.reactorId);
+        return rows;
+    };
+    const auto current = identified(g_allTreeNodes);
+    const InstanceHandle from = removed ? g_removedSelection.wire : wire;
+    const InstanceHandle target = removed ? DevToolsTreeLayout::FollowSelection({ { from, g_removedSelection.element } }, current, from)
+        : selected ? DevToolsTreeLayout::FollowSelection(identified(before), current, wire) : wire;
+    if (target != from && g_nodeIdxByWire.count(target) && from != g_pickedWire && (removed || CanRereadSelection())) {
+        g_removedSelection = {};
+        StashCommentDraft(before);
+        MoveCommentDrafts(current);
+        const std::wstring filter = g_propFilterRaw;
+        SelectNodeByWire(target, SelectCause::Focus);
+        // Selecting another control cleared the property filter, but this is still the element it was typed for.
+        if (!filter.empty()) {
+            PutPropFilterText(filter);
+            ApplyPropFilter(filter);
+        }
+        if (g_selectionMovedFn) g_selectionMovedFn(from, target);
+        DevToolsOverlayLog(L"route1.refresh selection followed its element from wire=%llu to wire=%llu",
+                      (unsigned long long)from, (unsigned long long)target);
+        return true;
+    }
+    const bool another = selected && now != g_allTreeNodes.end() &&
+        DevToolsTreeLayout::ShowsAnotherElement(was->reactorId, now->reactorId);
+    if (another && CanRereadSelection()) {
+        StashCommentDraft(before);
+        g_selBreadcrumb.clear(); // the caller builds the pane again, with this control's own comment
+    }
+    MoveCommentDrafts(current);
+    if (another) {
+        const auto title = [](const DevToolsWindowNode& n) {
+            return (n.reactorLabel.empty() ? ShortType(n.type) : n.reactorLabel) + (n.name.empty() ? L"" : L" #" + n.name) +
+                (n.reactorSource.empty() ? L"" : L" (" + n.reactorSource + L")");
+        };
+        SetStatusText(title(*was) == title(*now)
+            ? L"The elements around the selected " + title(*now) + L" changed. It may be another one now."
+            : L"The selected control was " + title(*was) + L". It now shows " + title(*now) + L".");
+    }
+    return false;
 }
 
 // The element-gone notice, plus the unsaved comment and a button that copies it. The element can't take the
@@ -503,7 +615,9 @@ static VOID CALLBACK RefreshTimerProc(HWND hwnd, UINT, UINT_PTR id, DWORD)
     g_treeReclassifyPending = false;
     g_reclassifying = true;
     struct Reset { ~Reset() { g_reclassifying = false; } } reset;
+    const NamesRead names;
     RefreshTreeFromApp(true);
+    names.EndWaits();
 }
 
 static void ArmTreeRefresh()
@@ -572,6 +686,11 @@ static void OnAppTreeChanged()
                   (unsigned long long)g_selWire);
     const InstanceHandle gone = g_selWire;
     StashCommentDraft();
+    // A pick made before the names were read has another element's name in the rows, so it is not followed.
+    const std::wstring element = gone == g_pickedWire ? std::wstring() : OwnIdentity(g_allTreeNodes, gone);
+    g_removedSelection = {};
+    if (DevToolsTreeLayout::NamesElement(element))
+        g_removedSelection = { gone, element, g_namesSinceFn ? g_namesSinceFn() : nullptr };
     // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer and filter here.
     SetStatusText(L"");
     ClearPropFilter();
@@ -582,8 +701,9 @@ static void OnAppTreeChanged()
     ShowPropsForNode(0, L"(no selection)", L"", true);
     static const wchar_t* const kGone = L"The selected element is gone. The app navigated or removed it.";
     if (auto it = gone ? g_commentDrafts.find(gone) : g_commentDrafts.end(); it != g_commentDrafts.end()) {
-        const std::wstring draft = std::move(it->second);
-        g_commentDrafts.erase(it);
+        const std::wstring draft = it->second.text;
+        // Kept while its element can still turn up in another control, which then gets it (MoveCommentDrafts).
+        if (!g_removedSelection.wire) g_commentDrafts.erase(it);
         ShowCommentDraftNotice(kGone, draft);
     } else {
         ShowPaneNotice(kGone);

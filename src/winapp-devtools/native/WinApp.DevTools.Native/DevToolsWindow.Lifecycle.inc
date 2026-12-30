@@ -38,15 +38,36 @@ void DevToolsWindow_SetShownChanged(std::function<void(bool shown)> shownFn) { g
 void DevToolsWindow_SetReferences(DevToolsWindowReferencesFn referencesFn) { g_referencesFn = std::move(referencesFn); }
 void DevToolsWindow_SetPendingReferences(DevToolsWindowPendingReferencesFn pendingFn) { g_pendingReferencesFn = std::move(pendingFn); }
 
-void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::function<void()> refreshFn)
+void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::function<void()> refreshFn,
+                                    std::function<std::function<bool()>()> namesSinceFn)
 {
+    g_namesSinceFn = std::move(namesSinceFn);
     g_codeAuthoredFn = std::move(authoredFn);
     g_codeAuthoredRefreshFn = std::move(refreshFn);
 }
 
+void DevToolsWindow_SetSelectionMoved(std::function<void(InstanceHandle, InstanceHandle)> movedFn)
+{
+    g_selectionMovedFn = std::move(movedFn);
+}
+
+void DevToolsWindow_NamesCurrent()
+{
+    if (!g_treeReclassifyPending) NamesRead().EndWaits();
+}
+
+void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent)
+{
+    g_pickedNamesRead = g_namesSinceFn ? g_namesSinceFn() : nullptr;
+    // A hidden window keeps its old rows until it is shown again.
+    g_pickedWire = namesCurrent && !g_route1WindowHidden ? 0 : wire;
+    g_removedSelection = {}; // the newest pick, or a client's deselection, wins
+}
+
 void DevToolsWindow_Reclassify()
 {
-    if (!DevToolsWindow_IsOpen()) return;
+    // A hidden window keeps the request for when it is shown again.
+    if (!g_route1WindowInsp || !Route1WindowAlive()) return;
     g_treeReclassifyPending = true;
     ArmTreeRefresh();
 }
@@ -112,7 +133,13 @@ if (g_route1WindowHidden) {
                     ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
                 }
                 g_route1WindowHidden = false;
-                RefreshTreeFromApp();
+                const InstanceHandle selected = g_selectedWire ? g_selectedWire : g_removedSelection.wire;
+                const bool renamed = std::exchange(g_treeReclassifyPending, false);
+                const NamesRead names;
+                RefreshTreeFromApp(renamed);
+                // An earlier pick moves along with the selection; a new one is the control itself.
+                if (preselectWire == selected && !g_pickedWire) preselectWire = g_selectedWire;
+                if (renamed) names.EndWaits();
                 // Put the app-side selection chrome back on the retained selection. The close cleared it
                 // (ResetAppVisibleModes) because leaving an adorner on the app with no window to turn it off
                 // is worse; but the inspector still shows that element selected and its properties, so
