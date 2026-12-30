@@ -541,6 +541,38 @@ internal partial class ManifestService(
     }
 
     /// <summary>
+    /// Extracts the icon of each file type association (uap:FileTypeAssociation/uap:Logo).
+    /// Kept apart from <see cref="ExtractAssetReferencesFromManifest"/> because
+    /// <see cref="UpdateManifestAssetsAsync"/> draws the app icon over every reference that method
+    /// returns, and a file type usually has an icon of its own.
+    /// </summary>
+    internal static List<string> ExtractFileTypeLogosFromManifest(FileInfo manifestPath, TaskContext taskContext)
+    {
+        try
+        {
+            var doc = new System.Xml.XmlDocument();
+            doc.Load(manifestPath.FullName);
+
+            var nsmgr = new System.Xml.XmlNamespaceManager(doc.NameTable);
+            nsmgr.AddNamespace("uap", "http://schemas.microsoft.com/appx/manifest/uap/windows10");
+
+            // The association element can also be uap2: or uap3:; its Logo child stays in uap:.
+            var logoNodes = doc.SelectNodes("//*[local-name()='FileTypeAssociation']/uap:Logo", nsmgr);
+            return logoNodes == null
+                ? []
+                : [.. logoNodes.OfType<System.Xml.XmlNode>()
+                    .Select(node => node.InnerText.Trim())
+                    .Where(path => path.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (Exception ex)
+        {
+            taskContext.AddDebugMessage($"Error parsing manifest for file type logos: {ex.Message}");
+            return [];
+        }
+    }
+
+    /// <summary>
     /// Attempts to determine asset dimensions from the file path/name.
     /// Parses patterns like "Square150x150Logo.png" or "Wide310x150Logo.png".
     /// </summary>
