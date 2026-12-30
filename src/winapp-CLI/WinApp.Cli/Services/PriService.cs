@@ -416,4 +416,72 @@ internal partial class PriService(
             return [];
         }
     }
+
+    public async Task<bool?> HasStringResourcesAsync(
+        FileInfo priFile,
+        TaskContext taskContext,
+        CancellationToken cancellationToken = default)
+    {
+        var dumpOutputFile = Path.Combine(Path.GetTempPath(), $"winapp-pri-dump-{Guid.NewGuid():N}.xml");
+        var dumpPath = LongPathHelper.EnsureExtendedLengthPrefix(dumpOutputFile);
+        try
+        {
+            var ifPath = LongPathHelper.EnsureExtendedLengthPrefix(priFile.FullName);
+            var arguments = $@"dump /if ""{ifPath}"" /of ""{dumpPath}"" /dt Basic /o";
+
+            await buildToolsService.RunBuildToolAsync(
+                new MakePriTool(),
+                arguments,
+                taskContext,
+                printErrors: false,
+                cancellationToken: cancellationToken);
+
+            if (!File.Exists(dumpPath))
+            {
+                return null;
+            }
+
+            using var stream = new FileStream(dumpPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+            });
+
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element
+                    && string.Equals(reader.Name, "Candidate", StringComparison.Ordinal)
+                    && string.Equals(reader.GetAttribute("type"), "String", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            taskContext.AddDebugMessage($"{UiSymbols.Warning} Failed to inspect PRI for string resources: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            if (File.Exists(dumpPath))
+            {
+                try
+                {
+                    File.Delete(dumpPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    taskContext.AddDebugMessage($"Could not remove '{dumpPath}': {ex.Message}");
+                }
+            }
+        }
+    }
 }

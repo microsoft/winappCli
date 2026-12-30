@@ -31,6 +31,15 @@ internal interface IPriService
         TaskContext taskContext,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Inspects <paramref name="priFile"/> with <c>makepri dump</c> and returns whether it contains
+    /// any string resource candidates, or <see langword="null"/> if the file could not be inspected.
+    /// </summary>
+    Task<bool?> HasStringResourcesAsync(
+        FileInfo priFile,
+        TaskContext taskContext,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Re-indexes the layout's <c>resources.pri</c>, if any, under a new package name.</summary>
     Task ReindexIdentityAsync(
         DirectoryInfo layout,
@@ -39,9 +48,9 @@ internal interface IPriService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Adds the given image assets to the layout's existing <c>resources.pri</c>, keeping every resource
-    /// it already indexes, and names the resource map after <paramref name="packageName"/>.
-    /// Returns false when there is no <c>resources.pri</c> or no asset to add.
+    /// Adds the given image assets to the layout's existing <c>resources.pri</c>, keeping every
+    /// resource it already indexes, and names the resource map after <paramref name="packageName"/>.
+    /// Returns false when there is no <c>resources.pri</c> or no image asset to add.
     /// </summary>
     Task<bool> MergeAssetsIntoPriAsync(
         DirectoryInfo layout,

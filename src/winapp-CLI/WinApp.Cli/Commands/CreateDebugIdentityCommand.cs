@@ -42,7 +42,7 @@ internal class CreateDebugIdentityCommand : Command, IShortDescription
         };
     }
 
-    public CreateDebugIdentityCommand() : base("create-debug-identity", "Enable package identity for debugging without creating full MSIX. Required for testing Windows APIs (push notifications, share target, etc.) during development. Example: winapp create-debug-identity ./myapp.exe. Requires Package.appxmanifest or appxmanifest.xml in current directory or passed via --manifest. Re-run after changing the manifest or Assets/.")
+    public CreateDebugIdentityCommand() : base("create-debug-identity", "Enable package identity for debugging without creating full MSIX. Required for testing Windows APIs (push notifications, share target, etc.) during development. Example: winapp create-debug-identity ./myapp.exe. Requires Package.appxmanifest or appxmanifest.xml in current directory or passed via --manifest. Re-run after changing the manifest, Assets/, or Strings/ (rebuild first if your build generates resources.pri).")
     {
         Arguments.Add(EntryPointArgument);
         Options.Add(ManifestOption);
