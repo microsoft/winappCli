@@ -316,16 +316,7 @@ internal partial class MsixService
                 return skipResult with { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
             }
 
-            // Unregister any existing package first (preserving app data by default)
-            await UnregisterExistingPackageAsync(
-                identity.PackageName,
-                taskContext,
-                identity.Publisher,
-                preserveAppData: !clean,
-                cancellationToken);
-
-            // Register from the AppX layout directory
-            await RegisterLooseLayoutPackageAsync(registrationManifest, taskContext, cancellationToken);
+            await ReplaceRegistrationAsync(registrationManifest, identity, clean, taskContext, cancellationToken);
 
             return new MsixIdentityResult(identity.PackageName, identity.Publisher, identity.ApplicationId) { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
         }
@@ -506,16 +497,7 @@ internal partial class MsixService
                 return skipResult with { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
             }
 
-            // Unregister any existing package first (preserving app data by default)
-            await UnregisterExistingPackageAsync(
-                identity.PackageName,
-                taskContext,
-                identity.Publisher,
-                preserveAppData: !clean,
-                cancellationToken);
-
-            // Register the new debug manifest with external location
-            await RegisterLooseLayoutPackageAsync(copiedAppxManifestPath, taskContext, cancellationToken);
+            await ReplaceRegistrationAsync(copiedAppxManifestPath, identity, clean, taskContext, cancellationToken);
 
             return new MsixIdentityResult(identity.PackageName, identity.Publisher, identity.ApplicationId) { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
         }
@@ -2899,6 +2881,33 @@ internal partial class MsixService
             manifestPath.FullName, externalLocation.FullName, cancellationToken);
 
         taskContext.AddDebugMessage($"{UiSymbols.Check} Sparse package registered successfully");
+    }
+
+    /// <summary>
+    /// Unregisters the existing package (preserving app data unless <paramref name="clean"/>), then
+    /// registers the new layout. If that fails, the error also says the previous version is gone.
+    /// </summary>
+    private async Task ReplaceRegistrationAsync(
+        FileInfo manifestPath, MsixIdentityResult identity, bool clean, TaskContext taskContext, CancellationToken cancellationToken)
+    {
+        var removedExisting = await UnregisterExistingPackageAsync(
+            identity.PackageName,
+            taskContext,
+            identity.Publisher,
+            preserveAppData: !clean,
+            cancellationToken);
+
+        try
+        {
+            await RegisterLooseLayoutPackageAsync(manifestPath, taskContext, cancellationToken);
+        }
+        catch (InvalidOperationException ex) when (removedExisting)
+        {
+            throw new InvalidOperationException(
+                ex.Message.TrimEnd() + Environment.NewLine +
+                "The previous version of the app was removed before this failed. Fix the error above and run again to reinstall it.",
+                ex);
+        }
     }
 
     public async Task RegisterLooseLayoutPackageAsync(FileInfo manifestPath, TaskContext taskContext, CancellationToken cancellationToken = default)
