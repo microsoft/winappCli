@@ -172,12 +172,28 @@ public class CommentSourceMarkerTests
         for (var second = 1; second <= 6; second++)
         {
             var until = TimeSpan.FromSeconds(second);
+            // The app adds a page after the first second, so more elements are unread than before.
+            var total = second == 1 ? 200 : 900;
             agent.Answer("VisualTree.getAppAuthored",
-                $$"""{"appAuthored":[],"truncated":true,"classifiedNodes":{{second * 100}},"censusNodes":700}""", _ => clock.Elapsed < until);
+                $$"""{"appAuthored":[],"truncated":true,"classifiedNodes":{{second * 100}},"censusNodes":{{total}}}""", _ => clock.Elapsed < until);
         }
         Agent(loadingWhile: Loading, agent: agent);
         Assert.AreEqual((1, 1), new CommentPusher(store, warnings).Push((uint)agent.Pid, root.FullName, root.FullName));
         Assert.IsEmpty(warnings.Messages);
+    }
+
+    [TestMethod]
+    public void Push_StopsWaitingWhenTheAppExitsWhileLoading()
+    {
+        var store = new CommentStore();
+        store.Add(store.GetStorePath(root), OfflineComment());
+        var warnings = new RecordingLogger();
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Error("VisualTree.getAppAuthored", -32603, "no-response", "The app closed.");
+        Agent("still loading", agent: agent);
+        Assert.AreEqual((1, 0), new CommentPusher(store, warnings).Push((uint)agent.Pid, root.FullName, root.FullName));
+        Assert.AreEqual(1, agent.Received.Count(method => method == "VisualTree.getAppAuthored"));
+        Assert.Contains("The app closed.", warnings.Messages.Single());
     }
 
     [TestMethod]

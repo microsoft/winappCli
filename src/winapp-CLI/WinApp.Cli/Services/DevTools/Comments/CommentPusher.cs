@@ -251,6 +251,7 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
     {
         private const int StalledMs = 5000;
         private long _deadline = Environment.TickCount64 + StalledMs;
+        private int _mostRead = -1;
         private int _fewestUnread = int.MaxValue;
 
         /// <summary>True once every element is read; false when no more were read for <see cref="StalledMs"/>.</summary>
@@ -259,10 +260,17 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
             while (true)
             {
                 // Each request makes the app read another batch.
-                var authored = DevToolsAppAuthored.Parse(tap.RequestAppAuthored(cancellationToken).ResultJson);
-                if (authored is not null && authored.UnreadNodes < _fewestUnread)
+                var response = tap.RequestAppAuthored(cancellationToken);
+                if (response.Error is not { Token: "not-ready" })
                 {
-                    _fewestUnread = authored.UnreadNodes;
+                    response.RequireResult(); // An app that exited or stopped answering will not finish loading.
+                }
+                var authored = DevToolsAppAuthored.Parse(response.ResultJson);
+                // Either count alone can hide progress while the app adds or removes elements.
+                if (authored is not null && (authored.ReadNodes > _mostRead || authored.UnreadNodes < _fewestUnread))
+                {
+                    _mostRead = Math.Max(_mostRead, authored.ReadNodes);
+                    _fewestUnread = Math.Min(_fewestUnread, authored.UnreadNodes);
                     _deadline = Environment.TickCount64 + StalledMs;
                 }
                 var remaining = _deadline - Environment.TickCount64;

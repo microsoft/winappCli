@@ -16,11 +16,13 @@ namespace WinApp.Cli.Services.DevTools;
 /// not look", not "the app authored nothing", and those two must never render the same way.
 /// </param>
 /// <param name="Truncated">Whether the classifier's own node walk was cut short.</param>
-/// <param name="UnreadNodes">How many live elements the classifier has not read yet.</param>
+/// <param name="ReadNodes">How many live elements the classifier has read.</param>
+/// <param name="UnreadNodes">How many it has not read yet.</param>
 internal sealed record DevToolsAppAuthored(
     HashSet<string> Handles,
     bool SourceInstrumented,
     bool Truncated,
+    int ReadNodes,
     int UnreadNodes)
 {
     public static DevToolsAppAuthored? Parse(string? resultJson)
@@ -54,11 +56,13 @@ internal sealed record DevToolsAppAuthored(
                 }
             }
 
+            var read = ReadCount(root, "classifiedNodes");
             return new DevToolsAppAuthored(
                 set,
                 root.TryGetProperty("sourceInstrumented", out var s) && s.ValueKind == JsonValueKind.True,
                 root.TryGetProperty("truncated", out var t) && t.ValueKind == JsonValueKind.True,
-                ReadCount(root, "censusNodes") - ReadCount(root, "classifiedNodes"));
+                read,
+                ReadCount(root, "censusNodes") - read);
         }
         catch (JsonException)
         {
