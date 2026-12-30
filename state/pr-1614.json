@@ -3,9 +3,9 @@
   "title": "Let winapp ui -w work in apps with more than 20,000 elements",
   "author": "azchohfi",
   "url": "https://github.com/microsoft/winappCli/pull/1614",
-  "headSha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
+  "headSha": "8a71fa5f21542d609dc5937a3e5cd75bd1a10700",
   "ciMode": "full",
-  "ciReason": "run 52434875890 completed/success - CI green",
+  "ciReason": "run 52658477818 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -67,8 +67,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "maintainer",
+  "statusShown": "⏳ **New push `8a71fa5`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "videos": [
       {
