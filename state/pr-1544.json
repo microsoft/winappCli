@@ -3,9 +3,9 @@
   "title": "Fail restore when winapp.yaml has no readable packages",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1544",
-  "headSha": "adec4955c168948efd1cea49aea73004a64b7d56",
+  "headSha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
   "ciMode": "full",
-  "ciReason": "reviewed already",
+  "ciReason": "run 52827868466 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -109,8 +109,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "changes",
+  "statusShown": "⏳ **New push `e13ecfe`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "user": [
       {
