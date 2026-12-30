@@ -11,16 +11,108 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8233806124"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52856745546",
+      "sha": "8664c3e4afcaea8578698122371a1964182a5c55",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:52:30.7397785Z",
+      "finishedAt": "2026-12-30T23:12:27.2645799Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8237640990",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52856745546",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8237640990"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "With two separate app windows, `search --type Window -a <pid>` lists only the first one",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/8664c3e4afcaea8578698122371a1964182a5c55/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.Query.cs#L152",
+      "sha": "8664c3e4afcaea8578698122371a1964182a5c55",
+      "runId": "gh-52856745546",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "If an app's main window closes while another window stays open, a `wait-for ... --gone -a <pid>` could stop with an error",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/8664c3e4afcaea8578698122371a1964182a5c55/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.Query.cs#L28",
+      "sha": "8664c3e4afcaea8578698122371a1964182a5c55",
+      "runId": "gh-52856745546",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "The new docs sentence says \"name it instead\" but not why --type Window can't wait for a dialog; the example also leaves out -a",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/8664c3e4afcaea8578698122371a1964182a5c55/docs/ui-automation.md#L86",
+      "sha": "8664c3e4afcaea8578698122371a1964182a5c55",
+      "runId": "gh-52856745546",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `8664c3e` (code review plus a live before → after test on a throwaway VM), started 22:52 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "tested": [
+      {
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `search --type Window -a <app>` lists the app window, WinUI sample and Notepad (main: Found 0 matches) | ✅ | ✅ |\n| `wait-for --type Window -a <app>` succeeds at once (main: times out) | ✅ | ✅ |\n| `search --class-name Notepad` lists the window | ✅ | – |\n| Text search `search Notepad` unchanged (0 matches on both builds) | ✅ | – |\n| `wait-for --type TitleBar --gone -a <pid>` ends when Notepad closes (main: timed out in one run, also finished in the other) | ✅ | ✅ |\n| `wait-for --type Window --gone` keeps waiting while the app is open, as documented | ✅ | – |\n| Two-window app: `search --type Window` lists both windows | ❌ only the first (main: none) | – |\n| Two-window app: close the main window during `wait-for --type Window --gone`, with no error | ✅ | – |",
+        "sha": "8664c3e4afcaea8578698122371a1964182a5c55"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "md": "#### What changed, for the user\n![search and wait-for with --type Window now find the app's own window instead of 0 matches and a timeout](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main build: Found 0 matches, then wait-for times out](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR build: the WinUI Sample window is listed, then wait-for finds it in 59 ms](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-after-term.png?raw=true)\n</details>",
+        "sha": "8664c3e4afcaea8578698122371a1964182a5c55"
+      }
+    ],
+    "code": [
+      {
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui search / wait-for<br/>--type or --class-name only\"] --> b_q[\"UiAutomationService query\"]\n    b_q --> b_win[\"App window's children<br/>(window itself skipped)\"]\n    b_q --> b_other[\"Other app windows<br/>(only when nothing found)\"]\n    b_q --> b_closed[\"Closed check<br/>only for -w targets\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui search / wait-for<br/>--type or --class-name only\"] --> a_q[\"UiAutomationService query\"]\n    a_q --> a_win[\"✏️ App window and its children<br/>window can match\"]:::chg\n    a_q --> a_other[\"✏️ Other app windows<br/>owned windows listed once\"]:::chg\n    a_q --> a_closed[\"✏️ Closed check<br/>also -a when no window is left\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ the search checks the window itself · ✏️ owned windows are listed once · ✏️ the result lists the app window</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp ui\n  participant Q as Query service\n  participant A as App window\n  U->>C: search --type Window -a app\n  C->>Q: query (no text, type=Window)\n  Q->>A: search children only\n  A-->>Q: no Window inside\n  Q->>Q: other app windows, children only\n  Q-->>C: 0 matches\n  C-->>U: Found 0 matches\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp ui\n  participant Q as Query service\n  participant A as App window\n  U->>C: search --type Window -a app\n  C->>Q: query (no text, type=Window)\n  Q->>A: ✏️ search the window itself and its children\n  A-->>Q: the app window matches\n  Q->>Q: ✏️ skip other windows (already found), dedupe owned windows\n  Q-->>C: 1 match\n  C-->>U: ✏️ win-... Window \"WinUI Sample\", Found 1 matches\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp ui search` and `wait-for` find UI elements by text or by filters such as `--type`. When you gave only a filter, winapp looked inside the app's window and never checked the window itself. So `--type Window` found nothing, even though `inspect` showed the window. Now the window counts as a possible match, so `search --type Window` lists it and `wait-for --type Window` returns at once. To wait for a popup or dialog, wait for it by name, for example `wait-for SaveDialog`. As a side effect, `wait-for <something> --gone -a <app>` now succeeds when the app closes, instead of failing after the timeout.\n</details>",
+        "sha": "8664c3e4afcaea8578698122371a1964182a5c55"
+      }
+    ],
+    "videos": [
+      {
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: With the WinUI sample open, a terminal runs `winapp ui search --type Window -a winui-app` (Found 0 matches), then `wait-for --type Window` (not found after 3000ms)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same commands: search lists Window \"WinUI Sample\" (Found 1 matches); wait-for finds it after 59ms](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same commands through the MSIX winapp alias: Found 0 matches, then the wait-for timeout](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same commands through the MSIX winapp alias: the window is listed; wait-for finds it after 62ms](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/dec49a12cc4768766038ca0078d97e0537a6000d/pr-1649/8664c3e-52856745546/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "8664c3e4afcaea8578698122371a1964182a5c55"
+      }
+    ]
+  },
+  "statusNote": null
 }

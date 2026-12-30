@@ -1,0 +1,50 @@
+[
+  {
+    "check": "winapp ui search --type Window -a <app> lists the app's window (WinUI sample and Notepad; main: Found 0 matches)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 (WinUI sample): media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-before-term.png, media/r1-after-term.png. Main: 'Found 0 matches' exit 1. PR: 'win-winuisample-4701 Window \"WinUI Sample\"', 'Found 1 matches'. Run 2 (Notepad): media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-whatchanged.png; same result."
+  },
+  {
+    "check": "winapp ui wait-for --type Window -a <app> --timeout 3000 succeeds at once (main: times out)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Main: \"[ERROR] - '--type Window' not found after 3000ms\". PR: run 1 'Element found after 59ms' (exe), 'after 62ms' (MSIX); run 2 'Element found after 33ms' (exe), 39ms (MSIX)."
+  },
+  {
+    "check": "winapp ui search --class-name Notepad -a <pid> lists the window",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2 PR portable: 'win-untitlednotepad-46eb Window ... Found 1 matches'. Run 1 also noted the same result with --class-name Notepad."
+  },
+  {
+    "check": "Text search unchanged: winapp ui search Notepad -a <pid>",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2: 'Found 0 matches' on both main and the PR (the window itself is still not a text match)"
+  },
+  {
+    "check": "wait-for --type TitleBar --gone -a <notepad pid> succeeds when the app closes",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "PR: run 1 'Element disappeared after 2049ms' (exe); run 2 'Element disappeared after ~2900ms', exit 0 (exe and MSIX). Main differs between runs: run 1 \"[ERROR] - '--type TitleBar' not found after 6000ms\", exit 1; run 2 main also finished (2926ms)."
+  },
+  {
+    "check": "wait-for --type Window --gone while the app stays open times out (documented new behavior)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 PR, Notepad open: \"'--type Window' not found after 2000ms\", exit 1, as the PR body documents."
+  },
+  {
+    "check": "Two-window app: search --type Window -a <pid> (finding F1)",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "Run 1: PowerShell WinForms process with two independent windows. Main: Found 0 matches. PR: lists only 'Main Window' (Found 1 matches), not 'Second Window'. Better than main, but incomplete."
+  },
+  {
+    "check": "Two-window app: close the main window during wait-for --type Window --gone (finding F2)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 PR: the main window closed while the second stayed open. The wait kept polling with no error and timed out after 12 s. A second run closed the last window; the wait then ended with 'Element disappeared after 2966ms', exit 0. The stale-handle error was not reproduced."
+  }
+]

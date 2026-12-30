@@ -1,0 +1,154 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 3,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "With two separate app windows, `search --type Window -a <pid>` lists only the first one",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8664c3e4afcaea8578698122371a1964182a5c55/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.Query.cs#L152",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "If an app's main window closes while another window stays open, a `wait-for ... --gone -a <pid>` could stop with an error",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8664c3e4afcaea8578698122371a1964182a5c55/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.Query.cs#L28",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "The new docs sentence says \"name it instead\" but not why --type Window can't wait for a dialog; the example also leaves out -a",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8664c3e4afcaea8578698122371a1964182a5c55/docs/ui-automation.md#L86",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 3.0
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_claude": "claude-opus-5.5",
+    "cross_round_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 7,
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "necessity": "skipped (small fix; no new command, option, output field or abstraction)",
+  "cross_round_notes": "The GPT pass raised F1 and F2 as high. Gemini confirmed both. Claude marked both 'severity wrong': medium, with the main-window-first rule and the dead-handle path already on main. F1 reproduced live as an incomplete fix, not a regression (main returned 0 matches). F2 did not reproduce: the wait behaved correctly. Both were lowered to minor under the gut check: not wrong output from this PR, pre-existing paths, and F2 needs two unusual conditions. No GPT cross agent was needed, because Claude and Gemini raised no findings.",
+  "live_test": "done",
+  "reason": "Ran the portable exe and the MSIX on both builds with the WinUI sample (unpackaged), Notepad, and a two-window WinForms process",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 26.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "With the WinUI sample open, a terminal runs `winapp ui search --type Window -a winui-app` (Found 0 matches), then `wait-for --type Window` (not found after 3000ms)"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 23.3,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same commands: search lists Window \"WinUI Sample\" (Found 1 matches); wait-for finds it after 59ms"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 25.3,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same commands through the MSIX winapp alias: Found 0 matches, then the wait-for timeout"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 22.7,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same commands through the MSIX winapp alias: the window is listed; wait-for finds it after 62ms"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 8,
+    "live test": 12,
+    "writing": 5
+  },
+  "problems_hit": [
+    "The first BEFORE `--gone` exec call hit the tool's request timeout (MSBuild was building the sample in parallel). It was rerun with Start-Job and succeeded.",
+    "The first two-window test closed the WinForms Application.Run main form, which exited the process. It was rerun with independent forms.",
+    "The first render_evidence attempt failed because OCR read 'Found 0' as 'Found O'. The regex was relaxed and the render succeeded.",
+    "`wait-for --type TitleBar --gone -a winui-app` is ambiguous on the WinUI sample, which has two title bars. Notepad was used for the --gone check instead."
+  ],
+  "assumptions": [
+    "The WinUI sample ran unpackaged and self-contained through `winapp run`, because side users can't deploy Windows App Runtime packages. This PR changes UI Automation queries, not packaging, so results shouldn't depend on packaging.",
+    "A PowerShell WinForms process with two independent forms stood in for a multi-window app in the F1 and F2 checks.",
+    "The terminal commands used `-a winui-app` (process name) so the commands are identical on both sides.",
+    "No DevTools toolbar interaction was needed. No coordinates were used."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 2,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": [
+      "wait-for --type TitleBar --gone -a <pid> on main: run 1 saw it time out with Notepad, run 2 saw it finish (2926ms); both runs saw the PR pass.",
+      "Run 2 considered the two-window search issue (F1) and dropped it as pre-existing; run 1 reproduced it live and kept it as minor."
+    ]
+  }
+}
