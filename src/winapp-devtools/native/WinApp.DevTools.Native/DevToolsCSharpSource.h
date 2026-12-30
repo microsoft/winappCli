@@ -666,8 +666,8 @@ inline bool RenderBody(const std::vector<std::wstring>& lines, const std::wstrin
 // (1-based; 0 when unknown) are where the render body starts, as the PDB records it; `kinds` are the live hooks'
 // kinds. Only straight-line render code counts: a hook in a branch, a loop, a lambda or an argument, a custom hook, an
 // early return, an expression body, or any count or kind mismatch returns false and names nothing. The CLI's
-// ReactorHookSource is the same. With `start`, the first call that doesn't count ends the names instead: those before it
-// are still certain.
+// ReactorHookSource is the same. With `start`, the first call that doesn't count ends the names instead. When that call is
+// an argument of the last named hook it runs first, so compare that name with the one Reactor published at the index.
 inline bool HookNames(const std::vector<std::wstring>& lines, unsigned int line, unsigned int column,
                       const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names, bool start = false)
 {

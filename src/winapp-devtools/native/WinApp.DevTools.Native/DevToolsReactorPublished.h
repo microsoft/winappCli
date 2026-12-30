@@ -147,15 +147,16 @@ inline std::vector<Hook> ParseHooks(const std::wstring& text)
 // Makes every hook whose published index may be another hook's a `?` entry. Reactor gives each hook the next index, also
 // one that adds no live hook. `var dark = UseIsDarkTheme(); var (filter, setFilter) = UseState("all");` is
 // `0:dark;?:filter` though live hook 0 is `filter`, and a custom hook that calls no hooks repeats its index
-// (`0:compact;0:filter`). So an index followed by `?`, or by one that isn't higher, is kept only when `sourceNames` (the
-// live hooks' names by index, read from the C#) has the same name there, as for UsePersisted, whose size Reactor doesn't know.
+// (`0:compact;0:filter`). So an index followed by one that isn't higher is never kept, and one followed by `?` only when
+// `sourceNames` (the live hooks' names by index, read from the C#) has the same name there, as for UsePersisted, whose size
+// Reactor doesn't know.
 inline void DropUncertainIndexes(std::vector<Hook>& hooks, const std::vector<std::wstring>& sourceNames = {})
 {
     for (size_t i = 0; i + 1 < hooks.size(); ++i) {
         Hook& hook = hooks[i];
         const Hook& next = hooks[i + 1];
         if (!hook.indexed || (next.indexed && next.index > hook.index)) continue;
-        if (hook.index < sourceNames.size() && sourceNames[hook.index] == hook.name) continue;
+        if (!next.indexed && hook.index < sourceNames.size() && sourceNames[hook.index] == hook.name) continue;
         hook.indexed = false;
     }
 }

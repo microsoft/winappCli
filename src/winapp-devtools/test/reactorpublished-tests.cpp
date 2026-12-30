@@ -122,6 +122,7 @@ void Test_UncertainHookIndexes()
           "a hook that takes several indexes, and the last hook, keep theirs");
     Check(kept(L"0:draft@7;?:filter@8", { L"draft", L"filter" }) == L"0:draft;?:filter",
           "the C# naming the same live hook confirms an index (UsePersisted)");
+    Check(kept(L"0:draft@7;0:filter@8", { L"draft" }) == L"?:draft;0:filter", "but not one Reactor says holds no hook");
     Check(kept(L"0:dark@7;?:filter@8", { L"filter" }) == L"?:dark;?:filter", "the C# naming another one does not");
 }
 
