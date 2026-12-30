@@ -11,16 +11,65 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8232777136"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52829284358",
+      "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T20:02:13.5144153Z",
+      "finishedAt": "2026-12-30T20:43:56.3662286Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8234114271",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52829284358",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8234114271"
+  ],
   "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `5a96d2b` (code review plus a live before → after test on a throwaway VM), started 20:02 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "videos": [
+      {
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp new --list in cloned-repo (holds a stand-in dotnet.exe): main prints 'The .NET SDK is required to create a WinUI app'](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: same command in the same kind of folder: PR lists the WinUI templates from the installed SDK](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: same steps through the main MSIX winapp alias: 'The .NET SDK is required'](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: same steps through the PR MSIX winapp alias: WinUI template list](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "md": "#### What changed, for the user\n![Running winapp new --list in a folder that holds another dotnet.exe: main runs that file and says the SDK is missing, this PR runs the installed SDK and lists the templates](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: \"The .NET SDK is required to create a WinUI app\"](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: the WinUI template list](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-term.png?raw=true)\n</details>",
+        "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
+      }
+    ],
+    "code": [
+      {
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp new / run / package\"] --> b_svc[\"DotNetService\"]\n    b_watch[\"winapp run --watch\"] --> b_bare[\"bare name 'dotnet'<br/>🗑️ Windows picks the file\"]:::del\n    b_svc --> b_bare\n    b_prs[\"ProjectRunService<br/>RunCommandIsLaunchable\"] --> b_bare\n    b_bare --> b_exe[\"first dotnet.exe found<br/>(current folder first)\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp new / run / package\"] --> a_svc[\"✏️ DotNetService<br/>starts the full path\"]:::chg\n    a_watch[\"✏️ winapp run --watch\"]:::chg --> a_host[\"🆕 DotNetHost<br/>HOST_PATH → PATH → DOTNET_ROOT → Program Files\"]:::new\n    a_svc --> a_host\n    a_prs[\"✏️ ProjectRunService<br/>ResolveRunCommand\"]:::chg --> a_host\n    a_host --> a_exe[\"installed dotnet.exe<br/>(current folder skipped)\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 winapp finds the installed dotnet.exe first · ✏️ then starts it by full path, never by the bare name</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User (in cloned-repo folder)\n  participant W as winapp\n  participant OS as Windows\n  participant D as dotnet.exe\n  U->>W: winapp new --list\n  W->>OS: start \"dotnet --version\" by bare name\n  OS->>OS: search current folder, then PATH\n  OS->>D: runs cloned-repo\\dotnet.exe if present\n  D-->>W: wrong output / exit 1\n  W-->>U: \"The .NET SDK is required...\"\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User (in cloned-repo folder)\n  participant W as winapp\n  participant H as DotNetHost\n  participant D as installed dotnet.exe\n  U->>W: winapp new --list\n  W->>H: 🆕 GetPath()\n  H->>H: 🆕 DOTNET_HOST_PATH, absolute PATH folders (not current folder), DOTNET_ROOT, Program Files\n  H-->>W: 🆕 C:\\Program Files\\dotnet\\dotnet.exe (cached)\n  W->>D: ✏️ start by full path: dotnet --version\n  D-->>W: 11.0.101\n  W-->>U: template list\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen winapp needed the .NET SDK, it asked Windows to start a program called `dotnet` and let Windows find it. Windows looks in the current folder before `PATH`, so a `dotnet.exe` inside a cloned repo would run instead of the real SDK. This PR makes winapp find the installed `dotnet.exe` itself (from `DOTNET_HOST_PATH`, then `PATH` folders other than the current one, then `DOTNET_ROOT`, then `Program Files\\dotnet`) and start it by its full path. In the recording, the same `winapp new --list` in a folder with a stand-in `dotnet.exe` fails on `main` and works on this PR.\n</details>",
+        "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
+      }
+    ],
+    "tested": [
+      {
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp new --list` from a folder holding a stand-in `dotnet.exe` runs the installed SDK and lists templates (`main`: \"The .NET SDK is required\") | ✅ | ✅ |\n| `winapp new --list -v` logs `dotnet --version (exit 0)`, `11.0.101` (`main`: exit 1) | ✅ | – |\n| `winapp run .\\winui-app` (unpackaged) from that folder builds and connects DevTools (`main`: \"Could not determine the .NET SDK version\") | ✅ | – |\n| MSIX alias runs the expected build | – | ✅ |",
+        "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
+      }
+    ]
+  },
+  "statusNote": null
 }

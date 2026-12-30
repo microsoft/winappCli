@@ -1,0 +1,26 @@
+[
+  {
+    "check": "winapp new --list from a folder holding a stand-in dotnet.exe (copy of hostname.exe): main runs that file and says the .NET SDK is missing; PR runs the installed SDK and lists templates",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-whatchanged.png"
+  },
+  {
+    "check": "winapp new --list -v on the PR build reports the real SDK (dotnet --version exit 0, 11.0.101) from that folder",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "exec output: '?? dotnet --version (exit 0)' '?? 11.0.101'; main: 'dotnet --version (exit 1)'"
+  },
+  {
+    "check": "winapp run .\\winui-app (unpackaged) from a folder holding a stand-in dotnet.exe: PR builds and launches the app with DevTools; main fails with 'Could not determine the .NET SDK version'",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r2-after-run.png ('DevTools connected to process 736'), media/r2-before-run.png"
+  },
+  {
+    "check": "MSIX alias runs the expected build (main 0.10.0-prerelease.33, PR 0.10.0-nmetulev-resolve-dotnet-host-path.38)",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "winapp --version through %LOCALAPPDATA%\\Microsoft\\WindowsApps\\winapp.exe on each side"
+  }
+]

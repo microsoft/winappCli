@@ -1,0 +1,123 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_necessity": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round": "skipped (no findings)"
+  },
+  "surfaces": "security (cli-ux and ship-surfaces do not apply: no commands, options, output, docs or packaging changed)",
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "necessity",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol",
+      "result": "0 findings"
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon",
+      "result": "0 findings"
+    }
+  ],
+  "live_test": "done",
+  "reason": "Ran winapp new --list (portable + MSIX) and winapp run of the sample (portable) on main and the PR from a folder holding a stand-in dotnet.exe",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 22.2,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "winapp new --list in cloned-repo (holds a stand-in dotnet.exe): main prints 'The .NET SDK is required to create a WinUI app'"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 24.8,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "same command in the same kind of folder: PR lists the WinUI templates from the installed SDK"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 21.7,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "same steps through the main MSIX winapp alias: 'The .NET SDK is required'"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 22.2,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "same steps through the PR MSIX winapp alias: WinUI template list"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 25,
+    "writing": 6
+  },
+  "problems_hit": [
+    "exec / exec_job calls timed out at the tool level when output contained box-drawing or spinner characters, or when a command ran over about a minute; worked around by writing output to a file and printing it with non-ASCII characters replaced",
+    "first OCR match for the annotation failed ('requi red' split by OCR); fixed the regex once"
+  ],
+  "assumptions": [
+    "Sample app run unpackaged and self-contained (--property WindowsPackageType=None --property WindowsAppSDKSelfContained=true) because side users cannot deploy Windows App Runtime packages; the PR's changed RunCommand path only applies to unpackaged apps, so the result does not depend on packaging",
+    "A copy of hostname.exe named dotnet.exe stands in for a dotnet.exe in a cloned repo folder",
+    "winapp run --watch, UseAppHost=false projects and machines without dotnet on PATH were not run live; covered by the PR's unit tests in CI"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
