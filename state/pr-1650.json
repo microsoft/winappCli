@@ -3,9 +3,9 @@
   "title": "Run the build in the folder you pass to winapp run, not a newer one",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1650",
-  "headSha": "e1e7af3a6386f59e5a6f7a4640ad5aeeafa8a1fe",
+  "headSha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
   "ciMode": null,
-  "ciReason": "run 52833718511 completed/success - CI green",
+  "ciReason": "run 52841532094 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -21,6 +21,6 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`e1e7af3` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `fd5a5eb` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
 }
