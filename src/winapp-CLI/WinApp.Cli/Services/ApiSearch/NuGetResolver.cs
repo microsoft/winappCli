@@ -854,7 +854,12 @@ internal static partial class NuGetResolver
         // The evaluated path is the only right answer when there is one. A file left in `obj`
         // from before the project moved its output describes packages it no longer uses, so
         // nothing below may answer instead when the evaluated file is missing or refused.
-        if (projectFile is not null && evaluateAssetsFile?.Invoke(projectFile) is { } evaluated)
+        // The default location is searched below: a project restored with -p:Platform=x64 can keep
+        // its file in a subfolder of `obj`, and the evaluation doesn't know that platform.
+        string defaultPath = Path.GetFullPath(Path.Join(projectDir, "obj", "project.assets.json"));
+        if (projectFile is not null
+            && evaluateAssetsFile?.Invoke(projectFile) is { } evaluated
+            && !string.Equals(evaluated, defaultPath, StringComparison.OrdinalIgnoreCase))
         {
             return ProjectAssetsLocator.IsSafeToRead(evaluated, Path.GetFullPath(projectDir))
                 && File.Exists(evaluated)

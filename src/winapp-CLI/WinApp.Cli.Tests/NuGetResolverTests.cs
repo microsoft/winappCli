@@ -589,6 +589,18 @@ public sealed class NuGetResolverTests
         Assert.IsNull(NuGetResolver.FindRestoreOutput(projectDir, project, _ => moved), "another project's restore output");
     }
 
+    [TestMethod]
+    public void FindProjectAssetsJson_EvaluatedDefaultPath_StillFindsAPlatformSpecificRestore()
+    {
+        // BaseIntermediateOutputPath is obj\$(Platform)\ and restore ran with -p:Platform=x64. The lookup passes no
+        // platform, so MSBuild answers obj\project.assets.json, which was never written.
+        string projectDir = Path.Join(_dir, "App");
+        string project = Path.Join(projectDir, "App.csproj");
+        string restored = WriteOwnedAssets(Path.Join(projectDir, "obj", "x64"), project);
+
+        Assert.AreEqual(restored, NuGetResolver.FindRestoreOutput(projectDir, project, _ => Path.Join(projectDir, "obj", "project.assets.json")));
+    }
+
     private static string WriteOwnedAssets(string dir, string project)
     {
         Directory.CreateDirectory(dir);

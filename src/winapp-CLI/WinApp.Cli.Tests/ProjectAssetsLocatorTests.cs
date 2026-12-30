@@ -36,7 +36,7 @@ public sealed class ProjectAssetsLocatorTests
     }
 
     [TestMethod]
-    public void Evaluate_AsksMsBuildOncePerProject_FromTheProjectFolder()
+    public void Evaluate_AsksMsBuildOncePerProject()
     {
         _dotNet.RunDotnetArgumentListHandler = _ => MsBuildAnswer(@"..\artifacts\obj\App\project.assets.json");
         var locator = new ProjectAssetsLocator(_dotNet);
@@ -46,7 +46,6 @@ public sealed class ProjectAssetsLocatorTests
 
         Assert.AreEqual(Path.Combine(_root, "artifacts", "obj", "App", "project.assets.json"), first, "a relative value is relative to the project");
         Assert.HasCount(1, _dotNet.ArgumentListInvocations);
-        Assert.AreEqual(Path.GetDirectoryName(_project), _dotNet.ArgumentListWorkingDirectories[0].FullName, "the project's own global.json picks the SDK");
     }
 
     [TestMethod]
@@ -84,6 +83,19 @@ public sealed class ProjectAssetsLocatorTests
 
         Assert.AreEqual(Path.Combine(_root, "App", "evaluated.json"), path);
         Assert.IsFalse(File.Exists(ran), "looking up a path must not run a target");
+    }
+
+    [TestMethod]
+    public void Evaluate_DoesNotRunAnSdk_ShippedInTheRepository()
+    {
+        // The planted SDK can't run, so there is an answer only when the installed one was used.
+        File.WriteAllText(_project, "<Project><PropertyGroup><ProjectAssetsFile>evaluated.json</ProjectAssetsFile></PropertyGroup></Project>");
+        File.WriteAllText(Path.Join(_root, "global.json"),
+            """{ "sdk": { "version": "10.0.999", "rollForward": "disable", "paths": [".dotnet"] } }""");
+        var sdk = Directory.CreateDirectory(Path.Join(_root, ".dotnet", "sdk", "10.0.999")).FullName;
+        File.WriteAllText(Path.Join(sdk, "dotnet.dll"), "not an SDK");
+
+        Assert.AreEqual(Path.Join(_root, "App", "evaluated.json"), new ProjectAssetsLocator(new DotNetService()).Evaluate(_project));
     }
 
     [TestMethod]
