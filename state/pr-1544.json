@@ -43,10 +43,25 @@
       "detail": "no review run produced a comment in the required format",
       "commentId": null,
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52841227692"
+    },
+    {
+      "runId": "gh-52844213056",
+      "sha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
+      "kind": "delta",
+      "mode": "full",
+      "status": "gave-up",
+      "startedAt": "2026-12-30T21:32:17.3957911Z",
+      "finishedAt": "2026-12-30T21:43:27.4832790Z",
+      "runDir": null,
+      "prevSha": "adec4955c168948efd1cea49aea73004a64b7d56",
+      "supersededBy": null,
+      "detail": "no review run produced a comment in the required format",
+      "commentId": null,
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52844213056"
     }
   ],
   "attempts": {
-    "e13ecfe522c53ff356ba21d95c3719e319cc9f8c": 1
+    "e13ecfe522c53ff356ba21d95c3719e319cc9f8c": 2
   },
   "finals": [
     "8168801370"
@@ -126,8 +141,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `e13ecfe`** (changes since `adec495`), started 21:32 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "⛔ **Couldn't re-check `e13ecfe`** (no review run produced a comment in the required format). The review below is for an earlier push.",
+  "aiLabelKey": "failed",
   "carry": {
     "user": [
       {
@@ -158,5 +173,8 @@
       }
     ]
   },
-  "statusNote": null
+  "statusNote": {
+    "sha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
+    "line": "⛔ **Couldn't re-check `e13ecfe`** (no review run produced a comment in the required format). The review below is for an earlier push."
+  }
 }
