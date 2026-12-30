@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1614",
   "headSha": "8a0e975795da6b50efd639195813a2cb869a1a0c",
   "ciMode": "full",
-  "ciReason": "run 52670327537 in_progress - CI not finished",
+  "ciReason": "run 52670327537 completed/success - CI green",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -100,8 +100,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⏳ **New push `8a0e975`:** waiting for CI, then a quick re-check.",
-  "aiLabelKey": "waiting",
+  "statusShown": "🔁 **Re-checking `8a0e975`** (changes since `8a71fa5`), started 03:51 UTC. This comment is replaced when it's done.",
+  "aiLabelKey": "reviewing",
   "carry": {
     "user": [
       {
