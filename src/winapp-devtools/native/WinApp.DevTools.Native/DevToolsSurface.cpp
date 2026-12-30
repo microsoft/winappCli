@@ -195,6 +195,24 @@ static bool FillFromRoot(IInspectable* xr, InstanceHandle rootHandle, DevToolsSu
     return true;
 }
 
+bool DevToolsSurface_RootKey(IXamlDiagnostics* diag, InstanceHandle element, unsigned long long* key, bool* uiElement)
+{
+    *key = 0;
+    *uiElement = false;
+    IInspectable* insp = nullptr;
+    if (!diag || !element || FAILED(diag->GetIInspectableFromHandle(element, &insp)) || !insp) return false;
+    void* ui = nullptr;
+    const HRESULT hq = insp->QueryInterface(DevToolsIid<DevToolsX::IUIElement>(), &ui);
+    insp->Release();
+    if (FAILED(hq) || !ui) return true;
+    *uiElement = true;
+    IInspectable* xr = nullptr;
+    if (SUCCEEDED(DevToolsGetXamlRoot(ui, &xr))) *key = ComIdentity(xr);
+    if (xr) xr->Release();
+    reinterpret_cast<IUnknown*>(ui)->Release();
+    return true;
+}
+
 bool DevToolsSurface_Resolve(IXamlDiagnostics* diag, InstanceHandle element, DevToolsSurface* out)
 {
     if (!out) return false;

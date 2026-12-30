@@ -860,6 +860,8 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         }
     }
     std::map<std::wstring, std::pair<bool, std::wstring>> mappedFiles;
+    // One call site can create thousands of elements (a list's rows), and each lookup asks the disk if the file changed.
+    std::map<std::tuple<std::wstring, unsigned int, unsigned int, std::wstring>, std::wstring> sourceNames;
     auto nameFromSource = [&](uintptr_t id, const ReactorAnnotation& a) -> std::wstring {
         if (a.file.empty() || !a.line) return {};
         if (!a.column) {
@@ -867,13 +869,16 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             const auto above = parent == parentOf.end() ? sites.end() : sites.find(parent->second);
             if (above != sites.end() && std::get<0>(above->second) == a.file && std::get<1>(above->second) == a.line) return {};
         }
+        const auto known = sourceNames.try_emplace({ a.file, a.line, a.column, a.element });
+        if (!known.second) return known.first->second;
         auto path = mappedFiles.find(a.file);
         if (path == mappedFiles.end()) {
             std::wstring onDisk;
             const bool found = TapReactorMapFile(a.file, &onDisk);
             path = mappedFiles.emplace(a.file, std::make_pair(found, onDisk)).first;
         }
-        return path->second.first ? DevToolsAuthored_CSharpName(path->second.second, a.line, a.column, a.element) : std::wstring();
+        if (path->second.first) known.first->second = DevToolsAuthored_CSharpName(path->second.second, a.line, a.column, a.element);
+        return known.first->second;
     };
     for (const auto& answer : answers) {
         if (answer.GetBool(L"truncated", false)) truncated = true;
