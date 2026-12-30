@@ -180,7 +180,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🕒 **New push `ceacfc7`:** queued for a re-check.",
+  "statusShown": "🔁 **Re-checking `ceacfc7`** (changes since `1851475`), started 23:13 UTC. This comment is replaced when it's done.",
   "aiLabelKey": "reviewing",
   "carry": {
     "code": [
