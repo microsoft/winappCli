@@ -660,7 +660,7 @@ function Get-FindingsFromComment([string]$md) {
 }
 
 # Enforces the blocking rule on comment.md: 🟠 findings that don't qualify become 🟡, and the verdict header is
-# rewritten from the findings that still block. `blocking` (what the label and commit status use) comes from those
+# rewritten from the findings that still block. `blocking` (what the label and the AI review check use) comes from those
 # validated findings, never from the header; "⛔ Blocked" counts at least 1.
 function Repair-BlockingRule([string]$md, $findings) {
   $down = @(foreach ($f in @($findings | Where-Object { $_ -is [Collections.IDictionary] })) { if ((Resolve-FindingSeverity $f).downgraded) { "$($f['title'])" } })
@@ -831,16 +831,27 @@ function Merge-RatingBoxes([string[]]$bodies) {
 }
 function Get-BoxRating($kinds) { Get-FindingRating @(@($kinds) | ForEach-Object { @{ up = '+1'; down = '-1'; unsure = 'confused' }[$_] }) }
 
-# --- PR signals: commit status and whose-turn label ----------------------------------------------------------------
-$script:StatusContext = 'winapp-reviewer'
-function Get-ReviewStatus([string]$phase, [string]$sha, [int]$blocking = 0, [string]$reason = '') {
-  $d = switch ($phase) {
-    'pending' { @{ state = 'pending'; description = "Reviewing $(Get-Short $sha)…" } }
-    'done' { if ($blocking -gt 0) { @{ state = 'failure'; description = "$blocking blocking finding$(if ($blocking -ne 1) { 's' })" } } else { @{ state = 'success'; description = 'No blocking findings' } } }
-    default { @{ state = 'error'; description = "Not reviewed: $reason" } }
+# --- PR signals: the "AI review" check run and the ai-review: label -------------------------------------------------
+# The check is never red and never blocks a merge: success only when approval is recommended, neutral (grey) for
+# everything else, with a title that says what it is. $key: the review's result (Get-AiResultKey).
+function Get-ReviewCheck([string]$phase, [string]$key = '', [int]$blocking = 0, [int]$needsCheck = 0, [string]$reason = '') {
+  $s = { param($n, $w) "$n $w$(if ($n -ne 1) { 's' })" }
+  $c = switch ($phase) {
+    'pending' { @{ status = 'in_progress'; conclusion = $null; title = 'Reviewing the latest push' } }
+    'done' {
+      switch ($key) {
+        'approve' { @{ conclusion = 'success'; title = 'No blocking findings: approve recommended' } }
+        'changes' { @{ conclusion = 'neutral'; title = "$(& $s $blocking 'blocking finding'): see the AI review comment" } }
+        'human-check' { @{ conclusion = 'neutral'; title = "Nothing blocking; $(& $s $needsCheck 'item') $(if ($needsCheck -eq 1) { 'needs' } else { 'need' }) a human check" } }
+        'approve-ci' { @{ conclusion = 'neutral'; title = "Code-only review: a maintainer must approve this PR's CI run" } }
+        default { @{ conclusion = 'neutral'; title = 'Code-only review: see the AI review comment' } }
+      }
+    }
+    default { @{ conclusion = 'neutral'; title = "Not reviewed: $reason" } }
   }
-  if ($d.description.Length -gt 140) { $d.description = $d.description.Substring(0, 139) + '…' }   # GitHub's limit
-  $d.context = $script:StatusContext; $d.sha = $sha; $d
+  if ($c.conclusion) { $c.status = 'completed' }
+  if ($c.title.Length -gt 140) { $c.title = $c.title.Substring(0, 139) + '…' }
+  $c
 }
 
 # AI review state labels (docs/pr-signals.md): exactly one per PR, swapped as the state changes. The repo's own

@@ -8,7 +8,7 @@
 #   review   Windows x2 (x1 for re-checks), Copilot token, read-only GitHub access: code review + live before/after test;
 #            PR code runs only as the local users rvbefore/rvafter, which can't read the token (checked every run)
 #   merge    Linux, Copilot token, file tools only: one comment from both runs, keeping findings either run found
-#   publish  Linux, GITHUB_TOKEN only, no Copilot token, no PR code: sanitizes and posts, labels, commit status
+#   publish  Linux, GITHUB_TOKEN only, no Copilot token, no PR code: sanitizes and posts, labels, the AI review check
 #
 # Never triggered by pull_request / pull_request_target. Every action is pinned to a full commit SHA.
 name: AI review
@@ -56,7 +56,7 @@ jobs:
       contents: write        # the ai-review-state branch
       issues: write          # comments and labels
       pull-requests: write
-      statuses: write        # the "AI review" commit status
+      checks: write          # the "AI review" check run (never failure: success or neutral)
     outputs:
       go: ${{ steps.b.outputs.go }}
       kind: ${{ steps.b.outputs.kind }}
@@ -509,7 +509,7 @@ jobs:
       contents: write        # media and state branches
       issues: write
       pull-requests: write
-      statuses: write
+      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: .github/ai-review }

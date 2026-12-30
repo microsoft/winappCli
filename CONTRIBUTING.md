@@ -130,7 +130,7 @@ When you push new commits, it checks them and updates the same comment. An `ai-r
 | `ai-review: approve recommended` | Nothing blocking and nothing to check; a maintainer can approve. |
 | `ai-review: not reviewed` | It couldn't run; the comment says why. |
 
-The `AI review` check on your commit shows the same result: red means blocking findings, not a failed build. It isn't required to merge. Treat its findings like any reviewer's comments: fix them, or reply in the PR with why not. A maintainer still reviews and approves every PR.
+The `AI review` check on your commit shows the same result. It's green when a maintainer can approve, and grey (neutral) otherwise, with a title that says why, such as "2 blocking findings: see the AI review comment". It's never red and never blocks a merge. Treat its findings like any reviewer's comments: fix them, or reply in the PR with why not. A maintainer still reviews and approves every PR.
 
 ### Responding to review feedback
 

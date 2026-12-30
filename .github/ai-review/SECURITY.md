@@ -12,7 +12,7 @@ artifacts in this repo are public, so everything is written with that in mind.
 | Job | Copilot token | GitHub write access | Runs PR code |
 |---|---|---|---|
 | `poll` | — | dispatch and cancel its own review runs | no |
-| `begin`, `publish` | — | comments, labels, commit status, the `ai-review-state` and `ai-review-media` branches | no |
+| `begin`, `publish` | — | comments, labels, the `AI review` check run, the `ai-review-state` and `ai-review-media` branches | no |
 | `health` | yes | — | no |
 | `review` (Windows, ×2) | yes | — (`contents: read`, `actions: read`) | **only as the local users `rvbefore` / `rvafter`** |
 | `merge` | yes | — | no; Copilot gets file tools only, inside its own folder |
