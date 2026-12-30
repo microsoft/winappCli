@@ -452,15 +452,16 @@ public class DevToolsSelectorUiAutomationTests
     }
 
     [TestMethod]
-    [DataRow("loadingRing")]
-    [DataRow("#loadingRing")]
-    public async Task CSharpName_WhenTheSearchFailsInAReactorApp_IsRefused_NotSearchedAsText(string text)
+    [DataRow("loadingRing", "window-scope-changed")]
+    [DataRow("#loadingRing", "window-scope-changed")]
+    [DataRow("loadingRing", "no-response")]
+    public async Task CSharpName_WhenTheSearchFailsInAReactorApp_IsRefused_NotSearchedAsText(string text, string token)
     {
         // A C# name is never a UI Automation name, so searching it as text would make `wait-for --gone` say a visible
         // element is gone.
         using var agent = new FakeDevToolsProtocolAgent()
             .Answer("DevTools.negotiate", ReactorNegotiation)
-            .Error("VisualTree.find", -32000, "window-scope-changed", "The window changed while searching.");
+            .Error("VisualTree.find", -32000, token, "The search failed.");
         var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
         var bridge = new DevToolsSelectorUiAutomation(inner);
         var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
@@ -561,6 +562,47 @@ public class DevToolsSelectorUiAutomationTests
 
         Assert.HasCount(2, found, "winapp ui search lists the matches");
         Assert.AreEqual("button", searched?.Query);
+    }
+
+    [TestMethod]
+    [DataRow("Text", "Text", "false", "gone")]
+    [DataRow("Button", "Text", "false", "btn-a-1111")]
+    [DataRow("Button", "Button", "false", "refused")]
+    [DataRow("Text", "not in UI Automation", "false", "refused")]
+    [DataRow("Text", "Text", "true", "refused")]
+    public async Task Gone_WithAType_CountsOnlyTheElementsSharingTheNameThatHaveIt(string typeA, string typeB, string truncated, string expected)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("DevTools.negotiate", ReactorNegotiation)
+            .Answer("VisualTree.find", """{"matches":[{"handle":"42","name":"","type":"Button","reactor":{"element":"Button","name":"error"}},{"handle":"43","name":"","type":"Button","reactor":{"element":"Button","name":"error"}}],"truncated":TRUNCATED}""".Replace("TRUNCATED", truncated, StringComparison.Ordinal))
+            .Answer("Reactor.describe", """{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"error"}],"files":[],"complete":true}""")
+            .Answer("Layout.get", """{"handle":"42","render":{"w":56,"h":32},"offset":{"x":16,"y":42},"screen":{"x":100,"y":100,"w":56,"h":32}}""", request => request.Contains("\"42\"", StringComparison.Ordinal))
+            .Answer("Layout.get", """{"handle":"43","render":{"w":56,"h":32},"offset":{"x":16,"y":42},"screen":{"x":100,"y":300,"w":56,"h":32}}""")
+            .Answer("Property.get", """{"handle":"42","props":[]}""");
+        var shown = new[]
+        {
+            new UiElement { Selector = "btn-a-1111", Type = typeA, X = 100, Y = 100, Width = 56, Height = 32 },
+            new UiElement { Selector = "btn-b-2222", Type = typeB, X = 100, Y = 300, Width = 56, Height = 32 },
+        }.Where(element => element.Type != "not in UI Automation").ToArray();
+        var inner = Proxy((method, args) => method.Name switch
+        {
+            nameof(IUiAutomation.FindWindowsByPid) => new List<(nint, int, string)> { (4242, Environment.ProcessId, "Form") },
+            nameof(IUiAutomation.InspectAsync) => Task.FromResult(shown),
+            nameof(IUiAutomation.FindSingleElementAsync) => Task.FromResult(shown.FirstOrDefault(element =>
+                element.Selector == ((UiSelector)args![1]!).Slug && element.Type == ((UiSelector)args[1]!).ControlType)),
+            _ => throw new NotSupportedException(method.Name),
+        });
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var selector = new UiSelector { Query = "error", ControlType = "Button" };
+
+        if (expected == "refused")
+        {
+            var failure = await Assert.ThrowsExactlyAsync<UiAmbiguousSelectorException>(() => bridge.FindUnlessGoneAsync(target, selector, CancellationToken.None));
+            Assert.Contains("2 rendered Reactor elements are named 'error'", failure.Message);
+            return;
+        }
+        Assert.AreEqual(expected, (await bridge.FindUnlessGoneAsync(target, selector, CancellationToken.None))?.Selector ?? "gone");
     }
 
     [TestMethod]

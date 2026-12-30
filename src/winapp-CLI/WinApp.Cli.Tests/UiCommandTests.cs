@@ -58,7 +58,7 @@ public partial class UiCommandTests : BaseCommandTests
         _fakeWindowCapture = new FakeWindowCapture();
         _fakeWindowDpiContextProvider = new FakeWindowDpiContextProvider();
         return services
-            .AddSingleton<IUiAutomation>(_fakeUia)
+            .AddSingleton<IUiAutomation>(new Services.DevTools.DevToolsSelectorUiAutomation(_fakeUia))
             .AddSingleton<IUiRecordingService>(_fakeRecording)
             .AddSingleton<IUiTargetResolver>(_fakeTargetResolver)
             .AddSingleton<IMouseInput>(_fakeMouse)
