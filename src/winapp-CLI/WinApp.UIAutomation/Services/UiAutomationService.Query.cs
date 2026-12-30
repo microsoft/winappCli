@@ -332,4 +332,209 @@ internal sealed partial class UiAutomationService
         listing.Append(advice);
         return listing.ToString();
     }
+
+    public Task<UiScrollableContainer[]> FindScrollableContainersAsync(
+        UiTarget uiTarget, UiSelector? rootSelector, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (ExplicitWindowClosed(uiTarget)) { return Task.FromResult<UiScrollableContainer[]>([]); }
+
+        try
+        {
+            var windowRoot = GetRootElement(uiTarget);
+            if (windowRoot is null) { return Task.FromResult<UiScrollableContainer[]>([]); }
+
+            var results = new List<UiScrollableContainer>();
+            var seenIdentities = new HashSet<string>(StringComparer.Ordinal);
+
+            if (rootSelector is not null)
+            {
+                var roots = QueryWindow(windowRoot, rootSelector, 2, ct, out var hasExactRoot, includeRoot: true)
+                    .Select(el => (Scope: el, Window: windowRoot)).ToList();
+                if (!uiTarget.IsExplicitWindow)
+                {
+                    foreach (var window in GetAllAppWindows(uiTarget))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (window.Hwnd == (nint)uiTarget.WindowHandle) { continue; }
+                        var otherRoot = GetRootElementForHwnd(window.Hwnd);
+                        if (otherRoot is null) { continue; }
+                        var windowRoots = QueryWindow(otherRoot, rootSelector, 2, ct, out var hasExactWindowRoot, includeRoot: true);
+                        if (hasExactRoot && !hasExactWindowRoot) { continue; }
+                        if (hasExactWindowRoot && !hasExactRoot) { roots.Clear(); }
+                        hasExactRoot |= hasExactWindowRoot;
+                        foreach (var el in windowRoots)
+                        {
+                            if (roots.Count < 2 && !roots.Any(r => _automation.CompareElements(r.Scope, el)))
+                            {
+                                roots.Add((el, otherRoot));
+                            }
+                        }
+                        if (roots.Count > 1 && (hasExactRoot || rootSelector.Query is null)) { break; }
+                    }
+                }
+
+                if (roots.Count == 1)
+                {
+                    CollectScrollableContainers(roots[0].Scope, roots[0].Window, seenIdentities, results, ct);
+                }
+
+                return Task.FromResult(results.ToArray());
+            }
+
+            CollectScrollableContainers(windowRoot, windowRoot, seenIdentities, results, ct);
+
+            if (!uiTarget.IsExplicitWindow)
+            {
+                var mainHwnd = (nint)uiTarget.WindowHandle;
+                foreach (var (hwnd, _, _) in GetAllAppWindows(uiTarget))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (hwnd == mainHwnd) { continue; }
+                    try
+                    {
+                        var otherRoot = GetRootElementForHwnd(hwnd);
+                        if (otherRoot is not null)
+                        {
+                            CollectScrollableContainers(otherRoot, otherRoot, seenIdentities, results, ct);
+                        }
+                    }
+                    catch (System.Runtime.InteropServices.COMException ex)
+                    {
+                        _logger.LogDebug("COM error inspecting scrollable containers on HWND {Hwnd}: {Message}", hwnd, ex.Message);
+                    }
+                }
+            }
+
+            return Task.FromResult(results.ToArray());
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidCastException)
+        {
+            _logger.LogDebug(ex, "Could not inspect scrollable containers in search scope");
+            return Task.FromResult<UiScrollableContainer[]>([]);
+        }
+    }
+
+    private void CollectScrollableContainers(
+        IUIAutomationElement scopeRoot,
+        IUIAutomationElement windowRoot,
+        HashSet<string> seenIdentities,
+        List<UiScrollableContainer> results,
+        CancellationToken ct)
+    {
+        var condition = _automation.CreateAndCondition(
+            _automation.get_ControlViewCondition(),
+            _automation.CreatePropertyCondition(
+                UIA_PROPERTY_ID.UIA_IsScrollPatternAvailablePropertyId,
+                ComVariant.Create(true)));
+
+        IUIAutomationElementArray? found;
+        try
+        {
+            found = scopeRoot.FindAll(TreeScope.TreeScope_Subtree, condition);
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            _logger.LogDebug("COM error finding scrollable containers: {Message}", ex.Message);
+            return;
+        }
+
+        if (found is null) { return; }
+        var count = found.get_Length();
+        if (count == 0) { return; }
+
+        var chrome = DevToolsChromeIdentities(windowRoot);
+        for (var i = 0; i < count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var el = found.GetElement(i);
+                var identity = TryGetElementIdentity(el);
+                if (identity is not null && (!seenIdentities.Add(identity) || chrome.Contains(identity)))
+                {
+                    continue;
+                }
+
+                var controlType = el.get_CurrentControlType();
+                // Textboxes (Edit) scroll their own text, not virtualized child UI elements.
+                if (controlType == UIA_CONTROLTYPE_ID.UIA_EditControlTypeId)
+                {
+                    continue;
+                }
+
+                var sp = (IUIAutomationScrollPattern)el.GetCurrentPattern(UIA_PATTERN_ID.UIA_ScrollPatternId);
+                var v = (bool)sp.get_CurrentVerticallyScrollable();
+                var h = (bool)sp.get_CurrentHorizontallyScrollable();
+                if (!v && !h)
+                {
+                    continue;
+                }
+
+                var type = GetControlTypeName(controlType);
+                var name = SafeGetBstr(() => el.get_CurrentName());
+                var automationId = SafeGetBstr(() => el.get_CurrentAutomationId());
+
+                string? selector = null;
+                if (!string.IsNullOrEmpty(automationId) && IsUniqueAutomationId(windowRoot, automationId))
+                {
+                    selector = automationId;
+                }
+                else
+                {
+                    try
+                    {
+                        unsafe
+                        {
+                            selector = SlugGenerator.GenerateSlugFromSafeArray(type, automationId, name, el.GetRuntimeId());
+                        }
+                    }
+                    catch { }
+                }
+
+                results.Add(new UiScrollableContainer
+                {
+                    Selector = selector ?? automationId ?? name ?? type,
+                    Type = type,
+                    Name = string.IsNullOrEmpty(name) ? null : name,
+                    ScrollDir = v && h ? "vh" : v ? "v" : "h",
+                    VerticalScrollPercent = v ? NormalizeScrollPercent(sp.get_CurrentVerticalScrollPercent()) : null,
+                    VerticalViewSize = v ? NormalizeViewSize(sp.get_CurrentVerticalViewSize()) : null,
+                    HorizontalScrollPercent = h ? NormalizeScrollPercent(sp.get_CurrentHorizontalScrollPercent()) : null,
+                    HorizontalViewSize = h ? NormalizeViewSize(sp.get_CurrentHorizontalViewSize()) : null,
+                });
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidCastException)
+            {
+                // Transient provider errors on one element must not discard other containers or the search.
+            }
+        }
+    }
+
+    private bool IsUniqueAutomationId(IUIAutomationElement windowRoot, string automationId)
+    {
+        try
+        {
+            var matches = windowRoot.FindAll(
+                TreeScope.TreeScope_Subtree,
+                _automation.CreatePropertyCondition(
+                    UIA_PROPERTY_ID.UIA_AutomationIdPropertyId,
+                    ComVariant.Create(automationId)));
+            return matches is not null && matches.get_Length() == 1;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static double? NormalizeScrollPercent(double value) =>
+        value is >= 0 and <= 100 ? Math.Round(value, 1) : null;
+
+    private static double? NormalizeViewSize(double value) =>
+        value is > 0 and <= 100 ? Math.Round(value, 1) : null;
 }

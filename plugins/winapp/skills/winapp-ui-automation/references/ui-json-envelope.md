@@ -136,6 +136,14 @@ element-shaped object — pointing to the nearest parent that supports
 `InvokePattern` (useful when a search hits a non-invokable element
 like a label inside a button).
 
+When the searched scope contains scrollable containers with off-screen
+content (for example, a virtualized WinUI 3 `ListView`), the envelope
+also includes `scrollableContainers` (omitted when none exist). Each
+entry has `selector`, `type`, `scrollDir` (`"v"`, `"h"`, or `"vh"`),
+optional `name`, and `verticalScrollPercent` / `verticalViewSize` /
+`horizontalScrollPercent` / `horizontalViewSize` (0–100) for the
+scrollable axes. `hasMore` still indicates only `--max` truncation.
+
 ## `ui wait-for --json`
 
 When the condition succeeds:

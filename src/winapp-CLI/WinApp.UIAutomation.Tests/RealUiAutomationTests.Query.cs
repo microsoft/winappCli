@@ -14,6 +14,32 @@ namespace Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation.Tests;
 public partial class RealUiAutomationTests
 {
     [TestMethod]
+    public async Task FindScrollableContainersAsync_ReportsScrollableContainersAndRespectsRootScope()
+    {
+        using var fx = new UiaTestFixture();
+        var svc = NewService();
+        var target = SessionFor(fx);
+
+        var all = await svc.FindScrollableContainersAsync(target, rootSelector: null, CancellationToken.None);
+        Assert.IsTrue(all.Length > 0, "Expected at least one scrollable container on the fixture form.");
+        Assert.IsTrue(all.Any(c => c.Selector == "pnlScroll" && c.ScrollDir.Contains('v')),
+            $"Expected pnlScroll among scrollable containers; got: {string.Join(", ", all.Select(c => $"{c.Selector}:{c.ScrollDir}"))}");
+        Assert.IsFalse(all.Any(c => c.Type == "Edit"),
+            "Edit controls should not be reported as scrollable item containers.");
+
+        var scoped = await svc.FindScrollableContainersAsync(
+            target, new UiSelector { Query = "pnlScroll" }, CancellationToken.None);
+        Assert.IsTrue(scoped.Any(c => c.Selector == "pnlScroll"),
+            "Scoping --root to a scrollable container must include the root itself.");
+        Assert.IsFalse(scoped.Any(c => c.Selector == "pnlHScroll"),
+            "Scoping --root to pnlScroll must not include sibling scrollable containers.");
+
+        var leaf = await svc.FindScrollableContainersAsync(
+            target, new UiSelector { Query = "btnInvoke" }, CancellationToken.None);
+        Assert.IsEmpty(leaf, "Scoping --root to a non-scrollable leaf must report no scrollable containers.");
+    }
+
+    [TestMethod]
     [DataRow(false, 0)]
     [DataRow(false, 1)]
     [DataRow(true, 0)]

@@ -93,6 +93,11 @@ internal class UiSearchCommand : Command, IShortDescription, IHelpExamples
                     matches = matches[..maxResults];
                 }
 
+                // A matched slug already uniquely identified its target; skip scroll detection for that case.
+                var scrollableContainers = selector.IsSlug && matches.Length > 0
+                    ? []
+                    : await uiAutomation.FindScrollableContainersAsync(uiTarget, selector.Root, cancellationToken);
+
                 if (json)
                 {
                     // Strip internal/redundant fields — selectors are the stable handle for consumers.
@@ -102,7 +107,8 @@ internal class UiSearchCommand : Command, IShortDescription, IHelpExamples
                     {
                         MatchCount = matches.Length,
                         HasMore = hasMore,
-                        Matches = matches
+                        Matches = matches,
+                        ScrollableContainers = scrollableContainers.Length > 0 ? scrollableContainers : null,
                     };
                     ansiConsole.Profile.Out.Writer.WriteLine(
                         JsonSerializer.Serialize(result, UiJsonContext.Default.UiSearchResult));
@@ -128,6 +134,20 @@ internal class UiSearchCommand : Command, IShortDescription, IHelpExamples
                             var ancestorSel = ancestor.Selector ?? ancestor.Id ?? "";
                             var aName = ancestor.Name is not null ? $" \"{ancestor.Name}\"" : "";
                             ansiConsole.MarkupLine($"        ^ invoke via: [bold cyan]{EscapeMarkup(ancestorSel)}[/]{aName}");
+                        }
+                    }
+
+                    if (scrollableContainers.Length > 0)
+                    {
+                        ansiConsole.MarkupLine("[yellow]Note:[/] Results may be incomplete — scrollable container(s) in scope may hide off-screen items:");
+                        var targetArg = window is not null ? $"-w {window}" : "-a <app>";
+                        foreach (var container in scrollableContainers)
+                        {
+                            var details = FormatScrollDetails(container);
+                            var direction = SuggestScrollDirection(container);
+                            var scrollCmd = UiCommandAdvice.Command($"scroll {container.Selector} --direction {direction} {targetArg}");
+                            ansiConsole.MarkupLine(
+                                $"  [bold cyan]{EscapeMarkup(container.Selector)}[/] {EscapeMarkup(container.Type)} [grey]{EscapeMarkup(details)}[/] — run [grey]{EscapeMarkup(scrollCmd)}[/]");
                         }
                     }
                 }
@@ -170,5 +190,25 @@ internal class UiSearchCommand : Command, IShortDescription, IHelpExamples
             if (text.Length <= maxLength) { return text; }
             return string.Concat(text.AsSpan(0, maxLength), "…");
         }
+
+        private static string FormatScrollDetails(UiScrollableContainer container)
+        {
+            var isVertical = container.ScrollDir is "v" or "vh";
+            var pct = isVertical ? container.VerticalScrollPercent : container.HorizontalScrollPercent;
+            var view = isVertical ? container.VerticalViewSize : container.HorizontalViewSize;
+
+            var parts = new List<string>(2);
+            if (pct is not null) { parts.Add($"{pct.Value:0.#}% scrolled"); }
+            if (view is not null) { parts.Add($"~{Math.Round(view.Value)}% visible"); }
+
+            return parts.Count > 0
+                ? $"[scroll:{container.ScrollDir}] ({string.Join(", ", parts)})"
+                : $"[scroll:{container.ScrollDir}]";
+        }
+
+        private static string SuggestScrollDirection(UiScrollableContainer container) =>
+            container.ScrollDir is "v" or "vh"
+                ? (container.VerticalScrollPercent is >= 99.5 ? "up" : "down")
+                : (container.HorizontalScrollPercent is >= 99.5 ? "left" : "right");
     }
 }
