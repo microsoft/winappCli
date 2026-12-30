@@ -1,0 +1,7 @@
+[
+  { "check": "Busy app (UI thread full of normal-priority work for 20 s): set-state answers in ~3 s with the render list instead of timing out at 10 s (previous F1)", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4, media/r1-finding-1.png: 'answered in 3.3 s', 'Re-rendered: <App> state, <Counter> state (some renders may be missing)'" },
+  { "check": "Busy app: rerender answers in ~3 s and flags possibly missing renders", "exe": "pass", "msix": "n/a", "evidence": "dry run: '<Counter> rendered again. (still rendering when this returned)', took 3.2 s" },
+  { "check": "Busy app: the written value is applied (get-state after the busy work ends)", "exe": "pass", "msix": "n/a", "evidence": "get-state read count = 44 after set-state count 44 --json" },
+  { "check": "Busy app: a finished render is reported as 'still rendering' / rendered:false (new minor F3)", "exe": "fail", "msix": "n/a", "evidence": "--json: after '44', renders lists Counter state, but rendered:false, rendersIncomplete:true; text says 'The component was still rendering when this was read back'" },
+  { "check": "Idle app: set-state still answers at once with the render list", "exe": "pass", "msix": "n/a", "evidence": "dry run: took 0.1 s, 'Re-rendered: <App> state, <Counter> state'" }
+]

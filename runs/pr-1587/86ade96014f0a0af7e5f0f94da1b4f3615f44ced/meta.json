@@ -1,0 +1,131 @@
+{
+  "kind": "delta",
+  "previous_sha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+  "head_sha": "86ade96014f0a0af7e5f0f94da1b4f3615f44ced",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Every WhenIdle now gets the After(element) fallback; live, set-state on a busy app answered in 3.3 s instead of timing out."
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "This push did not touch the 'Re-rendered: nothing' wording."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "After a handler that awaits, 'Re-rendered: nothing' reads as 'nothing rendered', but renders after the await aren't recorded",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/86ade96014f0a0af7e5f0f94da1b4f3615f44ced/src/winapp-CLI/WinApp.Cli/Commands/DevToolsSetStateCommand.cs#L180",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    },
+    {
+      "id": "F3",
+      "title": "On a busy app, a finished render is reported as 'still rendering'",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/86ade96014f0a0af7e5f0f94da1b4f3615f44ced/src/winapp-devtools/agent/WinApp.DevTools.Managed/ReactorComponentOps.cs#L199",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "note": "GPT raised it as blocking; Gemini confirmed it in the cross round; Claude downgraded it. Gut check: kept minor. The app had not repainted yet, the value was applied, the hint is harmless, and the PR body documents this busy-app result.",
+      "record_n": 3.0
+    }
+  ],
+  "dropped_findings": [
+    {
+      "title": "Writes can start before Reactor is ready",
+      "raised_by": "gpt",
+      "why": "All three families rejected it in the cross round: the write-on-expired-budget path predates this commit."
+    }
+  ],
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 6,
+  "surfaces": "skipped (delta touches only internal DevTools agent code and a unit test; no commands, docs, packaging or security surfaces)",
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This push didn't change what users see on a normal (idle) app."
+    },
+    "code": {
+      "action": "carry",
+      "why": "This push only changes how long internal waits last; components and flow are unchanged."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "Added an AFTER clip of the busy-app fix; main is unchanged."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-tested the busy-app paths this push changed."
+    }
+  },
+  "live_test": "done",
+  "reason": "AFTER only: PR portable exe against a Reactor 0.1.0-preview.17 test app whose UI thread is kept busy for 20 s",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 24.8,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "PR portable exe: invoke the app's 'Keep UI thread busy for 20 s' button, then set-state <Counter> count 9 answers in 3.3 s with the render list; the app window keeps showing the old count until the busy work ends."
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 8,
+    "live test": 18,
+    "writing": 5
+  },
+  "problems_hit": [
+    "The rvtools exec reply was lost (MCP request timeout) whenever the command output contained non-ASCII characters (✅, ×, ·). The scripts had finished; worked around it by writing output to a file and printing it ASCII-escaped.",
+    "The first winapp run without --devtools on did not attach DevTools; relaunched with --devtools on.",
+    "dotnet new install by package id could not find Microsoft.UI.Reactor.ProjectTemplates (unlisted); installed it from the downloaded nupkg.",
+    "The first cross-round Claude agent was launched with a placeholder prompt; the real prompt was sent with write_agent before it answered."
+  ],
+  "assumptions": [
+    "The sample app was a Reactor 0.1.0-preview.17 app scaffolded from the Reactor project template (preview.16, bumped to preview.17 to match the PR's test), run unpackaged and self-contained, as the side user. Results could differ for a packaged app, but the changed code is about dispatcher timing, not packaging.",
+    "The UI thread was kept busy with a self-reposting normal-priority DispatcherQueue loop (15 ms of spinning per step) for 20 s, started with devtools invoke-handler on the button.",
+    "BEFORE was not re-run: main is unchanged since the last review.",
+    "MSIX was not re-tested: the push changes no packaging, manifest or alias."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
