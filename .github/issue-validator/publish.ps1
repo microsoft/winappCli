@@ -54,7 +54,7 @@ elseif (-not $meta) { $problem = 'the validate job wrote no readable meta.json' 
 elseif (-not $cfg.verdict_labels."$($meta.verdict)") { $problem = "meta.json verdict '$($meta.verdict)' is not one of: $(($cfg.verdict_labels.PSObject.Properties.Name) -join ', ')" }
 elseif ("$($meta.verdict)" -eq 'confirmed' -and $meta.reproduced.main -ne $true) { $problem = "verdict 'confirmed' without a live reproduction on main" }
 
-if ($problem) {
+function Stop-Run([string]$problem) {
   # Count the attempt in the existing comment's footer (its text stays as it was), then fail.
   if ($own.Count -and -not $DryRun) {
     $st = [ordered]@{ validated_at = $(if ($prev) { "$($prev.validated_at)" } else { '' }); runs = [int]$Runs; verdict = $(if ($prev) { "$($prev.verdict)" } else { '' })
@@ -67,10 +67,11 @@ if ($problem) {
   }
   throw "not posted: $problem"
 }
+if ($problem) { Stop-Run $problem }
 
 # 1. The comment: sanitized (only relative media/ images), images to the media branch, sanitized again, state footer.
 $mediaRel = 'media/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|jpe?g|gif|webp)'
-$body = ConvertTo-SafeComment (Get-Content "$Dir/comment.md" -Raw) $author $mediaRel
+$body = try { ConvertTo-SafeComment (Get-Content "$Dir/comment.md" -Raw) $author $mediaRel } catch { Stop-Run "the comment isn't usable: $($_.Exception.Message)" }
 $names = @([regex]::Matches($body, "(?<=\]\()$mediaRel(?=\))") | ForEach-Object { $_.Value.Substring(6) } | Select-Object -Unique)
 $files = @{}; $mdir = "issue-$Issue/$runId"
 foreach ($n in $names) { $f = "$Dir/media/$n"; if (Test-MediaFile $f) { $files["$mdir/$n"] = (Resolve-Path $f).Path } else { Write-Status "media $n missing or failed the signature check" } }
@@ -78,7 +79,8 @@ $commit = '0' * 40
 if ($files.Count -and -not $DryRun) { $commit = Add-BranchFiles $Repo $cfg.media_branch $files "issue $Issue`: media for run $runId" }
 $url = @{}; foreach ($k in $files.Keys) { $url[(Split-Path $k -Leaf)] = "https://github.com/$Repo/blob/$commit/$k`?raw=true" }
 $body = [regex]::Replace($body, "(?<=\]\()$mediaRel(?=\))", { param($m) $n = $m.Value.Substring(6); if ($url.Contains($n)) { $url[$n] } else { $m.Value } })
-$body = ConvertTo-SafeComment $body $author ("https://github\.com/$([regex]::Escape($Repo))/blob/[0-9a-f]{40}/issue-$Issue/[A-Za-z0-9]+/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|jpe?g|gif|webp)\?raw=true")
+$mediaUrl = "https://github\.com/$([regex]::Escape($Repo))/blob/[0-9a-f]{40}/issue-$Issue/[A-Za-z0-9]+/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:png|jpe?g|gif|webp)\?raw=true"
+$body = try { ConvertTo-SafeComment $body $author $mediaUrl } catch { Stop-Run "the comment isn't usable: $($_.Exception.Message)" }
 $st = [ordered]@{ validated_at = $ValidatedAt; runs = [int]$Runs; verdict = "$($meta.verdict)"; body_sha = $BodySha; run_id = $runId }
 $body = Set-StateFooter $body $st
 Write-Status "comment: $($body.Length) chars, $($files.Count) image(s)"

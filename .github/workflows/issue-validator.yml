@@ -37,13 +37,14 @@ permissions: {}
 
 # Only events that can start a validation share the per-issue group (one running, one waiting). Every other event
 # (another label, a comment that isn't the author's, a probe) gets a group of its own, so it can never replace a
-# waiting validation. The filter matches the route job's.
+# waiting validation. The filter matches the route job's. It doesn't look at `auto-triage: needs info`: an author can
+# reply while the first run is still working, before that label exists. The reply waits here, then router.ps1 checks it.
 concurrency:
   group: >-
     ${{ ((github.event_name == 'workflow_dispatch' && inputs.action == 'validate') ||
           (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'auto-validate') ||
-          (github.event_name == 'issues' && github.event.action == 'edited' && github.event.sender.login == github.event.issue.user.login && contains(github.event.issue.labels.*.name, 'auto-triage: needs info')) ||
-          (github.event_name == 'issue_comment' && !github.event.issue.pull_request && github.event.comment.user.login == github.event.issue.user.login && contains(github.event.issue.labels.*.name, 'auto-triage: needs info')))
+          (github.event_name == 'issues' && github.event.action == 'edited' && github.event.sender.login == github.event.issue.user.login && contains(github.event.issue.labels.*.name, 'auto-validate')) ||
+          (github.event_name == 'issue_comment' && !github.event.issue.pull_request && github.event.comment.user.login == github.event.issue.user.login && contains(github.event.issue.labels.*.name, 'auto-validate')))
         && format('issue-validator-{0}', github.event.issue.number || inputs.issue) || format('issue-validator-other-{0}', github.run_id) }}
   cancel-in-progress: false
 
@@ -61,8 +62,8 @@ jobs:
     if: >-
       ${{ (github.event_name == 'workflow_dispatch' && inputs.action == 'validate') ||
           (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'auto-validate') ||
-          (github.event_name == 'issues' && github.event.action == 'edited' && github.event.sender.login == github.event.issue.user.login && contains(github.event.issue.labels.*.name, 'auto-triage: needs info')) ||
-          (github.event_name == 'issue_comment' && !github.event.issue.pull_request && github.event.comment.user.login == github.event.issue.user.login && contains(github.event.issue.labels.*.name, 'auto-triage: needs info')) }}
+          (github.event_name == 'issues' && github.event.action == 'edited' && github.event.sender.login == github.event.issue.user.login && contains(github.event.issue.labels.*.name, 'auto-validate')) ||
+          (github.event_name == 'issue_comment' && !github.event.issue.pull_request && github.event.comment.user.login == github.event.issue.user.login && contains(github.event.issue.labels.*.name, 'auto-validate')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -439,6 +440,7 @@ jobs:
         with: { persist-credentials: false, sparse-checkout: .github/issue-validator }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: validator-out, path: res }
+        continue-on-error: true   # no result is a failed run: publish.ps1 records it and fails
       - name: Post the comment and set labels (this repo only)
         shell: pwsh
         env:

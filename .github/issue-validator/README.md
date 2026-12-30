@@ -39,8 +39,8 @@ removes type or area labels, and never closes, assigns or edits an issue.
 ## Re-runs
 
 While an issue is `auto-triage: needs info`, the **author's** reply (a new comment, or an edit to the issue body) runs it
-again. The same comment is updated with a line saying what the new information changed, and the verdict label is
-swapped. If the new verdict isn't `needs info`, the `needs-author-response` the bot added is removed. Each issue gets
+again. A reply posted while a check is running counts too: it waits for that check to finish. The same comment is
+updated with a line saying what the new information changed, and the verdict label is swapped. If the new verdict isn't `needs info`, the `needs-author-response` the bot added is removed. Each issue gets
 at most 5 runs; after that a maintainer can run it by hand (Actions → *Issue validator* → Run workflow,
 `action=validate`, `reason=manual`).
 If the author replies but no new verdict comes (the re-run fails, or the issue is at 5 runs), the bot swaps the
@@ -57,7 +57,6 @@ workflow doesn't close an issue whose author answered.
 | `lib/Validator.psm1` | The comment sanitizer, the state footer, and the routing and label rules (tested in `scripts/tests/IssueValidator.Tests.ps1`) |
 | `publish.ps1` | Sanitizes the comment, uploads images to the `issue-validator-media` branch, posts or edits the one comment, sets labels; `-DryRun` only prints what it would do |
 | `setup-labels.ps1` | Creates or updates the six labels (Actions → *Issue validator* → `action=setup-labels`) |
-
 | `config.json` | Labels, area list, models, caps |
 
 The runner side users, isolation check, the agent's tool server (no shell), evidence images and log encryption are the AI

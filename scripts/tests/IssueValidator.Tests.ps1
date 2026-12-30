@@ -25,6 +25,20 @@ Describe 'ConvertTo-SafeComment' {
     $o | Should -Match '(?<!\u200B)@reporter'
     foreach ($v in 'victim', 'victim2', 'victim3', 'victim4') { $o | Should -Not -Match "(?<!$z)@$v\b" }
   }
+  It 'defuses <form>, which GitHub turns into a mention' -ForEach @(
+    '_@victim_', '.@victim', '/@victim', '@@victim', '-@victim', '\@victim', 'é@victim', '@reporter@victim', 'https://x.example/@victim',
+    '&#64;victim', '&#0064;victim', '&#x40;victim', '&commat;victim', '<b>&#64victim</b>', '<b>&nbsp@victim</b>', '<b>&#32@victim</b>',
+    '@&#118;ictim', '@vic&#116;im', '@reporter-x', '@reporter&#45;x', '@reporter\-x' | ForEach-Object { @{ form = $_ } }) {
+    $o = (ConvertTo-SafeComment ($head + $form) 'reporter' $media).Substring($head.Length)
+    $o | Should -Not -Match "@(?=[a-z0-9&])(?!reporter@)"
+    $o | Should -Not -Match '&(#0*64|#x0*40|commat)'
+  }
+  It 'leaves emails, package versions and the author''s own mention alone, also when sanitized twice' {
+    $text = 'user@example.com foo@1.2.3 @types/node@20 (@reporter) @Reporter, thanks'
+    $once = ConvertTo-SafeComment ($head + $text) 'reporter' $media
+    $once | Should -BeLike "*user@example.com foo@1.2.3 @${z}types/node@20 (@reporter) @Reporter, thanks*"
+    ConvertTo-SafeComment $once 'reporter' $media | Should -BeExactly $once
+  }
   It 'keeps exact media images and neutralizes every other image form' {
     $o = ConvertTo-SafeComment ($head + "![ok](media/repro.png) ![b]( https://evil.example/y.png) ![c][ref] ![d](https://evil.example/x.png) ![e](media/../x.png)`n`n[ref]: https://evil.example/z.png") 'a' $media
     $o | Should -Match '!\[ok\]\(media/repro\.png\)'
@@ -146,5 +160,38 @@ Describe 'Get-LabelChanges' {
     (Get-LabelChanges ([pscustomobject]@{ verdict = 'needs-info' }) $cfg @() $all).add | Should -Contain 'needs-author-response'
     (Get-LabelChanges ([pscustomobject]@{ verdict = 'confirmed' }) $cfg @('needs-author-response') $all $false).remove | Should -Not -Contain 'needs-author-response'
     (Get-LabelChanges ([pscustomobject]@{ verdict = 'confirmed' }) $cfg @('needs-author-response') $all $true).remove | Should -Contain 'needs-author-response'
+  }
+}
+
+Describe 'publish.ps1' {
+  It 'records the attempt and hands the issue over when the comment is unusable' -ForEach @(
+    @{ comment = 'text without the marker or header' }
+    @{ comment = "<!-- winapp-issue-validator v1 -->`n### 🤖 Issue check · x`n`u{E000}7`u{E001}" }
+    @{ comment = $null }
+  ) {
+    $dir = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
+    '{"verdict":"needs-info"}' | Set-Content "$dir/meta.json"
+    if ($comment) { Set-Content "$dir/comment.md" $comment -Encoding utf8 }
+    $global:ivCalls = [Collections.Generic.List[object]]::new()
+    $global:ivComment = Set-StateFooter ($head + 'earlier result') ([ordered]@{ runs = 2; validated_at = '2026-01-01T00:00:00Z'; verdict = 'needs-info'; body_sha = 'abc' })
+    function global:gh {
+      $method, $path = $args[2], $args[3]; $i = [array]::IndexOf($args, '--input')
+      $global:ivCalls.Add(@{ call = "$method $path"; body = $(if ($i -ge 0) { Get-Content $args[$i + 1] -Raw | ConvertFrom-Json }) })
+      $global:LASTEXITCODE = 0
+      if ($method -ne 'GET') { return '{}' }
+      $bot = @{ login = 'github-actions[bot]' }
+      if ($path -like '*/comments*') { return ConvertTo-Json @(@{ id = 9; user = $bot; body = $global:ivComment }) -Depth 5 -AsArray }
+      if ($path -like '*/events*') { return ConvertTo-Json @(@{ event = 'labeled'; actor = $bot; label = @{ name = 'needs-author-response' } }) -Depth 5 -AsArray }
+      ConvertTo-Json @{ user = @{ login = 'reporter' }; labels = @(@{ name = 'auto-validate' }, @{ name = 'needs-author-response' }) } -Depth 5
+    }
+    try {
+      $publish = Join-Path $PSScriptRoot '..\..\.github\issue-validator\publish.ps1'
+      { & $publish -Issue 1 -Dir $dir -Runs 3 -Reason 'author-update' -Repo ($env:GITHUB_REPOSITORY ?? 'o/r') } | Should -Throw 'not posted:*'
+      $patch = @($ivCalls | Where-Object { $_.call -like 'PATCH */issues/comments/9' })
+      $patch.Count | Should -Be 1
+      $patch[0].body.body | Should -BeLike '*earlier result*'
+      (Get-ValidatorState $patch[0].body.body).runs | Should -Be 3
+      @($ivCalls.call) -like 'DELETE */labels/needs-author-response' | Should -HaveCount 1
+    } finally { Remove-Item function:global:gh; Remove-Variable ivCalls, ivComment -Scope Global }
   }
 }

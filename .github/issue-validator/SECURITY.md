@@ -12,6 +12,7 @@ than the bot's image branch, or touch any other issue.
 | Job | Runner | Token permissions | Copilot | Runs issue content |
 |---|---|---|---|---|
 | `route` | Linux | `contents: read`, `issues: read` | no | no |
+| `handoff` | Linux | `contents: read`, `issues: write` | no | no |
 | `fetch` | Linux | `contents: read`, `issues: read`, `actions: read` | no | no (reads the issue as data; downloads only the official release, digest-checked, and `main`'s own CI build) |
 | `validate` | Windows | **`copilot-requests: write` only** | yes | **yes, only as the local standard users `rvbefore` / `rvafter`** |
 | `post` | Linux | `issues: write`, `contents: write` | **no** | no |
@@ -23,11 +24,11 @@ than the bot's image branch, or touch any other issue.
 - **Triggers:**
   - `issues` (`labeled`, `edited`), `issue_comment` (`created`) and `workflow_dispatch`. Never `pull_request` or
     `pull_request_target`.
-  - Job-level filters drop every event except the `auto-validate` label and comments or edits on a
-    `auto-triage: needs info` issue.
+  - Job-level filters drop every event except the `auto-validate` label and the author's own comments or edits on an
+    issue that has it.
   - `router.ps1` then checks the issue itself: the label must have been added by someone with write access (not a
-    bot). A re-run needs the issue's author to comment after the last run, or to change the body. Each issue gets at
-    most 5 runs.
+    bot). A re-run needs `auto-triage: needs info`, and the issue's author to comment after the last run or to change
+    the body. Each issue gets at most 5 runs.
   - The bot's own comments and labels never trigger anything (`GITHUB_TOKEN` events don't start workflows).
 - **Event text never reaches a script.** Only issue numbers, logins and label names are passed, through `env`; the
   issue's title, body and comments are read by the API and written to files.

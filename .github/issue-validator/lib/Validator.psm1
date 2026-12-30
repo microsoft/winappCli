@@ -155,8 +155,12 @@ function ConvertTo-SafeComment([string]$Body, [string]$Author, [Parameter(Mandat
         })
     }
     $l = [regex]::Replace($l, "`u{E000}(\d+)`u{E001}", { param($m) $keep[[int]$m.Groups[1].Value] })
-    # Mentions, everywhere.
-    $lines[$i] = [regex]::Replace($l, '(?<![\w/.@])@([A-Za-z0-9][A-Za-z0-9-]{0,38})\b', { param($m) if ($Author -and $m.Groups[1].Value -ieq $Author) { $m.Value } else { "@$z$($m.Groups[1].Value)" } })
+    # Mentions, everywhere. GitHub decodes entities first (inside HTML even without the ";"), so an encoded @ becomes a
+    # plain one, and a name continued by an entity or a backslash is never the author's. Only word@ is left alone
+    # (an email, name@1.2.3), unless that word is itself an @name or an entity (&nbsp@name).
+    $l = [regex]::Replace($l, '&(?:#0*64(?!\d)|#x0*40(?![0-9a-f])|commat(?=;));?', '@', 'IgnoreCase')
+    $lines[$i] = [regex]::Replace($l, '(?:(?<![A-Za-z0-9])|(?<=[@&][\w#-]*))@(?=[A-Za-z0-9&])([A-Za-z0-9_-]*)([&\\]?)', {
+        param($m) if ($Author -and $m.Value -ieq "@$Author") { $m.Value } else { "@$z$($m.Value.Substring(1))" } })
   }
   $b = $lines -join "`n"
   if ($b.Length -gt $Max) { $b = $b.Substring(0, $Max - 200); $fm = Get-FenceMap ($b -split "`n"); $b += "`n`n<sub>⚠️ Cut to fit GitHub's comment size limit.</sub>" }
