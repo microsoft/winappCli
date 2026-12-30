@@ -683,7 +683,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         }
         return S_OK;
     });
-    if (FAILED(hr)) { status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+    if (FAILED(hr)) { status.unconfirmed = true; status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
     if (subtree && roots->empty()) { status.agent = L"unavailable"; status.reason = L"the element is not in the current scope"; return false; }
 
     std::vector<DevToolsJson> answers;
@@ -698,7 +698,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             *answer = TapReactorPublishedAnswer_ui(subtree ? scope.get() : nullptr);
             return S_OK;
         });
-        if (FAILED(hr)) { status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+        if (FAILED(hr)) { status.unconfirmed = true; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
         DevToolsJson parsed;
         if (!DevToolsJsonParse(*answer, parsed) || !parsed.IsObject() || parsed.GetString(L"state") != L"ok") {
             if (parsed.IsObject()) status.reason = parsed.GetString(L"reason");
@@ -813,7 +813,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             }
             return S_OK;
         });
-        if (FAILED(hr)) { status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+        if (FAILED(hr)) { status.unconfirmed = true; status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
     }
 
     std::map<std::wstring, size_t> fileIndex;
@@ -984,6 +984,13 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
     }
 
     AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+    if (failedRoots) {
+        CensusSharedLock lock;
+        for (const auto& [ih, known] : g_reactorAnnotations) {
+            const bool inScope = whole || (subtree ? scope->count(ih) : g_windowScope->members.count(ih)) != 0;
+            if (inScope && !annotations.count(ih) && PackWire_nolock(ih) == known.wire) { status.unconfirmed = true; break; }
+        }
+    }
     if (whole && *complete) {
         g_reactorAnnotations.swap(annotations);
     } else if (whole) {
@@ -1095,11 +1102,16 @@ static void TapReactorRefreshAuthored()
 
 // Read the Reactor elements again before a request finds an element by its C# name, key or call site. Reactor can keep
 // a Button and give it another C# element without a tree change, so a remembered name could press the wrong button.
-// False when the app did not answer and names remembered from earlier are still in the tree: they may be old.
+// False when the app did not answer, so a name may be old or missing. An app that can never be described has no names
+// to go wrong, and one that keeps adding elements is searched as it is.
 static bool TapReactorRefreshNames()
 {
     TapReactorStatus status = TapReactorStatusNow();
-    if (TapReactorCanDescribe(status) && TapReactorDescribe(status, nullptr, 0, 1)) return true;
+    if (TapReactorCanDescribe(status)) {
+        const bool described = TapReactorDescribe(status, nullptr, 0, 1);
+        if (status.unconfirmed) return false;
+        if (described) return true;
+    }
     AcquireSRWLockShared(&g_reactorAuthoredLock);
     bool remembered = false;
     {

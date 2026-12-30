@@ -247,12 +247,15 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
                 {
                     return null;
                 }
-                var message = resolved.RemoteError?.Message ?? resolved.Error ?? $"'{selector}' matched no element.";
+                // A request that failed says nothing about whether the element is there.
+                var incomplete = resolved.Incomplete || resolved.RemoteError is not null;
+                var message = resolved.RemoteError is { } remote ? $"DevTools could not look up '{selector}': {remote.Message}"
+                    : resolved.Error ?? $"'{selector}' matched no element.";
                 Exception failure = resolved.Candidates.Length > 0
                     ? Ambiguous(message, resolved.Candidates)
-                    : resolved.Incomplete ? new InvalidOperationException(message)
+                    : incomplete ? new InvalidOperationException(message)
                     : new UiElementNotFoundException(selector);
-                failure.Data[resolved.Incomplete ? IncompleteKey : DevToolsKey] = true;
+                failure.Data[incomplete ? IncompleteKey : DevToolsKey] = true;
                 throw failure;
             }
             // One match from a search that could not see every window may not be the element the selector means.

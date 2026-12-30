@@ -621,6 +621,9 @@ struct TapReactorStatus
     std::wstring api;          // reactor: read through Reactor's public diagnostics API
     std::wstring annotations;  // agent, published, or empty when neither can describe the elements
     int sourceMap = -1;
+    // The last description could not confirm every name: the UI thread did not answer, or a root whose elements were
+    // described before did not.
+    bool unconfirmed = false;
 };
 // Whether the elements can be described: by the agent, or from what Reactor published on the controls.
 static bool TapReactorCanDescribe(const TapReactorStatus& status)

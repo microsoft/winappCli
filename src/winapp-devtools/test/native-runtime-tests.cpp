@@ -2284,6 +2284,54 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
     // With a managed agent: secrets the path does not name, held originals and source writes.
     g_testEnqueueUiOperation=AgentThreadEnqueue;
     {
+        // The app's second root (a window or popup) stops answering after its button was described as stepOne.
+        static bool secondRootAnswers=false;
+        static int asked=0;
+        FakeBindingAgent agent([](const std::wstring& op) -> std::wstring {
+            if(op!=L"reactor") return L"{\"state\":\"none\"}";
+            return asked++%2==0 || secondRootAnswers ? L"{\"state\":\"ok\",\"nodes\":[],\"files\":[]}" : L"{\"state\":\"unavailable\",\"reason\":\"the app UI thread did not respond\"}";
+        });
+        MintSlot_nolock(902); g_type[902]=L"Microsoft.UI.Xaml.Controls.Button"; diagnostics.values[902]=winrt::box_value(L"button");
+        const auto reactorStatus=[](bool present){
+            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+            g_reactorStatus=TapReactorStatus{};
+            g_reactorStatus.present=present;
+            if(present){ g_reactorStatus.agent=L"ok"; g_reactorStatus.annotations=L"agent"; }
+            g_reactorStatusAt=present ? GetTickCount64() : 0;
+        };
+        const auto remember=[](bool stepOne){
+            ReactorAnnotation button;
+            button.wire=PackWire_nolock(902); button.element=L"Button"; button.name=L"stepOne";
+            AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+            g_reactorAnnotations.clear();
+            if(stepOne) g_reactorAnnotations[902]=button;
+            ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        };
+        const auto find=[&]{ reactorStatus(true); return callAgent(L"VisualTree.find",L"\"query\":\"stepOne\""); };
+        remember(true);
+        check(token(find())==L"names-not-current" && asked==2,
+            "a search fails when one of the app's roots did not answer and its elements' names could not be read again");
+        remember(false);
+        check(find().Find(L"result")!=nullptr, "but a root that never answered, and so has no remembered names, does not stop searches");
+        secondRootAnswers=true;
+        remember(true);
+        check(find().Find(L"result")!=nullptr, "and once every root answers, searches work again");
+
+        // The UI thread misses one turn before anything was described: "no match" would let wait-for --gone say gone.
+        static bool missed=false;
+        missed=false;
+        g_testEnqueueUiOperation=[](void* queue,IUnknown* handler,bool* enqueued){
+            if(!missed){ missed=true; return E_FAIL; }
+            return AgentThreadEnqueue(queue,handler,enqueued);
+        };
+        remember(false);
+        check(token(find())==L"names-not-current", "a first search fails when the app's UI thread did not answer");
+        g_testEnqueueUiOperation=AgentThreadEnqueue;
+        reactorStatus(false);
+        g_reactorKnownAbsent.store(false);
+        FreeSlot_nolock(902); g_type.erase(902); diagnostics.values.erase(902);
+    }
+    {
         FakeBindingAgent agent([](const std::wstring& op) -> std::wstring {
             if(op==L"diagnose") return L"{\"state\":\"evaluated\",\"redacted\":true}";
             return L"{\"state\":\"none\"}";
