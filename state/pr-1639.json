@@ -3,9 +3,9 @@
   "title": "Find a .NET project's restored packages in any build output layout",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1639",
-  "headSha": "cbf7a040d6f2ab2f7203567b29ae98cda18df3fc",
+  "headSha": "0ddce9f77bb107e72ec3a6b9ad2827d8c4a3e88c",
   "ciMode": "full",
-  "ciReason": "run 52826177603 completed/success - CI green",
+  "ciReason": "run 52837768544 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -68,8 +68,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "changes",
+  "statusShown": "⏳ **New push `0ddce9f`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "videos": [
       {
