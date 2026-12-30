@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1613",
   "headSha": "3305b3915618d11596303306ead46b3512111139",
   "ciMode": "full",
-  "ciReason": "run 52657881107 completed/failure - CI ran but failed (approved run; review must mention the failure)",
+  "ciReason": "reviewed already",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -87,7 +87,7 @@
   "replaceComments": [],
   "labeled": true,
   "statusShown": "",
-  "aiLabelKey": "maintainer",
+  "aiLabelKey": "approve",
   "cappedSha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
   "carry": {
     "videos": [
