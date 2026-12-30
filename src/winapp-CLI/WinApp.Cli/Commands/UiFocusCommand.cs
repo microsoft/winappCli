@@ -185,7 +185,7 @@ internal class UiFocusCommand : Command, IShortDescription, IHelpExamples
                     }
                     if (!desktopForeground.IsForeground(targetHwnd))
                     {
-                        desktopForeground.RequestForeground(targetHwnd);
+                        desktopForeground.RequestForeground(targetHwnd, retryIfRefused: true);
                         await pollDelay.DelayAsync(ActivationSettleMs, cancellationToken);
                     }
 
@@ -325,7 +325,7 @@ internal class UiFocusCommand : Command, IShortDescription, IHelpExamples
                 }
                 if (!desktopForeground.IsForeground(targetHwnd))
                 {
-                    desktopForeground.RequestForeground(targetHwnd);
+                    desktopForeground.RequestForeground(targetHwnd, retryIfRefused: true);
                     await pollDelay.DelayAsync(ActivationSettleMs, cancellationToken);
                 }
                 if (!ConfirmTarget() || !foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "focus", errorOut))

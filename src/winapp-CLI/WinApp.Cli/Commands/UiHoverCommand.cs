@@ -178,7 +178,9 @@ internal class UiHoverCommand : Command, IShortDescription, IHelpExamples
                         await Task.Delay(100, cancellationToken);
                     }
 
-                    if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "hover"))
+                    if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "hover")
+                        || !UiInjectionReporting.TryEnsureReachable(
+                            targetHwnd, new PointerPoint(centerX, centerY), logger, json, "hover"))
                     {
                         return 1;
                     }

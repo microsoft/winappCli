@@ -275,7 +275,9 @@ internal class UiPenCommand : Command, IShortDescription, IHelpExamples
 
                     prep = PointerCommandSupport.TryPrepareInjection(
                         uiAutomation, foregroundGuard, targetHwnd, path, "pen", "pen input", logger, json);
-                    if (!prep.Ok)
+                    if (!prep.Ok
+                        || (pathStr is null && at is null
+                            && !UiInjectionReporting.TryEnsureReachable(targetHwnd, path[0], logger, json, "pen")))
                     {
                         return 1;
                     }

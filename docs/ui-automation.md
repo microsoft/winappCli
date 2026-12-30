@@ -1050,9 +1050,11 @@ for the control to report focus; it stops if the target disappears or loses the
 foreground rather than trying to take focus back. An owned dialog in front of the
 main window is not enough: select a control in the dialog if that is your target.
 
-This command needs an unlocked, interactive desktop and does not bypass Windows
-activation restrictions. If it fails with `foreground_not_target`, manually
-activate the intended window and check for a blocking dialog before retrying.
+This command needs an unlocked, interactive desktop. It can bring the window
+forward even while someone is typing in another app. Windows can still refuse the
+switch, for example while the Start menu is open. If it fails with
+`foreground_not_target`, manually activate the intended window and check for a
+blocking dialog before retrying.
 For `focus_not_acquired`, inspect the current UI and choose a focusable control.
 For `stale_element`, rediscover the target with `inspect` or `search`.
 Keep the same `--on` target on discovery and retry commands.

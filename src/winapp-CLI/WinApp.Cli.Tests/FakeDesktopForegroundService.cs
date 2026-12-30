@@ -32,9 +32,13 @@ internal sealed class FakeDesktopForegroundService : IDesktopForegroundService
 
     public Action<long>? OnRequestForeground { get; set; }
 
-    public bool RequestForeground(long hwnd)
+    /// <summary>Whether the last <see cref="RequestForeground"/> call allowed a retry.</summary>
+    public bool? LastRequestAllowedRetry { get; private set; }
+
+    public bool RequestForeground(long hwnd, bool retryIfRefused = false)
     {
         ForegroundRequests.Add(hwnd);
+        LastRequestAllowedRetry = retryIfRefused;
         OnRequestForeground?.Invoke(hwnd);
         return ForegroundRequestSucceeds;
     }

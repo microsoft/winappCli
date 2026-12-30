@@ -61,6 +61,7 @@ public partial class UiCommandTests
 
         Assert.AreEqual(0, await RunVerifiedFocusAsync());
         Assert.AreSequenceEqual(new long[] { 4242 }, _fakeDesktopForeground.ForegroundRequests);
+        Assert.IsTrue(_fakeDesktopForeground.LastRequestAllowedRetry);
         Assert.IsTrue((bool)_fakeUia.PropertiesResult["HasKeyboardFocus"]!);
         Assert.Contains("\"hwnd\": 4242", TestAnsiConsole.Output);
     }
@@ -85,7 +86,7 @@ public partial class UiCommandTests
         Assert.IsNull(_fakeUia.LastFocusedElement);
         AssertJsonErrorCode("no_interactive_desktop");
         var error = ConsoleStdErr.ToString();
-        Assert.Contains("Unlock the session and retry", error);
+        Assert.Contains("Check the app, unlock the session if needed, then retry.", error);
         Assert.IsFalse(error.Contains("inject", StringComparison.OrdinalIgnoreCase), error);
         Assert.IsFalse(error.Contains("UIA-pattern", StringComparison.OrdinalIgnoreCase), error);
     }

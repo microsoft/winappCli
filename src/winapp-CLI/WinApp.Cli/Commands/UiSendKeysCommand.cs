@@ -311,7 +311,8 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                             return 1;
                         }
 
-                        if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "--via send-input"))
+                        if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "--via send-input")
+                            || !UiInjectionReporting.TryEnsureReachable(targetHwnd, point: null, logger, json, "send-keys"))
                         {
                             return 1;
                         }

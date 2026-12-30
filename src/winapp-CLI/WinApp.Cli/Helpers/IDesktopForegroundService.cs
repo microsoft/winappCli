@@ -29,8 +29,13 @@ internal interface IDesktopForegroundService
     /// (focus-stealing prevention, a UAC prompt, a locked session); callers must still verify with
     /// <see cref="IForegroundGuard"/> before injecting OS-wide input.
     /// </summary>
+    /// <param name="hwnd">Window to bring forward.</param>
+    /// <param name="retryIfRefused">
+    /// Whether to ask again after a refusal, using a mouse move of zero distance. That can take focus from an
+    /// app the user is typing in, so only pass <see langword="true"/> when the user asked for the switch itself.
+    /// </param>
     /// <returns>The native request's Boolean result, not a guarantee of continued foreground ownership.</returns>
-    bool RequestForeground(long hwnd);
+    bool RequestForeground(long hwnd, bool retryIfRefused = false);
 
     /// <summary>
     /// Whether <paramref name="hwnd"/> (or its top-level root) currently holds the foreground.
@@ -61,15 +66,70 @@ internal interface IDesktopForegroundService
 /// </remarks>
 internal sealed class DesktopForegroundService : IDesktopForegroundService
 {
-    public bool RequestForeground(long hwnd)
+    private const int ForegroundCatchUpMs = 300;
+    private const int ForegroundPollMs = 10;
+
+    public bool RequestForeground(long hwnd, bool retryIfRefused = false)
     {
         if (hwnd == 0)
         {
             return false;
         }
 
-        return Windows.Win32.PInvoke.SetForegroundWindow(new Windows.Win32.Foundation.HWND((nint)hwnd));
+        bool Request() => Windows.Win32.PInvoke.SetForegroundWindow(new Windows.Win32.Foundation.HWND((nint)hwnd));
+
+        // Windows drops input sent to an elevated app, so in front it would make later commands report
+        // clicks that never arrive.
+        bool CanRetry() => retryIfRefused && AcceptsInput(hwnd);
+
+        return RequestWithRetry(Request, CanRetry, MoveMouseByZero, () => IsForeground(hwnd), Thread.Sleep);
     }
+
+    /// <summary>
+    /// Windows refuses a foreground request from a process that didn't receive the last input event.
+    /// Sending a mouse move of zero distance makes this process the last input source without moving the
+    /// cursor, so the second request is normally accepted.
+    /// </summary>
+    internal static bool RequestWithRetry(
+        Func<bool> request, Func<bool> canRetry, Action sendInput, Func<bool> isForeground, Action<int> sleep)
+    {
+        if (request())
+        {
+            return true;
+        }
+
+        if (!canRetry())
+        {
+            return false;
+        }
+
+        sendInput();
+        if (!request())
+        {
+            return false;
+        }
+
+        // GetForegroundWindow can lag behind an accepted request, and callers check it soon after this.
+        for (var waited = 0; waited < ForegroundCatchUpMs && !isForeground(); waited += ForegroundPollMs)
+        {
+            sleep(ForegroundPollMs);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether Windows lets this process send input to the window. It denies messages to an app running with
+    /// more rights, and drops input to it without an error. Apps ignore this message because only we know it.
+    /// </summary>
+    private static bool AcceptsInput(long hwnd)
+        => Windows.Win32.PInvoke.PostMessage(
+            new Windows.Win32.Foundation.HWND((nint)hwnd),
+            Windows.Win32.PInvoke.RegisterWindowMessage("WinApp.Cli.InputAccessCheck"), 0, 0);
+
+    private static void MoveMouseByZero()
+        => Windows.Win32.PInvoke.mouse_event(
+            Windows.Win32.UI.Input.KeyboardAndMouse.MOUSE_EVENT_FLAGS.MOUSEEVENTF_MOVE, 0, 0, 0, 0);
 
     public bool IsForeground(long hwnd)
         => hwnd != 0 && ForegroundGuard.ForegroundBelongsTo(hwnd);

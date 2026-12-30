@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using Microsoft.Extensions.Logging;
+using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace WinApp.Cli.Helpers;
 
@@ -12,6 +13,99 @@ namespace WinApp.Cli.Helpers;
 /// </summary>
 internal static class UiInjectionReporting
 {
+    /// <remarks>
+    /// Process-global seams, like <see cref="UiErrors.s_isWindowMinimized"/>: the defaults read live
+    /// top-level windows, and tests replace them.
+    /// </remarks>
+    internal static Func<long, bool> s_isWindowDisabled = hwnd =>
+        Root(hwnd) is { IsNull: false } root && !Windows.Win32.PInvoke.IsWindowEnabled(root);
+
+    /// <summary>The top-level window that would receive input at the point instead of the target's, or 0.</summary>
+    internal static Func<long, PointerPoint, long> s_getCoveringWindow = (hwnd, point) =>
+    {
+        var target = Root(hwnd);
+        var atPoint = Root(Windows.Win32.PInvoke.WindowFromPoint(new System.Drawing.Point(point.X, point.Y)));
+        return target.IsNull || atPoint.IsNull || IsWindowOrItsPopup(atPoint, target) ? 0 : (long)(nint)atPoint;
+    };
+
+    /// <summary>
+    /// Whether the window is the target or a menu or dropdown it opened. WinForms and WPF report open menu items
+    /// as part of the main window, but draw them in a separate owned window. A title bar means a dialog instead.
+    /// </summary>
+    internal static bool IsWindowOrItsPopup(nint windowHandle, nint target)
+    {
+        const int MaxNestedMenus = 8;
+        var window = new Windows.Win32.Foundation.HWND(windowHandle);
+        for (var i = 0; i <= MaxNestedMenus && !window.IsNull; i++)
+        {
+            if (window == target)
+            {
+                return true;
+            }
+
+            var style = (WINDOW_STYLE)Windows.Win32.PInvoke.GetWindowLong(window, WINDOW_LONG_PTR_INDEX.GWL_STYLE);
+            if ((style & WINDOW_STYLE.WS_CAPTION) == WINDOW_STYLE.WS_CAPTION)
+            {
+                return false;
+            }
+
+            var owner = Windows.Win32.PInvoke.GetWindow(window, GET_WINDOW_CMD.GW_OWNER);
+            if (owner.IsNull)
+            {
+                // Dropdowns in Electron 44 and older have no owner, only these styles.
+                const WINDOW_EX_STYLE Dropdown = WINDOW_EX_STYLE.WS_EX_TOOLWINDOW | WINDOW_EX_STYLE.WS_EX_NOACTIVATE;
+                var exStyle = (WINDOW_EX_STYLE)Windows.Win32.PInvoke.GetWindowLong(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+                return (exStyle & Dropdown) == Dropdown && ProcessId(window) == ProcessId(new(target));
+            }
+
+            window = owner;
+        }
+
+        return false;
+    }
+
+    private static unsafe uint ProcessId(Windows.Win32.Foundation.HWND window)
+    {
+        uint processId = 0;
+        _ = Windows.Win32.PInvoke.GetWindowThreadProcessId(window, &processId);
+        return processId;
+    }
+
+    private static Windows.Win32.Foundation.HWND Root(long hwnd) =>
+        Windows.Win32.PInvoke.GetAncestor(
+            new Windows.Win32.Foundation.HWND((nint)hwnd), GET_ANCESTOR_FLAGS.GA_ROOT);
+
+    /// <summary>
+    /// Verifies that input meant for a named element would reach its window: the window accepts input, and no
+    /// other window is over <paramref name="point"/>. The foreground check can't see either problem. Explicit
+    /// <c>x,y</c> points name no element, so callers skip this for them.
+    /// </summary>
+    /// <param name="point">Where pointer input goes, or <see langword="null"/> for keyboard input.</param>
+    public static bool TryEnsureReachable(
+        long targetHwnd, PointerPoint? point, ILogger logger, bool json, string action, TextWriter? errorOut = null)
+    {
+        string message;
+        if (s_isWindowDisabled(targetHwnd))
+        {
+            message = $"Target window HWND {targetHwnd} is not accepting input, usually because the app has a dialog open. " +
+                $"No {action} input was sent. Run '{UiCommandAdvice.Command("list-windows -a <app>")}' to find the dialog, " +
+                "respond to it with -w <hwnd>, then retry.";
+        }
+        else if (point is { } p && s_getCoveringWindow(targetHwnd, p) is var covering and not 0)
+        {
+            message = $"Another window (HWND {covering}) is over the target at ({p.X},{p.Y}) and would get the input. " +
+                $"No {action} input was sent. Move or close that window, then retry.";
+        }
+        else
+        {
+            return true;
+        }
+
+        logger.LogError("{Symbol} {Message}", UiSymbols.Error, message);
+        UiJsonError.Emit(json, UiJsonError.CodeForegroundNotTarget, message, errorOut: errorOut);
+        return false;
+    }
+
     /// <summary>
     /// Verifies the target window is in the foreground before an OS-wide input injection and emits the
     /// appropriate error when it isn't. Returns <see langword="true"/> to proceed,
@@ -46,6 +140,15 @@ internal static class UiInjectionReporting
         {
             case ForegroundCheck.Proceed when !minimized:
                 return true;
+
+            case ForegroundCheck.NoInteractiveDesktop when action == "focus":
+                // Also happens right after switching to an app that has stopped responding.
+                var noForeground = $"Windows reports no window in the foreground, so focus on HWND {targetHwnd} could not be confirmed. " +
+                    "Either the app is not responding, or the session is locked or on a secure desktop. " +
+                    "Check the app, unlock the session if needed, then retry.";
+                logger.LogError("{Symbol} {Message}", UiSymbols.Error, noForeground);
+                UiJsonError.Emit(json, UiJsonError.CodeNoInteractiveDesktop, noForeground, details: details, errorOut: errorOut);
+                return false;
 
             case ForegroundCheck.NoInteractiveDesktop:
                 logger.LogError(
