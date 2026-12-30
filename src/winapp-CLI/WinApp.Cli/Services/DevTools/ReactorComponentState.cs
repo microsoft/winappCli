@@ -78,7 +78,7 @@ internal sealed record ReactorComponentState(
                 : (null, $"<{Name}> has no hook {index}.");
         }
         var named = Hooks.Where(h => string.Equals(h.Name, text, StringComparison.Ordinal)).ToList();
-        if (named.Count == 0)
+        if (named.Count == 0 && !UnindexedHooks.Any(h => string.Equals(h.Name, text, StringComparison.Ordinal)))
         {
             named = [.. Hooks.Where(h => string.Equals(h.Name, text, StringComparison.OrdinalIgnoreCase))];
         }
@@ -93,7 +93,8 @@ internal sealed record ReactorComponentState(
         if (UnindexedHooks.Any(h => string.Equals(h.Name, text, StringComparison.OrdinalIgnoreCase)))
         {
             return (null, $"DevTools can't tell which hook '{text}' is: it is, or comes after, a hook in a branch or a loop, or one that " +
-                "combines other hooks (such as UseIsDarkTheme). Use the index of the hook that holds its value.");
+                "combines other hooks (such as UseIsDarkTheme). Use the index of the hook that holds its value. If none does, it " +
+                "has no state to set.");
         }
         return (null, Hooks.Any(h => h.Name is not null)
             ? $"<{Name}> has no hook named '{text}'."

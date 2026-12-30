@@ -3785,6 +3785,12 @@ int wmain(int argc, wchar_t** argv)
                   "and is hidden when the hook Reactor could not place is a password");
             check(answerFor(draft, two.c_str(), L"0:draft@5;?:filter@6", false) == L"draft,-,?filter,",
                   "a UsePersisted hook keeps its name, which the C# confirms");
+            check(answerFor("var (draft, setDraft) = UsePersisted(\"k\", \"\"); var dark = UseIsDarkTheme();", two.c_str(),
+                            L"0:draft@5;?:dark@5;?:filter@6", false) == L"draft,-,?dark,?filter,",
+                  "whatever hook comes after it");
+            check(answerFor("var password = UsePinHook();", L"{\"index\":0,\"kind\":\"state\",\"type\":\"int\",\"value\":\"1234\",\"canSet\":true,\"editable\":true}",
+                            L"0:password@5;?:filter@6", false) == L"-(redacted),?password,?filter,",
+                  "a password's index is hidden whatever its type, also when it may be another hook's");
             check(answerFor(draft, two.c_str(), L"0:draft@5;?:filter@6", true) == L"-,-,?draft,?filter,",
                   "but not when the file changed since the build");
             DeleteFileW(source.c_str());

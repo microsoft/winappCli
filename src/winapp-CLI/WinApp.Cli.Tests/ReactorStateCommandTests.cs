@@ -233,6 +233,13 @@ public class ReactorStateCommandTests
             Assert.AreEqual(1, exit);
             Assert.Contains("can't tell which hook 'filter' is", output);
         }
+        // `Count` is listed as [?]: it isn't `count`.
+        using (var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", NamedCounter.Replace("\"filter\"", "\"Count\"", StringComparison.Ordinal)))
+        {
+            var (exit, output) = await Run(new DevToolsSetStateCommand(), agent, ["42", "Count", "1"]);
+            Assert.AreEqual(1, exit, output);
+            Assert.Contains("can't tell which hook 'Count' is", output);
+        }
         using (var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", Counter))
         {
             var (exit, output) = await Run(new DevToolsSetStateCommand(), agent, ["42", "count", "1"]);
@@ -318,6 +325,13 @@ public class ReactorStateCommandTests
                 var (_, upToDate) = await Run(new DevToolsGetStateCommand(), current, ["42"]);
                 Assert.Contains("[1] count state int = 3 settable", upToDate);
                 Assert.DoesNotContain("Hook names read from", upToDate, "names from the code that runs need no caution");
+            }
+
+            using (var published = new FakeDevToolsProtocolAgent().Answer("Reactor.component",
+                LateAttachLogin(path).Replace("\"contexts\"", "\"unindexedHooks\":[{\"name\":\"dark\"}],\"contexts\"", StringComparison.Ordinal)))
+            {
+                var (_, unplaced) = await Run(new DevToolsGetStateCommand(), published, ["42"]);
+                Assert.Contains("[1] state int = 3 settable", unplaced, "names Reactor recorded but DevTools couldn't place are not read again");
             }
 
             using var jsonAgent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", LateAttachLogin(path));

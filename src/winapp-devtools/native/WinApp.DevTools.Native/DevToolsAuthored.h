@@ -91,7 +91,7 @@ std::wstring DevToolsAuthored_CSharpName(const std::wstring& path, unsigned int 
 // The C# names of a Reactor component's hooks read from its render body in a file on this machine
 // (DevToolsCSharpSource::HookNames); false when the source does not name them for certain.
 bool DevToolsAuthored_CSharpHookNames(const std::wstring& path, unsigned int line, unsigned int column,
-    const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names);
+    const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names, bool start = false);
 // Whether that render body uses an identifier `isSecret` says names a password (DevToolsCSharpSource::BodyNamesSecret).
 bool DevToolsAuthored_CSharpBodyNamesSecret(const std::wstring& path, unsigned int line, unsigned int column,
     bool (*isSecret)(const std::wstring&));

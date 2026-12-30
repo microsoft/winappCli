@@ -394,7 +394,7 @@ internal static partial class ReactorHookSource
     /// </summary>
     internal static (ReactorComponentState State, string Json)? Apply(ReactorComponentState state, string json, string? start = null)
     {
-        if (state.Hooks.Count == 0 || state.Hooks.Any(h => h.Name is not null) || state.Definition is not { Line: > 0 } definition ||
+        if (state.Hooks.Count == 0 || state.Hooks.Any(h => h.Name is not null) || state.UnindexedHooks.Count > 0 || state.Definition is not { Line: > 0 } definition ||
             FindFile(definition.File, start) is not { } path)
         {
             return null;

@@ -666,9 +666,10 @@ inline bool RenderBody(const std::vector<std::wstring>& lines, const std::wstrin
 // (1-based; 0 when unknown) are where the render body starts, as the PDB records it; `kinds` are the live hooks'
 // kinds. Only straight-line render code counts: a hook in a branch, a loop, a lambda or an argument, a custom hook, an
 // early return, an expression body, or any count or kind mismatch returns false and names nothing. The CLI's
-// ReactorHookSource is the same.
+// ReactorHookSource is the same. With `start`, the first call that doesn't count ends the names instead: those before it
+// are still certain.
 inline bool HookNames(const std::vector<std::wstring>& lines, unsigned int line, unsigned int column,
-                      const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names)
+                      const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names, bool start = false)
 {
     using namespace detail;
     names->clear();
@@ -707,15 +708,17 @@ inline bool HookNames(const std::vector<std::wstring>& lines, unsigned int line,
         if (IsExit(word) && parens == 0 && !inLambda) exited = true;
         if (word.size() > 3 && word.compare(0, 3, L"Use") == 0 && std::iswupper(word[3]) && IsCall(text, wordEnd, end)) {
             const std::wstring kind = HookKind(word);
-            if (exited || parens != 0 || !braces.empty() || kind.empty()) return false;
-            const long long receiver = Receiver(text, i, statement);
+            const long long receiver = exited || parens != 0 || !braces.empty() || kind.empty() ? -1 : Receiver(text, i, statement);
             std::wstring name;
-            if (receiver < 0 || !HookTarget(text.substr(statement, (size_t)receiver - statement), &name)) return false;
+            if (receiver < 0 || !HookTarget(text.substr(statement, (size_t)receiver - statement), &name)) {
+                if (start) break;
+                return false;
+            }
             calls.emplace_back(kind, name);
         }
         i = wordEnd - 1;
     }
-    if (calls.size() != kinds.size()) return false;
+    if (start ? calls.size() > kinds.size() : calls.size() != kinds.size()) return false;
     for (size_t k = 0; k < calls.size(); ++k) if (calls[k].first != kinds[k]) return false;
     bool any = false;
     for (auto& call : calls) { any = any || !call.second.empty(); names->push_back(call.second); }

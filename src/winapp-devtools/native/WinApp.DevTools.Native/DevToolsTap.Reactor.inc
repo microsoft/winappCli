@@ -1622,6 +1622,18 @@ static void TapReactorApplyHookName(DevToolsJson& hook, const std::wstring& name
     }
 }
 
+// Hides a hook that holds a password under another name, as TapReactorApplyHookName hides one named as a secret.
+static void TapReactorRedactHook(DevToolsJson& hook)
+{
+    if (hook.Find(L"value")) {
+        DevToolsJson redacted; redacted.type = DevToolsJsonType::String; redacted.str = kDevToolsRedacted;
+        hook.obj[L"value"] = redacted;
+    }
+    DevToolsJson yes; yes.type = DevToolsJsonType::Bool; yes.b = true;
+    hook.obj[L"redacted"] = yes;
+    if (hook.Find(L"editable")) { DevToolsJson no; no.type = DevToolsJsonType::Bool; no.b = false; hook.obj[L"editable"] = no; }
+}
+
 // When DevTools cannot tell which hook holds a password, hides every hook holding text (or a value of unknown type),
 // as a hook named as a secret is hidden; they are then not editable, and Reactor.setState refuses them.
 static void TapReactorRedactTextHooks(DevToolsJson& hooks)
@@ -1631,11 +1643,7 @@ static void TapReactorRedactTextHooks(DevToolsJson& hooks)
         std::wstring type = hook.GetString(L"type");
         for (auto& c : type) c = static_cast<wchar_t>(towlower(c));
         if (!type.empty() && type.find(L"string") == std::wstring::npos) continue;
-        DevToolsJson redacted; redacted.type = DevToolsJsonType::String; redacted.str = kDevToolsRedacted;
-        hook.obj[L"value"] = redacted;
-        DevToolsJson yes; yes.type = DevToolsJsonType::Bool; yes.b = true;
-        hook.obj[L"redacted"] = yes;
-        if (hook.Find(L"editable")) { DevToolsJson no; no.type = DevToolsJsonType::Bool; no.b = false; hook.obj[L"editable"] = no; }
+        TapReactorRedactHook(hook);
     }
 }
 
@@ -1749,13 +1757,7 @@ static void TapReactorRedactPasswordVariables(const std::vector<std::wstring>& v
         if (!hook.IsObject() || hook.GetBool(L"redacted", false)) continue;
         const std::wstring name = hook.GetString(L"name");
         if (name.empty() || std::find(variables.begin(), variables.end(), name) == variables.end()) continue;
-        if (hook.Find(L"value")) {
-            DevToolsJson redacted; redacted.type = DevToolsJsonType::String; redacted.str = kDevToolsRedacted;
-            hook.obj[L"value"] = redacted;
-        }
-        DevToolsJson yes; yes.type = DevToolsJsonType::Bool; yes.b = true;
-        hook.obj[L"redacted"] = yes;
-        if (hook.Find(L"editable")) { DevToolsJson no; no.type = DevToolsJsonType::Bool; no.b = false; hook.obj[L"editable"] = no; }
+        TapReactorRedactHook(hook);
     }
 }
 
@@ -1781,7 +1783,7 @@ static void TapReactorDropUncertainIndexes(const DevToolsJson& answer, const Dev
     std::vector<std::wstring> kinds, names;
     if (TapReactorDefinitionSource(answer, &path, &line, &column) &&
         !answer.Find(L"definition")->GetBool(L"stale", true) && TapReactorHookKinds(hooks, &kinds))
-        DevToolsAuthored_CSharpHookNames(path, line, column, kinds, &names);
+        DevToolsAuthored_CSharpHookNames(path, line, column, kinds, &names, true);
     DevToolsReactorPublished::DropUncertainIndexes(named, names);
 }
 
@@ -1924,6 +1926,7 @@ static bool TapReactorNameHooks(unsigned long long wire, DevToolsJson& answer)
     }
     // A hook whose position is not fixed (in a branch, a loop or a composite hook), and those after it, have no static
     // index: they are listed by name only.
+    const auto published = named;
     TapReactorDropUncertainIndexes(answer, hooks->second, named);
     DevToolsJson unindexed; unindexed.type = DevToolsJsonType::Array;
     for (const auto& hook : named) {
@@ -1942,6 +1945,10 @@ static bool TapReactorNameHooks(unsigned long long wire, DevToolsJson& answer)
         const DevToolsJson* index = hook.Find(L"index");
         if (!index || index->type != DevToolsJsonType::Number || index->num < 0) continue;
         unsigned int line = 0;
+        // A dropped index may still be right, so a password's is hidden there whatever the value's type.
+        for (size_t i = 0; i < named.size(); ++i)
+            if (published[i].indexed && !named[i].indexed && published[i].index == static_cast<unsigned int>(index->num) &&
+                TapReactorSecretUnplaced({ named[i] }, passwords)) TapReactorRedactHook(hook);
         const std::wstring hookName = DevToolsReactorPublished::HookName(named, static_cast<unsigned int>(index->num), &line);
         if (hookName.empty()) continue;
         TapReactorApplyHookName(hook, hookName, line);
