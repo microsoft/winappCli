@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1613",
   "headSha": "3305b3915618d11596303306ead46b3512111139",
   "ciMode": "full",
-  "ciReason": "run 52657881107 completed/failure - CI ran but failed (approved run; review must mention the failure)",
+  "ciReason": "run 52657881107 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -53,7 +53,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `3305b39`** (changes since `4233ae8`), started 02:38 UTC. This comment is replaced when it's done.",
+  "statusShown": "🔁 **Re-checking `3305b39`** (changes since `4233ae8`), started 02:37 UTC. This comment is replaced when it's done.",
   "aiLabelKey": "reviewing",
   "cappedSha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
   "carry": {
