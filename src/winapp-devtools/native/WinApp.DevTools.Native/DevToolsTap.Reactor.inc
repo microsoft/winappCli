@@ -743,6 +743,8 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
                     if (!nodes->second.arr.empty()) answers.push_back(std::move(extra));
                 }
             }
+        } else {
+            status.unconfirmed = true;
         }
     }
     if (answers.empty() && (absent || !failure.empty())) {
@@ -1002,7 +1004,8 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         std::map<InstanceHandle, InstanceHandle> outerParents;
         for (auto it = g_reactorAnnotations.begin(); it != g_reactorAnnotations.end();) {
             const bool inScope = subtree ? scope->count(it->first) != 0 : g_windowScope->members.count(it->first) != 0;
-            if (inScope) {
+            // A root that did not answer keeps its names, so the next request knows they are still unconfirmed.
+            if (inScope && !(failedRoots && !annotations.count(it->first))) {
                 if (it->second.parent) outerParents[it->first] = it->second.parent;
                 it = g_reactorAnnotations.erase(it);
             }

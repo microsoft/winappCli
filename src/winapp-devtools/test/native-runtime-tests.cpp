@@ -2317,15 +2317,17 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         remember(true);
         check(find().Find(L"result")!=nullptr, "and once every root answers, searches work again");
 
-        // The UI thread misses one turn before anything was described: "no match" would let wait-for --gone say gone.
-        static bool missed=false;
-        missed=false;
+        // The UI thread misses one turn before anything was described (finding the roots, or reading what Reactor
+        // published on the controls): "no match" would let wait-for --gone say gone.
+        static int missedTurn=0;
         g_testEnqueueUiOperation=[](void* queue,IUnknown* handler,bool* enqueued){
-            if(!missed){ missed=true; return E_FAIL; }
-            return AgentThreadEnqueue(queue,handler,enqueued);
+            return --missedTurn==0 ? E_FAIL : AgentThreadEnqueue(queue,handler,enqueued);
         };
-        remember(false);
-        check(token(find())==L"names-not-current", "a first search fails when the app's UI thread did not answer");
+        for(const int turn : {1,2}) {
+            missedTurn=turn;
+            remember(false);
+            check(token(find())==L"names-not-current", "a first search fails when the app's UI thread did not answer");
+        }
         g_testEnqueueUiOperation=AgentThreadEnqueue;
         reactorStatus(false);
         g_reactorKnownAbsent.store(false);
