@@ -1,0 +1,102 @@
+{
+  "kind": "delta",
+  "previous_sha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Shared-name elements are now filtered by --type/--class-name via UIA slug lookup (MatchesQueryPredicates); none matching falls back to text search as on main. Code-only, not run live."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F2",
+      "title": "A shared-name element that has an AutomationId can match an unrelated control by substring, so the wait keeps running until it times out",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/3305b3915618d11596303306ead46b3512111139/src/winapp-CLI/WinApp.Cli/Services/DevTools/DevToolsSelectorUiAutomation.cs#L136",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini",
+        "claude"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2.0
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's user-facing change is the same; the new commits only fix the --type case."
+    },
+    "code": {
+      "action": "carry",
+      "why": "The new commits add a helper inside the same service; the components and the flow are unchanged."
+    },
+    "videos": {
+      "action": "carry",
+      "why": "Recorded on 4233ae8; this commit wasn't run live (no approved CI build)."
+    },
+    "tested": {
+      "action": "carry",
+      "why": "Tested on 4233ae8; the --type row there predates the fix and wasn't re-run."
+    }
+  },
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "claude_cross": "claude-opus-5.5"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family delta pass"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family delta pass"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family delta pass"
+    },
+    {
+      "name": "opus-cross",
+      "model": "claude-opus-5.5",
+      "role": "Cross round on the AutomationId substring finding (Claude had not raised it)"
+    }
+  ],
+  "surfaces": "skipped (delta touches only internal selector logic and a unit test; no commands, options, docs, packaging or security-relevant surfaces)",
+  "live_test": "skipped",
+  "reason": "Eligibility is static only: no approved CI build exists for this head.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 8,
+    "live test": 0,
+    "writing": 3
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "CI is not waiting for approval (no action_required check); e2e-test-ui is still in progress, so the Next line asks maintainers to wait for it.",
+    "F2 is cross-family confirmed but kept minor: it needs four unusual conditions together and fails safe (a timeout, never a false 'gone'), which the repo's blocking rules exclude.",
+    "Previous sections are carried, labeled with 4233ae8, because no live run was possible on this head."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
