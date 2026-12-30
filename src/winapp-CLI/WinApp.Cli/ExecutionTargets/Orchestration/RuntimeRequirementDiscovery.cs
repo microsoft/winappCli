@@ -352,9 +352,10 @@ internal static class RuntimeRequirementDiscovery
                         continue;
                     }
 
+                    // The version becomes part of a NuGet cache path, so ignore anything that isn't one.
                     var version = library.Name[prefix.Length..];
-                    if (highest is null ||
-                        NuGetVersionHelper.Compare(version, highest) is > 0)
+                    if (NuGetVersionHelper.IsPlausibleVersion(version) &&
+                        (highest is null || NuGetVersionHelper.Compare(version, highest) is > 0))
                     {
                         highest = version;
                     }

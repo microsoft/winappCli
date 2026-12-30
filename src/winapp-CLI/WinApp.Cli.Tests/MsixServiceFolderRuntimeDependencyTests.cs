@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using System.ComponentModel;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using WinApp.Cli.ConsoleTasks;
@@ -20,6 +21,8 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
 
     private readonly List<string> _packedManifests = [];
     private readonly Dictionary<string, DotNetPackageListJson> _projectPackages = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _listedProjects = [];
+    private bool _dotnetMissing;
     private MsixService _msixService = null!;
     private DirectoryInfo _manifestDirectory = null!;
 
@@ -28,7 +31,7 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
 
     protected override IServiceCollection ConfigureServices(IServiceCollection services) => services
         .AddSingleton<INugetService, FakeNugetService>()
-        .AddSingleton<IDotNetService>(new FakeDotNetService { PackageListHandler = project => _projectPackages.GetValueOrDefault(project.Name) })
+        .AddSingleton<IDotNetService>(new FakeDotNetService { PackageListHandler = ListPackages })
         .AddSingleton<IBuildToolsService>(new FakeBuildToolsService
         {
             Handler = (tool, arguments) =>
@@ -108,6 +111,44 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task Package_AppVersionIsAPath_IsIgnored()
+    {
+        _projectPackages.Clear();
+        var elsewhere = Path.Combine(_tempDirectory.FullName, "elsewhere");
+        AddRuntimeToFolder(new DirectoryInfo(elsewhere), "9", "9.9.9.9");
+
+        var manifest = await PackageAsync(CreateAppFolder("out", depsVersion: elsewhere.Replace(@"\", @"\\")));
+
+        Assert.DoesNotContain("Microsoft.WindowsAppRuntime.", manifest);
+        Assert.Contains("couldn't tell which version", RuntimeWarning()!);
+    }
+
+    [TestMethod]
+    public async Task Package_ProjectInsidePackagedFolder_IsNotRun()
+    {
+        var appFolder = CreateAppFolder("out", depsVersion: "2.7.2");
+        AddProject(appFolder, "Inside.csproj", "1.7.0");
+        _manifestDirectory = appFolder;
+        WriteManifest();
+
+        var manifest = await PackageAsync(appFolder);
+
+        Assert.DoesNotContain("Inside.csproj", _listedProjects);
+        Assert.Contains("Name=\"Microsoft.WindowsAppRuntime.2\"", manifest);
+    }
+
+    [TestMethod]
+    public async Task Package_DotnetNotInstalled_StillUsesVersionFromApp()
+    {
+        AddProject(_manifestDirectory, "App1.csproj", "2.7.2");
+        _dotnetMissing = true;
+
+        var manifest = await PackageAsync(CreateAppFolder("out", depsVersion: "2.7.2"));
+
+        Assert.Contains("Name=\"Microsoft.WindowsAppRuntime.2\"", manifest);
+    }
+
+    [TestMethod]
     public async Task Bundle_UsesOneVersionForEverySlice()
     {
         // The arm64 slice is Native AOT, so only the x64 one records a version.
@@ -135,6 +176,14 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
         return _packedManifests[^1];
     }
 
+    private DotNetPackageListJson? ListPackages(FileInfo project)
+    {
+        _listedProjects.Add(project.Name);
+        return _dotnetMissing
+            ? throw new Win32Exception(2)
+            : _projectPackages.GetValueOrDefault(project.Name);
+    }
+
     private string? RuntimeWarning() => TestTask.SubTasks.OfType<StatusMessageTask>()
         .Select(message => message.CompletedMessage)
         .FirstOrDefault(message => message?.Contains("the package doesn't list the", StringComparison.Ordinal) == true);
@@ -145,10 +194,13 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
         _projectPackages[name] = new([new DotNetProject([new DotNetFramework("net10.0", [new DotNetPackage(SdkPackage, sdkVersion, sdkVersion)], [])])]);
     }
 
-    private void AddRuntimeToCache(string sdkVersion, string runtimeName, string runtimeVersion)
+    private void AddRuntimeToCache(string sdkVersion, string runtimeName, string runtimeVersion) =>
+        AddRuntimeToFolder(GetRequiredService<INugetService>().GetNuGetPackageDir(SdkPackage, sdkVersion), runtimeName, runtimeVersion);
+
+    private static void AddRuntimeToFolder(DirectoryInfo packageFolder, string runtimeName, string runtimeVersion)
     {
         var arch = WorkspaceSetupService.GetSystemArchitecture();
-        var folder = GetRequiredService<INugetService>().GetNuGetPackageDir(SdkPackage, sdkVersion)
+        var folder = packageFolder
             .CreateSubdirectory(Path.Combine("tools", "MSIX", $"win10-{arch}"));
         File.WriteAllText(
             Path.Combine(folder.FullName, "msix.inventory"),

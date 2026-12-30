@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using System.ComponentModel;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -656,12 +657,29 @@ internal partial class MsixService
             return await FetchDotNetPackageListAsync(cancellationToken);
         }
 
-        var manifestProject = manifestPath?.Directory is { } manifestDirectory && dotNetService.FindCsproj(manifestDirectory) is [var project, ..]
+        // Listing packages can restore, which runs build steps from the project. Never do that for a
+        // project that arrived inside the folder being packaged.
+        var manifestProject = manifestPath?.Directory is { } manifestDirectory
+            && !appFolders.Any(folder => PathSafety.IsUnder(manifestPath.FullName, folder.FullName))
+            && dotNetService.FindCsproj(manifestDirectory) is [var project, ..]
             ? project
             : null;
-        var packageList = manifestProject is not null
-            ? await dotNetService.GetPackageListAsync(manifestProject, cancellationToken: cancellationToken)
-            : await FetchDotNetPackageListAsync(cancellationToken);
+        DotNetPackageListJson? packageList = null;
+        if (manifestProject is null)
+        {
+            packageList = await FetchDotNetPackageListAsync(cancellationToken);
+        }
+        else
+        {
+            try
+            {
+                packageList = await dotNetService.GetPackageListAsync(manifestProject, cancellationToken: cancellationToken);
+            }
+            catch (Win32Exception)
+            {
+                // dotnet isn't installed. The app may still record its own version.
+            }
+        }
 
         // The app can sit in a subfolder of the package, so look below the top folder too, nearest first.
         var foldersWithDeps = appFolders.SelectMany(folder => folder
@@ -733,7 +751,7 @@ internal partial class MsixService
 
     /// <summary>
     /// Warns when an app that uses the Windows App SDK is about to be packaged without the runtime
-    /// dependency it needs, because the app then fails to start on PCs without that runtime.
+    /// dependency it needs, because Windows then doesn't load the runtime for it, even on PCs that have it.
     /// </summary>
     private async Task WarnIfRuntimeDependencyMissingAsync(DirectoryInfo[] appFolders, string manifestContent, DotNetPackageListJson? dotNetPackageList, TaskContext taskContext, CancellationToken cancellationToken)
     {
@@ -745,7 +763,7 @@ internal partial class MsixService
             return;
         }
 
-        const string consequence = "The app may not start on PCs that don't already have it.";
+        const string consequence = "The app may not start.";
         const string addItYourself = "or add the runtime as a PackageDependency in Package.appxmanifest.";
         var packages = await GetAllUserPackagesAsync(dotNetPackageList, taskContext, cancellationToken);
         if (packages.TryGetValue(BuildToolsService.WINAPP_SDK_PACKAGE, out var version))
