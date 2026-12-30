@@ -674,6 +674,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         var exactMatches = new List<(IUIAutomationElement Element, long Hwnd)>();
         var exactNameMatches = new List<(IUIAutomationElement Element, long Hwnd)>();
         var substringMatches = new List<(IUIAutomationElement Element, long Hwnd)>();
+        var matchedIdentities = new HashSet<string>();
         CollectQueryMatches(root, uiTarget?.WindowHandle ?? 0);
         if (uiTarget is { IsExplicitWindow: false })
         {
@@ -703,6 +704,10 @@ internal sealed partial class UiAutomationService : IUiAutomation
                     : allowSubstring && (automationId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                       name.Contains(query, StringComparison.OrdinalIgnoreCase)) ? substringMatches : null;
                 if (destination is null) { continue; }
+
+                // An open WinUI ComboBox appears twice in one window: in the page and under its popup.
+                // A set lookup avoids comparing every pair when a broad query matches many elements.
+                if (TryGetElementIdentity(candidate) is { } identity && !matchedIdentities.Add(identity)) { continue; }
 
                 // An owned provider can appear in both the main ControlView and its own HWND.
                 if (destination.Any(match => match.Hwnd != hwnd && s_compareElements(this, match.Element, candidate)))
