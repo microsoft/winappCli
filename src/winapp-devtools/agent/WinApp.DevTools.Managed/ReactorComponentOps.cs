@@ -176,7 +176,11 @@ internal static class ReactorComponentOps
                 return;
             }
             try { step(); }
-            catch (Exception ex) { done(Fault(ex)); }
+            catch (Exception ex)
+            {
+                answered = true;
+                done(Fault(ex));
+            }
         }
         void Check() => Run(() =>
         {
@@ -195,6 +199,9 @@ internal static class ReactorComponentOps
             after?.Invoke(budgetMs, () => Run(() => Answer(false)));
         }
     }
+
+    private static void WhenIdle(UIElement element, Func<bool?> isIdle, int budgetMs, Action<string> done, Action<bool> then) =>
+        WhenIdle(Low(element), isIdle, budgetMs, done, then, After(element));
 
     /// <summary>Queues work behind the app's own at low priority on the element's UI thread.</summary>
     private static Func<Action, bool> Low(UIElement element) =>
@@ -365,7 +372,7 @@ internal static class ReactorComponentOps
             return;
         }
         var host = api.HostFor(element);
-        WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, done, idleBefore =>
+        WhenIdle(element, () => ReactorApi.IsIdle(host), IdleBudgetMs, done, idleBefore =>
         {
             var component = api.FindComponent(element, out _, out var row);
             if (row == ReactorRowState.Recycled)
@@ -404,7 +411,7 @@ internal static class ReactorComponentOps
                 finish(Refused(code, error ?? $"<{component.Name}> refused the value"));
                 return;
             }
-            WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, idleAfter =>
+            WhenIdle(element, () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, idleAfter =>
             {
                 var current = api.FindComponent(element, out _) ?? component;
                 var after = current.Hook(index);
@@ -442,13 +449,13 @@ internal static class ReactorComponentOps
             then(w => recording?.Write(w, settled: false));
             return;
         }
-        WhenIdle(Low(element), () => api.HostsIdle(), SettleBudgetMs, done, settled => then(w => recording.Write(w, settled)), After(element));
+        WhenIdle(element, () => api.HostsIdle(), SettleBudgetMs, done, settled => then(w => recording.Write(w, settled)));
     }
 
     private static void Rerender(UIElement element, ReactorApi api, Action<string> done)
     {
         var host = api.HostFor(element);
-        WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, done, _ =>
+        WhenIdle(element, () => ReactorApi.IsIdle(host), IdleBudgetMs, done, _ =>
         {
             var component = api.FindComponent(element, out _, out var row);
             if (row == ReactorRowState.Recycled)
@@ -468,7 +475,7 @@ internal static class ReactorComponentOps
                     finish(Refused("refused", $"<{component.Name}> could not re-render (it has unmounted or never rendered)"));
                     return;
                 }
-                WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, idle =>
+                WhenIdle(element, () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, idle =>
                     WhenSettled(element, api, recording, idle, finish, writeRenders => finish(Json(w =>
                     {
                         w.WriteString("state", "ok");
@@ -498,7 +505,7 @@ internal static class ReactorComponentOps
     private static void Invoke(UIElement element, ReactorApi api, string name, string valueText, Action<string> done)
     {
         var host = api.HostFor(element);
-        WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, done, _ =>
+        WhenIdle(element, () => ReactorApi.IsIdle(host), IdleBudgetMs, done, _ =>
         {
             var tag = api.GetTag(element);
             var handlers = tag is null ? [] : ReactorHandlers.Read(tag);
@@ -534,7 +541,7 @@ internal static class ReactorComponentOps
                     }));
                     return;
                 }
-                WhenIdle(Low(element), () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, rendered =>
+                WhenIdle(element, () => ReactorApi.IsIdle(host), IdleBudgetMs, finish, rendered =>
                     WhenSettled(element, api, recording, rendered, finish, writeRenders => finish(Json(w =>
                     {
                         w.WriteString("state", "ok");
