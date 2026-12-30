@@ -1,0 +1,91 @@
+// Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
+// Licensed under the MIT License.
+
+using System.ComponentModel;
+using System.Text.Json;
+using WinApp.Cli.Services;
+
+namespace WinApp.Cli.Tests;
+
+[TestClass]
+public sealed class ProjectAssetsLocatorTests
+{
+    private readonly FakeDotNetService _dotNet = new();
+    private string _root = null!;
+    private string _project = null!;
+
+    [TestInitialize]
+    public void Setup()
+    {
+        _root = Directory.CreateTempSubdirectory("winapp-assets-").FullName;
+        _project = WriteProject("App.csproj");
+    }
+
+    [TestCleanup]
+    public void Cleanup() => Directory.Delete(_root, recursive: true);
+
+    /// <summary>What <c>dotnet msbuild --getProperty</c> prints when two properties are asked for.</summary>
+    internal static (int ExitCode, string Output, string Error) MsBuildAnswer(string assetsFile) =>
+        (0, JsonSerializer.Serialize(new { Properties = new { ProjectAssetsFile = assetsFile, MSBuildProjectExtensionsPath = "" } }), string.Empty);
+
+    private string WriteProject(string name)
+    {
+        var path = Path.Combine(Directory.CreateDirectory(Path.Combine(_root, "App")).FullName, name);
+        File.WriteAllText(path, "<Project />");
+        return path;
+    }
+
+    [TestMethod]
+    public void Evaluate_AsksMsBuildOncePerProject_FromTheProjectFolder()
+    {
+        _dotNet.RunDotnetArgumentListHandler = _ => MsBuildAnswer(@"..\artifacts\obj\App\project.assets.json");
+        var locator = new ProjectAssetsLocator(_dotNet);
+
+        var first = locator.Evaluate(_project);
+        locator.Evaluate(_project.ToUpperInvariant());
+
+        Assert.AreEqual(Path.Combine(_root, "artifacts", "obj", "App", "project.assets.json"), first, "a relative value is relative to the project");
+        Assert.HasCount(1, _dotNet.ArgumentListInvocations);
+        Assert.AreEqual(Path.GetDirectoryName(_project), _dotNet.ArgumentListWorkingDirectories[0].FullName, "the project's own global.json picks the SDK");
+    }
+
+    [TestMethod]
+    public void Evaluate_IsUnknown_WhenMsBuildCannotAnswer()
+    {
+        _dotNet.RunDotnetArgumentListHandler = _ => throw new Win32Exception(2);
+        Assert.IsNull(new ProjectAssetsLocator(_dotNet).Evaluate(_project), "no .NET SDK");
+
+        _dotNet.RunDotnetArgumentListHandler = _ => MsBuildAnswer("x.json") with { ExitCode = 1 };
+        Assert.IsNull(new ProjectAssetsLocator(_dotNet).Evaluate(_project), "a project that fails to evaluate");
+    }
+
+    [TestMethod]
+    [DataRow("App.vcxproj")]
+    [DataRow("winapp.yaml")]
+    public void Evaluate_DoesNotStartDotnet_ForOtherProjects(string name)
+    {
+        Assert.IsNull(new ProjectAssetsLocator(_dotNet).Evaluate(WriteProject(name)));
+        Assert.IsEmpty(_dotNet.ArgumentListInvocations);
+    }
+
+    [TestMethod]
+    public void IsSafeToRead_RefusesNetworkPathsAndLinksInsideTheProject()
+    {
+        var projectDir = Path.GetDirectoryName(_project)!;
+
+        Assert.IsTrue(ProjectAssetsLocator.IsSafeToRead(Path.Combine(_root, "artifacts", "project.assets.json"), projectDir));
+        Assert.IsFalse(ProjectAssetsLocator.IsSafeToRead(@"\\attacker.example\share\project.assets.json", projectDir));
+        Assert.IsTrue(ProjectAssetsLocator.IsSafeToRead(@"\\server\share\artifacts\project.assets.json", @"\\server\share\App"),
+            "a project on a share keeps its output there");
+
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(projectDir, "out"), Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            Assert.Inconclusive("Creating a symbolic link requires Developer Mode or elevation.");
+        }
+        Assert.IsFalse(ProjectAssetsLocator.IsSafeToRead(Path.Combine(projectDir, "out", "project.assets.json"), projectDir));
+    }
+}

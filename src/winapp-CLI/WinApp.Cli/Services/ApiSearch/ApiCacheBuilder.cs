@@ -24,6 +24,10 @@ internal static class ApiCacheBuilder
     /// <param name="globalPackagesDirFor">
     /// Maps a project directory to the NuGet global packages folder its nuget.config hierarchy selects.
     /// </param>
+    /// <param name="evaluateAssetsFile">
+    /// Where MSBuild says a project's <c>project.assets.json</c> is, or null when unknown. Called from several
+    /// threads, and expected to remember its answers.
+    /// </param>
     public static ApiRefreshOutput BuildCache(
         string projectDir,
         string cacheDir,
@@ -31,12 +35,14 @@ internal static class ApiCacheBuilder
         IReadOnlyList<string>? winAppSdkRuntimePaths,
         Func<string, string> globalPackagesDirFor,
         Action<string>? onProgress = null,
-        bool force = false)
+        bool force = false,
+        Func<string, string?>? evaluateAssetsFile = null)
     {
         string fullDir = Path.GetFullPath(projectDir);
         winAppSdkRuntimePaths ??= DetectWinAppSdkRuntimes();
 
         List<string> projectFiles = DiscoverProjectFiles(fullDir, scan);
+        EvaluateInParallel(projectFiles, evaluateAssetsFile);
         int parsed = 0, reused = 0, processed = 0;
         var projectNames = new List<string>();
 
@@ -87,7 +93,7 @@ internal static class ApiCacheBuilder
                 }
             }
 
-            List<PackageWithWinMd> packages = NuGetResolver.FindPackagesWithWinMd(dir, projectFile, globalPackagesDirFor(dir), winAppSdkRuntimePaths, collect);
+            List<PackageWithWinMd> packages = NuGetResolver.FindPackagesWithWinMd(dir, projectFile, globalPackagesDirFor(dir), winAppSdkRuntimePaths, collect, evaluateAssetsFile);
             if (packages.Count == 0)
             {
                 continue;
@@ -731,6 +737,21 @@ internal static class ApiCacheBuilder
         IsWinappConfigProject(projectFile)
             ? new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(projectFile))!).Name
             : Path.GetFileNameWithoutExtension(projectFile);
+
+    /// <summary>
+    /// Evaluates every project up front, several at a time. Each evaluation starts a
+    /// <c>dotnet</c> process, so one after another they dominate a query over a solution.
+    /// </summary>
+    internal static void EvaluateInParallel(IReadOnlyCollection<string> projectFiles, Func<string, string?>? evaluateAssetsFile)
+    {
+        if (evaluateAssetsFile is not null && projectFiles.Count > 1)
+        {
+            Parallel.ForEach(
+                projectFiles,
+                new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 8) },
+                projectFile => evaluateAssetsFile(projectFile));
+        }
+    }
 
     internal static List<string> DiscoverProjectFiles(string inputPath, bool scan)
     {
