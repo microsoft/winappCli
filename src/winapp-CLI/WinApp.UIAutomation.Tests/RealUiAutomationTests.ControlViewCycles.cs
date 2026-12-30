@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Runtime.InteropServices;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Accessibility;
 
@@ -96,6 +97,41 @@ public partial class RealUiAutomationTests
         Assert.AreEqual(2, expanded.Depth);
     }
 
+    [TestMethod]
+    [DataRow("get_CurrentBoundingRectangle", true, "window,first,last", DisplayName = "Gone before it is read")]
+    [DataRow("get_CurrentIsEnabled", true, "window,first,last", DisplayName = "Gone partway through its properties")]
+    [DataRow("GetFirstChildElement", true, "window,first,last", DisplayName = "Gone before its children are read")]
+    [DataRow("get_CurrentIsEnabled", false, "window,first,removed,last", DisplayName = "Removed but still readable")]
+    public async Task InspectAsync_ControlRemovedDuringRead_KeepsItsSiblings(string removedAt, bool unavailable, string expected)
+    {
+        var tree = new FakeControlView();
+        var window = tree.Element("window", 0x100);
+        var first = tree.Element("first", 0);
+        var removed = tree.Element("removed", 0);
+        var last = tree.Element("last", 0);
+        tree.Link(window, first, removed, last);
+        tree.RemoveDuring(removed, removedAt, unavailable);
+        tree.Install(window);
+        var svc = NewService();
+
+        var elements = await svc.InspectAsync(tree.Target, null, 3, CancellationToken.None);
+
+        Assert.AreEqual(expected, string.Join(",", elements.Select(element => element.AutomationId)));
+    }
+
+    [TestMethod]
+    public async Task InspectAsync_InspectedElementItselfRemoved_Throws()
+    {
+        var tree = new FakeControlView();
+        var window = tree.Element("window", 0x100);
+        tree.RemoveDuring(window, "get_CurrentBoundingRectangle", unavailable: true);
+        tree.Install(window);
+        var svc = NewService();
+
+        await Assert.ThrowsExactlyAsync<COMException>(
+            () => svc.InspectAsync(tree.Target, null, 3, CancellationToken.None));
+    }
+
     /// <summary>
     /// A synthetic Control View. Navigation depends only on the element, as in UIA, so one element
     /// can be listed under more than one parent.
@@ -107,6 +143,8 @@ public partial class RealUiAutomationTests
         private readonly Dictionary<IUIAutomationElement, IUIAutomationElement> _parent = [];
         private readonly Dictionary<IUIAutomationElement, int> _expansions = [];
         private readonly List<(string AutomationId, IUIAutomationElement Element)> _elements = [];
+        private readonly HashSet<IUIAutomationElement> _removed = [];
+        private (IUIAutomationElement Element, string Member, bool Unavailable)? _removal;
         private IUIAutomationElement? _root;
 
         public UiTarget Target { get; } = new()
@@ -143,7 +181,8 @@ public partial class RealUiAutomationTests
 
         public IUIAutomationElement Element(string automationId, nint hwnd)
         {
-            var element = ComProxy<IUIAutomationElement>((method, _) => method.Name switch
+            IUIAutomationElement? element = null;
+            element = ComProxy<IUIAutomationElement>((method, _) => OnCall(element!, method.Name) switch
             {
                 "FindAll" => ElementArray(),
                 "get_CurrentNativeWindowHandle" => new HWND(hwnd),
@@ -174,19 +213,39 @@ public partial class RealUiAutomationTests
             }
         }
 
+        /// <summary>
+        /// Removes an element from the UI when the walk makes the named call on it. A removed element has no next
+        /// sibling; an unavailable one also fails every later call, as UIA does once the provider is gone.
+        /// </summary>
+        public void RemoveDuring(IUIAutomationElement element, string member, bool unavailable) =>
+            _removal = (element, member, unavailable);
+
+        private string OnCall(IUIAutomationElement element, string member)
+        {
+            if (_removal is { } removal && ReferenceEquals(removal.Element, element))
+            {
+                if (removal.Member == member) { _removed.Add(element); }
+                if (removal.Unavailable && _removed.Contains(element))
+                {
+                    throw new COMException("element not available", unchecked((int)0x80040201));
+                }
+            }
+            return member;
+        }
+
         public void Install(IUIAutomationElement root)
         {
             _root = root;
             var walker = ComProxy<IUIAutomationTreeWalker>((method, args) =>
             {
                 var element = (IUIAutomationElement)args![0]!;
-                switch (method.Name)
+                switch (OnCall(element, method.Name))
                 {
                     case "GetFirstChildElement":
                         _expansions[element] = _expansions.GetValueOrDefault(element) + 1;
                         return _firstChild.GetValueOrDefault(element);
                     case "GetNextSiblingElement":
-                        return _nextSibling.GetValueOrDefault(element);
+                        return _removed.Contains(element) ? null : _nextSibling.GetValueOrDefault(element);
                     case "GetParentElement":
                         return _parent.GetValueOrDefault(element);
                     default:

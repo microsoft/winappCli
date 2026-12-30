@@ -2849,52 +2849,74 @@ internal sealed partial class UiAutomationService : IUiAutomation
             return true;
         }
 
-        var walker = s_getControlViewWalker(this);
-        var child = walker.GetFirstChildElement(element);
-        var childIndex = 0;
+        var children = ReadChildren(element);
 
         // Build ancestor list for children: parent's ancestors + this element's type.
         var childAncestors = ancestorTypes is null ? new List<string>(currentDepth + 1) : new List<string>(ancestorTypes);
         childAncestors.Add(uiElement.Type);
         var childParentSelector = uiElement.Selector ?? uiElement.Id;
 
-        while (child is not null)
+        var childIndex = 0;
+        foreach (var child in children)
         {
             var childPath = string.IsNullOrEmpty(path) ? $"/{childIndex}" : $"{path}/{childIndex}";
-            var walked = WalkTree(
-                child,
-                maxDepth,
-                currentDepth + 1,
-                childPath,
-                results,
-                ref nextElementId,
-                inspectedIdentities,
-                childParentSelector,
-                childAncestors,
-                topLevelWindowHandles,
-                currentWindowHandle,
-                walkedWindowDepths,
-                elementWindow);
-            if (!walked)
-            {
-                // The rest of this sibling chain was already walked at the same or a shallower depth.
-                break;
-            }
-
-            IUIAutomationElement? next;
+            var childStart = results.Count;
             try
             {
-                next = walker.GetNextSiblingElement(child);
+                var walked = WalkTree(
+                    child,
+                    maxDepth,
+                    currentDepth + 1,
+                    childPath,
+                    results,
+                    ref nextElementId,
+                    inspectedIdentities,
+                    childParentSelector,
+                    childAncestors,
+                    topLevelWindowHandles,
+                    currentWindowHandle,
+                    walkedWindowDepths,
+                    elementWindow);
+                if (!walked)
+                {
+                    // The rest of this sibling chain was already walked at the same or a shallower depth.
+                    break;
+                }
             }
-            catch
+            catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
             {
-                next = null;
+                // Only this child disappeared during the read; its siblings are still worth listing.
+                _logger.LogDebug("Leaving out an element that disappeared during the read: {Path}", childPath);
+                results.RemoveRange(childStart, results.Count - childStart);
             }
-            child = next;
             childIndex++;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Lists an element's children before any of them is read. A control removed from the UI reports no next
+    /// sibling, so stepping to the next one only after the slow read would silently drop the rest.
+    /// </summary>
+    private List<IUIAutomationElement> ReadChildren(IUIAutomationElement element)
+    {
+        var walker = s_getControlViewWalker(this);
+        var children = new List<IUIAutomationElement>();
+        var child = walker.GetFirstChildElement(element);
+        while (child is not null)
+        {
+            children.Add(child);
+            try
+            {
+                child = walker.GetNextSiblingElement(child);
+            }
+            catch
+            {
+                child = null;
+            }
+        }
+        return children;
     }
 
     private static UiElement ToUiElement(IUIAutomationElement element, string path, ref int nextElementId,
