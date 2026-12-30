@@ -1,0 +1,38 @@
+[
+  {
+    "check": "Bug reproduced on main: get-state --json reports \"line\":0 for every Reactor hook, and the [?] hook shows no line",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "run 1: media/r1-before.mp4, media/r1-before-msix.mp4, media/r1-before-term.png; run 2: media/r2-before.mp4, media/r2-before-msix.mp4, media/r2-before-term.png (bug reproduced on main with both installs in both runs)"
+  },
+  {
+    "check": "PR: get-state --json reports the real line of each named hook (run 1 app: 16, 17; run 2 app: count 11, extra 14)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "run 1: media/r1-after.mp4, media/r1-after-msix.mp4, media/r1-after-term.png; run 2: media/r2-after.mp4, media/r2-after-msix.mp4, media/r2-after-term.png"
+  },
+  {
+    "check": "PR: unindexedHooks gives the [?] hook its line, and the text output prints \"[?] filter line N (its index is not known statically)\" (run 1 app: 18; run 2 app: 16)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "run 1: media/r1-after-term.png, media/r1-whatchanged.png; run 2: media/r2-after-term.png, media/r2-whatchanged.png"
+  },
+  {
+    "check": "PR: a hook Reactor gave no name still has no line field, and the rest of get-state output is unchanged",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "run 2: media/r2-after-term.png (third hooks row has no \"line\")"
+  },
+  {
+    "check": "App created with `winapp new -t reactor` builds and runs unpackaged under `winapp run` with DevTools on both builds",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "run 1: app window 'Count 3 (all)' visible at the start of every clip"
+  },
+  {
+    "check": "Line left out after Hot Reload (PR claim)",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Not run in either run: no Hot Reload session in the unattended lane; covered by the new native test for a hook with line 0"
+  }
+]

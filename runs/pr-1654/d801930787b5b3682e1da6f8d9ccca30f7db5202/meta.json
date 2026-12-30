@@ -1,0 +1,128 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_necessity": "skipped (small bug fix, no new user-facing surface or abstraction, first review)",
+    "surfaces": "claude-sonnet-5.5 (areas: cli-ux, ship-surfaces; security skipped: the diff only changes how hook line numbers are written to JSON, no process launch, paths, IPC protocol, downloads or secrets)",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round": "skipped (no findings from any reviewer)"
+  },
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-sonnet-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol",
+      "result": "0 findings"
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon",
+      "result": "0 findings"
+    }
+  ],
+  "surfaces": "cli-ux, ship-surfaces",
+  "live_test": "done",
+  "reason": "Reproduced the bug on main and confirmed the fix on the PR with a Reactor app from `winapp new -t reactor`, on the portable exe and the MSIX alias.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 26.3,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "Reactor app running under `winapp run`; terminal runs get-state \"<Counter>\" (text) and --json: every hook line is 0, [?] filter has no line"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "Same steps: hooks on lines 16 and 17, unindexed hook on line 18, text shows \"[?] filter line 18\""
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 30.0,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "Same steps with the MSIX winapp alias (app launched by the MSIX winapp): lines are 0"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 29.5,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "Same steps with the MSIX winapp alias: lines 16, 17, 18"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 20,
+    "writing": 6
+  },
+  "problems_hit": [
+    "exec calls that started a long-running app (Start-Process with -NoExit) and then ran more commands timed out in the tool; switched to no_wait launches and separate exec calls",
+    "printing get-state output directly from exec timed out once; sanitized the output (ASCII only) before printing",
+    "first before.mp4 started late (recording and exec launched in parallel); re-recorded sequentially",
+    "Format-Table output did not render in the terminal helper; used Select-Object instead",
+    "OCR split the unindexedHooks line, so the third annotation mark was dropped and folded into caption 2"
+  ],
+  "assumptions": [
+    "The test app is `winapp new -t reactor` (Microsoft.UI.Reactor 0.1.0-preview.17) with a Counter component; its second UseState sits inside an `if` to get a [?] (unindexed) hook. This breaks Reactor's hook rule on purpose (warning REACTOR_HOOKS_001).",
+    "The app ran unpackaged and self-contained under `winapp run` because side users cannot deploy the Windows App Runtime packages a packaged run needs (0x80073D19); hook-line reporting does not depend on packaging.",
+    "The mislabelled hook (index 1 named `extra` though it holds filter's value) appears identically on main, so it is not this PR's defect; the PR adds only a line number to an already-wrong name in an app that breaks the hook rule. Not reported as a finding.",
+    "The Hot Reload 'line left out' path was not run live; the native test covers a hook with no recorded line.",
+    "The samples\\winui-app sample was not used; it isn't a Reactor app.",
+    "Run 2's test app had its UseState calls on different lines (11, 14, 16), so its line numbers differ from run 1's (16, 17, 18). This is not a contradiction."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
