@@ -159,6 +159,16 @@ internal sealed class ConfigService : IConfigService
 
             if (indent == 0)
             {
+                // Parse ignores top-level lines it doesn't know, along with any entries below them.
+                var isPackagesKey = IsTopLevelKey(t, "packages:");
+                if (!isPackagesKey && LooksLikePackagesKey(t))
+                {
+                    return $"line {lineNumber}: expected 'packages:'";
+                }
+                if (!isPackagesKey && !IsTopLevelYamlLine(t, sawTopLevelKey))
+                {
+                    return $"line {lineNumber}: expected a 'key:' line";
+                }
                 var entryError = inPackages ? CloseEntry() : null;
                 if (entryError != null)
                 {
@@ -184,16 +194,10 @@ internal sealed class ConfigService : IConfigService
                     return $"line {lineNumber}: package entries must be indented under 'packages:'";
                 }
                 sawTopLevelKey = true;
-                inPackages = IsTopLevelKey(t, "packages:");
+                inPackages = isPackagesKey;
                 inlineEmptyLine = 0;
                 if (!inPackages)
                 {
-                    // Other top-level content is valid YAML that Parse ignores, so only a misspelled
-                    // `packages` key matters here: Parse would skip the entries under it.
-                    if (LooksLikePackagesKey(t))
-                    {
-                        return $"line {lineNumber}: expected 'packages:'";
-                    }
                     continue;
                 }
                 var inlineValue = SanitizeScalar(t["packages:".Length..]);
@@ -285,28 +289,36 @@ internal sealed class ConfigService : IConfigService
         return inPackages ? CloseEntry() : null;
     }
 
-    // A top-level line meant as the `packages` key that Parse won't read, e.g. `packages` without a colon,
-    // `"packages":`, or a flow mapping such as `{"packages": [...]}`.
+    // A top-level line meant as the `packages` key, including spellings Parse won't read, e.g. `packages`
+    // without a colon or `"packages":`.
     private static bool LooksLikePackagesKey(string trimmed)
     {
         var s = trimmed.TrimStart('"', '\'');
         const string key = "packages";
-        if (s.StartsWith(key, StringComparison.OrdinalIgnoreCase)
-            && (s.Length == key.Length || !(char.IsLetterOrDigit(s[key.Length]) || s[key.Length] is '_' or '-' or '.')))
+        return s.StartsWith(key, StringComparison.OrdinalIgnoreCase)
+            && (s.Length == key.Length || !(char.IsLetterOrDigit(s[key.Length]) || s[key.Length] is '_' or '-' or '.'));
+    }
+
+    // A line YAML allows at the top level next to block-style keys, unlike a merge-conflict marker or JSON.
+    private static bool IsTopLevelYamlLine(string trimmed, bool afterKey)
+    {
+        if (trimmed.StartsWith("---", StringComparison.Ordinal) || trimmed.StartsWith("...", StringComparison.Ordinal))
         {
             return true;
         }
-        // Flow mapping: `packages` as a key after `{` or `,`, optionally quoted.
-        for (var i = trimmed.IndexOf(key, StringComparison.OrdinalIgnoreCase); i >= 0; i = trimmed.IndexOf(key, i + 1, StringComparison.OrdinalIgnoreCase))
+        switch (trimmed[0])
         {
-            var before = trimmed.AsSpan(0, i).TrimEnd().TrimEnd("\"'").TrimEnd();
-            var after = trimmed.AsSpan(i + key.Length).TrimStart("\"'").TrimStart();
-            if (before.Length > 0 && before[^1] is '{' or ',' && after.StartsWith(":"))
-            {
+            case '{' or '[':
+                return false;
+            case '-':
+                // A list item belongs to the key above it.
+                return afterKey;
+            case '}' or ']' or '%':
+                // The end of another key's multi-line `{` or `[` value, or a directive such as `%YAML 1.2`.
                 return true;
-            }
         }
-        return false;
+        var content = SanitizeScalar(trimmed);
+        return content.EndsWith(':') || content.Contains(": ", StringComparison.Ordinal) || content.Contains(":\t", StringComparison.Ordinal);
     }
 
     // A YAML mapping line: a plain key, then ':' followed by whitespace or the end of the line.

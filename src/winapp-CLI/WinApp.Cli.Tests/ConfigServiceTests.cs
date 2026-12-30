@@ -216,6 +216,7 @@ public class ConfigServiceTests
     [DataRow("$schema: https://example.com/packages.json\npackages:\n")]
     [DataRow("---  # pins\npackages:\n  - name: Foo\n    version: 1\n")]
     [DataRow("---\t# pins\npackages:\n  - name: Foo\n    version: 1\n")]
+    [DataRow("%YAML 1.2\n---\ndescription: \"Build settings, packages: pinned\"\nmetadata: {packages: internal}\n\"a # b\": 1  # note\ntags: [\n  demo\n]\npackages:\n  - name: Foo\n    version: 1\n")]
     public void FindFormatError_ReadableFile_ReturnsNull(string yaml)
     {
         Assert.IsNull(ConfigService.FindFormatError(yaml));
@@ -235,12 +236,17 @@ public class ConfigServiceTests
     [DataRow("packages:\n  - name: Foo\n    version: 1\n  -name: Bar\n    version: 2\n", "line 4: expected 'name:' or 'version:'")]
     [DataRow("packages:\n  - name: Foo\n    version: \" \"\n", "line 3: 'version' needs a value")]
     [DataRow("\"packages\":\n  - name: Foo\n    version: 1\n", "line 1: expected 'packages:'")]
-    [DataRow("{\"packages\": [{\"name\": \"Foo\", \"version\": \"1\"}]}\n", "line 1: expected 'packages:'")]
-    [DataRow("{workspace: x, packages: [{name: Foo, version: 1}]}\n", "line 1: expected 'packages:'")]
+    [DataRow("{\"packages\": [{\"name\": \"Foo\", \"version\": \"1\"}]}\n", "line 1: expected a 'key:' line")]
+    [DataRow("{workspace: x, packages: [{name: Foo, version: 1}]}\n", "line 1: expected a 'key:' line")]
     [DataRow("packages: []\n  - name: Foo\n    version: 1\n", "line 2: 'packages:' on line 1 has an empty-list value, so the entries below it are ignored. Remove the value after 'packages:'")]
     [DataRow("packages: null\n  - name: Foo\n    version: 1\n", "line 2: 'packages:' on line 1 has an empty-list value, so the entries below it are ignored. Remove the value after 'packages:'")]
     [DataRow("packages:\n  - name: Foo\n    version:\n    version: 2.7.2\n", "line 3: 'version' needs a value")]
     [DataRow("packages:\n  - name: Foo\n    version: 1\n    version: 2\n  - name: Bar\n", "line 4: the package entry already has a 'version'")]
+    [DataRow("packages:\n<<<<<<< HEAD\n  - name: Foo\n    version: 1\n=======\n  - name: Foo\n    version: 2\n>>>>>>> feature\n", "line 2: expected a 'key:' line")]
+    [DataRow("packages:\n  - name: Foo\n<<<<<<< HEAD\n    version: 1\n=======\n    version: 2\n>>>>>>> feature\n", "line 3: expected a 'key:' line")]
+    [DataRow("{{{ not valid yaml\n", "line 1: expected a 'key:' line")]
+    [DataRow("{\n  \"packages\": [\n    { \"name\": \"Foo\", \"version\": \"1\" }\n  ]\n}\n", "line 1: expected a 'key:' line")]
+    [DataRow("- name: Foo\n  version: 1\n", "line 1: expected a 'key:' line")]
     public void FindFormatError_UnreadableFile_NamesTheLine(string yaml, string expected)
     {
         Assert.AreEqual(expected, ConfigService.FindFormatError(yaml));
