@@ -11,17 +11,58 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8195379897"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52640445632",
+      "sha": "8532b6843fd51119a27c43042a143b5e7a1f96b1",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-29T23:51:50.7127806Z",
+      "finishedAt": "2026-12-30T00:38:23.4320211Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8205015204",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52640445632",
+      "blocking": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8205015204"
+  ],
   "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `8532b68` (code review plus a live before → after test on a throwaway VM), started 23:51 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing",
-  "cappedSha": "8532b6843fd51119a27c43042a143b5e7a1f96b1"
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
+  "cappedSha": "8532b6843fd51119a27c43042a143b5e7a1f96b1",
+  "carry": {
+    "videos": [
+      {
+        "sha": "8532b6843fd51119a27c43042a143b5e7a1f96b1",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Open DevTools, select App, Plus one x3 (count 1 - 3), re-select App, close and reopen the inspector, select App (No renders), Plus one (1 render)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 70 s)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps as before.mp4 on the PR build](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 68 s)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: MSIX winapp alias: open DevTools, select App, Plus one x2, close and reopen the inspector, select App, Plus one (1 render)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 60 s)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps as before-msix.mp4 on the PR build](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 56 s)](https://github.com/microsoft/winappCli/blob/6bfdfb5688712cb25e31451eee5b9d5fde2dcc56/pr-1610/8532b68-52640445632/r2-after-msix.mp4?raw=true)</sub>\n\n</details>\n\n<sub>Both builds look the same in these clips: on `main` the older count is replaced by the fresh read in less than one frame, so it can't be caught on video. Blocking the app to hold it on screen also freezes the inspector, because the inspector runs on the app's UI thread. The PR's unit test covers that exact difference.</sub>",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "sha": "8532b6843fd51119a27c43042a143b5e7a1f96b1",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Reactor app: select a component, click 3 times; the Renders count only goes up (1 → 2 → 3) | ✅ | ✅ |\n| Re-select the same `<App>` row: the count shown is the current one | ✅ | – |\n| Editing a hook value never shows a lower count | ✅ | – |\n| Hide and reopen the inspector: selection kept, count starts again at \"No renders\", then \"1 render\" after one click | ✅ | ✅ |\n| Show `main`'s older count live (UIA sampling, 15 fps video, or blocking the UI thread) | – | – |",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "sha": "8532b6843fd51119a27c43042a143b5e7a1f96b1",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_win[\"DevTools window<br/>inspector show / hide\"] --> b_sec[\"Component section\"]\n    b_sec --> b_poll[\"Render poll<br/>every 1 s\"]\n    b_sec --> b_cache[\"Last-shown copy<br/>kept from the last full read\"]\n    b_poll --> b_lines[\"Renders lines on screen\"]\n    b_cache --> b_lines\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_win[\"✏️ DevTools window<br/>hiding calls Hide, not Clear\"] --> a_sec[\"✏️ Component section<br/>🆕 Hide resets the count\"]\n    a_sec --> a_poll[\"✏️ Render poll<br/>also updates the copy\"]\n    a_sec --> a_cache[\"🆕 DevToolsComponentShown<br/>last-shown copy with the latest count\"]:::new\n    a_poll --> a_cache\n    a_poll --> a_lines[\"Renders lines on screen\"]\n    a_cache --> a_lines\n  end\n  BEFORE ~~~ AFTER\n  class a_win,a_sec,a_poll chg\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ each poll also updates the last-shown copy · ✏️ a same-element redraw shows the latest count · 🆕 hiding the inspector resets the count to 0</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant S as Component section\n  participant C as Last-shown copy\n  participant A as App (Reactor)\n  S->>A: full read\n  A-->>S: 1 render\n  S->>C: save view (1 render)\n  S->>A: poll every 1 s\n  A-->>S: 3 renders (screen shows 3, copy still says 1)\n  U->>S: pane rebuilt for the same element\n  C-->>S: redraw copy: 1 render (count goes backwards)\n  S->>A: full read, then shows 3 again\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant S as Component section\n  participant C as Last-shown copy\n  participant A as App (Reactor)\n  S->>A: full read\n  A-->>S: 1 render\n  S->>C: save view (1 render)\n  S->>A: poll every 1 s\n  A-->>S: 3 renders\n  S->>C: ✏️ poll also stores 3 renders in the copy\n  U->>S: pane rebuilt for the same element\n  C-->>S: ✏️ redraw copy: 3 renders (never older)\n  U->>S: 🆕 inspector hidden: Hide resets copy and lines to 0\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nIn a Reactor app, the DevTools inspector shows how many times a component has rendered since you opened it, and it refreshes that number every second. It also keeps a copy of what it last showed, so it can redraw right away when the pane is rebuilt. On `main`, that copy was only updated by a full read, not by the every-second refresh, so a redraw could briefly show an older, smaller number. A copy left over from before you closed the inspector could also briefly show the old session's count after you reopened it. Now the refresh also updates the copy, and closing the inspector resets it to zero, so the number never goes backwards.\n</details>",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }

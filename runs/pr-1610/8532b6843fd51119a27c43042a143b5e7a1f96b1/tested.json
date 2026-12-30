@@ -1,0 +1,32 @@
+[
+  {
+    "check": "Reactor app: select a component (Button / <App>), click 3 times; Renders count only goes up (1 -> 2 -> 3), never back",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after.mp4, media/r1-after-msix.mp4 (same on main: media/r1-before.mp4, media/r1-before-msix.mp4). Run 2: media/r2-after.mp4, media/r2-after-msix.mp4; UIA poll log on DevToolsComponentRenders No renders -> 1 -> 2 -> 3 -> 4; main same at normal speed (media/r2-before.mp4)."
+  },
+  {
+    "check": "Re-select the same <App> row after renders: the redraw shows the latest count, not an older one",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2: work/ra1.png: 3 renders shown right after re-select. On main (work/rb1.png) also 3; the stale frame there lasts less than one screenshot, so no visible difference."
+  },
+  {
+    "check": "Editing a hook value while the component is shown never shows a lower count",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: UIA sampler (about every 50-200 ms) during set-value DevToolsHook0=20: '2 renders' -> '3 renders', never lower. MSIX not repeated for this check."
+  },
+  {
+    "check": "Hide and reopen the inspector: selection kept, Renders starts again at 'No renders', then '1 render since the inspector opened' after one click",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after-reopen.png, media/r1-after-msix-reopen.png; UIA sample '2 renders' -> (absent) -> 'No renders since the inspector opened.' Run 2: work/ra2.png, media/r2-after-renders.png, work/ma.png; same on main: work/rb2.png, media/r2-before-renders.png, work/mb.png."
+  },
+  {
+    "check": "Show main's stale (older) count live",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Run 1: not caught by UIA sampler or 15 fps recording; flash lasts less than one 1-second poll. Run 2: blocking the app's UI thread for 3 s (Busy button) also freezes the DevTools window (work/b7.png, b8.png). Both: covered by the PR's unit test Test_RedrawShowsTheLatestPolledCountAndAReopenStartsAgain (CI green)."
+  }
+]
