@@ -11,16 +11,80 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8232776436"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52831554141",
+      "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T20:15:39.6755282Z",
+      "finishedAt": "2026-12-30T21:08:48.9359122Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8234736431",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52831554141",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8234736431"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "The .NET check can pass on an SDK that the C# addon build won't use",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/7a3864d4bd7e8ac82103303af65fac1878e55a84/src/winapp-npm/src/dependency-utils.ts#L79",
+      "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+      "runId": "gh-52831554141",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `7a3864d` (code review plus a live before → after test on a throwaway VM), started 20:15 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "tested": [
+      {
+        "kind": "full",
+        "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| A `dotnet.cmd` in the project folder no longer runs during the .NET check (main ran it and faked SDK 99) | ✅ | ✅ |\n| winget missing: \"winget was not found. Install App Installer…\" instead of cmd's error, then exits 1 | ✅ | ✅ |\n| Native CLI starts (`winapp --version`); unchanged by this PR | ✅ | ✅ |\n| Python, Visual Studio (vswhere) and installed .NET 8 SDK still found with no prompt | ✅ | – |\n| PR's tool lookups, run with Node as a standard user, find PowerShell, vswhere, cmd, dotnet with .NET 10, and python/python3/py, and start them without a shell | ✅ (npm code) | – |\n| Runtime-only x86 `dotnet` first on PATH: .NET 10 check gives the same answer as `main` | ✅ (npm code) | – |\n| Real winget install through the WindowsApps alias (runner has no winget) | – | – |"
+      }
+    ],
+    "videos": [
+      {
+        "kind": "full",
+        "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp --version; .NET 99 check in a folder with a planted dotnet.cmd, answering y: check passes falsely; Test-Path marker - True](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: dotnet.cmd ignored, install prompt, 'winget was not found' message, exit 1; Test-Path marker - False](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX winapp alias on main](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 32 s)](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX winapp alias on this PR](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+        "md": "#### What changed, for the user\n![Addon setup no longer runs a dotnet.cmd from the project folder, and says plainly when winget is missing](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: the .NET 99 check passes because the project folder's dotnet.cmd ran and created PLANTED-RAN.txt](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: the dotnet.cmd is ignored, setup offers the winget install, says winget was not found, and no marker file is created](https://github.com/microsoft/winappCli/blob/0407f5f996d4bdfaa715a913cd0417f8c185fc5c/pr-1637/7a3864d-52831554141/r1-after-term.png?raw=true)\n</details>"
+      }
+    ],
+    "code": [
+      {
+        "kind": "full",
+        "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_addon[\"node create-addon<br/>(C++ / C# addon setup)\"] --> b_dep[\"dependency-utils.ts<br/>setup checks\"]\n    b_dep --> b_shell[\"🗑️ cmd.exe shell<br/>tools started by name\"]:::del\n    b_shell --> b_tools[\"winget · dotnet · powershell<br/>vswhere · python\"]\n    b_shell -. \"searches project folder first\" .-> b_cwd[\"Project folder\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_addon[\"node create-addon<br/>(C++ / C# addon setup)\"] --> a_dep[\"✏️ dependency-utils.ts<br/>starts full paths, no shell\"]:::chg\n    a_dep --> a_find[\"🆕 windows-tools.ts<br/>finds each tool's full path\"]:::new\n    a_find --> a_tools[\"winget · dotnet · powershell<br/>vswhere · python\"]\n    a_dep --> a_cmd[\"✏️ System32 cmd.exe<br/>only for .bat/.cmd Python launchers\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 find each tool's full path first · ✏️ start dotnet and winget by full path, with no shell · 🆕 clear \"winget was not found\" message</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as Addon setup\n  participant D as dependency-utils\n  participant C as cmd.exe\n  participant T as dotnet / winget\n  U->>D: checkAndInstallDotnetSdk('10')\n  D->>C: \"dotnet --version\" (by name)\n  C->>T: first dotnet found (project folder, then PATH)\n  D->>C: \"dotnet\" --list-sdks\n  D-->>U: SDK missing? ask to install\n  U->>D: y\n  D->>C: winget install ... (shell: true)\n  C-->>U: winget missing → \"'winget' is not recognized\"\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as Addon setup\n  participant D as dependency-utils\n  participant W as windows-tools\n  participant T as dotnet / winget\n  U->>D: checkAndInstallDotnetSdk('10')\n  D->>W: 🆕 findDotnetCandidates() (PATH folders, not the project folder, then Program Files)\n  D->>T: ✏️ each dotnet.exe --list-sdks, no shell, until one has SDK 10\n  D-->>U: SDK missing? ask to install\n  U->>D: y\n  D->>W: 🆕 findWinget() (WindowsApps alias, then PATH)\n  D->>T: ✏️ winget.exe install ... by full path, no shell\n  D-->>U: 🆕 winget missing → \"winget was not found. Install App Installer...\"\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen you create a C++ or C# addon with the npm package, winapp first checks that tools like .NET, Python, Visual Studio and winget are installed. Before this PR, it ran those tools by name through `cmd.exe`. On Windows, that also looks in the current folder, so a `dotnet.cmd` or `winget.bat` in the project folder would run instead of the real tool. Now a new helper finds each tool's full path, skipping the current folder, and starts it without a shell. When winget isn't installed, setup now says so in plain words instead of showing cmd's \"not recognized\" error.\n</details>"
+      }
+    ]
+  },
+  "statusNote": null
 }

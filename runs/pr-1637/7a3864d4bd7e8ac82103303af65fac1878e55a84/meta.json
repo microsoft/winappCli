@@ -1,0 +1,119 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "The .NET check can pass on an SDK that the C# addon build won't use",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/7a3864d4bd7e8ac82103303af65fac1878e55a84/src/winapp-npm/src/dependency-utils.ts#L79",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-round-gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux (ship-surfaces not applicable: no docs, samples or packaging changed)",
+  "subagents_launched": 7,
+  "live_test": "done",
+  "reason": "The changed npm TypeScript isn't in the exe/MSIX artifacts, so each side's exact source (main 6369295, PR 7a3864d) ran in a Node 22 harness on the VM. Both installed builds ran in the same recorded flow.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 26.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "winapp --version; .NET 99 check in a folder with a planted dotnet.cmd, answering y: check passes falsely; Test-Path marker -> True"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 26.3,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same steps: dotnet.cmd ignored, install prompt, 'winget was not found' message, exit 1; Test-Path marker -> False"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 32.5,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Same steps with the MSIX winapp alias on main"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 27.3,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same steps with the MSIX winapp alias on this PR"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 20,
+    "live test": 45,
+    "writing": 15
+  },
+  "problems_hit": [
+    "exec hung when output contained emoji/non-ASCII bytes; sanitized output to ASCII",
+    "exec_job with no_wait hung or timed out; used short synchronous exec calls instead",
+    "PowerShell 5.1 pipe added a UTF-8 BOM so readline missed 'y'; used cmd /c with < answer.txt",
+    "Record tool starts slowly; waited 5 s before running the flow",
+    "Couldn't reproduce F1 live: reordering the machine PATH needs admin"
+  ],
+  "assumptions": [
+    "The CI exe and MSIX contain only the native CLI, which this PR doesn't change; the changed npm TypeScript ran in a harness using each side's exact source from GitHub at the commit",
+    "Harness edits: '.ts' added to import specifiers, runtime-installer stubbed with a verbatim copy of buildWindowsCmdLine/quoteForCmd, process.stdin.isTTY forced true so a redirected answer reaches the prompt",
+    "Emoji show as mojibake in the terminal stills; that's the harness terminal's code page, not the PR",
+    "F1 kept minor: Claude and Gemini rate it low, GPT high; it needs two dotnet installs with the older SDK first on PATH, and the build fails on main in that case too"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

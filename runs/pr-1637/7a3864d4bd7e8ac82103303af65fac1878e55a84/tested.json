@@ -1,0 +1,56 @@
+[
+  {
+    "check": ".NET SDK check in a project folder that holds a dotnet.cmd: main runs the folder's dotnet.cmd (it faked SDK 99 and wrote a marker file); the PR ignores it and offers the winget install",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-whatchanged.png. Harness ran each side's exact dependency-utils.ts (main 6369295, PR 7a3864d) with Node 22 type stripping; the CLI build itself is unchanged by this PR"
+  },
+  {
+    "check": "winget not installed (Windows Server runner) and the user answers y: PR prints 'winget was not found. Install App Installer from the Microsoft Store.' instead of cmd's \"'winget' is not recognized\" error; both then print the manual-install URL and exit 1",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after-term.png, media/r1-after-msix-term.png; main's cmd.exe error captured in a plain folder run (exec output). Run 2: BEFORE \"'winget' is not recognized as an internal or external command\"; AFTER \"winget was not found. Install App Installer from the Microsoft Store.\" media/r2-before.mp4, media/r2-after.mp4, media/r2-whatchanged.png"
+  },
+  {
+    "check": "Native CLI starts and reports its version (this PR does not change the exe or MSIX)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "main: 0.10.0-prerelease.33 (exe and MSIX alias); PR: 0.10.0-nmetulev-resolve-npm-tool-paths.36 (exe and MSIX alias)"
+  },
+  {
+    "check": "Python check finds the installed python.exe on PATH (no prompt), same as main",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Harness: node demo.mts python -> [check finished: installed=false] on both sides"
+  },
+  {
+    "check": "Visual Studio check finds vswhere in Program Files (x86) and the NativeDesktop workload (no prompt), same as main",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Harness: node demo.mts vs -> [check finished: installed=false] on both sides"
+  },
+  {
+    "check": ".NET 8 SDK check with the real SDK in Program Files passes without a prompt",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Harness on the PR side: node demo.mts dotnet 8 -> [check finished: installed=false]"
+  },
+  {
+    "check": "PR's tool lookups (windows-tools.ts, run with node 22 as a standard user) find PowerShell, vswhere, cmd, dotnet with SDK 10, and python/python3/py, and each found program starts without a shell",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "powershell=C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe; vswhere=C:\\Program Files (x86)\\Microsoft Visual Studio\\Installer\\vswhere.exe; dotnet=C:\\Program Files\\dotnet\\dotnet.exe lists 10.0.x; python.exe/python3.exe 3.12.10, C:\\Windows\\py.exe 3.15.3. The npm package is not part of the CI exe/MSIX artifacts, so this column means 'npm wrapper code run directly'."
+  },
+  {
+    "check": "Runtime-only x86 dotnet first on PATH: .NET 10 SDK check gives the same answer as main",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "PATH prefixed with C:\\Program Files (x86)\\dotnet (no SDKs): main's check -> falls back to Program Files, true; PR's check -> true; bare 'dotnet --version' -> 'No .NET SDKs were found' on both"
+  },
+  {
+    "check": "Real winget install through the WindowsApps alias",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Not tested: the Windows Server runner has no winget/App Installer"
+  }
+]
