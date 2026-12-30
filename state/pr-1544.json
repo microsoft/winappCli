@@ -58,13 +58,33 @@
       "detail": "no review run produced a comment in the required format",
       "commentId": null,
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52844213056"
+    },
+    {
+      "runId": "gh-52853245786",
+      "sha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:29:28.6170586Z",
+      "finishedAt": "2026-12-30T22:39:28.9761995Z",
+      "runDir": null,
+      "prevSha": "adec4955c168948efd1cea49aea73004a64b7d56",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8236886417",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52853245786",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8168801370",
+    "8236886417"
+  ],
+  "hidden": [
     "8168801370"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -77,8 +97,8 @@
       "runId": "gh-52411900550",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c"
     },
     {
       "n": 2.0,
@@ -119,8 +139,8 @@
       "runId": "gh-52411900550",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c"
     },
     {
       "n": 5.0,
@@ -135,16 +155,49 @@
       "repo": null,
       "status": "open",
       "fixedIn": null
+    },
+    {
+      "n": 6.0,
+      "title": "YAML explicit keys (`? key` / `: value`) at the top level are now rejected",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/e13ecfe522c53ff356ba21d95c3719e319cc9f8c/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L320",
+      "sha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
+      "runId": "gh-52853245786",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 7.0,
+      "title": "A `%YAML` directive line lets a file that starts with a list pass, so restore exits 0 with nothing",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gemini",
+      "link": "https://github.com/microsoft/winappCli/blob/e13ecfe522c53ff356ba21d95c3719e319cc9f8c/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L316",
+      "sha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
+      "runId": "gh-52853245786",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `e13ecfe`** (changes since `adec495`), started 22:29 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "user": [
+    "tested": [
       {
-        "md": "#### What changed, for the user\n![winapp restore on an invalid winapp.yaml: main restores the default packages and exits 0; the PR names the file and line and exits 1](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: \"Nothing to restore\", then the default packages are restored, exit 0](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: \"Can't read ... line 1\", exit 1, no .winapp folder](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-after-term.png?raw=true)\n</details>",
+        "kind": "delta",
+        "sha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
+        "md": "#### Tested live (things CI doesn't check)\n<sub>PR build `e13ecfe`, portable exe only. This commit doesn't change packaging, so the MSIX wasn't retested.</sub>\n\n| | Portable exe | MSIX install |\n|---|---|---|\n| Merge-conflict markers under `packages:`: fails on line 2, exit 1, no `.winapp` | ✅ | – |\n| Conflict markers after a first valid entry: fails on line 4, exit 1 (no partial restore) | ✅ | – |\n| `{{{ not valid yaml`: fails on line 1, exit 1 | ✅ | – |\n| Top-level `description:`/`metadata:` values containing `packages:` above 7 pins: all restored, exit 0 | ✅ | – |\n| Valid file with 7 pins (CppWinRT, BuildTools, WindowsAppSDK, WIL, SDK.CPP + x64/arm64) still restores, exit 0 | ✅ | – |\n| `version:2.0.250303.1` (no space), which main reads: still rejected on line 3 | ❌ | – |\n| Nested `tags:` / `- x` list in a package entry: still rejected on line 5 | ❌ | – |\n| `? description` explicit key above valid pins: rejected on line 1 | ❌ | – |\n| `%YAML 1.2` then a root-level list: \"lists no packages\", exit 0 | ❌ | – |"
+      },
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Invalid winapp.yaml: restore names the file and line, exits 1, installs nothing (main installed the defaults) | ✅ | ✅ |\n| `packages: []`: \"lists no packages\", exit 0, nothing installed | ✅ | ✅ |\n| A valid pinned list (WindowsAppSDK 2.7.2, CppWinRT, WIL, SDK.CPP) restores as on main | ✅ | ✅ |\n| Valid file with CRLF line endings still restores its pinned version | ✅ | – |\n| Entry with a name but no version fails on line 2 | ✅ | – |\n| A file with merge-conflict markers fails instead of exiting 0 | ❌ | ❌ |\n| `version:2.7.2` / `name:Value` (no space) still restores, as on main | ❌ | ❌ |\n| A top-level value containing `packages:` above the list still restores | ❌ | ❌ |\n| A nested list under a package entry still restores | ❌ | – |",
         "kind": "full",
         "sha": "adec4955c168948efd1cea49aea73004a64b7d56"
       }
@@ -156,23 +209,25 @@
         "sha": "adec4955c168948efd1cea49aea73004a64b7d56"
       }
     ],
-    "tested": [
-      {
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Invalid winapp.yaml: restore names the file and line, exits 1, installs nothing (main installed the defaults) | ✅ | ✅ |\n| `packages: []`: \"lists no packages\", exit 0, nothing installed | ✅ | ✅ |\n| A valid pinned list (WindowsAppSDK 2.7.2, CppWinRT, WIL, SDK.CPP) restores as on main | ✅ | ✅ |\n| Valid file with CRLF line endings still restores its pinned version | ✅ | – |\n| Entry with a name but no version fails on line 2 | ✅ | – |\n| A file with merge-conflict markers fails instead of exiting 0 | ❌ | ❌ |\n| `version:2.7.2` / `name:Value` (no space) still restores, as on main | ❌ | ❌ |\n| A top-level value containing `packages:` above the list still restores | ❌ | ❌ |\n| A nested list under a package entry still restores | ❌ | – |",
-        "kind": "full",
-        "sha": "adec4955c168948efd1cea49aea73004a64b7d56"
-      }
-    ],
     "videos": [
+      {
+        "kind": "delta",
+        "sha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
+        "md": "#### Before → after · recorded live\n<sub>AFTER only, PR build `e13ecfe`, portable exe: the merge-conflict file from the earlier blocking finding. The `main` recording is unchanged and stays below.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR build e13ecfe: Get-Content of a winapp.yaml with merge-conflict markers, then winapp restore prints 'Can't read ..., line 2: expected a key: line', $LASTEXITCODE is 1, Test-Path .winapp is False. The window opens with the output already shown (the commands ran during window setup).](https://github.com/microsoft/winappCli/blob/a839350103ac1bc07126dd86d3ec938eba60b052/pr-1544/e13ecfe-52853245786/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/a839350103ac1bc07126dd86d3ec938eba60b052/pr-1544/e13ecfe-52853245786/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 14 s)](https://github.com/microsoft/winappCli/blob/a839350103ac1bc07126dd86d3ec938eba60b052/pr-1544/e13ecfe-52853245786/r1-after.mp4?raw=true)</sub>"
+      },
       {
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Show the invalid winapp.yaml, then run winapp restore: 'Nothing to restore', then the default packages are installed, exit 0, .winapp created](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 52 s)](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same file: winapp restore prints Can't read path, line 1, exit 1, no .winapp](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps through the MSIX alias on main: the defaults are restored, exit 0](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 34 s)](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps through the MSIX alias on the PR: line-1 error, exit 1](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "kind": "full",
         "sha": "adec4955c168948efd1cea49aea73004a64b7d56"
       }
+    ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![winapp restore on an invalid winapp.yaml: main restores the default packages and exits 0; the PR names the file and line and exits 1](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: \"Nothing to restore\", then the default packages are restored, exit 0](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: \"Can't read ... line 1\", exit 1, no .winapp folder](https://github.com/microsoft/winappCli/blob/23fb5480b7913dd29b5e3f6e73157bfe6c11e343/pr-1544/adec495-52411900550/r1-after-term.png?raw=true)\n</details>",
+        "kind": "full",
+        "sha": "adec4955c168948efd1cea49aea73004a64b7d56"
+      }
     ]
   },
-  "statusNote": {
-    "sha": "e13ecfe522c53ff356ba21d95c3719e319cc9f8c",
-    "line": "⛔ **Couldn't re-check `e13ecfe`** (no review run produced a comment in the required format). The review below is for an earlier push."
-  }
+  "statusNote": null
 }

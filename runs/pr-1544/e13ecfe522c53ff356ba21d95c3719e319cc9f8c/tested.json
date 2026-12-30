@@ -1,0 +1,11 @@
+[
+  { "check": "winapp.yaml with merge-conflict markers under packages: (previous F1): restore should fail with the line, exit 1", "exe": "pass", "msix": "n/a", "evidence": "PR build e13ecfe: 'Can't read ...\\winapp.yaml, line 2: expected a 'key:' line', exit 1, no .winapp (media/r1-after.mp4, media/r1-finding-1.png). Previously exit 0, nothing restored." },
+  { "check": "Conflict markers after a first valid entry: should fail, not restore only the first entry", "exe": "pass", "msix": "n/a", "evidence": "line 4: expected a 'key:' line, exit 1, no .winapp" },
+  { "check": "File containing only `{{{ not valid yaml`: should fail", "exe": "pass", "msix": "n/a", "evidence": "line 1: expected a 'key:' line, exit 1, no .winapp" },
+  { "check": "Top-level values containing `packages:` (description: \"Build settings, packages: pinned\", metadata: {packages: internal}) above a valid pin list (previous F4)", "exe": "pass", "msix": "n/a", "evidence": "All 7 pinned packages restored, 'Restore completed successfully', exit 0" },
+  { "check": "Valid file pinning CppWinRT, SDK.BuildTools, WindowsAppSDK, WIL, SDK.CPP (+x64/arm64) still restores", "exe": "pass", "msix": "n/a", "evidence": "'Restore completed successfully', exit 0, .winapp created" },
+  { "check": "No space after colon (`version:2.0.250303.1`), which main reads (previous F2, still open)", "exe": "fail", "msix": "n/a", "evidence": "line 3: expected 'name:' or 'version:', exit 1" },
+  { "check": "Nested list under a package entry (`tags:` / `- x`) (previous F3, still open)", "exe": "fail", "msix": "n/a", "evidence": "line 5: expected 'name:' or 'version:', exit 1" },
+  { "check": "Explicit YAML key (`? description` / `: Build settings`) above a valid pin list (new, minor)", "exe": "fail", "msix": "n/a", "evidence": "line 1: expected a 'key:' line, exit 1" },
+  { "check": "`%YAML 1.2` then a root-level `- name:` list with no packages: key (new, minor)", "exe": "fail", "msix": "n/a", "evidence": "'lists no packages. Nothing to restore.', exit 0, no .winapp" }
+]

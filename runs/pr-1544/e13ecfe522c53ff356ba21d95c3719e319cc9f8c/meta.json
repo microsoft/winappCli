@@ -1,0 +1,214 @@
+{
+  "kind": "delta",
+  "previous_sha": "adec4955c168948efd1cea49aea73004a64b7d56",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 5,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Conflict markers and non-YAML now fail with 'line N: expected a key: line', exit 1; verified live on e13ecfe."
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "IsKeyLine unchanged; version:2.0.250303.1 still rejected live."
+    },
+    {
+      "id": "F3",
+      "status": "open",
+      "note": "Package-entry parsing unchanged; nested tags list still rejected live on line 5."
+    },
+    {
+      "id": "F4",
+      "status": "fixed",
+      "note": "Scan for packages inside line values removed; description/metadata file restores all pins live."
+    },
+    {
+      "id": "F5",
+      "status": "open",
+      "note": "WorkspaceSetupService.cs:107 hint unchanged; now also follows the conflict-marker error."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "Files with no space after the colon (`version:2.7.2`, `name:Value`) restored on main but are now rejected",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/e13ecfe522c53ff356ba21d95c3719e319cc9f8c/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L339",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 2
+    },
+    {
+      "id": "F3",
+      "previous_id": "F3",
+      "title": "A list nested inside a package entry is read as a new entry and fails restore",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/e13ecfe522c53ff356ba21d95c3719e319cc9f8c/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L232",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 3
+    },
+    {
+      "id": "F5",
+      "previous_id": "F5",
+      "title": "The fixed 'Indent each package' hint is added to every error, including ones it doesn't fit",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/e13ecfe522c53ff356ba21d95c3719e319cc9f8c/src/winapp-CLI/WinApp.Cli/Services/WorkspaceSetupService.cs#L107",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 5
+    },
+    {
+      "id": "F6",
+      "title": "YAML explicit keys (`? key` / `: value`) at the top level are now rejected",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/e13ecfe522c53ff356ba21d95c3719e319cc9f8c/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L320",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 6.0
+    },
+    {
+      "id": "F7",
+      "title": "A `%YAML` directive line lets a file that starts with a list pass, so restore exits 0 with nothing",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/e13ecfe522c53ff356ba21d95c3719e319cc9f8c/src/winapp-CLI/WinApp.Cli/Services/ConfigService.cs#L316",
+      "raised_by": "gemini",
+      "confirmed_by": [
+        "claude",
+        "gpt"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 7.0
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's new commit didn't change what users see for the documented repro (an invalid file still fails with its line)."
+    },
+    "code": {
+      "action": "carry",
+      "why": "Same components and flow; only the line check inside ConfigService.FindFormatError changed."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "Re-recorded AFTER only for the fixed merge-conflict case."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-ran the checks this commit affects on the PR build e13ecfe."
+    }
+  },
+  "models_used": {
+    "claude_family_pass": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "family pass (delta)"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "family pass (delta)"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "family pass (delta)"
+    },
+    {
+      "name": "cross-opus",
+      "model": "claude-opus-5.5",
+      "role": "cross round"
+    },
+    {
+      "name": "cross-gpt",
+      "model": "gpt-6.2-sol",
+      "role": "cross round"
+    },
+    {
+      "name": "cross-gemini",
+      "model": "gemini-4-neon",
+      "role": "cross round"
+    }
+  ],
+  "surfaces": "skipped (delta re-check: one family reviewer per family as the delta rules require; the change only touches the internal winapp.yaml check and its tests, with no new commands, options, docs or packaging)",
+  "live_test": "done",
+  "reason": "AFTER only (delta): re-ran previous F1/F4 repros and related tested.json checks on the PR portable exe; MSIX not retested because the commit doesn't touch packaging.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 13.9,
+      "strip_check": "pass",
+      "key_moment": 3,
+      "what": "PR build e13ecfe: Get-Content of a winapp.yaml with merge-conflict markers, then winapp restore prints 'Can't read ..., line 2: expected a key: line', $LASTEXITCODE is 1, Test-Path .winapp is False. The window opens with the output already shown (the commands ran during window setup)."
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 5,
+    "writing": 4
+  },
+  "problems_hit": [
+    "A CppWinRT-only pin file failed later in restore with 'No .winmd files found' (exit 2), which is unrelated to this PR. I re-ran the valid-file checks with the full pin set from winapp.example.yaml.",
+    "The terminal helper ran the commands before the recording caught the first frame, so the clip shows the finished output rather than the typing.",
+    "The terminal helper's line wrapping strips leading spaces, so the indentation in the displayed winapp.yaml is not visible (the file itself is indented)."
+  ],
+  "assumptions": [
+    "The delta is commit e13ecfe5 only; the merge commit 5228dd9f brings in main and is out of scope.",
+    "No BEFORE run: main hasn't changed for this PR's flow, and the last review recorded it.",
+    "The F2/F3/F5 write-ups are carried from the last review with links updated to e13ecfe."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
