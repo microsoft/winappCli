@@ -1,0 +1,26 @@
+{
+  "number": 1645,
+  "title": "Refuse ui drag when the drop window is minimized",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1645",
+  "headSha": "11fabebd7c9e67d8fa84838478173afcd89eca12",
+  "ciMode": null,
+  "ciReason": "run 52827874796 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8233044230"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `11fabeb` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
