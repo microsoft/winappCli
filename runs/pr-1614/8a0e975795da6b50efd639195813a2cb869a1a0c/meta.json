@@ -1,0 +1,104 @@
+{
+  "kind": "delta",
+  "previous_sha": "8a71fa5f21542d609dc5937a3e5cd75bd1a10700",
+  "head_sha": "8a0e975795da6b50efd639195813a2cb869a1a0c",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "UiWaitForCommand.cs and VisualTreeTap.cs not touched by this push"
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "DevToolsSelectorUiAutomation.cs and DevToolsSelector.cs not touched by this push"
+    },
+    {
+      "id": "F3",
+      "status": "fixed",
+      "note": "TapReactorDescribe now starts at g_windowScope->root under --root (Reactor.inc:1071); all three families agree; checked in code, not live"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "wait-for can report success after -t has passed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8a0e975795da6b50efd639195813a2cb869a1a0c/src/winapp-CLI/WinApp.Cli/Commands/UiWaitForCommand.cs#L137",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 1
+    },
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "winapp ui <DevTools selector> -w shows \"No element found\" instead of the new \"too many elements\" message",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8a0e975795da6b50efd639195813a2cb869a1a0c/src/winapp-CLI/WinApp.Cli/Services/DevTools/DevToolsSelectorUiAutomation.cs#L252",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "this push changes only Reactor --root behavior, not what the recorded large-app -w flow shows"
+    },
+    "code": {
+      "action": "carry",
+      "why": "this push changes one line inside the Reactor scan; the components and flow are unchanged"
+    },
+    "videos": {
+      "action": "carry",
+      "why": "this push didn't change the recorded -w flow"
+    },
+    "tested": {
+      "action": "carry",
+      "why": "this push didn't change any check tested live earlier"
+    }
+  },
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "claude_cross": "claude-opus-5.5",
+    "gpt_cross": "gpt-6.2-sol",
+    "gemini_cross": "gemini-4-neon"
+  },
+  "subagents_launched": 6,
+  "surfaces": "skipped (delta touches only native Reactor scan logic and its test; no commands, docs, packaging or security surfaces)",
+  "cross_round": "GPT claimed a root-scoped describe can erase names of census children of the root that are not scope members; Claude confirm-minor, GPT dispute, Gemini dispute; dropped (needs hand-crafted stale census state; off-screen element; branch already reachable via Reactor.describe with root)",
+  "live_test": "skipped",
+  "reason": "The only change since the last review is in the Reactor-app scan path under --root; no Reactor app is available on the runner (no sample under samples\\ uses Reactor), and main hasn't changed. Previous live evidence (91fd193) is carried.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 6,
+    "live test": 0,
+    "writing": 3
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "F3 judged fixed from code tracing by all three model families plus the new native test; it was not reproduced live because no Reactor app is available.",
+    "F1 and F2 remain open because their files are unchanged since 8a71fa5."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

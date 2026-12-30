@@ -44,15 +44,33 @@
       "commentId": "8207643210",
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52663243744",
       "blocking": 1
+    },
+    {
+      "runId": "gh-52674289668",
+      "sha": "8a0e975795da6b50efd639195813a2cb869a1a0c",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T03:51:39.2074037Z",
+      "finishedAt": "2026-12-30T04:00:40.4629363Z",
+      "runDir": null,
+      "prevSha": "8a71fa5f21542d609dc5937a3e5cd75bd1a10700",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8209305962",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52674289668",
+      "blocking": 0
     }
   ],
   "attempts": {},
   "finals": [
     "8195616065",
-    "8207643210"
+    "8207643210",
+    "8209305962"
   ],
   "hidden": [
-    "8195616065"
+    "8195616065",
+    "8207643210"
   ],
   "findings": [
     {
@@ -94,22 +112,15 @@
       "runId": "gh-52663243744",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "8a0e975795da6b50efd639195813a2cb869a1a0c"
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `8a0e975`** (changes since `8a71fa5`), started 03:51 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "maintainer",
   "carry": {
-    "user": [
-      {
-        "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
-        "kind": "full",
-        "md": "#### What changed, for the user\n![In an app with 21,000 elements, devtools search -w and ui invoke &lt;slug> -w now work instead of failing](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: devtools search -w fails with a XAML scope error, ui invoke slug -w says no element found](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: devtools search -w finds the Start button, ui invoke slug -w clicks it, the counter reads side starts 1](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-term.png?raw=true)\n</details>"
-      }
-    ],
     "code": [
       {
         "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
@@ -122,6 +133,13 @@
         "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
         "kind": "full",
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Against the side window of a 21,000-element app: devtools search Start -w → XAML scope error; ui invoke button-e1479e806c -w → No element found; ui search starts -w → 'side starts 0'](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same 3 commands: devtools search finds 4 matches incl. the Start button; ui invoke clicks it; ui search shows 'side starts 1' and the side window updates](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same 3 commands via the MSIX winapp alias (0.10.0-prerelease.9): same errors as the portable exe](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 24 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same 3 commands via the MSIX winapp alias (PR 0.10.0.13): 4 matches, Invoked btn-start, 'side starts 1'](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "user": [
+      {
+        "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
+        "kind": "full",
+        "md": "#### What changed, for the user\n![In an app with 21,000 elements, devtools search -w and ui invoke &lt;slug> -w now work instead of failing](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: devtools search -w fails with a XAML scope error, ui invoke slug -w says no element found](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: devtools search -w finds the Start button, ui invoke slug -w clicks it, the counter reads side starts 1](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-term.png?raw=true)\n</details>"
       }
     ],
     "tested": [
