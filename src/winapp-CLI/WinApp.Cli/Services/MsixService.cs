@@ -342,6 +342,7 @@ internal partial class MsixService(
         FileInfo? appxRecipe = null,
         DirectoryInfo? windowsAppSdkPackageDirectory = null,
         IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         // Validate input folder and manifest
@@ -433,6 +434,7 @@ internal partial class MsixService(
         }
 
         (manifestContent, var packageArch) = await UpdateAppxManifestContentAsync(manifestContent, null, null, resolvedExePath, sparse: isSparseManifest, selfContained: selfContained, dotNetPackageList, taskContext, cancellationToken, targetArch, windowsAppSdkPackageDirectory);
+        manifestContent = ApplyPackageVersion(manifestContent, version, taskContext);
 
         // Parse the manifest to extract identity, executable, and architecture info
         var manifestDoc = AppxManifestDocument.Parse(manifestContent);
@@ -1227,6 +1229,23 @@ internal partial class MsixService(
         doc.AddIgnorableNamespace("build");
         doc.SetBuildMetadata("Microsoft.WinAppCli", version);
 
+        return doc.ToXml();
+    }
+
+    /// <summary>
+    /// Sets Identity/@Version to the <c>--version</c> value. Returns the manifest unchanged when no version was given.
+    /// </summary>
+    internal static string ApplyPackageVersion(string manifestContent, MsixVersion? version, TaskContext taskContext)
+    {
+        if (version is not { } packageVersion)
+        {
+            return manifestContent;
+        }
+
+        var doc = AppxManifestDocument.Parse(manifestContent);
+        var manifestVersion = doc.IdentityVersion;
+        doc.IdentityVersion = packageVersion.ToString();
+        taskContext.AddDebugMessage($"{UiSymbols.Note} Package version {packageVersion} (manifest: {manifestVersion ?? "none"})");
         return doc.ToXml();
     }
 }

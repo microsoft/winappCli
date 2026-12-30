@@ -621,6 +621,10 @@ struct TapReactorStatus
     std::wstring api;          // reactor: read through Reactor's public diagnostics API
     std::wstring annotations;  // agent, published, or empty when neither can describe the elements
     int sourceMap = -1;
+    // The last description could not confirm every name: the UI thread did not answer, or a root whose elements were
+    // described before did not.
+    bool unconfirmed = false;
+    bool missedRoot = false;   // a root did not answer, whether or not its elements were ever described
 };
 // Whether the elements can be described: by the agent, or from what Reactor published on the controls.
 static bool TapReactorCanDescribe(const TapReactorStatus& status)
@@ -632,6 +636,8 @@ static std::wstring TapReactorStatusJson(const TapReactorStatus& status);
 static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, InstanceHandle subtree = 0, int attempts = 1);
 static void TapReactorAddAuthored(const CensusSnapshot& cs, std::set<InstanceHandle>& authored);
 static void TapReactorRefreshAuthored();
+static bool TapReactorRefreshNames(bool* missedRoot = nullptr);
+static std::wstring BridgeErrToRpc(const std::wstring& idRaw, const std::wstring& reply); // DevToolsTap.Commands.inc
 
 // The app-authored classification, as facts rather than as JSON. Defined with the classifier further down; declared
 // here because the enumerate path is compiled first.
@@ -734,7 +740,7 @@ static std::wstring CmdEnumerate(const std::vector<std::wstring>& p)
         if (TapReactorCanDescribe(reactor)) reactorDescribed = TapReactorDescribe(reactor, &reactorMembers);
     } else {
         // Reactor elements' selectors include their Reactor identity, so a plain enumerate needs it current too.
-        TapReactorRefreshAuthored();
+        if (!TapReactorRefreshNames()) return L"ERR names-not-current";
     }
 
     // Leaf-scoped critical section (C5): copy the census maps under the shared lock, then RELEASE before

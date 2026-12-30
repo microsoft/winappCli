@@ -251,6 +251,31 @@ public class DevToolsSelectorTests
     }
 
     [TestMethod]
+    public async Task Search_TextInsideAComponent_ListsTheTreeOnce_ForAllItsInstances()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Reactor.describe", CounterInTwoWindows())
+            .Answer("VisualTree.enumerate", """
+                [{"handle":"20","type":"Panel","childCount":2,"children":[
+                    {"handle":"21","type":"Border","childCount":1,"children":[{"handle":"41","type":"Button","childCount":0,"children":[]}]},
+                    {"handle":"42","type":"Button","childCount":0,"children":[]}]},
+                 {"handle":"31","type":"Border","childCount":1,"children":[{"handle":"43","type":"Button","childCount":0,"children":[]}]}]
+                """)
+            .Answer("VisualTree.find", """
+                {"matches":[{"handle":"41","name":"inFirst","type":"Button"},{"handle":"42","name":"outside","type":"Button"},{"handle":"43","name":"inSecond","type":"Button"}],
+                 "query":"button","appAuthoredOnly":true,"searchedNodes":6,"censusNodes":6,"truncated":false}
+                """);
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["button", "--component", "Counter"]);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("inFirst", output);
+        Assert.Contains("inSecond", output);
+        Assert.IsFalse(output.Contains("outside", StringComparison.Ordinal), output);
+        Assert.AreEqual(1, agent.Received.Count(method => method == "VisualTree.enumerate"));
+    }
+
+    [TestMethod]
     public async Task Search_Component_IncompleteDescription_SaysToRetryInsteadOfNotRendered()
     {
         using var agent = new FakeDevToolsProtocolAgent()

@@ -84,9 +84,9 @@ static void ReadPreviewFacts(InstanceHandle wire, DevToolsBatch::PreviewFacts& o
 static std::wstring CmdFind(const std::wstring& query, bool appAuthoredOnly)
 {
     if (g_adviseFailed.load()) return L"ERR no-tree";
-    // Reactor elements are matched by component, element kind, key and C# call site too (the cache is reused while
-    // the tree is unchanged).
-    TapReactorRefreshAuthored();
+    // Reactor elements are matched by component, element kind, key, C# name and call site too.
+    bool missedRoot = false;
+    if (!TapReactorRefreshNames(&missedRoot)) return L"ERR names-not-current";
     const std::map<unsigned long long, ReactorAnnotation> reactor = TapReactorSnapshotByWire();
 
     size_t censusTotal = 0;
@@ -192,7 +192,7 @@ static std::wstring CmdFind(const std::wstring& query, bool appAuthoredOnly)
     out += L",\"searchedNodes\":" + std::to_wstring(searchedNodes);
     out += L",\"censusNodes\":" + std::to_wstring(censusTotal);
     out += L",\"truncated\":";
-    out += nodes.size() < censusTotal ? L"true" : L"false";
+    out += nodes.size() < censusTotal || missedRoot ? L"true" : L"false";
     if (appAuthoredOnly) {
         out += L",\"sourceInstrumented\":";
         out += sourceInstrumented ? L"true" : L"false";
@@ -600,6 +600,7 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
                                     std::wstring* out) {
         return TapReactorAskWire(static_cast<unsigned long long>(wire), op, arg, value, out);
     });
+    DevToolsWindow_SetShownChanged(&TapReactorInspectorShown);
     // The property pane's References section (LabeledBy, XYFocus*, ...), read live on the UI thread.
     DevToolsWindow_SetReferences([](InstanceHandle wire) -> std::wstring {
         InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;

@@ -25,9 +25,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
 5. Run `winapp perf stop <id> --json` before closing the app.
 6. Start with
    `winapp perf analyze <directory> --from-marker scenario-start --to-marker scenario-end --json`
-   to compare mutually exclusive primary-UI-thread activity, the hottest parsed
-   XAML resources, and the detailed operation ranking. Use `--view parsing` over
-   the same range when the parsing preview needs full paging. Then query
+   to find observed response delays and compare primary-UI-thread activity, parsed resources and operation rankings. For a response-delay investigation, take `fromMs` and `toMs` from `windowExperience.responseDelays` and use `--from-ms`/`--to-ms` on subsequent summary, layout-call and GC queries. This narrows the investigation without assuming a root cause. The list previews the 10 longest intervals; check `responseDelaysOmitted`, narrow the range, and increase `--max-bytes` if `byteBudgetLimited`. Without observed delays, retain long-call candidates rather than declaring the app smooth. Use `--view parsing` over the same range when the parsing preview needs full paging. For scrolling or frame-work investigations, query
    `winapp perf analyze <directory> --view hotspots --from-marker scenario-start
    --to-marker scenario-end --json`; its default threshold is 16.67 ms and each
    row includes dominant direct child operations. Expand a
@@ -47,7 +45,11 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
    For Microsoft.UI.Reactor apps, the summary has a `Reactor` category; query
    `--view components` over the same marker range to rank components by exclusive
    time with render counts and reasons, and expect slow render passes in `hotspots`
-   with the component that requested them. To find wasted work, read
+   with the component that requested them. For the cost of a component's state
+   changes, divide `renders` and `wastedRenders` by `passes` in
+   `reactorPasses.requesters`. A pass that batches requests from several components
+   counts only toward the first, so few or no `passes` doesn't mean a component
+   never set state. To find wasted work, read
    `reactorPasses.wastedWork` (totals, and `insights` that name components using
    the same fields as rows) and each row's `wastedRenders` (updates after which
    nothing in the component's subtree changed), `memoHitRate`, `stateSets` (its
@@ -57,8 +59,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
    re-render; suggest combining them only when the passes that follow show
    several requests. See
    [Reactor components](https://github.com/microsoft/WinAppCli/blob/main/docs/guides/winui-performance.md#find-expensive-reactor-components).
-7. Report observed cost, supporting event IDs, coverage gaps, and one concrete next
-   experiment. Preserve stdout when partial results accompany a nonzero exit code.
+7. Report the affected operation, observed response interval or elapsed-work candidate, supporting event IDs, coverage gaps, and one concrete next experiment. A proven cause or working fix is not required to report a supported performance concern. Preserve stdout when partial results accompany a nonzero exit code.
 
 ## Guardrails
 
@@ -81,6 +82,10 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
 - Missing `wastedWork` or `wastedRenders` means the Reactor version doesn't
   record them, not zero waste. When they are present but a row has no
   `memoHitRate`, no memo check ran for that component (for example the root).
+- Don't compare Reactor render counts between recordings made with Reactor
+  0.1.0-preview.18 or earlier and later versions.
+  Earlier versions also rendered every ancestor of the component that set state, so
+  a drop after upgrading is not an app improvement. Compare pass times instead.
 - Process CPU counters include all target threads but do not attribute functions,
   modules, or waits. Sampled memory/thread maxima can miss brief spikes; missing
   samples are not zero resource use.
@@ -90,6 +95,7 @@ description: Investigate slow WinUI 3 layout, scrolling and virtualization using
   `directCompositionProvider` before interpreting missing events.
 - Call trees are instrumented operation scopes, not CPU stacks or visual trees.
   Keep exclusive scope time distinct from element self time.
+- Window `response-delayed` means a visible window did not answer the sampled 100 ms `WM_NULL` probe, including a first probe. Interval bounds are sampled, not exact freeze or click-to-display times. `recovered` refers to a recorded successful response, not displayed pixels; `observedFromMs`/`observedToMs` preserve full boundaries when the selected range clips them. For `perf start`, first observed/visible/responsive values begin at attach readiness, not startup.
 - GC is requested by default but may be unavailable. Check `gcCoverage` separately;
   missing events are not zero pauses. Background GC duration is not suspension time,
   and overlapping runtime suspension is not proof that GC blocked the native UI.

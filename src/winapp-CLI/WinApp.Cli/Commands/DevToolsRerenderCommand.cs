@@ -59,11 +59,13 @@ internal class DevToolsRerenderCommand : DevToolsLiveCommand, IHelpExamples
                 ? [
                     $"{UiSymbols.Check} <{Markup.Escape(ReactorDescription.ReadString(root, "component") ?? "component")}> rendered again, off screen.",
                     $"   [grey]{Markup.Escape(ReactorComponentState.ParkedNote)}[/]",
+                    .. ReactorWrites.RenderedLines(root),
                 ]
                 : [
                     $"{UiSymbols.Check} <{Markup.Escape(ReactorDescription.ReadString(root, "component") ?? "component")}> rendered again." +
                         (root.TryGetProperty("rendered", out var rendered) && rendered.ValueKind == JsonValueKind.False
                             ? " [grey](still rendering when this returned)[/]" : ""),
+                    .. ReactorWrites.RenderedLines(root),
                     $"   [grey]{Markup.Escape(Note)}[/]",
                 ], cancellationToken));
         }

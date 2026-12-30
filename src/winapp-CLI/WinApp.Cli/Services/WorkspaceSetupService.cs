@@ -464,7 +464,7 @@ internal class WorkspaceSetupService(
                             var failedList = string.Join(", ", failedPackages);
                             if (usedVersions.Count > 0)
                             {
-                                return (0, $"NuGet packages added to [underline]{csprojFile.Name}[/], but failed to add: {failedList}");
+                                return (0, $"NuGet packages added to {csprojFile.Name}, but failed to add: {failedList}");
                             }
 
                             // Only optional package failures reach this point. Required package failures
@@ -472,7 +472,7 @@ internal class WorkspaceSetupService(
                             return (0, $"Failed to add optional NuGet packages: {failedList}");
                         }
 
-                        return (0, $"NuGet packages added to [underline]{csprojFile.Name}[/]");
+                        return (0, $"NuGet packages added to {csprojFile.Name}");
                     }, cancellationToken);
 
                     if (partialResult.Item1 != 0)
@@ -652,7 +652,7 @@ internal class WorkspaceSetupService(
                             return partialResult;
                         }
 
-                        return (0, "SDK and Windows App SDK packages downloaded and C++ headers generated in [underline].winapp[/]");
+                        return (0, "SDK and Windows App SDK packages downloaded and C++ headers generated in .winapp");
                     }, cancellationToken);
 
                     if (partialResult.Item1 != 0)
@@ -693,12 +693,12 @@ internal class WorkspaceSetupService(
                                 else if (installedCount == 0)
                                 {
                                     return (0, version != null
-                                        ? $"Windows App SDK Runtime ([underline]{version}[/]) already installed"
+                                        ? $"Windows App SDK Runtime ({version}) already installed"
                                         : "Windows App SDK Runtime already installed");
                                 }
 
                                 return (0, version != null
-                                    ? $"Windows App SDK Runtime installed: [underline]{version}[/]"
+                                    ? $"Windows App SDK Runtime installed: {version}"
                                     : "Windows App SDK Runtime installed");
                             }
                             else
@@ -747,7 +747,7 @@ internal class WorkspaceSetupService(
                         }
                         configService.Save(finalConfig);
                         taskContext.AddDebugMessage($"{UiSymbols.Save} Wrote config → {configService.ConfigPath}");
-                        return Task.FromResult((0, "Configuration file created: [underline]winapp.yaml[/]"));
+                        return Task.FromResult((0, "Configuration file created: winapp.yaml"));
                     }, cancellationToken);
                 }
 
@@ -764,10 +764,10 @@ internal class WorkspaceSetupService(
 
                             if (addedWinAppToGitIgnore)
                             {
-                                return (0, "Added .winapp to [underline].gitignore[/]");
+                                return (0, "Added .winapp to .gitignore");
                             }
 
-                            return (0, "[underline].gitignore[/] is up to date");
+                            return (0, ".gitignore is up to date");
                         }, cancellationToken);
                     }
                 }
@@ -905,7 +905,7 @@ internal class WorkspaceSetupService(
                     taskContext,
                     cancellationToken: cancellationToken);
 
-                return (0, "Manifest and Assets created: [underline]Package.appxmanifest[/]");
+                return (0, "Manifest and Assets created: Package.appxmanifest");
             }
             catch (Exception ex)
             {

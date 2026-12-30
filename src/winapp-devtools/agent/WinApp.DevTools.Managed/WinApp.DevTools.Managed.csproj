@@ -29,8 +29,10 @@
     <Compile Include="ReactorValueText.cs" />
     <Compile Include="DevToolsSecrets.cs" />
     <Compile Include="ReactorComponentOps.cs" />
+    <Compile Include="ReactorRenderRecording.cs" />
     <Compile Include="ReactorPdb.cs" />
     <Compile Include="ReactorEvents.cs" />
+    <Compile Include="ReactorRenderCounts.cs" />
     <Compile Include="ResourceOps.cs" />
     <Compile Include="StartupHook.cs" />
     <InternalsVisibleTo Include="WinApp.DevTools.Managed.Tests" />

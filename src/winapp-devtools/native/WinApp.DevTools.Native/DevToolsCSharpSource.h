@@ -541,21 +541,29 @@ inline bool HookTarget(const std::wstring& prefix, std::wstring* name)
     return false;
 }
 
+// The masked lines as one text, and where each line starts in it.
+inline std::wstring MaskedText(const std::vector<std::wstring>& lines, std::vector<size_t>* starts)
+{
+    std::wstring text;
+    for (const auto& line : Mask(lines)) {
+        if (!starts->empty()) text += L'\n';
+        starts->push_back(text.size());
+        text += line;
+    }
+    return text;
+}
+
 // The masked text of the render body whose `{` is at or around `line`/`column` (1-based; column 0 when unknown), and
-// that body's braces in it; false when there is none.
+// that body's braces in it; false when there is none. `expression` is set when the render body is instead the expression
+// at that place (`ctx => Child(ctx)`), and the braces are those of the code around it.
 inline bool Body(const std::vector<std::wstring>& lines, unsigned int line, unsigned int column, std::wstring* text,
-                 size_t* open, size_t* close)
+                 size_t* open, size_t* close, bool* expression = nullptr)
 {
     if (line == 0 || line > lines.size()) return false;
-    const auto masked = Mask(lines);
-    text->clear();
-    size_t offset = 0;
-    for (size_t k = 0; k < masked.size(); ++k) {
-        if (k) *text += L'\n';
-        if (k == line - 1) offset = text->size();
-        *text += masked[k];
-    }
-    const std::wstring& row = masked[line - 1];
+    std::vector<size_t> starts;
+    *text = MaskedText(lines, &starts);
+    const size_t offset = starts[line - 1];
+    const std::wstring row = text->substr(offset, lines[line - 1].size());
     const size_t at = column > 0 ? (std::min)((size_t)column - 1, row.size())
                                  : (std::min)(row.find_first_not_of(L" \t"), row.size());
     const long long start = BodyOpen(*text, offset + at);
@@ -563,16 +571,102 @@ inline bool Body(const std::vector<std::wstring>& lines, unsigned int line, unsi
     if (end < 0) return false;
     *open = (size_t)start;
     *close = (size_t)end;
+    if (expression) {
+        const long long arrow = SkipSpaceBack(*text, (long long)(offset + at) - 1);
+        *expression = (size_t)start != offset + at && arrow > 0 && text->compare((size_t)arrow - 1, 2, L"=>") == 0;
+    }
     return true;
 }
 
+// Where the body of `type`'s own `Render()` starts: its `{`, or the expression after its `=>`. False unless exactly one
+// declaration in the text is it.
+inline bool RenderMethodBody(const std::wstring& text, const std::wstring& type, size_t* body)
+{
+    auto wordEnd = [&](size_t from) { while (from < text.size() && IsIdentifierChar(text[from])) ++from; return from; };
+    bool found = false;
+    for (size_t at = text.find(type); at != std::wstring::npos; at = text.find(type, at + 1)) {
+        if ((at > 0 && IsIdentifierChar(text[at - 1])) || wordEnd(at) != at + type.size() ||
+            WordEndingAt(text, SkipSpaceBack(text, (long long)at - 1)) != L"class") continue;
+        const size_t open = text.find_first_of(L"{;", at);
+        const long long close = open == std::wstring::npos || text[open] == L';' ? -1 : Matching(text, open);
+        int depth = 0;
+        for (size_t i = open + 1; (long long)i < close; ++i) {
+            if (text[i] == L'{') ++depth;
+            else if (text[i] == L'}') --depth;
+            if (depth || !IsIdentifierStart(text[i])) continue;
+            const size_t end = wordEnd(i);
+            const bool render = text.compare(i, end - i, L"Render") == 0;
+            i = end - 1;
+            size_t next = SkipSpace(text, end, (size_t)close);
+            if (!render || text[next] != L'(') continue;
+            next = SkipSpace(text, next + 1, (size_t)close);
+            if (text[next] != L')') continue;
+            next = SkipSpace(text, next + 1, (size_t)close);
+            if (text.compare(next, 2, L"=>") == 0) next = SkipSpace(text, next + 2, (size_t)close);
+            else if (text[next] != L'{') continue;
+            if (found) return false;
+            found = true;
+            *body = next;
+        }
+    }
+    return found;
+}
+
+// Where the render lambda of a function component starts, given where the name of the `RenderEachTime(...)` or
+// `Memo(...)` that made it starts. False for any other call (a helper that reports its caller's line may take an
+// unrelated callback there) and when the first argument is not a lambda itself: `useA ? ctx => ... : ctx => ...`.
+inline bool RenderLambdaBody(const std::wstring& text, size_t call, size_t* body)
+{
+    size_t i = call;
+    while (i < text.size() && (IsIdentifierChar(text[i]) || text[i] == L'.')) ++i;
+    if (i == call || !OneOf(WordEndingAt(text, (long long)i - 1), {L"RenderEachTime", L"Memo"})) return false;
+    i = SkipSpace(text, i, text.size());
+    if (i >= text.size() || text[i] != L'(') return false;
+    // Only a parameter list may come before the arrow: `ctx`, `static ctx`, `(ctx)`, `(RenderContext ctx)`.
+    int depth = 1;
+    for (++i; i < text.size() && depth > 0; ++i) {
+        const wchar_t c = text[i];
+        if (c == L'(') ++depth;
+        else if (c == L')') --depth;
+        else if (depth == 1 && text.compare(i, 2, L"=>") == 0) {
+            *body = SkipSpace(text, i + 2, text.size());
+            return *body < text.size();
+        }
+        else if (!IsIdentifierChar(c) && c != L'.' && !std::iswspace(c)) return false;
+    }
+    return false;
+}
+
 } // namespace detail
+
+// Where a component's render body starts now, in a file edited since the build. A class component's is the `Render()` of
+// the class named `type`. A function component's (`type` empty) is the lambda given to the call at
+// `callLine`/`callColumn`. False, leaving `line` and `column` alone, when the source doesn't say for certain.
+inline bool RenderBody(const std::vector<std::wstring>& lines, const std::wstring& type, unsigned int callLine,
+                       unsigned int callColumn, unsigned int* line, unsigned int* column)
+{
+    using namespace detail;
+    std::vector<size_t> starts;
+    const std::wstring text = MaskedText(lines, &starts);
+    size_t body = 0;
+    if (!type.empty()) {
+        if (!RenderMethodBody(text, type, &body)) return false;
+    } else {
+        if (callLine == 0 || callColumn == 0 || callLine > lines.size() || callColumn > lines[callLine - 1].size() ||
+            !RenderLambdaBody(text, starts[callLine - 1] + callColumn - 1, &body)) return false;
+    }
+    const size_t row = (size_t)(std::upper_bound(starts.begin(), starts.end(), body) - starts.begin());
+    *line = (unsigned int)row;
+    *column = (unsigned int)(body - starts[row - 1] + 1);
+    return true;
+}
 
 // The C# names of a Reactor component's hooks, read from its render body when Reactor recorded none (DevTools attached
 // after the app started): one per hook, empty for a hook assigned to nothing (`UseEffect(...)`). `line` and `column`
 // (1-based; 0 when unknown) are where the render body starts, as the PDB records it; `kinds` are the live hooks'
 // kinds. Only straight-line render code counts: a hook in a branch, a loop, a lambda or an argument, a custom hook, an
-// early return, or any count or kind mismatch returns false and names nothing. The CLI's ReactorHookSource is the same.
+// early return, an expression body, or any count or kind mismatch returns false and names nothing. The CLI's
+// ReactorHookSource is the same.
 inline bool HookNames(const std::vector<std::wstring>& lines, unsigned int line, unsigned int column,
                       const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names)
 {
@@ -581,7 +675,8 @@ inline bool HookNames(const std::vector<std::wstring>& lines, unsigned int line,
     if (kinds.empty()) return false;
     std::wstring text;
     size_t open = 0, close = 0;
-    if (!Body(lines, line, column, &text, &open, &close)) return false;
+    bool expression = false;
+    if (!Body(lines, line, column, &text, &open, &close, &expression) || expression) return false;
 
     std::vector<std::pair<std::wstring, std::wstring>> calls;  // kind, name
     std::vector<bool> braces;  // true for a lambda's block

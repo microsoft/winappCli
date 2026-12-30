@@ -61,11 +61,11 @@ internal class ManifestGenerateCommand : Command, IShortDescription
         };
         ExecutableOption.AcceptExistingOnly();
 
-        TemplateOption = new Option<ManifestTemplates>("--template")
+        TemplateOption = EnumOption.Configure(new Option<ManifestTemplates>("--template")
         {
             Description = "Manifest template type: 'packaged' (full MSIX app, default) or 'sparse' (desktop app with package identity for Windows APIs)",
             DefaultValueFactory = (argumentResult) => ManifestTemplates.Packaged
-        };
+        });
 
         LogoPathOption = new Option<FileInfo>("--logo-path")
         {

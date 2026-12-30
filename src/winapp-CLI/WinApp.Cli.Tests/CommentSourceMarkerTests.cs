@@ -143,18 +143,57 @@ public class CommentSourceMarkerTests
     }
 
     [TestMethod]
-    public void Push_WaitsForSourceCensusBeforePlacingWithoutSaving()
+    [DataRow("incomplete-source-census")]
+    [DataRow("unclassified-ancestor")]
+    [DataRow("unclassified-peer")]
+    public void Push_WaitsForSourceCensusBeforePlacingWithoutSaving(string loadingReason)
     {
         var store = new CommentStore();
         var path = store.GetStorePath(root);
         store.Add(path, OfflineComment());
         var before = File.ReadAllBytes(path);
         var warnings = new RecordingLogger();
-        using var agent = Agent(loadingCaptures: 2);
+        using var agent = Agent(loadingCaptures: 2, loadingReason: loadingReason);
         Assert.AreEqual((1, 1), new CommentPusher(store, warnings).Push((uint)agent.Pid, root.FullName, root.FullName));
         Assert.AreEqual(3, agent.Received.Count(method => method == "Internal.elementAnchor"));
         Assert.IsEmpty(warnings.Messages);
         Assert.AreSequenceEqual(before, File.ReadAllBytes(path));
+    }
+
+    [TestMethod]
+    public void Push_KeepsWaitingPastFiveSecondsWhileTheAppReadsMoreElements()
+    {
+        var store = new CommentStore();
+        store.Add(store.GetStorePath(root), OfflineComment());
+        var warnings = new RecordingLogger();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        bool Loading() => clock.Elapsed < TimeSpan.FromSeconds(6);
+        using var agent = new FakeDevToolsProtocolAgent();
+        for (var second = 1; second <= 6; second++)
+        {
+            var until = TimeSpan.FromSeconds(second);
+            // The app adds a page after the first second, so more elements are unread than before.
+            var total = second == 1 ? 200 : 900;
+            agent.Answer("VisualTree.getAppAuthored",
+                $$"""{"appAuthored":[],"truncated":true,"classifiedNodes":{{second * 100}},"censusNodes":{{total}}}""", _ => clock.Elapsed < until);
+        }
+        Agent(loadingWhile: Loading, agent: agent);
+        Assert.AreEqual((1, 1), new CommentPusher(store, warnings).Push((uint)agent.Pid, root.FullName, root.FullName));
+        Assert.IsEmpty(warnings.Messages);
+    }
+
+    [TestMethod]
+    public void Push_StopsWaitingWhenTheAppExitsWhileLoading()
+    {
+        var store = new CommentStore();
+        store.Add(store.GetStorePath(root), OfflineComment());
+        var warnings = new RecordingLogger();
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Error("VisualTree.getAppAuthored", -32603, "no-response", "The app closed.");
+        Agent("still loading", agent: agent);
+        Assert.AreEqual((1, 0), new CommentPusher(store, warnings).Push((uint)agent.Pid, root.FullName, root.FullName));
+        Assert.AreEqual(1, agent.Received.Count(method => method == "VisualTree.getAppAuthored"));
+        Assert.Contains("The app closed.", warnings.Messages.Single());
     }
 
     [TestMethod]
@@ -278,13 +317,15 @@ public class CommentSourceMarkerTests
         "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">\n" + markup + "\n</Page>");
 
     private FakeDevToolsProtocolAgent Agent(string? failure = null, Func<string, bool>? onPush = null,
-        string markerAnchor = "source-qualified-live-anchor", int loadingCaptures = 0)
+        string markerAnchor = "source-qualified-live-anchor", int loadingCaptures = 0,
+        string loadingReason = "incomplete-source-census", Func<bool>? loadingWhile = null, FakeDevToolsProtocolAgent? agent = null)
     {
         var loading = failure == "still loading" ? int.MaxValue : loadingCaptures;
+        loadingWhile ??= () => loading-- > 0;
         var matches = failure == "no live name" ? "[]" : failure == "duplicate live name"
             ? """[{"handle":"2","name":"SaveButton","type":"Button"},{"handle":"3","name":"SaveButton","type":"Button"}]"""
             : """[{"handle":"2","name":"SaveButton","type":"Button"}]""";
-        return new FakeDevToolsProtocolAgent()
+        return (agent ?? new FakeDevToolsProtocolAgent())
             .Answer("Internal.sourceRoot", JsonSerializer.Serialize(new
             {
                 sourceRoot = failure == "wrong live project" ? Path.Combine(root.FullName, "other") : root.FullName,
@@ -305,8 +346,9 @@ public class CommentSourceMarkerTests
             }))
             .Answer("Internal.elementAnchor", JsonSerializer.Serialize(new
             {
-                anchor = markerAnchor, unique = false, uniquenessReason = "incomplete-source-census",
-            }), _ => loading-- > 0)
+                anchor = markerAnchor, unique = false, uniquenessReason = loadingReason,
+            }), _ => loadingWhile())
+            .Answer("VisualTree.getAppAuthored", $$"""{"appAuthored":[],"truncated":{{(failure == "still loading" ? "true" : "false")}},"classifiedNodes":100,"censusNodes":{{(failure == "still loading" ? 448 : 100)}}}""")
             .Answer("Internal.elementAnchor", JsonSerializer.Serialize(new
             {
                 anchor = failure == "no anchor" ? "" : markerAnchor,
