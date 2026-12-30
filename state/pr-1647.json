@@ -1,0 +1,26 @@
+{
+  "number": 1647,
+  "title": "Start the right app in Windows Sandbox when another publisher uses the same name",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1647",
+  "headSha": "a295ccda2a5548b9dcd97cdd51ce88fe7d51b2ea",
+  "ciMode": null,
+  "ciReason": "run 52829089608 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8233038891"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `a295ccd` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
