@@ -174,6 +174,33 @@ void Test_RendersShowTheCountTheLastReasonAndTheOnesBefore()
     }
 }
 
+void Test_RedrawShowsTheLatestPolledCountAndAReopenStartsAgain()
+{
+    auto first = DevToolsComponentPanel_Parse(kCounter, kElement);
+    first.renders = DevToolsComponentRenders_Parse(LR"({"state":"ok","count":3,"recent":[{"reason":"state","elapsedUs":420}]})");
+    DevToolsComponentShown shown;
+    shown.Set(7, std::make_shared<const DevToolsComponentView>(first));
+    const auto polled = DevToolsComponentRenders_Parse(LR"({"state":"ok","count":10,"recent":[{"reason":"state","elapsedUs":420}]})");
+    shown.SetRenders(7, polled);
+    Check(Has(DevToolsComponentPanel_Markup(*shown.For(7), true, kColors), L"10 renders since the inspector opened"),
+          "a re-read redraws the count the section last polled, not the one it first read");
+    shown.SetRenders(8, DevToolsComponentRenders_Parse(LR"({"state":"ok","count":99,"recent":[{"reason":"state","elapsedUs":1}]})"));
+    Check(shown.For(8) == nullptr && Has(DevToolsComponentPanel_Markup(*shown.For(7), true, kColors), L"10 renders"),
+          "another element's count doesn't change what the section redraws");
+
+    shown.ForgetRenders();
+    const std::wstring reopened = DevToolsComponentPanel_Markup(*shown.For(7), true, kColors);
+    Check(Has(reopened, L"No renders since the inspector opened.") && Has(reopened, L"&lt;Counter&gt;"),
+          "after a reopen the redraw keeps the component but not the previous session's count");
+
+    auto old = first;
+    old.renders = DevToolsComponentRenders_Parse(LR"({"state":"unsupported"})");
+    shown.Set(7, std::make_shared<const DevToolsComponentView>(old));
+    shown.ForgetRenders();
+    Check(Has(DevToolsComponentPanel_Markup(*shown.For(7), true, kColors), L"report renders"),
+          "an older Reactor still says it can't count after a reopen");
+}
+
 }   // namespace
 
 int RunComponentPanelTests()
@@ -185,5 +212,6 @@ int RunComponentPanelTests()
     Test_EditProblemSaysWhatHappened();
     Test_ElementFactsSayWhatTheElementsCSharpSets();
     Test_RendersShowTheCountTheLastReasonAndTheOnesBefore();
+    Test_RedrawShowsTheLatestPolledCountAndAReopenStartsAgain();
     return g_failures;
 }
