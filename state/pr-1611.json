@@ -3,9 +3,9 @@
   "title": "Fix create-debug-identity PRI generation for ms-resource: manifest strings",
   "author": "zateutsch",
   "url": "https://github.com/microsoft/winappCli/pull/1611",
-  "headSha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
+  "headSha": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59",
   "ciMode": "full",
-  "ciReason": "reviewed already",
+  "ciReason": "run 52832577943 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -109,8 +109,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "changes",
+  "statusShown": "⏳ **New push `6b5fa00`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "cappedSha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
   "carry": {
     "user": [
