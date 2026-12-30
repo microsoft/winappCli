@@ -214,7 +214,11 @@ Describe 'publish.ps1 and router.ps1' {
   }
 
   It 'finds who added the trigger label among several label events' {
-    & "$tool\router.ps1" -Number 1 -Reason labeled -Repo $repo | Should -BeLike 'route: GO*'
+    $output = $env:GITHUB_OUTPUT; $env:GITHUB_OUTPUT = "$dir/output"
+    try {
+      & "$tool\router.ps1" -Number 1 -Reason labeled -Repo $repo | Should -BeLike 'route: GO*'
+    } finally { $env:GITHUB_OUTPUT = $output }
+    Get-Content "$dir/output" | Should -Contain 'go=true'
     @($ivCalls.call) -like '*/collaborators/maintainer/permission' | Should -Not -BeNullOrEmpty
   }
 }
