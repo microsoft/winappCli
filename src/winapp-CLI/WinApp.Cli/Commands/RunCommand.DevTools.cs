@@ -387,6 +387,11 @@ internal partial class RunCommand
                 else
                 {
                     connection = await devToolsService.ConnectAsync(pid, showOverlay, DevToolsAccess.Mutation, cancellationToken);
+                    if (connection.Connected && !showOverlay)
+                    {
+                        // Can wait for the app to finish loading, so it runs before the check that the app is still there.
+                        devToolsService.PrepareHeadless(pid, cancellationToken);
+                    }
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!connection.Connected || launched.HasExited)
                     {
@@ -414,10 +419,6 @@ internal partial class RunCommand
                 else
                 {
                     DevToolsRunTelemetryScope.SetOutcome(DevToolsOutcome.Attached);
-                    if (!showOverlay)
-                    {
-                        devToolsService.PrepareHeadless(pid, cancellationToken);
-                    }
                 }
                 if (launched.HasExited && connection is null)
                 {
