@@ -1,0 +1,148 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "dropped_findings": [
+    {
+      "title": "An unsupported runtime ID can stop an otherwise valid action (NotImplementedException not caught in TryGetElementIdentity)",
+      "raised_by": "gpt",
+      "cross_round": {
+        "claude": "severity wrong (medium at most / drop)",
+        "gemini": "dispute"
+      },
+      "reason": "Client-side IUIAutomationElement.GetRuntimeId returns the runtime ID UIA core already holds, or NULL (handled). E_NOTIMPL there is not realistic. The same helper and catch filter already run on every element in `ui inspect` on main. Fails the likelihood bar and the 'a user doing X hits Y' gut check."
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_claude": "claude-opus-5.5",
+    "cross_round_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol",
+      "result": "1 finding (high, later dropped)"
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon",
+      "result": "0 findings"
+    },
+    {
+      "name": "cross-claude",
+      "model": "claude-opus-5.5",
+      "result": "F1: severity wrong"
+    },
+    {
+      "name": "cross-gemini",
+      "model": "gemini-4-neon",
+      "result": "F1: dispute"
+    }
+  ],
+  "surfaces": "security, cli-ux (ship-surfaces not applied: no docs, samples, packaging or scripts changed, and the docs about ambiguous selectors are still true)",
+  "necessity": "skipped (small bug fix, no new surface or abstraction, first review)",
+  "live_test": "done",
+  "reason": "Reproduced the bug on main and confirmed the fix on the PR, with both the portable exe and the MSIX, on an unpackaged WinUI sample with an added ComboBox",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 36.1,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "main portable exe: winapp ui invoke ThemeBox --action expand opens the list; --action collapse fails with 'Selector matched 2 elements' (same ComboBox twice); get-property shows Expanded and the list stays open"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.4,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "PR portable exe: same three commands; collapse performs via ExpandCollapsePattern and get-property shows Collapsed"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.5,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "main MSIX alias: same three commands; collapse fails with 'Selector matched 2 elements', state Expanded, list open"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 34.1,
+      "strip_check": "pass (re-recorded once: first take was 6.3 s and missed the commands)",
+      "key_moment": 9,
+      "what": "PR MSIX alias: same three commands; collapse works, state Collapsed"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 12,
+    "writing": 4
+  },
+  "problems_hit": [
+    "samples/winui-app has no ComboBox; added one to each side's copy before running",
+    "First AFTER MSIX recording came out 6.3 s and missed the commands; re-recorded once with a 2 s pause after starting the recorder",
+    "Pinned v0.8.0 `ui send-keys {ESC}` doesn't treat {ESC} as a key; used `esc` to close the list after the main runs",
+    "First render_evidence attempt failed because OCR reads 'collapse' as 'col apse'; fixed the regexes once"
+  ],
+  "assumptions": [
+    "The sample app ran unpackaged and self-contained (WindowsPackageType=None), because a secondary-logon side user can't deploy the Windows App Runtime packages a packaged run needs (0x80073D19). The fix is in UIA selector matching, not packaging.",
+    "Added the same ComboBox (AutomationId ThemeBox, items Light/Dark/System) to each side's copy of samples/winui-app, because the sample has none.",
+    "This PR changes `winapp ui` itself, so the expand/collapse/get-property commands ran from each build (portable exe, then the MSIX alias) on purpose. Only the Esc reset used the pinned v0.8.0 ui tool.",
+    "For the MSIX clips, reused the app instance started with that side's portable exe; only the `winapp ui` commands went through the MSIX alias.",
+    "No DevTools toolbar controls were used; no coordinate clicks were needed."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

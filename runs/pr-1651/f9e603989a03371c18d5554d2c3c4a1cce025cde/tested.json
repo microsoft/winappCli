@@ -1,0 +1,32 @@
+[
+  {
+    "check": "Open a WinUI ComboBox (AutomationId ThemeBox) with `winapp ui invoke ThemeBox --action expand`",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both builds: 'Requested expand on cmb-themebox-...; performed expand via ExpandCollapsePattern'. media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4"
+  },
+  {
+    "check": "Close the open ComboBox with `winapp ui invoke ThemeBox --action collapse` (the fix)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main (0.10.0-prerelease.34, exe and MSIX) fails with 'Selector matched 2 elements' listing cmb-themebox-ba84 twice, exit 1, list stays open; PR (0.10.0.36, exe and MSIX): 'performed collapse via ExpandCollapsePattern', exit 0 (media/r1-whatchanged.png). Run 2: main exits 1 listing ComboBox \"Theme\" -> cmb-themebox-41ad twice; PR collapses it (media/r2-before-term.png, media/r2-after-term.png)."
+  },
+  {
+    "check": "`winapp ui get-property ThemeBox --property ExpandCollapseState` after the collapse",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Both runs: main Expanded; PR Collapsed"
+  },
+  {
+    "check": "Two different controls matching one query are still reported as ambiguous and nothing is clicked (`winapp ui invoke Button`)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 (PR MSIX, off camera): 'Selector matched 2 elements: [0] Button \"Counter Button\" ... [1] Button \"Submit Button\"', exit 1; CounterDisplay still 'Count: 0'. Run 2 (PR portable exe, terminal output only): same output, exit 1, Count stayed 0."
+  },
+  {
+    "check": "MSIX installs and its winapp alias runs the build",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 2: main alias 0.10.0-prerelease.34; PR alias 0.10.0-nmetulev-collapse-open-combobox-by-id.36"
+  }
+]

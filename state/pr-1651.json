@@ -11,16 +11,65 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8233806262"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52847339798",
+      "sha": "f9e603989a03371c18d5554d2c3c4a1cce025cde",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T21:51:59.3620139Z",
+      "finishedAt": "2026-12-30T22:12:29.3283080Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8236262470",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52847339798",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8236262470"
+  ],
   "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `f9e6039` (code review plus a live before → after test on a throwaway VM), started 21:51 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "code": [
+      {
+        "kind": "full",
+        "sha": "f9e603989a03371c18d5554d2c3c4a1cce025cde",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui invoke ThemeBox<br/>--action collapse\"] --> b_find[\"Explicit selector match<br/>(walks each app window)\"]\n    b_find --> b_tree[\"Window UI tree<br/>ComboBox in page + under popup\"]\n    b_find --> b_dedupe[\"Duplicate check<br/>only across different windows\"]\n    b_dedupe --> b_out[\"'Selector matched 2 elements'<br/>same ComboBox twice\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui invoke ThemeBox<br/>--action collapse\"] --> a_find[\"Explicit selector match<br/>(walks each app window)\"]\n    a_find --> a_tree[\"Window UI tree<br/>ComboBox in page + under popup\"]\n    a_find --> a_ids[\"🆕 Seen runtime IDs<br/>same element counted once\"]:::new\n    a_ids --> a_dedupe[\"Duplicate check<br/>across different windows\"]\n    a_dedupe --> a_out[\"✏️ One match<br/>collapse runs\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 matching skips an element whose runtime ID it already saw · ✏️ one match, so collapse runs</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp ui invoke\n  participant M as Selector matching\n  participant A as WinUI app\n  U->>W: ThemeBox --action collapse\n  W->>M: find unique match for ThemeBox\n  M->>A: walk the window's UI tree\n  A-->>M: ComboBox (page) and same ComboBox (popup)\n  M-->>W: 2 matches (same window, not merged)\n  W-->>U: Selector matched 2 elements (exit 1)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp ui invoke\n  participant M as Selector matching\n  participant A as WinUI app\n  U->>W: ThemeBox --action collapse\n  W->>M: find unique match for ThemeBox\n  M->>A: walk the window's UI tree\n  A-->>M: ComboBox (page) and same ComboBox (popup)\n  M->>M: 🆕 skip a match whose runtime ID was already seen\n  M-->>W: ✏️ 1 match\n  W->>A: ✏️ collapse via ExpandCollapsePattern\n  W-->>U: ✏️ performed collapse (exit 0)\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp ui` acts on a control only when your selector matches exactly one element. When a WinUI ComboBox is open, Windows lists that same ComboBox twice in the app's UI tree: once on the page and once under its drop-down list. winapp counted it twice, so `--action collapse` stopped with \"Selector matched 2 elements\" and you couldn't close the list by its ID. Now winapp remembers the runtime ID (the ID Windows gives each UI element) of every match and skips a repeat, so the open ComboBox counts once and collapse works. Two different controls still have different runtime IDs, so winapp still stops and lists both.\n</details>"
+      }
+    ],
+    "videos": [
+      {
+        "kind": "full",
+        "sha": "f9e603989a03371c18d5554d2c3c4a1cce025cde",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe: winapp ui invoke ThemeBox --action expand opens the list; --action collapse fails with 'Selector matched 2 elements' (same ComboBox twice); get-property shows Expanded and the list stays open](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe: same three commands; collapse performs via ExpandCollapsePattern and get-property shows Collapsed](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias: same three commands; collapse fails with 'Selector matched 2 elements', state Expanded, list open](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias: same three commands; collapse works, state Collapsed](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 34 s)](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "sha": "f9e603989a03371c18d5554d2c3c4a1cce025cde",
+        "md": "#### What changed, for the user\n![On main, collapsing the open ComboBox fails with \"Selector matched 2 elements\" and the list stays open; on this PR it collapses](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: collapse lists the same ComboBox twice and fails; state stays Expanded](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: collapse runs; state is Collapsed](https://github.com/microsoft/winappCli/blob/4004da82600dda8821b73a2e51656e2d36da8c81/pr-1651/f9e6039-52847339798/r1-after-term.png?raw=true)\n</details>"
+      }
+    ],
+    "tested": [
+      {
+        "kind": "full",
+        "sha": "f9e603989a03371c18d5554d2c3c4a1cce025cde",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp ui invoke ThemeBox --action expand` opens the ComboBox (both builds) | ✅ | ✅ |\n| `--action collapse` on the open ComboBox: fails on main (\"matched 2 elements\"), works on this PR | ✅ | ✅ |\n| `ExpandCollapseState` afterwards: `Expanded` on main, `Collapsed` on this PR | ✅ | ✅ |\n| Two different buttons matching `Button` (Counter Button, Submit Button) are still reported as ambiguous, and nothing is clicked | ✅ | ✅ |\n| The MSIX installs and its `winapp` alias runs the PR build | – | ✅ |\n\n<sub>The sample WinUI app has no ComboBox, so one was added to the local test copy of the app. The app ran unpackaged.</sub>"
+      }
+    ]
+  },
+  "statusNote": null
 }
