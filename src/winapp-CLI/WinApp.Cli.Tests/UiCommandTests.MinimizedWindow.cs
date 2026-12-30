@@ -203,4 +203,44 @@ public partial class UiCommandTests
             GetRequiredService<UiSendKeysCommand>(), ["enter", "-a", "calculator"]), ConsoleStdErr.ToString());
         Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count);
     }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Drag_DropWindowMinimized_RefusesAndNamesTheDropWindow(bool json)
+    {
+        EnqueueDragAcrossWindows(fromHwnd: 1111, toHwnd: 4242);
+
+        var exitCode = await RunWithMinimizedTargetAsync(
+            GetRequiredService<UiDragCommand>(), ["item", "bin", "-a", "calculator", .. json ? ["--json"] : Array.Empty<string>()]);
+
+        Assert.AreEqual(1, exitCode);
+        if (json)
+        {
+            AssertJsonErrorCode("foreground_not_target");
+        }
+        Assert.Contains("HWND 4242 is minimized", ConsoleStdErr.ToString());
+        Assert.Contains("focus -w 4242", ConsoleStdErr.ToString());
+        Assert.AreEqual(0, _fakeMouse.MoveCursorCalls.Count + _fakeMouse.DragCalls.Count);
+    }
+
+    [TestMethod]
+    [DataRow(1111, 2222)]
+    [DataRow(1111, 1111)]
+    public async Task Drag_OnlyAnUninvolvedWindowMinimized_StillDrags(long fromHwnd, long toHwnd)
+    {
+        EnqueueDragAcrossWindows(fromHwnd, toHwnd);
+
+        var exitCode = await RunWithMinimizedTargetAsync(
+            GetRequiredService<UiDragCommand>(), ["item", "bin", "-a", "calculator"]);
+
+        Assert.AreEqual(0, exitCode, ConsoleStdErr.ToString());
+        Assert.AreEqual(1, _fakeMouse.DragCalls.Count);
+    }
+
+    private void EnqueueDragAcrossWindows(long fromHwnd, long toHwnd)
+    {
+        _fakeUia.FindSingleResults.Enqueue(new UiElement { Id = "e0", Type = "ListItem", Selector = "item", X = 10, Y = 20, Width = 40, Height = 20, WindowHandle = fromHwnd });
+        _fakeUia.FindSingleResults.Enqueue(new UiElement { Id = "e1", Type = "List", Selector = "bin", X = 200, Y = 20, Width = 40, Height = 20, WindowHandle = toHwnd });
+    }
 }
