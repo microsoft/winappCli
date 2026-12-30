@@ -62,7 +62,10 @@ internal static class ReactorPdb
         return null;
     }
 
-    private static ConcurrentDictionary<Module, ILookup<string, string>> compiled = new();
+    // What a module was compiled from: each file's hashes by name, and the names that several of its files share.
+    private sealed record CompiledSource(ILookup<string, string> Hashes, HashSet<string> Shared);
+
+    private static ConcurrentDictionary<Module, CompiledSource> compiled = new();
 
     /// <summary>
     /// The compiler's content hashes of the files named <paramref name="fileName"/> that <paramref name="module"/> runs
@@ -71,13 +74,22 @@ internal static class ReactorPdb
     /// module was built from several files of that name: the attribute doesn't say which one it is about.
     /// </summary>
     internal static IEnumerable<string> CompiledHashes(Module module, string fileName) =>
-        // Read into the cache this call started with: an edit applied meanwhile replaced it.
-        Volatile.Read(ref compiled).GetOrAdd(module, ReadCompiledHashes)[fileName];
+        Compiled(module) is var source && source.Shared.Contains(fileName) ? [] : source.Hashes[fileName];
+
+    /// <summary>
+    /// The same hashes for a file with a Reactor call site, whichever of the <paramref name="assemblies"/> has it. The call
+    /// has an interceptor, so the file's hash is always among them, and files that share its name need no telling apart.
+    /// </summary>
+    internal static IEnumerable<string> CallSiteHashes(IEnumerable<Assembly> assemblies, string fileName) =>
+        assemblies.SelectMany(assembly => Compiled(assembly.ManifestModule).Hashes[fileName]).Distinct();
+
+    // Read into the cache this call started with: an edit applied meanwhile replaced it.
+    private static CompiledSource Compiled(Module module) => Volatile.Read(ref compiled).GetOrAdd(module, ReadCompiledHashes);
 
     /// <summary>Forgets what the modules were compiled from: Hot Reload changed it.</summary>
     internal static void ClearCompiledHashes() => Volatile.Write(ref compiled, new());
 
-    private static ILookup<string, string> ReadCompiledHashes(Module module)
+    private static CompiledSource ReadCompiledHashes(Module module)
     {
         Type?[] types;
         try { types = module.GetTypes(); }
@@ -89,12 +101,13 @@ internal static class ReactorPdb
             : [];
         // ReactorSourceMapInterceptors, ReactorSourceMapRootMountInterceptors and, for generated wrappers,
         // ReactorWrapperSourceMapInterceptors; the compiler puts the file's name before each.
-        return types.Where(type => type?.Name is { } name && name.Contains("Reactor", StringComparison.Ordinal) &&
+        var hashes = types.Where(type => type?.Name is { } name && name.Contains("Reactor", StringComparison.Ordinal) &&
                 name.EndsWith("Interceptors", StringComparison.Ordinal))
             .SelectMany(type => type!.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             .SelectMany(method => method.GetCustomAttributesData())
-            .Select(CompiledHash).OfType<(string File, string Hash)>().Where(entry => !shared.Contains(entry.File)).Distinct()
+            .Select(CompiledHash).OfType<(string File, string Hash)>().Distinct()
             .ToLookup(entry => entry.File, entry => entry.Hash, StringComparer.OrdinalIgnoreCase);
+        return new(hashes, shared);
     }
 
     internal static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];

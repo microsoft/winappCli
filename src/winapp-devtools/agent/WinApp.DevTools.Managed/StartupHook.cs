@@ -123,7 +123,7 @@ internal sealed class StartupHook
                 string authored = ReadString(reader);
                 if (op is not ("diagnose" or "capture" or "captureoriginal" or "releaseoriginal" or "restore" or "restoreconfirmed" or "restoreoriginal" or "restoreoriginalconfirmed" or "clear" or "writesource" or "writesourceprotocol" or "reactor" or "reactorelement"
                     or "reactorcomponent" or "reactorsetstate" or "reactorrerender" or "reactorinvoke" or "reactorrenders" or "resourceget" or "resourceset"
-                    or "reactorreferences"))
+                    or "reactorreferences" or "reactorcompiled"))
                     throw new InvalidDataException("unsupported binding operation");
                 using var apartment = new WinApp.DevTools.Managed.BindingTarget.Apartment();
                 var target = WinApp.DevTools.Managed.BindingTarget.Consume(packet);
@@ -132,6 +132,7 @@ internal sealed class StartupHook
                     "reactor" => WinApp.DevTools.Managed.ReactorProvider.Run(target),
                     "reactorelement" => WinApp.DevTools.Managed.ReactorProvider.RunElement(target),
                     "reactorreferences" => WinApp.DevTools.Managed.ReactorProvider.RunReferences(target),
+                    "reactorcompiled" => WinApp.DevTools.Managed.ReactorProvider.RunCompiled(target, property),
                     "reactorcomponent" or "reactorsetstate" or "reactorrerender" or "reactorinvoke" or "reactorrenders" =>
                         WinApp.DevTools.Managed.ReactorComponentOps.Run(target, op, property, authored),
                     "resourceget" or "resourceset" => WinApp.DevTools.Managed.ResourceOps.Run(target, op, property, authored),

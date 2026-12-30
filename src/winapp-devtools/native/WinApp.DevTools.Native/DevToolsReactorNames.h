@@ -165,26 +165,24 @@ inline bool CallSiteHolds(const std::vector<std::wstring>& lines, unsigned int l
     return false;
 }
 
-// How a call site reads in the file on disk: L"stale" when the file was written after the code the app runs
-// (`changedSinceBuild`), even if the same factory is still at the call's position, since its arguments may differ;
-// L"pastEnd" when the file, not changed since, has no such line (a #line directive maps the call to a line of another
-// file); else L"". A file not changed since the build is trusted even when the text check misses: factory and element
+// How a call site reads in the file on disk: L"stale" when the file isn't the source the app runs (`changed`), even if the same factory is still at the call's position, since its arguments may differ;
+// L"pastEnd" when the file, not changed, has no such line (a #line directive maps the call to a line of another
+// file); else L"". A file not changed is trusted even when the text check misses: factory and element
 // names can differ.
 inline const wchar_t* SiteState(const std::vector<std::wstring>& lines, unsigned int line, unsigned int column,
-                                const std::wstring& kind, bool changedSinceBuild)
+                                const std::wstring& kind, bool changed)
 {
-    if (changedSinceBuild) return L"stale";
+    if (changed) return L"stale";
     if (CallSiteHolds(lines, line, column, kind)) return L"";
     return line > lines.size() ? L"pastEnd" : L"";
 }
 
-// Whether a file written at `written` is newer than the code the app runs: built at `built`, and changed by .NET Hot
-// Reload at `hotReloaded` (0 when never). Unix seconds; 0 for `written` or `built` when unknown. 2s of slack covers
-// file-system timestamp granularity, as for XAML.
-inline bool ChangedSinceRunning(unsigned long long written, unsigned long long built, unsigned long long hotReloaded)
+// Whether a file written at `written` is newer than the app, built at `built`, for a file the app doesn't say the source
+// of. Unix seconds; 0 when unknown. 2s of slack covers file-system timestamp granularity, as for XAML. An edit .NET Hot
+// Reload may have applied counts as changed: the time it last ran doesn't say which edits it applied.
+inline bool ChangedSinceBuild(unsigned long long written, unsigned long long built)
 {
-    if (written == 0 || built == 0) return false;
-    return written > (built > hotReloaded ? built : hotReloaded) + 2;
+    return written != 0 && built != 0 && written > built + 2;
 }
 
 // The name the call at `column` (1-based; 0 when unknown) on `line` is assigned to. `previous` is the line above, for

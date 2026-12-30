@@ -57,15 +57,9 @@ internal static class ReactorEvents
     /// <summary>Stops Reactor's per-render events after another listener asked for them, unless the inspector wants them.</summary>
     internal static void ReleaseRenderDetail() => _listener?.ReleaseRenderDetail();
 
-    /// <summary>When .NET Hot Reload last applied an edit to this app, in Unix seconds; 0 when it never has.</summary>
-    internal static long HotReloadedAt => Interlocked.Read(ref _hotReloadedAt);
-
-    private static long _hotReloadedAt;
-
     /// <summary>Called by .NET Hot Reload after it applied an edit: report it like Reactor's own hot-reload event.</summary>
     internal static void UpdateApplication(Type[]? types)
     {
-        Interlocked.Exchange(ref _hotReloadedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         Publish(new ReactorEventRecord("hotReload", "info", "MetadataUpdate", true,
             [("source", "metadataUpdate"), ("types", types?.Length ?? 0)]));
     }

@@ -3740,6 +3740,35 @@ int wmain(int argc, wchar_t** argv)
             const std::wstring moved = CmdReactorElement(row);
             check(moved.find(L"\"line\"") == std::wstring::npos && moved.find(L"\"event\":\"OnClick\"") != std::wstring::npos,
                   "a handler in a file edited since shows no line rather than one that may be wrong");
+
+            // get-source goes by what the app says it runs, not by when the file was saved.
+            AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+            g_reactorAnnotations[7001].file = source;
+            g_reactorAnnotations[7001].line = 6;
+            g_reactorAnnotations[7001].column = 16;
+            ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+            static std::wstring askedOp;
+            g_testReactorAgent = [](unsigned long long, const wchar_t* op) { askedOp = op; return agentAnswer; };
+            auto sourceState = [&](const std::wstring& answer) {
+                agentAnswer = answer;
+                DevToolsJson parsed;
+                DevToolsJsonParse(TapReactorSourceAnswer(row), parsed);
+                return parsed.GetString(L"authoredState");
+            };
+            auto running = [&] { return L"{\"state\":\"ok\",\"compiled\":[" + compiled + L"]}"; };
+            const unsigned long long now = static_cast<unsigned long long>(time(nullptr));
+            DevToolsAuthored_Init(L"", now);
+            runs("class Counter : Component { public override Element Render() => Memo(ctx => TextBlock(\"the edit Hot Reload applied last\")); }");
+            check(sourceState(running()) == L"stale" && askedOp == L"reactorcompiled",
+                  "a broken edit saved right after an applied one is stale, however close the two were");
+            DevToolsAuthored_Init(L"", now - 60);
+            runs(edited);
+            check(sourceState(running()) == L"available", "an edit the app runs is current, though it is newer than the build");
+            check(sourceState(L"{\"state\":\"ok\",\"compiled\":[]}") == L"stale" && sourceState(L"{\"state\":\"unavailable\"}") == L"stale",
+                  "when the app doesn't say what it runs, a file newer than the build is stale");
+            DevToolsAuthored_Init(L"", now);
+            check(sourceState(L"{\"state\":\"unavailable\"}") == L"available", "and one saved before the build is current");
+            DevToolsAuthored_Init(L"", 0);
             DeleteFileW(source.c_str());
         }
 

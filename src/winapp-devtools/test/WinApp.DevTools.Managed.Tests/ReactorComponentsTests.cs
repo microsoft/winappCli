@@ -83,6 +83,15 @@ public sealed class ReactorComponentsTests
     }
 
     [TestMethod]
+    public void CallSiteHashes_ComeFromWhicheverAssemblyHasTheFile()
+    {
+        var assemblies = new[] { typeof(string).Assembly, typeof(ReactorSourceMapInterceptors).Assembly };
+        Assert.AreEqual("46A39C84F51225E48C7E1E313FB334B7", ReactorPdb.CallSiteHashes(assemblies, "badge.cs").Single());
+        Assert.HasCount(1, ReactorPdb.CallSiteHashes(assemblies, "Twice.cs"), "a file with a call site is one of those named so");
+        Assert.IsEmpty(ReactorPdb.CallSiteHashes(assemblies, "Missing.cs"));
+    }
+
+    [TestMethod]
     public void TryParse_ConvertsToTheHookTypeOrExplainsWhyNot()
     {
         Assert.IsTrue(ReactorComponents.TryParse("42", typeof(int), out var number, out _));

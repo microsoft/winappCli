@@ -22,10 +22,6 @@ const wchar_t* DevToolsAuthored_StateToken(DevToolsAuthoredState s);
 
 void DevToolsAuthored_Init(const std::wstring& sourceRoot, unsigned long long buildTimeUnix);
 
-// When .NET Hot Reload last applied an edit to the app (Unix seconds): a C# file written before then matches the
-// running code even though it is newer than the build.
-void DevToolsAuthored_SetHotReloaded(unsigned long long unixTime);
-
 // True when the launch bound a source root; then IsProjectSource answers whether an element's source URI is one
 // of the developer's files under it (framework and library templates never are).
 bool DevToolsAuthored_HasSourceRoot();
@@ -78,10 +74,11 @@ DevToolsAuthoredState DevToolsAuthored_Read(const std::wstring& fileUri, unsigne
 
 // The C# statement at line/column of a file on this machine (a Reactor call site), secrets redacted. Same file limits
 // as XAML reads. False when the file cannot be read or has no such line. With `site`, also how the call site reads now
-// (DevToolsReactorNames::SiteState for an element of `kind`), and the file's line count in `lineCount`.
+// (DevToolsReactorNames::SiteState for an element of `kind`), and the file's line count in `lineCount`. `compiled` holds
+// the hashes of the source the app runs, as for DevToolsAuthored_RunsSource; without any, the file's time decides.
 bool DevToolsAuthored_ReadCSharp(const std::wstring& path, unsigned int line, unsigned int column, std::wstring* out,
                                  const std::wstring& kind = L"", std::wstring* site = nullptr,
-                                 size_t* lineCount = nullptr);
+                                 size_t* lineCount = nullptr, const std::vector<std::wstring>& compiled = {});
 
 // The C# variable or member the call at line/column of a file on this machine is assigned to, read from the line's
 // text (DevToolsReactorNames); empty when it is not assigned or the file cannot be read.
