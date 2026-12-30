@@ -4,7 +4,7 @@
   "author": "Arslan-TR",
   "url": "https://github.com/microsoft/winappCli/pull/1600",
   "headSha": "a540c4ac96fa165f92a7ed97b7a37b803521138f",
-  "ciMode": null,
+  "ciMode": "full",
   "ciReason": "run 52377545495 completed/success - CI green",
   "open": true,
   "draft": false,
@@ -21,7 +21,7 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`a540c4a` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `a540c4a` (code review plus a live before → after test on a throwaway GitHub runner), started 00:33 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
   "aiLabelKey": "reviewing",
   "cappedSha": "a540c4ac96fa165f92a7ed97b7a37b803521138f"
 }
