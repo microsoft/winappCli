@@ -1309,17 +1309,22 @@ public partial class RealUiAutomationTests
     }
 
     [TestMethod]
-    [DataRow(false, false)]
-    [DataRow(true, false)]
-    [DataRow(false, true)]
-    public async Task ConstrainedQuery_ClosedExplicitWindow_IsAbsentButOtherFailuresSurface(bool closedBeforeQuery, bool windowStillOpen)
+    [DataRow(true, false, false)]
+    [DataRow(true, true, false)]
+    [DataRow(true, false, true)]
+    [DataRow(false, false, false)]
+    [DataRow(false, true, false)]
+    [DataRow(false, false, true)]
+    public async Task ConstrainedQuery_ClosedTarget_IsAbsentButOtherFailuresSurface(
+        bool explicitWindow, bool closedBeforeQuery, bool windowStillOpen)
     {
         // `wait-for Seven --type Button --gone -a <pid>` must report the element gone when the frame
         // closes: either before the poll or while the query runs against the dead provider.
+        // An app target is gone only when the app has no other window left.
         var svc = NewService();
         var uiTarget = new UiTarget
         {
-            ProcessId = Environment.ProcessId, ProcessName = "ApplicationFrameHost", WindowHandle = 456, IsExplicitWindow = true,
+            ProcessId = Environment.ProcessId, ProcessName = "ApplicationFrameHost", WindowHandle = 456, IsExplicitWindow = explicitWindow,
         };
         var windowOpen = !closedBeforeQuery;
         var failure = new COMException("Provider is gone.", unchecked((int)0x8000FFFF));
@@ -1334,7 +1339,9 @@ public partial class RealUiAutomationTests
         });
         UiAutomationService.s_getRootElement = (_, _, _) => root;
         UiAutomationService.s_elementFromHandle = (_, _) => root;
-        SystemUiQuery.s_getProcessIdForWindow = hwnd => hwnd == 456 && windowOpen ? (uint)Environment.ProcessId : 0;
+        SystemUiQuery.s_getProcessIdForWindow = hwnd =>
+            hwnd == 456 && windowOpen && (explicitWindow || !windowStillOpen) ? (uint)Environment.ProcessId : 0;
+        UiAutomationService.s_getAllAppWindows = (_, _) => windowOpen ? [(789, Environment.ProcessId, "Other window")] : [];
         try
         {
             var selector = new UiSelector { Query = "Seven", ControlType = "Button" };

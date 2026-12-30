@@ -70,15 +70,23 @@ public partial class RealUiAutomationTests
         // UIA nests an owned window under its owner, and it is also one of the app's windows.
         using var fx = new UiaTestFixture();
         var svc = NewService();
-        fx.OpenOwnedWindow("Owned " + Guid.NewGuid().ToString("N"), ownedByMain: true);
+        var owned = fx.OpenOwnedWindow("Owned " + Guid.NewGuid().ToString("N"), ownedByMain: true);
         var query = new UiSelector { ControlType = "Window" };
         Assert.HasCount(2, await svc.SearchAsync(SessionFor(fx), query, 50, CancellationToken.None));
 
         // A target with no match of its own makes the search go through every app window.
-        var noMatch = new UiTarget { ProcessId = fx.ProcessId, WindowHandle = fx.OnUiThread(() => fx.InvokeButton.Handle) };
+        var noMatch = new UiTarget { ProcessId = fx.ProcessId, WindowHandle = fx.OnUiThread(() => fx.TextLabel.Handle) };
         var matches = await svc.SearchAsync(noMatch, query, 50, CancellationToken.None);
         Assert.HasCount(2, matches);
         Assert.AreNotEqual(matches[0].Selector, matches[1].Selector);
+
+        // The owned window's buttons come up again under its owner, and must not hide the owner's own.
+        var buttons = new UiSelector { ControlType = "Button" };
+        var ownedCount = (await svc.SearchAsync(new UiTarget
+        {
+            ProcessId = fx.ProcessId, WindowHandle = owned.Hwnd, IsExplicitWindow = true,
+        }, buttons, 50, CancellationToken.None)).Length;
+        Assert.HasCount(ownedCount + 1, await svc.SearchAsync(noMatch, buttons, ownedCount + 1, CancellationToken.None));
     }
 
     [TestMethod]
