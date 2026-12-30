@@ -82,6 +82,17 @@ public class ProjectAssetsFileReaderTests
     }
 
     [TestMethod]
+    [DataRow(@"Contoso.Package/\\server\share")]
+    [DataRow("//server/share/1.0.0")]
+    public void Read_IgnoresAnEntryThatIsNotAPackageIdAndVersion(string entry)
+    {
+        var result = ProjectAssetsFileReader.TryRead(WriteAssets(
+            RealisticAssets.Replace("runtime.win-x64.Microsoft.DotNet.ILCompiler/10.0.12", entry.Replace(@"\", @"\\"))), "win-x64");
+
+        Assert.IsEmpty(result!.Projects.Single().Frameworks.Single().TransitivePackages);
+    }
+
+    [TestMethod]
     public void Read_LabelsTheFrameworkWithThePlainTfm()
     {
         // FilterPackageListToFramework matches on the built TFM, so a 'net10.0/win-x64' label would make

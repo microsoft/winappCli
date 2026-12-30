@@ -1,7 +1,6 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
-using System.ComponentModel;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -657,29 +656,22 @@ internal partial class MsixService
             return await FetchDotNetPackageListAsync(cancellationToken);
         }
 
-        // Listing packages can restore, which runs build steps from the project. Never do that for a
-        // project that arrived inside the folder being packaged.
+        // A project that arrived inside the folder being packaged may not be the user's own, so don't use it.
         var manifestProject = manifestPath?.Directory is { } manifestDirectory
             && !appFolders.Any(folder => PathSafety.IsUnder(manifestPath.FullName, folder.FullName))
             && dotNetService.FindCsproj(manifestDirectory) is [var project, ..]
             ? project
             : null;
-        DotNetPackageListJson? packageList = null;
-        if (manifestProject is null)
-        {
-            packageList = await FetchDotNetPackageListAsync(cancellationToken);
-        }
-        else
-        {
-            try
-            {
-                packageList = await dotNetService.GetPackageListAsync(manifestProject, cancellationToken: cancellationToken);
-            }
-            catch (Win32Exception)
-            {
-                // dotnet isn't installed. The app may still record its own version.
-            }
-        }
+        var isCurrentProject = string.Equals(
+            manifestProject?.DirectoryName,
+            Path.TrimEndingDirectorySeparator(currentDirectoryProvider.GetCurrentDirectory()),
+            StringComparison.OrdinalIgnoreCase);
+
+        // dotnet runs build steps from the project it lists, so for a project the user isn't in, only read
+        // the package list its last restore wrote.
+        var packageList = manifestProject is null || isCurrentProject
+            ? await FetchDotNetPackageListAsync(cancellationToken)
+            : ProjectAssetsFileReader.TryRead(new FileInfo(Path.Join(manifestProject.DirectoryName, "obj", "project.assets.json")));
 
         // The app can sit in a subfolder of the package, so look below the top folder too, nearest first.
         var foldersWithDeps = appFolders.SelectMany(folder => folder

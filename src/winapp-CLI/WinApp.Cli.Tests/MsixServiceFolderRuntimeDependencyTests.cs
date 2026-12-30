@@ -1,7 +1,6 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
-using System.ComponentModel;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using WinApp.Cli.ConsoleTasks;
@@ -22,7 +21,6 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
     private readonly List<string> _packedManifests = [];
     private readonly Dictionary<string, DotNetPackageListJson> _projectPackages = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _listedProjects = [];
-    private bool _dotnetMissing;
     private MsixService _msixService = null!;
     private DirectoryInfo _manifestDirectory = null!;
 
@@ -69,14 +67,16 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task Package_AppDoesNotRecordVersion_UsesProjectNextToManifest()
+    public async Task Package_AppDoesNotRecordVersion_UsesProjectNextToManifestWithoutRunningIt()
     {
         AddProject(_manifestDirectory, "App1.csproj", "2.7.2");
+        AddRestoreOutput(_manifestDirectory, "2.7.2");
 
         var manifest = await PackageAsync(CreateAppFolder("out"));
 
         Assert.Contains("Name=\"Microsoft.WindowsAppRuntime.2\"", manifest);
         Assert.IsNull(RuntimeWarning());
+        Assert.IsEmpty(_listedProjects, "dotnet runs build steps from the project it lists");
     }
 
     [TestMethod]
@@ -138,14 +138,12 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
     }
 
     [TestMethod]
-    public async Task Package_DotnetNotInstalled_StillUsesVersionFromApp()
+    public async Task Package_DepsJsonIsNotAnObject_IsIgnored()
     {
-        AddProject(_manifestDirectory, "App1.csproj", "2.7.2");
-        _dotnetMissing = true;
+        var appFolder = CreateAppFolder("out", depsVersion: "2.7.2");
+        File.WriteAllText(Path.Combine(appFolder.FullName, "Other.deps.json"), "[]");
 
-        var manifest = await PackageAsync(CreateAppFolder("out", depsVersion: "2.7.2"));
-
-        Assert.Contains("Name=\"Microsoft.WindowsAppRuntime.2\"", manifest);
+        Assert.Contains("Name=\"Microsoft.WindowsAppRuntime.2\"", await PackageAsync(appFolder));
     }
 
     [TestMethod]
@@ -179,9 +177,7 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
     private DotNetPackageListJson? ListPackages(FileInfo project)
     {
         _listedProjects.Add(project.Name);
-        return _dotnetMissing
-            ? throw new Win32Exception(2)
-            : _projectPackages.GetValueOrDefault(project.Name);
+        return _projectPackages.GetValueOrDefault(project.Name);
     }
 
     private string? RuntimeWarning() => TestTask.SubTasks.OfType<StatusMessageTask>()
@@ -193,6 +189,16 @@ public partial class MsixServiceFolderRuntimeDependencyTests : BaseCommandTests
         File.WriteAllText(Path.Combine(folder.FullName, name), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
         _projectPackages[name] = new([new DotNetProject([new DotNetFramework("net10.0", [new DotNetPackage(SdkPackage, sdkVersion, sdkVersion)], [])])]);
     }
+
+    private static void AddRestoreOutput(DirectoryInfo projectFolder, string sdkVersion) =>
+        File.WriteAllText(
+            Path.Combine(projectFolder.CreateSubdirectory("obj").FullName, "project.assets.json"),
+            $$"""
+            {
+              "targets": { "net10.0": { "{{SdkPackage}}/{{sdkVersion}}": { "type": "package" } } },
+              "project": { "frameworks": { "net10.0": { "dependencies": { "{{SdkPackage}}": {} } } } }
+            }
+            """);
 
     private void AddRuntimeToCache(string sdkVersion, string runtimeName, string runtimeVersion) =>
         AddRuntimeToFolder(GetRequiredService<INugetService>().GetNuGetPackageDir(SdkPackage, sdkVersion), runtimeName, runtimeVersion);

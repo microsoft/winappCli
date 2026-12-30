@@ -339,7 +339,8 @@ internal static class RuntimeRequirementDiscovery
             {
                 using var stream = File.OpenRead(file);
                 using var document = JsonDocument.Parse(stream);
-                if (!document.RootElement.TryGetProperty("libraries", out var libraries) ||
+                if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                    !document.RootElement.TryGetProperty("libraries", out var libraries) ||
                     libraries.ValueKind != JsonValueKind.Object)
                 {
                     continue;
