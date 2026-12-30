@@ -124,6 +124,16 @@ function Invoke-Merge([string]$d, [string]$phase) {
 $good = $top + 'all fine'
 $d = New-Runs @($bad)
 try { $o = Invoke-Merge $d 'prepare'; Check 'merge: only a malformed run -> ok=false' ($o.ok -eq 'false') "$($o.ok)" } finally { Remove-Item $d -Recurse -Force }
+$d = New-Runs @($good + "`n![shot](media/a.png)")
+try {
+  # A re-check has one run, and download-artifact v5+ unpacks a lone artifact without its folder.
+  $r = Join-Path $d 'runs/ai-review-run-1'; New-Item -ItemType Directory (Join-Path $r 'media'), (Join-Path $r 'inputs') | Out-Null
+  Set-Content (Join-Path $r 'media/a.png') 'x'; Set-Content (Join-Path $r 'inputs/pr.json') '{}'
+  Get-ChildItem $r | Move-Item -Destination (Join-Path $d 'runs'); Remove-Item $r
+  $p = Invoke-Merge $d 'prepare'; $o = Invoke-Merge $d 'check'
+  $kept = (Test-Path (Join-Path $d 'merged/media/r1-a.png')) -and (Test-Path (Join-Path $d 'merged/inputs/pr.json')) -and (Get-Content (Join-Path $d 'merged/comment.md') -Raw).Contains('media/r1-a.png')
+  Check 'merge: a lone run unpacked without its folder is kept' ($p.ok -eq 'true' -and $p.model -eq 'false' -and $o.ok -eq 'true' -and $kept) "prepare $($p.ok)/$($p.model), check $($o.ok), files $kept"
+} finally { Remove-Item $d -Recurse -Force }
 $d = New-Runs @($bad, $good)
 try {
   $p = Invoke-Merge $d 'prepare'; $o = Invoke-Merge $d 'check'

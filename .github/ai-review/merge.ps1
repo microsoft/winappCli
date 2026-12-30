@@ -34,6 +34,11 @@ function Copy-Single([string]$src, [string]$why) {
 
 if ($Phase -eq 'prepare') {
   New-Item -ItemType Directory -Force (Join-Path $Out 'media'), (Join-Path $Out 'in') | Out-Null
+  # download-artifact puts a lone artifact (every re-check has one run) straight into $Runs, without its own folder.
+  if (Test-Path (Join-Path $Runs 'comment.md')) {
+    $files = @(Get-ChildItem $Runs)
+    $files | Move-Item -Destination (New-Item -ItemType Directory (Join-Path $Runs 'ai-review-run-1'))
+  }
   $ok = @()
   foreach ($d in @(Get-ChildItem $Runs -Directory | Sort-Object Name)) {
     $i = [regex]::Match($d.Name, '(\d+)$').Groups[1].Value
