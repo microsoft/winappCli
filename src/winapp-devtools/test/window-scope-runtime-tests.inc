@@ -100,7 +100,10 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
         // A re-render can turn one Button into another C# element without a tree change, so a window's Reactor
         // elements are read again for every request: a remembered name could press the wrong button.
         static int describes = 0;
-        g_testReactorDescribeOnce = [](InstanceHandle, bool* complete) { ++describes; *complete = true; return true; };
+        static InstanceHandle described = 0;
+        g_testReactorDescribeOnce = [](InstanceHandle subtree, bool* complete) {
+            ++describes; described = subtree; *complete = true; return true;
+        };
         const auto status = [](bool reactor) {
             std::lock_guard<std::mutex> lock(g_reactorStatusLock);
             g_reactorStatus = TapReactorStatus{};
@@ -118,6 +121,16 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
                 : "each -w search reads the window's Reactor elements again");
         }
         g_reactorCacheWhole = false;
+        // --root reads that element's own subtree. Starting from the window's top elements, which are outside it, finds
+        // nothing and then forgets every Reactor name under the root.
+        const auto underRoot = [&](const wchar_t* method, const std::wstring& parameters) {
+            described = 0;
+            HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + std::wstring(method) +
+                L"\",\"params\":{\"root\":\"" + std::to_wstring(PackWire_nolock(901)) + L"\"" + parameters + L"}}"));
+            return described == 901;
+        };
+        check(underRoot(L"VisualTree.find", L",\"query\":\"stepOne\"") && underRoot(L"VisualTree.enumerate", L",\"annotate\":true") &&
+            underRoot(L"Reactor.describe", L""), "a --root request reads the Reactor elements under that root");
         g_testReactorDescribeOnce = nullptr;
         status(false);
     }

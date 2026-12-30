@@ -1066,6 +1066,9 @@ static std::mutex g_reactorDescribeLock;
 static bool (*g_testReactorDescribeOnce)(InstanceHandle subtree, bool* complete) = nullptr;
 static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, InstanceHandle subtree, int attempts)
 {
+    // --root: start at that element. The app's top elements are outside its scope, so starting there finds nothing and
+    // then forgets the Reactor elements under the root.
+    if (!subtree && g_windowScope) subtree = g_windowScope->root;
     std::lock_guard<std::mutex> lock(g_reactorDescribeLock);
     for (int attempt = 1;; ++attempt) {
         bool complete = true;
