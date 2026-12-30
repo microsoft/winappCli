@@ -3,9 +3,9 @@
   "title": "Clarify `winapp perf start` output and event-filtering note",
   "author": "zateutsch",
   "url": "https://github.com/microsoft/winappCli/pull/1612",
-  "headSha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
+  "headSha": "d8bdf848e746f08695d888ab2491a9c5721a58dd",
   "ciMode": "full",
-  "ciReason": "reviewed already",
+  "ciReason": "run 52831482705 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -67,8 +67,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "changes",
+  "statusShown": "⏳ **New push `d8bdf84`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "cappedSha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
   "carry": {
     "videos": [
