@@ -74,15 +74,34 @@
       "detail": "no review run produced a comment in the required format",
       "commentId": null,
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52837597887"
+    },
+    {
+      "runId": "gh-52853241641",
+      "sha": "814e723cd0da177793fe5040ad86f9b07cdd3c4a",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:29:22.1727707Z",
+      "finishedAt": "2026-12-30T22:43:26.4022596Z",
+      "runDir": null,
+      "prevSha": "3305b3915618d11596303306ead46b3512111139",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8236976080",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52853241641",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
     "8205649074",
-    "8207772626"
+    "8207772626",
+    "8236976080"
   ],
   "hidden": [
-    "8205649074"
+    "8205649074",
+    "8207772626"
   ],
   "findings": [
     {
@@ -116,10 +135,17 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `814e723`** (changes since `3305b39`), started 22:29 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "cappedSha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
   "carry": {
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui wait-for --gone\"] --> b_sel[\"DevTools selector<br/>(C# name → element)\"]\n    b_sel --> b_shared[\"Shared C# name<br/>→ treated as text\"]\n    b_shared --> b_uia[\"UI Automation text search\"]\n    b_sel --> b_tree[\"Reactor visual tree<br/>(20k element limit)\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui wait-for --gone\"] --> a_gone[\"🆕 FindUnlessGone<br/>(--gone only)\"]:::new\n    a_gone --> a_sel[\"DevTools selector<br/>(C# name → element)\"]\n    a_sel --> a_shared[\"✏️ Shared C# name<br/>→ list the elements\"]:::chg\n    a_sel --> a_tree[\"Reactor visual tree<br/>(20k element limit)\"]\n    a_gone --> a_uia[\"UI Automation text search\"]\n    a_gone --> a_list[\"🆕 Full Reactor element list<br/>(checks the name is gone)\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 --gone resolves names its own way · ✏️ a shared C# name is listed, not read as text · 🆕 the full Reactor list confirms the name is gone</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as wait-for --gone\n  participant D as DevTools selector\n  participant A as UI Automation\n  U->>W: wait-for uploadError --gone\n  W->>D: resolve C# name \"uploadError\"\n  D-->>W: 2 elements share it → use as text\n  W->>A: find text \"uploadError\"\n  A-->>W: no match\n  W-->>U: Element disappeared (exit 0, wrong: both still on screen)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as wait-for --gone\n  participant D as DevTools selector\n  participant A as UI Automation\n  U->>W: wait-for uploadError --gone\n  W->>D: 🆕 resolve for --gone\n  D-->>W: ✏️ 2 elements share it → \"in doubt\" error\n  W->>A: find text \"uploadError\"\n  A-->>W: no match\n  W->>D: 🆕 full Reactor list: any element still named uploadError?\n  D-->>W: yes (2)\n  W-->>U: ✏️ lists both slugs (exit 1); exit 0 only once none is left\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nIn a Reactor app, `winapp ui wait-for uploadError --gone` waits until the element whose C# variable is `uploadError` goes away. When two elements had that same variable name, main gave up on the name and searched for the word \"uploadError\" as on-screen text. No text matched, so it said \"gone\" right away, while both elements were still visible. With this PR, `--gone` lists the elements that share the name and asks you to pick one. It reports gone only once no element with that name is left. The one gap: adding `--type Button` should narrow the list, but the PR still counts the TextBlocks too.\n</details>",
+        "sha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
+        "kind": "full"
+      }
+    ],
     "videos": [
       {
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: wait-for uploadError --gone and --type Button --gone both print 'Element disappeared' while both TextBlocks are visible](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: both commands list the two uploadError TextBlocks (exit 1); the second is the --type Button regression](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 21 s)](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: same steps with the main MSIX alias: both print 'Element disappeared'](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: same steps with the PR MSIX alias: both list the two TextBlocks](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/9186434b84bfb25d1f97b5cd6cc3fa8e109605ba/pr-1613/4233ae8-52646695106/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
@@ -129,14 +155,12 @@
     ],
     "tested": [
       {
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `wait-for <shared name> --gone` while both elements are on screen lists them, instead of a false \"gone\" | ✅ | ✅ |\n| `wait-for <shared name> --gone` after the elements are hidden reports gone | ✅ | – |\n| `wait-for <shared name> --type Button --gone` (no such button) reports gone, as on main | ❌ | ❌ |\n| 21,000-element app, `wait-for Loading --gone`: not shown. DevTools never finished indexing the app on the runner, so both builds said \"Could not tell\" (the PR didn't falsely say gone) | – | – |\n| MSIX install and `winapp` alias run the PR build | – | ✅ |",
-        "sha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
-        "kind": "full"
-      }
-    ],
-    "code": [
+        "md": "#### Tested live (things CI doesn't check)\n<sub>PR build `814e723` with the XAML sample app (`samples\\winui-app`, run unpackaged). `main` gives the same output for every row; this checks that `--gone` didn't change outside Reactor apps.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR exe: wait-for NoSuchThing --gone (gone), SubmitButton --gone (times out), \"Count: 0\" --gone then Click Me (gone) in the XAML sample; same output as main](https://github.com/microsoft/winappCli/blob/03acb1e31cca34df293b5349ecb55b7d4cfb05fb/pr-1613/814e723-52853241641/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/03acb1e31cca34df293b5349ecb55b7d4cfb05fb/pr-1613/814e723-52853241641/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/03acb1e31cca34df293b5349ecb55b7d4cfb05fb/pr-1613/814e723-52853241641/r1-after.mp4?raw=true)</sub>\n\n\n| | Portable exe | MSIX install |\n|---|---|---|\n| `wait-for NoSuchThing --gone`: reports \"Element disappeared\" | ✅ | ✅ |\n| `wait-for SubmitButton --gone` while the button is visible: times out, never says gone | ✅ | ✅ |\n| `wait-for \"Count: 0\" --gone`, then click **Click Me**: reports gone once the text changes | ✅ | ✅ |\n| Reactor app with a shared C# name or more than 20,000 elements | – | – |\n\n<sub>– No Reactor app was available on this runner; those cases are covered by the PR's tests (CI passed) and the recording from `4233ae8`.</sub>",
+        "sha": "814e723cd0da177793fe5040ad86f9b07cdd3c4a",
+        "kind": "delta"
+      },
       {
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui wait-for --gone\"] --> b_sel[\"DevTools selector<br/>(C# name → element)\"]\n    b_sel --> b_shared[\"Shared C# name<br/>→ treated as text\"]\n    b_shared --> b_uia[\"UI Automation text search\"]\n    b_sel --> b_tree[\"Reactor visual tree<br/>(20k element limit)\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui wait-for --gone\"] --> a_gone[\"🆕 FindUnlessGone<br/>(--gone only)\"]:::new\n    a_gone --> a_sel[\"DevTools selector<br/>(C# name → element)\"]\n    a_sel --> a_shared[\"✏️ Shared C# name<br/>→ list the elements\"]:::chg\n    a_sel --> a_tree[\"Reactor visual tree<br/>(20k element limit)\"]\n    a_gone --> a_uia[\"UI Automation text search\"]\n    a_gone --> a_list[\"🆕 Full Reactor element list<br/>(checks the name is gone)\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 --gone resolves names its own way · ✏️ a shared C# name is listed, not read as text · 🆕 the full Reactor list confirms the name is gone</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as wait-for --gone\n  participant D as DevTools selector\n  participant A as UI Automation\n  U->>W: wait-for uploadError --gone\n  W->>D: resolve C# name \"uploadError\"\n  D-->>W: 2 elements share it → use as text\n  W->>A: find text \"uploadError\"\n  A-->>W: no match\n  W-->>U: Element disappeared (exit 0, wrong: both still on screen)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as wait-for --gone\n  participant D as DevTools selector\n  participant A as UI Automation\n  U->>W: wait-for uploadError --gone\n  W->>D: 🆕 resolve for --gone\n  D-->>W: ✏️ 2 elements share it → \"in doubt\" error\n  W->>A: find text \"uploadError\"\n  A-->>W: no match\n  W->>D: 🆕 full Reactor list: any element still named uploadError?\n  D-->>W: yes (2)\n  W-->>U: ✏️ lists both slugs (exit 1); exit 0 only once none is left\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nIn a Reactor app, `winapp ui wait-for uploadError --gone` waits until the element whose C# variable is `uploadError` goes away. When two elements had that same variable name, main gave up on the name and searched for the word \"uploadError\" as on-screen text. No text matched, so it said \"gone\" right away, while both elements were still visible. With this PR, `--gone` lists the elements that share the name and asks you to pick one. It reports gone only once no element with that name is left. The one gap: adding `--type Button` should narrow the list, but the PR still counts the TextBlocks too.\n</details>",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `wait-for <shared name> --gone` while both elements are on screen lists them, instead of a false \"gone\" | ✅ | ✅ |\n| `wait-for <shared name> --gone` after the elements are hidden reports gone | ✅ | – |\n| `wait-for <shared name> --type Button --gone` (no such button) reports gone, as on main | ❌ | ❌ |\n| 21,000-element app, `wait-for Loading --gone`: not shown. DevTools never finished indexing the app on the runner, so both builds said \"Could not tell\" (the PR didn't falsely say gone) | – | – |\n| MSIX install and `winapp` alias run the PR build | – | ✅ |",
         "sha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
         "kind": "full"
       }
@@ -149,8 +173,5 @@
       }
     ]
   },
-  "statusNote": {
-    "line": "⛔ **Couldn't re-check `814e723`** (no review run produced a comment in the required format). The review below is for an earlier push.",
-    "sha": "814e723cd0da177793fe5040ad86f9b07cdd3c4a"
-  }
+  "statusNote": null
 }

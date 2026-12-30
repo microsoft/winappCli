@@ -1,0 +1,123 @@
+{
+  "kind": "delta",
+  "previous_sha": "3305b3915618d11596303306ead46b3512111139",
+  "head_sha": "814e723cd0da177793fe5040ad86f9b07cdd3c4a",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "previous_findings_status": [
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "The merge of main didn't change Selecting or FindOnlyMatchAsync."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "A shared-name element that has an AutomationId can match an unrelated control by substring, so the wait keeps running until it times out",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/814e723cd0da177793fe5040ad86f9b07cdd3c4a/src/winapp-CLI/WinApp.Cli/Services/DevTools/DevToolsSelectorUiAutomation.cs#L136",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's user-visible behavior didn't change since then; only main was merged in."
+    },
+    "code": {
+      "action": "carry",
+      "why": "The merge of main didn't change the PR's components or flow."
+    },
+    "videos": {
+      "action": "carry",
+      "why": "The Reactor-specific before/after needs a Reactor app, which this runner doesn't have; the merge didn't change that behavior."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Live regression check of the PR build at 814e723 (exe and MSIX) on the XAML sample."
+    }
+  },
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "cross_round": "not run (no family raised a blocking finding)",
+    "surfaces": "skipped (delta is a merge of main; the PR's own changes are unchanged except one error-message sentence)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "result": "no blocking findings"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "result": "1 finding (late success past --timeout), dropped in gut check: correct answer, disclosed in PR body, timeout from main"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "result": "no blocking findings"
+    }
+  ],
+  "live_test": "done",
+  "reason": "Previous re-check (3305b39) was code-only and CI is now green, so the PR build was tested live. Only XAML sample available: regression check of wait-for --gone on both builds (exe) and the PR MSIX; Reactor-only cases not runnable.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 31.5,
+      "strip_check": "fail: no visible difference from after.mp4 (expected: the PR only changes Reactor apps); not shown in the comment",
+      "key_moment": 14,
+      "what": "main exe: wait-for NoSuchThing --gone, SubmitButton --gone (timeout), \"Count: 0\" --gone then Click Me in the XAML sample"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 27.9,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "PR exe: wait-for NoSuchThing --gone (gone), SubmitButton --gone (times out), \"Count: 0\" --gone then Click Me (gone) in the XAML sample; same output as main"
+    }
+  ],
+  "recording_gaps": [
+    "before-msix.mp4 / after-msix.mp4 not recorded: the merge doesn't change packaging; the PR MSIX alias was run unrecorded with the same three commands (all pass)",
+    "No Reactor app on the runner, so the PR's headline cases (shared C# name, >20,000 elements) were not recorded on 814e723"
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "The sample app window covered the term-run console on the main build; brought the console to the front with `ui focus` before the still",
+    "Before/after clips are identical by design (XAML sample), so only after.mp4 is shown"
+  ],
+  "assumptions": [
+    "The sample app runs unpackaged and self-contained because side users can't deploy the Windows App Runtime packages a packaged run needs (0x80073D19); --gone behavior doesn't depend on packaging.",
+    "Treated the previous re-check (3305b39) as code-only and ran a live test because CI is now green.",
+    "The 'Merge main' commit's diff lines outside the PR's own changes belong to main and were not re-reviewed."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

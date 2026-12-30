@@ -1,0 +1,26 @@
+[
+  {
+    "check": "wait-for NoSuchThing --gone in the XAML sample: reports gone (exit 0)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-after.mp4 (PR exe: 'Element disappeared after 75ms'); MSIX alias on PR build: 'Element disappeared after 82ms', exit 0. main exe gives the same result (media/r1-before.mp4)."
+  },
+  {
+    "check": "wait-for SubmitButton --gone while the button is on screen: times out (exit 1), never says gone",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "PR exe and MSIX: \"[ERROR] - 'SubmitButton' not found after 3000ms\", exit 1. Same as main."
+  },
+  {
+    "check": "wait-for \"Count: 0\" --gone, then click Click Me: reports gone once the text changes",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-after.mp4: 'Element disappeared after 7692ms' after the click; MSIX: 'Element disappeared after 65ms' (click before wait). main: 'after 11714ms' (media/r1-before.mp4)."
+  },
+  {
+    "check": "Reactor app: shared C# name / >20,000 elements (the PR's headline cases)",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "No Reactor sample app is available on the runner and building one from source is out of scope; covered by the PR's unit tests (CI green) and the live test recorded on 4233ae8."
+  }
+]
