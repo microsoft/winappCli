@@ -829,6 +829,78 @@ static void CheckQueries(const std::function<void(bool, const char*)>& check)
         g_testResourceLookup={};
         winrt::uninit_apartment();
     }
+    {
+        // Reactor re-rendered stepOne into stepTwo and kept the same WinUI element, so the tree did not change and
+        // DevTools still remembers it as stepOne.
+        static int describes = 0;
+        static bool answers = true;
+        static const auto render = [](const wchar_t* name) {
+            ReactorAnnotation element;
+            element.wire = PackWire_nolock(901);
+            element.element = L"Button"; element.name = name; element.key = name;
+            AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+            g_reactorAnnotations = {{901, element}};
+            g_reactorCacheWhole = true;
+            g_reactorCacheEpoch = g_treeEpoch.load();
+            ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        };
+        g_testReactorDescribeOnce = [](InstanceHandle, bool* complete) {
+            ++describes;
+            *complete = true;
+            if (answers) render(L"stepTwo");
+            return answers;
+        };
+        {
+            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+            g_reactorStatus = TapReactorStatus{};
+            g_reactorStatus.present = true;
+            g_reactorStatus.agent = L"ok"; g_reactorStatus.annotations = L"agent";
+            g_reactorStatusAt = GetTickCount64();
+        }
+        const auto find = [](const wchar_t* name) {
+            return HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"VisualTree.find\",\"params\":{\"query\":\"" +
+                std::wstring(name) + L"\"}}"));
+        };
+        const auto writeKey = [&](const wchar_t* key) {
+            g_mutatedHandle = 0;
+            query(L"{\"with\":[\"key==" + std::wstring(key) + L"\"],\"property\":\"Text\",\"value\":\"Changed\"}", true);
+            return g_mutatedHandle;
+        };
+        const auto text = diagnostics.elements[901].text;
+        render(L"stepOne");
+        check(find(L"stepOne").find(L"\"matches\":[]") != std::wstring::npos,
+            "after a re-render that changes no element, a search by the old C# name finds nothing");
+        render(L"stepOne");
+        check(find(L"stepTwo").find(L"\"name\":\"stepTwo\"") != std::wstring::npos,
+            "and a search by the new C# name finds the element, so wait-for --gone does not report it gone");
+        render(L"stepOne");
+        check(writeKey(L"stepOne") == 0, "a write by the old key changes nothing");
+        render(L"stepOne");
+        check(writeKey(L"stepTwo") == 901, "a write by the new key changes the element");
+        render(L"stepOne");
+        const auto listed = HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"VisualTree.enumerate\",\"params\":{}}"));
+        check(TapReactorNameOf(901) == L"stepTwo" && listed.find(L"\"result\"") != std::wstring::npos,
+            "a tree listing, which bracketed selectors are looked up in, reads the current Reactor elements too");
+
+        answers = false;
+        render(L"stepOne");
+        check(find(L"stepOne").find(L"names-not-current") != std::wstring::npos && writeKey(L"stepOne") == 0,
+            "when the app does not answer, a request fails instead of using a remembered name");
+        describes = 0;
+        TapReactorRefreshAuthored();
+        check(describes == 0, "the inspector's background refresh still reuses the list while the tree is unchanged");
+
+        diagnostics.elements[901].text = text;
+        g_testReactorDescribeOnce = nullptr;
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        g_reactorAnnotations.clear();
+        g_reactorCacheWhole = false;
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+        g_reactorStatus = TapReactorStatus{};
+        g_reactorStatusAt = 0;
+        g_reactorKnownAbsent.store(false);
+    }
     const auto stale = PackWire_nolock(901);
     FreeSlot_nolock(901); MintSlot_nolock(901);
     check(query(L"{\"rootHandle\":\"" + std::to_wstring(stale) + L"\",\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":\"No\"}", true)

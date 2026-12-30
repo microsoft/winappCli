@@ -632,6 +632,8 @@ static std::wstring TapReactorStatusJson(const TapReactorStatus& status);
 static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, InstanceHandle subtree = 0, int attempts = 1);
 static void TapReactorAddAuthored(const CensusSnapshot& cs, std::set<InstanceHandle>& authored);
 static void TapReactorRefreshAuthored();
+static bool TapReactorRefreshNames();
+static std::wstring BridgeErrToRpc(const std::wstring& idRaw, const std::wstring& reply); // DevToolsTap.Commands.inc
 
 // The app-authored classification, as facts rather than as JSON. Defined with the classifier further down; declared
 // here because the enumerate path is compiled first.
@@ -734,7 +736,7 @@ static std::wstring CmdEnumerate(const std::vector<std::wstring>& p)
         if (TapReactorCanDescribe(reactor)) reactorDescribed = TapReactorDescribe(reactor, &reactorMembers);
     } else {
         // Reactor elements' selectors include their Reactor identity, so a plain enumerate needs it current too.
-        TapReactorRefreshAuthored();
+        if (!TapReactorRefreshNames()) return L"ERR names-not-current";
     }
 
     // Leaf-scoped critical section (C5): copy the census maps under the shared lock, then RELEASE before

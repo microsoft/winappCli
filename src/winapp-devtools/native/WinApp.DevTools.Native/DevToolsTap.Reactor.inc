@@ -1061,6 +1061,9 @@ static std::mutex g_reactorDescribeLock;
 static bool (*g_testReactorDescribeOnce)(InstanceHandle subtree, bool* complete) = nullptr;
 static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, InstanceHandle subtree, int attempts)
 {
+    // --root: start at that element. The app's top elements are outside its scope, so starting there finds nothing and
+    // then forgets the Reactor elements under the root.
+    if (!subtree && g_windowScope) subtree = g_windowScope->root;
     std::lock_guard<std::mutex> lock(g_reactorDescribeLock);
     for (int attempt = 1;; ++attempt) {
         bool complete = true;
@@ -1088,6 +1091,24 @@ static void TapReactorRefreshAuthored()
     TapReactorStatus status = TapReactorStatusNow();
     if (!TapReactorCanDescribe(status)) return;
     if (!TapReactorCacheCurrent()) TapReactorDescribe(status, nullptr, 0, 1);
+}
+
+// Read the Reactor elements again before a request finds an element by its C# name, key or call site. Reactor can keep
+// a Button and give it another C# element without a tree change, so a remembered name could press the wrong button.
+// False when the app did not answer and names remembered from earlier are still in the tree: they may be old.
+static bool TapReactorRefreshNames()
+{
+    TapReactorStatus status = TapReactorStatusNow();
+    if (TapReactorCanDescribe(status) && TapReactorDescribe(status, nullptr, 0, 1)) return true;
+    AcquireSRWLockShared(&g_reactorAuthoredLock);
+    bool remembered = false;
+    {
+        CensusSharedLock lock;
+        for (const auto& [ih, annotation] : g_reactorAnnotations)
+            if (PackWire_nolock(ih) == annotation.wire) { remembered = true; break; }
+    }
+    ReleaseSRWLockShared(&g_reactorAuthoredLock);
+    return !remembered;
 }
 
 // Refresh what a command about ONE element needs: that element's annotation and the Reactor elements above it. An

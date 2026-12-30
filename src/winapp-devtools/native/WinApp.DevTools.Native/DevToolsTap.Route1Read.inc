@@ -84,9 +84,8 @@ static void ReadPreviewFacts(InstanceHandle wire, DevToolsBatch::PreviewFacts& o
 static std::wstring CmdFind(const std::wstring& query, bool appAuthoredOnly)
 {
     if (g_adviseFailed.load()) return L"ERR no-tree";
-    // Reactor elements are matched by component, element kind, key and C# call site too (the cache is reused while
-    // the tree is unchanged).
-    TapReactorRefreshAuthored();
+    // Reactor elements are matched by component, element kind, key, C# name and call site too.
+    if (!TapReactorRefreshNames()) return L"ERR names-not-current";
     const std::map<unsigned long long, ReactorAnnotation> reactor = TapReactorSnapshotByWire();
 
     size_t censusTotal = 0;
