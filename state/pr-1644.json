@@ -1,0 +1,26 @@
+{
+  "number": 1644,
+  "title": "Keep piped text output on one line",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1644",
+  "headSha": "f4930d0c2b04eef4b82d238b20b03a438a7b46f4",
+  "ciMode": null,
+  "ciReason": "run 52827406340 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8232775767"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `f4930d0` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
