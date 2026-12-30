@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Windows.Win32.UI.Accessibility;
 
@@ -21,6 +22,8 @@ internal interface IExplicitUiInvokePatterns
 internal static class ExplicitUiInvoker
 {
     private const int UiaElementNotAvailable = unchecked((int)0x80040201);
+    private const int ToggleStatePollMilliseconds = 15;
+    private static readonly TimeSpan DefaultToggleStateTimeout = TimeSpan.FromSeconds(1);
 
     internal static (string Pattern, string Action) Describe(UiInvokeAction action) => action switch
     {
@@ -35,7 +38,8 @@ internal static class ExplicitUiInvoker
     };
 
     internal static UiInvokeActionResult Apply(
-        IExplicitUiInvokePatterns patterns, UiElement element, UiInvokeAction action, CancellationToken ct)
+        IExplicitUiInvokePatterns patterns, UiElement element, UiInvokeAction action, CancellationToken ct,
+        TimeSpan? toggleStateTimeout = null)
     {
         ct.ThrowIfCancellationRequested();
         var (pattern, performedAction) = Describe(action);
@@ -63,23 +67,26 @@ internal static class ExplicitUiInvoker
                     }
 
                     var maxToggles = initial == ToggleState.ToggleState_Indeterminate ? 2 : 1;
+                    var timeout = toggleStateTimeout ?? DefaultToggleStateTimeout;
                     var current = initial;
-                    for (var attempt = 0; attempt < maxToggles; attempt++)
+                    var toggles = 0;
+                    ToggleState before;
+                    do
                     {
                         ct.ThrowIfCancellationRequested();
+                        before = current;
                         patterns.Toggle();
-                        current = ReadToggleState(patterns);
-                        if (current == desired)
-                        {
-                            break;
-                        }
+                        toggles++;
+                        current = WaitForToggleState(patterns, before, desired, acceptAnyChange: toggles < maxToggles, timeout, ct);
                     }
+                    // An unchanged state may still be updating, so toggling again could undo the first toggle.
+                    while (current != desired && current != before && toggles < maxToggles);
 
                     if (current != desired)
                     {
                         throw new InvalidOperationException(
                             $"Element {element.Selector ?? element.Id} ({element.Type}) did not reach the requested " +
-                            $"{desired} state for '{performedAction}' through {pattern} after {maxToggles} toggle(s); reported {current}.");
+                            $"{desired} state for '{performedAction}' through {pattern} within {timeout.TotalSeconds:0.#} second(s) after {toggles} toggle(s); reported {current}.");
                     }
                     performedAction = "toggle";
                     break;
@@ -100,6 +107,24 @@ internal static class ExplicitUiInvoker
         }
 
         return new(pattern, performedAction);
+    }
+
+    // Browsers and other apps can publish the new state shortly after Toggle() returns.
+    private static ToggleState WaitForToggleState(
+        IExplicitUiInvokePatterns patterns, ToggleState before, ToggleState desired, bool acceptAnyChange, TimeSpan timeout, CancellationToken ct)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            var current = ReadToggleState(patterns);
+            if (current == desired || (acceptAnyChange && current != before) || elapsed.Elapsed >= timeout)
+            {
+                return current;
+            }
+
+            ct.ThrowIfCancellationRequested();
+            Thread.Sleep(ToggleStatePollMilliseconds);
+        }
     }
 
     private static ToggleState ReadToggleState(IExplicitUiInvokePatterns patterns)

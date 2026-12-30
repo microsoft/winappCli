@@ -110,7 +110,8 @@ public interface IUiAutomation
     /// <summary>
     /// Performs only the requested action's matching pattern on the supplied element. Never tries
     /// another pattern or an ancestor. Toggle runs once; toggle-on/off read first and verify after
-    /// changing state (at most two toggles when initially indeterminate, otherwise at most one).
+    /// changing state, waiting up to one second for the app to report it (one toggle, or a second only
+    /// when initially indeterminate and the first was seen to change the state).
     /// </summary>
     /// <param name="uiTarget">The app or window that owns the element.</param>
     /// <param name="element">The selected element. In-process models act on their retained live provider,

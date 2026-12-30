@@ -114,7 +114,7 @@ public class ExplicitUiInvokerTests
     }
 
     [TestMethod]
-    public void ToggleToState_AllIndeterminateTransitionsAndCycles_CheckEachWriteAndStopWithinTwo()
+    public void ToggleToState_AllIndeterminateTransitionsAndCycles_ToggleAgainOnlyAfterAnObservedChange()
     {
         foreach (var desired in new[] { Off, On })
         {
@@ -124,16 +124,17 @@ public class ExplicitUiInvokerTests
                 foreach (var second in new[] { Off, On, Indeterminate })
                 {
                     var provider = new Patterns(Indeterminate, first, second);
-                    if (first == desired || second == desired)
+                    var toggledOnce = first == desired || first == Indeterminate;
+                    if (first == desired || (!toggledOnce && second == desired))
                     {
                         Assert.AreEqual(new UiInvokeActionResult("TogglePattern", "toggle"), Apply(provider, action));
                     }
                     else
                     {
                         var error = Assert.ThrowsExactly<InvalidOperationException>(() => Apply(provider, action));
-                        Assert.Contains("after 2 toggle(s)", error.Message);
+                        Assert.Contains($"after {(toggledOnce ? 1 : 2)} toggle(s)", error.Message);
                     }
-                    Assert.AreSequenceEqual(first == desired
+                    Assert.AreSequenceEqual(toggledOnce
                         ? OneToggleCalls
                         : TwoToggleCalls, provider.Calls);
                 }
@@ -142,13 +143,43 @@ public class ExplicitUiInvokerTests
     }
 
     [TestMethod]
+    public void ToggleToState_StateUpdatesAfterToggleReturns_WaitsInsteadOfTogglingAgain()
+    {
+        foreach (var (action, transitions) in new[]
+        {
+            (UiInvokeAction.ToggleOn, new[] { Off, On }),
+            (UiInvokeAction.ToggleOff, new[] { On, Off }),
+            (UiInvokeAction.ToggleOn, new[] { Indeterminate, On }),
+            (UiInvokeAction.ToggleOff, new[] { Indeterminate, On, Off }),
+        })
+        {
+            // After each toggle, keep reporting the old state for several reads, as browsers do.
+            var lateReads = transitions.Zip(transitions.Skip(1), (before, after) => Enumerable.Repeat(before, 10).Append(after));
+            var provider = new Patterns([transitions[0], .. lateReads.SelectMany(reads => reads)]);
+            Assert.AreEqual(new UiInvokeActionResult("TogglePattern", "toggle"),
+                ExplicitUiInvoker.Apply(provider, Element, action, CancellationToken.None));
+            Assert.AreEqual(transitions.Length - 1, provider.Calls.Count(c => c == "toggle"));
+        }
+    }
+
+    [TestMethod]
+    public void ToggleToState_BusyStateBeforeRequestedState_KeepsWaiting()
+    {
+        var provider = new Patterns(Off, Off, Indeterminate, Indeterminate, On);
+        Assert.AreEqual(new UiInvokeActionResult("TogglePattern", "toggle"),
+            ExplicitUiInvoker.Apply(provider, Element, UiInvokeAction.ToggleOn, CancellationToken.None));
+        Assert.AreEqual(1, provider.Calls.Count(c => c == "toggle"));
+    }
+
+    [TestMethod]
     [DataRow(UiInvokeAction.ToggleOn)]
     [DataRow(UiInvokeAction.ToggleOff)]
     public void ToggleToState_ReadAndWriteFailuresAtEveryStep_StopImmediately(UiInvokeAction action)
     {
+        var opposite = action == UiInvokeAction.ToggleOn ? Off : On;
         for (var failureAt = 1; failureAt <= 5; failureAt++)
         {
-            var provider = new Patterns(Indeterminate, Indeterminate, Indeterminate) { FailAt = failureAt };
+            var provider = new Patterns(Indeterminate, opposite, opposite) { FailAt = failureAt };
             var error = Assert.ThrowsExactly<InvalidOperationException>(() => Apply(provider, action));
             Assert.AreSame(provider.Failure, error.InnerException);
             Assert.Contains("TogglePattern", error.Message);
@@ -167,10 +198,11 @@ public class ExplicitUiInvokerTests
     public void Apply_ElementNotAvailable_PreservesStaleComErrorWithoutFallback(UiInvokeAction action)
     {
         var steps = action is UiInvokeAction.ToggleOn or UiInvokeAction.ToggleOff ? 5 : 1;
+        var opposite = action == UiInvokeAction.ToggleOn ? Off : On;
         for (var failureAt = 1; failureAt <= steps; failureAt++)
         {
             var stale = new COMException("Element no longer available.", unchecked((int)0x80040201));
-            var provider = new Patterns(Indeterminate, Indeterminate, Indeterminate)
+            var provider = new Patterns(Indeterminate, opposite, opposite)
             {
                 FailAt = failureAt,
                 Failure = stale,
@@ -203,7 +235,7 @@ public class ExplicitUiInvokerTests
         {
             new[] { (ToggleState)99 },
             new[] { Off, (ToggleState)99 },
-            new[] { Indeterminate, Indeterminate, (ToggleState)99 },
+            new[] { Indeterminate, Off, (ToggleState)99 },
         })
         {
             var provider = new Patterns(states);
@@ -299,8 +331,9 @@ public class ExplicitUiInvokerTests
         Assert.AreEqual(7, fake.ExplicitInvokeCalls);
     }
 
+    // Reads the state once after each toggle, so tests can assert exact call sequences without waiting.
     private static UiInvokeActionResult Apply(Patterns patterns, UiInvokeAction action) =>
-        ExplicitUiInvoker.Apply(patterns, Element, action, CancellationToken.None);
+        ExplicitUiInvoker.Apply(patterns, Element, action, CancellationToken.None, toggleStateTimeout: TimeSpan.Zero);
 
     private sealed class Patterns(params ToggleState[] states) : IExplicitUiInvokePatterns
     {
