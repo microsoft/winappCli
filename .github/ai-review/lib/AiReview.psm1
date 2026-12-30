@@ -295,7 +295,7 @@ function Update-ClipLinks([string]$Text, [string]$Repo, [hashtable]$Preview) {
     })
 }
 
-# --- Labels and commit status ------------------------------------------------------------------------------------
+# --- Labels and the AI review check ------------------------------------------------------------------------------------
 
 function Set-AiLabel([string]$Repo, [int]$Num, [string]$Name) {
   $defs = Get-AiLabelDefs
@@ -311,11 +311,24 @@ function Set-AiLabel([string]$Repo, [int]$Num, [string]$Name) {
   if ($Name -and $Name -notin $cur) { [void](Invoke-Gh POST "repos/$Repo/issues/$Num/labels" @{ labels = @($Name) }) }
 }
 
-function Set-ReviewStatus($Cfg, [string]$Sha, [string]$Phase, [int]$Blocking = 0, [string]$Reason = '', [string]$Url = $null) {
-  $s = Get-ReviewStatus $Phase $Sha $Blocking $Reason
-  $b = @{ state = $s.state; context = $Cfg.status_context; description = $s.description }
-  if ($Url) { $b.target_url = $Url }
-  try { [void](Invoke-Gh POST "repos/$($Cfg.target_repo)/statuses/$Sha" $b); Write-Status "status $($Cfg.status_context)=$($s.state)" } catch { Write-Status "status failed" }
+# The "AI review" check run on the head commit (Get-ReviewCheck). A new review starts a new check run; a result
+# completes the latest one still in progress, so a "reviewing" check never stays behind.
+function Set-ReviewCheck($Cfg, [string]$Sha, [string]$Phase, [string]$Key = '', [int]$Blocking = 0, [int]$NeedsCheck = 0, [string]$Reason = '', [string]$Url = $null) {
+  $c = Get-ReviewCheck $Phase $Key $Blocking $NeedsCheck $Reason
+  $repo = $Cfg.target_repo; $name = "$($Cfg.check_name)"
+  $b = [ordered]@{ name = $name; status = $c.status; output = @{ title = $c.title; summary = $(if ($Url) { "$($c.title). [Open the AI review]($Url)" } else { $c.title }) } }
+  if ($c.conclusion) { $b.conclusion = $c.conclusion; $b.completed_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+  if ($Url) { $b.details_url = $Url }
+  try {
+    $open = $null
+    if ($c.conclusion) {
+      $have = Invoke-Gh GET "repos/$repo/commits/$Sha/check-runs?check_name=$([uri]::EscapeDataString($name))&filter=latest" -AllowMissing
+      $open = @($have.check_runs | Where-Object { $_ -and $_.status -ne 'completed' -and "$($_.app.slug)" -eq 'github-actions' }) | Select-Object -First 1
+    }
+    if ($open) { [void](Invoke-Gh PATCH "repos/$repo/check-runs/$($open.id)" $b) }
+    else { $b.head_sha = $Sha; [void](Invoke-Gh POST "repos/$repo/check-runs" $b) }
+    Write-Status "check $name=$(if ($c.conclusion) { $c.conclusion } else { $c.status })"
+  } catch { Write-Status 'check failed' }
 }
 
 Export-ModuleMember -Function *

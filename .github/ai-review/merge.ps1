@@ -35,7 +35,11 @@ function Copy-Single([string]$src, [string]$why) {
 if ($Phase -eq 'prepare') {
   New-Item -ItemType Directory -Force (Join-Path $Out 'media'), (Join-Path $Out 'in') | Out-Null
   $ok = @()
-  foreach ($d in @(Get-ChildItem $Runs -Directory | Sort-Object Name)) {
+  # download-artifact puts each matching artifact in its own folder only when two or more match. A lone artifact (a
+  # re-check's one run, or a full review where one run didn't upload) is unpacked straight into $Runs.
+  $dirs = if (Test-Path -LiteralPath (Join-Path $Runs 'comment.md')) { @([pscustomobject]@{ Name = 'ai-review-run-1'; FullName = (Resolve-Path -LiteralPath $Runs).Path }) }
+  else { @(Get-ChildItem $Runs -Directory | Sort-Object Name) }
+  foreach ($d in $dirs) {
     $i = [regex]::Match($d.Name, '(\d+)$').Groups[1].Value
     if (-not $i -or -not (Test-Review $d.FullName)) { Write-Status "run $($d.Name): no usable review"; continue }
     $dst = Join-Path $Out "in/r$i"; New-Item -ItemType Directory -Force $dst | Out-Null

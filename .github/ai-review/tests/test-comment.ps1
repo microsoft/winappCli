@@ -136,6 +136,16 @@ try {
   $o = Invoke-Merge $d 'check'
   Check 'merge: malformed merged output falls back to a run' ($p.model -eq 'true' -and $o.ok -eq 'true' -and -not (Get-CommentFormatError (Get-Content (Join-Path $d 'merged/comment.md') -Raw))) "check $($o.ok)"
 } finally { Remove-Item $d -Recurse -Force }
+# A re-check has one review run, and download-artifact unpacks a lone artifact straight into runs/ (no run folder).
+# Every re-check on #1613 was rejected as "no review run produced a comment in the required format" because of this.
+$delta = "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · ✅ No blocking findings`n**Next →** A maintainer can approve.`n`n<sub>Reviewed ``814e723`` · re-checked the changes since ``3305b39`` · AI-generated, maintainers decide</sub>`n`n<details><summary>Since the last review (``3305b39`` → ``814e723``)</summary>`n`n| Finding | Status |`n|---|---|`n| Crash on start | ✅ fixed |`n`n</details>`n`n#### Findings`nNone blocking ✅`n"
+$d = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('n'))
+New-Item -ItemType Directory -Force (Join-Path $d 'runs/inputs'), (Join-Path $d 'runs/media') | Out-Null
+Set-Content (Join-Path $d 'runs/comment.md') $delta -NoNewline; Set-Content (Join-Path $d 'runs/meta.json') '{"kind":"delta","live_test":"skipped"}'
+try {
+  $p = Invoke-Merge $d 'prepare'; $o = Invoke-Merge $d 'check'
+  Check 'merge: a lone run unpacked into runs/ (re-check) is used' ($p.ok -eq 'true' -and $p.model -eq 'false' -and $o.ok -eq 'true' -and (Get-Content (Join-Path $d 'merged/comment.md') -Raw).Contains('re-checked the changes since')) "prepare $($p.ok)/$($p.model), check $($o.ok)"
+} finally { Remove-Item $d -Recurse -Force }
 Remove-Item env:GITHUB_OUTPUT
 
 # 11. BEFORE build: a fork PR opened from the fork's own main matches ?branch=main, but it isn't main.
@@ -187,7 +197,7 @@ Check 'poll: a draft cancels every run (#8)' ($log[8] -match '#8 cancel run 9002
 Check 'poll: cancel and restart works with every slot taken (#9)' ($log[9] -match '#9 cancel run 9004' -and $log[9] -match '#9 dispatch full') $log[9]
 
 # 14. Verdict: the header must be one of the exact forms and match the review's own blocking findings; the label and
-#     commit status take the count from the validated findings, never from the header text.
+#     AI review check take the count from the validated findings, never from the header text.
 $hdr = { param($v) "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · $v`n**Next →** @author fix it.`n`n#### Findings`n**🟠 Blocking** · Crash on start · [x](https://github.com/o/r/blob/a/f.cs#L1) <!-- finding F1 -->" }
 $confirmed = @(@{ id = 'F1'; title = 'Crash on start'; severity = 'blocking'; raised_by = 'claude'; confirmed_by = @('gpt'); reproduced_live = $false })
 $unconfirmed = @(@{ id = 'F1'; title = 'Crash on start'; severity = 'blocking'; raised_by = 'claude'; confirmed_by = @(); reproduced_live = $false })
@@ -200,7 +210,7 @@ foreach ($v in @("$([char]0x26A0) 1 blocking finding", "$warn One blocking findi
 Check 'verdict: clean header over a blocking finding is malformed' ([bool](Get-VerdictError (& $hdr '✅ No blocking findings') $confirmed))
 $md = & $hdr "$warn 1 blocking finding"
 $fix = Repair-BlockingRule $md $confirmed
-Check 'verdict: confirmed finding -> blocking 1, status failure' (-not (Get-VerdictError $md $confirmed) -and $fix.blocking -eq 1 -and (Get-ReviewStatus 'done' ('a' * 40) $fix.blocking).state -eq 'failure') "$($fix.blocking)"
+Check 'verdict: confirmed finding -> blocking 1, check neutral' (-not (Get-VerdictError $md $confirmed) -and $fix.blocking -eq 1 -and (Get-ReviewCheck 'done' 'changes' $fix.blocking).conclusion -eq 'neutral') "$($fix.blocking)"
 $fix = Repair-BlockingRule $md $unconfirmed
 Check 'verdict: unconfirmed finding downgraded -> clean header, blocking 0' (-not (Get-VerdictError $md $unconfirmed) -and $fix.blocking -eq 0 -and $fix.body.Contains('### 🤖 AI review · ✅ No blocking findings') -and $fix.body.Contains('**🟡 Needs a human check** · Crash on start')) $fix.body
 $fix = Repair-BlockingRule (& $hdr '⛔ Blocked: no build') @()
@@ -336,5 +346,31 @@ Check 'cap: counts reviewed and in-flight runs only' ((Measure-CappedRuns $runsC
 $global:JobCalls = 0; [void](Measure-CappedRuns $runsC 30 $get)
 Check 'cap: below the cap, no per-run API calls' ($global:JobCalls -eq 0)
 Remove-Variable JobCalls -Scope Global
+# 22. The AI review check is never red and never blocks: green only when approval is recommended, grey otherwise.
+$cases = @(@('done', 'approve'), @('done', 'changes'), @('done', 'human-check'), @('done', 'approve-ci'), @('done', 'waiting'), @('error', ''), @('pending', ''))
+$bad = @(foreach ($x in $cases) { $c = Get-ReviewCheck $x[0] $x[1] 2 1 'x'; if ($c.conclusion -notin $null, 'success', 'neutral') { "$($x -join '/')=$($c.conclusion)" } })
+Check 'check: never failure or action_required' (-not $bad.Count) ($bad -join ', ')
+Check 'check: approve recommended -> success' ((Get-ReviewCheck 'done' 'approve').conclusion -eq 'success')
+Check 'check: blocking -> neutral, title says so' ((Get-ReviewCheck 'done' 'changes' 2).title -eq '2 blocking findings: see the AI review comment')
+Check 'check: needs human check -> neutral' ((Get-ReviewCheck 'done' 'human-check' 0 1).title -eq 'Nothing blocking; 1 item needs a human check')
+Check 'check: not reviewed -> neutral' ((Get-ReviewCheck 'error' '' 0 0 'daily limit reached').title -eq 'Not reviewed: daily limit reached')
+# A result completes the check run that "reviewing" started, instead of leaving it running beside a new one.
+$global:CheckCalls = [Collections.Generic.List[string]]::new(); $global:CheckOpen = $true
+function global:gh {
+  $m = "$($args[2])"; $p = "$($args[3])"; $global:LASTEXITCODE = 0; $global:CheckCalls.Add("$m $p")
+  if ($m -eq 'GET' -and $p -match '/check-runs\?check_name=AI%20review') {
+    if ($global:CheckOpen) { return '{"check_runs":[{"id":55,"status":"in_progress","app":{"slug":"github-actions"}}]}' }
+    return '{"check_runs":[]}'
+  }
+  '{}'
+}
+try {
+  $cc = @{ target_repo = 'o/r'; check_name = 'AI review' }
+  Set-ReviewCheck $cc ('a' * 40) 'done' 'approve' 6> $null
+  Check 'check: result completes the open check run' ($global:CheckCalls -contains 'PATCH repos/o/r/check-runs/55' -and -not ($global:CheckCalls -match '^POST')) ($global:CheckCalls -join '; ')
+  $global:CheckCalls.Clear(); $global:CheckOpen = $false
+  Set-ReviewCheck $cc ('a' * 40) 'error' -Reason 'x' 6> $null
+  Check 'check: no open check run -> a new one' (@($global:CheckCalls -match '^POST repos/o/r/check-runs$').Count -eq 1) ($global:CheckCalls -join '; ')
+} finally { Remove-Item function:global:gh; Remove-Variable CheckCalls, CheckOpen -Scope Global -ErrorAction SilentlyContinue }
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'
