@@ -124,7 +124,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🕒 **New push `82b8608`:** queued for a re-check.",
+  "statusShown": "🔁 **Re-checking `82b8608`** (changes since `03697db`), started 23:31 UTC. This comment is replaced when it's done.",
   "aiLabelKey": "reviewing",
   "carry": {
     "user": [
