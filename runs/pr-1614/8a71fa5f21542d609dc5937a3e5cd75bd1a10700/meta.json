@@ -1,0 +1,116 @@
+{
+  "kind": "delta",
+  "previous_sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
+  "head_sha": "8a71fa5f21542d609dc5937a3e5cd75bd1a10700",
+  "verdict": "⚠️ 1 blocking finding",
+  "blocking": 1,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F3",
+      "title": "In a Reactor app, a `--root` request erases the Reactor names under that root, and later `-a` searches miss them too",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/8a71fa5f21542d609dc5937a3e5cd75bd1a10700/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.Reactor.inc#L1096",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini",
+        "claude"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "record_n": 3.0
+    },
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "`wait-for` can report success after `-t` has passed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8a71fa5f21542d609dc5937a3e5cd75bd1a10700/src/winapp-CLI/WinApp.Cli/Commands/UiWaitForCommand.cs#L137",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 1
+    },
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "`winapp ui <DevTools selector> -w` shows \"No element found\" instead of the new \"too many elements\" message",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8a71fa5f21542d609dc5937a3e5cd75bd1a10700/src/winapp-CLI/WinApp.Cli/Services/DevTools/DevToolsSelectorUiAutomation.cs#L252",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "UiWaitForCommand.cs and VisualTreeTap.cs are not touched by the new commit"
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "DevToolsSelectorUiAutomation.cs is not touched by the new commit"
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "this push only changes how Reactor apps refresh their element names; the window-scope behavior shown earlier is unchanged"
+    },
+    "code": {
+      "action": "carry",
+      "why": "this push changes one condition inside the Reactor refresh; no components or flow steps change"
+    },
+    "videos": {
+      "action": "carry",
+      "why": "the recorded flows use no Reactor app, so this push doesn't change them"
+    },
+    "tested": {
+      "action": "carry",
+      "why": "no earlier live check exercises the Reactor refresh this push changes"
+    }
+  },
+  "models_used": {
+    "claude_round1_correctness": "claude-opus-5.5",
+    "gpt_round1_family": "gpt-6.2-sol",
+    "gemini_round1_family": "gemini-4-neon",
+    "claude_cross": "claude-opus-5.5",
+    "gpt_cross": "gpt-6.2-sol",
+    "gemini_cross": "gemini-4-neon"
+  },
+  "subagents_launched": 6,
+  "surfaces": "skipped (delta mode: one reviewer per family; the delta touches only a native engine condition and its test, with no commands, docs, packaging or security surfaces)",
+  "live_test": "skipped",
+  "reason": "The only new commit changes Reactor-app behavior. TapReactorRefreshAuthored returns early unless the app is a Microsoft.UI.Reactor app with a describable agent. Neither earlier finding is claimed fixed, and no earlier live check used a Reactor app. The XAML sample app would run the same code on both builds. No Reactor app exists in samples, and building one from source is out of scope, so the new blocking finding could not be reproduced live.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 9,
+    "live_test": 0,
+    "writing": 4
+  },
+  "problems_hit": [
+    "Round 1 disagreed: Claude found nothing blocking (it looked only at -w and -a), while GPT and Gemini both raised the --root issue, so a cross round ran and all three families confirmed it"
+  ],
+  "assumptions": [
+    "Kept the previous finding ids F1 and F2 and gave the new finding the id F3",
+    "Treated `winapp devtools ... --root <handle>` (documented in docs/guides/devtools-advanced.md) as a user-reachable path into the scoped Reactor refresh",
+    "Cited the documented `--root` example to show the path is reachable; triggering the cache loss needs a Reactor app with the managed agent",
+    "CI is fully green at this head, so there are no CI failures to report"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

@@ -28,13 +28,32 @@
       "commentId": "8195616065",
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52581106458",
       "blocking": 0
+    },
+    {
+      "runId": "gh-52663243744",
+      "sha": "8a71fa5f21542d609dc5937a3e5cd75bd1a10700",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T02:29:53.7188706Z",
+      "finishedAt": "2026-12-30T02:40:28.2924678Z",
+      "runDir": null,
+      "prevSha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8207643210",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52663243744",
+      "blocking": 1
     }
   ],
   "attempts": {},
   "finals": [
+    "8195616065",
+    "8207643210"
+  ],
+  "hidden": [
     "8195616065"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -63,20 +82,27 @@
       "repo": null,
       "status": "open",
       "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "In a Reactor app, a `--root` request erases the Reactor names under that root, and later `-a` searches miss them too",
+      "severity": "blocking",
+      "rule": "cross-family",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/8a71fa5f21542d609dc5937a3e5cd75bd1a10700/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.Reactor.inc#L1096",
+      "sha": "8a71fa5f21542d609dc5937a3e5cd75bd1a10700",
+      "runId": "gh-52663243744",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `8a71fa5`** (changes since `91fd193`), started 02:29 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "author",
   "carry": {
-    "videos": [
-      {
-        "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
-        "kind": "full",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Against the side window of a 21,000-element app: devtools search Start -w → XAML scope error; ui invoke button-e1479e806c -w → No element found; ui search starts -w → 'side starts 0'](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same 3 commands: devtools search finds 4 matches incl. the Start button; ui invoke clicks it; ui search shows 'side starts 1' and the side window updates](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same 3 commands via the MSIX winapp alias (0.10.0-prerelease.9): same errors as the portable exe](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 24 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same 3 commands via the MSIX winapp alias (PR 0.10.0.13): 4 matches, Invoked btn-start, 'side starts 1'](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
-      }
-    ],
     "user": [
       {
         "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
@@ -89,6 +115,13 @@
         "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
         "kind": "full",
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cli[\"winapp ui / devtools<br/>-w, --root, slugs\"] --> b_sel[\"DevTools selector resolver\"]\n    b_sel --> b_tap[\"VisualTreeTap<br/>find timeout 8–12 s\"]\n    b_tap --> b_rpc[\"DevTools engine RPC<br/>(inside the app)\"]\n    b_rpc --> b_cap[\"Window-scope capture<br/>🗑️ refuses apps over 20,000 elements\"]:::del\n    b_rpc --> b_chk[\"Per-request window re-check<br/>re-reads every member\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cli[\"winapp ui / devtools<br/>-w, --root, slugs\"] --> a_sel[\"✏️ DevTools selector resolver<br/>truncated find → 'can't tell'\"]:::chg\n    a_sel --> a_tap[\"✏️ VisualTreeTap<br/>find timeout 30 s\"]:::chg\n    a_tap --> a_rpc[\"✏️ DevTools engine RPC<br/>new too-many-elements message\"]:::chg\n    a_rpc --> a_cap[\"✏️ Window-scope capture<br/>reads all elements, 2 s budget\"]:::chg\n    a_rpc --> a_chk[\"🆕 Fast re-check<br/>one element per root while tree unchanged\"]:::new\n    a_rpc --> a_gain[\"🆕 New-root detector<br/>marks exact queries tree-changed\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ window capture reads every element (2 s budget) instead of stopping at 20,000 · 🆕 later requests re-check one element per root · ✏️ an incomplete find says \"could not tell\"</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as User\n  participant C as winapp CLI\n  participant E as DevTools engine (in app)\n  U->>C: winapp devtools search Start -w <window>\n  C->>E: find, scoped to window (timeout 8–12 s)\n  E->>E: walk the window's XAML tree\n  E-->>E: stop at 20,000 elements\n  E-->>C: window scope unavailable\n  C-->>U: Error: Could not establish the selected window/root's live XAML scope\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as User\n  participant C as winapp CLI\n  participant E as DevTools engine (in app)\n  U->>C: winapp devtools search Start -w <window>\n  C->>E: ✏️ find, scoped to window (timeout 30 s)\n  E->>E: ✏️ read every element, look up each root's window once (2 s budget)\n  E->>E: 🆕 later requests: re-check one element per root while the tree is unchanged\n  E-->>C: matches in that window only\n  C-->>U: Found 4 match(es)\n  Note over E,C: 🆕 over 2 s → \"too many elements\" message; ✏️ truncated selector find → \"could not tell\" instead of stale/gone\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`-w <window>` tells winapp to look only inside one window of an app. To do that, the DevTools engine inside the app has to work out which window each UI element belongs to. On main it gave up once the app had more than 20,000 elements. In a big app, `winapp devtools … -w` then failed with a \"could not establish … XAML scope\" error, and `winapp ui invoke <element-id> -w` said the element didn't exist. This PR replaces the element count limit with a 2-second time limit and makes the work fast enough to read every element. Repeat requests re-check only a few elements while nothing has changed. If an app is so big that 2 seconds isn't enough, winapp now says the app has too many elements and what to pass instead.\n</details>"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Against the side window of a 21,000-element app: devtools search Start -w → XAML scope error; ui invoke button-e1479e806c -w → No element found; ui search starts -w → 'side starts 0'](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same 3 commands: devtools search finds 4 matches incl. the Start button; ui invoke clicks it; ui search shows 'side starts 1' and the side window updates](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same 3 commands via the MSIX winapp alias (0.10.0-prerelease.9): same errors as the portable exe](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 24 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same 3 commands via the MSIX winapp alias (PR 0.10.0.13): 4 matches, Invoked btn-start, 'side starts 1'](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
       }
     ],
     "tested": [
