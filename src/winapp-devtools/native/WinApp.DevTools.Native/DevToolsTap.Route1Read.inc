@@ -605,7 +605,7 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
     DevToolsWindow_SetPathWalk(&WindowPathWalkBridge);
     // "Just my code": Reactor call sites count as authored. The set is described off the UI thread and the
     // window is reclassified when it changes.
-    DevToolsWindow_SetCodeAuthored(&TapReactorAuthoredWire, &TapReactorRefreshInspectorAsync);
+    DevToolsWindow_SetCodeAuthored(&TapReactorAuthoredWire, &TapReactorRefreshInspectorAsync, &TapReactorDescribedSinceNow);
     // The last pick names the same element, so reopening the window or picking its old control still works.
     DevToolsWindow_SetSelectionMoved([](InstanceHandle from, InstanceHandle to) {
         unsigned long long picked = from;

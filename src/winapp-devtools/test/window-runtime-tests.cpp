@@ -1797,12 +1797,13 @@ int main()
             "then the selection moves to the control that shows its element now, and clients hear of it");
         check(g_commentDrafts.size() == 1 && g_commentDrafts[10].text == L"unsaved", "its unsaved comment goes along");
 
+        bool readSince = false;
+        g_namesSinceFn = [&] { return [&] { return readSince; }; };
         remove(id(L"#add"));
-        g_codeAuthoredFn = [](InstanceHandle wire) { return wire == 11; };
-        NamesRead();
-        g_codeAuthoredFn = nullptr;
+        NamesRead().EndWaits();
         check(refresh(rows({ { 10, id(L"#add") } })) && g_selectedWire == 10,
             "names read before the removal do not end the wait for the ones read after it");
+        readSince = true;
 
         remove(id(L"#add"));
         g_pendingKind.emplace_back(L"Width", DevToolsKind{}); // CanRereadSelection refuses, as with focus in the notice's comment
@@ -1817,7 +1818,7 @@ int main()
 
         remove(id(L"#add"));
         check(!refresh(rows({ { 10, id(L"#reset") } })), "an element that is gone is not replaced by another one");
-        NamesRead();
+        NamesRead().EndWaits();
         check(!refresh(rows({ { 10, id(L"#add") } })) && !g_selectedWire && g_commentDrafts[10].text == L"unsaved",
             "one that comes back later gets its unsaved comment, not the selection");
 
@@ -1833,6 +1834,20 @@ int main()
         g_pickedWire = 11;
         remove(id(L"#add"));
         check(!g_removedSelection.wire, "nor is a pick whose row could still name another element");
+
+        readSince = false;
+        g_allTreeNodes = rows({ { 10, id(L"#reset") }, { 11, id(L"#add") } });
+        g_nodeIdxByWire = { { 10, 0 }, { 11, 0 } };
+        g_selWire = g_selectedWire = 11;
+        DevToolsWindow_NotePick(11, false);
+        NamesRead().EndWaits();
+        check(!refresh(rows({ { 10, id(L"#add") }, { 11, id(L"#reset") } })) && g_selectedWire == 11,
+            "a refresh with names from before a pick does not end its protection");
+        readSince = true;
+        NamesRead().EndWaits();
+        check(!g_pickedWire,
+            "names read after the pick do");
+        g_pickedNamesRead = nullptr; g_namesSinceFn = nullptr;
 
         g_pickedWire = 0; g_selWire = g_selectedWire = g_pendingRevealWire = 0;
         g_selectionMovedFn = nullptr; g_ctx.wireLiveFn = nullptr; g_commentDrafts.clear(); g_allTreeNodes.clear();

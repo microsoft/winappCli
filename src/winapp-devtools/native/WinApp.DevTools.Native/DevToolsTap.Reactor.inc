@@ -147,6 +147,8 @@ static std::atomic<unsigned long long> g_reactorAnnotationGen{0};
 // covered every window. A request at the same epoch reuses the cache instead of asking the agent again.
 static unsigned long long g_reactorCacheEpoch = ~0ull;
 static bool g_reactorCacheWhole = false;
+// The census epoch the last description of every window started at, complete or not.
+static std::atomic<unsigned long long> g_reactorDescribedEpoch{0};
 
 // The inspector window's "Just my code" question for one row.
 static bool TapReactorAuthoredWire(InstanceHandle wire)
@@ -1073,6 +1075,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         if (!annotation.declaredOwner.empty()) annotation.owner = annotation.declaredOwner;
     }
     TapReactorIndexAnnotations_locked(before);
+    if (whole) g_reactorDescribedEpoch.store(epoch, std::memory_order_release);
     if (whole && *complete) { g_reactorCacheEpoch = epoch; g_reactorCacheWhole = true; }
     else if (g_reactorCacheEpoch != epoch || !*complete) g_reactorCacheWhole = false;
     g_reactorAnnotationGen.fetch_add(1, std::memory_order_acq_rel);
@@ -1120,6 +1123,13 @@ static bool TapReactorRowsCurrent()
 {
     return TapReactorCacheCurrent() && g_reactorShownVersion.load(std::memory_order_acquire) ==
         g_reactorAuthoredVersion.load(std::memory_order_acquire);
+}
+
+// A check for later: whether every window has been described since now. A description under way started from an older tree.
+static std::function<bool()> TapReactorDescribedSinceNow()
+{
+    const auto epoch = g_treeEpoch.load(std::memory_order_acquire);
+    return [epoch]() { return g_reactorDescribedEpoch.load(std::memory_order_acquire) >= epoch; };
 }
 
 // Refresh the annotation cache before a read that needs it, so "just my code", sources and searches include Reactor

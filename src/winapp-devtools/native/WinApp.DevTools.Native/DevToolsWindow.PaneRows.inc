@@ -446,14 +446,20 @@ static void StashCommentDraft(const std::vector<DevToolsWindowNode>& nodes = g_a
 
 // The control the user picked while the rows could still show it under another element's name (DevToolsWindow_NotePick).
 static InstanceHandle g_pickedWire = 0;
+static std::function<bool()> g_pickedNamesRead; // whether the names have been read since that pick
 
-// The rows show the names read last, so nothing waits for them any more. Names that still include the removed control were
-// read before it was removed.
-static void NamesRead()
-{
-    g_pickedWire = 0;
-    if (!g_codeAuthoredFn || !g_codeAuthoredFn(g_removedSelection.wire)) g_removedSelection = {};
-}
+// Whether the names a refresh is about to show were read after the pick and after the removal. A Hot Reload can have them
+// read just before Reactor applies it. Create it before the refresh, since newer names can arrive meanwhile, and end the
+// waits they answer after it.
+struct NamesRead {
+    const bool pick = !g_pickedNamesRead || g_pickedNamesRead();
+    const bool removal = !g_removedSelection.namesRead || g_removedSelection.namesRead();
+    void EndWaits() const
+    {
+        if (pick) g_pickedWire = 0;
+        if (removal) g_removedSelection = {};
+    }
+};
 
 // Unsaved comments are about elements, so each goes along with its own. One whose element is not in the tree now keeps its
 // identity: a removed control leaves the tree before the names of the others are read again.
@@ -603,8 +609,9 @@ static VOID CALLBACK RefreshTimerProc(HWND hwnd, UINT, UINT_PTR id, DWORD)
     g_treeReclassifyPending = false;
     g_reclassifying = true;
     struct Reset { ~Reset() { g_reclassifying = false; } } reset;
+    const NamesRead names;
     RefreshTreeFromApp(true);
-    NamesRead();
+    names.EndWaits();
 }
 
 static void ArmTreeRefresh()
@@ -676,7 +683,8 @@ static void OnAppTreeChanged()
     // A pick made before the names were read has another element's name in the rows, so it is not followed.
     const std::wstring element = gone == g_pickedWire ? std::wstring() : OwnIdentity(g_allTreeNodes, gone);
     g_removedSelection = {};
-    if (DevToolsTreeLayout::NamesElement(element)) g_removedSelection = { gone, element };
+    if (DevToolsTreeLayout::NamesElement(element))
+        g_removedSelection = { gone, element, g_namesSinceFn ? g_namesSinceFn() : nullptr };
     // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer here.
     SetStatusText(L"");
     g_selWire = 0;

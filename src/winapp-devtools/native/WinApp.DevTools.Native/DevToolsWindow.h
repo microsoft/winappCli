@@ -159,7 +159,9 @@ void DevToolsWindow_SetPendingReferences(DevToolsWindowPendingReferencesFn pendi
 // per wire. `refreshFn` is called (on the UI thread, must not block) whenever the tree is re-read, so the owner can
 // refresh what `authoredFn` knows and then call DevToolsWindow_Reclassify. UI thread only.
 using DevToolsWindowAuthoredFn = std::function<bool(InstanceHandle /*wire*/)>;
-void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::function<void()> refreshFn);
+// `namesSinceFn` returns a check for later: whether the names of those elements have been read since it was called.
+void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::function<void()> refreshFn,
+                                    std::function<std::function<bool()>()> namesSinceFn);
 
 // Re-run "Just my code" over the rows after the authored set changed. UI thread only; a no-op when closed.
 void DevToolsWindow_Reclassify();
