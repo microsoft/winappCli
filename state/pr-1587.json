@@ -3,9 +3,9 @@
   "title": "DevTools: list what re-rendered after set-state, invoke-handler and rerender",
   "author": "azchohfi",
   "url": "https://github.com/microsoft/winappCli/pull/1587",
-  "headSha": "e5c34893c158ea8d0347799ec11e881f50804b67",
+  "headSha": "86ade96014f0a0af7e5f0f94da1b4f3615f44ced",
   "ciMode": "full",
-  "ciReason": "run 51208988417 completed/success - CI green",
+  "ciReason": "run 52665306212 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -67,8 +67,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "maintainer",
+  "statusShown": "⏳ **New push `86ade96`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "user": [
       {
