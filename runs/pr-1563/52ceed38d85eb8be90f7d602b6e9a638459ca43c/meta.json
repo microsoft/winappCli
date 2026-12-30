@@ -1,0 +1,214 @@
+{
+  "kind": "delta",
+  "previous_sha": "c272611c861d506de017381468bd00fafed46d41",
+  "verdict": "⚠️ 2 blocking findings",
+  "blocking": 2,
+  "nonBlocking": 6,
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's merge with main didn't change what users see in the managed-cpu flow."
+    },
+    "code": {
+      "action": "carry",
+      "why": "The merge kept both sides of one conflict; the PR's components and flow are unchanged."
+    },
+    "videos": {
+      "action": "carry",
+      "why": "No PR code a recorded step exercises changed since these were recorded."
+    },
+    "tested": {
+      "action": "carry",
+      "why": "No PR code a tested check exercises changed since these were tested."
+    }
+  },
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "ManagedCollector.cs unchanged since c272611"
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "PerfStackQuery.cs and ManagedCollector.cs unchanged since c272611"
+    },
+    {
+      "id": "F3",
+      "status": "open",
+      "note": "Collector packaging in WinApp.Cli.csproj unchanged"
+    },
+    {
+      "id": "F4",
+      "status": "open",
+      "note": "Decode-at-stop and decode-at-analyze paths unchanged"
+    },
+    {
+      "id": "F5",
+      "status": "open",
+      "note": "RunCommand.Performance.cs and PerfStackWorker.cs unchanged"
+    },
+    {
+      "id": "F6",
+      "status": "open",
+      "note": "ManagedCollector.cs unchanged"
+    },
+    {
+      "id": "F7",
+      "status": "open",
+      "note": "ManagedCollector.cs unchanged"
+    },
+    {
+      "id": "F8",
+      "status": "open",
+      "note": "WinApp.Cli.csproj unchanged"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "Closing or crashing the app during a stack capture breaks the managed results",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "record_n": 1
+    },
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "When the helper can't attach, analyze blames a damaged trace (\"Read past end of stream\") instead of giving the reason",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "record_n": 2
+    },
+    {
+      "id": "F3",
+      "previous_id": "F3",
+      "title": "Collector ships as a second ~3.8 MiB NativeAOT exe where a hidden winapp.exe verb could host it (maintainers decide)",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 3
+    },
+    {
+      "id": "F4",
+      "previous_id": "F4",
+      "title": "Needs discussion: samples are decoded at stop and again at analyze time, with 75/80 s stop timeouts",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 4
+    },
+    {
+      "id": "F5",
+      "previous_id": "F5",
+      "title": "Stack option errors point the wrong way",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Commands/RunCommand.Performance.cs#L104",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 5
+    },
+    {
+      "id": "F6",
+      "previous_id": "F6",
+      "title": "A decode failure at stop resets EndQpc, so coverage can extend past the real stop",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L102",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 6
+    },
+    {
+      "id": "F7",
+      "previous_id": "F7",
+      "title": "Live method-load events are dropped by the Informational provider level",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L37",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 7
+    },
+    {
+      "id": "F8",
+      "previous_id": "F8",
+      "title": "Collector LICENSE/NOTICE and runtimeconfig also land next to winapp.exe",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 8
+    }
+  ],
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "cross_round": "not run (all families agreed: no blocking findings in the delta)"
+  },
+  "subagents_launched": [
+    {
+      "name": "delta-claude",
+      "model": "claude-opus-5.5",
+      "result": "No blocking findings"
+    },
+    {
+      "name": "delta-gpt",
+      "model": "gpt-6.2-sol",
+      "result": "No blocking findings"
+    },
+    {
+      "name": "delta-gemini",
+      "model": "gemini-4-neon",
+      "result": "No blocking findings"
+    }
+  ],
+  "surfaces": "skipped (delta is only a main merge; the PR-owned conflict resolution touches no command, option, docs or security surface)",
+  "live_test": "skipped",
+  "reason": "The only new commit merges main; its conflict resolution keeps both sides and changes no PR code a previous finding or tested check exercises. The earlier live results on c272611 still apply.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 4,
+    "live test": 0,
+    "writing": 4
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "The PR-owned delta was isolated by comparing the automatic merge tree (git merge-tree c272611 0f04aa = 8f591ecb) with HEAD; only conflict markers differ.",
+    "Findings F1, F2 and F8 keep their live reproduction from c272611, because the code they depend on is byte-identical at 52ceed3.",
+    "Previous findings' raised_by is recorded as claude because memory.md does not record the originating family; F1 and F2 are blocking by live reproduction."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

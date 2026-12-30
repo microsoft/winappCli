@@ -28,13 +28,32 @@
       "commentId": "8196454672",
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52586024105",
       "blocking": 2
+    },
+    {
+      "runId": "gh-52713276859",
+      "sha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T08:37:07.0972710Z",
+      "finishedAt": "2026-12-30T08:43:04.8731759Z",
+      "runDir": null,
+      "prevSha": "c272611c861d506de017381468bd00fafed46d41",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8215342932",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52713276859",
+      "blocking": 2
     }
   ],
   "attempts": {},
   "finals": [
+    "8196454672",
+    "8215342932"
+  ],
+  "hidden": [
     "8196454672"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -151,19 +170,19 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `52ceed3`** (changes since `c272611`), started 08:37 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "author",
   "carry": {
-    "tested": [
+    "videos": [
       {
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `perf start --stacks managed` records .NET stacks (main: \"Unrecognized '--stacks'\") | ✅ | ✅ |\n| `perf analyze --view managed-cpu` ranks named .NET functions (main: \"Invalid query\") | ✅ | ✅ |\n| `--sort inclusive` / `--sort count` reorder the table | ✅ | – |\n| `winapp run --profile-stacks managed` on the WinUI sample (unpackaged) | ✅ | – |\n| Deleted or damaged `managed.ndjson` is rebuilt on analyze | ✅ | – |\n| Package ships `perf-collector\\WinApp.PerfCollector.exe` + LICENSE + NOTICE | ✅ | ✅ |\n| Collector files ship only under `perf-collector\\` | ❌ | ❌ |\n| Target exits mid-capture: function names still resolved | ✅ | – |\n| App closed normally during capture keeps a complete result | ❌ | – |\n| App killed during capture keeps the samples recorded so far | ❌ | – |\n| Target the helper can't attach to (diagnostics off, non-.NET): analyze shows the reason | ❌ | – |",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe, busy PowerShell 7 (.NET 10) target: perf start --stacks managed - Unrecognized '--stacks'; perf stop has no capture; perf analyze --view managed-cpu - Invalid query](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe, same target: perf start --stacks managed - perf stop - perf analyze --view managed-cpu lists LogMemberInvocation 71.8% self, AmsiUtils, Monitor.Enter_Slowpath, coverage complete](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias, same steps: Unrecognized '--stacks', then Invalid query for managed-cpu](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias, same steps: managed-cpu table with 3186 ranked samples, coverage complete](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "sha": "c272611c861d506de017381468bd00fafed46d41",
         "kind": "full"
       }
     ],
-    "videos": [
+    "tested": [
       {
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe, busy PowerShell 7 (.NET 10) target: perf start --stacks managed - Unrecognized '--stacks'; perf stop has no capture; perf analyze --view managed-cpu - Invalid query](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe, same target: perf start --stacks managed - perf stop - perf analyze --view managed-cpu lists LogMemberInvocation 71.8% self, AmsiUtils, Monitor.Enter_Slowpath, coverage complete](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias, same steps: Unrecognized '--stacks', then Invalid query for managed-cpu](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias, same steps: managed-cpu table with 3186 ranked samples, coverage complete](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `perf start --stacks managed` records .NET stacks (main: \"Unrecognized '--stacks'\") | ✅ | ✅ |\n| `perf analyze --view managed-cpu` ranks named .NET functions (main: \"Invalid query\") | ✅ | ✅ |\n| `--sort inclusive` / `--sort count` reorder the table | ✅ | – |\n| `winapp run --profile-stacks managed` on the WinUI sample (unpackaged) | ✅ | – |\n| Deleted or damaged `managed.ndjson` is rebuilt on analyze | ✅ | – |\n| Package ships `perf-collector\\WinApp.PerfCollector.exe` + LICENSE + NOTICE | ✅ | ✅ |\n| Collector files ship only under `perf-collector\\` | ❌ | ❌ |\n| Target exits mid-capture: function names still resolved | ✅ | – |\n| App closed normally during capture keeps a complete result | ❌ | – |\n| App killed during capture keeps the samples recorded so far | ❌ | – |\n| Target the helper can't attach to (diagnostics off, non-.NET): analyze shows the reason | ❌ | – |",
         "sha": "c272611c861d506de017381468bd00fafed46d41",
         "kind": "full"
       }
