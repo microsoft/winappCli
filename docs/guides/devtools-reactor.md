@@ -248,7 +248,7 @@ and why:
 
 ```text
 Renders
-  12 renders since the inspector opened · last: props 420 µs
+  4 renders since the inspector opened · last: props 420 µs
   Before: state 1.3 ms · parent 380 µs · mount 2.1 ms
 ```
 
