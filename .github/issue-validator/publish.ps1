@@ -7,7 +7,7 @@
 # -DryRun makes no writes: it prints the comment it would post and the label changes it would make (reads only).
 # -Handoff (the author replied after the run cap): only swap the bot's needs-author-response for needs-maintainer-response.
 param([Parameter(Mandatory)][int]$Issue, [string]$Dir = '', [string]$Runs = '1', [string]$BodySha = '',
-  [string]$ValidatedAt = '', [string]$Reason = '', [switch]$Handoff, [string]$Repo = $env:GITHUB_REPOSITORY, [switch]$DryRun, [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'))
+  [string]$ValidatedAt = '', [string]$Reason = '', [string]$ValidateResult = 'success', [switch]$Handoff, [string]$Repo = $env:GITHUB_REPOSITORY, [switch]$DryRun, [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'))
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'lib/Validator.psm1') -Force
 $cfg = Get-Content $ConfigPath -Raw | ConvertFrom-Json
@@ -49,8 +49,10 @@ $prev = if ($own.Count) { Get-ValidatorState "$($own[-1].body)" } else { $null }
 # What the agent produced, checked before anything is posted.
 $meta = try { Get-Content "$Dir/meta.json" -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $null }
 $problem = $null
-if (-not (Test-Path "$Dir/comment.md")) { $problem = 'the validate job wrote no comment' }
+if ($ValidateResult -ne 'success') { $problem = "the validate job ended with '$ValidateResult'" }
+elseif (-not (Test-Path "$Dir/comment.md")) { $problem = 'the validate job wrote no comment' }
 elseif (-not $meta) { $problem = 'the validate job wrote no readable meta.json' }
+elseif ($meta.infra_error) { $problem = 'the test setup failed (infra_error in meta.json)' }
 elseif (-not $cfg.verdict_labels."$($meta.verdict)") { $problem = "meta.json verdict '$($meta.verdict)' is not one of: $(($cfg.verdict_labels.PSObject.Properties.Name) -join ', ')" }
 elseif ("$($meta.verdict)" -eq 'confirmed' -and $meta.reproduced.main -ne $true) { $problem = "verdict 'confirmed' without a live reproduction on main" }
 

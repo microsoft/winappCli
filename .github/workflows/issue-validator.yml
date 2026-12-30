@@ -370,7 +370,7 @@ jobs:
           # OUT, and runs things only through the rvtools MCP server (rv-mcp.ps1): the issue's steps as the side users,
           # screenshots, evidence and read-only git as fixed scripts. Also no auto-update, and the tokens are kept out of
           # every MCP server's environment. Enforced by Copilot CLI, not by the prompt.
-          $lock = & "$env:RV\tools\host\agent-flags.ps1" -Out $env:OUT -Repo "$env:GITHUB_WORKSPACE\src" -McpConfig "$env:RV\mcp-validate.json" -ReadOnly "$env:GITHUB_WORKSPACE\bundle"
+          $lock = & "$env:RV\tools\host\agent-flags.ps1" -Out $env:OUT -Repo "$env:GITHUB_WORKSPACE\src" -McpConfig "$env:RV\mcp-validate.json" -ReadOnly "$env:GITHUB_WORKSPACE\bundle" -ReadOnlyUi
           'validate: running (output goes to files, not this log)'
           node $js -p $prompt --model $env:LEAD_MODEL @lock --max-ai-credits $env:MAX_CREDITS --share "$env:OUT\session.md" --log-dir "$env:OUT\logs" *> "$env:OUT\stdout.txt"
           $code = $LASTEXITCODE
@@ -450,5 +450,6 @@ jobs:
           R_REASON: ${{ needs.route.outputs.reason }}
           R_SHA: ${{ needs.route.outputs.body_sha }}
           F_AT: ${{ needs.fetch.outputs.fetched_at }}
+          V_RESULT: ${{ needs.validate.result }}
         run: |
-          & "$env:IV/publish.ps1" -Issue ([int]$env:R_SOURCE) -Dir res -Runs $env:R_RUNS -BodySha $env:R_SHA -ValidatedAt $env:F_AT -Reason $env:R_REASON
+          & "$env:IV/publish.ps1" -Issue ([int]$env:R_SOURCE) -Dir res -ValidateResult $env:V_RESULT -Runs $env:R_RUNS -BodySha $env:R_SHA -ValidatedAt $env:F_AT -Reason $env:R_REASON

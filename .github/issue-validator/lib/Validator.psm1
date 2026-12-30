@@ -63,7 +63,7 @@ function Get-IssueComments([string]$Repo, [int]$Number) {
     foreach ($c in $page) { $all.Add($c) }
     if ($page.Count -lt 100) { break }
   }
-  , $all.ToArray()
+  $all.ToArray()
 }
 
 # Only real images, by file signature, at most 10 MB.

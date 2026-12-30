@@ -63,7 +63,8 @@ If any attempt succeeds, the agent doesn't run.
 - **The agent has no shell.** It runs with the AI reviewer's locked flag set (`agent-flags.ps1`): file tools to read,
   writes only under its output folder, one cross-check sub-agent with the same tools, and the `rvtools` MCP server
   (`rv-mcp.ps1`). Every rvtools tool runs one of our fixed scripts: the issue's steps only as the side users, plus
-  screenshots, evidence images and read-only `git`, all without the token in their environment. This is enforced
+  screenshots, evidence images and read-only `git`, all without the token in their environment. Its `ui` tool only
+  reads windows (`-ReadOnlyUi`); clicks and keys go through the side users. This is enforced
   by Copilot CLI (`--available-tools`), not by the prompt. Also `--disable-builtin-mcps`, `--excluded-tools lsp`,
   `--no-auto-update` (the pinned CLI version is the one that runs) and `--secret-env-vars` for the tokens.
 - The agent works in a checkout of `main` at the CI build's commit (maintainer-merged code), so the issue can't add

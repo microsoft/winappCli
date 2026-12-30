@@ -17,7 +17,7 @@ function Get-All([string]$p) {
     foreach ($x in $page) { $all.Add($x) }
     if ($page.Count -lt 100) { break }
   }
-  , $all.ToArray()
+  $all.ToArray()
 }
 $isWriter = {
   param($login)
@@ -26,7 +26,7 @@ $isWriter = {
 }
 
 $t = Invoke-Gh GET "repos/$Repo/issues/$Number"
-$comments = if ($t.pull_request) { @() } else { Get-All "repos/$Repo/issues/$Number/comments" }
+$comments = @(if (-not $t.pull_request) { Get-All "repos/$Repo/issues/$Number/comments" })
 $labeledBy = $Actor
 if ($Reason -eq 'labeled' -and -not $EventLabel) {
   # A dispatch with reason=labeled: who added the trigger label, from the issue's events.

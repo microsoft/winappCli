@@ -163,35 +163,75 @@ Describe 'Get-LabelChanges' {
   }
 }
 
-Describe 'publish.ps1' {
-  It 'records the attempt and hands the issue over when the comment is unusable' -ForEach @(
-    @{ comment = 'text without the marker or header' }
-    @{ comment = "<!-- winapp-issue-validator v1 -->`n### 🤖 Issue check · x`n`u{E000}7`u{E001}" }
-    @{ comment = $null }
-  ) {
-    $dir = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
-    '{"verdict":"needs-info"}' | Set-Content "$dir/meta.json"
-    if ($comment) { Set-Content "$dir/comment.md" $comment -Encoding utf8 }
+Describe 'publish.ps1 and router.ps1' {
+  BeforeEach {
+    $script:repo = $env:GITHUB_REPOSITORY ?? 'o/r'
+    $script:tool = Join-Path $PSScriptRoot '..\..\.github\issue-validator'
+    $script:dir = (New-Item -ItemType Directory (Join-Path $TestDrive ([guid]::NewGuid()))).FullName
     $global:ivCalls = [Collections.Generic.List[object]]::new()
     $global:ivComment = Set-StateFooter ($head + 'earlier result') ([ordered]@{ runs = 2; validated_at = '2026-01-01T00:00:00Z'; verdict = 'needs-info'; body_sha = 'abc' })
+    # The bot's comment sits between two from the reporter, as it does when the author replies.
     function global:gh {
       $method, $path = $args[2], $args[3]; $i = [array]::IndexOf($args, '--input')
       $global:ivCalls.Add(@{ call = "$method $path"; body = $(if ($i -ge 0) { Get-Content $args[$i + 1] -Raw | ConvertFrom-Json }) })
       $global:LASTEXITCODE = 0
       if ($method -ne 'GET') { return '{}' }
-      $bot = @{ login = 'github-actions[bot]' }
-      if ($path -like '*/comments*') { return ConvertTo-Json @(@{ id = 9; user = $bot; body = $global:ivComment }) -Depth 5 -AsArray }
-      if ($path -like '*/events*') { return ConvertTo-Json @(@{ event = 'labeled'; actor = $bot; label = @{ name = 'needs-author-response' } }) -Depth 5 -AsArray }
-      ConvertTo-Json @{ user = @{ login = 'reporter' }; labels = @(@{ name = 'auto-validate' }, @{ name = 'needs-author-response' }) } -Depth 5
+      $bot = @{ login = 'github-actions[bot]' }; $user = @{ login = 'reporter' }
+      if ($path -like '*/comments*') { return ConvertTo-Json @(@{ id = 8; user = $user; body = 'hi' }, @{ id = 9; user = $bot; body = $global:ivComment }, @{ id = 10; user = $user; body = 'more info' }) -Depth 5 }
+      if ($path -like '*/events*') { return ConvertTo-Json @(@{ event = 'labeled'; actor = @{ login = 'maintainer' }; label = @{ name = 'auto-validate' } }, @{ event = 'labeled'; actor = $bot; label = @{ name = 'needs-author-response' } }) -Depth 5 }
+      if ($path -like '*/permission') { return '{"permission":"write"}' }
+      if ($path -like '*/labels[?]*') { return '[]' }
+      ConvertTo-Json @{ state = 'open'; user = $user; labels = @(@{ name = 'auto-validate' }, @{ name = 'needs-author-response' }) } -Depth 5
     }
-    try {
-      $publish = Join-Path $PSScriptRoot '..\..\.github\issue-validator\publish.ps1'
-      { & $publish -Issue 1 -Dir $dir -Runs 3 -Reason 'author-update' -Repo ($env:GITHUB_REPOSITORY ?? 'o/r') } | Should -Throw 'not posted:*'
-      $patch = @($ivCalls | Where-Object { $_.call -like 'PATCH */issues/comments/9' })
-      $patch.Count | Should -Be 1
-      $patch[0].body.body | Should -BeLike '*earlier result*'
-      (Get-ValidatorState $patch[0].body.body).runs | Should -Be 3
-      @($ivCalls.call) -like 'DELETE */labels/needs-author-response' | Should -HaveCount 1
-    } finally { Remove-Item function:global:gh; Remove-Variable ivCalls, ivComment -Scope Global }
+  }
+  AfterEach { Remove-Item function:global:gh; Remove-Variable ivCalls, ivComment -Scope Global }
+
+  It 'records the attempt and hands the issue over when <why>' -ForEach @(
+    @{ why = 'the comment has no marker or header'; comment = 'text without the marker or header' }
+    @{ why = 'the comment is unsafe'; comment = "<!-- winapp-issue-validator v1 -->`n### 🤖 Issue check · x`n`u{E000}7`u{E001}" }
+    @{ why = 'there is no comment'; comment = $null }
+    @{ why = 'the validate job failed'; comment = "<!-- winapp-issue-validator v1 -->`n### 🤖 Issue check · x`nnew result"; result = 'failure' }
+    @{ why = 'the setup broke'; comment = "<!-- winapp-issue-validator v1 -->`n### 🤖 Issue check · x`nnew result"; meta = '{"verdict":"needs-info","infra_error":"exec failed"}' }
+  ) {
+    ($meta ?? '{"verdict":"needs-info"}') | Set-Content "$dir/meta.json"
+    if ($comment) { Set-Content "$dir/comment.md" $comment -Encoding utf8 }
+    { & "$tool\publish.ps1" -Issue 1 -Dir $dir -Runs 3 -Reason 'author-update' -ValidateResult ($result ?? 'success') -Repo $repo } | Should -Throw 'not posted:*'
+    $patch = @($ivCalls | Where-Object { $_.call -like 'PATCH *' })
+    $patch.call | Should -BeLike 'PATCH */issues/comments/9'
+    $patch[0].body.body | Should -BeLike '*earlier result*'
+    (Get-ValidatorState $patch[0].body.body).runs | Should -Be 3
+    @($ivCalls.call) -like 'DELETE */labels/needs-author-response' | Should -HaveCount 1
+  }
+
+  It 'updates its own comment in place on a re-run' {
+    '{"verdict":"needs-info"}' | Set-Content "$dir/meta.json"
+    Set-Content "$dir/comment.md" ($head + 'new result') -Encoding utf8
+    & "$tool\publish.ps1" -Issue 1 -Dir $dir -Runs 3 -Reason 'author-update' -Repo $repo
+    $patch = @($ivCalls | Where-Object { $_.call -like 'PATCH *' })
+    $patch.call | Should -BeLike 'PATCH */issues/comments/9'
+    $patch[0].body.body | Should -BeLike '*new result*'
+    @($ivCalls.call) -like 'DELETE */comments/*' | Should -HaveCount 0
+  }
+
+  It 'finds who added the trigger label among several label events' {
+    & "$tool\router.ps1" -Number 1 -Reason labeled -Repo $repo | Should -BeLike 'route: GO*'
+    @($ivCalls.call) -like '*/collaborators/maintainer/permission' | Should -Not -BeNullOrEmpty
+  }
+}
+
+Describe 'the agent''s ui tool' {
+  It 'only reads windows; clicks and keys are refused' {
+    $hostDir = Join-Path $PSScriptRoot '..\..\.github\ai-review\review\host'
+    $tools = (New-Item -ItemType Directory "$TestDrive\tools\host").Parent.FullName
+    Copy-Item "$hostDir\rv-mcp.ps1" "$tools\host"
+    Set-Content "$tools\rv-ui.ps1" '"stub ui $args"'
+    [void](& "$hostDir\agent-flags.ps1" -Out "$TestDrive\out" -Repo $TestDrive -McpConfig "$TestDrive\mcp.json" -Tools $tools -Root $TestDrive -ReadOnlyUi)
+    $server = (Get-Content "$TestDrive\mcp.json" -Raw | ConvertFrom-Json).mcpServers.rvtools
+    $calls = @('list-windows'), @('get-value', 'x'), @('send-keys', 'win+r'), @('click', '--at', '1,1'), @('invoke', 'x'), @('set-value', 'x', 'y'), @('focus', 'x')
+    $in = 0..($calls.Count - 1) | ForEach-Object { @{ jsonrpc = '2.0'; id = $_; method = 'tools/call'; params = @{ name = 'ui'; arguments = @{ args = $calls[$_] } } } | ConvertTo-Json -Depth 6 -Compress }
+    $out = @($in | & $server.command @($server.args) | ForEach-Object { ($_ | ConvertFrom-Json).result })
+    $out.Count | Should -Be $calls.Count
+    $out[0..1] | ForEach-Object { $_.content[0].text | Should -BeLike '*stub ui*' }
+    $out[2..6] | ForEach-Object { $_.content[0].text | Should -BeLike 'refused: ui: allowed commands*' }
   }
 }
