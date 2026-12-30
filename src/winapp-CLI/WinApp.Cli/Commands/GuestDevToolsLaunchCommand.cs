@@ -120,7 +120,7 @@ internal sealed class GuestDevToolsLaunchCommand : Command, IShortDescription
             {
                 throw new InvalidOperationException("Guest packaged inspection requires the exact package, publisher, application and registered layout.");
             }
-            if (GuestLaunchCommand.RegistrationError(registrations, package, layout.FullName) is { } error)
+            if (GuestLaunchCommand.RegistrationError(registrations, package, publisher, layout.FullName) is { } error)
             {
                 throw new InvalidOperationException(error);
             }
