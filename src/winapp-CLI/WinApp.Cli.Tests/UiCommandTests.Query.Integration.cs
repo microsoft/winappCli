@@ -194,7 +194,7 @@ public partial class UiCommandTests
         Assert.IsTrue(JsonSerializer.Deserialize<JsonElement>(replaced.Stdout).GetProperty("found").GetBoolean());
     }
 
-    private static Task<(int ExitCode, string Stdout, string Stderr)> RunQueryProcessAsync(string[] args)
+    internal static Task<(int ExitCode, string Stdout, string Stderr)> RunQueryProcessAsync(string[] args)
     {
         // Test project references copy the self-contained apphost without its runtime.
         // Use the test host's framework/dependency configuration for normal targeted test runs.
