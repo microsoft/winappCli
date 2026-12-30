@@ -3756,6 +3756,177 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_UnrecordedAssetOnlyPriWithMsResourceAndResw_RebuildsFromScratch()
+    {
+        var assetsDir = _tempDirectory.CreateSubdirectory("Assets");
+        await File.WriteAllBytesAsync(Path.Combine(assetsDir.FullName, "Logo.png"), [0x89, 0x50, 0x4E, 0x47], TestContext.CancellationToken);
+        var stringsDir = _tempDirectory.CreateSubdirectory(Path.Combine("Strings", "en-US"));
+        await File.WriteAllTextAsync(
+            Path.Combine(stringsDir.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>Localized App</value></data></root>""",
+            TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(
+            manifest.FullName,
+            BuildRawManifest().Replace("<DisplayName>TestApp</DisplayName>", "<DisplayName>ms-resource:AppName</DisplayName>", StringComparison.Ordinal),
+            TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "TestApp.exe"), "pe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "resources.pri"), "v090-asset-only-pri", TestContext.CancellationToken);
+
+        var createConfigCalled = false;
+        var sawOriginalPri = false;
+        string[]? capturedResfiles = null;
+        _fakeBuildTools.OnToolInvocation = (exe, args) =>
+        {
+            if (!exe.Contains("makepri", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (args.StartsWith("dump ", StringComparison.OrdinalIgnoreCase))
+            {
+                var ofMatch = Regex.Match(args, @"/of\s+""(?<file>[^""]+)""");
+                if (ofMatch.Success)
+                {
+                    var dumpFile = ofMatch.Groups["file"].Value;
+                    if (dumpFile.StartsWith(@"\\?\", StringComparison.Ordinal))
+                    {
+                        dumpFile = dumpFile[4..];
+                    }
+                    File.WriteAllText(dumpFile, """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <PriInfo>
+                          <ResourceMap name="Application" version="1.0" primary="true">
+                            <ResourceMapSubtree name="Files">
+                              <ResourceMapSubtree name="Assets">
+                                <NamedResource name="Logo.png"><Candidate type="Path"><Value>Assets\Logo.png</Value></Candidate></NamedResource>
+                              </ResourceMapSubtree>
+                            </ResourceMapSubtree>
+                          </ResourceMap>
+                        </PriInfo>
+                        """);
+                }
+            }
+            else if (args.StartsWith("createconfig ", StringComparison.OrdinalIgnoreCase))
+            {
+                createConfigCalled = true;
+            }
+            else if (args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
+            {
+                var prMatch = Regex.Match(args, @"/pr\s+""(?<dir>[^""]+)""");
+                if (prMatch.Success)
+                {
+                    var prDir = prMatch.Groups["dir"].Value;
+                    if (prDir.StartsWith(@"\\?\", StringComparison.Ordinal))
+                    {
+                        prDir = prDir[4..];
+                    }
+                    sawOriginalPri = File.Exists(Path.Combine(prDir, "original.pri"));
+                    var resfilesPath = Path.Combine(prDir, "pri.resfiles");
+                    if (File.Exists(resfilesPath))
+                    {
+                        capturedResfiles = File.ReadAllLines(resfilesPath);
+                    }
+                }
+            }
+        };
+
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, "TestApp.exe", keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsTrue(createConfigCalled, "Unrecorded asset-only resources.pri should be rebuilt from scratch when manifest uses ms-resource: and Strings/ exists");
+        Assert.IsFalse(sawOriginalPri, "Stale asset-only resources.pri must not be passed as original.pri");
+        Assert.IsNotNull(capturedResfiles);
+        Assert.IsTrue(capturedResfiles.Any(f => f.EndsWith(@"Strings\en-US\Resources.resw", StringComparison.OrdinalIgnoreCase)),
+            "Strings/*.resw must be indexed in the rebuilt PRI");
+        Assert.IsEmpty(Directory.GetFiles(Path.Combine(_tempDirectory.FullName, ".winapp"), "debug-base-resources.*.pri"),
+            "Stale asset-only resources.pri must not be cached as a base PRI");
+        Assert.IsFalse(
+            TestTask.SubTasks.OfType<StatusMessageTask>()
+                .Any(t => (t.CompletedMessage ?? string.Empty).Contains("not re-indexed", StringComparison.Ordinal)),
+            "Should not warn about skipped Strings/ when rebuilding from scratch");
+    }
+
+    [TestMethod]
+    public async Task GenerateSparsePackageStructureAsync_UnrecordedPriWithStringsAndMsResource_PreservesAsBasePri()
+    {
+        var assetsDir = _tempDirectory.CreateSubdirectory("Assets");
+        await File.WriteAllBytesAsync(Path.Combine(assetsDir.FullName, "Logo.png"), [0x89, 0x50, 0x4E, 0x47], TestContext.CancellationToken);
+        var stringsDir = _tempDirectory.CreateSubdirectory(Path.Combine("Strings", "en-US"));
+        await File.WriteAllTextAsync(
+            Path.Combine(stringsDir.FullName, "Resources.resw"),
+            """<root><data name="AppName" xml:space="preserve"><value>Localized App</value></data></root>""",
+            TestContext.CancellationToken);
+        var manifest = new FileInfo(Path.Combine(_tempDirectory.FullName, "Package.appxmanifest"));
+        await File.WriteAllTextAsync(
+            manifest.FullName,
+            BuildRawManifest().Replace("<DisplayName>TestApp</DisplayName>", "<DisplayName>ms-resource:AppName</DisplayName>", StringComparison.Ordinal),
+            TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "TestApp.exe"), "pe", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_tempDirectory.FullName, "resources.pri"), "build-pri-with-strings", TestContext.CancellationToken);
+
+        var createConfigCalled = false;
+        string? capturedOriginalPri = null;
+        _fakeBuildTools.OnToolInvocation = (exe, args) =>
+        {
+            if (!exe.Contains("makepri", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (args.StartsWith("dump ", StringComparison.OrdinalIgnoreCase))
+            {
+                var ofMatch = Regex.Match(args, @"/of\s+""(?<file>[^""]+)""");
+                if (ofMatch.Success)
+                {
+                    var dumpFile = ofMatch.Groups["file"].Value;
+                    if (dumpFile.StartsWith(@"\\?\", StringComparison.Ordinal))
+                    {
+                        dumpFile = dumpFile[4..];
+                    }
+                    File.WriteAllText(dumpFile, """
+                        <?xml version="1.0" encoding="UTF-8"?>
+                        <PriInfo>
+                          <ResourceMap name="TestApp" version="1.0" primary="true">
+                            <ResourceMapSubtree name="Resources">
+                              <NamedResource name="AppName"><Candidate qualifiers="Language-EN-US" type="String"><Value>Localized App</Value></Candidate></NamedResource>
+                            </ResourceMapSubtree>
+                          </ResourceMap>
+                        </PriInfo>
+                        """);
+                }
+            }
+            else if (args.StartsWith("createconfig ", StringComparison.OrdinalIgnoreCase))
+            {
+                createConfigCalled = true;
+            }
+            else if (args.StartsWith("new ", StringComparison.OrdinalIgnoreCase))
+            {
+                var prMatch = Regex.Match(args, @"/pr\s+""(?<dir>[^""]+)""");
+                if (prMatch.Success)
+                {
+                    var prDir = prMatch.Groups["dir"].Value;
+                    if (prDir.StartsWith(@"\\?\", StringComparison.Ordinal))
+                    {
+                        prDir = prDir[4..];
+                    }
+                    var origPriPath = Path.Combine(prDir, "original.pri");
+                    if (File.Exists(origPriPath))
+                    {
+                        capturedOriginalPri = File.ReadAllText(origPriPath);
+                    }
+                }
+            }
+        };
+
+        await _msixService.GenerateSparsePackageStructureAsync(
+            manifest, "TestApp.exe", keepIdentity: false, null, TestTaskContext, cancellationToken: TestContext.CancellationToken);
+
+        Assert.IsFalse(createConfigCalled, "Build-generated resources.pri containing string resources must be preserved as base PRI");
+        Assert.AreEqual("build-pri-with-strings", capturedOriginalPri);
+    }
+
+    [TestMethod]
     public async Task GenerateSparsePackageStructureAsync_HashMatchesButCacheMissing_RebuildsFromScratchAndWarns()
     {
         var stringsDir = _tempDirectory.CreateSubdirectory(Path.Combine("Strings", "en-US"));

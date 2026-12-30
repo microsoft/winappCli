@@ -31,6 +31,15 @@ internal interface IPriService
         TaskContext taskContext,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Inspects <paramref name="priFile"/> with <c>makepri dump</c> and returns whether it contains
+    /// any string resource candidates, or <see langword="null"/> if the file could not be inspected.
+    /// </summary>
+    Task<bool?> HasStringResourcesAsync(
+        FileInfo priFile,
+        TaskContext taskContext,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Re-indexes the layout's <c>resources.pri</c>, if any, under a new package name.</summary>
     Task ReindexIdentityAsync(
         DirectoryInfo layout,

@@ -2233,52 +2233,6 @@ internal partial class MsixService
         var hasExePri = !string.Equals(exePriPath, targetPriPath, StringComparison.OrdinalIgnoreCase)
             && File.Exists(exePriPath);
 
-        // Identify whether <entryPointDir>\resources.pri is a build output or our own previous output
-        // using the per-directory SHA-256 record stored alongside the cached base PRI.
-        // Prefer <exeName>.pri when present, matching loose-layout behavior, so a stale
-        // resources.pri (e.g. left by an earlier release) never shadows the build's PRI.
-        string? existingBasePriPath = null;
-        var usingCachedBasePri = false;
-        if (hasExePri)
-        {
-            existingBasePriPath = exePriPath;
-            DeleteIfExists(basePriCachePath);
-        }
-        else if (File.Exists(targetPriPath))
-        {
-            var record = ReadDebugBasePriRecord(basePriRecordPath, taskContext);
-            var sameEntryPointDir = record != null
-                && string.Equals(record.EntryPointDir, normalizedEntryPointDir, StringComparison.OrdinalIgnoreCase);
-            var isPreviousWinappOutput = sameEntryPointDir
-                && string.Equals(record!.WrittenPriSha256, ComputeFileSha256(targetPriPath), StringComparison.OrdinalIgnoreCase);
-
-            if (isPreviousWinappOutput)
-            {
-                if (File.Exists(basePriCachePath))
-                {
-                    existingBasePriPath = basePriCachePath;
-                    usingCachedBasePri = true;
-                }
-                else if (record!.HasBasePri)
-                {
-                    taskContext.AddStatusMessage(
-                        $"{UiSymbols.Warning} Cached base resources.pri is missing; rebuilding resources.pri from scratch. Rebuild your app to restore its compiled resources.");
-                }
-            }
-            else
-            {
-                Directory.CreateDirectory(winappDir.FullName);
-                File.Copy(targetPriPath, basePriCachePath, overwrite: true);
-                existingBasePriPath = basePriCachePath;
-                usingCachedBasePri = true;
-            }
-        }
-        else
-        {
-            DeleteIfExists(basePriCachePath);
-            DeleteIfExists(basePriRecordPath);
-        }
-
         taskContext.AddDebugMessage($"{UiSymbols.Note} Creating sparse package structure in: {debugDir.FullName}");
 
         // Step 1: Create debug directory, removing existing one if present
@@ -2355,6 +2309,70 @@ internal partial class MsixService
         else
         {
             taskContext.AddDebugMessage($"{UiSymbols.Warning} Manifest directory and target directory are the same, skipping assets copy");
+        }
+
+        // Identify whether <entryPointDir>\resources.pri is a build output or our own previous output
+        // using the per-directory SHA-256 record stored alongside the cached base PRI.
+        // Prefer <exeName>.pri when present, matching loose-layout behavior, so a stale
+        // resources.pri (e.g. left by an earlier release) never shadows the build's PRI.
+        string? existingBasePriPath = null;
+        var usingCachedBasePri = false;
+        if (hasExePri)
+        {
+            existingBasePriPath = exePriPath;
+            DeleteIfExists(basePriCachePath);
+        }
+        else if (File.Exists(targetPriPath))
+        {
+            var record = ReadDebugBasePriRecord(basePriRecordPath, taskContext);
+            var sameEntryPointDir = record != null
+                && string.Equals(record.EntryPointDir, normalizedEntryPointDir, StringComparison.OrdinalIgnoreCase);
+            var isPreviousWinappOutput = sameEntryPointDir
+                && string.Equals(record!.WrittenPriSha256, ComputeFileSha256(targetPriPath), StringComparison.OrdinalIgnoreCase);
+
+            if (isPreviousWinappOutput)
+            {
+                if (File.Exists(basePriCachePath))
+                {
+                    existingBasePriPath = basePriCachePath;
+                    usingCachedBasePri = true;
+                }
+                else if (record!.HasBasePri)
+                {
+                    taskContext.AddStatusMessage(
+                        $"{UiSymbols.Warning} Cached base resources.pri is missing; rebuilding resources.pri from scratch. Rebuild your app to restore its compiled resources.");
+                }
+            }
+            else
+            {
+                // An unrecorded, asset-only resources.pri (such as one left by v0.9.0 before
+                // Strings/ indexing existed) cannot satisfy ms-resource: manifest strings, so
+                // rebuild from scratch when Strings/ files are present.
+                var manifestUsesMsResource = debugManifestContent.Contains("ms-resource:", StringComparison.OrdinalIgnoreCase);
+                var isStaleAssetOnlyPri = record == null
+                    && manifestUsesMsResource
+                    && reswFiles.Count > 0
+                    && await priService.HasStringResourcesAsync(new FileInfo(targetPriPath), taskContext, cancellationToken) == false;
+
+                if (isStaleAssetOnlyPri)
+                {
+                    DeleteIfExists(basePriCachePath);
+                    taskContext.AddDebugMessage(
+                        $"{UiSymbols.Note} Existing '{targetPriPath}' has no string resources while manifest uses ms-resource:; rebuilding from scratch with Strings/");
+                }
+                else
+                {
+                    Directory.CreateDirectory(winappDir.FullName);
+                    File.Copy(targetPriPath, basePriCachePath, overwrite: true);
+                    existingBasePriPath = basePriCachePath;
+                    usingCachedBasePri = true;
+                }
+            }
+        }
+        else
+        {
+            DeleteIfExists(basePriCachePath);
+            DeleteIfExists(basePriRecordPath);
         }
 
         // Generate resources.pri in a temporary staging directory, then copy only the
