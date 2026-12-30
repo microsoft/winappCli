@@ -3,9 +3,9 @@
   "title": "fix(cert): suggest a regenerate command that works when devcert.pfx exists",
   "author": "pcbeingused33",
   "url": "https://github.com/microsoft/winappCli/pull/1465",
-  "headSha": "6aa8549c80bc07733f8ee3d2139945220aa35637",
-  "ciMode": "full",
-  "ciReason": "run 47855464475 completed/failure - CI ran but failed (approved run; review must mention the failure)",
+  "headSha": "a55e48cdbb3aa858b143f9d96802788be2520188",
+  "ciMode": "static",
+  "ciReason": "run 52668020891 completed/action_required - CI not approved to run (action_required): code-only review",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -67,8 +67,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "author",
+  "statusShown": "🔁 **Re-checking `a55e48c`** (changes since `6aa8549`), started 03:17 UTC. This comment is replaced when it's done. A maintainer needs to approve its CI run for a live re-test.",
+  "aiLabelKey": "reviewing",
   "carry": {
     "tested": [
       {
