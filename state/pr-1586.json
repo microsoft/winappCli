@@ -95,7 +95,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🕒 **New push `1f3daf2`:** queued for a re-check.",
+  "statusShown": "🔁 **Re-checking `1f3daf2`** (changes since `7b2f578`), started 22:14 UTC. This comment is replaced when it's done.",
   "aiLabelKey": "reviewing",
   "carry": {
     "tested": [
