@@ -1,0 +1,26 @@
+{
+  "number": 1654,
+  "title": "Report the real line of each Reactor hook in DevTools get-state",
+  "author": "azchohfi",
+  "url": "https://github.com/microsoft/winappCli/pull/1654",
+  "headSha": "d801930787b5b3682e1da6f8d9ccca30f7db5202",
+  "ciMode": "full",
+  "ciReason": "run 52836537757 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8237406772"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `d801930` (code review plus a live before → after test on a throwaway GitHub runner), started 23:02 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
