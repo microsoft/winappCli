@@ -1,0 +1,26 @@
+{
+  "number": 1652,
+  "title": "Refuse Ctrl, Shift and Windows-key combos that send-keys would type as plain letters",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1652",
+  "headSha": "8f4630b08fa2e67f56e72655ae6017c2fb19c8a1",
+  "ciMode": null,
+  "ciReason": "run 52833927074 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8233803844"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `8f4630b` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
