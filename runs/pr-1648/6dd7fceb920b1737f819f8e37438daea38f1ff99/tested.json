@@ -1,0 +1,44 @@
+[
+  {
+    "check": "ui focus from a background process while Notepad is in front brings the app forward",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 (-w <app>): main exit 1 'not in the foreground, so focus could not be confirmed'; PR 'Focused window \"RV Target - PR\"', exit 0 (exe and MSIX). media/r1-before.mp4, media/r1-after.mp4, media/r1-*-msix.mp4. Run 2 (-a <pid>): main exit 1; PR 'Focused window \"RV Target\"', exit 0, window comes to front. media/r2-before.mp4, media/r2-after.mp4, media/r2-*-msix.mp4"
+  },
+  {
+    "check": "ui click Go right after ui focus presses the button",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "main: exit 1 'Target window is not in the foreground'. PR: click lands, run 1 Status 'Last pressed: Go', run 2 label 'Pressed: Go', exit 0"
+  },
+  {
+    "check": "ui click Go while a dialog's DeleteAll button covers it is refused, nothing pressed",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 (owned dialog): main exit 0 but 'Last pressed: DeleteAll'; PR exit 1 'Another window (HWND …) is over the target at (1048,246) … No click input was sent.', Status stays 'Last pressed: Go'. Run 2 (modal dialog): main exit 0, 'Pressed: DeleteAll (wrong button!)'; PR exit 1 'Target window HWND ... is not accepting input, usually because the app has a dialog open. No click input was sent.' media/r2-before-dialog-click.png, media/r2-after-dialog-click.png"
+  },
+  {
+    "check": "Covered click with --json reports a machine-readable error",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 1, PR MSIX: {\"error\":{\"code\":\"foreground_not_target\",\"message\":\"Another window (HWND 5243024) is over the target …\"}}, exit 1"
+  },
+  {
+    "check": "ui click on a minimized window is refused, then ui focus restores it",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 1, PR MSIX: 'Target window HWND … is minimized, so input can't reach it. No input was sent. Run winapp ui focus -w …', exit 1; then ui focus -w … exit 0"
+  },
+  {
+    "check": "ui click on an uncovered button (Open dialog) still works with the new check",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1, PR: ui click OpenDialog exit 0 and the Confirm dialog opens, in all four clips"
+  },
+  {
+    "check": "ui click Go -w <main hwnd> while a borderless, non-modal owned panel covers Go (minor finding F1)",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "Run 2, PR: exit 0 and the panel's 'Danger' button was pressed instead of Go. main behaves the same (not a regression). Portable exe only."
+  }
+]

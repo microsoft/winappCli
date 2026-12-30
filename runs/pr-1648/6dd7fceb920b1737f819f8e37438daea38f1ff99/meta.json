@@ -1,0 +1,144 @@
+{
+  "pr": 1648,
+  "head": "6dd7fceb920b1737f819f8e37438daea38f1ff99",
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "The new \"covered\" check still clicks through some overlays (borderless owned popups, in-window dialogs)",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/6dd7fceb920b1737f819f8e37438daea38f1ff99/src/winapp-CLI/WinApp.Cli/Helpers/UiInjectionReporting.cs#L35",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "The foreground_not_target docs still describe only the focus case",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/6dd7fceb920b1737f819f8e37438daea38f1ff99/docs/ui-automation.md#L861",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "dropped_findings": [
+    {
+      "title": "ui touch checks only the center of a multi-finger gesture",
+      "raised_by": "gpt",
+      "why_dropped": "Already listed by the PR body under 'Not fixed here'; Claude judged it medium, Gemini disputed it."
+    }
+  ],
+  "models_used": {
+    "claude_specialists": "claude-opus-5.5 (correctness-and-tests, alternative-solution)",
+    "surfaces": "claude-opus-5.5 (security, cli-ux, ship-surfaces)",
+    "necessity": "skipped (no new command, flag, option, config key, output field or service; only a method parameter and test seams)",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross_round": "claude-opus-5.5, gemini-4-neon (GPT raised both findings, so no GPT cross agent)"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "subagents_launched": 7,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX alias run on main and on the PR with identical scripted steps.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 29.9,
+      "strip_check": "pass",
+      "key_moment": 19,
+      "what": "Notepad in front; a background script runs ui focus (exit 1) and ui click GoButton (exit 1); then opens the dialog and clicks GoButton: exit 0 but 'Last pressed: DeleteAll'"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 27.9,
+      "strip_check": "pass",
+      "key_moment": 19,
+      "what": "Same steps: ui focus exit 0, click Go lands; with the dialog open, click GoButton exits 1 'Another window is over the target', Status stays 'Last pressed: Go'"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 19,
+      "what": "Same steps with the MSIX winapp alias on main: focus and click exit 1; covered click presses DeleteAll"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.4,
+      "strip_check": "pass",
+      "key_moment": 19,
+      "what": "Same steps with the MSIX winapp alias on the PR: focus and click work; covered click refused, Go stays last pressed"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live_test": 75,
+    "writing": 15
+  },
+  "problems_hit": [
+    "Running the demo from a console window opened by the side user let main's ui focus succeed (the new console process gets the right to switch windows), so that take could not show bug 1; discarded and re-recorded with winapp run from a non-interactive exec process and its output tailed in a viewer console.",
+    "With Explorer (runneradmin, higher integrity) in front, input injected by the medium-integrity side users is dropped by UIPI; Notepad was activated with a real click from the runner's ui tool before each take. This matches the PR's documented limit that ui focus can't beat an elevated foreground app.",
+    "First AFTER take used the console path and was replaced so all four clips run identical steps.",
+    "The MSIX for main and the PR share the package family; switching sides removes the other one each time."
+  ],
+  "assumptions": [
+    "Bug 1 is 'winapp started by a background process while the user works in another app'; reproduced by running winapp from the exec tool while Notepad had the keyboard.",
+    "Between part 1 and part 2 of the demo, the script brings the test app to the front itself (Alt key + SetForegroundWindow) on both builds, so part 2 compares only the covered-click behavior.",
+    "The maintainer sign-off on partly reversing #1543 and #877 that the PR body requests is a policy decision, not a finding.",
+    "Touch, pen, drag, hover, scroll and send-keys refusals share the same check as click and were not exercised live; unit tests in the PR cover them.",
+    "This PR is stacked on #1638; its commit (minimized-window refusal) is part of this diff and was reviewed and tested here."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
