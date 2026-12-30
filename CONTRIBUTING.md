@@ -118,14 +118,16 @@ A maintainer can ask for an AI review of your PR by adding the `auto-pr-review` 
 - a verdict and the findings, most serious first;
 - a before/after test of your PR's CI build on a Windows machine, with screenshots and short videos.
 
-When you push new commits, it checks them and updates the same comment. An `ai-review: …` label shows whose turn it is:
+When you push new commits, it checks them and updates the same comment. An `ai-review: …` label shows where it stands:
 
 | Label | Meaning |
 |---|---|
-| `ai-review: waiting for CI` | It starts when CI finishes. |
 | `ai-review: reviewing` | It's running for your latest push. |
-| `ai-review: author's turn` | It found blocking findings for you to fix. |
-| `ai-review: maintainer's turn` | Nothing blocking; over to a maintainer. |
+| `ai-review: waiting for CI` | It starts when CI finishes. |
+| `ai-review: approve CI run` | A maintainer must approve your PR's CI run. Until then it reviews the code only. |
+| `ai-review: changes requested` | It found blocking findings for you to fix. |
+| `ai-review: needs human check` | Nothing blocking, but a maintainer should check the 🟡 items. |
+| `ai-review: approve recommended` | Nothing blocking and nothing to check; a maintainer can approve. |
 | `ai-review: not reviewed` | It couldn't run; the comment says why. |
 
 The `AI review` check on your commit shows the same result: red means blocking findings, not a failed build. It isn't required to merge. Treat its findings like any reviewer's comments: fix them, or reply in the PR with why not. A maintainer still reviews and approves every PR.
