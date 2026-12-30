@@ -714,6 +714,8 @@ internal partial class MsixService
         var byPackagePath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var missingSources = new List<string>();
         var buildFolder = recipeFile.Directory!.FullName;
+        // The build writes the manifest next to the recipe, so this differs only in a copied folder.
+        var originalFolder = Path.GetDirectoryName(GetSourcePath(rawEntries[0]));
         var builtAt = File.GetLastWriteTimeUtc(recipeFile.FullName);
         var isTrimmedOrPrecompiled = rawEntries.Any(entry =>
             IsTrimmedOrPrecompiled(GetSourcePath(entry), entry.Element(msbuildNs + "PackagePath")?.Value));
@@ -770,9 +772,18 @@ internal partial class MsixService
                 continue;
             }
 
+            var listedPath = sourcePath;
+            if (!string.IsNullOrEmpty(originalFolder) && IsPathInsideDirectory(sourcePath, originalFolder))
+            {
+                var copiedPath = Path.GetFullPath(Path.Join(buildFolder, Path.GetRelativePath(originalFolder, sourcePath)));
+                if (File.Exists(copiedPath))
+                {
+                    sourcePath = copiedPath;
+                }
+            }
+
             // The build writes the recipe last, so a listed file that is newer was overwritten by a
             // later build (typically in obj) and is no longer the file this folder was built with.
-            var listedPath = sourcePath;
             var sourceExists = File.Exists(sourcePath);
             var isOutdated = sourceExists && File.GetLastWriteTimeUtc(sourcePath) > builtAt;
 

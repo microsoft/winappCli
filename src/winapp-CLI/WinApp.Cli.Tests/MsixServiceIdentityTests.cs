@@ -436,6 +436,40 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     /// <summary>
+    /// A copied folder's recipe still lists files in the original folder, which can be rebuilt later.
+    /// The precompiled DLL is current here, so the folder itself is not refused.
+    /// </summary>
+    [TestMethod]
+    public async Task CopyFilesFromRecipeAsync_CopiedFolder_UsesItsOwnFilesInsteadOfTheOriginals()
+    {
+        var (original, precompiled) = await CreateBuildFolderAsync("obj/R2R/TestApp.dll", minutesAfterRecipe: -10, inFolder: true);
+        var originalFolder = original.Directory!;
+        var saved = _tempDirectory.CreateSubdirectory("saved");
+        foreach (var folder in new[] { originalFolder, saved })
+        {
+            folder.CreateSubdirectory("native");
+            await File.WriteAllTextAsync(Path.Join(folder.FullName, "native", "TestApp.exe"), $"{folder.Name} native", TestContext.CancellationToken);
+            await File.WriteAllTextAsync(Path.Join(folder.FullName, "TestApp.exe"), $"{folder.Name} managed", TestContext.CancellationToken);
+            await File.WriteAllTextAsync(Path.Join(folder.FullName, "resources.pri"), folder.Name, TestContext.CancellationToken);
+        }
+
+        var manifest = new FileInfo(Path.Join(originalFolder.FullName, "AppxManifest.xml"));
+        manifest.CopyTo(Path.Join(saved.FullName, manifest.Name));
+        var recipe = new FileInfo(Path.Join(saved.FullName, original.Name));
+        File.Move(WriteRecipe(manifest,
+            (precompiled, "TestApp.dll"),
+            (Path.Join(originalFolder.FullName, "native", "TestApp.exe"), "TestApp.exe"),
+            (Path.Join(originalFolder.FullName, "resources.pri"), "resources.pri")), recipe.FullName);
+        var outputDir = new DirectoryInfo(Path.Join(saved.FullName, "AppX"));
+
+        await InvokeCopyFilesFromRecipeAsync(recipe, outputDir);
+
+        Assert.AreEqual("listed", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.dll"), TestContext.CancellationToken));
+        Assert.AreEqual("saved native", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.exe"), TestContext.CancellationToken));
+        Assert.AreEqual("saved", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "resources.pri"), TestContext.CancellationToken));
+    }
+
+    /// <summary>
     /// Creates a build folder (the temp directory's "bin") whose recipe lists TestApp.dll at
     /// <paramref name="listedPath"/>. A "native" path is inside the folder; an "obj" path is beside it.
     /// </summary>
