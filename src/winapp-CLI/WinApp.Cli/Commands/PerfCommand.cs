@@ -563,7 +563,7 @@ internal sealed class PerfCommand : Command, IShortDescription
         {
             console.WriteLine($"  {name}");
         }
-        console.WriteLine("If the recording stops with size-limit, raise --max-size-mib or shorten the scenario.");
+        console.WriteLine("If the recording stops with size-limit, raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.");
     }
 
     private static string Timing(double? value) => value?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown";

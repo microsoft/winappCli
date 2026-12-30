@@ -80,7 +80,7 @@ public class PerfCommandTests : BaseCommandTests
             "  Microsoft-Windows-XAML-Diagnostics\n" +
             "  Microsoft-Windows-DotNETRuntime\n" +
             "  Microsoft-Windows-DirectComposition\n" +
-            "If the recording stops with size-limit, raise --max-size-mib or shorten the scenario.\n";
+            "If the recording stops with size-limit, raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.\n";
         Assert.AreEqual(expected, TestAnsiConsole.Output.Replace("\r\n", "\n"));
 
         var previous = Console.Out;
@@ -119,7 +119,7 @@ public class PerfCommandTests : BaseCommandTests
         Assert.Contains(
             "Note: Windows did not apply event filtering for this provider, so the recording also includes events winapp doesn't use:\n" +
             "  Microsoft-Windows-XAML-Diagnostics\n" +
-            "If the recording stops with size-limit, raise --max-size-mib or shorten the scenario.\n",
+            "If the recording stops with size-limit, raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.\n",
             TestAnsiConsole.Output.Replace("\r\n", "\n"));
     }
 
