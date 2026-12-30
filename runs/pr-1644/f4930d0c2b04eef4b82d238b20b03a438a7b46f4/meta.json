@@ -1,0 +1,154 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "New tests can fail when run from a console that uses a legacy code page",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f4930d0c2b04eef4b82d238b20b03a438a7b46f4/src/winapp-CLI/WinApp.Cli.Tests/UiCommandTests.Record.Integration.cs#L93",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini",
+        "claude"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "models_used": {
+    "claude": {
+      "correctness-and-tests": "claude-opus-5.5",
+      "alternative-solution": "claude-opus-5.5",
+      "surfaces (cli-ux)": "claude-sonnet-5.5",
+      "cross-round": "claude-opus-5.5"
+    },
+    "gpt": {
+      "round1": "gpt-6.2-sol"
+    },
+    "gemini": {
+      "round1": "gemini-4-neon"
+    }
+  },
+  "surfaces": "cli-ux (security and ship-surfaces not applicable: no process launch, paths, network, docs or packaging changes)",
+  "necessity": "skipped (small bug fix, no new user-facing surface, first review)",
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-sonnet-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol",
+      "result": "1 finding (test UTF-8 decoding, high)"
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon",
+      "result": "1 finding (same root cause, high)"
+    },
+    {
+      "name": "claude-cross",
+      "model": "claude-opus-5.5",
+      "result": "confirmed; severity should be low"
+    }
+  ],
+  "live_test": "done",
+  "reason": "Portable exe and MSIX of main and the PR run on the shared runner desktop with the same steps",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 25.8,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Terminal runs `winapp ui list-windows | findstr /n .` and `| findstr Notepad` on main: the long Notepad entry is split across numbered lines 5 and 6, and findstr Notepad returns two partial lines"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 23.3,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same commands on the PR: each window is one numbered line and findstr Notepad returns the whole entry"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 23.3,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same commands through the MSIX winapp alias on main: entry split over lines 5 and 6"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 23.7,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same commands through the MSIX winapp alias on the PR: each window on one line (first frame still shows the previous AFTER terminal closing)"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged2.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "First annotation spec (work/whatchanged.json) failed: OCR did not read the word 'Quarterly'; fixed the regex in work/whatchanged2.json",
+    "First render call raced the spec file creation; retried",
+    "One exec script failed to parse (PowerShell subexpression in a string); rewritten"
+  ],
+  "assumptions": [
+    "A test that only fails when run from a non-UTF-8 console on a developer machine (CI passes) is minor, not blocking; all three families agreed it is real, and the Claude cross reviewer rated it low",
+    "The live repro of F1 used an equivalent pwsh Process harness against the PR exe, not the test project itself (no source builds allowed)",
+    "Security and ship-surfaces areas don't apply to this diff; the necessity pass was skipped for a small bug fix",
+    "Terminal stills come from a 112-column console window, so very long lines also wrap visually in the screenshot; findstr line numbers show the real lines"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}
