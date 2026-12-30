@@ -44,15 +44,34 @@
       "commentId": "8208566868",
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52669717013",
       "blocking": 0
+    },
+    {
+      "runId": "gh-52808530133",
+      "sha": "a55e48cdbb3aa858b143f9d96802788be2520188",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T18:02:20.1644317Z",
+      "finishedAt": "2026-12-30T18:14:16.8139771Z",
+      "runDir": null,
+      "prevSha": "a55e48cdbb3aa858b143f9d96802788be2520188",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8230240095",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52808530133",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
     "8168222723",
-    "8208566868"
+    "8208566868",
+    "8230240095"
   ],
   "hidden": [
-    "8168222723"
+    "8168222723",
+    "8208566868"
   ],
   "findings": [
     {
@@ -100,17 +119,34 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `a55e48c`** (changes since `a55e48c`), started 18:02 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
     "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe: `winapp pack app --cert devcert.pfx`, then the command the hint suggests, then `winapp pack` again</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe: winapp pack fails with the mismatch hint; the suggested 'cert generate --manifest' fails with 'Certificate file already exists'; pack fails again](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 38 s)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe: the hint adds --output devcert.pfx --if-exists overwrite; running it replaces devcert.pfx; pack signs the package](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 42 s)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias, same steps; the recorder captured only the final terminal state (all three commands' output visible: suggestion fails, pack fails again)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 7 s)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias, same steps: suggestion replaces devcert.pfx and pack signs the package](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 42 s)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "kind": "delta",
+        "sha": "a55e48cdbb3aa858b143f9d96802788be2520188"
+      },
       {
         "sha": "6aa8549c80bc07733f8ee3d2139945220aa35637",
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: pack mismatch - run main's printed hint (cert generate --manifest) - 'Certificate file already exists' - pack fails again](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: pack mismatch - run the PR's printed hint (adds --output devcert.pfx --if-exists overwrite) - file overwritten - pack signs the package](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps as before.mp4 through the MSIX winapp alias (main 0.10.0.8)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps as after.mp4 through the MSIX winapp alias (PR 0.8.1.96)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "kind": "full"
       }
     ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![winapp pack's publisher-mismatch hint now gives a command that replaces devcert.pfx, so packing works afterwards](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: the suggested cert generate fails because devcert.pfx exists, and pack still fails](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: the suggested cert generate replaces devcert.pfx, and pack signs the package](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after-term.png?raw=true)\n</details>",
+        "kind": "delta",
+        "sha": "a55e48cdbb3aa858b143f9d96802788be2520188"
+      }
+    ],
     "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `pack` with a CN=Fabrikam `devcert.pfx` and a CN=Contoso manifest: hint adds `--output \"<devcert.pfx>\" --if-exists overwrite` | ✅ | ✅ |\n| Running the suggested command replaces `devcert.pfx` (on `main` it fails: \"Certificate file already exists\") | ✅ | ✅ |\n| `pack` again afterwards signs the package (on `main` it still fails) | ✅ | ✅ |\n| Custom-password certificate: hint adds `--password <your password>` and doesn't print the password | ✅ | – |\n| `cert generate` \"already exists\" error now mentions `--if-exists overwrite` | ✅ | – |",
+        "kind": "delta",
+        "sha": "a55e48cdbb3aa858b143f9d96802788be2520188"
+      },
       {
         "sha": "6aa8549c80bc07733f8ee3d2139945220aa35637",
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Publisher mismatch on `devcert.pfx`: hint adds `--output` and `--if-exists overwrite` | ✅ | ✅ |\n| Running the printed hint replaces `devcert.pfx`, and the next `pack` signs the package (main: still fails) | ✅ | ✅ |\n| `cert generate` on an existing file names `--if-exists overwrite` in its error | ✅ | – |\n| `--json` \"already exists\" error output unchanged | ✅ | – |\n| A certificate with another name (`mycert.pfx`, `other.pfx`) gets no overwrite suggestion | ✅ | – |\n| Certificate given as `..\\devcert.pfx` → suggestion uses its full path | ✅ | – |\n| With a custom `--cert-password`, following the hint keeps `pack` working | ❌ | – |",
@@ -121,13 +157,6 @@
       {
         "sha": "6aa8549c80bc07733f8ee3d2139945220aa35637",
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_pack[\"winapp pack --cert devcert.pfx\"] --> b_val[\"CertificateService<br/>publisher check\"]\n    b_val --> b_msg[\"Mismatch hint<br/>cert generate --manifest\"]\n    b_msg --> b_gen[\"winapp cert generate\"]\n    b_gen --> b_err[\"'already exists' error<br/>different path or remove file\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_pack[\"winapp pack --cert devcert.pfx\"] --> a_val[\"CertificateService<br/>publisher check\"]\n    a_val --> a_msg[\"✏️ Mismatch hint<br/>+ --output devcert.pfx --if-exists overwrite<br/>(only for devcert.pfx)\"]:::chg\n    a_msg --> a_gen[\"winapp cert generate\"]\n    a_gen --> a_pfx[\"devcert.pfx replaced\"]\n    a_gen -.-> a_err[\"✏️ 'already exists' error<br/>also names --if-exists overwrite\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ the mismatch hint adds --output and --if-exists overwrite for devcert.pfx · ✏️ running it replaces the file · ✏️ the next pack signs</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as User\n  participant P as winapp pack\n  participant C as CertificateService\n  participant G as winapp cert generate\n  U->>P: pack app --cert devcert.pfx\n  P->>C: check publisher (CN=Fabrikam vs CN=Contoso)\n  C-->>U: mismatch: run cert generate --manifest \"...\"\n  U->>G: cert generate --manifest \"...\"\n  G-->>U: Certificate file already exists\n  U->>P: pack app --cert devcert.pfx\n  P-->>U: same mismatch error\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as User\n  participant P as winapp pack\n  participant C as CertificateService\n  participant G as winapp cert generate\n  U->>P: pack app --cert devcert.pfx\n  P->>C: check publisher (CN=Fabrikam vs CN=Contoso)\n  C-->>U: ✏️ mismatch: run cert generate --manifest \"...\" --output \"...\\devcert.pfx\" --if-exists overwrite\n  U->>G: ✏️ the suggested command\n  G-->>U: ✏️ overwrites devcert.pfx (CN=Contoso, default password)\n  U->>P: pack app --cert devcert.pfx\n  P-->>U: ✏️ package signed\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nTo sign a package, the certificate's publisher name has to match the one in the app's manifest. When they don't match, `winapp pack` tells you how to make a new certificate. On `main`, that suggested command fails right away, because `devcert.pfx` (the default certificate file) is already there, so you're stuck. This PR adds `--output <that file> --if-exists overwrite` to the suggestion when the certificate is `devcert.pfx`, so copying the command replaces the old certificate and the next `pack` works. It only does this for `devcert.pfx`, so it never suggests overwriting a certificate with any other name.\n</details>",
-        "kind": "full"
-      }
-    ],
-    "user": [
-      {
-        "sha": "6aa8549c80bc07733f8ee3d2139945220aa35637",
-        "md": "#### What changed, for the user\n![On main the printed hint fails with \"already exists\"; on this PR it replaces devcert.pfx and the next pack signs the package](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: pack mismatch, the printed cert generate command fails with \"already exists\", pack fails again](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-before-flow.png?raw=true)\n\n**After · this PR**\n\n![PR: pack mismatch hint includes --output and --if-exists overwrite, the command replaces devcert.pfx, pack signs the package](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after-flow.png?raw=true)\n</details>",
         "kind": "full"
       }
     ]

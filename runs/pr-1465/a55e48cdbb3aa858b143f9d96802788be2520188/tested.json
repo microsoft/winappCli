@@ -1,1 +1,32 @@
-[]
+[
+  {
+    "check": "winapp pack with a devcert.pfx (CN=Fabrikam) and a manifest with CN=Contoso: the hint adds --output <devcert.pfx> --if-exists overwrite",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-after-term.png, media/r1-after.mp4, media/r1-after-msix.mp4; main prints only --manifest (media/r1-before-term.png)"
+  },
+  {
+    "check": "Running the suggested command replaces devcert.pfx with a CN=Contoso certificate (exit 0); on main the suggested command fails with 'Certificate file already exists'",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-after.mp4, media/r1-after-msix.mp4 vs media/r1-before.mp4, media/r1-before-msix.mp4"
+  },
+  {
+    "check": "Packing again after running the suggestion signs the package (Demo_1.0.0.0_x64.msix)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-after-term.png; main still fails with the same mismatch"
+  },
+  {
+    "check": "Certificate with a custom password (custom\\devcert.pfx, --cert-password secret123): hint adds --password <your password> and does not print the password",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "exec output on the PR build: '... --output \"...\\custom\\devcert.pfx\" --if-exists overwrite --password <your password>'"
+  },
+  {
+    "check": "cert generate when devcert.pfx exists: error now mentions --if-exists overwrite",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "exec output on the PR build: 'Please specify a different output path, remove the existing file, or pass --if-exists overwrite to replace it.'"
+  }
+]

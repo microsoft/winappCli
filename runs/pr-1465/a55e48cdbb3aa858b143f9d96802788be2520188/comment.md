@@ -1,22 +1,18 @@
 <!-- winapp-reviewer v1 -->
 ### 🤖 AI review · ✅ No blocking findings
-**Next →** A maintainer can approve CI so the build and tests run on this head. @pcbeingused33 nothing required.
+**Next →** A maintainer can approve.
 
-<sub>Reviewed `a55e48c` · re-checked the changes since `6aa8549` · AI-generated, maintainers decide</sub>
+<sub>Reviewed `a55e48c` · re-checked the changes since `a55e48c` · AI-generated, maintainers decide</sub>
 
-When the signing certificate's publisher doesn't match the manifest, `winapp pack` now suggests a `winapp cert generate` command that works. It replaces an existing `devcert.pfx` and, if you used a custom certificate password, reminds you to pass `--password`. The earlier blocking finding about custom passwords is fixed in the code. The before → after recording below is from `6aa8549`. This head was reviewed from the code only.
+This PR fixes the hint `winapp pack` prints when the signing certificate's publisher doesn't match the manifest: for a `devcert.pfx`, the suggested `winapp cert generate` command now adds `--output "<devcert.pfx>" --if-exists overwrite` (and `--password <your password>` for a custom password), so running it works instead of failing with "Certificate file already exists". It was tested live on `a55e48c` with the portable exe and the MSIX install, on `main` and on this PR; one minor finding is open.
 
-⏸️ Code-only review. A maintainer needs to approve this PR's CI run; then a full review with a live test runs automatically.
-**Safe to approve CI?** ✅ Looks safe: only changes an error message in `CertificateService.cs`, one line in `CertGenerateCommand.cs`, and unit tests in `PackageCommandTests.cs`; no workflows, build scripts or test infrastructure touched.
+<details><summary>Since the last review (<code>a55e48c</code> → <code>a55e48c</code>)</summary>
 
-<details><summary>Since the last review (`6aa8549` → `a55e48c`)</summary>
-
-This PR now merges in `main`. When the password isn't the default (`password`), the suggested command also ends with `--password <your password>`. The real password is never printed. A new test covers the default-password case.
+No new commits. The last review of this commit was code-only; this run adds the live before → after test below.
 
 | Earlier finding | Status |
 |---|---|
-| With a custom certificate password, the suggested command breaks the next pack | ✅ fixed: the hint now adds `--password <your password>` for a non-default password, and the test expects it and checks the real password isn't printed ([`CertificateService.cs:748`](https://github.com/microsoft/winappCli/blob/a55e48cdbb3aa858b143f9d96802788be2520188/src/winapp-CLI/WinApp.Cli/Services/CertificateService.cs#L748)). Checked in the code only, not run live |
-| Samples CI jobs fail because the branch is behind `main` | no longer applies: after the merge from `main`, the `subosito/flutter-action` step is gone from [`test-samples.yml`](https://github.com/microsoft/winappCli/blob/a55e48cdbb3aa858b143f9d96802788be2520188/.github/workflows/test-samples.yml). CI hasn't run on this head yet |
+| Empty-password certificate gets a `--password <your password>` hint that can't be followed | Still open: the hint code is unchanged ([`CertificateService.cs:748`](https://github.com/microsoft/winappCli/blob/a55e48cdbb3aa858b143f9d96802788be2520188/src/winapp-CLI/WinApp.Cli/Services/CertificateService.cs#L748)) |
 </details>
 
 #### Findings
@@ -26,29 +22,28 @@ None blocking ✅
 
 <details><summary>⚪ 1 minor finding</summary>
 
-- A certificate with no password gets a `--password <your password>` hint that can't be followed. <sub>New since `6aa8549`.</sub> In project mode, a `.csproj` with `PackageCertificateKeyFile` and no `PackageCertificatePassword` passes an empty password. `cert generate` rejects `--password ""`, and choosing any other password leaves the project unable to open the new file. The hint on `main` failed for this setup too, and winapp never creates a PFX without a password, so this needs an uncommon setup. Optional: when the password is empty, suggest setting `PackageCertificatePassword` or updating the manifest publisher instead ([`CertificateService.cs:748`](https://github.com/microsoft/winappCli/blob/a55e48cdbb3aa858b143f9d96802788be2520188/src/winapp-CLI/WinApp.Cli/Services/CertificateService.cs#L748)). <!-- finding F3 -->
+- A certificate with no password gets a `--password <your password>` hint that can't be followed. In project mode, a `.csproj` with `PackageCertificateKeyFile` and no `PackageCertificatePassword` passes an empty password. `cert generate` rejects `--password ""`, and choosing any other password leaves the project unable to open the new file. The hint on `main` failed for this setup too, and winapp never creates a PFX without a password, so this needs an uncommon setup. Optional: when the password is empty, suggest setting `PackageCertificatePassword` or updating the manifest publisher instead ([`CertificateService.cs:748`](https://github.com/microsoft/winappCli/blob/a55e48cdbb3aa858b143f9d96802788be2520188/src/winapp-CLI/WinApp.Cli/Services/CertificateService.cs#L748)). <!-- finding F3 -->
   - [ ] 👍 useful <!-- wr-rate 3 up -->
   - [ ] 👎 wrong or noise <!-- wr-rate 3 down -->
   - [ ] 😕 unsure <!-- wr-rate 3 unsure -->
 </details>
 
 #### What changed, for the user
-<sub>From the review of `6aa8549` · Recorded on 6aa8549; this PR's default-password output is unchanged since then (custom passwords now also get a --password placeholder).</sub>
-![On main the printed hint fails with "already exists"; on this PR it replaces devcert.pfx and the next pack signs the package](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-whatchanged.png?raw=true)
+![winapp pack's publisher-mismatch hint now gives a command that replaces devcert.pfx, so packing works afterwards](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-whatchanged.png?raw=true)
 
 <details><summary>Plain before / after screenshots</summary>
 
 **Before · main**
 
-![main: pack mismatch, the printed cert generate command fails with "already exists", pack fails again](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-before-flow.png?raw=true)
+![main: the suggested cert generate fails because devcert.pfx exists, and pack still fails](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before-term.png?raw=true)
 
 **After · this PR**
 
-![PR: pack mismatch hint includes --output and --if-exists overwrite, the command replaces devcert.pfx, pack signs the package](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after-flow.png?raw=true)
+![PR: the suggested cert generate replaces devcert.pfx, and pack signs the package](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after-term.png?raw=true)
 </details>
 
 #### What changed in the code
-<sub>From the review of `6aa8549` · Same components; only the hint text gained a --password placeholder.</sub>
+<sub>From the review of `6aa8549` · No new commits; the components and flow are unchanged.</sub>
 <sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>
 
 ```mermaid
@@ -117,7 +112,37 @@ To sign a package, the certificate's publisher name has to match the one in the 
 </details>
 
 #### Before → after · recorded live
-<sub>Recorded on `6aa8549` · Recorded on 6aa8549; this head was reviewed from the code only (no approved CI build).</sub>
+<sub>Same steps on `main` and on this PR, portable exe: `winapp pack app --cert devcert.pfx`, then the command the hint suggests, then `winapp pack` again</sub>
+
+**Before · main · portable exe**
+
+[![Before · main · portable exe: main portable exe: winapp pack fails with the mismatch hint; the suggested 'cert generate --manifest' fails with 'Certificate file already exists'; pack fails again](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before.mp4?raw=true)
+<sub>▶ [Full recording (MP4, 38 s)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before.mp4?raw=true)</sub>
+
+
+**After · this PR · portable exe**
+
+[![After · this PR · portable exe: PR portable exe: the hint adds --output devcert.pfx --if-exists overwrite; running it replaces devcert.pfx; pack signs the package](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after.mp4?raw=true)
+<sub>▶ [Full recording (MP4, 42 s)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after.mp4?raw=true)</sub>
+
+
+<details><summary>Same steps with the MSIX install</summary>
+
+**Before · main · MSIX install**
+
+[![Before · main · MSIX install: main MSIX alias, same steps; the recorder captured only the final terminal state (all three commands' output visible: suggestion fails, pack fails again)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before-msix.mp4?raw=true)
+<sub>▶ [Full recording (MP4, 7 s)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-before-msix.mp4?raw=true)</sub>
+
+
+**After · this PR · MSIX install**
+
+[![After · this PR · MSIX install: PR MSIX alias, same steps: suggestion replaces devcert.pfx and pack signs the package](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after-msix.mp4?raw=true)
+<sub>▶ [Full recording (MP4, 42 s)](https://github.com/microsoft/winappCli/blob/c3d74c1202ee8f594adb0d753aa6a0599193929c/pr-1465/a55e48c-52808530133/r1-after-msix.mp4?raw=true)</sub>
+
+</details>
+
+<details><summary>Earlier: Before → after · recorded live · `6aa8549` (full review)</summary>
+
 <sub>Same steps on `main` and on this PR, portable exe</sub>
 
 **Before · main · portable exe**
@@ -146,9 +171,19 @@ To sign a package, the certificate's publisher name has to match the one in the 
 <sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/4f32f75db633508f2032043bf331f8170d2f5f58/pr-1465/6aa8549-52408414668/r2-after-msix.mp4?raw=true)</sub>
 
 </details>
+</details>
 
 #### Tested live (things CI doesn't check)
-<sub>Tested on `6aa8549` · Live results from 6aa8549; the custom --cert-password row is fixed in the code but not re-run live.</sub>
+| | Portable exe | MSIX install |
+|---|---|---|
+| `pack` with a CN=Fabrikam `devcert.pfx` and a CN=Contoso manifest: hint adds `--output "<devcert.pfx>" --if-exists overwrite` | ✅ | ✅ |
+| Running the suggested command replaces `devcert.pfx` (on `main` it fails: "Certificate file already exists") | ✅ | ✅ |
+| `pack` again afterwards signs the package (on `main` it still fails) | ✅ | ✅ |
+| Custom-password certificate: hint adds `--password <your password>` and doesn't print the password | ✅ | – |
+| `cert generate` "already exists" error now mentions `--if-exists overwrite` | ✅ | – |
+
+<details><summary>Earlier: Tested live (things CI doesn't check) · `6aa8549` (full review)</summary>
+
 | | Portable exe | MSIX install |
 |---|---|---|
 | Publisher mismatch on `devcert.pfx`: hint adds `--output` and `--if-exists overwrite` | ✅ | ✅ |
@@ -158,3 +193,4 @@ To sign a package, the certificate's publisher name has to match the one in the 
 | A certificate with another name (`mycert.pfx`, `other.pfx`) gets no overwrite suggestion | ✅ | – |
 | Certificate given as `..\devcert.pfx` → suggestion uses its full path | ✅ | – |
 | With a custom `--cert-password`, following the hint keeps `pack` working | ❌ | – |
+</details>
