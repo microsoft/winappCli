@@ -1087,12 +1087,13 @@ static bool TapReactorCacheCurrent()
 
 // Refresh the annotation cache before a read that needs it, so "just my code", sources and searches include Reactor
 // elements. Apps without Reactor pay only the cached probe, and a tree that has not changed since the last whole
-// description is not described again.
+// description is not described again. A -w request always describes its window: a re-render can turn one button into
+// another C# element without a tree change, and a remembered name could then press the wrong one.
 static void TapReactorRefreshAuthored()
 {
     TapReactorStatus status = TapReactorStatusNow();
     if (!TapReactorCanDescribe(status)) return;
-    if (!TapReactorCacheCurrent()) TapReactorDescribe(status, nullptr, 0, 1);
+    if (g_windowScope || !TapReactorCacheCurrent()) TapReactorDescribe(status, nullptr, 0, 1);
 }
 
 // Refresh what a command about ONE element needs: that element's annotation and the Reactor elements above it. An

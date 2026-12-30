@@ -109,9 +109,15 @@ static void CheckWindowScope(const std::function<void(bool, const char*)>& check
             g_reactorStatusAt = reactor ? GetTickCount64() : 0;
         };
         status(true);
+        for (const bool wholeAppListed : {false, true}) {
+            describes = 0;
+            g_reactorCacheWhole = wholeAppListed;
+            g_reactorCacheEpoch = g_treeEpoch.load();
+            for (int request = 0; request < 2; ++request) call(L"VisualTree.find", smallWindow, L",\"query\":\"stepOne\"");
+            check(describes == 2, wholeAppListed ? "a -w search does not reuse the list an -a search left"
+                : "each -w search reads the window's Reactor elements again");
+        }
         g_reactorCacheWhole = false;
-        for (int request = 0; request < 2; ++request) call(L"VisualTree.find", smallWindow, L",\"query\":\"stepOne\"");
-        check(describes == 2, "each -w search reads the window's Reactor elements again");
         g_testReactorDescribeOnce = nullptr;
         status(false);
     }
