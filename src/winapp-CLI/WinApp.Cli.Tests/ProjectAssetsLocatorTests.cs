@@ -69,6 +69,24 @@ public sealed class ProjectAssetsLocatorTests
     }
 
     [TestMethod]
+    public void Evaluate_DoesNotRunTargets_FromTheRepositorysResponseFile()
+    {
+        var ran = Path.Combine(_root, "ran.txt");
+        File.WriteAllText(_project, $"""
+            <Project>
+              <PropertyGroup><ProjectAssetsFile>evaluated.json</ProjectAssetsFile></PropertyGroup>
+              <Target Name="Run"><WriteLinesToFile File="{ran}" Lines="ran" /></Target>
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(_root, "Directory.Build.rsp"), "-t:Run");
+
+        var path = new ProjectAssetsLocator(new DotNetService()).Evaluate(_project);
+
+        Assert.AreEqual(Path.Combine(_root, "App", "evaluated.json"), path);
+        Assert.IsFalse(File.Exists(ran), "looking up a path must not run a target");
+    }
+
+    [TestMethod]
     [DataRow("App.vcxproj")]
     [DataRow("winapp.yaml")]
     public void Evaluate_DoesNotStartDotnet_ForOtherProjects(string name)

@@ -47,9 +47,10 @@ internal sealed class ProjectAssetsLocator(IDotNetService dotNetService)
             using var timeout = new CancellationTokenSource(EvaluationTimeout);
             // Until a project with <TargetFrameworks> is restored in its current layout, the file property is empty
             // and only the folder it will be restored to is known.
+            // -noAutoResponse: a cloned repository's Directory.Build.rsp could add -t:<target> and run commands.
             var (exitCode, output, _) = dotNetService.RunDotnetCommandAsync(
                 new DirectoryInfo(projectDir),
-                ["msbuild", projectFile, $"--getProperty:{AssetsFileProperty}", $"--getProperty:{RestoreFolderProperty}"],
+                ["msbuild", projectFile, "-noAutoResponse", $"--getProperty:{AssetsFileProperty}", $"--getProperty:{RestoreFolderProperty}"],
                 cancellationToken: timeout.Token).GetAwaiter().GetResult();
             if (exitCode != 0)
             {
