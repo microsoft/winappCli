@@ -1,6 +1,6 @@
-import * as fs from 'fs';
 import * as path from 'path';
-import { execSync, exec, spawn } from 'child_process';
+import { execFile, execFileSync, spawn } from 'child_process';
+import { findDotnet, findOnPath, findPowerShell, findVswhere, findWinget } from './windows-tools';
 
 /**
  * Refresh the PATH environment variable from the system
@@ -13,15 +13,18 @@ function refreshPath(): void {
       // Try to get the updated PATH from the system
       // We'll do this synchronously since it's quick
       try {
-        const machinePath = execSync(
-          "powershell -NoProfile -Command \"[Environment]::GetEnvironmentVariable('Path', 'Machine')\"",
-          { encoding: 'utf8', stdio: 'pipe' }
-        ).trim();
-
-        const userPath = execSync(
-          "powershell -NoProfile -Command \"[Environment]::GetEnvironmentVariable('Path', 'User')\"",
-          { encoding: 'utf8', stdio: 'pipe' }
-        ).trim();
+        const powershell = findPowerShell();
+        if (!powershell) {
+          return;
+        }
+        const readPath = (scope: string): string =>
+          execFileSync(
+            powershell,
+            ['-NoProfile', '-Command', `[Environment]::GetEnvironmentVariable('Path', '${scope}')`],
+            { encoding: 'utf8', stdio: 'pipe' }
+          ).trim();
+        const machinePath = readPath('Machine');
+        const userPath = readPath('User');
 
         // Combine and update process.env.PATH
         if (machinePath || userPath) {
@@ -45,29 +48,13 @@ async function checkDotnetSdk(version: string, verbose: boolean): Promise<boolea
   // Refresh PATH to pick up any newly installed tools
   refreshPath();
 
-  // Try to find dotnet executable
-  let dotnetPath = 'dotnet';
-
-  try {
-    // First try to use dotnet from PATH
-    execSync('dotnet --version', {
-      encoding: 'utf8',
-      stdio: 'pipe',
-    });
-  } catch {
-    // If not in PATH, try Program Files
-    const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
-    const dotnetExePath = path.join(programFiles, 'dotnet', 'dotnet.exe');
-
-    if (fs.existsSync(dotnetExePath)) {
-      dotnetPath = dotnetExePath;
-    } else {
-      return false;
-    }
+  const dotnetPath = findDotnet();
+  if (!dotnetPath) {
+    return false;
   }
 
   try {
-    const output = execSync(`"${dotnetPath}" --list-sdks`, {
+    const output = execFileSync(dotnetPath, ['--list-sdks'], {
       encoding: 'utf8',
       stdio: verbose ? ['pipe', 'pipe', 'inherit'] : 'pipe',
     }).trim();
@@ -82,27 +69,38 @@ async function checkDotnetSdk(version: string, verbose: boolean): Promise<boolea
 }
 
 /**
- * Get the winget command line for installing .NET SDK
+ * Get the winget arguments for installing .NET SDK
  * @param version - Version of the .NET SDK to install
- * @returns The winget command line
+ * @returns The winget arguments
  */
-function getDotnetSdkWingetCommand(version: string): string {
-  return `winget install --id Microsoft.DotNet.SDK.${version} --source winget`;
+function getDotnetSdkWingetArgs(version: string): string[] {
+  return ['install', '--id', `Microsoft.DotNet.SDK.${version}`, '--source', 'winget'];
 }
 
 /**
- * Install .NET SDK using winget
- * @param version - Version of the .NET SDK to install
+ * Formats winget arguments as the command a user would type
+ * @param args - The winget arguments
+ * @returns The winget command line
+ */
+export function formatWingetCommand(args: string[]): string {
+  return ['winget', ...args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg))].join(' ');
+}
+
+/**
+ * Run winget by its full path, without a shell
+ * @param args - The winget arguments
  * @returns true if successful, false otherwise
  */
-function installDotnetSdk(version: string): Promise<boolean> {
+function runWinget(args: string[]): Promise<boolean> {
   return new Promise((resolve) => {
-    // Use winget to install .NET SDK
-    const command = getDotnetSdkWingetCommand(version);
-    const winget = spawn(command, {
-      stdio: 'inherit',
-      shell: true,
-    });
+    const wingetPath = findWinget();
+    if (!wingetPath) {
+      console.error('winget was not found. Install App Installer from the Microsoft Store.');
+      resolve(false);
+      return;
+    }
+
+    const winget = spawn(wingetPath, args, { stdio: 'inherit' });
 
     winget.on('close', (code) => {
       resolve(code === 0);
@@ -113,6 +111,15 @@ function installDotnetSdk(version: string): Promise<boolean> {
       resolve(false);
     });
   });
+}
+
+/**
+ * Install .NET SDK using winget
+ * @param version - Version of the .NET SDK to install
+ * @returns true if successful, false otherwise
+ */
+function installDotnetSdk(version: string): Promise<boolean> {
+  return runWinget(getDotnetSdkWingetArgs(version));
 }
 
 /**
@@ -142,7 +149,7 @@ export async function checkAndInstallDotnetSdk(version: string = '10', verbose: 
 
             if (answer.toLowerCase() === 'y') {
               console.log('');
-              console.log(`Installing with \`${getDotnetSdkWingetCommand(version)}\``);
+              console.log(`Installing with \`${formatWingetCommand(getDotnetSdkWingetArgs(version))}\``);
               const success = await installDotnetSdk(version);
 
               if (!success) {
@@ -179,23 +186,24 @@ function checkVisualStudioTools(): boolean {
   refreshPath();
 
   try {
-    // Use vswhere to find Visual Studio installations
-    // vswhere is typically installed with Visual Studio and should be in PATH
-    // or in Program Files
-    const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
-    const vswherePath = path.join(programFilesX86, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
-
-    let vswhereCmd = 'vswhere.exe';
-
-    // If vswhere is not in PATH, use the full path
-    if (fs.existsSync(vswherePath)) {
-      vswhereCmd = vswherePath;
+    // vswhere ships with the Visual Studio Installer under Program Files (x86).
+    const vswhereCmd = findVswhere();
+    if (!vswhereCmd) {
+      return false;
     }
 
     try {
       // Use vswhere to find Visual Studio 2022, 2026, or later with BuildTools
-      const output = execSync(
-        `"${vswhereCmd}" -products * -requires Microsoft.VisualStudio.Workload.NativeDesktop -property installationPath`,
+      const output = execFileSync(
+        vswhereCmd,
+        [
+          '-products',
+          '*',
+          '-requires',
+          'Microsoft.VisualStudio.Workload.NativeDesktop',
+          '-property',
+          'installationPath',
+        ],
         {
           encoding: 'utf8',
           stdio: 'pipe',
@@ -216,14 +224,23 @@ function checkVisualStudioTools(): boolean {
 }
 
 /**
- * Get the winget command line for installing Visual Studio Tools
- * @returns The winget command line
+ * Get the winget arguments for installing Visual Studio Tools
+ * @returns The winget arguments
  */
-function getVisualStudioWingetCommand(): string {
+function getVisualStudioWingetArgs(): string[] {
   const components = ['Microsoft.VisualStudio.Workload.NativeDesktop'];
 
   const addFlags = components.map((c) => `--add ${c}`).join(' ');
-  return `winget install --id Microsoft.VisualStudio.Community --source winget --force --override "${addFlags} --passive --includeRecommended --wait"`;
+  return [
+    'install',
+    '--id',
+    'Microsoft.VisualStudio.Community',
+    '--source',
+    'winget',
+    '--force',
+    '--override',
+    `${addFlags} --passive --includeRecommended --wait`,
+  ];
 }
 
 /**
@@ -231,23 +248,7 @@ function getVisualStudioWingetCommand(): string {
  * @returns true if successful, false otherwise
  */
 function installVisualStudio(): Promise<boolean> {
-  return new Promise((resolve) => {
-    // Use winget to install Visual Studio Community with Native Desktop workload
-    const command = getVisualStudioWingetCommand();
-    const winget = spawn(command, {
-      stdio: 'inherit',
-      shell: true,
-    });
-
-    winget.on('close', (code) => {
-      resolve(code === 0);
-    });
-
-    winget.on('error', (err) => {
-      console.error(`Error running winget: ${err.message}`);
-      resolve(false);
-    });
-  });
+  return runWinget(getVisualStudioWingetArgs());
 }
 
 /**
@@ -276,7 +277,7 @@ export async function checkAndInstallVisualStudio(_verbose: boolean = false): Pr
 
             if (answer.toLowerCase() === 'y') {
               console.log('');
-              console.log(`Installing with \`${getVisualStudioWingetCommand()}\``);
+              console.log(`Installing with \`${formatWingetCommand(getVisualStudioWingetArgs())}\``);
               const success = await installVisualStudio();
 
               if (!success) {
@@ -314,17 +315,19 @@ async function checkPython(): Promise<boolean> {
   // Refresh PATH to pick up any newly installed tools
   refreshPath();
 
-  const commands = ['python --version', 'python3 --version', 'py --version'];
+  const programs = ['python.exe', 'python3.exe', 'py.exe']
+    .map((name) => findOnPath(name))
+    .filter((program): program is string => program !== null);
 
   return new Promise((resolve) => {
     let index = 0;
 
     function tryNext(): void {
-      if (index >= commands.length) {
+      if (index >= programs.length) {
         return resolve(false);
       }
 
-      exec(commands[index], (err) => {
+      execFile(programs[index], ['--version'], (err) => {
         if (!err) {
           return resolve(true);
         }
@@ -338,11 +341,11 @@ async function checkPython(): Promise<boolean> {
 }
 
 /**
- * Get the winget command line for installing Python
- * @returns The winget command line
+ * Get the winget arguments for installing Python
+ * @returns The winget arguments
  */
-function getPythonWingetCommand(): string {
-  return 'winget install --id Python.PythonInstallManager --source winget';
+function getPythonWingetArgs(): string[] {
+  return ['install', '--id', 'Python.PythonInstallManager', '--source', 'winget'];
 }
 
 /**
@@ -350,23 +353,7 @@ function getPythonWingetCommand(): string {
  * @returns true if successful, false otherwise
  */
 function installPython(): Promise<boolean> {
-  return new Promise((resolve) => {
-    // Use winget to install Python
-    const command = getPythonWingetCommand();
-    const winget = spawn(command, {
-      stdio: 'inherit',
-      shell: true,
-    });
-
-    winget.on('close', (code) => {
-      resolve(code === 0);
-    });
-
-    winget.on('error', (err) => {
-      console.error(`Error running winget: ${err.message}`);
-      resolve(false);
-    });
-  });
+  return runWinget(getPythonWingetArgs());
 }
 
 /**
@@ -393,7 +380,7 @@ export async function checkAndInstallPython(_verbose: boolean = false): Promise<
 
             if (answer.toLowerCase() === 'y') {
               console.log('');
-              console.log(`Installing with \`${getPythonWingetCommand()}\``);
+              console.log(`Installing with \`${formatWingetCommand(getPythonWingetArgs())}\``);
               const success = await installPython();
 
               if (!success) {
