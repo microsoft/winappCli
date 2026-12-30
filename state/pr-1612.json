@@ -84,7 +84,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⏳ **`d8bdf84`:** the review run failed; retrying.",
+  "statusShown": "🔁 **Re-checking `d8bdf84`** (changes since `beeb130`), started 22:02 UTC. This comment is replaced when it's done.",
   "aiLabelKey": "reviewing",
   "cappedSha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
   "carry": {
