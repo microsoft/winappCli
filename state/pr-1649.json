@@ -3,9 +3,9 @@
   "title": "Find the app's own window with winapp ui search --type Window",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1649",
-  "headSha": "5d88cf147f2ff70484d3088eda1856cf42e78388",
+  "headSha": "8664c3e4afcaea8578698122371a1964182a5c55",
   "ciMode": null,
-  "ciReason": "run 52831614495 completed/success - CI green",
+  "ciReason": "run 52838610203 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -21,6 +21,6 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🕒 Queued\n\n`5d88cf1` is in line for review (CI finished, so this will be a full review with a live test).\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `8664c3e` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
 }
