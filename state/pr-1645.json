@@ -11,16 +11,80 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8233044230"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52837607289",
+      "sha": "11fabebd7c9e67d8fa84838478173afcd89eca12",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T20:52:02.6884579Z",
+      "finishedAt": "2026-12-30T21:15:40.9818329Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8234906997",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52837607289",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8234906997"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "The UI automation skill tells agents to run `winapp ui focus -a <app>` for a minimized target; when only the drop window is minimized that focuses the visible start window, so the retry fails again",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/11fabebd7c9e67d8fa84838478173afcd89eca12/plugins/winapp/skills/winapp-ui-automation/SKILL.md#L375",
+      "sha": "11fabebd7c9e67d8fa84838478173afcd89eca12",
+      "runId": "gh-52837607289",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `11fabeb` (code review plus a live before → after test on a throwaway VM), started 20:51 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "tested": [
+      {
+        "kind": "full",
+        "sha": "11fabebd7c9e67d8fa84838478173afcd89eca12",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| On `main`, dragging into a minimized second window reports success, but nothing is dropped (the bug) | ✅ reproduced | ✅ reproduced |\n| Same drag on this PR is refused (exit 1), names the minimized window, and sends no input | ✅ | ✅ |\n| `--json` returns error code `foreground_not_target` | ✅ | ✅ |\n| Running the `ui focus -w <HWND>` the error suggests, then retrying, drops successfully | ✅ | ✅ |\n| Running the skill's `ui focus -a <app>`, then retrying, succeeds (minor finding) | ❌ still refused | ❌ still refused |\n| A drag inside the visible window still works while the other window is minimized | ✅ | ✅ |\n| Drag to a typed `x,y` point still works | ✅ | – |"
+      }
+    ],
+    "code": [
+      {
+        "kind": "full",
+        "sha": "11fabebd7c9e67d8fa84838478173afcd89eca12",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · #1638 base\"]\n    direction TB\n    b_cmd[\"winapp ui drag\"] --> b_res[\"Start and drop elements\"]\n    b_res --> b_gate[\"Foreground check\"]\n    b_gate --> b_min[\"Minimized check<br/>start window only\"]\n    b_min --> b_in[\"Mouse input\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ winapp ui drag<br/>passes the drop window\"]:::chg --> a_res[\"Start and drop elements\"]\n    a_res --> a_gate[\"Foreground check\"]\n    a_gate --> a_min[\"✏️ Minimized check<br/>start window + drop window\"]:::chg\n    a_min --> a_in[\"Mouse input\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ the minimized check also looks at the drop window · ✏️ a minimized drop window stops the drag with a \"ui focus -w\" fix</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp ui drag\n  participant A as App (window A visible, window B minimized)\n  U->>W: ui drag SourceA DropB -a app\n  W->>A: find SourceA (window A) and DropB (window B)\n  W->>W: is window A minimized? no\n  W->>A: press at SourceA, move to (-31730, -31883), release\n  A-->>W: nothing dropped (B is off-screen)\n  W-->>U: ☑ left-dragged … (exit 0)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp ui drag\n  participant A as App (window A visible, window B minimized)\n  U->>W: ui drag SourceA DropB -a app\n  W->>A: find SourceA (window A) and DropB (window B)\n  W->>W: ✏️ is window A or the drop window B minimized? B is\n  W-->>U: ✏️ ✗ window B is minimized, no input sent, run ui focus -w B (exit 1)\n  U->>W: ui focus -w B, then ui drag again\n  W->>A: press at SourceA, move to DropB, release\n  A-->>W: drop on DropB\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nAn app can have more than one window. Before this change, if you dragged from a visible window into a window that was minimized, Windows had already moved that minimized window far off-screen. winapp pressed the mouse, moved it to that off-screen spot, and reported success, but nothing was dropped. Now winapp also checks the window you drop into. If it's minimized, winapp sends no input, exits with an error, and prints the `winapp ui focus -w <HWND>` command that restores it. Drags inside one visible window work as before, even when another of the app's windows is minimized.\n</details>"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "sha": "11fabebd7c9e67d8fa84838478173afcd89eca12",
+        "md": "#### What changed, for the user\n![winapp ui drag onto an element in a minimized window: false success before, refused with a fix after](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![Drag to DropB in minimized window B reports left-dragged to (-31730, -31883)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![Same drag is refused: Target window HWND is minimized, run winapp ui focus -w to restore it](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-after-term.png?raw=true)\n</details>"
+      }
+    ],
+    "videos": [
+      {
+        "kind": "full",
+        "sha": "11fabebd7c9e67d8fa84838478173afcd89eca12",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: ui list-windows, then ui drag SourceA DropB with window B minimized: reports left-dragged to (-31730, -31883); app log shows no drop](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: drag refused, 'Target window HWND ... is minimized ... Run winapp ui focus -w ...'; app receives nothing](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 21 s)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: winapp --version, ui list-windows, ui drag into minimized window: false success](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: winapp --version, ui list-windows, ui drag into minimized window: refused with the focus -w fix](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/0231455812b9959d758853fc1819826193c8ca5e/pr-1645/11fabeb-52837607289/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ]
+  },
+  "statusNote": null
 }

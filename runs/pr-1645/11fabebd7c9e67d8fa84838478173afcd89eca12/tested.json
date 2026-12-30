@@ -1,0 +1,9 @@
+[
+  {"check": "BEFORE (main): drag onto an element in a minimized second window reports success (exit 0, drags far off-screen) but nothing is dropped", "exe": "pass", "msix": "pass", "evidence": "Both runs reproduced on main. Run 1: drags to -31730,-31883, app log 'mouse press on SourceA / drag loop ended'. Run 2: drops at -31830,-31880, app log 'mouse down on SourceA / drag ended'. media/r1-before.mp4, media/r1-before-msix.mp4"},
+  {"check": "Drag onto an element in a minimized second window is refused (exit 1), names the drop window's HWND, and sends no input", "exe": "pass", "msix": "pass", "evidence": "Both runs: 'Target window HWND ... is minimized, so input can't reach it. No input was sent. Run 'winapp ui focus -w ...''; app received nothing. media/r1-after.mp4, media/r1-after-msix.mp4"},
+  {"check": "--json refusal returns error code foreground_not_target with exit 1", "exe": "pass", "msix": "pass", "evidence": "Run 1 (exe) and run 2 (exe + MSIX): {\"error\":{\"code\":\"foreground_not_target\",...}}, exit 1"},
+  {"check": "Following the error's advice (ui focus -w <drop HWND>) and retrying delivers the drop", "exe": "pass", "msix": "pass", "evidence": "Both runs: drag exit 0; app logged the drop on DropB"},
+  {"check": "Following the skill's advice (ui focus -a <app>) lets the retry succeed", "exe": "fail", "msix": "fail", "evidence": "Run 1 only: focus -a picked visible window A (exit 0); the drag was refused again with the same minimized error (finding F1)"},
+  {"check": "Drag within the visible window still works while another window of the app is minimized", "exe": "pass", "msix": "pass", "evidence": "Run 1 (exe): SourceA -> AppReceived with B minimized, exit 0. Run 2 (MSIX): 'winapp ui drag SourceA 1700,900 -a TwoWin' -> exit 0"},
+  {"check": "Drag to a typed x,y point (no drop window) still works", "exe": "pass", "msix": "n/a", "evidence": "Run 2: 'winapp ui drag SourceA 1300,700 -a <pid>' -> exit 0"}
+]

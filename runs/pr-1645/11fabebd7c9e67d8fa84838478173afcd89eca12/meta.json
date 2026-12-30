@@ -1,0 +1,117 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "The UI automation skill tells agents to run `winapp ui focus -a <app>` for a minimized target; when only the drop window is minimized that focuses the visible start window, so the retry fails again",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/11fabebd7c9e67d8fa84838478173afcd89eca12/plugins/winapp/skills/winapp-ui-automation/SKILL.md#L375",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "models_used": {
+    "correctness-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "skipped (small fix with no new command, flag or output field)",
+    "surfaces": "claude-opus-5.5 (security, cli-ux, ship-surfaces)",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "gpt-cross": "gpt-6.2-sol",
+    "gemini-cross": "gemini-4-neon"
+  },
+  "subagents_launched": 7,
+  "live_test": "done",
+  "reason": "Two-window WinForms test app; ui drag into a minimized window run on main and PR builds, portable exe and MSIX",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 26.4,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "ui list-windows, then ui drag SourceA DropB with window B minimized: reports left-dragged to (-31730, -31883); app log shows no drop"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 20.7,
+      "strip_check": "pass",
+      "key_moment": 2,
+      "what": "Same steps: drag refused, 'Target window HWND ... is minimized ... Run winapp ui focus -w ...'; app receives nothing"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 22.3,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "winapp --version, ui list-windows, ui drag into minimized window: false success"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 22.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "winapp --version, ui list-windows, ui drag into minimized window: refused with the focus -w fix"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 20,
+    "live test": 55,
+    "writing": 15
+  },
+  "problems_hit": [
+    "Apps launched through exec often can't take the foreground on this runner (the taskbar keeps it), so ui focus and drags run straight from exec were refused as 'not in the foreground'; ran the commands inside the term-run console window instead",
+    "A synchronous exec call to term-run.ps1 timed out at the tool layer; used no_wait with short wait/hold times",
+    "WinForms hides docked (Dock=Fill) controls in a minimized window, so UI Automation couldn't find them; used a fixed-size drop list box",
+    "The test app's window overlaps the end of the terminal's error line in the AFTER still ('Run 'wina…'); the full command is visible on the next line",
+    "The first before.mp4 recording hit the 90 s safety limit and was re-recorded"
+  ],
+  "assumptions": [
+    "The PR is stacked on #1638; the review scope is this PR's own commit 11fabebd, with #1638's branch as the base",
+    "BEFORE is main, which lacks #1638 too; the tested flow (only the drop window minimized) is the case this PR adds",
+    "The test app is a reviewer-written two-window WinForms app; run on x64 Windows Server 2025 (the author tested ARM64)"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 1,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
