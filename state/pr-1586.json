@@ -28,9 +28,26 @@
       "commentId": "8196599193",
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52584072619",
       "blocking": 0
+    },
+    {
+      "runId": "gh-52850948205",
+      "sha": "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf",
+      "kind": "delta",
+      "mode": "full",
+      "status": "failed",
+      "startedAt": "2026-12-30T22:14:51.3468071Z",
+      "finishedAt": "2026-12-30T22:39:12.4639573Z",
+      "runDir": null,
+      "prevSha": "7b2f578008f3463c84425c56014604f5e8210028",
+      "supersededBy": null,
+      "detail": "no review run produced a comment in the required format",
+      "commentId": null,
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52850948205"
     }
   ],
-  "attempts": {},
+  "attempts": {
+    "1f3daf2d86776bb74ea8641ea8b12e1a9d497ccf": 1
+  },
   "finals": [
     "8196599193"
   ],
@@ -95,7 +112,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `1f3daf2`** (changes since `7b2f578`), started 22:14 UTC. This comment is replaced when it's done.",
+  "statusShown": "⏳ **`1f3daf2`:** the review run failed; retrying.",
   "aiLabelKey": "reviewing",
   "carry": {
     "tested": [
