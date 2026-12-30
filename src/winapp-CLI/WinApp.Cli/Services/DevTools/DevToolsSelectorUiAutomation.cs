@@ -86,6 +86,10 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
                 {
                     return found;
                 }
+                if (gone && cutShort.Data[SharedHandlesKey] is string[] handles && selector is { Root: null } and not { ControlType: null, ClassName: null })
+                {
+                    return await FindOnlyMatchAsync(target, translated, handles, find, cutShort, ct) ?? await find(translated);
+                }
                 // The list takes seconds, so the text may be back by the time it rules the name out.
                 return gone && NoElementIsNamed(target, selector, ct) ? await find(translated) : throw cutShort;
             }
@@ -100,10 +104,44 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         return await find(translated);
     }
 
+    /// <summary>
+    /// The only one of the elements that share a C# name that has the selector's <c>--type</c> and <c>--class-name</c>;
+    /// null when none has. Throws <paramref name="shared"/> when several have, or when one can't be found in UI
+    /// Automation, which is what knows its type.
+    /// </summary>
+    private async Task<UiElement?> FindOnlyMatchAsync(UiTarget target, UiSelector selector, string[] handles,
+        Func<UiSelector, Task<UiElement?>> find, Exception shared, CancellationToken ct)
+    {
+        UiElement? only = null;
+        foreach (var handle in handles)
+        {
+            Resolved? placed;
+            try
+            {
+                placed = await ResolveSlugAsync(target, handle, csharpNameOnly: false, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw shared;
+            }
+            if (await find(Selecting(selector, placed ?? throw shared)) is { } match)
+            {
+                only = only is null ? match : throw shared;
+            }
+        }
+        return only;
+    }
+
+    // UI Automation shows a unique AutomationId as the selector (`inc`); it is searched, not read as a slug.
+    private static UiSelector Selecting(UiSelector selector, Resolved resolved) => resolved.AutomationId
+        ? selector with { Query = resolved.Slug, Slug = null }
+        : selector with { Query = null, Slug = resolved.Slug };
+
     internal const string IncompleteKey = "winapp.devtools.incomplete";
     internal const string DevToolsKey = "winapp.devtools.selector";
     private const string CutShortKey = "winapp.devtools.cut-short";
     private const string NameInDoubtKey = "winapp.devtools.name-in-doubt";
+    private const string SharedHandlesKey = "winapp.devtools.shared-handles";
 
     /// <summary>Whether DevTools could not see every window, so it cannot say whether or which element matches.</summary>
     internal static bool IsIncomplete(Exception ex) => ex.Data.Contains(IncompleteKey);
@@ -174,14 +212,8 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         {
             cutShort = ex;
         }
-        if (translated is { } resolved)
-        {
-            // UI Automation shows a unique AutomationId as the selector (`inc`); it is searched, not read as a slug.
-            return (resolved.AutomationId
-                ? selector with { Query = resolved.Slug, Slug = null, Root = root }
-                : selector with { Query = null, Slug = resolved.Slug, Root = root }, cutShort);
-        }
-        return (root == selector.Root ? selector : selector with { Root = root }, cutShort);
+        var rooted = root == selector.Root ? selector : selector with { Root = root };
+        return (translated is { } resolved ? Selecting(rooted, resolved) : rooted, cutShort);
     }
 
     /// <summary>
@@ -407,6 +439,10 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             var ambiguous = Ambiguous($"{named.Length} rendered Reactor elements are named '{name}'. Pass one of their slugs:", named);
             ambiguous.Data[DevToolsKey] = true;
             ambiguous.Data[NameInDoubtKey] = true;
+            if (!result.Truncated)
+            {
+                ambiguous.Data[SharedHandlesKey] = named.Select(m => m.Handle).ToArray();
+            }
             throw ambiguous;
         }
         if (named.Length != 1)
