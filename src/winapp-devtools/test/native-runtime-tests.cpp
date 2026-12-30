@@ -3692,7 +3692,16 @@ int wmain(int argc, wchar_t** argv)
         vrow.component = L"VRow";
         DevToolsReactorPublished::Hook clicks;
         clicks.name = L"clicks";
+        clicks.line = 68;
         vrow.hooks.push_back(clicks);
+        DevToolsReactorPublished::Hook filter;
+        filter.name = L"filter";
+        filter.indexed = false;
+        filter.line = 74;
+        vrow.hooks.push_back(filter);
+        filter.name = L"unplaced";
+        filter.line = 0;
+        vrow.hooks.push_back(filter);
         g_reactorAnnotations[7001] = vrow;
         g_reactorCacheWhole = false;
         ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
@@ -3700,6 +3709,9 @@ int wmain(int argc, wchar_t** argv)
         const std::wstring known = CmdReactorComponent(row);
         check(describes == 0 && known.find(L"\"name\":\"clicks\"") != std::wstring::npos,
               "Reactor.component on a described element asks the agent only, and names hooks from the cache");
+        check(known.find(L"\"line\":68,\"name\":\"clicks\"") != std::wstring::npos, "a named hook says the line Reactor recorded");
+        check(known.find(L"\"unindexedHooks\":[{\"line\":74,\"name\":\"filter\"},{\"name\":\"unplaced\"}]") != std::wstring::npos,
+              "so does a hook without an index, and one with no recorded line leaves it out");
         CmdReactorComponent(fresh);
         check(describes == 1 && described == 7002,
               "a component the cache does not know yet gets one description of its own subtree, not the whole tree");
