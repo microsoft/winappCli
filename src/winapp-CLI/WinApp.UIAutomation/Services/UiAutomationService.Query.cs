@@ -136,7 +136,8 @@ internal sealed partial class UiAutomationService
             (queryRoot, hwnd) = roots[0];
         }
 
-        var includeWindow = selector.IsSlug && selector.Root is null;
+        // A slug can name the window itself, and filters without text match it like any other element.
+        var includeWindow = selector.Root is null && (selector.IsSlug || selector.Query is null);
         // An exact Name match can be anywhere among the substring matches, so collect them all.
         var exactName = preferExactName && !selector.IsSlug ? selector.Query : null;
         var limit = exactName is null ? maxResults : int.MaxValue;
@@ -192,7 +193,8 @@ internal sealed partial class UiAutomationService
             foreach (var element in elements)
             {
                 ct.ThrowIfCancellationRequested();
-                if (requireUnique && results.Any(result =>
+                // An owned window can be both an element of another window and a window of its own.
+                if (results.Any(result => (requireUnique || (includeWindow && result.Hwnd != sourceHwnd)) &&
                     s_compareElements(this, result.Element, element))) { continue; }
                 results.Add((element, boundary, sourceHwnd));
             }
