@@ -2312,10 +2312,15 @@ static void CheckBindingEdits(const std::function<void(bool,const char*)>& check
         check(token(find())==L"names-not-current" && asked==2,
             "a search fails when one of the app's roots did not answer and its elements' names could not be read again");
         remember(false);
-        check(find().Find(L"result")!=nullptr, "but a root that never answered, and so has no remembered names, does not stop searches");
+        const auto truncated=[&]{ const auto reply=find(); const auto* result=reply.Find(L"result"); return !result ? -1 : result->GetBool(L"truncated",false) ? 1 : 0; };
+        check(truncated()==1, "a root that never answered does not stop searches, but finding nothing is not proof the element is gone");
+        reactorStatus(true); asked=0; g_mutatedHandle=0;
+        const auto write=callAgent(L"Property.setQuery",L"\"with\":[\"key==save\"],\"property\":\"Text\",\"value\":\"Changed\"");
+        check(write.Find(L"result") && write.Find(L"result")->GetBool(L"truncated",false) && !write.Find(L"result")->GetBool(L"ok",true) && g_mutatedHandle==0,
+            "and a write by key is refused, because the root that did not answer may hold another match");
         secondRootAnswers=true;
         remember(true);
-        check(find().Find(L"result")!=nullptr, "and once every root answers, searches work again");
+        check(truncated()==0, "and once every root answers, searches are complete again");
 
         // The UI thread misses one turn before anything was described (finding the roots, or reading what Reactor
         // published on the controls): "no match" would let wait-for --gone say gone.

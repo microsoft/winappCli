@@ -361,7 +361,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             }
             var incomplete = new InvalidOperationException(error is not null
                 ? $"DevTools could not search this app for an element named '{name}': {error.Message.TrimEnd('.')}. Run the command again."
-                : $"No element matched, and this app has too many elements for DevTools to check all of them for the C# name '{name}'. " +
+                : $"No element matched, but DevTools could not check every element of this app for the C# name '{name}'. " +
                     $"Pass a selector from `winapp ui inspect` instead of '{name}'.");
             incomplete.Data[IncompleteKey] = true;
             if (error is null)
@@ -383,7 +383,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         if (result.Truncated)
         {
             var incomplete = new InvalidOperationException(
-                $"One element is named '{name}', but the agent's node limit cut the search short, so another may be. " +
+                $"One element is named '{name}', but DevTools could not check every element of this app, so another may be. " +
                 "Pass the element's slug from `winapp ui search` or `winapp devtools inspect`.");
             incomplete.Data[IncompleteKey] = true;
             throw incomplete;

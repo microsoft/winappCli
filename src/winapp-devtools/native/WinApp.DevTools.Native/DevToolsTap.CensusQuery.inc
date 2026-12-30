@@ -624,6 +624,7 @@ struct TapReactorStatus
     // The last description could not confirm every name: the UI thread did not answer, or a root whose elements were
     // described before did not.
     bool unconfirmed = false;
+    bool missedRoot = false;   // a root did not answer, whether or not its elements were ever described
 };
 // Whether the elements can be described: by the agent, or from what Reactor published on the controls.
 static bool TapReactorCanDescribe(const TapReactorStatus& status)
@@ -635,7 +636,7 @@ static std::wstring TapReactorStatusJson(const TapReactorStatus& status);
 static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, InstanceHandle subtree = 0, int attempts = 1);
 static void TapReactorAddAuthored(const CensusSnapshot& cs, std::set<InstanceHandle>& authored);
 static void TapReactorRefreshAuthored();
-static bool TapReactorRefreshNames();
+static bool TapReactorRefreshNames(bool* missedRoot = nullptr);
 static std::wstring BridgeErrToRpc(const std::wstring& idRaw, const std::wstring& reply); // DevToolsTap.Commands.inc
 
 // The app-authored classification, as facts rather than as JSON. Defined with the classifier further down; declared

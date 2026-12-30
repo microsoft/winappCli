@@ -747,6 +747,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             status.unconfirmed = true;
         }
     }
+    status.missedRoot = failedRoots > 0;
     if (answers.empty() && (absent || !failure.empty())) {
         if (absent) { status.present = false; status.agent = L"ok"; status.reason.clear(); }
         else { status.agent = L"unavailable"; status.reason = failure; }
@@ -1105,13 +1106,15 @@ static void TapReactorRefreshAuthored()
 
 // Read the Reactor elements again before a request finds an element by its C# name, key or call site. Reactor can keep
 // a Button and give it another C# element without a tree change, so a remembered name could press the wrong button.
-// False when the app did not answer, so a name may be old or missing. An app that can never be described has no names
-// to go wrong, and one that keeps adding elements is searched as it is.
-static bool TapReactorRefreshNames()
+// False when the app did not answer, so a name may be old or missing. `missedRoot` is set when a window or popup did
+// not answer but no name of its elements is known: a window too large to describe never answers, so its other matches
+// still count, but a search that finds nothing does not prove the element is gone.
+static bool TapReactorRefreshNames(bool* missedRoot)
 {
     TapReactorStatus status = TapReactorStatusNow();
     if (TapReactorCanDescribe(status)) {
         const bool described = TapReactorDescribe(status, nullptr, 0, 1);
+        if (missedRoot) *missedRoot = status.missedRoot;
         if (status.unconfirmed) return false;
         if (described) return true;
     }
