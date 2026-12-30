@@ -11,16 +11,94 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8233803844"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52850944161",
+      "sha": "8f4630b08fa2e67f56e72655ae6017c2fb19c8a1",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:14:51.8854757Z",
+      "finishedAt": "2026-12-30T22:31:16.4943709Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8236701420",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52850944161",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8236701420"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "The hint for ctrl+alt+del and win+l suggests a flag that can't help.",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/8f4630b08fa2e67f56e72655ae6017c2fb19c8a1/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L192-L196",
+      "sha": "8f4630b08fa2e67f56e72655ae6017c2fb19c8a1",
+      "runId": "gh-52850944161",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "Two error messages point at each other for an elevated or packaged (AppX) target.",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/8f4630b08fa2e67f56e72655ae6017c2fb19c8a1/src/winapp-CLI/WinApp.UIAutomation/Input/KeyboardInput.cs#L315",
+      "sha": "8f4630b08fa2e67f56e72655ae6017c2fb19c8a1",
+      "runId": "gh-52850944161",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `8f4630b` (code review plus a live before → after test on a throwaway VM), started 22:14 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "code": [
+      {
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui send-keys\"] --> b_parse[\"Key parser\"]\n    b_parse --> b_pre[\"Preflight checks<br/>(screen-reader keys, system combos)\"]\n    b_pre --> b_post[\"post-message transport<br/>(default)\"]\n    b_pre --> b_input[\"send-input transport\"]\n    b_post --> b_app[\"Target app<br/>sees ctrl+a as plain a\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui send-keys\"] --> a_parse[\"Key parser\"]\n    a_parse --> a_pre[\"✏️ Preflight checks<br/>refuses ctrl/shift/win combos on post-message\"]:::chg\n    a_pre --> a_post[\"post-message transport<br/>(default: keys, text, alt combos)\"]\n    a_pre --> a_input[\"send-input transport\"]\n    a_pre --> a_err[\"🆕 Error: use --via send-input<br/>exit 1, nothing sent\"]:::new\n    a_docs[\"✏️ docs + agent skill\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ preflight checks for ctrl/shift/win on post-message · 🆕 exit 1 with a pointer to --via send-input instead of typing the bare letter</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User / script\n  participant W as winapp ui send-keys\n  participant A as Notepad\n  U->>W: send-keys ctrl+a -a notepad\n  W->>W: parse, preflight passes\n  W->>A: post WM_KEYDOWN ctrl, WM_KEYDOWN a\n  A->>A: key state has no ctrl held, types \"a\"\n  W-->>U: ✓ Posted 1 key action (exit 0)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User / script\n  participant W as winapp ui send-keys\n  participant A as Notepad\n  U->>W: send-keys ctrl+a -a notepad\n  W->>W: ✏️ preflight finds ctrl in a combo on post-message\n  W-->>U: 🆕 ✗ need --via send-input, no keys sent (exit 1)\n  U->>W: send-keys ctrl+a -a notepad --via send-input\n  W->>A: real key input (ctrl held)\n  A->>A: selects all\n  W-->>U: ✓ Sent 1 key action (exit 0)\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp ui send-keys` sends keys to an app by posting window messages by default. A posted message can't make the app believe Ctrl, Shift or Win is held down. So `ctrl+a` arrived as a plain \"a\", and the command still said it succeeded. Scripts and agents typed stray letters into text boxes without noticing. Now, on the default path, the command refuses any combo with Ctrl, Shift or Win and sends nothing. It exits 1 and says to add `--via send-input`, which sends real keyboard input. Plain keys, text and Alt combos work as before.\n</details>",
+        "sha": "8f4630b08fa2e67f56e72655ae6017c2fb19c8a1"
+      }
+    ],
+    "user": [
+      {
+        "kind": "full",
+        "md": "#### What changed, for the user\n![Notepad holds \"hello\". On main, send-keys ctrl+a reports success and the text becomes \"ahello\". On this PR, it exits 1, names --via send-input, and the text stays \"hello\".](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: ctrl+a prints \"Posted 1 key action(s)\" and the text becomes \"ahello\"](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: ctrl+a is refused with a pointer to --via send-input, and the text stays \"hello\"](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-after-term.png?raw=true)\n</details>",
+        "sha": "8f4630b08fa2e67f56e72655ae6017c2fb19c8a1"
+      }
+    ],
+    "tested": [
+      {
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `send-keys ctrl+a` into Notepad holding \"hello\": main says success and types a stray \"a\"; the PR exits 1, names `--via send-input`, and the text stays \"hello\" | ✅ | ✅ |\n| The suggested fix works: `ctrl+a --via send-input` still selects all (`\"ctrl+a delete\" --via send-input` clears the text) | ✅ | ✅ |\n| `win+a` and a combo later in a sequence (`\"down ctrl+a delete\"`) are refused before any key is sent; `--json` gives `invalid_arguments`, exit 1 | ✅ | – |\n| `text=ctrl+a` still types the literal text; `alt+o` is still sent | ✅ | – |\n| MSIX alias runs the right build (main vs PR version) | – | ✅ |\n| `win+l` / `ctrl+alt+del` hint suggests `--allow-system-keys`, which then still refuses (minor finding F1) | ❌ | – |",
+        "sha": "8f4630b08fa2e67f56e72655ae6017c2fb19c8a1"
+      }
+    ],
+    "videos": [
+      {
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: send-keys ctrl+a reports success and Notepad's text becomes \"ahello\"; ctrl+a via send-input then 'bye' gives \"bye\"](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: send-keys ctrl+a is refused (exit 1, points to --via send-input) and the text stays \"hello\"; ctrl+a via send-input then 'bye' gives \"bye\"](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: same steps with the MSIX install of main: \"ahello\"](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: same steps with the MSIX install of the PR: refused, text stays \"hello\"](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/c4e761561e75d33151bc335dc01da6ed74a1ee67/pr-1652/8f4630b-52850944161/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "8f4630b08fa2e67f56e72655ae6017c2fb19c8a1"
+      }
+    ]
+  },
+  "statusNote": null
 }

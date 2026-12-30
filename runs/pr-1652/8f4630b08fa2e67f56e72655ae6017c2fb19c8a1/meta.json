@@ -1,0 +1,135 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "The hint for ctrl+alt+del and win+l suggests a flag that can't help.",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8f4630b08fa2e67f56e72655ae6017c2fb19c8a1/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L192-L196",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Two error messages point at each other for an elevated or packaged (AppX) target.",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8f4630b08fa2e67f56e72655ae6017c2fb19c8a1/src/winapp-CLI/WinApp.UIAutomation/Input/KeyboardInput.cs#L315",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "correctness": "claude-opus-5.5",
+    "alternative": "claude-opus-5.5",
+    "necessity": "skipped (no new command, flag, config key or abstraction)",
+    "surfaces": "claude-opus-5.5 (security, cli-ux, ship-surfaces)",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "claude-cross": "skipped (Claude raised every finding; nothing for it to confirm)",
+    "gpt-cross": "gpt-6.2-sol",
+    "gemini-cross": "gemini-4-neon"
+  },
+  "subagents_launched": 7,
+  "live_test": "done",
+  "reason": "Same send-keys steps against classic Notepad on main and the PR, with the portable exe and the MSIX install",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 26.3,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "send-keys ctrl+a reports success and Notepad's text becomes \"ahello\"; ctrl+a via send-input then 'bye' gives \"bye\""
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 25.3,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "send-keys ctrl+a is refused (exit 1, points to --via send-input) and the text stays \"hello\"; ctrl+a via send-input then 'bye' gives \"bye\""
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 26.3,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "same steps with the MSIX install of main: \"ahello\""
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 25.8,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "same steps with the MSIX install of the PR: refused, text stays \"hello\""
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 25,
+    "live test": 40,
+    "writing": 15
+  },
+  "problems_hit": [
+    "First after.mp4 recording had Notepad hidden behind the console; moved Notepad and re-recorded",
+    "Finding F2 needs an elevated or AppX target; no admin path on the side users, so it was not run live"
+  ],
+  "assumptions": [
+    "Classic Win32 Notepad stands in for 'a text box'; the author tested WinForms and WinUI",
+    "x64 only",
+    "Extra edge checks (win+a, --json, text=ctrl+a, ctrl+alt+del) were run on the PR portable exe only"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 1,
+    "evidence_from": 2,
+    "contradictions": [
+      "On main, run 1 saw Notepad's text become \"helloa\" and run 2 saw \"ahello\" after ctrl+a (caret position differed); both agree a stray \"a\" is typed with exit 0"
+    ]
+  }
+}

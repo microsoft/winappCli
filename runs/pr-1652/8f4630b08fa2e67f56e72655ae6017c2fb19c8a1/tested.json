@@ -1,0 +1,62 @@
+[
+  {
+    "check": "send-keys ctrl+a (default post-message) into Notepad holding \"hello\": main exits 0 and types a stray \"a\"; PR exits 1 with a message naming --via send-input, sends nothing, and the text stays \"hello\"",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4 (main text \"helloa\"). Run 2: media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-before-term.png, media/r2-after-term.png, media/r2-whatchanged.png (main text \"ahello\")"
+  },
+  {
+    "check": "send-keys ctrl+a --via send-input still selects all (then 'bye' replaces the text) on the PR build",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 2 clips: get-value returns \"bye\" on both builds"
+  },
+  {
+    "check": "PR: suggested fix works: send-keys \"ctrl+a delete\" --via send-input clears the text",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 exec on PR exe: exit 0, Notepad text empty afterwards"
+  },
+  {
+    "check": "PR: \"down ctrl+a delete\" (combo later in a sequence) is refused before any key is sent; text unchanged",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 exec on PR exe: exit 1, text unchanged; run 2 unrecorded dry run on PR exe: refused with --json invalid_arguments, exit 1"
+  },
+  {
+    "check": "PR: win+a is refused (adds the --allow-system-keys hint) before sending any key",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2 unrecorded dry run on the PR portable exe; text unchanged"
+  },
+  {
+    "check": "PR: --json gives {error:{code:invalid_arguments,...}} and exit 1",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 exec on PR exe; run 2 dry run on PR exe"
+  },
+  {
+    "check": "PR: text=ctrl+a still types the literal words via post-message",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 exec on PR exe: exit 0, text gained \"ctrl+a\"; run 2 dry run: exit 0, Notepad shows \"ctrl+ahello\""
+  },
+  {
+    "check": "PR: alt combo (alt+o) still sent via post-message",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 exec on PR exe: exit 0, 'Posted 1 key action(s)'"
+  },
+  {
+    "check": "MSIX installs and its winapp alias runs the right build",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 2: alias --version: 0.10.0-prerelease.34 (main), 0.10.0-nmetulev-send-keys-refuse-modifiers.36 (PR)"
+  },
+  {
+    "check": "PR: win+l / ctrl+alt+del hint suggests --allow-system-keys, and following it is refused too ('stays blocked even with --allow-system-keys') (minor finding F1)",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "Run 1 and run 2 on PR exe: both first and retried commands exit 1"
+  }
+]
