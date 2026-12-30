@@ -1105,8 +1105,13 @@ try {
         $report += '.launch'
         $launchStarted = [DateTime]::UtcNow
         $launchArguments = '"' + $report + '" single-large'
-        $launch = Invoke-Cli @('run', $project, '--devtools', 'headless', '--detach', '--args', $launchArguments)
-        $candidate = Get-Process -Id $launch.processId -ErrorAction Stop
+        # Without --json, so the log keeps the warning that says why a marker was not placed.
+        $launchLog = Join-Path $evidence 'launch-only.log'
+        Guard
+        & $Cli run $project --devtools headless --detach --args $launchArguments *> $launchLog
+        if ($LASTEXITCODE) { throw "Relaunch failed with exit $LASTEXITCODE; see $launchLog" }
+        Guard
+        $candidate = Get-Process -Id ([int](@(Get-Content -LiteralPath $launchLog) -match '^\d+$')[-1]) -ErrorAction Stop
         $executable = $candidate.Path
         $started = $candidate.StartTime.ToUniversalTime()
         if ($candidate.ProcessName -ne $name -or $started -lt $launchStarted -or
