@@ -1,0 +1,120 @@
+{
+  "kind": "delta",
+  "previous_sha": "6aa8549c80bc07733f8ee3d2139945220aa35637",
+  "head_sha": "a55e48cdbb3aa858b143f9d96802788be2520188",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Hint now appends --password <your password> for non-default passwords; test asserts it and that the secret is not printed (code only, not live)."
+    },
+    {
+      "id": "F2",
+      "status": "no-longer-applies",
+      "note": "Merge from main removed the subosito/flutter-action step from test-samples.yml; CI not yet run on this head."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F3",
+      "title": "A certificate with no password gets a --password <your password> hint that can't be followed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/a55e48cdbb3aa858b143f9d96802788be2520188/src/winapp-CLI/WinApp.Cli/Services/CertificateService.cs#L748",
+      "raised_by": "gpt",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 3.0
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "Recorded on 6aa8549; this PR's default-password output is unchanged since then (custom passwords now also get a --password placeholder)."
+    },
+    "code": {
+      "action": "carry",
+      "why": "Same components; only the hint text gained a --password placeholder."
+    },
+    "videos": {
+      "action": "carry",
+      "why": "Recorded on 6aa8549; this head was reviewed from the code only (no approved CI build)."
+    },
+    "tested": {
+      "action": "carry",
+      "why": "Live results from 6aa8549; the custom --cert-password row is fixed in the code but not re-run live."
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "result": "F1 fixed; no new blocking"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "result": "F1 fixed; empty-password hint raised as blocking"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "result": "F1 fixed; empty-password hint raised as blocking"
+    },
+    {
+      "name": "opus-cross",
+      "model": "claude-opus-5.5",
+      "result": "not blocking (minor)"
+    },
+    {
+      "name": "gpt-cross",
+      "model": "gpt-6.2-sol",
+      "result": "not blocking (minor)"
+    },
+    {
+      "name": "gemini-cross",
+      "model": "gemini-4-neon",
+      "result": "not blocking (minor)"
+    }
+  ],
+  "surfaces": "skipped (delta review: one reviewer per family on the delta only)",
+  "live_test": "skipped",
+  "reason": "Eligibility is STATIC ONLY: no approved CI build exists for this head.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "safe",
+  "ci_approval_reasons": [
+    "Only src/winapp-CLI/WinApp.Cli/Services/CertificateService.cs (error message), src/winapp-CLI/WinApp.Cli/Commands/CertGenerateCommand.cs (one message line) and src/winapp-CLI/WinApp.Cli.Tests/PackageCommandTests.cs (unit tests) differ from main",
+    "No workflows, scripts, MSBuild targets, package.json or binaries changed vs origin/main"
+  ],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 6,
+    "live test": 0,
+    "writing": 3
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "The delta since 6aa8549 includes a merge from main; only the PR's own three files were reviewed.",
+    "CI is waiting for approval (no build checks on this head), so the action_required wording is used.",
+    "F2 was judged against the merged workflow file, since CI hasn't run on this head."
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
