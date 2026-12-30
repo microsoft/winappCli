@@ -101,7 +101,7 @@
   "replaceComments": [],
   "labeled": true,
   "statusShown": "",
-  "aiLabelKey": "waiting",
+  "aiLabelKey": "approve-ci",
   "carry": {
     "videos": [
       {
