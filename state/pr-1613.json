@@ -3,9 +3,9 @@
   "title": "Fix wait-for --gone for plain words in Reactor apps",
   "author": "azchohfi",
   "url": "https://github.com/microsoft/winappCli/pull/1613",
-  "headSha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
+  "headSha": "3305b3915618d11596303306ead46b3512111139",
   "ciMode": "full",
-  "ciReason": "run 52424408489 completed/success - CI green",
+  "ciReason": "run 52657881107 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -53,8 +53,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "author",
+  "statusShown": "⏳ **New push `3305b39`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "cappedSha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
   "carry": {
     "code": [
