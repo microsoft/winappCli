@@ -3,9 +3,9 @@
   "title": "DevTools: keep names and selection right after a Reactor reorder",
   "author": "azchohfi",
   "url": "https://github.com/microsoft/winappCli/pull/1586",
-  "headSha": "7b2f578008f3463c84425c56014604f5e8210028",
+  "headSha": "f817be9e36f8c1f409f8f8e25e2972763cd201cb",
   "ciMode": "full",
-  "ciReason": "run 51213059323 completed/success - CI green",
+  "ciReason": "no Build and Package run for f817be9 yet",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -95,8 +95,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "maintainer",
+  "statusShown": "⏳ **New push `f817be9`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "tested": [
       {
