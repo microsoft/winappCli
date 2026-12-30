@@ -96,11 +96,33 @@ void Test_Hooks()
 
     Check(Parse(L"v=1|element=Component|hooks=0:count;2:done@x", &r) && r.hooks.size() == 2 && r.hooks[0].line == 0 &&
           r.hooks[1].name == L"done" && r.hooks[1].line == 0, "a hook without a readable line keeps its name");
-    Check(Parse(L"v=1|element=Component|hooks=x:count;1:;:a;3:ok@4;3:again@5", &r) && r.hooks.size() == 1 &&
-          r.hooks[0].index == 3 && r.hooks[0].name == L"ok", "unreadable and repeated entries are skipped, not fatal");
+    Check(Parse(L"v=1|element=Component|hooks=x:count;1:;:a;3:ok@4", &r) && r.hooks.size() == 1 &&
+          r.hooks[0].index == 3 && r.hooks[0].name == L"ok", "unreadable entries are skipped, not fatal");
     Check(Parse(L"v=1|element=Component|hooks=", &r) && r.hooks.empty(), "an empty hook list");
     Check(Parse(L"v=1|element=Component|hooks=0:a%7Cb@3", &r) && r.hooks.size() == 1 && r.hooks[0].name == L"a|b",
           "hook entries are unescaped like any value");
+}
+
+void Test_UncertainHookIndexes()
+{
+    // The hooks left after DropUncertainIndexes, as Reactor would publish them.
+    auto kept = [](const wchar_t* hooks, const std::vector<std::wstring>& source = {}) {
+        auto parsed = DevToolsReactorPublished::ParseHooks(hooks);
+        DevToolsReactorPublished::DropUncertainIndexes(parsed, source);
+        std::wstring out;
+        for (const auto& hook : parsed)
+            out += (out.empty() ? L"" : L";") + (hook.indexed ? std::to_wstring(hook.index) : L"?") + L":" + hook.name;
+        return out;
+    };
+    Check(kept(L"0:count@7;1:title@8;2:dark@9;?:filter@10") == L"0:count;1:title;?:dark;?:filter",
+          "a hook followed by `?` may add no live hook (UseIsDarkTheme), so its index is dropped too");
+    Check(kept(L"0:compact@7;0:password@8;1:user@9") == L"?:compact;0:password;1:user",
+          "of hooks with the same index only the last holds it: the others add no live hook");
+    Check(kept(L"0:form@7;2:filter@8;3:dark@9") == L"0:form;2:filter;3:dark",
+          "a hook that takes several indexes, and the last hook, keep theirs");
+    Check(kept(L"0:draft@7;?:filter@8", { L"draft", L"filter" }) == L"0:draft;?:filter",
+          "the C# naming the same live hook confirms an index (UsePersisted)");
+    Check(kept(L"0:dark@7;?:filter@8", { L"filter" }) == L"?:dark;?:filter", "the C# naming another one does not");
 }
 
 void Test_SourceNames()
@@ -229,6 +251,7 @@ int RunReactorPublishedTests()
     Test_Escaping();
     Test_VersionAndShape();
     Test_Hooks();
+    Test_UncertainHookIndexes();
     Test_SourceNames();
     Test_PropertyName();
     Test_SiteState();

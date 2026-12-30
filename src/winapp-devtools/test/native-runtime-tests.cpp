@@ -3742,6 +3742,53 @@ int wmain(int argc, wchar_t** argv)
                   "a handler in a file edited since shows no line rather than one that may be wrong");
             DeleteFileW(source.c_str());
         }
+        {
+            // Which hooks a component's answer names, given what Reactor published: `0:dark,?:filter`.
+            wchar_t temp[MAX_PATH]{};
+            GetTempPathW(MAX_PATH, temp);
+            const std::wstring source = std::wstring(temp) + L"winapp-hook-index-" + std::to_wstring(GetCurrentProcessId()) + L".cs";
+            static std::wstring agentAnswer;
+            g_testReactorAgent = [](unsigned long long, const wchar_t*) { return agentAnswer; };
+            auto answerFor = [&](const char* first, const wchar_t* hooks, const wchar_t* published, bool edited) {
+                const std::string text = std::string("class VRow : Component\n{\n    public override Element Render()\n    {\n        ") + first +
+                    "\n        var (filter, setFilter) = UseState(\"all\");\n        return TextBlock(filter);\n    }\n}\n";
+                const HANDLE file = CreateFileW(source.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (file != INVALID_HANDLE_VALUE) {
+                    DWORD written = 0;
+                    WriteFile(file, text.data(), (DWORD)text.size(), &written, nullptr);
+                    CloseHandle(file);
+                }
+                agentAnswer = L"{\"state\":\"ok\",\"exact\":true,\"component\":{\"kind\":\"class\",\"name\":\"VRow\"},\"definition\":{\"file\":\"" +
+                    DevToolsJsonEscape(source) + L"\",\"line\":4,\"column\":5,\"checksumAlgorithm\":\"SHA256\",\"checksum\":\"" +
+                    (edited ? std::wstring(64, L'0') : DevToolsAuthored_FileHash(source, L"SHA256")) + L"\"},\"hooks\":[" + hooks + L"]}";
+                AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+                g_reactorAnnotations[7001] = vrow;
+                g_reactorAnnotations[7001].hooks = DevToolsReactorPublished::ParseHooks(published);
+                ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+                DevToolsJson answer;
+                DevToolsJsonParse(CmdReactorComponent(row), answer);
+                std::wstring names;
+                if (const DevToolsJson* live = answer.Find(L"hooks"))
+                    for (const auto& hook : live->arr)
+                        names += hook.GetString(L"name", L"-") + (hook.GetBool(L"redacted", false) ? L"(redacted)," : L",");
+                if (const DevToolsJson* unindexed = answer.Find(L"unindexedHooks"))
+                    for (const auto& hook : unindexed->arr) names += L"?" + hook.GetString(L"name") + L",";
+                return names;
+            };
+            const wchar_t* one = L"{\"index\":0,\"kind\":\"state\",\"type\":\"string\",\"value\":\"\\\"all\\\"\",\"canSet\":true,\"editable\":true}";
+            const std::wstring two = L"{\"index\":0,\"kind\":\"persisted\",\"value\":\"\\\"\\\"\"},{\"index\":1,\"kind\":\"state\",\"value\":\"\\\"all\\\"\"}";
+            const char* dark = "var dark = UseIsDarkTheme();";
+            const char* draft = "var (draft, setDraft) = UsePersisted(\"k\", \"\");";
+            check(answerFor(dark, one, L"0:dark@5;?:filter@6", false) == L"-,?dark,?filter,",
+                  "a live hook is not named after a UseIsDarkTheme before it, which adds no hook");
+            check(answerFor(dark, one, L"0:dark@5;?:password@6", false) == L"-(redacted),?dark,?password,",
+                  "and is hidden when the hook Reactor could not place is a password");
+            check(answerFor(draft, two.c_str(), L"0:draft@5;?:filter@6", false) == L"draft,-,?filter,",
+                  "a UsePersisted hook keeps its name, which the C# confirms");
+            check(answerFor(draft, two.c_str(), L"0:draft@5;?:filter@6", true) == L"-,-,?draft,?filter,",
+                  "but not when the file changed since the build");
+            DeleteFileW(source.c_str());
+        }
 
         g_testReactorDescribeOnce = nullptr;
         g_testReactorAgent = nullptr;

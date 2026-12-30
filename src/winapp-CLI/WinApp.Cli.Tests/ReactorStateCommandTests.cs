@@ -231,7 +231,7 @@ public class ReactorStateCommandTests
         {
             var (exit, output) = await Run(new DevToolsSetStateCommand(), agent, ["42", "filter", "x"]);
             Assert.AreEqual(1, exit);
-            Assert.Contains("not known", output);
+            Assert.Contains("can't tell which hook 'filter' is", output);
         }
         using (var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", Counter))
         {

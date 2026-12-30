@@ -192,9 +192,9 @@ winapp devtools invoke-handler "<Counter>/Button" OnClick
 - `set-state <selector> <hook> <value>` writes one `state`, `reducer` or
   `persisted` hook, as if the component called its own setter, and reports the value
   before and after the re-render. `<hook>` is the hook's name or its index, as
-  `get-state` lists it. A name listed as `[?]` belongs to a hook after one in a branch, a
-  loop or a composite hook, so DevTools cannot tell which live hook it is; set that
-  hook by its index. The value is parsed to the hook's type: a number,
+  `get-state` lists it. A name listed as `[?]` is one DevTools cannot match to a live hook.
+  It is, or comes after, a hook in a branch or a loop, or one that combines other hooks,
+  such as `UseIsDarkTheme()`. Find its value in the list and use that hook's index. The value is parsed to the hook's type: a number,
   text, `true`/`false`, an enum name, or `null` for a nullable. Hooks holding other
   types (records, lists) are refused; change them through the app or its handlers.
 - `rerender <selector>` renders the component again. A render reapplies only the C#

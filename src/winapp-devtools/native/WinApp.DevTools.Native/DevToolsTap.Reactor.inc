@@ -1640,8 +1640,8 @@ static void TapReactorRedactTextHooks(DevToolsJson& hooks)
 }
 
 // Whether Reactor named a password hook it could not place (one after a composite hook such as UseIsDarkTheme): a hook
-// named as a password, or one the body passes where a password goes (`passwords`). Then it may be any of the hooks, and
-// the names of those before it may be off too, so every text value is hidden.
+// named as a password, or one the body passes where a password goes (`passwords`). Then it may be any of the hooks, so
+// every text value is hidden.
 static bool TapReactorSecretUnplaced(const std::vector<DevToolsReactorPublished::Hook>& named,
                                      const std::vector<std::wstring>& passwords = {})
 {
@@ -1759,6 +1759,32 @@ static void TapReactorRedactPasswordVariables(const std::vector<std::wstring>& v
     }
 }
 
+// The live hooks' kinds in index order; false when their indexes are not 0, 1, 2...
+static bool TapReactorHookKinds(const DevToolsJson& hooks, std::vector<std::wstring>* kinds)
+{
+    for (size_t i = 0; i < hooks.arr.size(); ++i) {
+        const DevToolsJson& hook = hooks.arr[i];
+        const DevToolsJson* index = hook.IsObject() ? hook.Find(L"index") : nullptr;
+        if (!index || index->type != DevToolsJsonType::Number || index->num != static_cast<double>(i)) return false;
+        kinds->push_back(hook.GetString(L"kind"));
+    }
+    return true;
+}
+
+// Drops the published indexes that may be another hook's (DropUncertainIndexes), checking them against the component's
+// C# when that is still the source the app runs.
+static void TapReactorDropUncertainIndexes(const DevToolsJson& answer, const DevToolsJson& hooks,
+                                           std::vector<DevToolsReactorPublished::Hook>& named)
+{
+    std::wstring path;
+    unsigned int line = 0, column = 0;
+    std::vector<std::wstring> kinds, names;
+    if (TapReactorDefinitionSource(answer, &path, &line, &column) &&
+        !answer.Find(L"definition")->GetBool(L"stale", true) && TapReactorHookKinds(hooks, &kinds))
+        DevToolsAuthored_CSharpHookNames(path, line, column, kinds, &names);
+    DevToolsReactorPublished::DropUncertainIndexes(named, names);
+}
+
 // After a late attach Reactor published no hook names: read them from the component's render body, where the PDB says
 // it is defined (DevToolsCSharpSource::HookNames), so a hook assigned to a password variable is redacted like a
 // published one. Such names are marked as read from the source text.
@@ -1768,12 +1794,7 @@ static void TapReactorNameHooksFromSource(const DevToolsJson& answer, DevToolsJs
     unsigned int line = 0, column = 0;
     if (!TapReactorDefinitionSource(answer, &path, &line, &column)) return;
     std::vector<std::wstring> kinds;
-    for (size_t i = 0; i < hooks.arr.size(); ++i) {
-        const DevToolsJson& hook = hooks.arr[i];
-        const DevToolsJson* index = hook.IsObject() ? hook.Find(L"index") : nullptr;
-        if (!index || index->type != DevToolsJsonType::Number || index->num != static_cast<double>(i)) return;
-        kinds.push_back(hook.GetString(L"kind"));
-    }
+    if (!TapReactorHookKinds(hooks, &kinds)) return;
     std::vector<std::wstring> names;
     if (!DevToolsAuthored_CSharpHookNames(path, line, column, kinds, &names)) {
         // The hooks can't be placed (a hook DevTools doesn't know, a branch): if the body uses a password, any may hold it.
@@ -1901,8 +1922,9 @@ static bool TapReactorNameHooks(unsigned long long wire, DevToolsJson& answer)
         TapReactorRedactNamedContexts(answer, hooks->second);
         return found;
     }
-    // Hooks after one whose position is not fixed (in a branch, a loop or a composite hook) have no static index:
-    // they are listed by name only.
+    // A hook whose position is not fixed (in a branch, a loop or a composite hook), and those after it, have no static
+    // index: they are listed by name only.
+    TapReactorDropUncertainIndexes(answer, hooks->second, named);
     DevToolsJson unindexed; unindexed.type = DevToolsJsonType::Array;
     for (const auto& hook : named) {
         if (hook.indexed) continue;
