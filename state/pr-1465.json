@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1465",
   "headSha": "a55e48cdbb3aa858b143f9d96802788be2520188",
   "ciMode": "static",
-  "ciReason": "run 52668020891 completed/action_required - CI not approved to run (action_required): code-only review",
+  "ciReason": "run 52668020891 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -100,8 +100,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "approve-ci",
+  "statusShown": "⏳ **New push `a55e48c`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "videos": [
       {
