@@ -1601,6 +1601,15 @@ static void TapReactorLocateMember(DevToolsJson& owner, const wchar_t* member)
     at.obj[L"stale"] = stale;
 }
 
+// Sets the line of a hook's Use* call, or leaves it out when it isn't known (0). DevToolsJsonSerialize writes a
+// number's text, so both fields are set.
+static void TapReactorSetHookLine(DevToolsJson& hook, unsigned int line)
+{
+    if (!line) return;
+    DevToolsJson number; number.type = DevToolsJsonType::Number; number.num = line; number.str = std::to_wstring(line);
+    hook.obj[L"line"] = number;
+}
+
 // Gives a hook of a Reactor.component answer its C# name. A hook named as a secret, by the rule XAML properties follow
 // (DevToolsRead_IsSecretProperty), shows no value and is not editable.
 static void TapReactorApplyHookName(DevToolsJson& hook, const std::wstring& name, unsigned int line)
@@ -1616,10 +1625,7 @@ static void TapReactorApplyHookName(DevToolsJson& hook, const std::wstring& name
         hook.obj[L"redacted"] = yes;
         if (hook.Find(L"editable")) { DevToolsJson no; no.type = DevToolsJsonType::Bool; no.b = false; hook.obj[L"editable"] = no; }
     }
-    if (line) {
-        DevToolsJson number; number.type = DevToolsJsonType::Number; number.num = line;
-        hook.obj[L"line"] = number;
-    }
+    TapReactorSetHookLine(hook, line);
 }
 
 // When DevTools cannot tell which hook holds a password, hides every hook holding text (or a value of unknown type),
@@ -1909,7 +1915,7 @@ static bool TapReactorNameHooks(unsigned long long wire, DevToolsJson& answer)
         DevToolsJson entry; entry.type = DevToolsJsonType::Object;
         DevToolsJson text; text.type = DevToolsJsonType::String; text.str = hook.name;
         entry.obj[L"name"] = text;
-        if (hook.line) { DevToolsJson number; number.type = DevToolsJsonType::Number; number.num = hook.line; entry.obj[L"line"] = number; }
+        TapReactorSetHookLine(entry, hook.line);
         unindexed.arr.push_back(std::move(entry));
     }
     if (!unindexed.arr.empty()) answer.obj[L"unindexedHooks"] = std::move(unindexed);
