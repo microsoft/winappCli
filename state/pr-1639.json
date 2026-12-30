@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52831558700",
       "blocking": 1,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-52856750193",
+      "sha": "0ddce9f77bb107e72ec3a6b9ad2827d8c4a3e88c",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:52:28.4811657Z",
+      "finishedAt": "2026-12-30T23:01:14.3824569Z",
+      "runDir": null,
+      "prevSha": "cbf7a040d6f2ab2f7203567b29ae98cda18df3fc",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8237380003",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52856750193",
+      "blocking": 1,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8234177607",
+    "8237380003"
+  ],
+  "hidden": [
     "8234177607"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -68,10 +88,27 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `0ddce9f`** (changes since `cbf7a04`), started 22:52 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "changes",
   "carry": {
+    "tested": [
+      {
+        "kind": "delta",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `find-api` does not run a `dotnet.exe` placed in the project folder (on `0ddce9f`) | ❌ | – |\n| `find-api` still answers in the default `obj` layout (`samples\\winui-app`, on `0ddce9f`) | ✅ | – |",
+        "sha": "0ddce9f77bb107e72ec3a6b9ad2827d8c4a3e88c"
+      },
+      {
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `find-api` answers in a restored `UseArtifactsOutput` project (main asks to restore) | ✅ | ✅ |\n| `find-api` gives the same answer in the default `obj` layout (warm query 0.30 s → 0.53 s and 0.70 s → 1.05 s) | ✅ | – |\n| `find-api` doesn't run a `dotnet.exe` in the project folder | ❌ | ❌ |",
+        "sha": "cbf7a040d6f2ab2f7203567b29ae98cda18df3fc"
+      }
+    ],
     "videos": [
+      {
+        "kind": "delta",
+        "md": "#### Before → after · recorded live\n<sub>Re-check on this PR at `0ddce9f`, portable exe: the blocking finding's steps (`main` unchanged; its recording is below)</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR build at 0ddce9f: in a folder with App.csproj and a test dotnet.exe, run winapp find-api check-property InfoBar Severity, then Test-Path on the marker - True and the marker shows the planted exe got winapp's msbuild arguments](https://github.com/microsoft/winappCli/blob/366e9a229c502785431ae766ea3a2d70abd93bf7/pr-1639/0ddce9f-52856750193/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/366e9a229c502785431ae766ea3a2d70abd93bf7/pr-1639/0ddce9f-52856750193/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 21 s)](https://github.com/microsoft/winappCli/blob/366e9a229c502785431ae766ea3a2d70abd93bf7/pr-1639/0ddce9f-52856750193/r1-after.mp4?raw=true)</sub>",
+        "sha": "0ddce9f77bb107e72ec3a6b9ad2827d8c4a3e88c"
+      },
       {
         "kind": "full",
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp find-api check-property InfoBar Severity in a restored UseArtifactsOutput project: main says no indexed API metadata, restore first](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 24 s)](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same command on the PR: finds Microsoft.UI.Xaml.Controls.InfoBar.Severity](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same command through the main MSIX winapp alias: restore-first error](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same command through the PR MSIX winapp alias: finds InfoBar.Severity](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/b0cc794acdf58908d1b1bda88c9990362e3b5fe1/pr-1639/cbf7a04-52831558700/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
@@ -89,13 +126,6 @@
       {
         "kind": "full",
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmds[\"find-api · new ·<br/>devtools get-source · comments add\"] --> b_res[\"NuGetResolver / path helpers\"]\n    b_res --> b_obj[\"project\\obj\\project.assets.json\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmds[\"✏️ find-api · new ·<br/>devtools get-source · comments add<br/>pass the locator\"] --> a_loc[\"🆕 ProjectAssetsLocator<br/>cached per process\"]\n    a_loc --> a_dotnet[\"🆕 dotnet msbuild --getProperty<br/>(30 s limit)\"]\n    a_cmds --> a_res[\"✏️ NuGetResolver<br/>evaluated path wins\"]\n    a_res --> a_file[\"✏️ project.assets.json<br/>wherever MSBuild says\"]\n    a_res -. \"evaluation unknown\" .-> a_obj[\"project\\obj\\project.assets.json\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_loc,a_dotnet new\n  class a_cmds,a_res,a_file chg\n```\n\n<details><summary><b>How it flows</b> · 🆕 find-api asks <code>dotnet msbuild</code> where the restore file is · ✏️ reads that path instead of only <code>obj</code></summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp find-api\n  participant F as project folder\n  U->>W: winapp find-api check-property InfoBar Severity\n  W->>F: read obj\\project.assets.json\n  F-->>W: missing (UseArtifactsOutput moved it)\n  W-->>U: \"No indexed API metadata... restore first\"\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp find-api\n  participant D as dotnet msbuild\n  participant F as project folder\n  U->>W: winapp find-api check-property InfoBar Severity\n  W->>D: 🆕 --getProperty:ProjectAssetsFile (each project, each run)\n  D-->>W: 🆕 artifacts\\obj\\artapp\\project.assets.json\n  W->>F: ✏️ read the evaluated path (obj only if evaluation fails)\n  F-->>W: restored packages\n  W-->>U: InfoBar.Severity found\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen you restore a .NET project, NuGet writes a file (`project.assets.json`) listing the packages it uses. winapp only looked for it in the project's `obj` folder. Some projects move build output elsewhere (for example `UseArtifactsOutput`), so `find-api` said \"restore first\" even after a restore, and three other commands had the same problem. Now winapp asks MSBuild where the file is, so it works in any layout. The catch is that asking MSBuild means starting `dotnet`, and today that can pick up a `dotnet.exe` sitting in the repo you're in. That needs fixing before this ships.\n</details>",
-        "sha": "cbf7a040d6f2ab2f7203567b29ae98cda18df3fc"
-      }
-    ],
-    "tested": [
-      {
-        "kind": "full",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `find-api` answers in a restored `UseArtifactsOutput` project (main asks to restore) | ✅ | ✅ |\n| `find-api` gives the same answer in the default `obj` layout (warm query 0.30 s → 0.53 s and 0.70 s → 1.05 s) | ✅ | – |\n| `find-api` doesn't run a `dotnet.exe` in the project folder | ❌ | ❌ |",
         "sha": "cbf7a040d6f2ab2f7203567b29ae98cda18df3fc"
       }
     ]

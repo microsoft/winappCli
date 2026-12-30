@@ -1,0 +1,137 @@
+{
+  "kind": "delta",
+  "previous_sha": "cbf7a040d6f2ab2f7203567b29ae98cda18df3fc",
+  "head_sha": "0ddce9f77bb107e72ec3a6b9ad2827d8c4a3e88c",
+  "verdict": "⚠️ 1 blocking finding",
+  "blocking": 1,
+  "nonBlocking": 1,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "0ddce9f only moves the dotnet process's start folder to System32; Windows still finds dotnet.exe in winapp's current folder, and the planted exe ran live on 0ddce9f"
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "Unchanged by 0ddce9f: still one msbuild evaluation per project per process"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "`winapp find-api` now runs a `dotnet.exe` that sits in the project folder",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/0ddce9f77bb107e72ec3a6b9ad2827d8c4a3e88c/src/winapp-CLI/WinApp.Cli/Services/DotNetService.cs#L527",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "record_n": 1
+    },
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "Every warm `find-api` query runs one `dotnet msbuild` evaluation per project",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/0ddce9f77bb107e72ec3a6b9ad2827d8c4a3e88c/src/winapp-CLI/WinApp.Cli/Services/ApiSearch/ApiMetadataService.cs#L403",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's later commits didn't change what users see in the UseArtifactsOutput flow"
+    },
+    "code": {
+      "action": "carry",
+      "why": "Same components and flow; the later commits only change the lookup's start folder and the default-obj fallback"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "Re-recorded the blocking finding's steps on the PR build at 0ddce9f (AFTER only)"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-ran the checks whose code changed, on 0ddce9f"
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "claude-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family delta pass (correctness + security)"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family delta pass"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family delta pass"
+    }
+  ],
+  "cross_round": "skipped: all families agreed F1 is open; GPT's two extra highs (SDK mismatch when global.json is ignored; stale obj\\x64 fallback) were examined independently by Claude and Gemini, who found no defect, and the gut check dropped them (two unusual conditions / already disclosed in the PR body and same on main)",
+  "surfaces": "skipped (delta touches only two services and their tests; no docs, CLI surface or packaging)",
+  "live_test": "done",
+  "reason": "Re-ran F1's exact steps and the default-obj check on the AFTER portable exe at 0ddce9f",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 21.3,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "PR build at 0ddce9f: in a folder with App.csproj and a test dotnet.exe, run winapp find-api check-property InfoBar Severity, then Test-Path on the marker -> True and the marker shows the planted exe got winapp's msbuild arguments"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 4,
+    "writing": 4
+  },
+  "problems_hit": [
+    "crop_terminal found no window for a plain powershell window; used term-run.ps1 for the still instead"
+  ],
+  "assumptions": [
+    "Delta check from cbf7a04; reviewed only the 4 files changed since then.",
+    "MSIX not re-tested: the new commit doesn't touch packaging, manifest, install or the alias; the previous review showed F1 on the MSIX too.",
+    "BEFORE not re-run: main is unchanged and the previous review recorded it.",
+    "The test dotnet.exe was compiled with Windows PowerShell Add-Type (harmless: writes a marker file and exits 1).",
+    "Default-obj check used samples\\winui-app as built by the runner (unpackaged, self-contained); find-api doesn't depend on packaging."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "check": "find-api does not run a dotnet.exe placed in the project folder (re-run on 0ddce9f)",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png: from a folder holding App.csproj and a test dotnet.exe, `winapp find-api check-property InfoBar Severity` made the test exe write %TEMP%\\rv-marker.txt with args 'msbuild ...App.csproj -noAutoResponse --getProperty:ProjectAssetsFile --getProperty:MSBuildProjectExtensionsPath'. MSIX not re-run: the commit doesn't touch packaging, and the previous review showed the same result on the MSIX."
+  },
+  {
+    "check": "find-api still answers in the default obj layout (re-run on 0ddce9f; the commit changed how the default obj path is handled)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "samples\\winui-app restored to obj\\project.assets.json: `winapp find-api check-property InfoBar Severity` indexed 9 packages and printed Microsoft.UI.Xaml.Controls.InfoBar.Severity, exit 0."
+  }
+]
