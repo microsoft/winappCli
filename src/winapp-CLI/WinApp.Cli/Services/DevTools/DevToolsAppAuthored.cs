@@ -16,10 +16,12 @@ namespace WinApp.Cli.Services.DevTools;
 /// not look", not "the app authored nothing", and those two must never render the same way.
 /// </param>
 /// <param name="Truncated">Whether the classifier's own node walk was cut short.</param>
+/// <param name="UnreadNodes">How many live elements the classifier has not read yet.</param>
 internal sealed record DevToolsAppAuthored(
     HashSet<string> Handles,
     bool SourceInstrumented,
-    bool Truncated)
+    bool Truncated,
+    int UnreadNodes)
 {
     public static DevToolsAppAuthored? Parse(string? resultJson)
     {
@@ -55,13 +57,17 @@ internal sealed record DevToolsAppAuthored(
             return new DevToolsAppAuthored(
                 set,
                 root.TryGetProperty("sourceInstrumented", out var s) && s.ValueKind == JsonValueKind.True,
-                root.TryGetProperty("truncated", out var t) && t.ValueKind == JsonValueKind.True);
+                root.TryGetProperty("truncated", out var t) && t.ValueKind == JsonValueKind.True,
+                ReadCount(root, "censusNodes") - ReadCount(root, "classifiedNodes"));
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    private static int ReadCount(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var count) ? count : 0;
 
     /// <summary>What to do when the app has no XAML source information: DevTools attached after it started.</summary>
     public const string RelaunchForSource = "Launch it with `winapp run --devtools on`, which turns source information on.";
