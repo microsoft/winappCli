@@ -58,13 +58,33 @@
       "detail": "no review run produced a comment in the required format",
       "commentId": null,
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52850939926"
+    },
+    {
+      "runId": "gh-52853250385",
+      "sha": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:29:26.6220601Z",
+      "finishedAt": "2026-12-30T22:40:57.5350023Z",
+      "runDir": null,
+      "prevSha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8236919699",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52853250385",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8204317209",
+    "8236919699"
+  ],
+  "hidden": [
     "8204317209"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -77,8 +97,8 @@
       "runId": "gh-52640441459",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59"
     },
     {
       "n": 2.0,
@@ -135,12 +155,26 @@
       "repo": null,
       "status": "open",
       "fixedIn": null
+    },
+    {
+      "n": 6.0,
+      "title": "A build-generated bin\\resources.pri with no string resources can be replaced on the first run",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59/src/winapp-CLI/WinApp.Cli/Services/MsixService.Identity.cs#L2352",
+      "sha": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59",
+      "runId": "gh-52853250385",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `6b5fa00`** (changes since `f2a19d7`), started 22:29 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "cappedSha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
   "carry": {
     "user": [
@@ -152,28 +186,35 @@
     ],
     "videos": [
       {
+        "kind": "delta",
+        "sha": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59",
+        "md": "#### Before → after · recorded live\n<sub>PR build only (portable exe, `6b5fa00`), following the earlier blocking finding's steps: a project that still has the `bin\\resources.pri` left by main's failed run. `main` hasn't changed, so its recording stays in the earlier review below.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Project with main's leftover 1056-byte bin\\resources.pri; PR build runs winapp create-debug-identity .\\bin\\App.exe --manifest .\\Package.appxmanifest - 'Package identity created successfully', Get-AppxPackage WinAppTest.debug - Status Ok](https://github.com/microsoft/winappCli/blob/05ba8169f04d7785db10020934ecc990773cbcc1/pr-1611/6b5fa00-52853250385/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/05ba8169f04d7785db10020934ecc990773cbcc1/pr-1611/6b5fa00-52853250385/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 43 s)](https://github.com/microsoft/winappCli/blob/05ba8169f04d7785db10020934ecc990773cbcc1/pr-1611/6b5fa00-52853250385/r1-after.mp4?raw=true)</sub>"
+      },
+      {
         "sha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
         "kind": "full",
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp create-debug-identity .\\bin\\App.exe --manifest .\\Package.appxmanifest with ms-resource: strings fails with 0x80073B17 NamedResource Not Found](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: The same command on the PR build prints 'Package identity created successfully'](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: The same command through the MSIX winapp alias; registration fails with 0x80073D19 (runner limit)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: The same command through the PR's MSIX winapp alias; registration fails with 0x80073D19 (runner limit, same with a plain manifest)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/d213c92cabcf65bc010f5da3fe0e5ac8b085936f/pr-1611/f2a19d7-52640441459/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
       }
     ],
+    "code": [
+      {
+        "kind": "delta",
+        "sha": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"create-debug-identity\"] --> b_msix[\"MsixService<br/>sparse package builder\"]\n    b_msix --> b_man[\".winapp\\debug\\appxmanifest.xml\"]\n    b_msix --> b_pri[\"MakePri<br/>manifest images only\"]\n    b_pri --> b_bin[\"bin\\resources.pri<br/>images only, overwritten\"]\n    b_man --> b_reg[\"Windows registration<br/>NamedResource Not Found\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"create-debug-identity\"] --> a_msix[\"✏️ MsixService<br/>also stages Strings\\*.resw + debug manifest\"]\n    a_msix --> a_man[\".winapp\\debug\\appxmanifest.xml\"]\n    a_msix --> a_rec[\"🆕 .winapp\\debug-base-resources.*<br/>record + cached build PRI\"]\n    a_msix --> a_chk[\"🆕 PriService string check<br/>rebuilds a leftover images-only PRI\"]\n    a_msix --> a_pri[\"✏️ MakePri<br/>new PRI, or build PRI re-indexed\"]\n    a_pri --> a_out[\"✏️ resources.pri in bin\\ and .winapp\\debug\\\"]\n    a_out --> a_reg[\"Windows registration<br/>succeeds\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_msix,a_pri,a_out chg\n  class a_rec,a_chk new\n```\n\n<details><summary><b>How it flows</b> · 🆕 checks whether an existing resources.pri is the build's or a leftover · ✏️ MakePri indexes Strings\\*.resw with the debug manifest · ✏️ resources.pri goes to .winapp\\debug\\ too</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp\n  participant M as MakePri\n  participant B as bin\\\n  participant OS as Windows\n  U->>W: create-debug-identity .\\bin\\App.exe\n  W->>W: write .winapp\\debug\\appxmanifest.xml\n  W->>M: index manifest images only\n  M-->>B: resources.pri (images, default map name)\n  W->>OS: register sparse package\n  OS-->>U: 0x80073B17 NamedResource Not Found\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp\n  participant M as MakePri\n  participant B as bin\\\n  participant OS as Windows\n  U->>W: create-debug-identity .\\bin\\App.exe\n  W->>W: write .winapp\\debug\\appxmanifest.xml\n  W->>B: 🆕 existing resources.pri? check record, or ask MakePri if it has strings\n  W->>M: ✏️ index images + Strings\\*.resw + debug manifest (or re-index build PRI)\n  M-->>B: ✏️ resources.pri named <Package>.debug\n  W->>W: 🆕 copy it to .winapp\\debug\\resources.pri, save record\n  W->>OS: register sparse package\n  OS-->>U: ✏️ Package identity created successfully\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen an app's manifest says \"use the string named AppName as my display name\", Windows looks that name up in `resources.pri` while it registers the app. Before this PR, winapp built that file from images only and didn't put it where Windows looks, so registration failed. Now winapp adds the `Strings\\` files, writes the file next to the debug manifest too, and keeps a PRI that the app's own build produced. It also spots the images-only file that older winapp versions left behind and rebuilds it, so people who already hit this bug don't stay stuck.\n</details>"
+      }
+    ],
     "tested": [
+      {
+        "kind": "delta",
+        "sha": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Leftover `bin\\resources.pri` from main's failed run, then the PR build runs `create-debug-identity` → registers, no warning | ✅ | – |\n| Rebuilt `resources.pri` contains `AppName` as a string under `WinAppTest.debug` | ✅ | – |\n| Re-running `create-debug-identity` on the same folder | ✅ | – |\n| A `resources.pri` that already has strings and no winapp record is still kept as the build's PRI | ✅ | – |"
+      },
       {
         "sha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
         "kind": "full",
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Manifest with `ms-resource:` strings and `Strings\\en-US\\Resources.resw` registers (main: 0x80073B17) | ✅ | – |\n| MSIX build writes `resources.pri` with the `Strings\\` resources before registration | – | ✅ |\n| Re-run on the same folder | ✅ | – |\n| Edit the `.resw`, re-run → new DisplayName shows | ✅ | – |\n| Bare exe name (`cd bin; create-debug-identity App.exe ...`) | ✅ | – |\n| Upgrade: `bin\\resources.pri` left by main's failed run, then re-run | ❌ | – |\n| `winapp package .\\bin` afterwards → installed package resolves the name | ✅ | – |\n| `create-debug-identity` from the MSIX alias (fails with 0x80073D19 on both builds, even with a plain manifest; this runner can't do it) | – | ❌ |"
       }
-    ],
-    "code": [
-      {
-        "sha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
-        "kind": "full",
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"create-debug-identity\"] --> b_gen[\"Sparse package builder\"]\n    b_gen --> b_dbg[\".winapp\\debug\\appxmanifest.xml\"]\n    b_gen --> b_mk[\"MakePri<br/>image assets only\"]\n    b_mk --> b_pri[\"exe folder resources.pri<br/>skipped for bare App.exe\"]\n    b_dbg --> b_reg[\"Windows sparse registration\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ create-debug-identity<br/>help mentions Strings/\"] --> a_gen[\"✏️ Sparse package builder<br/>also works for bare App.exe\"]\n    a_gen --> a_dbg[\".winapp\\debug\\appxmanifest.xml\"]\n    a_gen --> a_own[\"🆕 Ownership check<br/>debug-base-resources.key.pri/.json\"]\n    a_own --> a_mk[\"✏️ MakePri<br/>assets + Strings\\*.resw + manifest,<br/>or re-index the build's PRI\"]\n    a_mk --> a_dpri[\"🆕 .winapp\\debug\\resources.pri\"]\n    a_mk --> a_pri[\"✏️ exe folder resources.pri\"]\n    a_dpri --> a_reg[\"Windows sparse registration\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_own,a_dpri new\n  class a_cmd,a_gen,a_mk,a_pri chg\n```\n\n<details><summary><b>How it flows</b> · 🆕 checks whether winapp wrote the existing resources.pri · ✏️ MakePri indexes Strings\\*.resw and the manifest · 🆕 copies the PRI into .winapp\\debug · ✏️ registration succeeds</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp\n  participant M as MakePri\n  participant Win as Windows\n  U->>W: create-debug-identity .\\bin\\App.exe\n  W->>W: write .winapp\\debug\\appxmanifest.xml\n  W->>M: index image assets only\n  M-->>W: resources.pri (no strings)\n  W->>W: copy resources.pri to bin\\\n  W->>Win: register sparse package from .winapp\\debug\n  Win-->>U: 0x80073B17 NamedResource Not Found\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp\n  participant M as MakePri\n  participant Win as Windows\n  U->>W: create-debug-identity .\\bin\\App.exe\n  W->>W: 🆕 check bin\\resources.pri against the ownership record\n  W->>M: ✏️ assets + Strings\\*.resw + debug manifest (or re-index the build's PRI)\n  M-->>W: ✏️ resources.pri with strings, map named Package.debug\n  W->>W: 🆕 copy to .winapp\\debug\\ and ✏️ bin\\, write record\n  W->>Win: register sparse package from .winapp\\debug\n  Win-->>U: ✏️ Package identity created\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nAn app's manifest can say \"look up my name in my string table\" (`ms-resource:AppName`) instead of spelling the name out. Windows finds those strings in a compiled file called `resources.pri`. On main, `create-debug-identity` built that file from the images only, so Windows couldn't find the name and registration failed. This PR also compiles the app's `Strings\\*.resw` files into it and puts a copy next to the debug manifest. If the app's own build already made a `resources.pri`, winapp keeps it and only adds what's missing. The catch: a `resources.pri` left by an older winapp's failed run looks like the build's own file, so that case still fails.\n</details>"
-      }
     ]
   },
-  "statusNote": {
-    "line": "⛔ **Couldn't re-check `6b5fa00`** (no review run produced a comment in the required format). The review below is for an earlier push.",
-    "sha": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59"
-  }
+  "statusNote": null
 }

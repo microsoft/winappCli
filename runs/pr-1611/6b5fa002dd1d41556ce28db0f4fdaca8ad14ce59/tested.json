@@ -1,0 +1,6 @@
+[
+  { "check": "F1 repro: bin\\resources.pri left behind by main's failed create-debug-identity (same 1056-byte file, hash 5AC7B93E...), then the PR build runs create-debug-identity .\\bin\\App.exe --manifest .\\Package.appxmanifest", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4, media/r1-finding-1.png: no 'not re-indexed' warning, 'Package identity created successfully', WinAppTest.debug Status=Ok; no debug-base-resources.*.pri cache written" },
+  { "check": "The rebuilt bin\\resources.pri contains the Strings\\ resources under the debug package name", "exe": "pass", "msix": "n/a", "evidence": "makepri dump /dt Basic: ResourceMap name=\"WinAppTest.debug\", NamedResource AppName with Candidate type=\"String\" (also confirms the Basic dump lists string candidates, which the new check relies on)" },
+  { "check": "Re-running create-debug-identity on the same folder after the fix", "exe": "pass", "msix": "n/a", "evidence": "exit 0, 'Package identity created successfully'" },
+  { "check": "An unrecorded resources.pri that already has string resources (record file deleted) is still kept as the base, not rebuilt", "exe": "pass", "msix": "n/a", "evidence": "exit 0; .winapp\\debug-base-resources.<key>.pri cache created, showing the file was used as the base PRI" }
+]

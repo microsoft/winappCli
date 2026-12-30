@@ -1,0 +1,210 @@
+{
+  "kind": "delta",
+  "previous_sha": "f2a19d7dd8a9dec9cf4f9d39cfbb26c2a242d4f3",
+  "head_sha": "6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 5,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Unrecorded images-only resources.pri is now rebuilt with Strings\\ when the manifest uses ms-resource:; reproduced live on the PR build: registers, no warning"
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "The 'not re-indexed' warning condition at MsixService.Identity.cs:2411 is unchanged"
+    },
+    {
+      "id": "F3",
+      "status": "open",
+      "note": "The two new tests each run once; no test replaces <exeDir>\\resources.pri between runs"
+    },
+    {
+      "id": "F4",
+      "status": "open",
+      "note": "SKILL.md:100 is unchanged"
+    },
+    {
+      "id": "F5",
+      "status": "open",
+      "note": "Packaging is unchanged; .winapp is still copied by winapp package ."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "The \"loose Strings/ files were not re-indexed ... delete it and re-run\" warning prints on every run for WinUI apps whose build already compiles Strings\\*.resw into the PRI",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59/src/winapp-CLI/WinApp.Cli/Services/MsixService.Identity.cs#L2411",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    },
+    {
+      "id": "F3",
+      "previous_id": "F3",
+      "title": "No test replaces <exeDir>\\resources.pri between runs; removing the SHA-256 ownership check keeps every test green",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59/src/winapp-CLI/WinApp.Cli.Tests/MsixServiceIdentityTests.cs#L3660",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 3
+    },
+    {
+      "id": "F4",
+      "previous_id": "F4",
+      "title": "Skill tip \"re-run create-debug-identity (or rebuild first ...)\" reads as rebuild instead of re-run",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59/plugins/winapp/skills/winapp-identity/SKILL.md#L100",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 4
+    },
+    {
+      "id": "F5",
+      "previous_id": "F5",
+      "title": "winapp package . from the project root also copies the new .winapp\\debug-base-resources.* files",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59/src/winapp-CLI/WinApp.Cli/Services/MsixService.cs#L867",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 5
+    },
+    {
+      "id": "F6",
+      "title": "A build-generated bin\\resources.pri with no string resources can be replaced on the first run",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/6b5fa002dd1d41556ce28db0f4fdaca8ad14ce59/src/winapp-CLI/WinApp.Cli/Services/MsixService.Identity.cs#L2352",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 6.0
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "this PR's main user-visible fix is unchanged; the newly fixed upgrade case is shown in the earlier-findings table"
+    },
+    "code": {
+      "action": "regenerate",
+      "why": "added the new PriService string check and the leftover-PRI rebuild to the diagrams"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "recorded the earlier blocking finding's steps on the PR build (AFTER only)"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "re-ran the leftover-PRI upgrade case and related re-run checks on 6b5fa00"
+    }
+  },
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "claude_cross": "claude-opus-5.5",
+    "gpt_cross": "gpt-6.2-sol",
+    "gemini_cross": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "claude-delta",
+      "model": "claude-opus-5.5",
+      "role": "family pass on the delta (correctness and tests)"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "family pass on the delta"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "family pass on the delta"
+    },
+    {
+      "name": "claude-cross",
+      "model": "claude-opus-5.5",
+      "role": "cross round on GPT's high-rated F6 (disputed)"
+    },
+    {
+      "name": "gpt-cross",
+      "model": "gpt-6.2-sol",
+      "role": "cross round on F6 (confirm-minor)"
+    },
+    {
+      "name": "gemini-cross",
+      "model": "gemini-4-neon",
+      "role": "cross round on F6 (confirm-minor)"
+    }
+  ],
+  "surfaces": "skipped (delta re-check: one reviewer per family only; the delta adds a makepri dump of a local file and touches no commands, options, docs or packaging)",
+  "live_test": "done",
+  "reason": "Re-ran the earlier blocking finding F1's steps on the PR build portable exe. The leftover file was created with main's exe on the BEFORE side as setup only and copied byte-for-byte to the AFTER side.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 42.8,
+      "strip_check": "pass",
+      "key_moment": 11,
+      "what": "Project with main's leftover 1056-byte bin\\resources.pri; PR build runs winapp create-debug-identity .\\bin\\App.exe --manifest .\\Package.appxmanifest -> 'Package identity created successfully', Get-AppxPackage WinAppTest.debug -> Status Ok"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 8,
+    "writing": 6
+  },
+  "problems_hit": [
+    "rvafter cannot read the BEFORE build folder; generated the leftover PRI with main's exe as rvbefore and passed its bytes inline (base64)",
+    "First render of finding-1.png labeled the single image 'BEFORE · main'; moved it to the after slot and re-rendered",
+    "The first ~10 s of the clip show the desktop (with a Windows paging-file dialog) while the terminal opens"
+  ],
+  "assumptions": [
+    "MSIX was not re-tested: the new commit doesn't touch packaging, the manifest, install or the winapp alias",
+    "BEFORE was not re-run as evidence; main's exe was used only to create the leftover file, as a #1505 user would have",
+    "The 'What changed, for the user' section from f2a19d7 still holds, so it is carried"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
