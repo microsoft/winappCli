@@ -1,0 +1,26 @@
+{
+  "number": 1601,
+  "title": "Add the issue validator: label a bug report `auto-validate` to have it reproduced and triaged",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1601",
+  "headSha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+  "ciMode": null,
+  "ciReason": "run 52827220832 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8232777638"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `1851475` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
