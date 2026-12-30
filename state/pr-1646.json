@@ -1,0 +1,26 @@
+{
+  "number": 1646,
+  "title": "Read the Windows App SDK version from the app when packaging a folder",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1646",
+  "headSha": "03697db25cc1c56e093b06d38377e4af1eb4e51b",
+  "ciMode": null,
+  "ciReason": "run 52828637330 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8233041751"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `03697db` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
