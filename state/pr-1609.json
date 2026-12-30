@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1609",
   "headSha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
   "ciMode": "full",
-  "ciReason": "run 52413094761 completed/success - CI green",
+  "ciReason": "reviewed already",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -39,7 +39,7 @@
   "replaceComments": [],
   "labeled": true,
   "statusShown": "",
-  "aiLabelKey": "maintainer",
+  "aiLabelKey": "approve",
   "cappedSha": "fb6ff6715afea75f60e8861d3893afa039ce55b0",
   "carry": {
     "user": [
