@@ -57,6 +57,7 @@ void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent)
 {
     // A hidden window keeps its old rows until it is shown again.
     g_pickedWire = namesCurrent && !g_route1WindowHidden ? 0 : wire;
+    g_removedSelection = {}; // the newest pick, or a client's deselection, wins
 }
 
 void DevToolsWindow_Reclassify()

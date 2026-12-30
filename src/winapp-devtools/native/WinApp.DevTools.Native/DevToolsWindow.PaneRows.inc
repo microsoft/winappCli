@@ -447,11 +447,12 @@ static void StashCommentDraft(const std::vector<DevToolsWindowNode>& nodes = g_a
 // The control the user picked while the rows could still show it under another element's name (DevToolsWindow_NotePick).
 static InstanceHandle g_pickedWire = 0;
 
-// The rows show the names read after the last change, so nothing waits for them any more.
+// The rows show the names read last, so nothing waits for them any more. Names that still include the removed control were
+// read before it was removed.
 static void NamesRead()
 {
     g_pickedWire = 0;
-    g_removedSelection = {};
+    if (!g_codeAuthoredFn || !g_codeAuthoredFn(g_removedSelection.wire)) g_removedSelection = {};
 }
 
 // Unsaved comments are about elements, so each goes along with its own. One whose element is not in the tree now keeps its
@@ -493,7 +494,7 @@ static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before)
     const InstanceHandle from = removed ? g_removedSelection.wire : wire;
     const InstanceHandle target = removed ? DevToolsTreeLayout::FollowSelection({ { from, g_removedSelection.element } }, current, from)
         : selected ? DevToolsTreeLayout::FollowSelection(identified(before), current, wire) : wire;
-    if (target != from && g_nodeIdxByWire.count(target) && from != g_pickedWire && CanRereadSelection()) {
+    if (target != from && g_nodeIdxByWire.count(target) && from != g_pickedWire && (removed || CanRereadSelection())) {
         g_removedSelection = {};
         StashCommentDraft(before);
         MoveCommentDrafts(current);

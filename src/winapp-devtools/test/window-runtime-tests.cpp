@@ -1798,6 +1798,24 @@ int main()
         check(g_commentDrafts.size() == 1 && g_commentDrafts[10].text == L"unsaved", "its unsaved comment goes along");
 
         remove(id(L"#add"));
+        g_codeAuthoredFn = [](InstanceHandle wire) { return wire == 11; };
+        NamesRead();
+        g_codeAuthoredFn = nullptr;
+        check(refresh(rows({ { 10, id(L"#add") } })) && g_selectedWire == 10,
+            "names read before the removal do not end the wait for the ones read after it");
+
+        remove(id(L"#add"));
+        g_pendingKind.emplace_back(L"Width", DevToolsKind{}); // CanRereadSelection refuses, as with focus in the notice's comment
+        check(refresh(rows({ { 10, id(L"#add") } })) && g_selectedWire == 10,
+            "with nothing selected there is no edit that keeps the selection from moving");
+        g_pendingKind.clear();
+
+        remove(id(L"#add"));
+        DevToolsWindow_NotePick(0, true);
+        check(!refresh(rows({ { 10, id(L"#add") } })) && !g_selectedWire && moves.empty(),
+            "a client that clears the selection meanwhile is not overruled");
+
+        remove(id(L"#add"));
         check(!refresh(rows({ { 10, id(L"#reset") } })), "an element that is gone is not replaced by another one");
         NamesRead();
         check(!refresh(rows({ { 10, id(L"#add") } })) && !g_selectedWire && g_commentDrafts[10].text == L"unsaved",
