@@ -12,6 +12,7 @@ public class PackageRegistrationServiceTests
     private const int ERROR_INSTALL_PACKAGE_ALREADY_EXISTS = unchecked((int)0x80073CFB);
     private const int ERROR_ACCESS_DISABLED_BY_POLICY = unchecked((int)0x800704EC);
     private const int ERROR_INSTALL_FAILED = unchecked((int)0x80073CF9);
+    private const int ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF = unchecked((int)0x80073D19);
 
     [TestMethod]
     [DataRow(false, DisplayName = "Operation succeeds")]
@@ -655,6 +656,212 @@ public class PackageRegistrationServiceTests
     // deterministically and have no side effects (nothing is installed/removed). They
     // cover the thin WinRT-wrapper default implementations that the injected-seam tests
     // above bypass.
+
+    [TestMethod]
+    public void BuildRegistrationException_UserLoggedOff_HintsAtUnpackagedRun()
+    {
+        var ex = PackageRegistrationService.BuildRegistrationException(
+            "Failed to register package",
+            "An error occurred because a user was logged off.",
+            ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF);
+
+        Assert.Contains("(0x80073D19)", ex.Message);
+        Assert.Contains("runas", ex.Message);
+        Assert.Contains("--property WindowsPackageType=None", ex.Message);
+        Assert.IsFalse(
+            ex.Message.Contains("  winapp run"),
+            "hint is shared with sparse and install flows and must stay flow-agnostic");
+    }
+
+    [TestMethod]
+    public async Task RegisterLooseLayoutAsync_UserLoggedOffException_FallsBackToPowerShell()
+    {
+        var (svc, logger) = NewService();
+        var manifest = Path.Combine(Path.GetTempPath(), "winapp-reg", "AppxManifest.xml");
+        PackageRegistrationService.PowerShellFallbackRequest? captured = null;
+
+        svc.RegisterLooseImpl = (_, _) => throw new Exception("An error occurred because a user was logged off.")
+        {
+            HResult = ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF,
+        };
+        svc.RunAddAppxPackageFallbackImpl = (req, _) =>
+        {
+            captured = req;
+            return Task.FromResult(new PackageRegistrationService.PowerShellFallbackOutcome(true, null));
+        };
+
+        await svc.RegisterLooseLayoutAsync(manifest);
+
+        Assert.IsNotNull(captured);
+        Assert.AreEqual(PackageRegistrationService.PowerShellFallbackKind.RegisterLoose, captured.Value.Kind);
+        Assert.AreEqual(Path.GetFullPath(manifest), captured.Value.Path);
+        Assert.IsNull(captured.Value.ExternalLocation);
+        Assert.IsTrue(logger.Has(LogLevel.Debug, "PowerShell fallback"));
+    }
+
+    [TestMethod]
+    public async Task RegisterLooseLayoutAsync_UserLoggedOffOutcome_FallbackFails_ThrowsWithHint()
+    {
+        var (svc, _) = NewService();
+        var manifest = Path.Combine(Path.GetTempPath(), "winapp-reg", "AppxManifest.xml");
+
+        svc.RegisterLooseImpl = (_, _) => Task.FromResult(
+            new PackageRegistrationService.DeploymentOutcome(
+                false,
+                "An error occurred because a user was logged off.",
+                ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF));
+        svc.RunAddAppxPackageFallbackImpl = (_, _) => Task.FromResult(
+            new PackageRegistrationService.PowerShellFallbackOutcome(false, "Add-AppxPackage failed"));
+
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => svc.RegisterLooseLayoutAsync(manifest));
+
+        Assert.Contains("0x80073D19", ex.Message);
+        Assert.Contains("Add-AppxPackage failed", ex.Message);
+        Assert.Contains("--property WindowsPackageType=None", ex.Message);
+    }
+
+    [TestMethod]
+    public async Task RegisterSparseAsync_UserLoggedOffException_FallsBackToPowerShellWithExternalLocation()
+    {
+        var (svc, _) = NewService();
+        var dir = Path.Combine(Path.GetTempPath(), $"winapp-sparse-{Guid.NewGuid():N}");
+        var manifest = Path.Combine(dir, "AppxManifest.xml");
+        PackageRegistrationService.PowerShellFallbackRequest? captured = null;
+
+        svc.RegisterSparseImpl = (_, _, _) => throw new Exception("An error occurred because a user was logged off.")
+        {
+            HResult = ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF,
+        };
+        svc.RunAddAppxPackageFallbackImpl = (req, _) =>
+        {
+            captured = req;
+            return Task.FromResult(new PackageRegistrationService.PowerShellFallbackOutcome(true, null));
+        };
+
+        await svc.RegisterSparseAsync(manifest, dir);
+
+        Assert.IsNotNull(captured);
+        Assert.AreEqual(PackageRegistrationService.PowerShellFallbackKind.RegisterSparse, captured.Value.Kind);
+        Assert.AreEqual(Path.GetFullPath(manifest), captured.Value.Path);
+        Assert.AreEqual(Path.GetFullPath(dir), captured.Value.ExternalLocation);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task InstallPackageAsync_UserLoggedOffException_FallsBackToPowerShellPreservingForceShutdown(bool forceShutdown)
+    {
+        var (svc, _) = NewService();
+        var pkg = Path.Combine(Path.GetTempPath(), "winapp-pkg", "runtime.msix");
+        PackageRegistrationService.PowerShellFallbackRequest? captured = null;
+
+        svc.AddPackageImpl = (_, _, _) => throw new Exception("An error occurred because a user was logged off.")
+        {
+            HResult = ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF,
+        };
+        svc.RunAddAppxPackageFallbackImpl = (req, _) =>
+        {
+            captured = req;
+            return Task.FromResult(new PackageRegistrationService.PowerShellFallbackOutcome(true, null));
+        };
+
+        await svc.InstallPackageAsync(pkg, forceApplicationShutdown: forceShutdown);
+
+        Assert.IsNotNull(captured);
+        Assert.AreEqual(PackageRegistrationService.PowerShellFallbackKind.InstallPackage, captured.Value.Kind);
+        Assert.AreEqual(Path.GetFullPath(pkg), captured.Value.Path);
+        Assert.AreEqual(forceShutdown, captured.Value.ForceApplicationShutdown);
+    }
+
+    [TestMethod]
+    public async Task InstallPackageAsync_UserLoggedOffOutcome_FallbackFails_ThrowsWithHint()
+    {
+        var (svc, _) = NewService();
+        var pkg = Path.Combine(Path.GetTempPath(), "winapp-pkg", "runtime.msix");
+
+        svc.AddPackageImpl = (_, _, _) => Task.FromResult(
+            new PackageRegistrationService.InstallOutcome(
+                "An error occurred because a user was logged off.",
+                ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF));
+        svc.RunAddAppxPackageFallbackImpl = (_, _) => Task.FromResult(
+            new PackageRegistrationService.PowerShellFallbackOutcome(false, "ps error"));
+
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => svc.InstallPackageAsync(pkg));
+
+        Assert.Contains("Failed to install package 'runtime.msix'", ex.Message);
+        Assert.Contains("0x80073D19", ex.Message);
+        Assert.Contains("ps error", ex.Message);
+        Assert.Contains("--property WindowsPackageType=None", ex.Message);
+    }
+
+    [TestMethod]
+    public async Task InstallPackageAsync_GenericException_WrapsInInvalidOperationException()
+    {
+        var (svc, _) = NewService();
+        var inner = new Exception("winrt add failed") { HResult = unchecked((int)0x80004005) };
+        svc.AddPackageImpl = (_, _, _) => throw inner;
+
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => svc.InstallPackageAsync(Path.Combine(Path.GetTempPath(), "winapp-pkg", "runtime.msix")));
+
+        Assert.Contains("Failed to install package 'runtime.msix': winrt add failed", ex.Message);
+        Assert.Contains("0x80004005", ex.Message);
+        Assert.AreSame(inner, ex.InnerException);
+    }
+
+    [TestMethod]
+    public void BuildAddAppxPackageFallbackScript_UsesEnvVarsWithExpectedFlags()
+    {
+        var loose = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
+            new PackageRegistrationService.PowerShellFallbackRequest(
+                PackageRegistrationService.PowerShellFallbackKind.RegisterLoose,
+                @"C:\path with 'quotes' & $env\AppxManifest.xml"));
+        Assert.Contains("-Register -Path $env:WINAPP_APPX_PATH -ForceApplicationShutdown", loose);
+        Assert.IsFalse(loose.Contains("quotes"), "paths must never be interpolated into the PowerShell script");
+
+        var sparse = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
+            new PackageRegistrationService.PowerShellFallbackRequest(
+                PackageRegistrationService.PowerShellFallbackKind.RegisterSparse,
+                @"C:\a\AppxManifest.xml",
+                ExternalLocation: @"C:\a"));
+        Assert.Contains("-Register -Path $env:WINAPP_APPX_PATH -ExternalLocation $env:WINAPP_APPX_EXTERNAL_LOCATION -ForceUpdateFromAnyVersion", sparse);
+
+        var installForce = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
+            new PackageRegistrationService.PowerShellFallbackRequest(
+                PackageRegistrationService.PowerShellFallbackKind.InstallPackage,
+                @"C:\a\pkg.msix",
+                ForceApplicationShutdown: true));
+        Assert.Contains("-Path $env:WINAPP_APPX_PATH -ForceApplicationShutdown", installForce);
+
+        var installNoForce = PackageRegistrationService.BuildAddAppxPackageFallbackScript(
+            new PackageRegistrationService.PowerShellFallbackRequest(
+                PackageRegistrationService.PowerShellFallbackKind.InstallPackage,
+                @"C:\a\pkg.msix",
+                ForceApplicationShutdown: false));
+        Assert.Contains("-Path $env:WINAPP_APPX_PATH -ErrorAction Stop", installNoForce);
+        Assert.IsFalse(installNoForce.Contains("-ForceApplicationShutdown"));
+    }
+
+    [TestMethod]
+    public async Task RegisterLooseLayoutAsync_UserLoggedOff_RealPowerShellFallback_MissingManifest_FailsWithHint()
+    {
+        var (svc, _) = NewService();
+        var missing = Path.Combine(Path.GetTempPath(), $"winapp-psfallback-{Guid.NewGuid():N}", "AppxManifest.xml");
+
+        svc.RegisterLooseImpl = (_, _) => throw new Exception("An error occurred because a user was logged off.")
+        {
+            HResult = ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF,
+        };
+
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => svc.RegisterLooseLayoutAsync(missing));
+
+        Assert.Contains("0x80073D19", ex.Message);
+        Assert.Contains("PowerShell Add-AppxPackage fallback also failed", ex.Message);
+        Assert.Contains("--property WindowsPackageType=None", ex.Message);
+    }
 
     [TestMethod]
     public async Task RegisterLooseLayoutAsync_RealDefault_NonExistentManifest_Throws()
