@@ -2861,6 +2861,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         {
             var childPath = string.IsNullOrEmpty(path) ? $"/{childIndex}" : $"{path}/{childIndex}";
             var childStart = results.Count;
+            var windowsBeforeChild = new Dictionary<nint, int>(walkedWindowDepths);
             try
             {
                 var walked = WalkTree(
@@ -2890,6 +2891,10 @@ internal sealed partial class UiAutomationService : IUiAutomation
                 _ = element.get_CurrentControlType();
                 _logger.LogDebug("Leaving out an element that disappeared during the read: {Path}", childPath);
                 results.RemoveRange(childStart, results.Count - childStart);
+
+                // A window read inside the discarded part may also be listed under a live element.
+                walkedWindowDepths.Clear();
+                foreach (var (window, depth) in windowsBeforeChild) { walkedWindowDepths[window] = depth; }
             }
             childIndex++;
         }

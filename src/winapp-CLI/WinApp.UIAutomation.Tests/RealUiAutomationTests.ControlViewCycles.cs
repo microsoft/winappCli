@@ -160,6 +160,29 @@ public partial class RealUiAutomationTests
     }
 
     [TestMethod]
+    public async Task InspectAsync_RemovedPanelSharedAWindow_ListsTheWindowUnderTheOtherPanel()
+    {
+        var tree = new FakeControlView();
+        var window = tree.Element("window", 0x100);
+        var closing = tree.Element("closing", 0);
+        var live = tree.Element("live", 0);
+        var browser = tree.Element("browser", 0x300);
+        var page = tree.Element("page", 0);
+        var button = tree.Element("button", 0);
+        tree.Link(window, closing, live);
+        tree.Link(closing, browser, button);
+        tree.Link(live, browser);
+        tree.Link(browser, page);
+        tree.RemoveDuring(button, "get_CurrentBoundingRectangle", unavailable: true, closing);
+        tree.Install(window);
+        var svc = NewService();
+
+        var elements = await svc.InspectAsync(tree.Target, null, 4, CancellationToken.None);
+
+        Assert.AreEqual("window,live,browser,page", string.Join(",", elements.Select(element => element.AutomationId)));
+    }
+
+    [TestMethod]
     public async Task InspectAsync_InspectedElementRemovedWhileItsChildrenAreRead_Throws()
     {
         var tree = new FakeControlView();
