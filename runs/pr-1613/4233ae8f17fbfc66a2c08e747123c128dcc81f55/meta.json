@@ -1,0 +1,129 @@
+{
+  "verdict": "⚠️ 1 blocking finding",
+  "blocking": 1,
+  "nonBlocking": 0,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "`--gone` with `--type` now fails when other elements share the C# name",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/4233ae8f17fbfc66a2c08e747123c128dcc81f55/src/winapp-CLI/WinApp.Cli/Services/DevTools/DevToolsSelectorUiAutomation.cs#L405",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini",
+        "claude"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "skipped (no new user-facing surface, service or abstraction)",
+    "surfaces": "claude-opus-5.5 (security, cli-ux, ship-surfaces)",
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_round": {
+      "claude": "claude-opus-5.5",
+      "gpt": "gpt-6.2-sol",
+      "gemini": "gemini-4-neon"
+    }
+  },
+  "subagents_launched": 8,
+  "live_test": "done",
+  "reason": "Ran the same wait-for commands against a small Reactor app with a shared C# name, on main and the PR, with the portable exe and the MSIX",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 19.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "wait-for uploadError --gone and --type Button --gone both print 'Element disappeared' while both TextBlocks are visible"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 20.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "both commands list the two uploadError TextBlocks (exit 1); the second is the --type Button regression"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 20.1,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "same steps with the main MSIX alias: both print 'Element disappeared'"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 22.7,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "same steps with the PR MSIX alias: both list the two TextBlocks"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r2-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 25,
+    "live test": 40,
+    "writing": 15
+  },
+  "problems_hit": [
+    "samples/winui-app is XAML, so a custom Reactor test app was built",
+    "first test name 'error' matched the 'Hide errors' button text as a substring; renamed to uploadError",
+    "Reactor app needed 'using Microsoft.UI.Reactor.Core' and a static helper to repeat a component",
+    "term-run console is larger than expected and covered the app; app window moved right with SetWindowPos"
+  ],
+  "assumptions": [
+    "Used a custom Reactor app (two TextBlocks named uploadError) because the change only affects Reactor apps",
+    "Ran the app unpackaged and self-contained because the side users are secondary logons",
+    "Not tested live: apps over 20,000 elements and an unresponsive Reactor app (covered by unit tests with fakes)",
+    "Happy path (hide, then --gone) checked on the portable exe only",
+    "Dropped two cross-round findings (late success after the deadline; ~30 s overrun on an unresponsive app): main already behaves the same way or the suggested fix was judged harmful"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": [
+      "F1 severity: run 1 rated it minor, run 2 blocking; both reproduced it live, so it is blocking under the reproduced-live rule"
+    ]
+  }
+}
