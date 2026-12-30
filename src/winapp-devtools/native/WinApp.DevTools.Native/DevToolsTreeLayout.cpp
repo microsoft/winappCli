@@ -380,6 +380,12 @@ std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, b
     return (named ? L"\n" : L"\r") + step;
 }
 
+bool NamesElement(std::wstring_view identity)
+{
+    const size_t step = identity.find_last_of(L"\r\n");
+    return step != std::wstring_view::npos && identity[step] == L'\n';
+}
+
 bool ShowsAnotherElement(std::wstring_view was, std::wstring_view now)
 {
     const auto named = [](std::wstring_view identity) {

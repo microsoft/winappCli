@@ -239,7 +239,7 @@ enum class SelectCause { Explicit, Focus, Comment };
 static void SelectNodeByWire(InstanceHandle wire, SelectCause cause = SelectCause::Explicit)
 {
     if (cause != SelectCause::Focus) SetFocusNotice(L"");
-    if (!wire) { g_selectedWire = 0; SyncTreeSelection(); return; }
+    if (!wire || wire == g_removedSelection.wire) { g_selectedWire = 0; SyncTreeSelection(); return; }
     auto it = g_nodeIdxByWire.find(wire);
     if (it == g_nodeIdxByWire.end()) {
         if (RefreshTreeFromApp()) it = g_nodeIdxByWire.find(wire);

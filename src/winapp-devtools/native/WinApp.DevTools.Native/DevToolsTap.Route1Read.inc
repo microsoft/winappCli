@@ -593,7 +593,8 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
     if (!g_diag) { Log(L"route1.inproc no g_diag"); return E_FAIL; }
     std::vector<DevToolsWindowNode> nodes;
     size_t censusTotal = 0;
-    Route1SnapshotTree(nodes, censusTotal);
+    // An open window keeps its rows, and labeling a snapshot it does not show would mark them current.
+    if (!DevToolsWindow_IsOpen()) Route1SnapshotTree(nodes, censusTotal);
     OverlayBuildScope scope;
     DevToolsWindow_SetCommentBridge(
         &TapComments,
@@ -604,7 +605,7 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
     DevToolsWindow_SetPathWalk(&WindowPathWalkBridge);
     // "Just my code": Reactor call sites count as authored. The set is described off the UI thread and the
     // window is reclassified when it changes.
-    DevToolsWindow_SetCodeAuthored(&TapReactorAuthoredWire, &TapReactorRefreshInspectorAsync);
+    DevToolsWindow_SetCodeAuthored(&TapReactorAuthoredWire, &TapReactorRefreshInspectorAsync, &TapReactorDescribedSinceNow);
     // The last pick names the same element, so reopening the window or picking its old control still works.
     DevToolsWindow_SetSelectionMoved([](InstanceHandle from, InstanceHandle to) {
         unsigned long long picked = from;

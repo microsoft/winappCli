@@ -632,7 +632,7 @@ static void ResetRoute1State()
     g_propExpanded.clear();
     if (g_propRepeater) { reinterpret_cast<IUnknown*>(g_propRepeater)->Release(); g_propRepeater = nullptr; }
     g_propRows.clear(); g_paneItems.clear();
-    g_treeFilterQuery.clear(); g_selectedWire = 0;
+    g_treeFilterQuery.clear(); g_selectedWire = 0; g_removedSelection = {};
     // Release the toolbar-toggle refs and reset filter/pick/focus state. If a mode was active when the window
     // tore down, disable it so the app is not left with a catcher or background focus tracking.
     g_treeAppAuthored.clear();

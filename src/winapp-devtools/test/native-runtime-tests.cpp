@@ -19,7 +19,13 @@ static HRESULT ObservePlaceholder(void*, HSTRING*);
 static HRESULT ObserveBindingAgile(AgileReferenceOptions, REFIID, IUnknown*, IAgileReference**);
 #define RoGetAgileReference ObserveBindingAgile
 #define WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+// Lets a test act as if the inspector window were open.
+#define DevToolsWindow_IsOpen TestWindowIsOpen
 #include "../native/WinApp.DevTools.Native/DevToolsTap.cpp"
+#undef DevToolsWindow_IsOpen
+bool DevToolsWindow_IsOpen();
+static bool g_testWindowOpen = false;
+bool TestWindowIsOpen() { return g_testWindowOpen || DevToolsWindow_IsOpen(); }
 #include "../native/WinApp.DevTools.Native/DevToolsSettings.h"
 #undef RoGetAgileReference
 #undef DevToolsGetTextBoxText
@@ -3063,6 +3069,16 @@ int wmain(int argc, wchar_t** argv)
             check(described(reset, add), "a reorder that reuses its controls relabels the inspector");
             add.line = 40;
             check(described(reset, add), "so does an edit that only moves a call site");
+
+            // Opening the inspector again keeps the rows it shows, so a pick made before they are refreshed stays protected.
+            const auto shown = g_reactorShownVersion.load();
+            const auto diag = std::exchange(g_diag, reinterpret_cast<IXamlDiagnostics*>(1));
+            g_testWindowOpen = true;
+            OpenInprocWindow();
+            g_testWindowOpen = false;
+            g_diag = diag;
+            check(g_reactorShownVersion.load() == shown && shown != g_reactorAuthoredVersion.load(),
+                  "opening an open inspector does not mark its old rows as current");
         }
         {
             // Two containers of the same shape, each with a deleteButton, swapped over the same controls.

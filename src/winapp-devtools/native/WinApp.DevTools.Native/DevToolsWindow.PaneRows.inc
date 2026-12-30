@@ -446,6 +446,20 @@ static void StashCommentDraft(const std::vector<DevToolsWindowNode>& nodes = g_a
 
 // The control the user picked while the rows could still show it under another element's name (DevToolsWindow_NotePick).
 static InstanceHandle g_pickedWire = 0;
+static std::function<bool()> g_pickedNamesRead; // whether the names have been read since that pick
+
+// Whether the names a refresh is about to show were read after the pick and after the removal. A Hot Reload can have them
+// read just before Reactor applies it. Create it before the refresh, since newer names can arrive meanwhile, and end the
+// waits they answer after it.
+struct NamesRead {
+    const bool pick = !g_pickedNamesRead || g_pickedNamesRead();
+    const bool removal = !g_removedSelection.namesRead || g_removedSelection.namesRead();
+    void EndWaits() const
+    {
+        if (pick) g_pickedWire = 0;
+        if (removal) g_removedSelection = {};
+    }
+};
 
 // Unsaved comments are about elements, so each goes along with its own. One whose element is not in the tree now keeps its
 // identity: a removed control leaves the tree before the names of the others are read again.
@@ -463,9 +477,9 @@ static void MoveCommentDrafts(const std::vector<DevToolsTreeLayout::IdentifiedRo
     g_commentDrafts.swap(moved);
 }
 
-// Keeps the selection on the Reactor element it was on when a refresh finds that element in another control. When it
-// cannot (the element is gone, or the user is editing or just picked the control), the selection stays and the footer
-// says what the control shows now. True when it moved.
+// Keeps the selection on the Reactor element it was on when a refresh finds that element in another control, also after
+// the app removed the selected control. When it cannot (the element is gone, or the user is editing or just picked the
+// control), the selection stays and the footer says what the control shows now. True when it moved.
 static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before)
 {
     const auto wire = g_selectedWire;
@@ -474,7 +488,8 @@ static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before)
     };
     const auto was = find(before), now = find(g_allTreeNodes);
     const bool selected = wire && was != before.end() && !was->reactorId.empty();
-    if (!selected && g_commentDrafts.empty()) return false;
+    const bool removed = !g_selWire && g_removedSelection.wire;
+    if (!selected && !removed && g_commentDrafts.empty()) return false;
     const auto identified = [](const std::vector<DevToolsWindowNode>& nodes) {
         std::vector<DevToolsTreeLayout::IdentifiedRow> rows;
         rows.reserve(nodes.size());
@@ -482,14 +497,17 @@ static bool FollowSelectedElement(const std::vector<DevToolsWindowNode>& before)
         return rows;
     };
     const auto current = identified(g_allTreeNodes);
-    const InstanceHandle target = selected ? DevToolsTreeLayout::FollowSelection(identified(before), current, wire) : wire;
-    if (target != wire && g_nodeIdxByWire.count(target) && wire != g_pickedWire && CanRereadSelection()) {
+    const InstanceHandle from = removed ? g_removedSelection.wire : wire;
+    const InstanceHandle target = removed ? DevToolsTreeLayout::FollowSelection({ { from, g_removedSelection.element } }, current, from)
+        : selected ? DevToolsTreeLayout::FollowSelection(identified(before), current, wire) : wire;
+    if (target != from && g_nodeIdxByWire.count(target) && from != g_pickedWire && (removed || CanRereadSelection())) {
+        g_removedSelection = {};
         StashCommentDraft(before);
         MoveCommentDrafts(current);
         SelectNodeByWire(target, SelectCause::Focus);
-        if (g_selectionMovedFn) g_selectionMovedFn(wire, target);
+        if (g_selectionMovedFn) g_selectionMovedFn(from, target);
         DevToolsOverlayLog(L"route1.refresh selection followed its element from wire=%llu to wire=%llu",
-                      (unsigned long long)wire, (unsigned long long)target);
+                      (unsigned long long)from, (unsigned long long)target);
         return true;
     }
     const bool another = selected && now != g_allTreeNodes.end() &&
@@ -591,8 +609,9 @@ static VOID CALLBACK RefreshTimerProc(HWND hwnd, UINT, UINT_PTR id, DWORD)
     g_treeReclassifyPending = false;
     g_reclassifying = true;
     struct Reset { ~Reset() { g_reclassifying = false; } } reset;
+    const NamesRead names;
     RefreshTreeFromApp(true);
-    g_pickedWire = 0;
+    names.EndWaits();
 }
 
 static void ArmTreeRefresh()
@@ -661,6 +680,11 @@ static void OnAppTreeChanged()
                   (unsigned long long)g_selWire);
     const InstanceHandle gone = g_selWire;
     StashCommentDraft();
+    // A pick made before the names were read has another element's name in the rows, so it is not followed.
+    const std::wstring element = gone == g_pickedWire ? std::wstring() : OwnIdentity(g_allTreeNodes, gone);
+    g_removedSelection = {};
+    if (DevToolsTreeLayout::NamesElement(element))
+        g_removedSelection = { gone, element, g_namesSinceFn ? g_namesSinceFn() : nullptr };
     // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer here.
     SetStatusText(L"");
     g_selWire = 0;
@@ -670,8 +694,9 @@ static void OnAppTreeChanged()
     ShowPropsForNode(0, L"(no selection)", L"", true);
     static const wchar_t* const kGone = L"The selected element is gone. The app navigated or removed it.";
     if (auto it = gone ? g_commentDrafts.find(gone) : g_commentDrafts.end(); it != g_commentDrafts.end()) {
-        const std::wstring draft = std::move(it->second.text);
-        g_commentDrafts.erase(it);
+        const std::wstring draft = it->second.text;
+        // Kept while its element can still turn up in another control, which then gets it (MoveCommentDrafts).
+        if (!g_removedSelection.wire) g_commentDrafts.erase(it);
         ShowCommentDraftNotice(kGone, draft);
     } else {
         ShowPaneNotice(kGone);
