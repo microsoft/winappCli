@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1563",
   "headSha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
   "ciMode": "full",
-  "ciReason": "run 52708079723 completed/success - CI green",
+  "ciReason": "reviewed already",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -170,8 +170,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `52ceed3`** (changes since `c272611`), started 08:36 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "author",
   "carry": {
     "videos": [
       {
