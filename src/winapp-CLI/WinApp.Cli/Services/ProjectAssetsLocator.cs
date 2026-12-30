@@ -15,6 +15,7 @@ namespace WinApp.Cli.Services;
 internal sealed class ProjectAssetsLocator(IDotNetService dotNetService)
 {
     private const string AssetsFileProperty = "ProjectAssetsFile";
+    private const string RestoreFolderProperty = "MSBuildProjectExtensionsPath";
 
     // An evaluation can wait on the network (an MSBuild SDK that has to be downloaded). A query must not hang on it.
     private static readonly TimeSpan EvaluationTimeout = TimeSpan.FromSeconds(30);
@@ -44,17 +45,26 @@ internal sealed class ProjectAssetsLocator(IDotNetService dotNetService)
         try
         {
             using var timeout = new CancellationTokenSource(EvaluationTimeout);
-            // The second property is there for the output format: MSBuild prints one property as bare text, which a
-            // warning on stdout would corrupt, and several as JSON.
+            // Until a project with <TargetFrameworks> is restored in its current layout, the file property is empty
+            // and only the folder it will be restored to is known.
             var (exitCode, output, _) = dotNetService.RunDotnetCommandAsync(
                 new DirectoryInfo(projectDir),
-                ["msbuild", projectFile, $"--getProperty:{AssetsFileProperty}", "--getProperty:MSBuildProjectExtensionsPath"],
+                ["msbuild", projectFile, $"--getProperty:{AssetsFileProperty}", $"--getProperty:{RestoreFolderProperty}"],
                 cancellationToken: timeout.Token).GetAwaiter().GetResult();
-            return exitCode == 0
-                && MsBuildPropertyReader.Parse(output, [AssetsFileProperty]).TryGetValue(AssetsFileProperty, out var value)
-                && !string.IsNullOrWhiteSpace(value)
-                    ? Path.GetFullPath(value.Trim(), projectDir)
-                    : null;
+            if (exitCode != 0)
+            {
+                return null;
+            }
+
+            var properties = MsBuildPropertyReader.Parse(output, [AssetsFileProperty, RestoreFolderProperty]);
+            if (properties.TryGetValue(AssetsFileProperty, out var file) && !string.IsNullOrWhiteSpace(file))
+            {
+                return Path.GetFullPath(file.Trim(), projectDir);
+            }
+
+            return properties.TryGetValue(RestoreFolderProperty, out var folder) && !string.IsNullOrWhiteSpace(folder)
+                ? Path.GetFullPath(Path.Combine(folder.Trim(), "project.assets.json"), projectDir)
+                : null;
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or OperationCanceledException
             or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

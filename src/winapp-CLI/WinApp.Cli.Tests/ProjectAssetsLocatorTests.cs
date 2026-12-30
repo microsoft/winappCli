@@ -25,8 +25,8 @@ public sealed class ProjectAssetsLocatorTests
     public void Cleanup() => Directory.Delete(_root, recursive: true);
 
     /// <summary>What <c>dotnet msbuild --getProperty</c> prints when two properties are asked for.</summary>
-    internal static (int ExitCode, string Output, string Error) MsBuildAnswer(string assetsFile) =>
-        (0, JsonSerializer.Serialize(new { Properties = new { ProjectAssetsFile = assetsFile, MSBuildProjectExtensionsPath = "" } }), string.Empty);
+    internal static (int ExitCode, string Output, string Error) MsBuildAnswer(string assetsFile, string restoreFolder = "") =>
+        (0, JsonSerializer.Serialize(new { Properties = new { ProjectAssetsFile = assetsFile, MSBuildProjectExtensionsPath = restoreFolder } }), string.Empty);
 
     private string WriteProject(string name)
     {
@@ -47,6 +47,15 @@ public sealed class ProjectAssetsLocatorTests
         Assert.AreEqual(Path.Combine(_root, "artifacts", "obj", "App", "project.assets.json"), first, "a relative value is relative to the project");
         Assert.HasCount(1, _dotNet.ArgumentListInvocations);
         Assert.AreEqual(Path.GetDirectoryName(_project), _dotNet.ArgumentListWorkingDirectories[0].FullName, "the project's own global.json picks the SDK");
+    }
+
+    [TestMethod]
+    public void Evaluate_UsesTheRestoreFolder_WhenAMultiTargetedProjectIsNotRestoredYet()
+    {
+        var folder = Path.Combine(_root, "artifacts", "obj", "App") + Path.DirectorySeparatorChar;
+        _dotNet.RunDotnetArgumentListHandler = _ => MsBuildAnswer("", folder);
+
+        Assert.AreEqual(Path.Combine(folder, "project.assets.json"), new ProjectAssetsLocator(_dotNet).Evaluate(_project));
     }
 
     [TestMethod]
