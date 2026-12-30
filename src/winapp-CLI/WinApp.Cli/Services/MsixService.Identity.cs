@@ -713,12 +713,14 @@ internal partial class MsixService
         var entries = new List<RecipeEntry>(rawEntries.Count);
         var byPackagePath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var missingSources = new List<string>();
+        var buildFolder = recipeFile.Directory!.FullName;
+        var builtAt = File.GetLastWriteTimeUtc(recipeFile.FullName);
+        var isTrimmedOrPrecompiled = rawEntries.Any(entry =>
+            IsTrimmedOrPrecompiled(GetSourcePath(entry), entry.Element(msbuildNs + "PackagePath")?.Value));
 
         foreach (var entry in rawEntries)
         {
-            // MSBuild writes item specs escaped, e.g. "Program Files %28x86%29" for the Debug CRT.
-            var rawSourcePath = entry.Attribute("Include")?.Value;
-            var sourcePath = rawSourcePath is null ? null : Uri.UnescapeDataString(rawSourcePath);
+            var sourcePath = GetSourcePath(entry);
             var rawPackagePath = entry.Element(msbuildNs + "PackagePath")?.Value;
 
             if (string.IsNullOrWhiteSpace(rawPackagePath))
@@ -768,13 +770,39 @@ internal partial class MsixService
                 continue;
             }
 
-            if (!File.Exists(sourcePath))
+            // The build writes the recipe last, so a listed file that is newer was overwritten by a
+            // later build (typically in obj) and is no longer the file this folder was built with.
+            var listedPath = sourcePath;
+            var sourceExists = File.Exists(sourcePath);
+            var isOutdated = sourceExists && File.GetLastWriteTimeUtc(sourcePath) > builtAt;
+
+            if (isTrimmedOrPrecompiled)
+            {
+                // The folder only holds the plain copies of these files, so they can't stand in.
+                if (isOutdated && IsTrimmedOrPrecompiled(sourcePath, rawPackagePath))
+                {
+                    throw new InvalidOperationException(
+                        $"'{buildFolder}' is older than the project's latest build, so its files are no longer " +
+                        "available. Rebuild it, then try again.");
+                }
+            }
+            else if ((isOutdated || !sourceExists) && !IsPathInsideDirectory(sourcePath, buildFolder))
+            {
+                var folderCopy = Path.Combine(buildFolder, packagePath);
+                if (File.Exists(folderCopy))
+                {
+                    sourcePath = folderCopy;
+                    sourceExists = true;
+                }
+            }
+
+            if (!sourceExists)
             {
                 missingSources.Add($"{rawPackagePath} (from '{sourcePath}')");
                 continue;
             }
 
-            byPackagePath[packagePath] = sourcePath;
+            byPackagePath[packagePath] = listedPath;
             entries.Add(new RecipeEntry(sourcePath, packagePath));
         }
 
@@ -790,6 +818,16 @@ internal partial class MsixService
         }
 
         return entries;
+
+        // MSBuild writes item specs escaped, e.g. "Program Files %28x86%29" for the Debug CRT.
+        static string? GetSourcePath(System.Xml.Linq.XElement entry)
+            => entry.Attribute("Include")?.Value is { } include ? Uri.UnescapeDataString(include) : null;
+
+        // The .NET SDK writes trimmed files to obj\...\linked and precompiled ones to obj\...\R2R.
+        static bool IsTrimmedOrPrecompiled(string? sourcePath, string? packagePath)
+            => sourcePath is not null && packagePath is not null
+                && (sourcePath.EndsWith($@"\R2R\{packagePath}", StringComparison.OrdinalIgnoreCase)
+                    || sourcePath.EndsWith($@"\linked\{packagePath}", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

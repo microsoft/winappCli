@@ -395,6 +395,76 @@ public class MsixServiceIdentityTests : BaseCommandTests
             "The previous layout must survive a failed materialization unchanged");
     }
 
+    /// <summary>
+    /// The recipe lists the app's own files in obj, which the next build overwrites. The folder being
+    /// run must win then, while an up-to-date folder keeps using exactly what the recipe lists.
+    /// </summary>
+    [TestMethod]
+    [DataRow("obj/TestApp.dll", 10, true, "folder", DisplayName = "Overwritten by a later build: the folder's copy")]
+    [DataRow("obj/TestApp.dll", null, true, "folder", DisplayName = "obj deleted: the folder's copy")]
+    [DataRow("obj/TestApp.dll", -10, true, "listed", DisplayName = "Up to date: the listed file")]
+    [DataRow("obj/TestApp.dll", 10, false, "listed", DisplayName = "Not in the folder: the listed file")]
+    [DataRow("obj/R2R/TestApp.dll", -10, true, "listed", DisplayName = "Up-to-date precompiled build: the listed file")]
+    [DataRow("obj/linked/TestApp.dll", -10, true, "listed", DisplayName = "Up-to-date trimmed build: the listed file")]
+    [DataRow("native/TestApp.dll", 10, true, "listed", DisplayName = "Listed file is already inside the folder")]
+    public async Task CopyFilesFromRecipeAsync_UsesTheFilesTheFolderWasBuiltWith(
+        string listedPath, int? minutesAfterRecipe, bool inFolder, string expected)
+    {
+        var (recipe, listed) = await CreateBuildFolderAsync(listedPath, minutesAfterRecipe, inFolder);
+        var outputDir = new DirectoryInfo(Path.Join(recipe.DirectoryName, "AppX"));
+
+        await InvokeCopyFilesFromRecipeAsync(recipe, outputDir);
+
+        Assert.AreEqual(expected, await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.dll"), TestContext.CancellationToken), listed);
+    }
+
+    [TestMethod]
+    [DataRow("obj/R2R/TestApp.dll")]
+    [DataRow("obj/linked/TestApp.dll")]
+    public async Task CopyFilesFromRecipeAsync_OutdatedTrimmedOrPrecompiledFolder_FailsAndLeavesLayoutUntouched(string listedPath)
+    {
+        var (recipe, _) = await CreateBuildFolderAsync(listedPath, minutesAfterRecipe: 10, inFolder: true);
+        var outputDir = Directory.CreateDirectory(Path.Join(recipe.DirectoryName, "AppX"));
+        var existing = Path.Join(outputDir.FullName, "TestApp.dll");
+        await File.WriteAllTextAsync(existing, "previous", TestContext.CancellationToken);
+
+        var failure = await CaptureCopyFailureAsync(recipe, outputDir);
+
+        Assert.IsInstanceOfType<InvalidOperationException>(failure);
+        Assert.Contains($"'{recipe.DirectoryName}' is older than the project's latest build", failure.Message);
+        Assert.AreEqual("previous", await File.ReadAllTextAsync(existing, TestContext.CancellationToken));
+    }
+
+    /// <summary>
+    /// Creates a build folder (the temp directory's "bin") whose recipe lists TestApp.dll at
+    /// <paramref name="listedPath"/>. A "native" path is inside the folder; an "obj" path is beside it.
+    /// </summary>
+    private async Task<(FileInfo Recipe, string Listed)> CreateBuildFolderAsync(string listedPath, int? minutesAfterRecipe, bool inFolder)
+    {
+        var folder = _tempDirectory.CreateSubdirectory("bin");
+        var manifest = new FileInfo(Path.Join(folder.FullName, "AppxManifest.xml"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildMSBuildManifest(), TestContext.CancellationToken);
+
+        var root = listedPath.StartsWith("native", StringComparison.Ordinal) ? folder : _tempDirectory;
+        var listed = Path.GetFullPath(Path.Join(root.FullName, listedPath));
+        var recipe = new FileInfo(Path.Join(folder.FullName, "TestApp.build.appxrecipe"));
+        File.Move(WriteRecipe(manifest, (listed, "TestApp.dll")), recipe.FullName);
+
+        if (inFolder)
+        {
+            await File.WriteAllTextAsync(Path.Join(folder.FullName, "TestApp.dll"), "folder", TestContext.CancellationToken);
+        }
+
+        if (minutesAfterRecipe is { } minutes)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(listed)!);
+            await File.WriteAllTextAsync(listed, "listed", TestContext.CancellationToken);
+            File.SetLastWriteTimeUtc(listed, File.GetLastWriteTimeUtc(recipe.FullName).AddMinutes(minutes));
+        }
+
+        return (recipe, listed);
+    }
+
     /// <summary>A recipe that describes nothing is evidence of an incomplete build, not of an empty app.</summary>
     [TestMethod]
     public async Task CopyFilesFromRecipeAsync_RecipeListsNothing_FailsAndLeavesLayoutUntouched()
