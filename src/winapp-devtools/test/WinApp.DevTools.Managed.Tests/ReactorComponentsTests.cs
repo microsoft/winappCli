@@ -89,6 +89,12 @@ public sealed class ReactorComponentsTests
         Assert.AreEqual("46A39C84F51225E48C7E1E313FB334B7", ReactorPdb.CallSiteHashes(assemblies, "badge.cs").Single());
         Assert.HasCount(1, ReactorPdb.CallSiteHashes(assemblies, "Twice.cs"), "a file with a call site is one of those named so");
         Assert.IsEmpty(ReactorPdb.CallSiteHashes(assemblies, "Missing.cs"));
+
+        // The agent stands in for Reactor here: this assembly references it, as an app references Reactor.
+        var api = ReactorApi.ForAssembly(typeof(ReactorPdb).Assembly);
+        Assert.AreEqual("{\"state\":\"ok\",\"compiled\":[\"46A39C84F51225E48C7E1E313FB334B7\"]}",
+            ReactorProvider.DescribeCompiled(api, assemblies, @"C:\src\Badge.cs"), "the engine reads this answer");
+        Assert.IsFalse(api.IsUsedBy(typeof(string).Assembly), "only assemblies that use Reactor are read");
     }
 
     [TestMethod]

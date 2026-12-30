@@ -375,14 +375,14 @@ internal class DevToolsGetSourceCommand : DevToolsLiveCommand, IHelpExamples
         internal static bool IsGenerated(string file) =>
             file.Replace('\\', '/').Split('/').Contains("obj", StringComparer.OrdinalIgnoreCase);
 
-        // The call site no longer matches the file on disk: it was edited after the app was built.
+        // The file on disk isn't the code the app runs. The call may still be on its line, with other arguments.
         internal static string DescribeChangedCSharp(string file, int line, int lineCount, string element)
         {
             var call = element.Length > 0 ? $"the {element} call" : "the call";
             return lineCount > 0 && line > lineCount
                 ? $"{file} changed since the app was built: it now has {lineCount} lines, and {call} was on line {line}. " +
                   "Rebuild and run the app (or apply the edit with Hot Reload) to see where it is now."
-                : $"{file} changed since the app was built, and line {line} no longer holds {call}; the code below is what " +
+                : $"{file} changed since the app was built, so line {line} may no longer hold {call}; the code below is what " +
                   "that line holds now. Rebuild and run the app (or apply the edit with Hot Reload) to see where it is now.";
         }
 

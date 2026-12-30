@@ -184,9 +184,12 @@ internal static class ReactorProvider
     {
         target.Dispose();
         var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-        var hashes = ReactorApi.TryLoad(assemblies) is { } api
-            ? ReactorPdb.CallSiteHashes(assemblies.Where(api.IsUsedBy), ReactorPdb.FileName(file))
-            : [];
+        return DescribeCompiled(ReactorApi.TryLoad(assemblies), assemblies, file);
+    }
+
+    internal static string DescribeCompiled(ReactorApi? api, IEnumerable<Assembly> assemblies, string file)
+    {
+        var hashes = api is null ? [] : ReactorPdb.CallSiteHashes(assemblies.Where(api.IsUsedBy), ReactorPdb.FileName(file));
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream))
         {
