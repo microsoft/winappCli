@@ -158,15 +158,27 @@ function Get-VerdictError([string]$md, $findings) {
   $null
 }
 
-# The Next → line should name the same side as the label: the author when something blocks, maintainers otherwise.
-function Test-NextMatchesVerdict([string]$md, [int]$blocking) {
-  $m = [regex]::Match("$md", '(?m)^\*\*Next →\*\*\s*(.+)$')
-  if (-not $m.Success) { return $false }
-  $n = $m.Groups[1].Value.Trim()
-  if ($blocking -gt 0) { return $n -match '^@' }
-  $n -match '^(A maintainer|Maintainers?)\b'
+# --- Daily cap ---------------------------------------------------------------------------------------------------
+
+# Whether a finished run reviewed anything, from its /jobs listing: its "review N" job started the Copilot "Review"
+# step. Runs that stopped at begin (already reviewed, duplicate), failed health or setup, or were cancelled before the
+# review started don't count toward the daily cap.
+function Test-RunReviewed($jobs) {
+  foreach ($j in @($jobs | Where-Object { $_ -and "$($_.name)" -match '^review\b' })) {
+    foreach ($s in @($j.steps | Where-Object { $_ -and "$($_.name)" -eq 'Review' })) {
+      if ($s.status -in 'in_progress', 'completed' -and $s.conclusion -ne 'skipped') { return $true }
+    }
+  }
+  $false
 }
 
+# Runs of one kind that count toward its cap. Runs still in flight count (they are about to review). Finished runs are
+# checked with $GetJobs (run id -> jobs) only when the plain count reaches the cap, to keep API calls low.
+function Measure-CappedRuns($runs, [int]$Cap, [scriptblock]$GetJobs) {
+  $runs = @($runs | Where-Object { $_ })
+  if ($runs.Count -lt $Cap) { return $runs.Count }
+  @($runs | Where-Object { $_.status -ne 'completed' -or (Test-RunReviewed (& $GetJobs $_.id)) }).Count
+}
 # --- Push during a review ----------------------------------------------------------------------------------------
 
 function Get-PushDecision($run, [string]$headSha, [datetime]$now, [int]$CancelWindowMinutes = 5) {
@@ -276,6 +288,15 @@ function Update-Closed($state, [int[]]$openNumbers) {
     }
   }
   $intents
+}
+
+# A status run shows what the poll saw when it listed the runs ($Snapshot, UTC). If a review of this PR finished after
+# that, its final comment and label are newer than the poll's view, and the status run would put back a stale banner or
+# label: skip it (the next poll shows the current state).
+function Test-StatusRunStale($pr, [string]$Snapshot) {
+  if (-not $Snapshot) { return $false }
+  $t = Get-Utc $Snapshot
+  @($pr.reviews | Where-Object { $_ -and $_.finishedAt -and (Get-Utc $_.finishedAt) -gt $t }).Count -gt 0
 }
 
 # The Actions poller's rules on top of Update-FromObservation ($Result), which assumes at most one run per PR. On
@@ -826,35 +847,75 @@ function Get-ReviewStatus([string]$phase, [string]$sha, [int]$blocking = 0, [str
 # needs-author-response / needs-maintainer-response labels and their workflow are never touched.
 $script:AiLabelPrefix = 'ai-review: '
 $script:AiLabels = [ordered]@{
-  waiting    = @{ name = 'ai-review: waiting for CI'; color = 'fbca04'; description = 'AI review starts when CI finishes, or after a maintainer approves the CI run' }
-  reviewing  = @{ name = 'ai-review: reviewing'; color = '1d76db'; description = 'AI review is queued or running for the latest push' }
-  author     = @{ name = "ai-review: author's turn"; color = 'd93f0b'; description = 'AI review found blocking findings for the author to fix' }
-  maintainer = @{ name = "ai-review: maintainer's turn"; color = '0e8a16'; description = 'AI review found nothing blocking; over to a maintainer' }
-  failed     = @{ name = 'ai-review: not reviewed'; color = '8b949e'; description = 'AI review could not run on the latest push; see the bot comment' }
+  reviewing     = @{ name = 'ai-review: reviewing'; color = '1d76db'; description = 'AI review or re-check is queued or running for the latest push' }
+  waiting       = @{ name = 'ai-review: waiting for CI'; color = 'fbca04'; description = "AI review starts when this push's CI finishes" }
+  'approve-ci'  = @{ name = 'ai-review: approve CI run'; color = 'fb8c00'; description = "A maintainer must approve this PR's CI run; then a full AI review runs" }
+  changes       = @{ name = 'ai-review: changes requested'; color = 'b60205'; description = 'AI review found blocking findings for the author to fix' }
+  'human-check' = @{ name = 'ai-review: needs human check'; color = '8250df'; description = 'Nothing blocking, but a maintainer should check the 🟡 items' }
+  approve       = @{ name = 'ai-review: approve recommended'; color = '0e8a16'; description = 'AI review found nothing blocking and nothing to check' }
+  failed        = @{ name = 'ai-review: not reviewed'; color = '8b949e'; description = 'AI review could not run on the latest push; see the bot comment' }
 }
 function Get-AiLabelDefs { $script:AiLabels }
 
-# Which state the PR is in, from worker state alone: 'waiting' | 'reviewing' | 'author' | 'maintainer' | 'failed', or
-# $null (not a reviewed PR: closed, draft, or the trigger label is gone). Reviews need a 'blocking' count (Publish-Final).
+# 🟡 "needs a human check" findings in one review. Reviews posted before the count was stored fall back to that run's
+# open finding records.
+function Get-NeedsCheckCount($review, $pr = $null) {
+  $has = if ($review -is [Collections.IDictionary]) { $review.Contains('needsCheck') } else { [bool]$review.PSObject.Properties['needsCheck'] }
+  if ($has -and $null -ne $review.needsCheck) { return [int]$review.needsCheck }
+  if (-not $pr -or -not $review.runId) { return 0 }
+  @($pr.findings | Where-Object { $_ -and $_.runId -eq $review.runId -and $_.severity -eq 'needs-check' -and $_.status -eq 'open' }).Count
+}
+
+# The label a finished review earns. A code-only review (CI not run) can't recommend approval: it waits for a
+# maintainer to approve the CI run (action_required) or for CI to run. -IgnoreCi: judge the findings alone.
+function Get-AiResultKey($review, [string]$ciReason, $pr = $null, [switch]$IgnoreCi) {
+  if ([int]($review.blocking ?? 0) -gt 0) { return 'changes' }
+  if (-not $IgnoreCi -and $review.mode -ne 'full') { return $(if ("$ciReason" -match 'action_required') { 'approve-ci' } else { 'waiting' }) }
+  if ((Get-NeedsCheckCount $review $pr) -gt 0) { 'human-check' } else { 'approve' }
+}
+
+# Which state the PR is in, from worker state alone: a key of $script:AiLabels, or $null (not a reviewed PR: closed,
+# draft, or the trigger label is gone). Reviews need 'blocking' and 'needsCheck' counts (publish.ps1).
 function Get-AiReviewState($state, $pr) {
   if (-not $pr.open -or $pr.draft -or $pr.labeled -eq $false) { return $null }
   if (Get-ActiveRun $state $pr.number) { return 'reviewing' }
   if (@($state.queue | Where-Object { $_.pr -eq $pr.number }).Count) { return 'reviewing' }
   $atHead = @($pr.reviews | Where-Object { $_.sha -eq $pr.headSha -and $_.status -in 'done', 'gave-up' }) | Select-Object -Last 1
-  $turn = { param($r) if ([int]($r.blocking ?? 0) -gt 0) { 'author' } else { 'maintainer' } }
   if ($atHead -and $atHead.status -eq 'gave-up') { return 'failed' }
-  if ($atHead -and $atHead.mode -eq 'full') { return & $turn $atHead }
+  if ($atHead -and ($atHead.mode -eq 'full' -or "$($pr.ciReason)" -match 'action_required')) { return Get-AiResultKey $atHead $pr.ciReason $pr }
+  if ("$($pr.ciReason)" -match 'action_required') { return 'approve-ci' }
   if ($pr.ciMode -eq 'wait') { return 'waiting' }
-  if ($atHead) {
-    # Code-only result while CI waits for a maintainer's approval: blockers are the author's; otherwise it waits for CI.
-    if ([int]($atHead.blocking ?? 0) -gt 0) { return 'author' }
-    return 'waiting'
-  }
+  if ($atHead) { return Get-AiResultKey $atHead $pr.ciReason $pr }
   $last = Get-LastDoneReview $pr
-  if ($last) { return & $turn $last }
+  if ($last) { return Get-AiResultKey $last $pr.ciReason $pr -IgnoreCi }
   $null
 }
 
+# The Next → line must agree with the label the review earns. A line that names the wrong side (for example the model
+# wrote "@author fix 1 finding" and the blocking rule then made that finding 🟡) is replaced with a standard one.
+function Repair-NextLine([string]$md, [string]$key, [string]$author, [int]$blocking = 0, [int]$needsCheck = 0) {
+  $ok = @{
+    changes       = '^@'
+    'approve-ci'  = '^(A maintainer|Maintainers?)\b.*\bCI run\b'
+    'human-check' = '^(A maintainer|Maintainers?)\b.*\bcheck'
+    approve       = '^A maintainer can approve\b'
+  }
+  if (-not $ok.Contains($key)) { return $md }
+  $s = { param($n, $w) "$n $w$(if ($n -ne 1) { 's' })" }
+  $line = switch ($key) {
+    'changes' { "@$author fix the $(& $s $blocking 'blocking finding'). Maintainers: nothing yet." }
+    'approve-ci' { "A maintainer approves this PR's CI run; then a full review with a live test runs automatically." }
+    'human-check' { "A maintainer checks the $(& $s $needsCheck '🟡 item') below, then can approve." }
+    'approve' { 'A maintainer can approve.' }
+  }
+  $m = [regex]::Match($md, '(?m)^\*\*Next →\*\*[ \t]*(.*?)[ \t]*$')
+  if ($m.Success -and $m.Groups[1].Value -match $ok[$key]) { return $md }
+  if ($m.Success) { return $md.Substring(0, $m.Index) + "**Next →** $line" + $md.Substring($m.Index + $m.Length) }
+  $lines = [Collections.Generic.List[string]]::new([string[]]($md -split "`n"))
+  $h = $lines.FindIndex([Predicate[string]] { param($l) $l -match '^### 🤖 AI (review|re-check) · ' })
+  if ($h -lt 0) { return $md }
+  $lines.Insert($h + 1, "**Next →** $line"); $lines -join "`n"
+}
 # reactions: GitHub reaction 'content' values ('+1', '-1', 'confused', ...). Majority of 👍/👎 wins; a tie or only 😕 is unsure.
 function Get-FindingRating([string[]]$reactions) {
   $up = @($reactions | Where-Object { $_ -eq '+1' }).Count; $down = @($reactions | Where-Object { $_ -eq '-1' }).Count

@@ -47,7 +47,7 @@ bool DevToolsPathProbe_Prepare(const DevToolsReadProp& prop, const std::wstring&
         return true;
     }
 
-    const bool runtime = prop.source == L"Binding" || prop.valueState == L"binding" || !prop.binding.empty();
+    const bool runtime = prop.isBinding || prop.source == L"Binding" || prop.valueState == L"binding" || !prop.binding.empty();
     const std::wstring expression = runtime ? prop.binding : prop.authored;
     const std::wstring kind = DevToolsRead_ClassifyAuthored(expression);
     out->expressionSource = runtime ? L"runtime" : (expression.empty() ? L"unknown" : L"authored");

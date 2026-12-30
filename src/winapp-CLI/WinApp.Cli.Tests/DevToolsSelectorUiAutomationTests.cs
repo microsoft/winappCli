@@ -471,6 +471,22 @@ public class DevToolsSelectorUiAutomationTests
     }
 
     [TestMethod]
+    public async Task DevToolsSlug_WhenTheAppDoesNotAnswer_SaysSo_AndIsLookedUpAgain()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Error("VisualTree.find", -32002, "names-not-current", "The app did not answer in time.");
+        var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            bridge.FindSingleElementAsync(target, new UiSelector { Query = "btn-save-0123456789" }, CancellationToken.None));
+
+        Assert.Contains("The app did not answer in time.", failure.Message);
+        Assert.IsTrue(DevToolsSelectorUiAutomation.IsIncomplete(failure), "so ui wait-for keeps polling");
+    }
+
+    [TestMethod]
     public async Task CSharpName_WhenTheSearchFailsInAXamlApp_KeepsItsUiMeaning()
     {
         using var agent = new FakeDevToolsProtocolAgent()

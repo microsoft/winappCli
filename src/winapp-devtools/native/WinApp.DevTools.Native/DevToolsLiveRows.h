@@ -21,6 +21,7 @@ struct Plan
 inline bool SameValue(const DevToolsCardRow& a, const DevToolsCardRow& b)
 {
     return a.value == b.value && a.valueState == b.valueState && a.source == b.source &&
+           a.isBinding == b.isBinding &&
            a.liveResourceKind == b.liveResourceKind && a.liveResourceKey == b.liveResourceKey;
 }
 
@@ -40,6 +41,7 @@ inline Plan Decide(const std::vector<DevToolsCardRow>& shown, const std::vector<
         if (SameValue(shown[match], fresh[k])) continue;
         plan.changed.emplace_back(match, k);
         rebuild = rebuild || expanded(shown[match].name) || shown[match].source != fresh[k].source ||
+                  shown[match].isBinding != fresh[k].isBinding ||
                   shown[match].liveResourceKind != fresh[k].liveResourceKind ||
                   shown[match].liveResourceKey != fresh[k].liveResourceKey;
     }

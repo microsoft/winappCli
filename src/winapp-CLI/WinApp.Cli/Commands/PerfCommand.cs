@@ -217,7 +217,7 @@ internal sealed class PerfCommand : Command, IShortDescription
                 if (result.ReactorPasses is { } passes)
                 {
                     WriteSection(console, "Reactor render passes");
-                    console.WriteLine($"{passes.Count} passes, {passes.TotalMs:F3} ms total; mean={Timing(passes.MeanMs)}; max={Timing(passes.MaxMs)}; p95={Timing(passes.P95Ms)} ms");
+                    console.WriteLine($"{Passes(passes.Count)}, {passes.TotalMs:F3} ms total; mean={Timing(passes.MeanMs)}; max={Timing(passes.MaxMs)}; p95={Timing(passes.P95Ms)} ms");
                     if (passes.LongestPasses.Count > 0)
                     {
                         console.WriteLine("Longest passes (expand with --view call --id <id>):");
@@ -229,9 +229,17 @@ internal sealed class PerfCommand : Command, IShortDescription
                     }
                     if (passes.Requesters is { } requesters)
                     {
-                        console.WriteLine("Passes requested by: " + (requesters.Count == 0 ? "no component" :
-                            string.Join(", ", requesters.Select(r => $"{r.Name} {r.Passes} ({r.TotalMs:F3} ms)"))) +
-                            (passes.UnrequestedPasses is > 0 ? $"; not requested by a component: {passes.UnrequestedPasses}" : ""));
+                        console.WriteLine("Passes requested by:" + (requesters.Count == 0 ? " no component" : ""));
+                        foreach (var requester in requesters)
+                        {
+                            console.WriteLine($"  {requester.Name}: {Passes(requester.Passes)} ({requester.TotalMs:F3} ms), " +
+                                RendersPerPass(requester.Renders, requester.Passes) +
+                                (requester.WastedRenders is { } wastedRenders ? $" ({PerPass(wastedRenders, requester.Passes)} wasted)" : ""));
+                        }
+                        if (passes.UnrequestedPasses is > 0 and var unrequested)
+                        {
+                            console.WriteLine($"  not requested by a component: {Passes(unrequested)}");
+                        }
                     }
                     if (passes.ReconcileEdits is { } edits)
                     {
@@ -547,6 +555,16 @@ internal sealed class PerfCommand : Command, IShortDescription
     private static string Timing(double? value) => value?.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) ?? "unknown";
 
     private static string Percent(double fraction) => (fraction * 100).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string Passes(int count) => $"{count} {(count == 1 ? "pass" : "passes")}";
+
+    /// <summary>An average with at most one decimal, so a rare but real cost never reads as 0.</summary>
+    private static string PerPass(int total, int passes) => total > 0 && total * 20L < passes
+        ? "<0.1"
+        : ((double)total / passes).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string RendersPerPass(int renders, int passes) =>
+        PerPass(renders, passes) is var average && average == "1" ? "1 render per pass" : $"{average} renders per pass";
 
     private static string? ReactorPassRequest(string? requesterId, string? requesterName, int? requestCount) =>
         requesterId is null ? null :

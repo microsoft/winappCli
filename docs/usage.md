@@ -596,9 +596,9 @@ winapp manifest generate [directory] [options]
 - `--version <version>` - Version (default: "1.0.0.0")
 - `--description <text>` - Description (default: "My Application")
 - `--entrypoint <path>` - Entry point executable or script
-- `--template <type>` - Template type: `packaged` (default) or `sparse`
+- `--template <packaged|sparse>` - Template type: `packaged` (default) or `sparse`
 - `--logo-path <path>` - Path to logo image file
-- `--if-exists <Error|Overwrite|Skip>` - Behavior when the manifest file already exists at the target path (default: `Error`)
+- `--if-exists <error|overwrite|skip>` - Behavior when the manifest file already exists at the target path (default: `error`)
 
 **Templates:**
 
@@ -1521,7 +1521,7 @@ winapp cert generate [options]
 - `--password <password>` - Certificate password (default: `password`, which is publicly known — see [JSON output](#cert-generate-json-output) and [Security](security.md#the-default-password))
 - `--valid-days <valid-days>` - Number of days the certificate is valid (default: 365)
 - `--install` - Install the certificate to the local machine store after generation
-- `--if-exists <Error|Overwrite|Skip>` - Set behavior if the certificate file already exists (default: Error)
+- `--if-exists <error|overwrite|skip>` - Set behavior if the certificate file already exists (default: `error`)
 - `--export-cer` - Export a `.cer` file (public key only) alongside the `.pfx`. Useful for distributing the public certificate separately for trust installation.
 - `--json` - Format output as JSON for programmatic consumption. Errors are also returned as JSON (`{"error": "..."}`).
 
@@ -1713,7 +1713,7 @@ winapp create-external-catalog <input-folder> [options]
 - `--recursive`, `-r` - Include files from subdirectories
 - `--use-page-hashes` - Include page hashes when generating the catalog (produces a larger catalog with per-page hash data)
 - `--compute-flat-hashes` - Include flat file hashes when generating the catalog
-- `--if-exists <Error|Overwrite|Skip>` - Behavior when the output file already exists (default: `Error`)
+- `--if-exists <error|overwrite|skip>` - Behavior when the output file already exists (default: `error`)
 - `--output`, `-o` - Output catalog file path. If not specified, `CodeIntegrityExternal.cat` is created in the current directory. If a directory is specified, the default filename is appended.
 
 **What it does:**
@@ -1736,10 +1736,10 @@ winapp create-external-catalog ./bin --recursive
 winapp create-external-catalog ./bin --output ./dist/CodeIntegrityExternal.cat
 
 # Overwrite existing catalog
-winapp create-external-catalog ./bin --if-exists Overwrite
+winapp create-external-catalog ./bin --if-exists overwrite
 
 # Skip generation if catalog already exists
-winapp create-external-catalog ./bin --if-exists Skip
+winapp create-external-catalog ./bin --if-exists skip
 
 # Include page hashes (for stricter code integrity validation)
 winapp create-external-catalog ./bin --use-page-hashes
@@ -1748,7 +1748,7 @@ winapp create-external-catalog ./bin --use-page-hashes
 winapp create-external-catalog "./bin;./lib" --recursive
 
 # Combine multiple options
-winapp create-external-catalog ./bin --recursive --use-page-hashes --compute-flat-hashes --output ./dist/CodeIntegrityExternal.cat --if-exists Overwrite
+winapp create-external-catalog ./bin --recursive --use-page-hashes --compute-flat-hashes --output ./dist/CodeIntegrityExternal.cat --if-exists overwrite
 ```
 
 **When to use:**

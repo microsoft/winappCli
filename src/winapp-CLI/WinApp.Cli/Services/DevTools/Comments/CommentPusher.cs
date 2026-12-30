@@ -145,7 +145,7 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
     {
         var tap = new VisualTreeTap(pid);
         // Share the startup wait across all comments in this refresh.
-        var loadingDeadline = Environment.TickCount64 + 5000;
+        var loading = new SourceLoadingWait(tap);
         for (var index = 0; index < comments.Count; index++)
         {
             if (!string.IsNullOrEmpty(comments[index].Anchor))
@@ -155,7 +155,7 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
             var comment = doc.Comments.Single(c => c.Id == comments[index].Id);
             try
             {
-                var (anchor, reason) = ResolveSourceAnchor(comment, pid, tap, sourceRoot, loadingDeadline, cancellationToken);
+                var (anchor, reason) = ResolveSourceAnchor(comment, pid, tap, sourceRoot, loading, cancellationToken);
                 if (anchor is not null)
                 {
                     // This belongs to this refresh, not to the stored comment or its revision.
@@ -175,7 +175,7 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
     }
 
     private static (string? Anchor, string? Reason) ResolveSourceAnchor(Comment comment, uint pid, VisualTreeTap tap,
-        string? sourceRoot, long loadingDeadline, CancellationToken cancellationToken)
+        string? sourceRoot, SourceLoadingWait loading, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var anchor = comment.Anchor;
@@ -216,14 +216,14 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
             return (null, "The source name does not identify one live element. Keep the intended control visible and refresh again.");
         }
         var capture = CommentSelectionCapture.CaptureElement(pid, match.Handle, cancellationToken);
-        while (capture.Element?.Authored?.UniquenessReason == "incomplete-source-census")
+        // The app has not read every element's source yet, so it cannot tell whether this one is unique.
+        while (capture.Element?.Authored?.UniquenessReason is
+            "incomplete-source-census" or "unclassified-ancestor" or "unclassified-peer")
         {
-            var remaining = loadingDeadline - Environment.TickCount64;
-            if (remaining <= 0)
+            if (!loading.WaitUntilRead(cancellationToken))
             {
                 return (null, "The live search is incomplete. Refresh again after the app finishes loading.");
             }
-            Task.Delay((int)Math.Min(250, remaining), cancellationToken).GetAwaiter().GetResult();
             capture = CommentSelectionCapture.CaptureElement(pid, match.Handle, cancellationToken);
         }
         if (capture.Status != CaptureStatus.Ok)
@@ -241,6 +241,50 @@ internal sealed class CommentPusher(ICommentStore store, ILogger<CommentPusher>?
             return (null, "The live element has no unique, current source match. Rebuild and relaunch, then refresh again.");
         }
         return (live.ElementPath, null);
+    }
+
+    /// <summary>
+    /// Waits while the app reads where its elements come from. That takes far longer on a busy PC, so the wait ends
+    /// when the reading stops advancing, not after a fixed time.
+    /// </summary>
+    private sealed class SourceLoadingWait(VisualTreeTap tap)
+    {
+        private const int StalledMs = 5000;
+        private long _deadline = Environment.TickCount64 + StalledMs;
+        private int _mostRead = -1;
+        private int _fewestUnread = int.MaxValue;
+
+        /// <summary>True once every element is read; false when no more were read for <see cref="StalledMs"/>.</summary>
+        public bool WaitUntilRead(CancellationToken cancellationToken)
+        {
+            while (true)
+            {
+                // Each request makes the app read another batch.
+                var response = tap.RequestAppAuthored(cancellationToken);
+                if (response.Error is not { Token: "not-ready" })
+                {
+                    response.RequireResult(); // An app that exited or stopped answering will not finish loading.
+                }
+                var authored = DevToolsAppAuthored.Parse(response.ResultJson);
+                // Either count alone can hide progress while the app adds or removes elements.
+                if (authored is not null && (authored.ReadNodes > _mostRead || authored.UnreadNodes < _fewestUnread))
+                {
+                    _mostRead = Math.Max(_mostRead, authored.ReadNodes);
+                    _fewestUnread = Math.Min(_fewestUnread, authored.UnreadNodes);
+                    _deadline = Environment.TickCount64 + StalledMs;
+                }
+                var remaining = _deadline - Environment.TickCount64;
+                if (remaining <= 0)
+                {
+                    return false;
+                }
+                Task.Delay((int)Math.Min(50, remaining), cancellationToken).GetAwaiter().GetResult();
+                if (authored is { Truncated: false })
+                {
+                    return true;
+                }
+            }
+        }
     }
 
     internal static List<TapComment> ToTapComments(CommentStoreDocument doc, Func<Comment, string?>? revision = null)

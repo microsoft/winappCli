@@ -309,13 +309,13 @@ internal static class DevToolsSelector
                 exact);
         }
 
-        // The whole-tree scan stops at the same element limit as the search, so when the limit cut the search short,
-        // neither looked at every element: the one the selector names may still be on screen.
+        // The whole-tree scan stops at the same element limit as the search, and a window that did not answer the search
+        // may be missing from both, so neither proves anything: the element the selector names may still be on screen.
         if (result.Truncated)
         {
             return Resolution.Fail(
-                $"'{selector}' is not among the elements DevTools checked, but this app has too many elements for it to " +
-                "check all of them. With `winapp ui`, pass a selector from `winapp ui inspect` instead. With " +
+                $"'{selector}' is not among the elements DevTools checked, but it could not check every element of this app. " +
+                "With `winapp ui`, pass a selector from `winapp ui inspect` instead. With " +
                 "`winapp devtools`, pass its handle, which `winapp devtools inspect --root <a parent's handle> --json` lists.") with { Incomplete = true };
         }
 

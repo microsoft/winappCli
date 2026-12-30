@@ -4,7 +4,7 @@
   "source_repo": "microsoft/winappCli",
   "target_repo": "microsoft/winappCli",
   "label": "auto-pr-review",
-  "daily_cap_full": 15,
+  "daily_cap_full": 30,
   "daily_cap_recheck": 30,
   "runs_full": 2,
   "runs_delta": 1,

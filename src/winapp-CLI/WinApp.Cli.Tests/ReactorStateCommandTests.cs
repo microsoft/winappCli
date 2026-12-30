@@ -312,6 +312,14 @@ public class ReactorStateCommandTests
             Assert.Contains("Hook names read from Panels.cs", output);
             Assert.IsFalse(output.Contains("hook-pass-1", StringComparison.Ordinal) || output.Contains("ctx-pass-1", StringComparison.Ordinal), output);
 
+            using (var current = new FakeDevToolsProtocolAgent().Answer("Reactor.component",
+                LateAttachLogin(path).Replace("\"line\":4", "\"stale\":false,\"line\":4", StringComparison.Ordinal)))
+            {
+                var (_, upToDate) = await Run(new DevToolsGetStateCommand(), current, ["42"]);
+                Assert.Contains("[1] count state int = 3 settable", upToDate);
+                Assert.DoesNotContain("Hook names read from", upToDate, "names from the code that runs need no caution");
+            }
+
             using var jsonAgent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", LateAttachLogin(path));
             var (jsonExit, json) = await Run(new DevToolsGetStateCommand(), jsonAgent, ["42", "--json"]);
             Assert.AreEqual(0, jsonExit, json);
@@ -485,6 +493,56 @@ public class ReactorStateCommandTests
             Assert.AreEqual("System.InvalidOperationException", doc.RootElement.GetProperty("exception").GetString());
             Assert.AreEqual("hi", Params(agent, "Reactor.invokeHandler").GetProperty("value").GetString());
         }
+    }
+
+    [TestMethod]
+    public async Task LiveActions_ListWhatRendered()
+    {
+        const string Renders = """
+            "rendered":true,"renders":[{"component":"Counter","reason":"state","count":1},{"component":"Row","reason":"escalated","count":3}]
+            """;
+        (DevToolsLiveCommand Command, string Method, string[] Args, string Answer)[] actions =
+        [
+            (new DevToolsSetStateCommand(), "Reactor.setState", ["42", "0", "42"], """{"state":"ok","component":"Counter","index":0,"kind":"state","type":"int","before":"3","after":"42","changed":true,"""),
+            (new DevToolsInvokeHandlerCommand(), "Reactor.invokeHandler", ["42", "Click"], """{"state":"ok","event":"OnClick","method":"lambda in Counter.Render","""),
+            (new DevToolsRerenderCommand(), "Reactor.rerender", ["42"], """{"state":"ok","component":"Counter","""),
+        ];
+        foreach (var (command, method, args, answer) in actions)
+        {
+            using (var agent = new FakeDevToolsProtocolAgent().Answer(method, answer + Renders + "}"))
+            {
+                var (exit, output) = await Run(command, agent, args);
+                Assert.AreEqual(0, exit, output);
+                Assert.Contains("Re-rendered: <Counter> state, <Row> escalated ×3", output, method);
+                Assert.DoesNotContain("may be missing", output, method);
+            }
+            using (var agent = new FakeDevToolsProtocolAgent().Answer(method, answer + Renders + "}"))
+            {
+                var (_, output) = await Run(command, agent, [.. args, "--json"]);
+                var renders = JsonDocument.Parse(output).RootElement.GetProperty("renders");
+                Assert.AreEqual(2, renders.GetArrayLength(), method);
+                Assert.AreEqual(3, renders[1].GetProperty("count").GetInt32(), method);
+            }
+            using (var agent = new FakeDevToolsProtocolAgent().Answer(method, answer + "\"rendered\":true}"))
+            {
+                var (_, output) = await Run(command, agent, args);
+                Assert.DoesNotContain("Re-rendered", output, method + ": an app that does not report renders");
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow(0, "", "Re-rendered: nothing")]
+    [DataRow(0, ",\"rendersIncomplete\":true", "Re-rendered: nothing (some renders may be missing)")]
+    [DataRow(12, "", "<C10> mount, <C11> mount")]
+    public async Task InvokeHandler_ListsEveryRender_OrSaysNothingRendered(int count, string incomplete, string expected)
+    {
+        var renders = string.Join(",", Enumerable.Range(0, count).Select(i => $$"""{"component":"C{{i}}","reason":"mount","count":1}"""));
+        using var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.invokeHandler",
+            $$"""{"state":"ok","event":"OnClick","method":"m","rendered":true,"renders":[{{renders}}]{{incomplete}}}""");
+        var (exit, output) = await Run(new DevToolsInvokeHandlerCommand(), agent, ["42", "Click"]);
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains(expected, output);
     }
 
     private const string WindowTree = """
@@ -661,6 +719,18 @@ public class ReactorStateCommandTests
         using var doc = JsonDocument.Parse(json);
         Assert.AreEqual("AccentTextFillColorPrimaryBrush", doc.RootElement.GetProperty("properties")[0].GetProperty("themeResource").GetString());
         Assert.AreEqual("OnClick", doc.RootElement.GetProperty("reactor").GetProperty("handlers")[0].GetProperty("event").GetString());
+    }
+
+    [TestMethod]
+    public async Task GetProperty_LeavesOutAHandlerLineTheEngineDoesNotKnow()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Property.get", """{"handle":"42","authoredState":"noSourceInfo","props":[]}""")
+            .Answer("Reactor.element", ElementWithText.Replace(",\"line\":76", "", StringComparison.Ordinal));
+        var (_, json) = await Run(new DevToolsGetPropertyCommand(), agent, ["42", "--json"]);
+        using var doc = JsonDocument.Parse(json);
+        var handler = doc.RootElement.GetProperty("reactor").GetProperty("handlers")[0];
+        Assert.IsTrue(handler.TryGetProperty("file", out _) && !handler.TryGetProperty("line", out _), json);
     }
 
     private const string DoneToday = """

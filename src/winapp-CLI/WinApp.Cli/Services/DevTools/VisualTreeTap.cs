@@ -411,7 +411,7 @@ internal sealed class VisualTreeTap(uint targetPid, uint? expectedServerPid = nu
             {
                 w.WriteBoolean("annotate", true);
             }
-        }, annotate ? ReactorDescribeTimeoutMs : authored ? DefaultTimeoutMs : CensusReadTimeoutMs, cancellationToken);
+        }, ReactorDescribeTimeoutMs, cancellationToken); // it describes the Reactor elements first
 
     public DevToolsProtocolResponse RequestFind(string query, bool appAuthoredOnly, CancellationToken cancellationToken = default) => Request("VisualTree.find", w =>
     {

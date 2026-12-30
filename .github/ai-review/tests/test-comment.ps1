@@ -168,8 +168,11 @@ $fixtures = @{
 }
 function global:gh {
   $p = "$($args[3])"; $global:LASTEXITCODE = 0; $f = $global:PollFix
-  if ($p -match '/workflows/ai-review\.yml/runs\?status=(\w+)') { $s = $Matches[1]; return (@{ workflow_runs = @($f.runs | Where-Object { $_.status -eq $s }) } | ConvertTo-Json -Depth 8 -Compress) }
-  if ($p -match '/workflows/ai-review\.yml/runs\?created=') { return (@{ workflow_runs = @($f.runs) } | ConvertTo-Json -Depth 8 -Compress) }
+  # GitHub's filtered run search lags (it once hid a running review): status= and created= queries find nothing here,
+  # only the plain list has the runs. The poll must not depend on the filtered search.
+  if ($p -match '/workflows/ai-review\.yml/runs\?(status|created)=') { return '{"workflow_runs":[]}' }
+  if ($p -match '/workflows/ai-review\.yml/runs\?per_page=100&page=1$') { return (@{ workflow_runs = @($f.runs) } | ConvertTo-Json -Depth 8 -Compress) }
+  if ($p -match '/workflows/ai-review\.yml/runs\?per_page=100&page=\d+$') { return '{"workflow_runs":[]}' }
   if ($p -match '/pulls\?state=open') { return (ConvertTo-Json -InputObject @($f.pulls) -Depth 8 -Compress) }
   if ($p -match '/actions/runs\?head_sha=([0-9a-f]{40})') {
     return (@{ workflow_runs = @(@{ id = 1; name = 'Build and Package'; path = '.github/workflows/build-package.yml'; event = 'pull_request'; status = 'completed'; conclusion = 'success'; created_at = (& $ago 30); updated_at = (& $ago 25); head_sha = $Matches[1] }) } | ConvertTo-Json -Depth 8 -Compress)
@@ -179,7 +182,7 @@ function global:gh {
 $log = @{}
 try { foreach ($k in $fixtures.Keys) { $global:PollFix = $fixtures[$k]; $log[$k] = (& (Join-Path $PSScriptRoot '../poll.ps1') -DryRun 6>&1 | Out-String) } }
 finally { Remove-Item function:global:gh; Remove-Variable PollFix -Scope Global -ErrorAction SilentlyContinue }
-Check 'poll: no second review while one runs (#7)' ($log[7] -notmatch '#7 dispatch (full|delta)' -and $log[7] -notmatch '#7 cancel') $log[7]
+Check 'poll: no second review while one runs, even when the filtered run search lags (#7)' ($log[7] -notmatch '#7 dispatch (full|delta)' -and $log[7] -notmatch '#7 cancel') $log[7]
 Check 'poll: a draft cancels every run (#8)' ($log[8] -match '#8 cancel run 9002' -and $log[8] -match '#8 cancel run 9003') $log[8]
 Check 'poll: cancel and restart works with every slot taken (#9)' ($log[9] -match '#9 cancel run 9004' -and $log[9] -match '#9 dispatch full') $log[9]
 
@@ -258,5 +261,80 @@ Check 'flags: no allow-all, paths or urls' (-not @($fl | Where-Object { $_ -in '
 Check 'flags: checkout and builds read-only, pinned, no prewarm' ($fl -contains 'write(C:\r\**)' -and $fl -contains 'write(C:\b\**)' -and $fl -contains '--no-auto-update' -and $fl -contains '--no-eager-powershell-resolution' -and $fl -contains '--disallow-temp-dir')
 Remove-Item (Join-Path ([IO.Path]::GetTempPath()) "flags-$PID.json") -ErrorAction SilentlyContinue
 
+# 17. Labels: parallel first runs race to create the ai-review: labels; GitHub's 422 already_exists is success (the
+#     label is there), and the PR still gets its label. Any other error still fails.
+$global:LabelCalls = [Collections.Generic.List[string]]::new(); $global:LabelFail = 'already_exists'
+function global:gh {
+  $m = "$($args[2])"; $p = "$($args[3])"; $global:LASTEXITCODE = 0; $global:LabelCalls.Add("$m $p")
+  if ($m -eq 'GET' -and $p -match '/labels\?per_page') { return '[]' }
+  if ($m -eq 'POST' -and $p -match '/labels$' -and $p -notmatch '/issues/') {
+    $global:LASTEXITCODE = 1
+    if ($global:LabelFail -eq 'already_exists') { return '{"message":"Validation Failed","errors":[{"resource":"Label","code":"already_exists","field":"name"}],"status":"422"}' }
+    return '{"message":"Resource not accessible by integration","status":"403"}'
+  }
+  if ($m -eq 'GET' -and $p -match '/issues/\d+/labels$') { return '[]' }
+  if ($m -eq 'POST' -and $p -match '/issues/\d+/labels$') { return '[]' }
+  $global:LASTEXITCODE = 1; 'HTTP 404: Not Found'
+}
+try {
+  $err = $null; try { Set-AiLabel 'o/r' 7 "ai-review: reviewing" } catch { $err = "$_" }
+  Check 'labels: already_exists is success and the PR is labeled' (-not $err -and @($global:LabelCalls | Where-Object { $_ -match '^POST .*/issues/7/labels$' }).Count -eq 1) "$err"
+  $global:LabelFail = 'forbidden'; $err = $null; try { Set-AiLabel 'o/r' 7 "ai-review: reviewing" } catch { $err = "$_" }
+  Check 'labels: other errors still fail' ([bool]$err)
+} finally { Remove-Item function:global:gh; Remove-Variable LabelCalls, LabelFail -Scope Global -ErrorAction SilentlyContinue }
+
+# 18. A status run made from a poll snapshot taken while a review was still running must not put back the "reviewing"
+#     banner and label after the review posted its final comment (seen live on #1454).
+$pr = @{ reviews = @(@{ sha = 'a'; status = 'done'; finishedAt = '2026-12-28T23:51:36.0000000Z' }) }
+Check 'status: review finished after the snapshot -> skip' (Test-StatusRunStale $pr '2026-12-28T23:51:30Z')
+Check 'status: snapshot after the last review -> apply' (-not (Test-StatusRunStale $pr '2026-12-28T23:52:00Z'))
+Check 'status: no snapshot (manual dispatch) -> apply' (-not (Test-StatusRunStale $pr ''))
+
+# 19. One ai-review: label per PR, from the review's own result: blocking -> changes requested; none blocking but a 🟡
+#     item -> needs human check; neither -> approve recommended; CI awaiting a maintainer's approval -> approve CI run.
+$st = @{ running = @(); queue = @() }
+$mk = { param($rev, $reason = 'run 1 completed/success - CI green', $ciMode = 'full') @{ number = 5; open = $true; draft = $false; labeled = $true; headSha = 'h'; ciMode = $ciMode; ciReason = $reason; reviews = @($rev); findings = @() } }
+$ar = 'run 1 completed/action_required - CI not approved to run (action_required): code-only review'
+Check 'label: blocking -> changes requested' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'full'; blocking = 1; needsCheck = 2 })) -eq 'changes')
+Check 'label: a 🟡 item -> needs human check' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'full'; blocking = 0; needsCheck = 1 })) -eq 'human-check')
+Check 'label: nothing -> approve recommended' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'full'; blocking = 0; needsCheck = 0 })) -eq 'approve')
+Check 'label: code-only, CI needs approval -> approve CI run' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'static'; blocking = 0; needsCheck = 1 } $ar 'static')) -eq 'approve-ci')
+Check 'label: code-only with blockers -> changes requested' ((Get-AiReviewState $st (& $mk @{ sha = 'h'; status = 'done'; mode = 'static'; blocking = 2 } $ar 'static')) -eq 'changes')
+Check 'label: new push, CI needs approval -> approve CI run' ((Get-AiReviewState $st (& $mk @{ sha = 'old'; status = 'done'; mode = 'full'; blocking = 0 } $ar 'static')) -eq 'approve-ci')
+Check 'label: new push, CI running -> waiting for CI' ((Get-AiReviewState $st (& $mk @{ sha = 'old'; status = 'done'; mode = 'full'; blocking = 0 } 'run 1 in_progress - CI not finished' 'wait')) -eq 'waiting')
+$old = & $mk @{ runId = 'gh-9'; sha = 'h'; status = 'done'; mode = 'full'; blocking = 0 }
+$old.findings = @(@{ n = 1; runId = 'gh-9'; severity = 'needs-check'; status = 'open' }, @{ n = 2; runId = 'gh-9'; severity = 'minor'; status = 'open' })
+Check 'label: review stored before the 🟡 count -> counted from its findings' ((Get-AiReviewState $st $old) -eq 'human-check')
+Check 'label: every key is lowercase letters and hyphens (label_key input)' (-not @((Get-AiLabelDefs).Keys | Where-Object { $_ -notmatch '^[a-z-]{1,30}$' }).Count)
+
+# 20. The Next → line agrees with the label: a line naming the wrong side is replaced, a matching one is kept.
+$hd = "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · ✅ No blocking findings`n**Next →** {0}`n`n#### Findings"
+$nx = { param($md) [regex]::Match($md, '(?m)^\*\*Next →\*\* (.*)$').Groups[1].Value }
+Check 'next: downgraded finding no longer asks the author' ((& $nx (Repair-NextLine ($hd -f '@bob fix 1 finding. Maintainers: nothing yet.') 'human-check' 'bob' 0 1)) -eq 'A maintainer checks the 1 🟡 item below, then can approve.')
+Check 'next: approve recommended says "A maintainer can approve"' ((& $nx (Repair-NextLine ($hd -f 'Maintainers: take a look.') 'approve' 'bob')) -eq 'A maintainer can approve.')
+Check 'next: blocking asks the author' ((& $nx (Repair-NextLine ($hd -f 'A maintainer can approve.') 'changes' 'bob' 2)) -eq '@bob fix the 2 blocking findings. Maintainers: nothing yet.')
+Check 'next: approve CI run names the CI run' ((& $nx (Repair-NextLine ($hd -f 'A maintainer can approve.') 'approve-ci' 'bob')) -like "A maintainer approves this PR's CI run*")
+$keep = $hd -f 'A maintainer can approve. CI was green.'
+Check 'next: a matching line is kept' ((Repair-NextLine $keep 'approve' 'bob') -eq $keep)
+Check 'next: a missing line is added under the header' ((& $nx (Repair-NextLine "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · ✅ No blocking findings`n`nx" 'approve' 'bob')) -eq 'A maintainer can approve.')
+Check 'next: waiting/failed leave it alone' ((Repair-NextLine ($hd -f 'x') 'waiting' 'bob') -eq ($hd -f 'x'))
+# 21. Daily cap: only runs whose review job started the Copilot "Review" step count. Runs that stopped at begin
+#     (already reviewed or a duplicate), failed health, or were cancelled before the review don't use up the cap.
+$job = { param($name, $steps) @{ name = $name; steps = @($steps | ForEach-Object { @{ name = $_[0]; status = $_[1]; conclusion = $_[2] } }) } }
+$jobsBy = @{
+  1 = @((& $job 'begin' @(, @('Decide', 'completed', 'success'))), (& $job 'review 1' @(@('Checkout', 'completed', 'success'), @('Review', 'completed', 'success'))))
+  2 = @(, (& $job 'begin' @(, @('Decide', 'completed', 'success'))))
+  3 = @((& $job 'health' @(, @('Check', 'completed', 'failure'))), (& $job 'review 1' @(, @('Review', 'completed', 'skipped'))))
+  4 = @(, (& $job 'review 2' @(@('Install', 'completed', 'cancelled'), @('Review', 'queued', $null))))
+  5 = @(, (& $job 'review 1' @(, @('Review', 'completed', 'cancelled'))))
+}
+Check 'cap: a run that started the Copilot review counts' (Test-RunReviewed $jobsBy[1])
+Check 'cap: stopped at begin, failed health, cancelled in setup -> not counted' (-not ((Test-RunReviewed $jobsBy[2]) -or (Test-RunReviewed $jobsBy[3]) -or (Test-RunReviewed $jobsBy[4])))
+$global:JobCalls = 0; $get = { param($id) $global:JobCalls++; $jobsBy[[int]$id] }
+$runsC = @(1..4 | ForEach-Object { @{ id = $_; status = 'completed' } }) + @{ id = 9; status = 'in_progress' }
+Check 'cap: counts reviewed and in-flight runs only' ((Measure-CappedRuns $runsC 5 $get) -eq 2) "$(Measure-CappedRuns $runsC 5 $get)"
+$global:JobCalls = 0; [void](Measure-CappedRuns $runsC 30 $get)
+Check 'cap: below the cap, no per-run API calls' ($global:JobCalls -eq 0)
+Remove-Variable JobCalls -Scope Global
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'

@@ -73,6 +73,10 @@ struct DevToolsReadProp
     // The value is a secret (see DevToolsRead_IsSecretProperty) and was replaced by kDevToolsRedacted.
     bool redacted = false;
 
+    // True when the runtime's winning value carries MetadataBit IsValueBindingExpression (0x10),
+    // independent of provenance (source may be "DevTools" for a DevTools-installed binding).
+    bool isBinding = false;
+
     // WinUI's Default slot can contain inherited text formatting, not the property's type default.
     bool defaultMayBeInherited = false;
 };
