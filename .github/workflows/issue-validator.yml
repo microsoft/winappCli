@@ -6,6 +6,8 @@
 #
 #   route     Linux, issues/contents READ: is this event a validation? (trigger label added by a maintainer, or new info
 #             from the author while waiting on them; at most 5 runs per issue)
+#   handoff   Linux, issues WRITE, NO Copilot token: the author replied after the run cap; swap the bot's
+#             needs-author-response for needs-maintainer-response
 #   fetch     Linux, contents/issues/actions READ: the issue, references, labels, both builds
 #   validate  Windows, copilot-requests ONLY: repro + code + draft. The issue's steps run as separate standard Windows
 #             users that can't read the token. winapp telemetry is off machine-wide. Private outputs are encrypted.
@@ -71,6 +73,8 @@ jobs:
       source: ${{ steps.r.outputs.source }}
       runs: ${{ steps.r.outputs.runs }}
       body_sha: ${{ steps.r.outputs.body_sha }}
+      reason: ${{ steps.r.outputs.reason }}
+      handoff: ${{ steps.r.outputs.handoff }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, sparse-checkout: .github/issue-validator }
@@ -95,6 +99,26 @@ jobs:
             $reason = if ($env:EV -eq 'issues' -and $env:EV_ACTION -eq 'labeled') { 'labeled' } else { 'author-update' }
             & "$env:IV/router.ps1" -Number ([int]$env:EV_ISSUE) -Reason $reason -Actor $env:EV_SENDER -EventLabel $env:EV_LABEL
           }
+
+  handoff:
+    # The author replied, but the run cap is reached: no new check runs. Hand the issue to maintainers by swapping the
+    # bot's own needs-author-response for needs-maintainer-response (labels only; the comment stays as it is).
+    needs: route
+    if: ${{ needs.route.outputs.handoff == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read   # this workflow's scripts
+      issues: write    # swap two labels on this issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, sparse-checkout: .github/issue-validator }
+      - name: Hand over to maintainers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R_SOURCE: ${{ needs.route.outputs.source }}
+        run: '& "$env:IV/publish.ps1" -Issue ([int]$env:R_SOURCE) -Handoff'
 
   fetch:
     needs: route
@@ -421,7 +445,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           R_SOURCE: ${{ needs.route.outputs.source }}
           R_RUNS: ${{ needs.route.outputs.runs }}
+          R_REASON: ${{ needs.route.outputs.reason }}
           R_SHA: ${{ needs.route.outputs.body_sha }}
           F_AT: ${{ needs.fetch.outputs.fetched_at }}
         run: |
-          & "$env:IV/publish.ps1" -Issue ([int]$env:R_SOURCE) -Dir res -Runs $env:R_RUNS -BodySha $env:R_SHA -ValidatedAt $env:F_AT
+          & "$env:IV/publish.ps1" -Issue ([int]$env:R_SOURCE) -Dir res -Runs $env:R_RUNS -BodySha $env:R_SHA -ValidatedAt $env:F_AT -Reason $env:R_REASON

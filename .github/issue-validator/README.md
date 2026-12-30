@@ -43,6 +43,9 @@ again. The same comment is updated with a line saying what the new information c
 swapped. If the new verdict isn't `needs info`, the `needs-author-response` the bot added is removed. Each issue gets
 at most 5 runs; after that a maintainer can run it by hand (Actions → *Issue validator* → Run workflow,
 `action=validate`, `reason=manual`).
+If the author replies but no new verdict comes (the re-run fails, or the issue is at 5 runs), the bot swaps the
+`needs-author-response` it added for `needs-maintainer-response` and leaves the comment as it is, so the stale
+workflow doesn't close an issue whose author answered.
 
 ## Files
 

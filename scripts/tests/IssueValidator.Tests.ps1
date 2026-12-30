@@ -104,6 +104,26 @@ Describe 'Get-RouteDecision' {
     (Get-RouteDecision 'author-update' (New-Issue 'auto-validate') $c $cfg).go | Should -BeFalse
     (Get-RouteDecision 'author-update' $i @((& $own 5), (New-Comment 'reporter' 'x' '2026-01-06T00:00:00Z')) $cfg).go | Should -BeFalse
   }
+  It 'hands over to maintainers only when the author replied after the run cap' {
+    $i = New-Issue 'auto-validate', $cfg.verdict_labels.'needs-info'.name
+    $d = Get-RouteDecision 'author-update' $i @((& $own 5), (New-Comment 'reporter' 'x' '2026-01-06T00:00:00Z')) $cfg
+    $d.go | Should -BeFalse; $d.out.handoff | Should -Be 'true'
+    (Get-RouteDecision 'author-update' $i @((& $own 5), (New-Comment 'reporter' 'old' '2026-01-04T00:00:00Z')) $cfg).out.handoff | Should -BeNullOrEmpty
+    (Get-RouteDecision 'labeled' $i @(& $own 5) $cfg -EventLabel 'auto-validate' -LabeledBy 'maintainer' -IsWriter $writer).out.handoff | Should -BeNullOrEmpty
+    (Get-RouteDecision 'author-update' $i @((& $own 1), (New-Comment 'reporter' 'x' '2026-01-06T00:00:00Z')) $cfg).out.reason | Should -Be 'author-update'
+  }
+}
+
+Describe 'Get-HandoffChanges' {
+  It 'swaps the bot''s needs-author-response for needs-maintainer-response' {
+    $c = Get-HandoffChanges @('bug', 'needs-author-response') $cfg $true
+    $c.remove | Should -Be @('needs-author-response'); $c.add | Should -Be @('needs-maintainer-response')
+    (Get-HandoffChanges @('needs-author-response', 'needs-maintainer-response') $cfg $true).add | Should -BeNullOrEmpty
+  }
+  It 'leaves a maintainer''s needs-author-response alone, and does nothing without the label' {
+    $c = Get-HandoffChanges @('needs-author-response') $cfg $false; $c.add | Should -BeNullOrEmpty; $c.remove | Should -BeNullOrEmpty
+    $c = Get-HandoffChanges @('bug') $cfg $true; $c.add | Should -BeNullOrEmpty; $c.remove | Should -BeNullOrEmpty
+  }
 }
 
 Describe 'Get-LabelChanges' {

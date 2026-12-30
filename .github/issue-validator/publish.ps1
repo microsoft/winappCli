@@ -5,8 +5,9 @@
 # was read come from the API or from earlier jobs' outputs. A run that produced no usable result still records the
 # attempt (in the existing comment's footer) and fails, so the run cap holds and Actions shows the failure.
 # -DryRun makes no writes: it prints the comment it would post and the label changes it would make (reads only).
-param([Parameter(Mandatory)][int]$Issue, [Parameter(Mandatory)][string]$Dir, [string]$Runs = '1', [string]$BodySha = '',
-  [string]$ValidatedAt = '', [string]$Repo = $env:GITHUB_REPOSITORY, [switch]$DryRun, [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'))
+# -Handoff (the author replied after the run cap): only swap the bot's needs-author-response for needs-maintainer-response.
+param([Parameter(Mandatory)][int]$Issue, [string]$Dir = '', [string]$Runs = '1', [string]$BodySha = '',
+  [string]$ValidatedAt = '', [string]$Reason = '', [switch]$Handoff, [string]$Repo = $env:GITHUB_REPOSITORY, [switch]$DryRun, [string]$ConfigPath = (Join-Path $PSScriptRoot 'config.json'))
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'lib/Validator.psm1') -Force
 $cfg = Get-Content $ConfigPath -Raw | ConvertFrom-Json
@@ -16,6 +17,31 @@ $bot = 'github-actions[bot]'
 $runId = if ($env:GITHUB_RUN_ID) { $env:GITHUB_RUN_ID } else { 'local' }
 
 $issueApi = Invoke-Gh GET "repos/$Repo/issues/$Issue"
+
+# Did the bot add the issue's needs-author-response? (A maintainer's stays put.) From the issue's label events.
+function Test-BotAddedNeedsAuthor {
+  $na = $cfg.needs_author_label; $ev = $null
+  for ($p = 1; $p -le 20; $p++) {
+    $page = @(Invoke-Gh GET "repos/$Repo/issues/$Issue/events?per_page=100&page=$p" | ForEach-Object { $_ })
+    $hit = $page | Where-Object { $_.event -eq 'labeled' -and $_.label.name -eq $na } | Select-Object -Last 1
+    if ($hit) { $ev = $hit }
+    if ($page.Count -lt 100) { break }
+  }
+  [bool]($ev -and $ev.actor.login -eq $bot)
+}
+# The author replied but no new verdict comes: hand the issue to maintainers (labels only; the comment stays as it is).
+function Invoke-Handoff([string]$why) {
+  $cur = @($issueApi.labels | ForEach-Object { $_.name })
+  if ($cfg.needs_author_label -notin $cur) { Write-Status "handoff ($why): no $($cfg.needs_author_label) label; nothing to do"; return }
+  $ch = Get-HandoffChanges $cur $cfg (Test-BotAddedNeedsAuthor)
+  if (-not $ch.remove.Count) { Write-Status "handoff ($why): $($cfg.needs_author_label) was added by a maintainer; left as is"; return }
+  if ($DryRun) { Write-Status "dry run: handoff ($why) would be +[$($ch.add -join ', ')] -[$($ch.remove -join ', ')]"; return }
+  if ($ch.add.Count) { [void](Invoke-Gh POST "repos/$Repo/issues/$Issue/labels" @{ labels = @($ch.add) }) }
+  foreach ($x in $ch.remove) { [void](Invoke-Gh DELETE "repos/$Repo/issues/$Issue/labels/$([uri]::EscapeDataString($x))" -AllowMissing) }
+  Write-Status "handoff ($why): +[$($ch.add -join ', ')] -[$($ch.remove -join ', ')]"
+}
+if ($Handoff) { Invoke-Handoff 'the author replied after the run cap'; return }
+if (-not $Dir) { throw '-Dir is required' }
 $author = "$($issueApi.user.login)"
 $own = @(Get-IssueComments $Repo $Issue | Where-Object { $_.user.login -eq $bot -and "$($_.body)" -like '*<!-- winapp-issue-validator v*' })
 $prev = if ($own.Count) { Get-ValidatorState "$($own[-1].body)" } else { $null }
@@ -35,6 +61,9 @@ if ($problem) {
       body_sha = $(if ($prev) { "$($prev.body_sha)" } else { '' }); run_id = $runId; failed = $true }
     [void](Invoke-Gh PATCH "repos/$Repo/issues/comments/$($own[-1].id)" @{ body = (Set-StateFooter "$($own[-1].body)" $st) })
     Write-Status "attempt $Runs recorded on comment $($own[-1].id)"
+  }
+  if ($Reason -eq 'author-update') {
+    try { Invoke-Handoff "the re-run after the author's reply failed" } catch { Write-Status "handoff failed: $($_.Exception.Message)" }
   }
   throw "not posted: $problem"
 }
@@ -75,18 +104,7 @@ if ($vdef.name -notin $have) {
   $have.Add($vdef.name)
 }
 $cur = @($issueApi.labels | ForEach-Object { $_.name })
-$na = $cfg.needs_author_label; $botAdded = $false
-if ("$($meta.verdict)" -ne 'needs-info' -and $na -in $cur) {
-  # Only take back a needs-author-response the bot itself added; a maintainer's stays.
-  $ev = $null
-  for ($p = 1; $p -le 20; $p++) {
-    $page = @(Invoke-Gh GET "repos/$Repo/issues/$Issue/events?per_page=100&page=$p" | ForEach-Object { $_ })
-    $hit = $page | Where-Object { $_.event -eq 'labeled' -and $_.label.name -eq $na } | Select-Object -Last 1
-    if ($hit) { $ev = $hit }
-    if ($page.Count -lt 100) { break }
-  }
-  $botAdded = [bool]($ev -and $ev.actor.login -eq $bot)
-}
+$botAdded = "$($meta.verdict)" -ne 'needs-info' -and $cfg.needs_author_label -in $cur -and (Test-BotAddedNeedsAuthor)
 $ch = Get-LabelChanges $meta $cfg $cur $have.ToArray() $botAdded
 $add = @($ch.add); $remove = @($ch.remove)
 foreach ($n in @(@($meta.areas) + @($meta.type)) | Where-Object { $_ -and $_ -notin $have }) { Write-Status "label '$n' doesn't exist; left out" }

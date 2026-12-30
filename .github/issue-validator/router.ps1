@@ -39,5 +39,5 @@ $d = Get-RouteDecision $Reason $t $comments $cfg -Actor $Actor -EventLabel $Even
 if ($env:GITHUB_OUTPUT) {
   "go=$($d.go.ToString().ToLower())" >> $env:GITHUB_OUTPUT
   "why=$($d.why -replace '[\r\n]', ' ')" >> $env:GITHUB_OUTPUT
-  if ($d.go) { "source=$Number" >> $env:GITHUB_OUTPUT; foreach ($k in $d.out.Keys) { "$k=$($d.out[$k])" >> $env:GITHUB_OUTPUT } }
+  if ($d.go -or $d.out.handoff) { "source=$Number" >> $env:GITHUB_OUTPUT; foreach ($k in $d.out.Keys) { "$k=$($d.out[$k])" >> $env:GITHUB_OUTPUT } }
 }

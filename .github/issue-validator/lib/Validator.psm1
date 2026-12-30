@@ -186,7 +186,7 @@ function Get-RouteDecision([string]$Reason, $Issue, $Comments, $Cfg, [string]$Ac
   $runs = if ($state -and ((Get-Field $state 'runs') -as [int])) { [math]::Max(1, [int](Get-Field $state 'runs')) } elseif ($own) { 1 } else { 0 }
   $validatedAt = if ($state -and (Get-Field $state 'validated_at')) { "$(Get-Field $state 'validated_at')" } elseif ($own) { "$(Get-Field $own 'updated_at')" } else { '' }
   $bodySha = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes("$(Get-Field $Issue 'body')"))).Replace('-', '').Substring(0, 16)
-  $out = @{ runs = $runs + 1; body_sha = $bodySha }
+  $out = @{ runs = $runs + 1; body_sha = $bodySha; reason = $Reason }
   $cap = [int]$Cfg.max_runs_per_issue
   switch ($Reason) {
     'labeled' {
@@ -203,7 +203,8 @@ function Get-RouteDecision([string]$Reason, $Issue, $Comments, $Cfg, [string]$Ac
       $new = @($Comments | Where-Object { $u = Get-Field $_ 'user'; (Get-Field $u 'login') -eq $author -and (Get-Field $u 'type') -ne 'Bot' -and "$(Get-Field $_ 'created_at')" -gt $validatedAt })
       $sha0 = Get-Field $state 'body_sha'; $edited = $sha0 -and $sha0 -ne $bodySha -and $Actor -eq $author
       if (-not $new.Count -and -not $edited) { return & $r $false 'no new information from the author since the last validation' }
-      if ($runs -ge $cap) { return & $r $false "run cap ($cap) reached; dispatch with reason=manual" }
+      # The author answered, but no new check will run: hand the issue to maintainers (Get-HandoffChanges).
+      if ($runs -ge $cap) { return & $r $false "run cap ($cap) reached after the author's reply; handing over to maintainers" @{ handoff = 'true' } }
       $out.kind = 'rerun'
       return & $r $true "author update: $($new.Count) new comment(s)$(if ($edited) { ', body edited' })" $out
     }
@@ -229,4 +230,14 @@ function Get-LabelChanges($Meta, $Cfg, [string[]]$Current, [string[]]$Have, [boo
   elseif ($na -in $Current -and $BotAddedNeedsAuthor) { $remove.Add($na) }
   @{ add = @($add | Where-Object { $_ -notin $Current } | Select-Object -Unique); remove = @($remove | Select-Object -Unique) }
 }
+# When the author has replied but no new verdict will be posted (the re-run failed, or the run cap was reached), the
+# bot hands the issue to maintainers: its own needs-author-response is swapped for needs-maintainer-response, so the
+# stale workflow doesn't close an issue whose author answered. A needs-author-response a maintainer added stays.
+# Returns @{ add; remove } (empty when there's nothing to do).
+function Get-HandoffChanges([string[]]$Current, $Cfg, [bool]$BotAddedNeedsAuthor) {
+  $na = $Cfg.needs_author_label; $nm = $Cfg.needs_maintainer_label
+  if ($na -notin $Current -or -not $BotAddedNeedsAuthor) { return @{ add = @(); remove = @() } }
+  @{ add = @(if ($nm -and $nm -notin $Current) { $nm }); remove = @($na) }
+}
+
 Export-ModuleMember -Function *

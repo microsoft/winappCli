@@ -38,6 +38,7 @@
     }
   },
   "needs_author_label": "needs-author-response",
+  "needs_maintainer_label": "needs-maintainer-response",
   "type_labels": [
     "bug",
     "enhancement",

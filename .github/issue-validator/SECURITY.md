@@ -83,7 +83,7 @@ If any attempt succeeds, the agent doesn't run.
 - **Images** are committed to `issue-validator-media` only if their file signature is a real image, at most 10 MB.
 - **One comment per issue:** the bot edits only `github-actions[bot]` comments carrying its marker.
 - **Labels** come only from `config.json`'s lists:
-  - it removes only other `auto-triage:` labels, and `needs-author-response` only if the bot added it;
+  - it removes only other `auto-triage:` labels, and `needs-author-response` only if the bot added it (when the author replies but no new verdict comes, it swaps that label for `needs-maintainer-response`, in `post`, or in `handoff` after the run cap);
   - a `confirmed` verdict without a live reproduction on `main` isn't posted at all (the run fails);
   - labels that don't exist are left out.
 
