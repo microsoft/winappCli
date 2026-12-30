@@ -191,6 +191,31 @@ public class LearnSearchClientTests
     }
 
     [TestMethod]
+    [DataRow("""["string","null"]""")]
+    [DataRow("""["null","string"]""")]
+    public async Task SearchAsync_AcceptsQueryTypeArrayWithString(string queryType)
+    {
+        using var handler = new LearnHandler { QueryType = queryType };
+        using var http = new HttpClient(handler);
+        var results = await new LearnSearchClient(http).SearchAsync("query");
+        Assert.IsNotEmpty(results);
+        Assert.IsTrue(handler.Methods.Contains("tools/call"));
+    }
+
+    [TestMethod]
+    [DataRow("""["number","null"]""")]
+    [DataRow("""[]""")]
+    [DataRow("""["string",1]""")]
+    [DataRow("""null""")]
+    public async Task SearchAsync_RejectsQueryTypeWithoutString(string queryType)
+    {
+        using var handler = new LearnHandler { QueryType = queryType };
+        using var http = new HttpClient(handler);
+        await Assert.ThrowsAsync<InvalidDataException>(() => new LearnSearchClient(http).SearchAsync("query"));
+        Assert.IsFalse(handler.Methods.Contains("tools/call"));
+    }
+
+    [TestMethod]
     public async Task SearchAsync_SurfacesToolError()
     {
         using var handler = new LearnHandler { ToolError = true };
@@ -606,6 +631,7 @@ public class LearnSearchClientTests
         public bool Structured { get; init; }
         public bool ToolError { get; init; }
         public string ToolSchema { get; init; } = "valid";
+        public string? QueryType { get; init; }
         public string? BlockedMethod { get; init; }
         public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
         public List<string> Methods { get; } = [];
@@ -669,6 +695,10 @@ public class LearnSearchClientTests
                 if (ToolSchema == "changed")
                 {
                     result["tools"]![0]!["inputSchema"]!["properties"]!["query"]!["type"] = "number";
+                }
+                else if (QueryType is not null)
+                {
+                    result["tools"]![0]!["inputSchema"]!["properties"]!["query"]!["type"] = JsonNode.Parse(QueryType);
                 }
                 else if (ToolSchema == "repeated" || (ToolSchema == "paged" && body["params"]?["cursor"] is null))
                 {

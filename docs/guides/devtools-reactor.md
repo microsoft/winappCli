@@ -220,6 +220,24 @@ details have a **Reactor component** section with the same props, hooks and hand
 Type a new value into a state hook and press Enter, or select **Run** next to a
 handler.
 
+The section also shows how often the component rendered while the inspector was open,
+and why:
+
+```text
+Renders
+  12 renders since the inspector opened · last: props 420 µs
+  Before: state 1.3 ms · parent 380 µs · mount 2.1 ms
+```
+
+The reason says what made Reactor render the component: `mount`, `state`, `props`,
+`context`, `parent`, `escalated`, `hot reload` or `forced`. `escalated` means Reactor
+rendered it to reach a change below it, such as content in a flyout, not for its own
+state; its props or context may also have changed. The second line lists up to seven
+earlier renders, newest first. The count updates every second and starts over each
+time you open the inspector; nothing is counted while it is closed. To rank every
+component by render time over a recording, use
+[`winapp perf`](winui-performance.md#find-expensive-reactor-components).
+
 ## Why does this element show this value?
 
 ```powershell
@@ -405,10 +423,11 @@ project.
 Reactor's component preview is an app argument, so pass it after `--`:
 
 ```powershell
-winapp run . -- --preview Counter
+winapp run . -- --devtools run Counter
 ```
 
-The app receives `--preview Counter` and DevTools attaches as usual. Which component
+Everything after `--` goes to the app, so `--devtools run Counter` is Reactor's own flag, not
+winapp's `--devtools` option. The app receives it and DevTools attaches as usual. Which component
 the app mounts is up to Reactor's preview host. If the app exits right away with
 *built without Reactor.DevtoolsSupport*, add the `Microsoft.UI.Reactor.Devtools`
 package: Reactor 0.1.0-preview.17 still needs it for previews. To capture a preview, use
@@ -438,10 +457,10 @@ MCP server.
 | `click`, `type`, `focus`, `invoke`, `scroll`, `wait` | `winapp ui click`, `set-value`, `focus`, `invoke`, `scroll`, `wait-for` |
 | `toggle`, `select`, `expand`, `collapse` | `winapp ui invoke <selector> --action toggle` (or `select`, `expand`, `collapse`) |
 | `screenshot`, `windows` | `winapp ui screenshot`, `winapp ui list-windows` |
-| `--component <Name>` | `winapp run . -- --preview <Name>` (see [Preview one component](#preview-one-component)) |
+| `--component <Name>` | `winapp run . -- --devtools run <Name>` (see [Preview one component](#preview-one-component)) |
 | references overlay | `winapp devtools get-property <selector>` (References) or the inspector |
 
 `winapp ui` commands accept Reactor selectors such as `"<Counter>/Button"` while
 DevTools is attached. `switch`, `windows.open` and `windows.close` change what the app
 shows, so drive the app's own UI with `winapp ui` or relaunch with another
-`--preview`.
+`--devtools run <Name>`.

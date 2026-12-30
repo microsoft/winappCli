@@ -204,7 +204,7 @@ function Chip-State {
         $nodes = @((Inspect-WithChrome).windows | ForEach-Object { Nodes $_.elements } | Where-Object { -not $_.isOffscreen })
         $state = [pscustomobject]@{
             label = @($nodes | Where-Object automationId -eq 'DevToolsChipLabel')[0].name
-            name = @($nodes | Where-Object automationId -eq 'DevToolsProtoRailL')[0].name
+            name = @($nodes | Where-Object automationId -eq 'DevToolsToolbarExpand')[0].name
         }
         if ($state.label) { return $state }
         Start-Sleep -Milliseconds 200
@@ -215,31 +215,31 @@ function Chip-State {
 # click moves the pointer away.
 function Enter-CommentMode {
     $shown = @((Inspect-WithChrome).windows | ForEach-Object { Nodes $_.elements } |
-        Where-Object { $_.automationId -eq 'DevToolsProtoComments' -and -not $_.isOffscreen })
+        Where-Object { $_.automationId -eq 'DevToolsToolbarComments' -and -not $_.isOffscreen })
     if ($shown.Count -eq 0) {
-        $null = Invoke-Cli @('ui', 'hover', 'DevToolsProtoRailL', '-a', $app)
-        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsProtoComments', '-a', $app, '-t', '5000')
+        $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbarExpand', '-a', $app)
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsToolbarComments', '-a', $app, '-t', '5000')
         # The bar opened under a still pointer; moving onto it lets the next click's move away collapse it.
-        $null = Invoke-Cli @('ui', 'hover', 'DevToolsProtoComments', '-a', $app)
+        $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbarComments', '-a', $app)
     }
-    $state = Invoke-Cli @('ui', 'get-property', 'DevToolsProtoComments', '-a', $app, '-p', 'ToggleState')
-    if ($state.properties.ToggleState -ne 'On') { $null = Invoke-Cli @('ui', 'invoke', 'DevToolsProtoComments', '-a', $app, '--action', 'toggle') }
+    $state = Invoke-Cli @('ui', 'get-property', 'DevToolsToolbarComments', '-a', $app, '-p', 'ToggleState')
+    if ($state.properties.ToggleState -ne 'On') { $null = Invoke-Cli @('ui', 'invoke', 'DevToolsToolbarComments', '-a', $app, '--action', 'toggle') }
 }
 function Open-ToolbarMenu([ValidateSet('Comments', 'More')][string]$Menu) {
-    $anchor = if ($Menu -eq 'Comments') { 'DevToolsProtoComments' } else { 'DevToolsProtoMore' }
+    $anchor = if ($Menu -eq 'Comments') { 'DevToolsToolbarComments' } else { 'DevToolsToolbarMore' }
     $shown = @((Inspect-WithChrome).windows | ForEach-Object { Nodes $_.elements } |
         Where-Object { $_.automationId -eq $anchor -and -not $_.isOffscreen })
     if ($shown.Count -eq 0) {
-        $null = Invoke-Cli @('ui', 'hover', 'DevToolsProtoRailL', '-a', $app)
+        $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbarExpand', '-a', $app)
         $null = Invoke-Cli @('ui', 'wait-for', $anchor, '-a', $app, '-t', '5000')
     }
     $null = Invoke-Cli @('ui', 'hover', $anchor, '-a', $app)
     if ($Menu -eq 'Comments') {
         $null = Invoke-Cli @('ui', 'invoke', $anchor, '-a', $app, '--action', 'expand')
-        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsShowAllComments', '-a', $app, '-t', '5000')
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsCommentsMenuOpenList', '-a', $app, '-t', '5000')
     } else {
         $null = Invoke-Cli @('ui', 'invoke', $anchor, '-a', $app)
-        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsHideToolbar', '-a', $app, '-t', '5000')
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsMenuHideToolbar', '-a', $app, '-t', '5000')
     }
 }
 function Overlaps($A, $B) { $A.x -lt $B.x + $B.width -and $B.x -lt $A.x + $A.width -and $A.y -lt $B.y + $B.height -and $B.y -lt $A.y + $A.height }
@@ -371,7 +371,7 @@ try {
         })
         Check ($saveCandidates.Count -eq 1 -and $saveCandidates[0].automationId -eq 'DevToolsSelCommentSave') 'one visible inline Save action is available'
         $peekPanel = @($all | Where-Object { $_.automationId -eq 'DevToolsSelPanel' -and -not $_.isOffscreen })
-        $peekToolbar = @($all | Where-Object { $_.automationId -in @('DevToolsProtoRailL', 'DevToolsProtoPill') -and -not $_.isOffscreen })
+        $peekToolbar = @($all | Where-Object { $_.automationId -in @('DevToolsToolbarExpand', 'DevToolsToolbar') -and -not $_.isOffscreen })
         Check ($peekPanel.Count -eq 1 -and $peekToolbar.Count -eq 1 -and -not (Overlaps $peekPanel[0] $peekToolbar[0])) 'the flyout opens clear of the toolbar'
         $popupBounds = @($all | Where-Object { $_.type -eq 'Window' -or $_.className -match 'Popup' } |
             Select-Object selector, name, className, isOffscreen, x, y, width, height)
@@ -407,18 +407,18 @@ try {
         $maximumHeight = ($windowRoots | Measure-Object height -Maximum).Maximum
         Check ($maximumWidth -gt 0 -and $maximumHeight -gt 0 -and
             @($popupBounds | Where-Object { $_.width -gt $maximumWidth -or $_.height -gt $maximumHeight }).Count -eq 0) 'popup peers stay within measured owned-window extents without negative parking'
-        Check (@($all | Where-Object { $_.automationId -eq 'DevToolsProtoRailL' -and -not $_.isOffscreen }).Count -eq 1 -and
-            @($all | Where-Object { $_.automationId -eq 'DevToolsProtoPill' -and -not $_.isOffscreen }).Count -eq 0) 'collapsed toolbar exposes only the reachable pill'
+        Check (@($all | Where-Object { $_.automationId -eq 'DevToolsToolbarExpand' -and -not $_.isOffscreen }).Count -eq 1 -and
+            @($all | Where-Object { $_.automationId -eq 'DevToolsToolbar' -and -not $_.isOffscreen }).Count -eq 0) 'collapsed toolbar exposes only the reachable pill'
         # The rail hands keyboard focus to the toolbar's first action, so `ui focus` may observe the handoff
         # instead of focus on the rail itself; where focus lands is asserted next.
-        $null = Invoke-Cli @('ui', 'focus', 'DevToolsProtoRailL', '-a', $app) -AllowedError 'focus_not_acquired'
+        $null = Invoke-Cli @('ui', 'focus', 'DevToolsToolbarExpand', '-a', $app) -AllowedError 'focus_not_acquired'
         $focused = Invoke-Cli @('ui', 'get-focused', '-a', $app)
-        Check ($focused.hasFocus -and $focused.element.automationId -eq 'DevToolsProtoPick') 'keyboard focus opens the toolbar and reaches its first action'
+        Check ($focused.hasFocus -and $focused.element.automationId -eq 'DevToolsToolbarPick') 'keyboard focus opens the toolbar and reaches its first action'
         $expanded = Inspect-WithChrome
         $expanded | ConvertTo-Json -Depth 100 | Set-Content (Join-Path $evidence 'overlay-expanded-uia.json')
         $expandedNodes = @($expanded.windows | ForEach-Object { Nodes $_.elements })
-        Check (@($expandedNodes | Where-Object { $_.automationId -eq 'DevToolsProtoPill' -and -not $_.isOffscreen }).Count -eq 1 -and
-            @($expandedNodes | Where-Object { $_.automationId -eq 'DevToolsProtoRailL' -and -not $_.isOffscreen }).Count -eq 0) 'keyboard expansion exposes the bar without a second visible pill'
+        Check (@($expandedNodes | Where-Object { $_.automationId -eq 'DevToolsToolbar' -and -not $_.isOffscreen }).Count -eq 1 -and
+            @($expandedNodes | Where-Object { $_.automationId -eq 'DevToolsToolbarExpand' -and -not $_.isOffscreen }).Count -eq 0) 'keyboard expansion exposes the bar without a second visible pill'
         $null = Invoke-Cli @('devtools', 'call', 'Overlay.hide', '-a', $app)
         Start-Sleep -Milliseconds 400
         $hidden = Inspect-WithChrome
@@ -429,57 +429,106 @@ try {
         $null = Invoke-Cli @('devtools', 'call', 'Overlay.show', '-a', $app)
         $restored = Inspect-WithChrome
         $restoredNodes = @($restored.windows | ForEach-Object { Nodes $_.elements })
-        Check (@($restoredNodes | Where-Object { $_.automationId -eq 'DevToolsProtoPill' -and -not $_.isOffscreen }).Count -eq 1 -and
-            @($restoredNodes | Where-Object { $_.automationId -eq 'DevToolsProtoRailL' -and -not $_.isOffscreen }).Count -eq 0) 'show restores the previously expanded toolbar state'
-        # Standard toggle menu items report their check state through TogglePattern.
+        Check (@($restoredNodes | Where-Object { $_.automationId -eq 'DevToolsToolbar' -and -not $_.isOffscreen }).Count -eq 1 -and
+            @($restoredNodes | Where-Object { $_.automationId -eq 'DevToolsToolbarExpand' -and -not $_.isOffscreen }).Count -eq 0) 'show restores the previously expanded toolbar state'
+        # Launch preferences live in the native popout, not the toolbar menu.
         $defaultBefore = Invoke-Cli @('config', 'get', 'run.devtools')
-        $null = Invoke-Cli @('ui', 'hover', 'DevToolsProtoMore', '-a', $app)
+        $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbarMore', '-a', $app)
         try {
             foreach ($mode in @(@('headless', 'On', 'Off'), @('off', 'Off', $null), @('on', 'On', 'On'))) {
                 $null = Invoke-Cli @('config', 'set', 'run.devtools', $mode[0])
                 Open-ToolbarMenu More
-                $enabled = Invoke-Cli @('ui', 'get-property', 'DevToolsStartEnabled', '-a', $app, '-p', 'ToggleState')
-                Check ($enabled.properties.ToggleState -eq $mode[1]) "the menu reports Start DevTools as $($mode[1]) for the CLI default $($mode[0])"
+                $null = Invoke-Cli @('ui', 'invoke', 'DevToolsMenuSettings', '-a', $app)
+                $deadline = [DateTime]::UtcNow.AddSeconds(5)
+                do {
+                    $inspectorWindows = @((Invoke-Cli @('ui', 'list-windows', '-a', $app)) |
+                        Where-Object title -Like 'WinApp DevTools*')
+                    if ($inspectorWindows.Count -eq 1) { break }
+                    Start-Sleep -Milliseconds 100
+                } while ([DateTime]::UtcNow -lt $deadline)
+                Check ($inspectorWindows.Count -eq 1) 'Settings opens one owned inspector window'
+                $settingsWindow = [string]$inspectorWindows[0].hwnd
+                # App targeting excludes the inspector; read its controls through its own window.
+                $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsStartEnabled', '-w', $settingsWindow, '-t', '5000')
+                Check ((Invoke-Cli @('ui', 'get-property', 'ViewTabSettings', '-w', $settingsWindow, '-p', 'IsSelected')).properties.IsSelected -eq $true) 'Settings remains selected after the inspector rail loads'
+                $enabled = Invoke-Cli @('ui', 'get-property', 'DevToolsStartEnabled', '-w', $settingsWindow, '-p', 'ToggleState')
+                Check ($enabled.properties.ToggleState -eq $mode[1]) "Settings reports Start DevTools as $($mode[1]) for the CLI default $($mode[0])"
                 if ($mode[2]) {
-                    $shownState = (Invoke-Cli @('ui', 'get-property', 'DevToolsStartShown', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
-                    Check ($shownState -eq $mode[2]) "the menu reports Show toolbar as $($mode[2]) for the CLI default $($mode[0])"
+                    $shownState = (Invoke-Cli @('ui', 'get-property', 'DevToolsStartShown', '-w', $settingsWindow, '-p', 'ToggleState')).properties.ToggleState
+                    Check ($shownState -eq $mode[2]) "Settings reports Show toolbar as $($mode[2]) for the CLI default $($mode[0])"
                 } else {
-                    # Invoke-Cli fails the run if Show toolbar is still in the menu.
-                    $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsStartShown', '-a', $app, '--gone', '-t', '3000')
-                    Check $true 'Show toolbar is hidden while DevTools is off'
+                    # Invoke-Cli fails the run if the toolbar preference is still visible.
+                    $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsStartShown', '-w', $settingsWindow, '--gone', '-t', '3000')
+                    Check $true 'the launch toolbar preference is hidden while DevTools is off'
                 }
                 $unchanged = Invoke-Cli @('config', 'get', 'run.devtools')
-                Check ($unchanged.value -eq $mode[0]) 'opening More does not change the startup setting'
-                $null = Invoke-Cli @('ui', 'send-keys', 'esc', '-a', $app, '--via', 'send-input')
-                $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsHideToolbar', '-a', $app, '--gone', '-t', '3000')
+                Check ($unchanged.value -eq $mode[0]) 'opening Settings does not change the startup setting'
+                $null = Invoke-Cli @('devtools', 'call', 'Window.close', '-a', $app)
+                $null = Invoke-Cli @('ui', 'focus', '-w', $window)
             }
             Open-ToolbarMenu More
-            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsStartShown', '-a', $app)
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsMenuSettings', '-a', $app)
+            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsStartShown', '-w', $settingsWindow, '-t', '5000')
+            Check ((Invoke-Cli @('ui', 'get-property', 'ViewTabSettings', '-w', $settingsWindow, '-p', 'IsSelected')).properties.IsSelected -eq $true) 'More opens the reused popout directly on Settings'
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsStartShown', '-w', $settingsWindow)
             $chosen = Invoke-Cli @('config', 'get', 'run.devtools')
-            Check ($chosen.value -eq 'headless' -and $chosen.source -eq 'setting') 'winapp config reads the default chosen in the menu'
-            $shownAfter = (Invoke-Cli @('ui', 'get-property', 'DevToolsStartShown', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
-            Check ($shownAfter -eq 'Off') 'the menu stays open and shows the new Show toolbar state'
-            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsStartEnabled', '-a', $app)
+            Check ($chosen.value -eq 'headless' -and $chosen.source -eq 'setting') 'winapp config reads the default chosen in Settings'
+            $shownAfter = (Invoke-Cli @('ui', 'get-property', 'DevToolsStartShown', '-w', $settingsWindow, '-p', 'ToggleState')).properties.ToggleState
+            Check ($shownAfter -eq 'Off') 'Settings stays open and shows the new toolbar preference'
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsStartEnabled', '-w', $settingsWindow)
             $off = Invoke-Cli @('config', 'get', 'run.devtools')
             Check ($off.value -eq 'off') 'unchecking Start DevTools turns DevTools off for the next run'
-            # Invoke-Cli fails the run if Show toolbar is still in the open menu.
-            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsStartShown', '-a', $app, '--gone', '-t', '3000')
-            Check ($null -ne (Invoke-Cli @('ui', 'wait-for', 'DevToolsHideToolbar', '-a', $app, '-t', '3000'))) 'turning DevTools off keeps the menu open and hides Show toolbar'
-            $null = Invoke-Cli @('ui', 'send-keys', 'esc', '-a', $app, '--via', 'send-input')
-            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsHideToolbar', '-a', $app, '--gone', '-t', '3000')
-            $commentState = (Invoke-Cli @('ui', 'get-property', 'DevToolsProtoComments', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
+            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsStartShown', '-w', $settingsWindow, '--gone', '-t', '3000')
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsStartEnabled', '-w', $settingsWindow)
+            Check ((Invoke-Cli @('config', 'get', 'run.devtools')).value -eq 'headless') 'reenabling DevTools remembers the toolbar choice'
+            $null = Invoke-Cli @('ui', 'invoke', 'ViewTabTree', '-w', $settingsWindow, '--action', 'select')
+            $null = Invoke-Cli @('ui', 'set-value', 'TreeFilter', 'NarrowCommentProbe', '-w', $settingsWindow)
+            $null = Invoke-Cli @('ui', 'invoke', 'ViewTabSettings', '-w', $settingsWindow, '--action', 'select')
+            $null = Invoke-Cli @('ui', 'wait-for', 'TreeFilter', '-w', $settingsWindow, '--gone', '-t', '3000')
+            $null = Invoke-Cli @('ui', 'invoke', 'ViewTabComments', '-w', $settingsWindow, '--action', 'select')
+            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsStartEnabled', '-w', $settingsWindow, '--gone', '-t', '3000')
+            $null = Invoke-Cli @('ui', 'invoke', 'ViewTabTree', '-w', $settingsWindow, '--action', 'select')
+            $filter = Invoke-Cli @('ui', 'get-value', 'TreeFilter', '-w', $settingsWindow)
+            Check ($filter.text -eq 'NarrowCommentProbe') 'Settings and Comments navigation preserve the tree filter'
+            $null = Invoke-Cli @('ui', 'set-value', 'TreeFilter', '', '-w', $settingsWindow)
+            # An inspector already showing Visual tree must switch too. Using the rail first leaves focus on its
+            # Visual tree item, which the window gives back when More > Settings brings it forward.
+            $null = Invoke-Cli @('ui', 'invoke', 'ViewTabTree', '-w', $settingsWindow, '--action', 'select')
+            $null = Invoke-Cli @('ui', 'focus', '-w', $window)
+            Open-ToolbarMenu More
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsMenuSettings', '-a', $app)
+            Start-Sleep -Milliseconds 1500
+            Check ((Invoke-Cli @('ui', 'get-property', 'ViewTabSettings', '-w', $settingsWindow, '-p', 'IsSelected')).properties.IsSelected -eq $true) 'More > Settings switches a visible Visual tree inspector to Settings'
+            # Selecting an element from Settings shows it in Visual tree, and bringing the inspector forward keeps it there.
+            $null = Invoke-Cli @('devtools', 'call', 'Selection.select', "handle=$($other.handle)", '-a', $app)
+            $null = Invoke-Cli @('ui', 'wait-for', 'ViewTabTree', '-w', $settingsWindow, '-p', 'IsSelected', '--value', 'True', '-t', '3000')
+            $null = Invoke-Cli @('ui', 'focus', '-w', $settingsWindow)
+            Start-Sleep -Milliseconds 1000
+            Check ((Invoke-Cli @('ui', 'get-property', 'ViewTabTree', '-w', $settingsWindow, '-p', 'IsSelected')).properties.IsSelected -eq $true) 'an element selected from Settings stays in Visual tree when the inspector is activated'
+            $null = Invoke-Cli @('devtools', 'call', 'Window.close', '-a', $app)
+            $null = Invoke-Cli @('ui', 'focus', '-w', $window)
+            $toolbarNodes = @((Inspect-WithChrome).windows | ForEach-Object { Nodes $_.elements } | Where-Object { -not $_.isOffscreen })
+            Check (@($toolbarNodes | Where-Object automationId -In @('DevToolsToolbar', 'DevToolsToolbarExpand')).Count -eq 1) 'changing launch preferences does not hide the current toolbar'
+            if (@($toolbarNodes | Where-Object automationId -EQ 'DevToolsToolbarComments').Count -eq 0) {
+                $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbarExpand', '-a', $app)
+                $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsToolbarComments', '-a', $app, '-t', '3000')
+            }
+            $commentState = (Invoke-Cli @('ui', 'get-property', 'DevToolsToolbarComments', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
             Open-ToolbarMenu Comments
-            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsProtoComments', '-a', $app, '-p', 'ExpandCollapseState', '--value', 'Expanded', '-t', '3000')
-            Check ((Invoke-Cli @('ui', 'get-property', 'DevToolsProtoComments', '-a', $app, '-p', 'ToggleState')).properties.ToggleState -eq $commentState) 'the split secondary action does not change comment mode'
-            $listAction = Invoke-Cli @('ui', 'get-property', 'DevToolsShowAllComments', '-a', $app, '-p', 'Name')
+            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsToolbarComments', '-a', $app, '-p', 'ExpandCollapseState', '--value', 'Expanded', '-t', '3000')
+            Check ((Invoke-Cli @('ui', 'get-property', 'DevToolsToolbarComments', '-a', $app, '-p', 'ToggleState')).properties.ToggleState -eq $commentState) 'the split secondary action does not change comment mode'
+            $listAction = Invoke-Cli @('ui', 'get-property', 'DevToolsCommentsMenuOpenList', '-a', $app, '-p', 'Name')
             Check ($listAction.properties.Name -match '^Open comments list \(\d+\)$') 'the standard comments menu includes the current count'
-            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsProtoComments', '-a', $app, '--action', 'collapse')
-            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsShowAllComments', '-a', $app, '--gone', '-t', '3000')
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsToolbarComments', '-a', $app, '--action', 'collapse')
+            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsCommentsMenuOpenList', '-a', $app, '--gone', '-t', '3000')
         }
         finally {
             if ($defaultBefore.source -eq 'setting') { $null = Invoke-Cli @('config', 'set', 'run.devtools', [string]$defaultBefore.value) }
             else { $null = Invoke-Cli @('config', 'unset', 'run.devtools') }
         }
+        Enter-CommentMode
+        $null = Invoke-Cli @('ui', 'click', 'WindowHeading', '-w', $window)
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsSelComment', '-a', $app, '-t', '5000')
         $blockedStore = Join-Path (Split-Path -Parent $project) '.winapp\ui-comments.json'
         Check (-not (Test-Path -LiteralPath $blockedStore)) 'comment failure probe has no existing store to overwrite'
         New-Item -ItemType Directory -Path $blockedStore -Force | Out-Null
@@ -600,13 +649,13 @@ try {
         $windowRect = [BindingOwnersGuard]::PhysicalWindowRect([IntPtr][long]$window)
         function Toggle-Markers {
             Open-ToolbarMenu Comments
-            $before = (Invoke-Cli @('ui', 'get-property', 'DevToolsToggleMarkers', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
-            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsToggleMarkers', '-a', $app, '--action', 'toggle')
-            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsToggleMarkers', '-a', $app, '--gone', '-t', '3000')
+            $before = (Invoke-Cli @('ui', 'get-property', 'DevToolsCommentsMenuShowMarkers', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsCommentsMenuShowMarkers', '-a', $app, '--action', 'toggle')
+            $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsCommentsMenuShowMarkers', '-a', $app, '--gone', '-t', '3000')
             Open-ToolbarMenu Comments
-            $after = (Invoke-Cli @('ui', 'get-property', 'DevToolsToggleMarkers', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
+            $after = (Invoke-Cli @('ui', 'get-property', 'DevToolsCommentsMenuShowMarkers', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
             Check ($before -ne $after) 'the standard marker item reports the persisted marker state'
-            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsProtoComments', '-a', $app, '--action', 'collapse')
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsToolbarComments', '-a', $app, '--action', 'collapse')
             Start-Sleep -Milliseconds 300
         }
         $shown = Capture-Window 'narrow-pin.png'
@@ -634,21 +683,24 @@ try {
 
         # Pick mode selects the clicked element in the inspector and opens no comment flyout.
         $null = Invoke-Cli @('devtools', 'call', 'Selection.arm', '-w', $window)
-        Check ((Invoke-Cli @('ui', 'get-property', 'DevToolsProtoPick', '-a', $app, '-p', 'ToggleState')).properties.ToggleState -eq 'On') 'Select element reports its On state to UI Automation'
+        Check ((Invoke-Cli @('ui', 'get-property', 'DevToolsToolbarPick', '-a', $app, '-p', 'ToggleState')).properties.ToggleState -eq 'On') 'Select element reports its On state to UI Automation'
         $null = Invoke-Cli @('ui', 'click', 'WindowHeading', '-w', $window)
-        $null = Invoke-Cli @('ui', 'wait-for', 'WinAppDevToolsAddComment', '-a', $app, '-t', '10000')
+        $null = Invoke-Cli @('ui', 'wait-for', 'WinAppDevToolsAddComment', '-w', $settingsWindow, '-t', '10000')
         $picked = Invoke-Cli @('devtools', 'call', 'Selection.poll', '-a', $app)
         Check ($picked.result.handle -eq [string]$heading[0].handle -and
             @((Invoke-Cli @('ui', 'list-windows', '-a', $app)) | Where-Object title -like 'WinApp DevTools*').Count -eq 1) 'pick mode opens the inspector on the picked element'
         Check (@((Inspect-WithChrome).windows | ForEach-Object { Nodes $_.elements } |
             Where-Object automationId -eq 'DevToolsSelComment').Count -eq 0) 'pick mode opens no comment flyout'
         $null = Invoke-Cli @('devtools', 'call', 'Selection.disarm', '-a', $app)
-        Check ((Invoke-Cli @('ui', 'get-property', 'DevToolsProtoPick', '-a', $app, '-p', 'ToggleState')).properties.ToggleState -eq 'Off') 'Select element reports its Off state to UI Automation'
+        # Picking opens the inspector and leaves the toolbar collapsed; its buttons are not in the UIA tree.
+        $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbarExpand', '-w', $window)
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsToolbarPick', '-w', $window, '-t', '5000')
+        Check ((Invoke-Cli @('ui', 'get-property', 'DevToolsToolbarPick', '-a', $app, '-p', 'ToggleState')).properties.ToggleState -eq 'Off') 'Select element reports its Off state to UI Automation'
         $null = Invoke-Cli @('devtools', 'call', 'Window.close', '-a', $app)
 
         $null = Invoke-Cli @('devtools', 'call', 'Window.open', '-a', $app)
         try {
-            $null = Invoke-Cli @('ui', 'wait-for', 'WinAppDevToolsTree', '-a', $app, '-t', '5000')
+            $null = Invoke-Cli @('ui', 'wait-for', 'WinAppDevToolsTree', '-w', $settingsWindow, '-t', '5000')
             $inspector = @((Invoke-Cli @('ui', 'list-windows', '-a', $app)) | Where-Object title -like 'WinApp DevTools*')
             Check ($inspector.Count -eq 1 -and @(0, 1 | Where-Object {
                 [BindingOwnersGuard]::SendMessage([IntPtr][long]$inspector[0].hwnd, 0x7F, [IntPtr]$_, [IntPtr]::Zero) -eq [IntPtr]::Zero
@@ -662,7 +714,7 @@ try {
             Check ($selected.result.handle -eq [string]$narrow[0].handle) 'tree-scroll observation selected the exact owned narrow element'
             Start-Sleep -Milliseconds 250
             # A label wider than the pane ends in an ellipsis (its tooltip has the full text), so the tree never scrolls sideways.
-            $scroll = Invoke-Cli @('ui', 'get-property', 'WinAppDevToolsTree', '-a', $app)
+            $scroll = Invoke-Cli @('ui', 'get-property', 'WinAppDevToolsTree', '-w', $settingsWindow)
             Check ([double]$scroll.properties.ScrollHorizontalPercent -eq -1) 'a long tree label does not make the tree scroll horizontally'
             [ordered]@{ scroll = $scroll.properties; selectedHandle = [string]$narrow[0].handle } | ConvertTo-Json -Depth 20 |
                 Set-Content (Join-Path $evidence 'tree-scroll-observation.json')
@@ -750,57 +802,60 @@ try {
         # Ctrl+Shift+F12 moves keyboard focus to the toolbar; Esc returns it to the app element that had it.
         $null = Invoke-Cli @('ui', 'focus', 'ShortcutReturn', '-a', $app)
         $null = Invoke-Cli @('ui', 'send-keys', 'ctrl+shift+f12', '-a', $app, '--via', 'send-input')
-        Check ((Wait-Focused 'DevToolsProtoPick') -eq 'DevToolsProtoPick') 'Ctrl+Shift+F12 moves keyboard focus to the toolbar'
+        Check ((Wait-Focused 'DevToolsToolbarPick') -eq 'DevToolsToolbarPick') 'Ctrl+Shift+F12 moves keyboard focus to the toolbar'
         $null = Invoke-Cli @('ui', 'send-keys', 'esc', '-a', $app, '--via', 'send-input')
         Check ((Wait-Focused 'ShortcutReturn') -eq 'ShortcutReturn') 'Esc from the toolbar returns keyboard focus to the app'
         $null = Invoke-Cli @('ui', 'focus', 'ShortcutOther', '-a', $app)
         $null = Invoke-Cli @('ui', 'send-keys', 'ctrl+shift+f12', '-a', $app, '--via', 'send-input')
-        Check ((Wait-Focused 'DevToolsProtoPick') -eq 'DevToolsProtoPick') 'the first shortcut after focus moves on from an Esc return reaches the toolbar'
+        Check ((Wait-Focused 'DevToolsToolbarPick') -eq 'DevToolsToolbarPick') 'the first shortcut after focus moves on from an Esc return reaches the toolbar'
         $null = Invoke-Cli @('ui', 'send-keys', 'esc', '-a', $app, '--via', 'send-input')
         Check ((Wait-Focused 'ShortcutOther') -eq 'ShortcutOther') 'Esc returns focus to the element the shortcut left'
-        $null = Invoke-Cli @('ui', 'hover', 'DevToolsProtoRailL', '-a', $app)
-        $null = Invoke-Cli @('ui', 'focus', 'DevToolsProtoMore', '-a', $app)
+        # Open the bar from the keyboard: hovering the pill depends on where the pointer rests, and the bar can close
+        # again as it opens under the pointer. Focus inside the toolbar keeps the bar open.
+        $null = Invoke-Cli @('ui', 'send-keys', 'ctrl+shift+f12', '-a', $app, '--via', 'send-input')
+        $null = Wait-Focused 'DevToolsToolbarPick'
+        $null = Invoke-Cli @('ui', 'focus', 'DevToolsToolbarMore', '-a', $app)
         $null = Invoke-Cli @('ui', 'send-keys', 'space', '-a', $app, '--via', 'send-input')
-        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsHideToolbar', '-a', $app, '-t', '3000')
-        Check ((Wait-Focused 'DevToolsHideToolbar') -eq 'DevToolsHideToolbar') 'a keyboard-opened menu focuses its first action'
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsMenuHideToolbar', '-a', $app, '-t', '3000')
+        Check ((Wait-Focused 'DevToolsMenuHideToolbar') -eq 'DevToolsMenuHideToolbar') 'a keyboard-opened menu focuses its first action'
         $null = Invoke-Cli @('ui', 'send-keys', 'down', '-a', $app, '--via', 'send-input')
-        Check ((Wait-Focused 'DevToolsProtoPin') -eq 'DevToolsProtoPin') 'arrow keys navigate standard menu items'
+        Check ((Wait-Focused 'DevToolsMenuKeepToolbarOpen') -eq 'DevToolsMenuKeepToolbarOpen') 'arrow keys navigate standard menu items'
         $null = Invoke-Cli @('ui', 'send-keys', 'esc', '-a', $app, '--via', 'send-input')
-        Check ((Wait-Focused 'DevToolsProtoMore') -eq 'DevToolsProtoMore') 'Escape dismisses the menu and restores its anchor focus'
+        Check ((Wait-Focused 'DevToolsToolbarMore') -eq 'DevToolsToolbarMore') 'Escape dismisses the menu and restores its anchor focus'
         Open-ToolbarMenu More
-        $pinBefore = (Invoke-Cli @('ui', 'get-property', 'DevToolsProtoPin', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
+        $pinBefore = (Invoke-Cli @('ui', 'get-property', 'DevToolsMenuKeepToolbarOpen', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
         try {
-            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsProtoPin', '-a', $app, '--action', 'toggle')
+            $null = Invoke-Cli @('ui', 'invoke', 'DevToolsMenuKeepToolbarOpen', '-a', $app, '--action', 'toggle')
             Open-ToolbarMenu More
-            $pinAfter = (Invoke-Cli @('ui', 'get-property', 'DevToolsProtoPin', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
+            $pinAfter = (Invoke-Cli @('ui', 'get-property', 'DevToolsMenuKeepToolbarOpen', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
             Check ($pinBefore -ne $pinAfter) 'the standard Keep toolbar open item changes and remembers its checked state'
         }
         finally {
-            $pinCurrent = (Invoke-Cli @('ui', 'get-property', 'DevToolsProtoPin', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
+            $pinCurrent = (Invoke-Cli @('ui', 'get-property', 'DevToolsMenuKeepToolbarOpen', '-a', $app, '-p', 'ToggleState')).properties.ToggleState
             if ($pinCurrent -ne $pinBefore) {
-                $null = Invoke-Cli @('ui', 'invoke', 'DevToolsProtoPin', '-a', $app, '--action', 'toggle')
+                $null = Invoke-Cli @('ui', 'invoke', 'DevToolsMenuKeepToolbarOpen', '-a', $app, '--action', 'toggle')
             } else {
                 $null = Invoke-Cli @('ui', 'send-keys', 'esc', '-a', $app, '--via', 'send-input')
             }
         }
         Open-ToolbarMenu More
         $null = Invoke-Cli @('ui', 'hover', 'WindowHeading', '-a', $app)
-        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsHideToolbar', '-a', $app, '-t', '3000')
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsMenuHideToolbar', '-a', $app, '-t', '3000')
         $null = Invoke-Cli @('ui', 'click', 'ShortcutOther', '-a', $app)
-        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsHideToolbar', '-a', $app, '--gone', '-t', '3000')
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsMenuHideToolbar', '-a', $app, '--gone', '-t', '3000')
         Check $true 'leaving the toolbar does not dismiss a standard menu; clicking outside light-dismisses it'
         Open-ToolbarMenu More
-        $null = Invoke-Cli @('ui', 'invoke', 'DevToolsHideToolbar', '-a', $app)
-        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsProtoPill', '-a', $app, '--gone', '-t', '3000')
+        $null = Invoke-Cli @('ui', 'invoke', 'DevToolsMenuHideToolbar', '-a', $app)
+        $null = Invoke-Cli @('ui', 'wait-for', 'DevToolsToolbar', '-a', $app, '--gone', '-t', '3000')
         $null = Invoke-Cli @('devtools', 'call', 'Overlay.show', '-a', $app)
         # A command run through UI Automation leaves keyboard focus where it was, so the app's own shortcuts still work.
         # Show brings the bar back open; hovering it the way a mouse user would keeps it open without moving keyboard focus.
         $null = Invoke-Cli @('ui', 'focus', 'ShortcutReturn', '-a', $app)
-        $null = Invoke-Cli @('ui', 'hover', 'DevToolsProtoPill', '-a', $app)
-        $null = Invoke-Cli @('ui', 'hover', 'DevToolsProtoLayout', '-a', $app)
-        $null = Invoke-Cli @('ui', 'invoke', 'DevToolsProtoLayout', '-a', $app)
+        $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbar', '-a', $app)
+        $null = Invoke-Cli @('ui', 'hover', 'DevToolsToolbarLayout', '-a', $app)
+        $null = Invoke-Cli @('ui', 'invoke', 'DevToolsToolbarLayout', '-a', $app)
         Check ((Wait-Focused 'ShortcutReturn') -eq 'ShortcutReturn') 'a toolbar command invoked through UI Automation returns focus to the app'
-        $null = Invoke-Cli @('ui', 'invoke', 'DevToolsProtoLayout', '-a', $app)
+        $null = Invoke-Cli @('ui', 'invoke', 'DevToolsToolbarLayout', '-a', $app)
         # Keep the app's button hover animation out of the screenshot comparison.
         $null = Invoke-Cli @('ui', 'hover', 'WindowHeading', '-a', $app)
         Start-Sleep -Milliseconds 400
@@ -839,7 +894,7 @@ try {
         $null = Invoke-Cli @('devtools', 'call', 'Selection.disarm', '-a', $app)
         $beforeMenu = Inspect-WithChrome
         $toolbarHalf = @($beforeMenu.windows | ForEach-Object { Nodes $_.elements } | Where-Object {
-            $_.automationId -in @('DevToolsProtoRailL', 'DevToolsProtoPill') -and -not $_.isOffscreen })
+            $_.automationId -in @('DevToolsToolbarExpand', 'DevToolsToolbar') -and -not $_.isOffscreen })
         Check ($toolbarHalf.Count -eq 1) 'one visible toolbar half before the menu overlap probe'
         $centerX = [int]($toolbarHalf[0].x + $toolbarHalf[0].width / 2)
         $centerY = [int]($toolbarHalf[0].y + $toolbarHalf[0].height / 2)

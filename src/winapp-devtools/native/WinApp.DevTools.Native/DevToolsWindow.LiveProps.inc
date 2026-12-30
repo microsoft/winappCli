@@ -157,6 +157,9 @@ static void OverlayLiveValues(DevToolsCardRow& row, const DevToolsCardRow& live)
     row.value = live.value;
     row.valueState = live.valueState;
     row.source = live.source;
+    row.isBinding = live.isBinding;
+    row.liveResourceKind = live.liveResourceKind;
+    row.liveResourceKey = live.liveResourceKey;
     std::vector<DevToolsCardRow> children;
     for (auto& child : row.children)
         for (const auto& lc : live.children)

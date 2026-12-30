@@ -830,7 +830,7 @@ public class PerfCallQueryTests
         Assert.AreEqual("p1,p2,p3", string.Join(',', passes.LongestPasses.Select(p => p.Id)));
         Assert.AreEqual(new PerfReactorPass("p1", 30, "7", "Counter", 3), passes.LongestPasses[0]);
         Assert.AreEqual(new PerfReactorPass("p3", 5, "0", "", 0), passes.LongestPasses[2]);
-        Assert.AreEqual(new PerfReactorRequester("Counter", 2, 40), passes.Requesters!.Single());
+        Assert.AreEqual(new PerfReactorRequester("Counter", 2, 40, 2, null), passes.Requesters!.Single());
         Assert.AreEqual(1, passes.UnrequestedPasses);
         Assert.AreEqual("inserted:1,removed:4,moved:2,replaced:1",
             string.Join(',', passes.ReconcileEdits!.Select(e => e.Key + ":" + e.Value)));
@@ -838,6 +838,48 @@ public class PerfCallQueryTests
         Assert.IsNull(passes.WastedWork, "Revision 2 must not report zero wasted work.");
         Assert.IsNull(result.Rows.Single().WastedRenders);
         Assert.IsNull(result.Rows.Single().MemoHitRate);
+    }
+
+    [TestMethod]
+    public void RequestersReportTheRendersInsideTheirPasses()
+    {
+        PerfCall Pass(string id, double start, double end, string requester, string? parent = null) =>
+            Reactor(id, "ReactorRenderPass", start, end, parent) with
+            {
+                Attributes = new() { ["hostId"] = "1", ["requesterId"] = "4", ["requesterName"] = requester, ["requestCount"] = "1" },
+            };
+        PerfCall Render(string id, string name, double start, double end, string? parent, string reason, int changes) =>
+            Reactor(id, "ReactorRender:" + name, start, end, parent) with
+            {
+                Attributes = new() { ["componentId"] = id, ["reason"] = reason, ["changes"] = changes.ToString() },
+            };
+        using var fixture = new Fixture(
+        [
+            // Older Reactor versions render the requester's ancestors too.
+            Pass("p1", 0, 20, "Board"),
+            Render("app", "App", 1, 19, "p1", "state", 1),
+            Reactor("r1", "ReactorReconcile", 2, 18, "app"),
+            Render("board1", "Board", 3, 17, "r1", "state", 1),
+            Render("card1", "Card", 4, 5, "board1", "props", 0),
+            // Newer versions render only the requester and what it re-renders.
+            Pass("p2", 30, 50, "Board"),
+            Reactor("r2", "ReactorReconcile", 31, 49, "p2"),
+            Render("board2", "Board", 32, 48, "r2", "state", 1),
+            Render("card2", "Card", 33, 34, "board2", "props", 0),
+            Render("new", "Card", 35, 36, "board2", "mount", 0),
+            // Another host's pass inside this one keeps its own render.
+            Pass("p3", 37, 47, "Island", "board2"),
+            Render("island", "Island", 38, 39, "p3", "state", 1),
+            // A row realized during layout belongs to no pass.
+            Render("row", "Row", 60, 61, null, "props", 0),
+            // A pass that ends after the range is left out along with its renders.
+            Pass("p4", 70, 90, "Board"),
+            Render("board4", "Board", 71, 72, "p4", "state", 0),
+        ]);
+
+        var requesters = fixture.Query(new(View: "components", ToMs: 80)).ReactorPasses!.Requesters!;
+
+        Assert.AreSequenceEqual(new PerfReactorRequester[] { new("Board", 2, 40, 6, 2), new("Island", 1, 10, 1, 0) }, requesters);
     }
 
     [TestMethod]

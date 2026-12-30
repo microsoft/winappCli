@@ -28,6 +28,25 @@ static std::wstring CmdElementProps(const std::vector<std::wstring>& p)
     return DevToolsRead_SerializeProps(wire, *props, *authoredState);
 }
 
+static std::wstring ReadLocalBindingId_ui(InstanceHandle ih, const std::wstring& prop)
+{
+    const unsigned int idx = FindPropIndex(ih, prop);
+    unsigned int sc = 0, pc = 0;
+    PropertyChainSource* s = nullptr; PropertyChainValue* v = nullptr;
+    std::wstring bindingId;
+    if (idx != 0xFFFFFFFF && g_vts3 && SUCCEEDED(ReadPropChain(ih, &sc, &s, &pc, &v)) && v) {
+        for (unsigned int i = 0; i < pc; ++i) {
+            if (v[i].Index != idx || !((long long)v[i].MetadataBits & 0x10) || !v[i].Value) continue;
+            const unsigned int si = v[i].PropertyChainIndex;
+            if (s && si < sc && s[si].Source != 4 /*Local*/) continue;
+            bindingId = v[i].Value;
+            break;
+        }
+    }
+    FreePropChain(sc, s, pc, v);
+    return bindingId;
+}
+
 // This is the first tap verb the tap CANNOT answer from native state. DevToolsBindingRelay refuses that call rather
 // than hanging, so the rule is enforced and not merely written down here.
 static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op, const std::wstring& prop,
@@ -44,17 +63,21 @@ static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op
 
     DevToolsBindingApartment apartment;
     if (FAILED(apartment.result)) return L"ERR " + HrStr(apartment.result);
-    struct BindState { winrt::com_ptr<IAgileReference> element; std::wstring authored; };
+    struct BindState { winrt::com_ptr<IAgileReference> element; std::wstring authored; bool capturedLiveBinding = false; };
     auto st = std::make_shared<BindState>();
     st->authored = authoredOverride;
-    HRESULT hr = RunOnUiThread([wire, prop, st]() -> HRESULT {
+    HRESULT hr = RunOnUiThread([wire, prop, op, st]() -> HRESULT {
         DevToolsBindingRelay_NoteUiThread();
         // RE-RESOLVE inside the closure: never carry a raw handle across the UI-thread hop (UAF by
         // construction), same discipline as property.get.
         InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;
         AcquireSRWLockShared(&g_censusLock); ok = ResolveWire_nolock(wire, &ih, &e); ReleaseSRWLockShared(&g_censusLock);
         if (!ok) return E_INVALIDARG;
-        if (st->authored.empty()) {
+        if (op == L"capture" || op == L"captureoriginal") {
+            st->capturedLiveBinding = DevToolsBindingRow_LiveBindingHolds(wire, prop, ReadLocalBindingId_ui(ih, prop));
+        }
+        // writesource carries the value in this slot, so an empty value must not be replaced by the markup.
+        if (st->authored.empty() && op != L"writesource" && op != L"writesourceprotocol") {
             std::vector<DevToolsReadProp> props;
             if (SUCCEEDED(ReadCuratedProps(ih, &props, nullptr))) {
                 for (const auto& r : props) { if (r.name == prop) { st->authored = r.authored; break; } }
@@ -72,30 +95,90 @@ static std::wstring CmdBindingOp(unsigned long long wire, const std::wstring& op
 
     std::wstring json;
     DevToolsBindingRelay_Binding(op, st->element.get(), prop, st->authored, &json);
+    if (op == L"capture" || op == L"captureoriginal") {
+        DevToolsJson reply;
+        if (DevToolsJsonParse(json, reply) && reply.IsObject() && reply.GetString(L"state") == L"captured") {
+            const bool capturedLive = st->capturedLiveBinding && reply.GetString(L"restoreKind") == L"binding";
+            const bool keepExisting = reply.GetString(L"heldOriginal") == L"True";
+            RunOnUiThread([wire, prop, op, capturedLive, keepExisting]() -> HRESULT {
+                if (op == L"captureoriginal")
+                    DevToolsBindingRow_NoteHeldOriginalLiveBinding(wire, prop, capturedLive, keepExisting);
+                else
+                    DevToolsBindingRow_NoteCapturedLiveBinding(wire, prop, capturedLive);
+                return S_OK;
+            });
+        }
+    } else if (op == L"releaseoriginal") {
+        DevToolsJson reply;
+        if (DevToolsJsonParse(json, reply) && reply.IsObject() && reply.GetString(L"state") == L"released") {
+            RunOnUiThread([wire, prop]() -> HRESULT {
+                DevToolsBindingRow_ForgetHeldOriginalLiveBinding(wire, prop);
+                return S_OK;
+            });
+        }
+    }
     // A successful restore or clear replaces the live edit. A refusal, a confirmation request or a missing agent
     // leaves the edited value in place, so the edit is still what the app shows.
-    if (op == L"restore" || op == L"restoreconfirmed" || op == L"clear") {
+    if (op == L"restore" || op == L"restoreconfirmed" || op == L"restoreoriginal" || op == L"restoreoriginalconfirmed" ||
+        op == L"clear") {
         DevToolsJson reply;
-        const std::wstring state = DevToolsJsonParse(json, reply) && reply.IsObject() ? reply.GetString(L"state") : std::wstring();
+        const bool parsed = DevToolsJsonParse(json, reply) && reply.IsObject();
+        const std::wstring state = parsed ? reply.GetString(L"state") : std::wstring();
+        const bool restoredBinding = parsed && reply.GetString(L"restoreKind") == L"binding";
         if (state == L"restored" || state == L"cleared")
-            RunOnUiThread([wire, prop]() -> HRESULT { DevToolsBindingRow_ForgetLiveWrite(wire, prop); return S_OK; });
+            RunOnUiThread([wire, prop, op, restoredBinding]() -> HRESULT {
+                DevToolsBindingRow_ForgetLiveWrite(wire, prop);
+                if (op == L"clear") {
+                    DevToolsBindingRow_ForgetLiveBinding(wire, prop);
+                    return S_OK;
+                }
+                bool restoredLive = false;
+                if (op == L"restoreoriginal" || op == L"restoreoriginalconfirmed") {
+                    bool usedHeldOriginal = false;
+                    const bool heldLive = DevToolsBindingRow_TakeHeldOriginalLiveBinding(wire, prop, &usedHeldOriginal);
+                    restoredLive = usedHeldOriginal ? heldLive : DevToolsBindingRow_CapturedWasLiveBinding(wire, prop);
+                } else {
+                    restoredLive = DevToolsBindingRow_CapturedWasLiveBinding(wire, prop);
+                }
+                if (restoredBinding && restoredLive) {
+                    InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;
+                    AcquireSRWLockShared(&g_censusLock); ok = ResolveWire_nolock(wire, &ih, &e); ReleaseSRWLockShared(&g_censusLock);
+                    const std::wstring restoredId = ok ? ReadLocalBindingId_ui(ih, prop) : std::wstring();
+                    if (!restoredId.empty()) DevToolsBindingRow_NoteLiveBinding(wire, prop, restoredId);
+                    else DevToolsBindingRow_ForgetLiveBinding(wire, prop);
+                } else {
+                    DevToolsBindingRow_ForgetLiveBinding(wire, prop);
+                }
+                return S_OK;
+            });
     }
     return json;
 }
+
+#ifdef WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+// Stands in for the runtime Binding install, which a headless test cannot activate.
+static std::wstring (*g_testBindingInstall)(InstanceHandle, const std::wstring&, const std::wstring&,
+                                            const std::wstring&) = nullptr;
+#endif
 
 // The caller already has both -- the pane's editor collects them as separate fields -- so carrying "{Binding
 // Vm.Title, Mode=OneWay}" across this boundary would mean writing a native parser to take it apart again, and a
 // second parser that can disagree with the C# one about what "{Binding Path=A, Converter={StaticResource B}}" means.
 static std::wstring CmdBindingInstall(unsigned long long wire, const std::wstring& prop,
-                                      const std::wstring& path, const std::wstring& mode)
+                                      const std::wstring& path, const std::wstring& mode, bool protocolChecks = false)
 {
+    // protocolChecks: the protocol's password refusals. The in-app window installs without them, as it always has.
     if (!wire || prop.empty()) return L"ERR bad-args";
+    if (protocolChecks && RefuseSecretWrite(prop, nullptr))
+        return DevToolsBindingRelay_UnavailableJson(L"'" + prop + L"' holds a secret; DevTools does not read or write it.");
+    if (protocolChecks && DevToolsPathNamesSecret(path))
+        return DevToolsBindingRelay_UnavailableJson(L"'" + path + L"' reads a secret; DevTools does not bind a property to it.");
     { InstanceHandle ih0 = 0; const wchar_t* e = nullptr; bool ok;
       AcquireSRWLockShared(&g_censusLock); ok = ResolveWire_nolock(wire, &ih0, &e); ReleaseSRWLockShared(&g_censusLock);
       if (!ok) return std::wstring(L"ERR ") + e; }
 
     auto json = std::make_shared<std::wstring>();
-    const HRESULT hr = RunOnUiThread([wire, prop, path, mode, json]() -> HRESULT {
+    const HRESULT hr = RunOnUiThread([wire, prop, path, mode, protocolChecks, json]() -> HRESULT {
         // RE-RESOLVE inside the closure: never carry a raw handle across the UI-thread hop (UAF by
         // construction), the same discipline property.get and CmdBindingOp use.
         InstanceHandle ih = 0; const wchar_t* e = nullptr; bool ok;
@@ -120,7 +203,34 @@ static std::wstring CmdBindingInstall(unsigned long long wire, const std::wstrin
             return rb;
         };
 
+#ifdef WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+        if (g_testBindingInstall) *json = g_testBindingInstall(ih, prop, path, mode);
+        else
+#endif
         DevToolsBindingInstall_Apply(g_diag, g_vts3, ih, idx, path, mode, readBack, json.get());
+        // A value whose text prints a password (a record lists every member) is removed in this same UI turn, so
+        // no other read can see it. The caller puts the previous value back.
+        DevToolsJson answer;
+        const bool installed = DevToolsJsonParse(*json, answer) && answer.IsObject() &&
+                               answer.GetString(L"bound") == L"True";
+        bool refusedSecret = false;
+        if (protocolChecks && installed) {
+            std::vector<DevToolsReadProp> rows;
+            const std::set<std::wstring> only{ prop };
+            ReadCuratedProps(ih, &rows, nullptr, nullptr, &only, nullptr);
+            for (const auto& row : rows) {
+                if (row.name != prop || !DevToolsTextPrintsSecret(row.value)) continue;
+                ClearPropertyByPath(ih, prop);
+                ClearOriginatedError();
+                *json = L"{\"state\":\"unavailable\",\"secret\":true,\"reason\":\"" + DevToolsJsonEscape(L"'" + path +
+                        L"' shows a secret: its value prints a member or key whose name ends in Password") + L"\"}";
+                refusedSecret = true;
+                break;
+            }
+        }
+        if (installed && !refusedSecret && answer.GetString(L"uncertain").empty()) {
+            DevToolsBindingRow_NoteLiveBinding(wire, prop, answer.GetString(L"after"));
+        }
         return S_OK;
     });
     if (FAILED(hr)) return L"ERR not-found";

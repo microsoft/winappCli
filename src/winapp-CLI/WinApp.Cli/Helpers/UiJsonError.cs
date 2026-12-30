@@ -31,6 +31,7 @@ internal static class UiJsonError
     public const string CodeFrameOutputFailed = "frame_output_failed";
     public const string CodePartialOutput = "partial_output";
     public const string CodeAudioUnavailable = "audio_unavailable";
+    public const string CodeInvokeFailed = "invoke_failed";
 
     /// <summary>Write a JSON error envelope to stderr. No-op when <paramref name="json"/> is false.</summary>
     /// <param name="errorOut">

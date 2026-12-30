@@ -44,7 +44,8 @@ public class CommentsAppRootTests
     private string StorePath(string project) => _store.GetStorePath(new DirectoryInfo(project));
 
     private (int Exit, string Output, RecordingPusher Pusher) Run(string verb,
-        Func<uint, CancellationToken, string?> reader, bool json = true, string? explicitRoot = null, bool withApp = true, int pid = 4321)
+        Func<uint, CancellationToken, string?> reader, bool json = true, string? explicitRoot = null, bool withApp = true, int pid = 4321,
+        params string[] extra)
     {
         using var console = new TestConsole();
         console.Profile.Width = 4096;
@@ -55,7 +56,7 @@ public class CommentsAppRootTests
         (Command Command, AsynchronousCommandLineAction Handler) operation = verb switch
         {
             "list" => (new DevToolsCommentsListCommand(), new DevToolsCommentsListCommand.Handler(
-                _store, resolver, cwd, console, NullLogger<DevToolsCommentsListCommand>.Instance, target) { ReadSourceRoot = reader }),
+                _store, resolver, cwd, console, NullLogger<DevToolsCommentsListCommand>.Instance, target, pusher) { ReadSourceRoot = reader }),
             "get" => (new DevToolsCommentsGetCommand(), new DevToolsCommentsGetCommand.Handler(
                 _store, resolver, cwd, console, target) { ReadSourceRoot = reader }),
             "update" => (new DevToolsCommentsUpdateCommand(), new DevToolsCommentsUpdateCommand.Handler(
@@ -70,6 +71,7 @@ public class CommentsAppRootTests
         if (withApp) { args.AddRange(["--app", "4321"]); }
         if (json) { args.Add("--json"); }
         if (explicitRoot is not null) { args.AddRange(["--source-root", explicitRoot]); }
+        args.AddRange(extra);
         var parsed = operation.Command.Parse(args.ToArray());
         Assert.IsEmpty(parsed.Errors);
         return (operation.Handler.InvokeAsync(parsed).GetAwaiter().GetResult(), console.Output, pusher);
@@ -99,6 +101,21 @@ public class CommentsAppRootTests
             Assert.AreEqual(_app, pusher.SourceRoot);
             Assert.AreEqual(StorePath(_app), pusher.StorePath);
         }
+        else
+        {
+            Assert.IsNull(pusher.Pid, "reading comments does not refresh the app");
+        }
+    }
+
+    [TestMethod]
+    public void RefreshApp_PushesTheAppsStoreBeforeListing()
+    {
+        var (exit, output, pusher) = Run("list", (_, _) => _app, extra: "--refresh-app");
+
+        Assert.AreEqual(0, exit, output);
+        Assert.AreEqual(4321u, pusher.Pid);
+        Assert.AreEqual(_app, pusher.SourceRoot);
+        Assert.Contains("App A comment", output);
     }
 
     [TestMethod]
@@ -247,10 +264,12 @@ public class CommentsAppRootTests
     {
         public string? SourceRoot { get; private set; }
         public string? StorePath { get; private set; }
+        public uint? Pid { get; private set; }
 
         public (int Total, int Placed)? Push(uint pid, string fallbackRoot, string? sourceRootOverride = null,
             CancellationToken cancellationToken = default)
         {
+            Pid = pid;
             SourceRoot = fallbackRoot;
             return (0, 0);
         }

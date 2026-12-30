@@ -15,6 +15,8 @@ enum DevToolsDomainBit : uint32_t {
     DevToolsDomain_Focus      = 1u << 3,
     DevToolsDomain_Overlay    = 1u << 4,   // Overlay.stateChanged (toolbar visibility/highlight/layout adorners)
     DevToolsDomain_Reactor    = 1u << 5,   // Reactor.changed (Microsoft-UI-Reactor trace events)
+    DevToolsDomain_Comment    = 1u << 6,   // Comment.changed (the comment store changed)
+    DevToolsDomain_Surface    = 1u << 7,   // Surface.changed (an app surface opened or closed, or the active one changed)
 };
 
 enum DevToolsCoalesce {

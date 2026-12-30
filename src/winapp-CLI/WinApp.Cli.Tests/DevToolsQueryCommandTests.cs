@@ -273,6 +273,7 @@ public class DevToolsQueryCommandTests
     [TestMethod]
     [DataRow(new[] { "--value", "{ThemeResource AccentBrush}" }, "theme")]
     [DataRow(new[] { "--value", "AccentBrush", "--resource", "static" }, "static")]
+    [DataRow(new[] { "--value", "AccentBrush", "--resource", "static", "--force" }, "static")]
     public async Task Set_ResourceReference_SendsKeyAndReportsIt(string[] valueArgs, string kind)
     {
         foreach (var json in new[] { false, true })
@@ -291,6 +292,7 @@ public class DevToolsQueryCommandTests
             Assert.AreEqual("AccentBrush", sent.GetProperty("value").GetString());
             Assert.AreEqual(kind, sent.GetProperty("resource").GetString());
             Assert.IsFalse(sent.TryGetProperty("writeType", out _));
+            Assert.AreEqual(valueArgs.Contains("--force"), sent.TryGetProperty("force", out var force) && force.GetBoolean());
             if (json)
             {
                 using var result = JsonDocument.Parse(output);

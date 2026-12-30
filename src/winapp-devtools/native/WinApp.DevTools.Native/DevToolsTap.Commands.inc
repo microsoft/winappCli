@@ -2,6 +2,8 @@
 // Licensed under the MIT License.
 // Part of DevToolsTap.cpp; included into that translation unit, not compiled on its own.
 
+static void ProtocolOriginal_ui(InstanceHandle h, const std::wstring& prop, bool afterWrite); // DevToolsTap.EditRpc.inc
+
 static std::wstring HandleCommand(const std::wstring& line,
                                   const std::wstring& overlayEventOrigin = L"null",
                                   unsigned long long overlayOwnerConn = 0) {
@@ -227,7 +229,7 @@ static std::wstring HandleCommand(const std::wstring& line,
         // because two islands share one.
         const std::wstring want = line.substr(wcslen(L"surface.setactive|"));
         if (want.empty()) return std::wstring(L"ERR bad-args");
-        struct SwitchState { bool found = false; bool already = false; HRESULT hr = S_OK; std::wstring active; };
+        struct SwitchState { bool found = false; bool already = false, noHost = false; HRESULT hr = S_OK; std::wstring active; };
         auto st = std::make_shared<SwitchState>();
         HRESULT hr = RunOnUiThread([st, want]() {
             DevToolsOverlay_RefreshSurfaces(g_diag, 0);
@@ -246,6 +248,9 @@ static std::wstring HandleCommand(const std::wstring& line,
                 st->active = target->displayName;
                 return S_OK;
             }
+            // DevTools draws a surface's selection inside one of its panels; a window whose content is a single
+            // control has none, so it can't become the inspected surface.
+            if (!FindOutermostPanel(0, target->xamlRootKey)) { st->noHost = true; return S_OK; }
             st->hr = SwitchActiveSurface_ui(target->xamlRootKey);
             if (SUCCEEDED(st->hr)) Log(L"overlay.switch active surface -> '%s'", want.c_str());
             st->active = DevToolsOverlay_ActiveSurface().displayName;
@@ -253,6 +258,7 @@ static std::wstring HandleCommand(const std::wstring& line,
         });
         if (FAILED(hr)) return L"ERR ui-thread";
         if (!st->found) return std::wstring(L"ERR unknown-surface");
+        if (st->noHost) return std::wstring(L"ERR surface-unsupported");
         if (FAILED(st->hr)) return L"ERR " + HrStr(st->hr);
         return L"{\"activeSurface\":\"" + DevToolsJsonEscape(st->active) + L"\",\"changed\":" +
                (st->already ? L"false" : L"true") + L"}";
@@ -444,6 +450,7 @@ static std::wstring HandleCommand(const std::wstring& line,
                     if (FAILED(target)) return target;
                 }
                 *armed = DevToolsOverlay_ArmPick();
+                if (*armed) BringAppToFront_ui(DevToolsOverlay_ActiveSurface().hostHwnd);
                 return S_OK;
             });
         }, nullptr, &ownerGone);
@@ -508,22 +515,28 @@ static std::wstring HandleCommand(const std::wstring& line,
         if (!TryUnescapeField(p[2], prop) || !TryUnescapeField(p[3], type) || !TryUnescapeField(rawValue, value))
             return L"ERR bad-args";
         auto detail = std::make_shared<std::wstring>();
+        // Only protocol clients send this line, so only their writes can read as XAML again (see ProtocolOriginal_ui).
         return MutatePropertyTarget(p[1], [prop, type, value, detail](InstanceHandle h) {
-            return SetLiteral(h, prop, type, value, detail.get());
+            ProtocolOriginal_ui(h, prop, /*afterWrite*/ false);
+            const HRESULT hr = SetLiteral(h, prop, type, value, detail.get());
+            if (SUCCEEDED(hr)) ProtocolOriginal_ui(h, prop, /*afterWrite*/ true);
+            return hr;
         }, detail);
     }
     if (line.rfind(L"hotreload.setres|", 0) == 0) {
-        // hotreload.setres|<target>|<prop>|<theme|static>|<key> -> assign {ThemeResource key} or {StaticResource key}
+        // hotreload.setres|<target>|<prop>|<theme|static>|<key>|<force> -> assign a resource
         // on the app UI thread. Addressing is identical to hotreload.setprop.
         auto p = Split(line, L'|');
-        if (p.size() != 5 || (p[3] != L"theme" && p[3] != L"static")) return L"ERR bad-args";
+        if (p.size() != 6 || (p[3] != L"theme" && p[3] != L"static") || (p[5] != L"0" && p[5] != L"1"))
+            return L"ERR bad-args";
         std::wstring prop, key;
         if (!TryUnescapeField(p[2], prop) || !TryUnescapeField(p[4], key) || prop.empty() || key.empty())
             return L"ERR bad-args";
         const bool asTheme = p[3] == L"theme";
+        const bool force = p[5] == L"1";
         auto detail = std::make_shared<std::wstring>();
-        return MutatePropertyTarget(p[1], [prop, key, asTheme, detail](InstanceHandle h) {
-            return AssignResource(h, prop, key, asTheme, detail.get());
+        return MutatePropertyTarget(p[1], [prop, key, asTheme, force, detail](InstanceHandle h) {
+            return AssignResource(h, prop, key, asTheme, detail.get(), force);
         }, detail);
     }
     if (line.rfind(L"hotreload.clearprop|", 0) == 0) {
@@ -634,13 +647,15 @@ static std::wstring BridgeErrToRpc(const std::wstring& idRaw, const std::wstring
     std::wstring msg = token, data;
     if (token == L"bad-args")            { code = DevToolsErr::InvalidParams;  msg = L"invalid params"; }
     else if (token.rfind(L"invalid-value|", 0) == 0 || token.rfind(L"property-write-failed|", 0) == 0 ||
-             token.rfind(L"resource-not-found|", 0) == 0 || token.rfind(L"build-failed|", 0) == 0) {
+             token.rfind(L"resource-not-found|", 0) == 0 || token.rfind(L"unsafe-resource-write|", 0) == 0 ||
+             token.rfind(L"build-failed|", 0) == 0) {
         const auto separator = token.find(L'|');
         std::wstring decoded;
         if (TryUnescapeField(token.substr(separator + 1), decoded)) msg = std::move(decoded);
         else msg = token.substr(separator + 1);
         token.resize(separator);
-        code = token == L"invalid-value" || token == L"resource-not-found" ? DevToolsErr::InvalidParams : DevToolsErr::InternalError;
+        code = token == L"invalid-value" || token == L"resource-not-found" || token == L"unsafe-resource-write"
+            ? DevToolsErr::InvalidParams : DevToolsErr::InternalError;
     }
     else if (token == L"not-found")      { code = DevToolsErr::NotFound;       msg = L"handle or name not found"; }
     else if (token == L"no-tree")        { code = DevToolsErr::NoTree;         msg = L"no live visual tree"; }
@@ -665,6 +680,12 @@ static std::wstring BridgeErrToRpc(const std::wstring& idRaw, const std::wstring
     else if (token == L"refused-unsafe") { code = DevToolsErr::RefusedUnsafe;  msg = L"refused (unsafe or mutation disabled)"; }
     else if (token == L"unauthorized")   { code = DevToolsErr::Unauthorized;   msg = L"unauthorized"; }
     else if (token == L"not-ready")      { code = DevToolsErr::NotReady;       msg = L"not ready"; }
+    else if (token == L"surface-unsupported") {
+        code = DevToolsErr::CapabilityUnsupported;
+        msg = L"This window has no layout panel (such as a Grid or StackPanel) for DevTools to draw its selection in, "
+              L"so it can't become the inspected surface. VisualTree.enumerate with its rootHandle from Surface.list "
+              L"still lists its elements.";
+    }
     // "The app reports no XAML source information" is no longer a refusal on the authored paths -- those
     // carry it as state so a client can tell it apart from "still classifying". The token stays mapped
     // because it is still the honest answer for a verb with nowhere to put that state.

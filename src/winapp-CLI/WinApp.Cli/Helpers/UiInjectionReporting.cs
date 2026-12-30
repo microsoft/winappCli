@@ -54,14 +54,30 @@ internal static class UiInjectionReporting
 
             case ForegroundCheck.ForegroundNotTarget:
             default:
-                logger.LogError(
-                    "{Symbol} Target window is not in the foreground — refusing to {Action} to avoid acting on the wrong window. Activate the intended window manually, check for a blocking dialog, then retry.",
-                    UiSymbols.Error, action);
-                UiJsonError.Emit(json, UiJsonError.CodeForegroundNotTarget,
-                    $"Target window is not in the foreground — refusing to {action} to avoid acting on the wrong window. Activate the intended window manually, check for a blocking dialog, then retry.",
+                var message = ForegroundNotTargetMessage(targetHwnd, action);
+                logger.LogError("{Symbol} {Message}", UiSymbols.Error, message);
+                UiJsonError.Emit(json, UiJsonError.CodeForegroundNotTarget, message,
                     details: details, errorOut: errorOut);
                 return false;
         }
+    }
+
+    private static string ForegroundNotTargetMessage(long targetHwnd, string action)
+    {
+        if (action == "focus")
+        {
+            // ui focus already asked Windows to bring the window forward, so suggesting ui focus would loop.
+            // This runs both after activation and after focusing the control, so name both causes.
+            return $"HWND {targetHwnd} is not in the foreground, so focus could not be confirmed. " +
+                "Windows can refuse to switch windows while you are using another app, or another window took over. " +
+                "Click the window to bring it forward, check for a blocking dialog, then retry.";
+        }
+
+        var advice = targetHwnd == 0
+            ? "Activate the intended window manually"
+            : $"Run '{UiCommandAdvice.Command($"focus -w {targetHwnd}")}' to bring it forward";
+        return $"Target window is not in the foreground — refusing to {action} to avoid acting on the wrong window. " +
+            $"{advice}, check for a blocking dialog, then retry.";
     }
 
     private static string FormatForegroundDetails(string gate, string? requestDetails, ForegroundCheckSnapshot? snapshot)

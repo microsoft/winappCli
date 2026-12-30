@@ -43,8 +43,12 @@ using DevToolsWindowWriteFn     = std::function<DevToolsWriteOutcome(InstanceHan
 // ClearProperty). Returns false on a stale handle or if the property index cannot be resolved.
 using DevToolsWindowClearFn     = std::function<bool(InstanceHandle wire, const std::wstring& prop)>;
 
-// ResolveResource assigns a named resource value; it cannot recover or rebind the original resource identity.
-using DevToolsWindowResolveFn   = std::function<bool(InstanceHandle wire, const std::wstring& prop,
+// Preflight refusals never write. An unconfirmed write may be the app's replacement value.
+inline constexpr HRESULT kResourceNotInScope = HRESULT_FROM_WIN32(ERROR_RESOURCE_NAME_NOT_FOUND);
+inline constexpr HRESULT kResourceWriteUnsafe = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+inline constexpr HRESULT kResourceLookupFailed = HRESULT_FROM_WIN32(ERROR_READ_FAULT);
+inline constexpr HRESULT kResourceWriteUnconfirmed = HRESULT_FROM_WIN32(ERROR_WRITE_FAULT);
+using DevToolsWindowResolveFn   = std::function<HRESULT(InstanceHandle wire, const std::wstring& prop,
                                                 const std::wstring& resourceName, bool asTheme)>;
 
 using DevToolsWindowBindFn      = std::function<bool(InstanceHandle wire, const std::wstring& op,
@@ -135,10 +139,13 @@ using DevToolsWindowWalkFn = std::function<bool(InstanceHandle wire, const std::
 void DevToolsWindow_SetPathWalk(DevToolsWindowWalkFn walkFn);
 
 // Worker-only: ask the managed agent a Reactor question about one element (reactorcomponent, reactorelement,
-// reactorsetstate, reactorinvoke). Feeds the property pane's Reactor section.
+// reactorsetstate, reactorinvoke, reactorrenders). Feeds the property pane's Reactor section.
 using DevToolsWindowReactorAskFn = std::function<bool(InstanceHandle wire, const std::wstring& op, const std::wstring& arg,
                                                       const std::wstring& value, std::wstring* out)>;
 void DevToolsWindow_SetReactorAsk(DevToolsWindowReactorAskFn askFn);
+// UI thread: called with true when the window is shown and false when it is hidden, closed or torn down (possibly
+// more than once). The Reactor section's render counts run only while it is shown.
+void DevToolsWindow_SetShownChanged(std::function<void(bool shown)> shownFn);
 
 // UI thread: the References section markup for an element (LabeledBy, DescribedBy, FlowsTo, FlowsFrom, XYFocus* from and to it),
 // or empty when it has none. See DevToolsReferences.h.
@@ -168,6 +175,7 @@ void DevToolsWindow_SetElementResolver(DevToolsWindowElementFn element, DevTools
 void DevToolsWindow_RefreshComments();
 // Switches an open inspector to its Comments pane. UI thread only.
 void DevToolsWindow_ShowComments();
+void DevToolsWindow_ShowSettings();
 // Brings an inspector that is on screen to the front without taking focus. False when it is closed or hidden.
 bool DevToolsWindow_RevealWithoutFocus();
 

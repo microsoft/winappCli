@@ -79,6 +79,11 @@ static void TestParseInitFailsClosed()
            "  an invalid posture rejects the entire initialization payload");
     Check(DevToolsTrust_ParseInit(L"{\"version\":1,\"posture\":\"mutation\"}", false).cliExe.empty(),
            "  a malformed/absent cliExe never defaults to something non-empty");
+    Check(DevToolsTrust_ParseInit(L"{\"version\":1,\"posture\":\"ui\",\"cliBeside\":true}", false).cliBeside,
+           "  cliBeside asks the engine to use the winapp.exe next to it");
+    Check(!DevToolsTrust_ParseInit(L"{\"version\":1,\"posture\":\"ui\",\"cliBeside\":\"true\"}", false).cliBeside &&
+           !DevToolsTrust_ParseInit(L"{\"version\":1,\"posture\":\"ui\",\"cliBeside\":true,\"cliExe\":\"C:\\\\winapp.exe\"}", false).cliBeside,
+           "  cliBeside counts only as a boolean, and never alongside an explicit cliExe");
 }
 
 // ---- posture: the WINAPP_DEVTOOLS_MUTATION=deny floor ------------------------------------------------------

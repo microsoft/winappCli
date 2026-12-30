@@ -10,7 +10,7 @@ struct TapQueryRequest
     std::vector<std::wstring> fields;
     unsigned long long root = 0;
     int depth = -1;
-    bool authored = false, exact = false, write = false;
+    bool authored = false, exact = false, write = false, force = false;
 };
 
 struct TapQueryRow
@@ -456,9 +456,11 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
                 std::wstring detail;
                 const HRESULT written = request.resource.empty()
                     ? SetLiteral(match.raw, request.property, type, request.value, &detail)
-                    : AssignResource(match.raw, request.property, request.value, request.resource == L"theme", &detail);
+                    : AssignResource(match.raw, request.property, request.value, request.resource == L"theme", &detail, request.force);
                 status = SUCCEEDED(written) ? L"applied"
-                    : written == kResourceNotInScope || written == kResourceWrongType ? L"not-applied" : L"indeterminate";
+                    : written == kResourceNotInScope || written == kResourceWrongType ||
+                      written == kResourceWriteUnsafe || written == kResourceLookupFailed
+                        ? L"not-applied" : L"indeterminate";
                 if (FAILED(written)) failure = detail.empty() ? HrStr(written) : detail;
                 TapQueryRow observed{match.raw, match.node, {}, {}};
                 ++propertyReads;
@@ -473,12 +475,17 @@ static std::wstring ExecuteQuery_ui(const TapQueryRequest& request)
                 if (FAILED(readback)) observed.readError = HrStr(readback);
                 const auto* afterProperty = QueryProperty(observed, request.property);
                 after = QueryValueJson(afterProperty, request.property, observed.readError);
+                const bool resourceConfirmed = request.resource.empty() || (afterProperty &&
+                    afterProperty->liveResourceKind == (request.resource == L"theme" ? L"themeResource" : L"staticResource") &&
+                    afterProperty->liveResourceKey == request.value);
                 if (SUCCEEDED(written) && (FAILED(readback) || !afterProperty ||
+                    !resourceConfirmed ||
                     (request.resource.empty() &&
                      afterProperty->value == currentProperty->value &&
                      afterProperty->value != request.value &&
                      DevToolsQuery::Compare(afterProperty, {request.property, L"==", request.value}).verdict != DevToolsQuery::Verdict::Match)))
                     failure = L"write-unconfirmed";
+                if (SUCCEEDED(written) && !resourceConfirmed) status = L"indeterminate";
             }
         }
     }
@@ -562,6 +569,8 @@ static std::wstring HandleQuery(const std::wstring& id, const DevToolsJson& para
             if (write && (item.first == L"text" || item.first == L"filter" || item.first == L"mode")) return bad(L"A write uses structured exact-one criteria.");
         } else if (item.first == L"with" || (!write && item.first == L"fields")) {
             if (item.second.type != DevToolsJsonType::Array) return bad(L"with and fields must be arrays.");
+        } else if (write && item.first == L"force") {
+            if (item.second.type != DevToolsJsonType::Bool) return bad(L"force must be a boolean.");
         } else if (!write && item.first == L"authored") {
             if (item.second.type != DevToolsJsonType::Bool) return bad(L"authored must be a boolean.");
         } else if (!write && item.first == L"depth") {
@@ -582,6 +591,7 @@ static std::wstring HandleQuery(const std::wstring& id, const DevToolsJson& para
     request.value = params.GetString(L"value", L"");
     request.writeType = params.GetString(L"writeType", L"");
     request.resource = params.GetString(L"resource", L"");
+    request.force = params.GetBool(L"force", false);
     request.depth = static_cast<int>(params.GetInt(L"depth", -1));
     const auto* authored = params.Find(L"authored");
     request.authored = authored && authored->type == DevToolsJsonType::Bool && authored->b;
@@ -612,6 +622,7 @@ static std::wstring HandleQuery(const std::wstring& id, const DevToolsJson& para
     if (write && (!DevToolsQuery::PropertyName(request.property) || !params.HasKey(L"value"))) error = L"Writes require property and value.";
     if (params.HasKey(L"resource") && request.resource != L"theme" && request.resource != L"static") error = L"resource must be theme or static.";
     if (!request.resource.empty() && !request.writeType.empty()) error = L"A resource write cannot also set writeType.";
+    if (request.force && request.resource.empty()) error = L"force only applies to resource assignments.";
     if (!request.resource.empty() && (request.value.empty() || request.value.find_first_of(L" \t\r\n{},|") != std::wstring::npos))
         error = L"A resource key cannot be empty or contain spaces, braces, commas or '|'.";
     if (!error.empty()) return DevToolsRpcError(id, DevToolsErr::InvalidParams, error, L"bad-args");

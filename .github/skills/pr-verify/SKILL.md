@@ -152,7 +152,10 @@ and a `winapp` on PATH to record with.
 differ — not only the end state. Check that the image shows what the row
 claims. `ui screenshot` leaves out the DevTools toolbar, markers, inspector and
 comment flyout, so for a change in those, record with `--frames` and use the
-frame from the key moment.
+frame from the key moment. Drive the DevTools toolbar by AutomationId, not by
+screen position: `ui inspect DevToolsOverlay -a <app> -i` lists it, and the
+[DevTools guide](../../../docs/guides/devtools.md#drive-the-toolbar-with-winapp-ui)
+names every button and menu item.
 
 ## 5. Write the tested table
 

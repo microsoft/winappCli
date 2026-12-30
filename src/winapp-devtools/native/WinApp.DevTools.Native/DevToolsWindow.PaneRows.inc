@@ -73,7 +73,7 @@ static bool RowHasOriginLine(const DevToolsCardRow& r, const std::wstring& path)
     if (BindingLost(path) || LinkLost(path)) return true;
     if (r.authoredKind == L"literal") return false;
     if (!r.authored.empty() || !r.binding.empty()) return true;
-    return r.source == L"Binding";
+    return r.isBinding || r.source == L"Binding";
 }
 
 static const wchar_t* OriginChip(const DevToolsCardRow& r);
@@ -285,6 +285,20 @@ static std::wstring BuildPaneShell()
              L"<TextBlock Text=\"Resolve\" FontSize=\"12\"/></StackPanel></Button>"
              L"</Grid></Border>";
     }
+    // Properties | Layout. Both panels are built once with the pane; a switch only changes which one is visible.
+    m += L"<SelectorBar x:Name=\"DetailViewSelector\""
+         L" AutomationProperties.Name=\"Element details\" AutomationProperties.AutomationId=\"WinAppDevToolsDetailView\">";
+    m += L"<SelectorBarItem Text=\"Properties\" IsSelected=\"" +
+         std::wstring(g_detailLayoutSelected ? L"False" : L"True") +
+         L"\" AutomationProperties.AutomationId=\"WinAppDevToolsPropertiesTab\"/>";
+    m += L"<SelectorBarItem Text=\"Layout\" IsSelected=\"" +
+         std::wstring(g_detailLayoutSelected ? L"True" : L"False") +
+         L"\" AutomationProperties.AutomationId=\"WinAppDevToolsLayoutTab\"/>";
+    m += L"</SelectorBar><Grid>";
+    m += BuildLayoutPanel();
+    m += L"<StackPanel x:Name=\"DetailPropertiesPanel\" Spacing=\"10\" Visibility=\"" +
+         std::wstring(g_detailLayoutSelected ? L"Collapsed" : L"Visible") +
+         L"\" AutomationProperties.AutomationId=\"WinAppDevToolsPropertiesPanel\">";
     m += L"<TextBlock x:Name=\"NoProps\" Visibility=\"Collapsed\" Text=\"(no curated properties)\""
          L" Foreground=\"{ThemeResource TextFillColorTertiaryBrush}\"/>";
     // LabeledBy / DescribedBy / FlowsTo / FlowsFrom / XYFocus* edges from and to this element, above the (long)
@@ -306,7 +320,6 @@ static std::wstring BuildPaneShell()
          DT_FG_SECONDARY
          L" AutomationProperties.Name=\"x:Bind and resource sources not shown\""
          L" AutomationProperties.AutomationId=\"WinAppDevToolsAuthoredUnavailable\"/>";
-    m += BuildLayoutDisclosure();
     // Property toolbar: the filter box, with the Computed | Set choice to its right. The selector keeps the view
     // across selections; it starts on the current one.
     const bool setView = ShowingSetView();
@@ -360,7 +373,7 @@ static std::wstring BuildPaneShell()
          L" AutomationProperties.AutomationId=\"WinAppDevToolsPropShowAllLabel\""
          L" AutomationProperties.AccessibilityView=\"Raw\"/>";
     m += L"</HyperlinkButton>";
-    m += L"</StackPanel>";
+    m += L"</StackPanel></Grid></StackPanel>";
     return m;
 }
 
@@ -559,8 +572,9 @@ static void OnAppTreeChanged()
                   (unsigned long long)g_selWire);
     const InstanceHandle gone = g_selWire;
     StashCommentDraft();
-    // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer here.
+    // ShowPropsForNode below sees no selection change once g_selWire is 0, so clear the footer and filter here.
     SetStatusText(L"");
+    ClearPropFilter();
     g_selWire = 0;
     g_selectedWire = 0;
     LiveUnwatch();
@@ -681,7 +695,7 @@ static DevToolsCardRow* FindPropertyRow(std::vector<DevToolsCardRow>& rows, cons
 
 static void FillCombo(IInspectable* combo, const std::vector<std::wstring>& options)
 {
-    if (!combo || options.empty()) return;
+    if (!combo) return;
     void* ic = nullptr;
     if (FAILED(combo->QueryInterface(DevToolsIid<DevToolsXC::IItemsControl>(), &ic)) || !ic) return;
     IInspectable* raw = nullptr;

@@ -551,6 +551,16 @@ static void Test_OriginLabel()
     CheckEqW(pill(L"literal", L"Style"), L"Style", "otherwise the pill is the precedence slot");
     CheckEqW(full(L"binding", L"{Binding Title}", L"", L"", kDevToolsReadLiveEditSource), kDevToolsReadLiveEditSource,
               "a DevTools edit that replaced an authored binding names the edit, not the XAML binding");
+    CheckEqW(full(L"xBind", L"{x:Bind ViewModel.Greeting, Mode=OneWay}", L"", L"{Binding FilterText, Mode=OneWay}", kDevToolsReadLiveEditSource),
+              L"DevTools {Binding FilterText, Mode=OneWay}",
+              "a DevTools-installed binding over an authored x:Bind names the installed binding, not the stale x:Bind");
+    CheckEqW(full(L"binding", L"{Binding FilterTxt}", L"", L"{Binding FilterText, Mode=OneWay}", kDevToolsReadLiveEditSource),
+              L"DevTools {Binding FilterText, Mode=OneWay}",
+              "a DevTools-installed binding over an authored Binding names the installed binding, not the stale XAML binding");
+    CheckEqW(DevToolsRead_OriginLabel(L"xBind", L"{x:Bind ViewModel.Greeting}", L"", L"{Binding FilterText, Mode=OneWay}",
+                                      kDevToolsReadLiveEditSource, true),
+              kDevToolsReadLiveEditSource,
+              "the compact pill for a DevTools-installed binding stays compact");
     CheckEqW(pill(L"themeResource", kDevToolsReadLiveEditSource), kDevToolsReadLiveEditSource,
               "the pill names a DevTools edit over the authored resource");
     Check(DevToolsRead_ChildEditingIsSafe(kDevToolsReadLiveEditSource, L""), "a DevTools-written value is local");
@@ -587,6 +597,26 @@ static void Test_OriginLabel()
           Contains(live, L"\"liveResourceKey\":\"TextFillColorPrimaryBrush\"") &&
           Contains(live, L"\"authoredKey\":\"TextFillColorSecondaryBrush\""),
           "a DevTools resource write names the key it assigned, and the XAML key stays as authored");
+    DevToolsReadProp fontSize;
+    fontSize.name = L"FontSize"; fontSize.value = L"18"; fontSize.source = L"Default";
+    fontSize.defaultMayBeInherited = true;
+    Check(Contains(DevToolsRead_SerializeProps(1, { fontSize }, L""), L"\"origin\":\"Default or inherited\""),
+          "the inherited-default label survives alongside live resource metadata");
+    fontSize.source = kDevToolsReadLiveEditSource;
+    fontSize.liveResourceKind = L"staticResource"; fontSize.liveResourceKey = L"BodySize";
+    Check(Contains(DevToolsRead_SerializeProps(1, { fontSize }, L""), L"\"origin\":\"DevTools StaticResource BodySize\""),
+          "a live resource assignment takes precedence over the inherited-default hint");
+
+    DevToolsReadProp liveBound;
+    liveBound.name = L"Text"; liveBound.value = L"Hello"; liveBound.type = L"String";
+    liveBound.source = kDevToolsReadLiveEditSource; liveBound.valueState = L"binding";
+    liveBound.binding = L"{Binding FilterText, Mode=OneWay}";
+    liveBound.authored = L"{x:Bind ViewModel.Greeting, Mode=OneWay}"; liveBound.authoredKind = L"xBind";
+    const std::wstring liveBoundJson = DevToolsRead_SerializeProps(1, { liveBound }, L"");
+    Check(Contains(liveBoundJson, L"\"origin\":\"DevTools {Binding FilterText, Mode=OneWay}\"") &&
+          Contains(liveBoundJson, L"\"authored\":\"{x:Bind ViewModel.Greeting, Mode=OneWay}\"") &&
+          Contains(liveBoundJson, L"\"binding\":\"{Binding FilterText, Mode=OneWay}\""),
+          "Property.get emits the DevTools-installed binding as origin while preserving the XAML authored field");
 }
 
 int RunReadTests()

@@ -103,6 +103,7 @@ internal partial class PackageCommand
             var manifestPath = parseResult.GetValue(ManifestOption);
             var selfContainedFlag = parseResult.GetValue(SelfContainedOption);
             var executable = parseResult.GetValue(ExecutableOption);
+            var version = GetPackageVersion(parseResult);
             var noBuild = parseResult.GetValue(NoBuildOption);
             var noRestore = parseResult.GetValue(NoRestoreOption);
 
@@ -216,8 +217,9 @@ internal partial class PackageCommand
                         runtimeAlreadyBundled: resolution.SelfContained,
                         appxRecipe: appxRecipe,
                         windowsAppSdkPackageDirectory: resolution.WindowsAppSdkPackageDir is { } sdkDir ? new DirectoryInfo(sdkDir) : null,
-                        cancellationToken: ct,
-                        certIfExists: certIfExists);
+                        certIfExists: certIfExists,
+                        version: version,
+                        cancellationToken: ct);
 
                     taskContext.AddStatusMessage($"{UiSymbols.Package} Package: {result.MsixPath}");
                     if (result.Signed)

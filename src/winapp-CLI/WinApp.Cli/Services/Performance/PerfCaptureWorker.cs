@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using WinApp.Cli.Helpers;
 
 namespace WinApp.Cli.Services.Performance;
 
@@ -22,11 +23,17 @@ internal sealed class PerfCaptureWorker : IDisposable
     private readonly IPrivateEtwApi? etwApi;
     private PrivateEtwSession? session;
     private Process? target;
+    private readonly PerfWindowMonitor windowMonitor;
     private long deadline;
     private long lastProbe;
     private long lastResourceProbe;
+    private long lastWindowProbe;
 
-    private PerfCaptureWorker(PerfControlRegistration registration, string registrationPath, IPrivateEtwApi? etwApi)
+    private PerfCaptureWorker(
+        PerfControlRegistration registration,
+        string registrationPath,
+        IPrivateEtwApi? etwApi,
+        IPerfWindowSnapshotSource? windowSource)
     {
         this.registration = registration;
         this.registrationPath = registrationPath;
@@ -43,12 +50,19 @@ internal sealed class PerfCaptureWorker : IDisposable
         capture.Providers = PerfProviders.All;
         capture.ProviderStates = [];
         capture.Frequency = Stopwatch.Frequency;
+        windowMonitor = new(
+            windowSource ?? new PerfWindowSnapshotSource(
+                new PerfWindowResponseProbe(new PerfWindowMessageNative())),
+            capture.WindowEvidence);
         this.registration = registration with { Worker = capture.Worker };
         SaveRegistration();
         deadline = Stopwatch.GetTimestamp() + 30 * Stopwatch.Frequency;
     }
 
-    public static async Task<int> RunAsync(string[] args, IPrivateEtwApi? etwApi = null)
+    public static async Task<int> RunAsync(
+        string[] args,
+        IPrivateEtwApi? etwApi = null,
+        IPerfWindowSnapshotSource? windowSource = null)
     {
         if (args.Length != 2)
         {
@@ -63,7 +77,11 @@ internal sealed class PerfCaptureWorker : IDisposable
             using var directories = elevated || registration.Mode == PerfProfileModes.Elevated
                 ? PerfCaptureDirectoryLease.Open(Path.GetDirectoryName(Path.GetFullPath(args[1]))!, registration.Directory)
                 : null;
-            using var worker = new PerfCaptureWorker(registration, args[1], etwApi);
+            using var worker = new PerfCaptureWorker(
+                registration,
+                args[1],
+                etwApi,
+                windowSource);
             return await worker.RunAsync();
         }
         catch (Exception ex)
@@ -108,6 +126,7 @@ internal sealed class PerfCaptureWorker : IDisposable
                 }
                 ProbeRuntime();
                 ProbeResources();
+                ProbeWindows();
                 if (!connection.IsCompleted)
                 {
                     continue;
@@ -213,6 +232,7 @@ internal sealed class PerfCaptureWorker : IDisposable
                 capture.DebuggerAttached = request.DebuggerAttached;
                 if (!armed)
                 {
+                    AllowAppContainerTrace(ProcessTrust.AppContainerSid(target), capture.Directory);
                     BeginRecording(new(ProcessId: target.Id), target);
                 }
                 capture.ProcessResources = new();
@@ -248,6 +268,7 @@ internal sealed class PerfCaptureWorker : IDisposable
         {
             return;
         }
+
         lastProbe = Stopwatch.GetTimestamp();
         try
         {
@@ -306,6 +327,26 @@ internal sealed class PerfCaptureWorker : IDisposable
         capture.Save();
     }
 
+    private void ProbeWindows()
+    {
+        if (target is null || target.HasExited ||
+            Stopwatch.GetTimestamp() - lastWindowProbe <
+                PerfWindowEvidence.CadenceMs * Stopwatch.Frequency / 1000)
+        {
+            return;
+        }
+        lastWindowProbe = Stopwatch.GetTimestamp();
+        if (windowMonitor.Observe(target.Id, lastWindowProbe))
+        {
+            if (capture.WindowEvidence.Truncated &&
+                !capture.Warnings.Contains("Window experience events reached their capture limit."))
+            {
+                capture.Warnings.Add("Window experience events reached their capture limit.");
+            }
+            capture.Save();
+        }
+    }
+
     internal static string? UnfilteredProvidersWarning(PerfCaptureDocument capture)
     {
         // Private ETW sessions accept only scope filters, so Windows can reject event-ID filtering
@@ -350,6 +391,36 @@ internal sealed class PerfCaptureWorker : IDisposable
         capture.ReadyUtc = DateTime.UtcNow;
         deadline = capture.ReadyQpc.Value + capture.DurationSec * Stopwatch.Frequency;
         capture.State = "recording";
+    }
+
+    /// <summary>
+    /// A private session's ETL file is written by the target process itself. An AppContainer app, such as
+    /// Calculator, can't create files in the user's folders, so StartTrace fails with access denied. Create the
+    /// trace file and let only that app's AppContainer write it.
+    /// </summary>
+    internal static void AllowAppContainerTrace(SecurityIdentifier? appContainer, string directory)
+    {
+        if (appContainer is null)
+        {
+            return;
+        }
+        var trace = new FileInfo(Path.Join(directory, "trace.etl"));
+        try
+        {
+            using (trace.Open(FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+            }
+            var acl = trace.GetAccessControl();
+            acl.AddAccessRule(new FileSystemAccessRule(appContainer,
+                FileSystemRights.Write | FileSystemRights.Read | FileSystemRights.Synchronize, AccessControlType.Allow));
+            trace.SetAccessControl(acl);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(
+                $"The app runs in an AppContainer and can't write its trace to '{directory}': {ex.Message} " +
+                "Choose an output directory on a local NTFS drive.", ex);
+        }
     }
 
     private PrivateEtwSession StartSession(PerfEtwScope scope, Process? process)
@@ -442,6 +513,7 @@ internal sealed class PerfCaptureWorker : IDisposable
             ProbeResources(force: true);
         }
         ProbeRuntime();
+        ProbeWindows();
         capture.State = "stopping";
         capture.StopReason = reason;
         capture.Save();
