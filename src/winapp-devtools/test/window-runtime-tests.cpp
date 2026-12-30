@@ -1762,6 +1762,65 @@ int main()
         g_treeScrollUi = nullptr; g_treeRows.clear(); g_treeVisible.clear(); g_nodeIdxByWire.clear(); g_selectedWire = 0;
     }
     {
+        // VStack(resetButton, addButton) loses resetButton: Reactor removes the second control, which showed addButton, and
+        // shows addButton in the first one. The names are read after the control is gone.
+        TestElement rowElement;
+        const auto id = [](const wchar_t* name) { return L"1" + DevToolsTreeLayout::IdentityStep(L"Button", name, false, 1); };
+        const auto rows = [](std::vector<std::pair<InstanceHandle, std::wstring>> shown) {
+            std::vector<DevToolsWindowNode> nodes(shown.size());
+            for (size_t i = 0; i < shown.size(); ++i) { nodes[i].handle = shown[i].first; nodes[i].reactorId = shown[i].second; }
+            return nodes;
+        };
+        const auto refresh = [&](std::vector<DevToolsWindowNode> now) {
+            const auto before = std::exchange(g_allTreeNodes, std::move(now));
+            return FollowSelectedElement(before);
+        };
+        std::vector<std::pair<InstanceHandle, InstanceHandle>> moves;
+        g_selectionMovedFn = [&](InstanceHandle from, InstanceHandle to) { moves.emplace_back(from, to); };
+        g_ctx.wireLiveFn = [](InstanceHandle wire) { return wire != 11; };
+        g_treeRows = { &rowElement }; g_treeVisible = { 1 }; g_treeCollapsed = { 0 }; g_treeDepth = { 0 };
+        g_nodeIdxByWire = { { 10, 0 } };
+        g_nodeSinks.clear(); g_nodeSinks.push_back(std::make_unique<NodeClickSink>());
+        const auto remove = [&](const std::wstring& element) {
+            moves.clear(); g_removedSelection = {}; g_commentDrafts.clear();
+            g_allTreeNodes = rows({ { 10, id(L"#reset") }, { 11, element } });
+            g_selWire = g_selectedWire = 11;
+            g_commentDrafts[11] = { L"unsaved", element };
+            OnAppTreeChanged();
+            return !g_selWire && !g_selectedWire;
+        };
+
+        check(remove(id(L"#add")) && !refresh(rows({ { 10, id(L"#reset") } })) && !g_selectedWire && moves.empty(),
+            "a removed control clears the selection until the names are read again");
+        check(refresh(rows({ { 10, id(L"#add") } })) && g_selectedWire == 10 &&
+              moves == std::vector<std::pair<InstanceHandle, InstanceHandle>>{ { 11, 10 } },
+            "then the selection moves to the control that shows its element now, and clients hear of it");
+        check(g_commentDrafts.size() == 1 && g_commentDrafts[10].text == L"unsaved", "its unsaved comment goes along");
+
+        remove(id(L"#add"));
+        check(!refresh(rows({ { 10, id(L"#reset") } })), "an element that is gone is not replaced by another one");
+        NamesRead();
+        check(!refresh(rows({ { 10, id(L"#add") } })) && !g_selectedWire && g_commentDrafts[10].text == L"unsaved",
+            "one that comes back later gets its unsaved comment, not the selection");
+
+        remove(id(L"#add"));
+        g_selWire = g_selectedWire = 12;
+        check(!refresh(rows({ { 10, id(L"#add") }, { 12, id(L"#other") } })) && g_selectedWire == 12 && moves.empty() &&
+              g_commentDrafts[10].text == L"unsaved",
+            "a selection made while waiting wins, and the unsaved comment still finds its element");
+
+        remove(id(L""));
+        check(!g_removedSelection.wire && g_commentDrafts.empty() && !refresh(rows({ { 10, id(L"") } })),
+            "an element known only by its place is not followed: another one can be there now");
+        g_pickedWire = 11;
+        remove(id(L"#add"));
+        check(!g_removedSelection.wire, "nor is a pick whose row could still name another element");
+
+        g_pickedWire = 0; g_selWire = g_selectedWire = g_pendingRevealWire = 0;
+        g_selectionMovedFn = nullptr; g_ctx.wireLiveFn = nullptr; g_commentDrafts.clear(); g_allTreeNodes.clear();
+        g_nodeSinks.clear(); g_nodeIdxByWire.clear(); g_treeRows.clear(); g_treeVisible.clear(); g_treeCollapsed.clear(); g_treeDepth.clear();
+    }
+    {
         // A resolve writer finishes after the user can reopen Edit or the header's Comment box.
         // Exercise the same editor state transition the completion callback uses.
         for (const int result : {0, 0x57410001, 1, 0x57410002}) {

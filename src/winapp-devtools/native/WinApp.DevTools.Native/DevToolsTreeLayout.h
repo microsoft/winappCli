@@ -109,6 +109,8 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
 // that share it stay ambiguous. A step nothing names is a kind of element at a place among its siblings, which does not
 // say which one it is.
 std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component, unsigned int place);
+// Whether the element's own step is named. A place alone can be another element's once the tree changes.
+bool NamesElement(std::wstring_view identity);
 // Whether the named steps of two identities differ: the control shows another element, not the same one at another place.
 bool ShowsAnotherElement(std::wstring_view was, std::wstring_view now);
 

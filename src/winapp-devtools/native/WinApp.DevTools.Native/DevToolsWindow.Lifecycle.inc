@@ -128,12 +128,12 @@ if (g_route1WindowHidden) {
                     ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
                 }
                 g_route1WindowHidden = false;
-                const InstanceHandle selected = g_selectedWire;
+                const InstanceHandle selected = g_selectedWire ? g_selectedWire : g_removedSelection.wire;
                 const bool renamed = std::exchange(g_treeReclassifyPending, false);
                 RefreshTreeFromApp(renamed);
                 // An earlier pick moves along with the selection; a new one is the control itself.
                 if (preselectWire == selected && !g_pickedWire) preselectWire = g_selectedWire;
-                if (renamed) g_pickedWire = 0;
+                if (renamed) NamesRead();
                 // Put the app-side selection chrome back on the retained selection. The close cleared it
                 // (ResetAppVisibleModes) because leaving an adorner on the app with no window to turn it off
                 // is worse; but the inspector still shows that element selected and its properties, so

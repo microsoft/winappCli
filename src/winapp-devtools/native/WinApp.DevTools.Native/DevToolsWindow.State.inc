@@ -131,6 +131,10 @@ static DevToolsWindowWalkFn g_walkFn;
 static DevToolsWindowAuthoredFn g_codeAuthoredFn;
 static std::function<void()> g_codeAuthoredRefreshFn;
 static std::function<void(InstanceHandle, InstanceHandle)> g_selectionMovedFn;
+// The selected control the app removed, and the identity of its element. Reactor can show that element in another control,
+// which is known only when the names are read again.
+struct RemovedSelection { InstanceHandle wire = 0; std::wstring element; };
+static RemovedSelection g_removedSelection;
 static bool g_reclassifying = false;
 static IUnknown*     g_inspectorXamlRoot = nullptr;
 static IInspectable* g_inspectorContent = nullptr;

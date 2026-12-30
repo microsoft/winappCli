@@ -593,7 +593,8 @@ static HRESULT OpenInprocWindow(std::wstring* errorMessage = nullptr)
     if (!g_diag) { Log(L"route1.inproc no g_diag"); return E_FAIL; }
     std::vector<DevToolsWindowNode> nodes;
     size_t censusTotal = 0;
-    Route1SnapshotTree(nodes, censusTotal);
+    // An open window keeps its rows, and labeling a snapshot it does not show would mark them current.
+    if (!DevToolsWindow_IsOpen()) Route1SnapshotTree(nodes, censusTotal);
     OverlayBuildScope scope;
     DevToolsWindow_SetCommentBridge(
         &TapComments,
