@@ -1,0 +1,38 @@
+[
+  {
+    "check": "ui click Go on a minimized WinForms window: main says click succeeded (exit 0) at an off-screen point and the app gets 0 clicks; PR refuses with 'is minimized ... run winapp ui focus -w <hwnd>' and exits 1",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "run 1: media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-whatchanged.png; run 2: media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-whatchanged.png"
+  },
+  {
+    "check": "Suggested recovery works: ui focus restores the window, then ui click Go reaches the app",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "run 1: same clips on both builds, media/r1-after-term.png shows Clicks: 1 after focus (exe + msix); run 2: exec output on AFTER portable exe, counter 1 -> 2 (exe)"
+  },
+  {
+    "check": "PR: hover, scroll --wheel, drag, click --at, send-keys --via send-input, touch, pen on the minimized window all exit 1 with the 'is minimized' message",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "run 1: exec run on the PR portable exe incl. touch/pen (main also exits 1 for these on that runner, with 'not in the foreground'); run 2: exec output on AFTER portable exe for hover, scroll, drag, click --at, send-keys --via send-input (touch/pen not exercised)"
+  },
+  {
+    "check": "PR: ui invoke and default ui send-keys (post-message) still work on the minimized window",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "run 1: exec run on the PR portable exe (invoke and send-keys); run 2: exec output on AFTER portable exe (invoke, counter went to 1)"
+  },
+  {
+    "check": "PR: --json output for the refusal is error code foreground_not_target with the new 'is minimized' message, exit 1",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "run 1 and run 2: exec output on the PR portable exe"
+  },
+  {
+    "check": "MSIX installs and its winapp alias runs the PR build (0.10.0-nmetulev-minimized-screen-input.28)",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "run 2: msix tool output and 'winapp --version' via alias"
+  }
+]

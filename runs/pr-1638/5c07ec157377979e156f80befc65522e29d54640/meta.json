@@ -1,0 +1,162 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Unit tests can fail on a busy dev desktop: the input-command tests pass made-up window handles to the gate, which now asks real Windows whether the window is minimized",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/5c07ec157377979e156f80befc65522e29d54640/src/winapp-CLI/WinApp.Cli/Helpers/UiInjectionReporting.cs#L36",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "The restore command can name a window ui focus won't restore",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/5c07ec157377979e156f80befc65522e29d54640/src/winapp-CLI/WinApp.Cli/Helpers/UiInjectionReporting.cs#L61",
+      "raised_by": "gpt",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_gpt": "gpt-6.2-sol",
+    "cross_round_gemini": "gemini-4-neon",
+    "cross_round_claude": "skipped (only finding was raised by Claude; nothing for Claude to check)",
+    "necessity": "skipped (no new user-facing surface or internal structure; first review)",
+    "surfaces": "security, cli-ux, ship-surfaces"
+  },
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5"
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5"
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-opus-5.5"
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon"
+    },
+    {
+      "name": "gpt-cross",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "name": "gemini-cross",
+      "model": "gemini-4-neon"
+    }
+  ],
+  "live_test": "done",
+  "reason": "Portable exe and MSIX of main and the PR run against a minimized WinForms test app; the PR's main flow (ui click on a minimized window) reproduced on main and fixed on the PR.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 38.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "App minimized; winapp ui click Go reports a click at (-31910,-31955), exit 0; search shows Clicks: 0; ui focus restores it; click then lands (Clicks: 1)"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 41.9,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Same steps; winapp ui click Go refuses: window is minimized, no input sent, run winapp ui focus -w <hwnd>; after ui focus the click lands (Clicks: 1)"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 45.9,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Same steps with the MSIX winapp alias on main: false click success, Clicks: 0, then focus + click = 1"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 39.7,
+      "strip_check": "pass",
+      "key_moment": 1,
+      "what": "Same steps with the MSIX winapp alias on the PR: minimized refusal with ui focus hint, then focus + click = 1"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 8,
+    "writing": 3
+  },
+  "problems_hit": [
+    "A Windows 'System Properties' paging-file dialog was on the desktop at the start of the first recordings; it appears in the first frame of before.mp4, after.mp4 and before-msix.mp4.",
+    "term-run.ps1 started its console about 15 s after the job started on the first recording, so before.mp4 begins with some idle desktop.",
+    "On this runner the minimized window did not hold the foreground for hover/scroll/drag/send-input/touch/pen, so main already refused them ('not in the foreground'); only click showed main's false success."
+  ],
+  "assumptions": [
+    "Used a PowerShell WinForms 'ClickCounter' app (one 'Go' button, 'Clicks: N' label) minimized via ShowWindow(SW_MINIMIZE) as the test app.",
+    "The AFTER exe dry run was the unrecorded exec check (click refused, --json checked) rather than a full term-run dry run.",
+    "The minor test-isolation finding is medium severity; cross-family confirmation does not make it blocking.",
+    "No DevTools toolbar or coordinate clicks were needed; all UI interaction was through the winapp CLI under test, which is what the PR changes."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
